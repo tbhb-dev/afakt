@@ -147,6 +147,7 @@ func TestCallRefusals(t *testing.T) {
 			`"error":{"code":-32603,"message":"","data":{"reason":"a"}}}`: "another request's id",
 	} {
 		var result guestv1.HealthResult
+
 		err := control.Call(
 			t.Context(),
 			answered(message),
@@ -186,6 +187,7 @@ func TestCallNoReply(t *testing.T) {
 
 	// A peer that sends something else hasn't closed the connection.
 	other := &replay{Conn: nil, from: bytes.NewReader([]byte("HTTP/1.1")), sent: 0}
+
 	err := control.Call(t.Context(), other, health, guestv1.HealthParams{UnderscoreMeta: nil}, nil)
 	if err == nil || errors.Is(err, control.ErrNoReply) {
 		t.Error(err)
@@ -218,6 +220,7 @@ func TestCallNoReply(t *testing.T) {
 
 			return
 		}
+
 		err = control.Call(
 			t.Context(),
 			conn,
@@ -267,6 +270,7 @@ func TestCallConnectionFails(t *testing.T) {
 		if errors.Is(row.err, errBroken) {
 			conn = broken{&replay{Conn: nil, from: from, sent: 0}}
 		}
+
 		err := control.Call(
 			t.Context(),
 			conn,
@@ -338,6 +342,7 @@ func TestCallResultError(t *testing.T) {
 	t.Parallel()
 
 	conn := answered(okAnswer + `"result":{"uptime_ms":42}}`)
+
 	err := control.Call(
 		t.Context(),
 		conn,
@@ -564,6 +569,7 @@ func TestCallContext(t *testing.T) {
 		defer cancel()
 
 		start := time.Now()
+
 		err := control.Call(ctx, client, health, guestv1.HealthParams{UnderscoreMeta: nil}, nil)
 		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, control.ErrNoReply) ||
 			time.Since(start) != time.Hour {
@@ -590,6 +596,7 @@ func FuzzCall(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		conn := &replay{Conn: nil, from: bytes.NewReader(data), sent: 0}
 		result := guestv1.HealthResult{UptimeMs: -1} //nolint:exhaustruct_v5 // optional field
+
 		err := control.Call(
 			t.Context(),
 			conn,

@@ -27,11 +27,11 @@ import (
 const (
 	supervisorFixture = "supervisor-test-parent"
 	proxyFixtureName  = "supervisor-proxy"
+	proxyLifetimeMode = "AFAKT_TEST_PROXY_LIFETIME"
 )
 
 var (
-	errFixtureArguments = errors.New("the supervisor fixture needs the lifetime mode")
-	errFixtureSocket    = errors.New("the supervisor fixture needs a guest socket")
+	errFixtureSocket = errors.New("the supervisor fixture needs a guest socket")
 )
 
 func TestKilledProxyEndsSession(t *testing.T) {
@@ -108,8 +108,9 @@ func verifyParentDeath(t *testing.T, mode string) {
 
 	fixtureParent(t, fixture.dir, fixture.supervisor.Proxy)
 
-	cmd := exec.CommandContext(ctx, "./"+supervisorFixture, mode)
+	cmd := exec.CommandContext(ctx, "./"+supervisorFixture)
 	cmd.Dir = fixture.dir
+	cmd.Env = []string{proxyLifetimeMode + "=" + mode}
 	cmd.ExtraFiles = []*os.File{parent}
 	cmd.Stdin, cmd.Stderr = &config, fixture.supervisor.Stderr
 
@@ -229,10 +230,6 @@ func fixtureParent(t *testing.T, dir, proxy string) {
 }
 
 func runFixtureParent() error {
-	if len(os.Args) != 2 {
-		return errFixtureArguments
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
 	defer cancel()
 
@@ -257,7 +254,7 @@ func runFixtureParent() error {
 	cmd := exec.CommandContext(ctx, "./"+proxyFixtureName)
 
 	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{socket, child}
-	if os.Args[1] == "with parent-death enabled" {
+	if os.Getenv(proxyLifetimeMode) == "with parent-death enabled" {
 		proxyproc.KillWithParent(cmd)
 	}
 

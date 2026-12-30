@@ -247,23 +247,10 @@ func copyMainOutput(
 	stdout, stderr *outputFile,
 	log io.Writer,
 ) {
-	const mebibyte = 1 << 20
-
 	var (
 		writeErr error
 		missed   bool
 	)
-
-	// One line each, however much the guest sends.
-	defer func() {
-		if missed {
-			logLine(log, "main output is incomplete: the guest dropped some of it")
-		}
-
-		if stdout.cut || stderr.cut {
-			logLine(log, "main output is incomplete: cut at", keptOutput/mebibyte, "MiB")
-		}
-	}()
 
 read:
 	for {
@@ -286,8 +273,23 @@ read:
 		}
 	}
 
-	if writeErr != nil && log != nil {
-		_, _ = fmt.Fprintln(log, "write main output:", writeErr)
+	logIncompleteOutput(log, writeErr, missed, stdout.cut || stderr.cut)
+}
+
+func logIncompleteOutput(log io.Writer, writeErr error, missed, cut bool) {
+	const mebibyte = 1 << 20
+
+	// One line each, however much the guest sends.
+	if writeErr != nil {
+		logLine(log, "write main output:", writeErr)
+	}
+
+	if missed {
+		logLine(log, "main output is incomplete: the guest dropped some of it")
+	}
+
+	if cut {
+		logLine(log, "main output is incomplete: cut at", keptOutput/mebibyte, "MiB")
 	}
 }
 
