@@ -1,0 +1,14 @@
+{
+  "entry": ["src/index.ts", "eslint.config.mjs", ".dependency-cruiser.cjs"],
+  "project": ["src/**/*.ts", "*.{cjs,mjs}"],
+  "ignoreDependencies": [
+    // Bazel invokes the generator directly through its build target.
+    "openapi-typescript",
+    // Bazel provisions these tools outside the package manifest.
+    "@vitest/coverage-v8",
+    "dependency-cruiser",
+    "typescript-eslint",
+    "vitest"
+  ],
+  "vitest": { "config": ["vitest.config.mjs"] }
+}

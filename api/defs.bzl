@@ -153,7 +153,10 @@ def api_group(uses = [], server = True):
         outs = ["openapi.yaml"],
         cmd = apigen + " -joined $(execpath :bundle.yaml) -out $@",
         tools = [_APIGEN],
-        visibility = ["//api:__pkg__"],
+        visibility = [
+            "//api:__pkg__",
+            "//sdk/ts:__pkg__",
+        ],
     )
 
     # The spec rule set checks the structure alone, and no style.
