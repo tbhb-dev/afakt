@@ -536,7 +536,7 @@ js_test(
     entry_point = "sidebar.test.mjs",
 )
 
-# The code and tests that the control pages name.
+# The code and tests that the security pages name.
 CONTROL_CODE = [
     "//.github:workflows/vz.yml",
     "//images/vm-base:repo_files",
@@ -545,11 +545,13 @@ CONTROL_CODE = [
     "//internal/adapter/inbound/httpapi:repo_files",
     "//internal/adapter/inbound/llmproxy:repo_files",
     "//internal/adapter/inbound/supervisorlink:repo_files",
+    "//internal/adapter/inbound/webhook:repo_files",
     "//internal/adapter/outbound/egress:repo_files",
     "//internal/adapter/outbound/gitbundle:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/llmlink:repo_files",
     "//internal/adapter/outbound/llmupstream:repo_files",
+    "//internal/adapter/outbound/nats:repo_files",
     "//internal/adapter/outbound/registryhttp:repo_files",
     "//internal/adapter/outbound/releasebundle:repo_files",
     "//internal/adapter/outbound/secretprovider/githubpackages:repo_files",
@@ -576,6 +578,7 @@ CONTROL_CODE = [
     "//internal/domain/workload:repo_files",
     "//internal/support/faults:repo_files",
     "//internal/support/guestconn:repo_files",
+    "//internal/support/health:repo_files",
     "//internal/support/telemetry:repo_files",
 ]
 
