@@ -1,0 +1,43 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "sqlite",
+    srcs = [
+        "doc.go",
+        "lock.go",
+        "store.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/database/sqlite",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/atomicfile",
+        "//internal/platform/database",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/ownership",
+        "//internal/platform/privatefolder",
+        "//vendor/modernc.org/sqlite",
+        "//vendor/modernc.org/sqlite/lib",
+    ],
+)
+
+go_test(
+    name = "sqlite_test",
+    srcs = ["store_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":sqlite",
+        "//internal/platform/atomicfile",
+        "//internal/platform/database",
+        "//internal/platform/database/databasetest",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/ownership",
+        "//internal/platform/testutil/sqlitetest",
+    ],
+)
