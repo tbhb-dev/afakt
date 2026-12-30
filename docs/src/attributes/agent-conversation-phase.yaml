@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Phase
+x-afakt-id: 01mb287fyrfg69pf733qqp774w
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as `status` of `GET /api/v1/agent-conversations/{id}`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet
+  values:
+    Idle:
+      words: Idle
+      means: It waits for a message.
+    Working:
+      words: Working
+      means: A turn runs.
+    Blocked:
+      words: Blocked
+      means: A person has to decide what happens next.
+      needs-person: "yes"
+    Lost:
+      words: Lost
+    Expired:
+      words: Expired
+      means: afakt has deleted its files. People can still read the transcript, and it takes no more messages.
+    Terminating:
+      words: Being deleted

@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workerreport
+
+// The worker tells the server how each start from it ran, from the folders of the
+// workloads, and needs no workflow for that.
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/worker"
+)
+
+// Ends tells the server how claimed starts ran. A [worker.RefusalError] is its last
+// word about a start, and after any other error the message goes again.
+type Ends interface {
+	Outcome(ctx context.Context, report worker.OutcomeReport) error
+	End(ctx context.Context, report worker.EndReport) error
+}
+
+// delivery does the work that the folders of the starts call for.
+type delivery struct {
+	Reporter
+
+	log  *slog.Logger
+	work attempts
+	// told has the folders whose outcome the server has taken in this run.
+	told marks
+}
+
+// deliver does that work from the first report on, until ctx ends. It sends to
+// the server only while claim says who the worker is to the server: nil until the
+// server has taken a report.
+func (r Reporter) deliver(
+	ctx context.Context, log *slog.Logger, reported <-chan struct{}, claim func() *worker.Claim,
+) {
+	select {
+	case <-reported:
+	case <-ctx.Done():
+		return
+	}
+
+	work := new(delivery)
+	work.Reporter, work.log = r, log
+
+	defer work.work.wait()
+
+	for ctx.Err() == nil {
+		sender := claim()
+
+		for _, start := range work.Folders.Scan(ctx).Starts {
+			work.clean(ctx, start)
+
+			if sender != nil && start.Answer == "" {
+				work.send(ctx, *sender, start)
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+		case <-time.After(glance):
+		}
+	}
+}
+
+// clean has a dead start's virtual machine proven gone.
+func (d *delivery) clean(ctx context.Context, start worker.Folder) {
+	if start.Held || start.Gone {
+		return
+	}
+
+	d.work.start(ctx, "clean "+start.Dir,
+		func() error { return d.Folders.Clean(ctx, start) },
+		func(err error) {
+			d.log.WarnContext(ctx, "virtual machine not proven gone",
+				"folder", start.Dir, "error", err)
+		})
+}
+
+// send sends what's due for a start: its end once the virtual machine is gone,
+// and before that its outcome, once. Each message has a turn of its own, so
+// that none waits behind one that the server doesn't answer.
+func (d *delivery) send(ctx context.Context, sender worker.Claim, start worker.Folder) {
+	result, decided := start.Result()
+	if !decided || !start.Gone && d.told.has(start.Dir) {
+		return
+	}
+
+	sender.StartID, sender.Reservation = start.StartID, start.Reservation
+	failed := func(err error) {
+		d.log.WarnContext(ctx, "the server didn't take a message about a start",
+			"start", start.StartID, "error", err)
+	}
+
+	if !start.Gone {
+		d.work.start(ctx, "outcome "+start.Dir, func() error {
+			err := d.Ends.Outcome(ctx, worker.OutcomeReport{Claim: sender, Result: result})
+			if err == nil {
+				d.told.add(start.Dir)
+
+				return nil
+			}
+
+			return d.refused(ctx, start, err)
+		}, failed)
+
+		return
+	}
+
+	d.work.start(ctx, "end "+start.Dir, func() error {
+		end := worker.EndReport{Claim: sender, Result: result, CreationMarker: start.Marker}
+
+		err := d.Ends.End(ctx, end)
+		if err != nil {
+			return d.refused(ctx, start, err)
+		}
+
+		// Without this record, the same end goes again.
+		err = d.Folders.Answered(ctx, start, worker.EndedAnswer)
+		if err == nil {
+			d.log.InfoContext(ctx, "the server took the end of a start", "start", start.StartID)
+		}
+
+		return errors.Join(err)
+	}, failed)
+}
+
+// refused records a refusal, after which nothing about the start goes to the
+// server anymore. It returns any other error.
+func (d *delivery) refused(ctx context.Context, start worker.Folder, err error) error {
+	refusal, final := errors.AsType[worker.RefusalError](err)
+	if !final {
+		return err
+	}
+
+	err = d.Folders.Answered(ctx, start, refusal.Answer)
+	if err == nil {
+		d.log.WarnContext(ctx, "the server takes nothing about a start, and its files stay",
+			"start", start.StartID, "answer", refusal.Answer, "folder", start.Dir)
+	}
+
+	return errors.Join(err)
+}

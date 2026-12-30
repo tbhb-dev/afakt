@@ -33,7 +33,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 4 | 1 | 4, critical | Reproduced | Stand in |
 
-A worker has claimed a start, and later its complete list of starts doesn't have it. No worker claims a start or sends such a list yet.
+A worker has claimed a start, and later its complete list of starts doesn't have it. No worker claims a start yet.
 
 ## Effect
 

@@ -36,9 +36,15 @@ copy_to_bin(
 copy_to_bin(
     name = "schemas",
     srcs = glob(
-        ["*/v*/*.json"],
+        [
+            "*/v*/*.json",
+            "*/*/v*/*.json",
+        ],
         allow_empty = True,
-    ) + ["//api/%s:schemas" % folder for folder in subpackages(include = ["*/v*"])],
+    ) + ["//api/%s:schemas" % folder for folder in subpackages(include = [
+        "*/v*",
+        "*/*/v*",
+    ])],
     visibility = ["//docs:__pkg__"],
 )
 

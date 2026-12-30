@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Phase
+x-afakt-id: 01mb286ta9evxv06yyxthg2w65
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as `phase` of a workload, see the
+    [design](../content/docs/knowledge/engineering/architecture/workloads/instances.md). `main` answers with a `state`
+    in `GET /api/v1/workloads/{id}`, which has other values
+  values:
+    Active:
+      words: Active
+      means: It has an instance that waits, runs, or stops.
+    Idle:
+      words: Idle
+      means: It doesn't run, and afakt keeps its disks.
+    Finished:
+      words: Finished
+      means: It gets no more instances, and keeps its disks for a while.
+    Blocked:
+      words: Blocked
+      means: A person has to decide what happens next.
+      needs-person: "yes"
+    Lost:
+      words: Lost
+      means: No copy of its disks exists.
+    Terminating:
+      words: Being deleted
+    Terminated:
+      words: Deleted
+      means: The record remains.

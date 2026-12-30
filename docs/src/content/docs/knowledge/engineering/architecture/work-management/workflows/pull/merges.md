@@ -28,15 +28,15 @@ afakt doesn't pick the moment of a merge. Each pull gets the forge's own [automa
 
 | Condition | Until it holds, the check is |
 | --- | --- |
-| The newest verdict is `approved`, for this head and the current items and plan, and no finding that blocks is open | `failed` after `changes-requested`, and otherwise `running` |
-| Each blocker is `merged` or `closed` | `running` |
-| No question from a reviewer of the pull is open | `running` |
-| No pause covers the pull, unless it's a [pull of an attempt](index.md#pulls-of-an-attempt). afakt isn't in safe mode | `running` |
-| The operator has said yes to the [risk](../../origins.md#risk-of-an-improvement) of this head, if the [origin](../../origins.md#rights-of-each-origin) of its item calls for that | `running` |
-| The target branch passes its checks, or this pull [repairs it](../../reviews.md#checks) | `running` |
-| For a separate pull with [configuration files](#targets-of-configuration-files): the operator has said yes to the effect of this head, if that's up to them | `running` |
-| For the same pulls: no [hold](../../../change-management/environments.md#holds) covers a target. If the pull is for an incident, it waits only until afakt [has saved the logs](../../../incident-management/workflows/incident/steps.md#evidence-before-a-step) | `running` |
-| For the same pulls, as the last condition: the pull has each of its targets | `running` |
+| The newest verdict is `Approved`, for this head and the current items and plan, and no finding that blocks is open | `Failed` after `ChangesRequested`, and otherwise `Running` |
+| Each blocker is `Merged` or `Closed` | `Running` |
+| No question from a reviewer of the pull is open | `Running` |
+| No pause covers the pull, unless it's a [pull of an attempt](index.md#pulls-of-an-attempt). afakt isn't in safe mode | `Running` |
+| The operator has said yes to the [risk](../../origins.md#risk-of-an-improvement) of this head, if the [origin](../../origins.md#rights-of-each-origin) of its item calls for that | `Running` |
+| The target branch passes its checks, or this pull [repairs it](../../reviews.md#checks) | `Running` |
+| For a separate pull with [configuration files](#targets-of-configuration-files): the operator has said yes to the effect of this head, if that's up to them | `Running` |
+| For the same pulls: no [hold](../../../change-management/environments.md#holds) covers a target. If the pull is for an incident, it waits only until afakt [has saved the logs](../../../incident-management/workflows/incident/steps.md#evidence-before-a-step) | `Running` |
+| For the same pulls, as the last condition: the pull has each of its targets | `Running` |
 
 The text of the check says which condition is missing. For the queue's own commit, afakt reports the check once it passes for each pull in it.
 
@@ -55,7 +55,7 @@ A program such as Argo CD can apply [configuration files](../../../change-manage
 
 **The pull has the targets only while afakt's check passes.** If a condition isn't met any more, or a change for an incident needs a target, the workflow takes back the check and takes the pull out of the queue. Then it reads the forge. A pull that hasn't merged gives its targets up, through `FreeTargets`. As long as the forge doesn't answer, it keeps them.
 
-**A pull that's `closed` has no targets,** even if its workflow isn't running at that moment. After a merge, they [pass to the change](../../../change-management/workflows/targets.md#who-has-a-target).
+**A pull that's `Closed` has no targets,** even if its workflow isn't running at that moment. After a merge, they [pass to the change](../../../change-management/workflows/targets.md#who-has-a-target).
 
 ### A check that was wrong
 

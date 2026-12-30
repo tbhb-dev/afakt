@@ -65,3 +65,13 @@ func TestCleanText(t *testing.T) {
 		}
 	})
 }
+
+func TestRefusalError(t *testing.T) {
+	t.Parallel()
+
+	var refused error = worker.RefusalError{Answer: "not-found"}
+
+	if !strings.HasSuffix(refused.Error(), ": not-found") {
+		t.Errorf("got %q", refused.Error())
+	}
+}

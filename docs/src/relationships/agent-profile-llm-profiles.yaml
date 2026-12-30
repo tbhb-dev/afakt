@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: LLM profiles
+x-afakt-id: 01mb2872xyf81bj844p9acsb8p
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-profile.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/llm-profile.md
+  count: many
+  says: The server picks one of them for each instance.

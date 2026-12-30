@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Agent task
+x-afakt-id: 01mb286qbnewns9rjgm35b1jbb
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/agent-task.md
+  count: one
+  says: The task that the server created this workload for, if there is one.
