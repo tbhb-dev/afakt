@@ -9,7 +9,7 @@ x-afakt-relations:
   part-of: [../objects/llm-profile.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: {route: GET /api/v1/llm-profiles, fields: [state_reason]}
+  from: {route: GET /api/v1/llm-profiles, fields: [stateReason]}
   values:
     secret-refused:
       words: The provider refused this secret the last time. Replace it if that goes on

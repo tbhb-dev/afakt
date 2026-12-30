@@ -273,10 +273,10 @@ func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serve
 	rand.Read(trace[:])
 
 	body.Title, body.Status = http.StatusText(status), status
-	body.TraceId, body.Errors = hex.EncodeToString(trace[:]), fieldErrors(err, body.Detail)
+	body.TraceID, body.Errors = hex.EncodeToString(trace[:]), fieldErrors(err, body.Detail)
 
 	if status >= http.StatusInternalServerError && body.Code != cancelled {
-		log.ErrorContext(ctx, "request failed", "error", err, "trace_id", body.TraceId)
+		log.ErrorContext(ctx, "request failed", "error", err, "trace_id", body.TraceID)
 	}
 
 	return status, body

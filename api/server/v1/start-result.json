@@ -19,25 +19,25 @@
       "description": "The end of a claimed start. It says that the virtual machine is gone, and gives the room back.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "run", "reservation", "result", "creation_marker"],
+      "required": ["id", "run", "reservation", "result", "creationMarker"],
       "properties": {
         "id": {"description": "The worker's ID.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "run": {"description": "The current run of the worker's program.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
         "reservation": {"description": "The number of the reservation.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
         "result": {"$ref": "#/$defs/StartResult"},
-        "creation_marker": {"description": "Whether the worker had a marker for the creation of the virtual machine. Without one, the command never ran.", "type": "boolean"}
+        "creationMarker": {"description": "Whether the worker had a marker for the creation of the virtual machine. Without one, the command never ran.", "type": "boolean"}
       }
     },
     "StartResult": {
-      "description": "The exit code of the main process or the reason why there's none, the times, and the output. It has exit_code, reason or both, and finished_at only with started_at.",
+      "description": "The exit code of the main process or the reason why there's none, the times, and the output. It has exitCode, reason or both, and finishedAt only with startedAt.",
       "type": "object",
       "additionalProperties": false,
       "required": ["stdout", "stderr"],
       "properties": {
-        "exit_code": {"description": "The exit status of the main process.", "type": "integer", "minimum": 0, "maximum": 255},
+        "exitCode": {"description": "The exit status of the main process.", "type": "integer", "minimum": 0, "maximum": 255},
         "reason": {"description": "Why the start ended. deadline-exceeded, stopped and lost are what the host saw, and count in place of an exit status.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
-        "started_at": {"description": "When the main process started, in RFC 3339. Without it, the worker saw no start. That doesn't prove that the command never ran.", "type": "string", "maxLength": 35},
-        "finished_at": {"description": "When the main process ended, in RFC 3339.", "type": "string", "maxLength": 35},
+        "startedAt": {"description": "When the main process started, in RFC 3339. Without it, the worker saw no start. That doesn't prove that the command never ran.", "type": "string", "maxLength": 35},
+        "finishedAt": {"description": "When the main process ended, in RFC 3339.", "type": "string", "maxLength": 35},
         "stdout": {"$ref": "#/$defs/StartStreamResult"},
         "stderr": {"$ref": "#/$defs/StartStreamResult"}
       }

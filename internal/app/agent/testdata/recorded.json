@@ -14,11 +14,11 @@
       "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "1 bytes, sha256 36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "harness-failed"
@@ -39,11 +39,11 @@
       "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "harness-failed"
@@ -64,11 +64,11 @@
       "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 1,
+      "exitCode": 1,
       "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr": "17 bytes, sha256 336c4c1703e417787bd9eb075201554e7210e1f6417bf01da1380bb4069eb58c",
       "reason": "harness-failed"
@@ -89,11 +89,11 @@
       "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr": "9 bytes, sha256 f0226a27c2350c6a05d79f500aba90ec7b00b06c455c0ca07cc634ce793416fd",
       "reason": "harness-failed"
@@ -114,11 +114,11 @@
       "sha256": "209be2f9032b6e6f9a49370836debd44fc8182973ec7515067e912945a054f27"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -139,11 +139,11 @@
       "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": null,
+      "exitCode": null,
       "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "workload-not-started"
@@ -164,11 +164,11 @@
       "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr": "9 bytes, sha256 f0226a27c2350c6a05d79f500aba90ec7b00b06c455c0ca07cc634ce793416fd",
       "reason": "harness-failed"
@@ -193,11 +193,11 @@
       "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -218,11 +218,11 @@
       "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -243,11 +243,11 @@
       "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -269,11 +269,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "25 bytes, sha256 5ac678e2ce0df87128d730df0b1708092852f679be67015542fb00c977c071e5",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -295,11 +295,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -321,11 +321,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "output-too-large"
@@ -347,11 +347,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "2 bytes, sha256 e16f1596201850fd4a63680b27f603cb64e67176159be3d8ed78a4403fdb1700",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -373,11 +373,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "lost",
-      "exit_code": null,
+      "exitCode": null,
       "stdout": "4 bytes, sha256 37a680133bd09342f934afb8dd2c7d9e1b624da5f35e3a38adb103e37c055ed1",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "exit-unknown"
@@ -399,11 +399,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 1,
+      "exitCode": 1,
       "stdout": "4 bytes, sha256 37a680133bd09342f934afb8dd2c7d9e1b624da5f35e3a38adb103e37c055ed1",
       "stderr": "5 bytes, sha256 8d7a531d714c4bd7121bf7d639c6191ff6495a4f1132c9ae3cdd672be0168954",
       "reason": "harness-failed"
@@ -413,7 +413,7 @@
     "argv": [
       "env",
       "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
-      "AFAKT_ALLOWED_COMMANDS=[{\"command\":\"git diff\",\"refused_options\":[\"--output\"]}]",
+      "AFAKT_ALLOWED_COMMANDS=[{\"command\":\"git diff\",\"refusedOptions\":[\"--output\"]}]",
       "claude",
       "-p",
       "--dangerously-skip-permissions",
@@ -434,11 +434,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "6 bytes, sha256 16fceed19d3f55f9da618f9b89fe69d717d6015113a0d8312af96ea0eabee312",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -460,11 +460,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "2 bytes, sha256 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
       "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
       "reason": ""
@@ -486,11 +486,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "2 bytes, sha256 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
       "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
       "reason": ""
@@ -511,11 +511,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "24 bytes, sha256 ec6eb87e83dc2cebf720c30c965ac4c2789c18cea80ac784f22152e568ffdf27",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -536,11 +536,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -561,11 +561,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "output-too-large"
@@ -586,11 +586,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "1 bytes, sha256 36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -611,11 +611,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 1,
+      "exitCode": 1,
       "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr": "15 bytes, sha256 b4550dfafd94b8fd5c574fcfdcd4ffb38740268b7de84ac6f450221f6a29f6b0",
       "reason": "harness-failed"
@@ -636,11 +636,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "262144 bytes, sha256 dd3dde87623d9a6b354c68c943d189c89c63652d945e7bbdf0986cae91a49521",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "output-too-large"
@@ -661,11 +661,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "5 bytes, sha256 f408830bcc7fab370819172244aa32e3ba66a848835911c02629d9a4dff77992",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -686,11 +686,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -711,11 +711,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "workload-not-removed"
@@ -736,11 +736,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
       "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
       "reason": ""
@@ -772,11 +772,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -797,11 +797,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "2 bytes, sha256 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
       "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
       "reason": ""
@@ -822,11 +822,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "2 bytes, sha256 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df",
       "stderr": "16384 bytes, sha256 796a84834f646d7f91e7388a26f745ed770dbdf23eaca94958908bf7e50f3bc0",
       "reason": ""
@@ -847,11 +847,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "5 bytes, sha256 1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -872,11 +872,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "succeeded",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "5 bytes, sha256 1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
@@ -897,11 +897,11 @@
       "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
     },
     "result": {
-      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "launchID": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
       "worker": "alpha",
-      "workload_id": "id",
+      "workloadID": "id",
       "outcome": "failed",
-      "exit_code": 0,
+      "exitCode": 0,
       "stdout": "4 bytes, sha256 37a680133bd09342f934afb8dd2c7d9e1b624da5f35e3a38adb103e37c055ed1",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "harness-failed"

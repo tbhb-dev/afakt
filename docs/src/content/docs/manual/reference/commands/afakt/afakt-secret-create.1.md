@@ -155,10 +155,10 @@ Bash hides your input. afakt contacts GitHub without a proxy to check the token 
 
 ### Store an agy sign-in through the server
 
-A script can save a sign-in too. It gives `agy login --no-browser` a home folder of its own for afakt, and sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. `agy` then writes the file `antigravity-oauth-token-unified`. After the browser step, `agy` can ask for the number of a plan. Send the file to the server as base64, with `skip_check` set to `true`:
+A script can save a sign-in too. It gives `agy login --no-browser` a home folder of its own for afakt, and sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. `agy` then writes the file `antigravity-oauth-token-unified`. After the browser step, `agy` can ask for the number of a plan. Send the file to the server as base64, with `skipCheck` set to `true`:
 
 ```sh
-jq -Rs '{name: "agy-primary", type: "agy-login", value: @base64, skip_check: true}' \
+jq -Rs '{name: "agy-primary", type: "agy-login", value: @base64, skipCheck: true}' \
   "$agy_home/.gemini/antigravity-cli/antigravity-oauth-token-unified" |
   curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
 afakt llm profile create agy primary --secret agy-primary
@@ -166,7 +166,7 @@ afakt llm profile create agy primary --secret agy-primary
 
 Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server keeps the file unchanged, apart from space at both ends, and it doesn't need `agy` for this.
 
-The server can't check an `agy` sign-in yet, so the secret has the state `unchecked`. Without `skip_check`, the response has status 502 and `check-failed`. A file without both tokens, their end time, and `"unified": true` gets status 422 and `value-invalid`. Sign in again as above, and send the whole file.
+The server can't check an `agy` sign-in yet, so the secret has the state `unchecked`. Without `skipCheck`, the response has status 502 and `check-failed`. A file without both tokens, their end time, and `"unified": true` gets status 422 and `value-invalid`. Sign in again as above, and send the whole file.
 
 ## Failures
 
