@@ -3443,7 +3443,7 @@ k8s.io/utils/exec
 k8s.io/utils/internal/third_party/forked/golang/net
 k8s.io/utils/net
 k8s.io/utils/ptr
-# modernc.org/libc v1.80.2 => modernc.org/libc v1.80.1
+# modernc.org/libc v1.80.1
 ## explicit; go 1.26.0
 modernc.org/libc
 modernc.org/libc/errno
@@ -3535,4 +3535,3 @@ tags.cncf.io/container-device-interface/pkg/parser
 tags.cncf.io/container-device-interface/specs-go
 # github.com/spf13/pflag => github.com/spf13/pflag v1.0.10
 # go.opentelemetry.io/otel/exporters/prometheus => go.opentelemetry.io/otel/exporters/prometheus v0.64.0
-# modernc.org/libc => modernc.org/libc v1.80.1

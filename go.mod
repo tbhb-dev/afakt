@@ -378,7 +378,7 @@ require (
 	k8s.io/kube-openapi v0.0.0-20260414162039-ec9c827d403f // indirect
 	k8s.io/streaming v0.36.3 // indirect
 	k8s.io/utils v0.0.0-20260319190234-28399d86e0b5 // indirect
-	modernc.org/libc v1.80.2 // indirect
+	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 	sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730 // indirect
@@ -392,13 +392,14 @@ require (
 // sigstore-go and the modules it brings ask for newer versions, in code that
 // afakt does not build. pflag 1.1.0 adds [=true|false] to the help of every
 // boolean flag. Temporal server 1.32.3 does not build with a newer exporter.
-// goose 3.30.2 asks for a newer libc for its own command, and SQLite needs the
-// libc that it was built with. Lift that one once SQLite asks for it too.
 replace (
 	github.com/spf13/pflag => github.com/spf13/pflag v1.0.10
 	go.opentelemetry.io/otel/exporters/prometheus => go.opentelemetry.io/otel/exporters/prometheus v0.64.0
-	modernc.org/libc => modernc.org/libc v1.80.1
 )
+
+// goose 3.30.2 asks for a newer libc for its own command, and SQLite needs the
+// libc that it was built with. Lift this once SQLite asks for that one too.
+exclude modernc.org/libc v1.80.2
 
 tool (
 	github.com/containerd/containerd/v2/cmd/containerd
