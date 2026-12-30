@@ -20,6 +20,9 @@ x-afakt-values:
   - text: 100 signed webhooks
     file: internal/adapter/inbound/webhook/github.go
     code: "signedPerSecond = 100"
+  - text: a minute
+    file: internal/adapter/inbound/webhook/github.go
+    code: "refusalLogTime = time.Minute"
   - text: 100 connections
     file: internal/adapter/inbound/httpapi/webhook.go
     code: "webhookConnections = 100"
