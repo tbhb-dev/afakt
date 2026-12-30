@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  elsewhere: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: down
+
+request: Request {
+  class: elsewhere
+}
+change: Change {
+  style.bold: true
+}
+page: Procedure page
+workflow: "Workflow of the\nstandard change"
+version: Version of the steps
+decides: Who decides
+attempt: Attempt
+target: Targets
+
+request -> change: leads to
+change -> workflow: starts
+page -> workflow: block
+workflow -> version: writes
+version -> decides
+decides -> attempt: may start
+attempt -> target: alters
