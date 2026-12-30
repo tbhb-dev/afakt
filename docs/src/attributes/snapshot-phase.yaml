@@ -10,7 +10,7 @@ x-afakt-relations:
 x-afakt-attribute:
   kind: metadata
   from: >-
-    Planned as the phase of a snapshot, see the
+    Planned as the phase in a snapshot's status, see the
     [design](../content/docs/knowledge/engineering/architecture/workloads/snapshots.md). `main` doesn't have it yet
   values:
     Creating:

@@ -10,5 +10,5 @@ x-afakt-relations:
 x-afakt-attribute:
   kind: metadata
   from: >-
-    Planned as where it's stored of a snapshot, see the
+    Planned as the condition `Stored` in a snapshot's status, see the
     [design](../content/docs/knowledge/engineering/architecture/workloads/snapshots.md). `main` doesn't have it yet

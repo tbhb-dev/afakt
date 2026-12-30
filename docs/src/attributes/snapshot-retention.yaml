@@ -10,5 +10,5 @@ x-afakt-relations:
 x-afakt-attribute:
   kind: core
   from: >-
-    Planned as the retention of a snapshot, see the
+    Planned as the retention time in a snapshot's spec, see the
     [design](../content/docs/knowledge/engineering/architecture/workloads/snapshots.md). `main` doesn't have it yet
