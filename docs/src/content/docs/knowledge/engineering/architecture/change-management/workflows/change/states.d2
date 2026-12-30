@@ -35,9 +35,9 @@ fault: "A stranger's text leads to a harmful change\nAn agent writes one change 
 start -> preparing: "without steps"
 start -> checking: "with steps"
 preparing -> checking: "new version, answers,\nor the same version again"
-checking -> preparing: "changes requested,\nor a part is missing"
-checking -> deciding: "approved, but\nup to the operator"
-checking -> ready: "approved, or nobody\nhas to decide"
+checking -> preparing: "ChangesRequested,\nor a part is missing"
+checking -> deciding: "Approved, but\nup to the operator"
+checking -> ready: "Approved, or nobody\nhas to decide"
 deciding -> ready: yes
 deciding -> preparing: no
 ready -> checking: "permission no\nlonger counts"

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Interrupt
+x-afakt-id: 01mb287e3bf1tb4gj4tf0nh03n
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: Stops the running turn. Planned, and `main` doesn't have it yet.

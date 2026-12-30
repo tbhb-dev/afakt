@@ -35,9 +35,9 @@ A workflow never creates a launch. It uses the [calls for agents](../../work-man
 | Work | Subject | Agent |
 | --- | --- | --- |
 | `respond` | The incident (proposed) | First a new one, and then the same for each next step |
-| `verify` | The end condition | Each time a new one, which had no part in the response |
+| `Verify` | The end condition | Each time a new one, which had no part in the response |
 | `reproduce` | The end condition (proposed) | Each time a new one, without secrets |
-| `review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never the responder |
+| `Review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never the responder |
 
 **The responder stays,** because it knows what it has tried. A new one takes over in these cases:
 
@@ -100,4 +100,4 @@ The [limits of work management](../../work-management/workflows/common-rules.md#
 | `SaveEvidence`, [before a step](incident/steps.md#evidence-before-a-step) that would destroy logs | 1 minute | 1 minute, and then the step starts |
 | An activity that only waits, for example for an agent | 5 minutes, with a heartbeat every 30 seconds | No limit on its tries. The launch that it waits for has one |
 | A launch for `respond` | 20 minutes | The third failure in a row leads to the handover |
-| A launch for `reproduce` or `verify` | 30 minutes | The third failure in a row leads to the handover |
+| A launch for `reproduce` or `Verify` | 30 minutes | The third failure in a row leads to the handover |

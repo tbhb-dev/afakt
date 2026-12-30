@@ -26,7 +26,7 @@ The architecture of afakt's planned design follows arc42. Each page stays a draf
 - [Context and scope](03-context-and-scope.md): the people and systems around afakt.
 - [Solution strategy](04-solution-strategy.md): the main choices and the goals they serve.
 - [Building block view](05-building-block-view.md): the containers, the components of the server, worker, supervisor, proxy, and guest, and the package layers.
-- [Runtime view](06-runtime-view.md): sessions, agent launches, model requests, tool calls, workspace preparation, suspend and resume, restarts, alarms, and upgrades.
+- [Runtime view](06-runtime-view.md): sessions, agent launches, model requests, tool calls, workspace preparation, idle conversations, restarts, alarms, and upgrades.
 - [Deployment view](07-deployment-view.md): embedded and hosted mode, worker hosts, environments, and releases.
 - [Cross-cutting concepts](08-crosscutting-concepts.md): interfaces and adapters, sources of truth, events, fencing, identifiers, configuration, errors, alarms, and observability.
 - [Architecture decisions](09-architecture-decisions.md): where to find the decision records and the decisions the design rests on.

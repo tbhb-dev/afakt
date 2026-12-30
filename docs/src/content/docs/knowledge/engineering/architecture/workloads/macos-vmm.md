@@ -56,7 +56,7 @@ This page covers what's special about macOS. [Supervision](supervision.md) expla
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `com.apple.Virtualization.VirtualMachine`, part of macOS | macOS, when the supervisor creates the virtual machine |
 
-Its driver, `vz`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor. As its version, the workload's status has the version of macOS.
+Its driver, `vz`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor. As its version, the instance's status has the version of macOS.
 
 - **The supervisor gets a session of its own** (proposed). It then stays when the command or the terminal that started it ends, and [when `launchd` stops the worker](supervision.md#start).
 - **The proxy starts first, and then the supervisor confines itself.** In tests, a child of a supervisor that was already in its sandbox crashed at once. Nobody has found the cause. [Supervision](supervision.md) has the full order.
@@ -176,7 +176,7 @@ The driver configures the framework with these parts:
 - **Each disk is a raw file.** The guest finds it by its [identifier](https://developer.apple.com/documentation/virtualization/vzvirtioblockdeviceconfiguration/blockdeviceidentifier), `afakt-` and the name of the disk. Apple allows 20 bytes for that, so a name has up to 14 characters.
 - **A copy is a [clone](https://developer.apple.com/documentation/foundation/about-apple-file-system),** which shares its blocks with the original until one of them changes. Cloning 1 GB took 0.2 ms. Apple File System (APFS) can do this, and only within one volume. afakt needs it, and refuses other file systems.
 - **A disk that joins a running virtual machine is a USB device,** through [`VZUSBMassStorageDevice`](https://developer.apple.com/documentation/virtualization/vzusbmassstoragedevice). That needs macOS 15. It took 1,334 ms for each disk, compared to 13 ms for a disk at boot. The guest gets a USB location for it and not a serial number.
-- **afakt attaches all disks at boot** (proposed). Over USB, four disks would add over 5 seconds to each start. The toolbox for `debug` is among them. The one exception is another image for [`debug --image`](command-execution.md#debug-containers), which nobody knows in advance. It arrives over USB, so it needs macOS 15.
+- **afakt attaches all disks at boot** (proposed). Over USB, four disks would add over 5 seconds to each boot. The toolbox for `debug` is among them. The one exception is another image for [`debug --image`](command-execution.md#debug-containers), which nobody knows in advance. It arrives over USB, so it needs macOS 15.
 - **Deleted files don't give their space back** in tests so far. Nobody knows yet whether the framework passes on the guest's discards. Deleting the workload frees everything.
 - **The framework's network disks aren't an option.** In a test, 4 of 6 attempts worked.
 

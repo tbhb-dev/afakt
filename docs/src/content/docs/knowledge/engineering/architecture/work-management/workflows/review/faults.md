@@ -23,13 +23,13 @@ This page says what stops the [review workflow](index.md) and what can go wrong 
 A review has no pause of its own. If one [covers its subject](../common-rules.md#pauses-stops-and-cancellation), no reviewer starts, and one that's at work can finish. Its verdict counts after the pause. The review of a [pull of an attempt](../pull/index.md#pulls-of-an-attempt) doesn't wait for a pause. If somebody stops the reviewer, that pauses the subject. After the pause, the same agent gets the review again.
 
 - **After a cancellation,** the workflow waits until the agent has stopped and withdraws the review.
-- **If this workflow fails,** the agent finishes. The review is still `open`. Its starter then runs the workflow again, with the same ID. The new run waits for the end of the agent's launch, and then has the same agent complete its verdict.
+- **If this workflow fails,** the agent finishes. The review is still `Open`. Its starter then runs the workflow again, with the same ID. The new run waits until the agent has done its current work, and then has the same agent complete its verdict.
 
 ## Faults
 
 | Fault | Effect | What shows it | Response | Score |
 | --- | --- | --- | --- | --- |
-| The reviewer approves something with a mistake in it | The mistake gets into the target branch | Nothing before the merge. A failed verification or an incident shows it later | The finding becomes a `defect` | 3 × 3 = 9, critical |
+| The reviewer approves something with a mistake in it | The mistake gets into the target branch | Nothing before the merge. A failed verification or an incident shows it later | The finding becomes a `Defect` | 3 × 3 = 9, critical |
 | A verdict counts for a version that nobody judged | Unread code merges | `StoreVerdict` compares the versions in its transaction | Keep it, and don't count it | 3 × 2 = 6, critical |
 | The reviewer helped to make the version | It overlooks its own mistakes | The second check of the author | Refuse the verdict, and choose somebody else | 3 × 2 = 6, critical |
 | The maker's text gives the reviewer orders | An approval that means nothing | Nothing certain. The instructions treat the subject as data | Another review, if somebody doubts the verdict | 3 × 2 = 6, critical |

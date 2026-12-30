@@ -37,9 +37,9 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 | State | Meaning |
 | --- | --- |
-| `open` | Nobody has answered yet |
-| `answered` | It has an answer |
-| `withdrawn` | Nobody needs the answer any more, and the question says why |
+| `Open` | Nobody has answered yet |
+| `Answered` | It has an answer |
+| `Withdrawn` | Nobody needs the answer any more, and the question says why |
 
 ## Answers
 

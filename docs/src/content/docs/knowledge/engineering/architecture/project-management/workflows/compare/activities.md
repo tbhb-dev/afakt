@@ -28,7 +28,8 @@ This page lists what the [comparison workflow](index.md) calls, what it waits fo
 | `NoteOwnChanges` | Compares the versions of [afakt's own records](requests.md#afakts-side) with the last ones outside, and adds entries to the list of changes to send | It finds the entries |
 | `ReadRules`, `StoreRules` | Read the branch rules, and store what they require. `StoreRules` also writes the question about a missing rule | They find the same rules and the same question |
 | `FinishComparison` | Writes when the comparison began and ended | The times are there already |
-| `NoteRefusal` | The same as [for Read](../read/activities.md#activities) | |
+
+The port writes a refusal of the credentials itself, as [for Read](../read/activities.md#activities).
 
 **An incomplete list is an error, and never a short list.** `ListChanges` has to get to the last page before anything counts. Otherwise, each pull on a missing page would look as if it had closed. Even then, the comparison only adds an entry, and Read asks for the pull itself.
 
@@ -38,7 +39,7 @@ This page lists what the [comparison workflow](index.md) calls, what it waits fo
 | --- | --- | --- |
 | The next comparison | A timer | 10 minutes after the last one began |
 | The forge, when it's down or allows no more calls | The time from the forge, or a look every minute | [1 hour, and then the operator hears about it](../../../work-management/faults.md#open-questions) |
-| New credentials | A wake after the change | None. The alarm goes off at once |
+| The end of a refusal of the credentials | A wake after the port has removed the mark | None. The alarm goes off at once |
 
 ## Records
 

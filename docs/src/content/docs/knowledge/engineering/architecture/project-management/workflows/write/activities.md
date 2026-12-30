@@ -26,8 +26,10 @@ This page lists what the [write workflow](index.md) calls, what it waits for, an
 | `CompareOutside` | Reads the record on the forge, or looks for afakt's ID there. It checks the text, and says what to write | It only reads |
 | `WriteChange` | Reads the switch for safe mode, and makes one call to the forge if it's off | It first looks for the result of an earlier try, as for [each change](sending.md#each-change-once) |
 | `StoreWritten` | Stores the link and the version, and takes the entry off the list, in one transaction | They're there already |
-| `CheckRepository`, `SetAside`, `NoteRefusal` | The same as [for Read](../read/activities.md#activities) | |
-| `RefuseEntry` | Marks an entry as `refused`, and tells the operator if they have to act | It has the mark already |
+| `CheckRepository`, `SetAside` | The same as [for Read](../read/activities.md#activities) | |
+| `RefuseEntry` | Marks an entry as `Refused`, and tells the operator if they have to act | It has the mark already |
+
+The port writes a refusal of the credentials itself, as [for Read](../read/activities.md#activities).
 
 ## Waits
 
@@ -39,7 +41,7 @@ This page lists what the [write workflow](index.md) calls, what it waits for, an
 | More calls | A timer, with the time from the forge | None |
 | The forge, when it's down | A look every minute | [1 hour, and then the operator hears about it](../../../work-management/faults.md#open-questions) |
 | The end of safe mode | A wake after it | None. The operator ends it |
-| New credentials | A wake after the change | None. The alarm goes off at once |
+| The end of a refusal of the credentials | A wake after the port has removed the mark | None. The alarm goes off at once |
 
 ## Records
 

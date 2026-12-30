@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Phase
+x-afakt-id: 01mb2871p2f6gbpzk543q0ex2m
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/snapshot.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as the phase in a snapshot's status, see the
+    [design](../content/docs/knowledge/engineering/architecture/workloads/snapshots.md). `main` doesn't have it yet
+  values:
+    Creating:
+      words: Creating
+      means: The worker makes the copy.
+    Ready:
+      words: Ready
+      means: Workloads can start from it.
+    Failed:
+      words: Failed
+      means: There's no copy.
+    Lost:
+      words: Lost
+      means: Its worker is gone, and the server didn't have the disks yet.
+    Deleted:
+      words: Deleted
+      means: Somebody deleted it, or its time ran out.

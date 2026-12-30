@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 An **incident** is a time in which a product fails its users, or is about to. These pages say how afakt notices one, who acts, and what shows that it's over. That holds for hosted services, apps, and libraries.
 
-This page is a proposal. Nobody has built any of it. The operator has decided this much so far: incidents, problems, changes, and releases each get a design of their own, and an incident can [end with a `defect`](incidents.md#conditions-for-closed) in place of a problem if its cause is clear.
+This page is a proposal. Nobody has built any of it. The operator has decided this much so far: incidents, problems, changes, and releases each get a design of their own, and an incident can [end with a `Defect`](incidents.md#conditions-for-closed) in place of a problem if its cause is clear.
 
 ## The model in one picture
 
@@ -53,7 +53,7 @@ Half of the requests to a hosted service fail, ten minutes after the deployment 
 | A worker's disk is full, and other workers have room | An alarm. Users don't notice anything |
 | A merge waits, because the forge is down | A wait. The product works as it should |
 | A deployment fails its check, and undoes itself | A [failed change](../change-management/changes.md#failed-attempts) |
-| A button has never worked, and people get by without it | A [work item](../work-management/work-items.md) of the type `defect` |
+| A button has never worked, and people get by without it | A [work item](../work-management/work-items.md) of the type `Defect` |
 | Somebody asks how to do something | A comment with the answer. If the manual lacks it, also a work item |
 
 **An incident isn't a work item.** A work item starts after somebody has approved what it should reach. For an incident, the answer never changes: the product has to work as before. Nobody has time to write a plan for it.

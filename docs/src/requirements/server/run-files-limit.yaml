@@ -5,19 +5,23 @@ tags:
 x-afakt-id: 01maynsgzte58btjcm14nhk8pb
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: the spec of a new agent has more than 32 files, or more than 8 MiB, for `/input` or for `/context`
+  if: the input in a spec has parameters over 64 KiB or 256 top-level fields, or names more than 16 other workloads
   system: server
   shall: refuse the request before a workload starts, and say which limit it went over
-x-afakt-reason: Material of that size doesn't belong in a task, and a refusal at the start doesn't take room on a worker.
+x-afakt-reason: Material of that size doesn't belong in a spec, and a refusal at the start doesn't take room on a worker.
 x-afakt-relations:
   derived-from:
     - "../../needs/agents-have-what-they-need.yaml"
 x-afakt-verification:
-  too-many-files:
-    method: test
-    level: part
-    shows: A request with 33 files for `/input` gets an answer with the limit, and no workload starts.
   too-large:
     method: test
     level: part
-    shows: A request with 9 MiB for `/context` gets an answer with the limit, and no workload starts.
+    shows: A request with 65 KiB of parameters gets an answer with the limit, and no workload starts.
+  too-many-fields:
+    method: test
+    level: part
+    shows: Parameters with 257 top-level fields get the same kind of answer.
+  too-many-workloads:
+    method: test
+    level: part
+    shows: A request that names 17 workloads as input gets an answer with the limit, and no workload starts.
