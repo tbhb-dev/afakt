@@ -136,6 +136,21 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 - [A full disk refuses a record of a workload from the server](../../faults/worker-disk-full.md). The alarm for a full disk covers its cause.
 - [The server doesn't take the end of a start](../../faults/start-end-not-taken.md). The worker tries again, and a refusal needs an alarm once people can make such workloads.
 
+The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
+
+- [A site sends the secret back in its answer](../../faults/brokered-answer-has-secret.md)
+- [A site refuses a credential that afakt added](../../faults/brokered-credential-refused.md)
+- [A secret goes away while a workload uses it](../../faults/brokered-secret-taken-away.md)
+- [A request with a credential breaks off](../../faults/brokered-transfer-breaks.md)
+- [A commit of a build contains a secret](../../faults/build-commit-has-secret.md)
+- [A hook of the repository fails in a build](../../faults/build-hook-fails.md)
+- [A build pushes, but can't open its pull](../../faults/build-pull-not-opened.md)
+- [The source branch moves during a build](../../faults/build-source-branch-moved.md)
+- [Somebody else's pull has the branch name of a build](../../faults/build-strangers-pull.md)
+- [A signed commit shows as unverified](../../faults/commit-shows-unverified.md)
+- [afakt can't get a token from a GitHub App](../../faults/github-app-token-unavailable.md)
+- [GitHub doesn't have the new signing key yet](../../faults/signing-key-not-on-account.md)
+
 ## An alarm can't help
 
 If [the shell hook can't log a refusal](../../faults/command-refusal-log-unavailable.md), only the hook sees the failed write. The harness gets the decision directly.
