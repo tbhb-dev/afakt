@@ -67,9 +67,10 @@ func (s *workloadCredentialsServer) answer(
 		creds := workload.CredentialList{}
 		if !s.empty {
 			creds = workload.CredentialList{{
-				Name:  "github",
-				Kind:  testSecretKind,
-				Token: s.testValue,
+				Name:        "github",
+				Kind:        testSecretKind,
+				Token:       s.testValue,
+				Placeholder: nil,
 			}}
 		}
 
