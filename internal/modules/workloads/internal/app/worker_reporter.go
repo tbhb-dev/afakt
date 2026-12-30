@@ -22,6 +22,8 @@ import (
 // for the identity.
 const interval = 10 * time.Second
 
+var errReportReplaced = errors.New("worker report was replaced")
+
 // Why a worker isn't ready: its computer takes no launches, or a workload has its slot.
 const (
 	takesNoLaunches    = "TakesNoLaunchesYet"
@@ -73,6 +75,14 @@ type Reporter struct {
 	// Busy says, at each report of a worker that takes launches, whether a workload has
 	// its slot.
 	Busy func(context.Context) bool
+
+	//exhaustruct:optional
+	Starts Starts
+	//exhaustruct:optional
+	Gate *Gate
+
+	//exhaustruct:optional
+	taken *taken
 }
 
 // Run gets the worker's identity, reports until ctx ends, and then closes the
@@ -87,6 +97,8 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	defer func() { _ = identity.Close() }()
 
 	// The work on the folders waits for the first report.
+	r.taken = new(taken)
+
 	var (
 		reported = make(chan struct{})
 		claim    atomic.Pointer[workloads.Claim]
@@ -169,7 +181,7 @@ func (r Reporter) send(
 
 	for ctx.Err() == nil {
 		began := time.Now()
-		missed, err := r.attempt(ctx, &report)
+		missed, err := r.attempt(ctx, log, &report)
 
 		sayUnread(ctx, log, &unread, missed)
 		reported()
@@ -183,6 +195,8 @@ func (r Reporter) send(
 		claimAs(claim, report, err)
 
 		if removed {
+			r.taken.offer(nil)
+			r.taken.hold(true)
 			log.WarnContext(ctx, "the server removed this worker, so it registers with a new ID",
 				"id", identity.ID)
 
@@ -204,7 +218,7 @@ func (r Reporter) send(
 // err: the server takes messages about starts only of the run that it has saved.
 func claimAs(claim *atomic.Pointer[workloads.Claim], report workloads.Report, err error) {
 	switch {
-	case errors.Is(err, workloads.ErrRemoved):
+	case errors.Is(err, workloads.ErrRemoved) || errors.Is(err, errReportReplaced):
 		claim.Store(nil)
 	case err == nil:
 		var sender workloads.Claim
@@ -269,14 +283,18 @@ func (r Reporter) renew(ctx context.Context, log *slog.Logger, identity *Identit
 // Without a measurement, it sends none, so that the server never gets invented
 // room. It returns why the list of starts isn't complete. The control number of
 // the answer stays in report, stored before the folders are read for the next one.
-func (r Reporter) attempt(ctx context.Context, report *workloads.Report) ([]error, error) {
+func (r Reporter) attempt(ctx context.Context, log *slog.Logger, report *workloads.Report) ([]error, error) {
 	total, err := r.Computer.TotalMemory()
 	if err != nil {
 		return nil, fmt.Errorf("read the total memory: %w", err)
 	}
 
+	// Read preparations before the folders, so a preparation that just got
+	// its folder stays in the report.
+	preparing := r.taken.entries()
 	found := r.Folders.Scan(ctx)
 	report.Starts, report.Complete = entries(found)
+	report.Starts = merge(report.Starts, preparing)
 	report.NotReadyReason = r.notReady(ctx, report.Complete)
 	report.Capacity.MemoryBytes = int64(min(total, math.MaxInt64))
 	report.Allocatable = report.Capacity.Less(r.Reserve)
@@ -284,12 +302,41 @@ func (r Reporter) attempt(ctx context.Context, report *workloads.Report) ([]erro
 	report.Sequence++
 
 	answer, err := r.Sender.Report(ctx, *report)
-	// A report that a newer one replaced has an answer without a number.
-	if err == nil && answer.Control > 0 {
-		report.Control = &answer.Control
+	switch {
+	case err != nil:
+	case answer.Replaced:
+		r.taken.offer(nil)
+		r.taken.hold(true)
+		err = errReportReplaced
+	default:
+		r.acknowledge(ctx, log, report, answer)
 	}
 
 	return found.Unread, errors.Join(err)
+}
+
+// acknowledge repeats a control number only after its stops are durable.
+func (r Reporter) acknowledge(
+	ctx context.Context, log *slog.Logger, report *workloads.Report, answer workloads.Answer,
+) {
+	if len(answer.Stops) > 0 {
+		r.taken.hold(true)
+	}
+
+	err := r.heed(ctx, log, answer.Stops)
+	r.taken.offer(answer.Reserved)
+
+	if err != nil {
+		log.WarnContext(ctx, "stops not stored, so the server sends them again", "error", err)
+
+		return
+	}
+
+	r.taken.hold(false)
+
+	if answer.Control > 0 {
+		report.Control = &answer.Control
+	}
 }
 
 // notReady says why the worker takes no start now, or nothing.
@@ -299,7 +346,7 @@ func (r Reporter) notReady(ctx context.Context, complete bool) string {
 		return foldersUnread
 	case !r.Hypervisor.RunsWorkloads():
 		return takesNoLaunches // Busy or not.
-	case r.Busy(ctx):
+	case r.Busy != nil && r.Busy(ctx):
 		return legacyWorkloadBusy
 	default:
 		return ""

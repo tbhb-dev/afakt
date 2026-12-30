@@ -140,6 +140,7 @@ components:
   workloads_root: {in: internal/modules/workloads}
   workloads_domain: {in: internal/modules/workloads/internal/domain}
   workloads_app: {in: internal/modules/workloads/internal/app}
+  workloads_afaktworker: {in: internal/modules/workloads/afaktworker}
   workloads_store: {in: internal/modules/workloads/internal/store}
   workloads_storetest: {in: internal/modules/workloads/internal/store/storetest}
   platform_idbytes: {in: internal/platform/idbytes}
@@ -546,6 +547,7 @@ deps:
     mayDependOn: [workloads_app, workloads_root, workloads_domain, platform_egress, platform_idbytes,
                   platform_typeid]
     canUse: [rapid]
+  workloads_afaktworker: {mayDependOn: [workloads_root, workloads_app]}
   workloads_store:
     mayDependOn: [workloads_store, workloads_app, workloads_domain, workloads_root, platform_database,
                   # Only its test opens a database and runs the contracts.

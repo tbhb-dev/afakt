@@ -94,7 +94,7 @@ func TestGatePlatform(t *testing.T) {
 	} {
 		slot := newSlot(oldSlot)
 
-		err := app.NewGate(slot, platform, slog.New(slog.DiscardHandler)).Open(t.Context())
+		err := app.NewGate(slot, newSlot(), platform, slog.New(slog.DiscardHandler)).Open(t.Context())
 		if !errors.Is(err, want.err) || slot.looks != want.looks {
 			t.Errorf("%s: got %v after %d looks, want %v after %d",
 				platform, err, slot.looks, want.err, want.looks)
@@ -104,7 +104,7 @@ func TestGatePlatform(t *testing.T) {
 	slot := newSlot()
 	slot.err = errNoFolder
 
-	err := app.NewGate(slot, mac, slog.New(slog.DiscardHandler)).Open(t.Context())
+	err := app.NewGate(slot, newSlot(), mac, slog.New(slog.DiscardHandler)).Open(t.Context())
 	if !errors.Is(err, errNoFolder) {
 		t.Errorf("without a folder: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestGateLongHold(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		slot := newSlot(oldSlot)
-		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
+		gate := app.NewGate(slot, newSlot(), mac, slog.New(slog.DiscardHandler))
 		granted := make(chan error, 1)
 
 		go func() { granted <- gate.Acquire(t.Context()) }()
@@ -147,7 +147,7 @@ func TestGateStop(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		slot := newSlot(oldSlot)
-		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
+		gate := app.NewGate(slot, newSlot(), mac, slog.New(slog.DiscardHandler))
 		ctx, cancel := context.WithCancel(t.Context())
 		ended := make(chan error, 2)
 
@@ -188,7 +188,7 @@ func TestGateLog(t *testing.T) {
 	var text bytes.Buffer
 
 	slot := newSlot()
-	gate := app.NewGate(slot, mac, slog.New(slog.NewTextHandler(&text, nil)))
+	gate := app.NewGate(slot, newSlot(), mac, slog.New(slog.NewTextHandler(&text, nil)))
 
 	for _, change := range []func(){
 		func() {},
@@ -353,7 +353,7 @@ func TestGateOrders(t *testing.T) {
 
 			slot := newSlot()
 			run := gateRun{
-				slot: slot, gate: app.NewGate(slot, mac, slog.New(slog.DiscardHandler)),
+				slot: slot, gate: app.NewGate(slot, newSlot(), mac, slog.New(slog.DiscardHandler)),
 				granted: make(chan bool, 2), waiting: 0, out: false, running: false,
 			}
 			failed = run.play(ctx, events)

@@ -116,16 +116,39 @@ type Folders struct {
 // server has had its last word and the virtual machine is gone.
 func (f Folder) Listed() bool { return !f.Gone || f.Answer == "" }
 
+// Waits says whether the folder still needs its claim answered or its boot.
+func (f Folder) Waits() bool { return f.Unclaimed || f.Unbooted && f.Cause == nil }
+
+// TakesRoom says whether a start still occupies the worker's slot.
+func (f Folder) TakesRoom() bool { return !f.Gone || f.Answer == "" && f.Waits() }
+
+// RecordedEnd says whether the supervisor recorded an end, including a loss.
+func (f Folder) RecordedEnd() bool { return f.ExitCode != nil || !f.FinishedAt.IsZero() }
+
+// Overdue says which limit of a start that can still run has passed.
+func (f Folder) Overdue(now time.Time) string {
+	if f.Cause != nil || f.RecordedEnd() || f.Answer != "" || !f.Held && !f.Unbooted {
+		return ""
+	}
+
+	return Expired(now, f.Deadline, f.ExpiresAt)
+}
+
 // Entry is the start as a report has it.
 func (f Folder) Entry() StartReport {
 	phase := PhasePreparing
 
 	switch {
-	case !f.Held || f.ExitCode != nil:
+	case f.Cause != nil || f.RecordedEnd():
+		phase = PhaseEnding
+	case f.Unclaimed:
+	case f.Unbooted:
+		phase = PhaseStarting
+	case !f.Held:
 		phase = PhaseEnding
 	case !f.StartedAt.IsZero():
 		phase = PhaseRunning
-	case f.Marker:
+	case f.Marker || f.Claimed:
 		phase = PhaseStarting
 	}
 
@@ -140,7 +163,7 @@ func (f Folder) Entry() StartReport {
 func (f Folder) Result() (Result, bool) {
 	var result Result
 
-	if f.ExitCode == nil && !f.Gone {
+	if !f.RecordedEnd() && (!f.Gone || f.Waits()) {
 		return result, false
 	}
 
@@ -150,8 +173,10 @@ func (f Folder) Result() (Result, bool) {
 	result.Stdout.Missing, result.Stderr.Missing = true, true
 
 	switch {
+	case f.Cause != nil && (f.FinishedAt.IsZero() || !f.FinishedAt.Before(f.Cause.At)):
+		result.ExitCode, result.Reason = nil, f.Cause.Reason
 	case f.ExitCode != nil:
-	case f.Marker:
+	case f.Marker || f.RecordedEnd():
 		result.Reason = LostReason
 	default:
 		result.Reason = NotStartedReason

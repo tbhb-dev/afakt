@@ -51,15 +51,7 @@ func (r Reporter) deliver(
 	defer work.work.wait()
 
 	for ctx.Err() == nil {
-		sender := claim()
-
-		for _, start := range work.Folders.Scan(ctx).Starts {
-			work.clean(ctx, start)
-
-			if sender != nil && start.Answer == "" {
-				work.send(ctx, *sender, start)
-			}
-		}
+		work.pass(ctx, claim())
 
 		select {
 		case <-ctx.Done():
@@ -68,9 +60,33 @@ func (r Reporter) deliver(
 	}
 }
 
+// pass follows each durable start before taking a fresh offer.
+func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
+	found := d.Folders.Scan(ctx)
+
+	for _, start := range found.Starts {
+		d.clean(ctx, start)
+		d.limit(ctx, start)
+		d.halt(ctx, start)
+
+		if len(found.Unread) == 0 {
+			d.boot(ctx, sender, start)
+		}
+
+		if sender != nil && start.Answer == "" {
+			d.claim(ctx, *sender, start)
+			d.send(ctx, *sender, start)
+		}
+	}
+
+	if sender != nil && d.Starts != nil && d.Gate != nil && !d.work.running(prepareKey) && !d.taken.holds() {
+		d.take(ctx, *sender, found)
+	}
+}
+
 // clean has a dead start's virtual machine proven gone.
 func (d *delivery) clean(ctx context.Context, start workloads.Folder) {
-	if start.Held || start.Gone {
+	if start.Held || start.Gone || start.Waits() {
 		return
 	}
 
