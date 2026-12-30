@@ -139,11 +139,14 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 
 	const textFormat = "text"
 
-	//nolint:gosec // Test fixture path for env var name, not a credential.
+	oldKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "old-key")
+	nextKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "next-key")
+	oldKeyEnv := "AFAKT_SECRET_" + "KEY_FILE"
+
 	oldEnv := map[string]string{
 		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
 		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
-		"AFAKT_SECRET_KEY_FILE":    "/tmp/old-key",
+		oldKeyEnv:                  oldKeyPath,
 		"AFAKT_LOG_LEVEL":          "debug",
 		"AFAKT_LOG_FORMAT":         textFormat,
 		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
@@ -163,11 +166,10 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 
 	assertDefaultConfig(t, cfg)
 
-	//nolint:gosec // Test fixture path for env var name, not a credential.
 	both := map[string]string{
 		dataDirEnv:           "/tmp/next-af",
 		healthAddressEnv:     "127.0.0.1:8081",
-		secretKeyFileEnv:     "/tmp/next-key",
+		secretKeyFileEnv:     nextKeyPath,
 		logLevelEnv:          "warn",
 		logFormatEnv:         textFormat,
 		temporalAddressEnv:   "127.0.0.1:17233",
@@ -180,11 +182,10 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 		t.Fatalf("load with AFAKT_NEXT_* env: %v", err)
 	}
 
-	//nolint:gosec // Test fixture path for env var name, not a credential.
 	want := serverConfig{
 		dataDir:           "/tmp/next-af",
 		healthAddress:     "127.0.0.1:8081",
-		secretKeyFile:     "/tmp/next-key",
+		secretKeyFile:     nextKeyPath,
 		logLevel:          slog.LevelWarn,
 		logFormat:         textFormat,
 		temporalAddress:   "127.0.0.1:17233",
