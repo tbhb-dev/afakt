@@ -62,6 +62,7 @@ components:
   af_e2e: {in: test/e2e/af}
   afakt_e2e: {in: test/e2e/afakt}
   workload_e2e: {in: test/e2e/workload}
+  workload_next_e2e: {in: test/e2e/afakt-workload-next}  # it runs the built program
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
   layers_test: {in: test/layers}
