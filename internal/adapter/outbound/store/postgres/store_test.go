@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
+	"math/big"
 	"os"
 	"strings"
 	"testing"
@@ -33,17 +35,23 @@ func emptySchema(t *testing.T) string {
 	}
 
 	admin := storetest.OpenSQL(t, "pgx", dsn)
-	name := "store_" + strings.ToLower(rand.Text())
 
-	create := "CREATE ROLE " + name + " LOGIN; CREATE SCHEMA AUTHORIZATION " + name // #nosec G202 -- The name is letters and digits.
+	number, err := rand.Int(rand.Reader, big.NewInt(math.MaxInt64))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	_, err := admin.ExecContext(t.Context(), create)
+	name := "store_" + number.String()
+
+	create := "CREATE ROLE " + name + " LOGIN; CREATE SCHEMA AUTHORIZATION " + name // #nosec G202 -- The name is a number.
+
+	_, err = admin.ExecContext(t.Context(), create)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() {
-		drop := "DROP SCHEMA " + name + " CASCADE; DROP ROLE " + name // #nosec G202 -- The name is letters and digits.
+		drop := "DROP SCHEMA " + name + " CASCADE; DROP ROLE " + name // #nosec G202 -- The name is a number.
 
 		_, err := admin.ExecContext(context.Background(), drop)
 		if err != nil {
