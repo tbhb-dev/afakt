@@ -78,6 +78,8 @@ type server struct {
 	// stop ends the module's Run, and waits for it.
 	stop     func()
 	sequence int
+	// control is what the next report repeats, or nil.
+	control *int
 }
 
 func start(t *testing.T) *server {
@@ -168,7 +170,9 @@ func connect(t *testing.T, link, api sdk.Config) *server {
 		panic(err)
 	}
 
-	return &server{people: people, worker: workerClient, raw: raw, stop: nil, sequence: 0}
+	return &server{
+		people: people, worker: workerClient, raw: raw, stop: nil, sequence: 0, control: nil,
+	}
 }
 
 // shortFolder is a folder for a socket, whose path has a short limit that a
@@ -249,7 +253,7 @@ func (srv *server) report(ctx context.Context, starts ...worker.WorkerReportStar
 			Type:   worker.WorkerReportConditionTypeReady,
 			Status: worker.WorkerReportConditionStatusTrue, Reason: "",
 		}},
-		Starts: &starts, Complete: &complete, Control: nil,
+		Starts: &starts, Complete: &complete, Control: srv.control,
 	})
 }
 
@@ -680,6 +684,84 @@ func TestStopEndsReports(t *testing.T) {
 
 	if answer.JSON200.Reservations != nil {
 		t.Fatalf("an empty server answered %+v", answer.JSON200)
+	}
+}
+
+// A worker reads an answer without a control number and without lists as one to
+// a replaced report. So only such a report gets it: a taken report with nothing
+// to give gets the control number 0, and a report that repeats it is held.
+func TestAnswerWithNothing(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*answerNow)
+
+	defer cancel()
+
+	first, err := srv.report(ctx)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	nothing := first.JSON200
+	if nothing.Control == nil || *nothing.Control != 0 ||
+		nothing.Reservations != nil || nothing.Stops != nil {
+		t.Fatalf("a taken report with nothing to give got %s", first.Body)
+	}
+
+	t.Logf("taken, nothing to give: %s", bytes.TrimSpace(first.Body))
+	srv.heldUntilCreate(t, nothing.Control)
+
+	srv.sequence = 0 // The next report is older than the saved one.
+
+	replaced, err := srv.report(ctx)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Logf("replaced: %s", bytes.TrimSpace(replaced.Body))
+
+	if body := strings.TrimSpace(string(replaced.Body)); body != "{}" {
+		t.Errorf("a replaced report got %s", body)
+	}
+}
+
+// heldUntilCreate reports with control, and sees that the report stays open
+// until a create gives it a reservation.
+func (srv *server) heldUntilCreate(t *testing.T, control *int) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
+	defer cancel()
+
+	srv.control = control
+	answers := make(chan *worker.ReportWorkerResponse, 1)
+
+	go func() {
+		answer, err := srv.report(ctx)
+		if err != nil {
+			t.Error(err)
+		}
+
+		answers <- answer
+	}()
+
+	select {
+	case answer := <-answers:
+		t.Fatalf("a report with nothing new wasn't held: %+v", answer)
+	case <-time.After(time.Second):
+	}
+
+	srv.create(t)
+
+	answer := <-answers
+	if answer == nil || answer.JSON200 == nil || answer.JSON200.Reservations == nil ||
+		answer.JSON200.Control == nil || *answer.JSON200.Control <= *control {
+		t.Fatalf("the held report got %+v", answer)
 	}
 }
 

@@ -331,14 +331,16 @@ func startsOf(entries *[]api.WorkerReportStart) ([]workloads.StartReport, error)
 	return starts, failed
 }
 
-// answerOf leaves out what an answer doesn't have, so that one with nothing to
-// say is empty.
+// answerOf is empty only for a replaced report, because a worker reads an empty
+// answer as that. Every other one has the control number, also 0.
 func answerOf(answer workloads.Answer) ReportWorker200JSONResponse {
 	var message ReportWorker200JSONResponse
 
-	if answer.Control > 0 {
-		message.Control = new(int(answer.Control))
+	if answer.Replaced {
+		return message
 	}
+
+	message.Control = new(int(answer.Control))
 
 	if len(answer.Reserved) > 0 {
 		offers := make([]api.WorkerReservation, 0, len(answer.Reserved))
