@@ -1,7 +1,7 @@
 ---
 type: RFC
 title: Secret providers in the module of their vendor
-description: Proposes that the module for a vendor registers its secret types, with the adapter that renews a sign-in or makes a token, and that registry credentials are http-basic.
+description: Proposes that the module for a vendor registers its secret types, with the adapter that renews a sign-in or makes a token, and that a new resource, ImageRegistry, refers to the http-basic for its registry.
 x-afakt-id: 01mb3ehpebem2as115z7c68sjj
 x-afakt-label: RFC-0020
 x-afakt-rfc-status: draft
@@ -23,22 +23,21 @@ sidebar: {label: "Secret providers", order: 0}
 
 1. **Each vendor's module registers the secret types of that vendor,** with `RegisterSecretProvider`. It has the adapter that calls the vendor for them.
 2. **`secrets` doesn't know any vendor.** It keeps the stored values and their versions, the grants, the audit, and the decision when a renewal runs.
-3. **The credentials of a container registry are an `http-basic`.** The type `github-packages-token` goes away.
-4. **Sign-ins with OAuth to any service, without a module for it, come later.** No planned part of afakt uses one.
+3. **A container registry is a resource of the server, `ImageRegistry`.** Its spec refers to the secret to use, an `http-basic`. The type `github-packages-token` goes away.
+4. **One type `github-app` is for Git and for tools.** Only the `github` module uses the key of an App.
+5. **Sign-ins with OAuth to any service, without a module for it, come later.** No planned part of afakt uses one.
 
-The operator decided the first and the third. The rest is a proposal. afakt hasn't built any of this.
+The operator decided the first, the third, and the fourth. The details are a proposal. afakt hasn't built any of this.
 
 ## Types and their modules
 
 | Module | Types |
 | --- | --- |
 | `models` | `claude-code-oauth-token`, `codex-login`, `agy-login`, `anthropic-api-key`, `openai-api-key`, `gemini-api-key` |
-| `github` | `github-app`, `mcp-github-app`, `github-token`, `github-webhook-secret` |
+| `github` | `github-app`, `github-token`, `github-webhook-secret` |
 | `secrets` | Those without a vendor: `ssh-key`, `http-basic`, `http-token` |
 
 GitHub's webhooks, reads, and writes are already together in `github`. A later vendor also gets one module with everything about it. As in [RFC-0010](../0010-secret-types/types.md), the schemas of all types stay in `api/`.
-
-**`mcp-github-app` stays apart from `github-app`,** although both hold the key of an App. Tools get an App that can do more than an agent may, so the [gateway for the Model Context Protocol (MCP)](../../engineering/architecture/mcp-gateway/servers.md#credentials) checks each call. With one type for both, a workload's spec could use that App past the gateway.
 
 ## Registration
 
@@ -84,31 +83,51 @@ An adapter can do two jobs for a vendor, and they stay apart:
 | The stored secret | Gets a new version | Doesn't change |
 | Who starts it | `secrets`, one at a time for each secret | `github`, when a caller needs a token |
 | Interface | `Refresher` of RFC-0010 | None in `secrets` |
-| The result | Goes into the secret store | Stays in the memory of `github` until it ends |
+| The result | Goes into the secret store | Is only in memory: in `github`, and for a workload also in its supervisor and proxy |
 
 **Only `github` ever gets the key of an App.** The rest of the server gets tokens from it. Each token is for one recipient, with only the repositories and permissions that this recipient needs:
 
-- **The recipient is part of the grant and of its audit record.** It's a workload with its entry, a launch with its MCP server, or `github` itself. Without that record, nobody gets a token.
-- **`github` refuses a token of an `mcp-github-app`** for any recipient but the MCP gateway.
-- **After a rotation or deletion of the key,** `github` revokes the tokens that it made with it, and without an answer from GitHub they end by themselves within an hour.
+- **The recipient is part of the grant and of its audit record.** It's a workload with its entry, a launch with its server for the Model Context Protocol (MCP), or `github` itself. Without that record, nobody gets a token.
+- **For tools, the token goes only to GitHub's own MCP server.** `github` refuses any other, so a changed address can't get one.
+- **A token never goes to a second recipient,** even one with the same repositories and permissions. Otherwise, the audit record would be wrong, and the end of one recipient would take the other's token away.
+- **`github` revokes a token** when its recipient ends, and after a rotation or deletion of the key. Without an answer from GitHub, or after a restart of the server, which loses the tokens in memory, they end by themselves within an hour.
 
-## Registry credentials
+## Image registries
 
-A container registry takes a user name and a password, so its credentials are an `http-basic`:
+A person tells afakt about a registry once, and each pull from its host uses that:
 
-| Registry | `username` | `password` | `hosts` |
-| --- | --- | --- | --- |
-| GitHub's | The account | A classic token with only `read:packages` | `ghcr.io` |
-| Another one | What it asks for | What it asks for | Its host, and the one for its sign-in if that's another |
+```yaml
+kind: ImageRegistry
+metadata:
+  name: github
+spec:
+  host: ghcr.io
+  secretName: github-images
+```
 
-GitHub's registry and some others trade the password for a short-lived token. The library that pulls images does that, so it isn't part of the type. It sends the password only to the secret's `hosts`.
+| Field | Meaning | Without it |
+| --- | --- | --- |
+| `host` | The registry's host. A project has at most one `ImageRegistry` for each | Required |
+| `secretName` | An `http-basic` of the same project | afakt pulls without a sign-in |
 
-- **A setting lists the secrets for pulls,** with at most one for each host. Today, a pull takes the newest `github-packages-token` of the project. For an `http-basic` that would be a guess, because a person can store one for another purpose.
-- **Pulling images gets a grant for `http-basic`,** and that's a new user of the type.
-- **afakt no longer asks GitHub about the token when a person stores it.** A wrong one shows at the first pull, with the fault [`image-token-refused`](../../engineering/faults/image-token-refused.md).
-- **For the end date, the person passes `--expires`.** afakt can't read it from GitHub anymore, and warns before that date.
+A public image from a host without an `ImageRegistry` still works. For GitHub's registry, the secret has the account as `username` and a classic token with only `read:packages` as `password`.
 
-A registry whose passwords come from a key and end after some hours gets its own secret type, in the module of its vendor. `github` makes the tokens of an App the same way.
+- **The resource is in a new module, `images`.** The code for pulls, signatures, and the cache moves there from `workloads`. `workloads` asks `images` for an image, and `images` gets the grant from `secrets`.
+- **The password goes only to the secret's `hosts`,** also when the registry gives another address for its sign-in or redirects there. The server refuses an `ImageRegistry` whose `host` isn't one of them.
+- **A pull with a secret runs in the server,** as for afakt's private image today. The check of that image's signature stays. How the files get to a worker on another computer isn't part of this RFC.
+- **afakt no longer asks GitHub about the token when a person stores it.** A wrong one shows at the first pull, with the fault [`image-token-refused`](../../engineering/faults/image-token-refused.md), and in the `status` of the `ImageRegistry`. Today's check also refuses a token with more rights than `read:packages`, and after this nobody notices one.
+- **For the end date, the person passes `--expires`** with the secret. afakt can't read it from GitHub anymore, and warns before that date.
+
+A registry whose passwords come from a key and end after some hours gets its own secret type, in the module of its vendor. An `ImageRegistry` can then refer to that one too.
+
+## Secrets that workloads can't use
+
+**A workload's `credentials` can't have a secret that an `ImageRegistry` or an MCP server uses,** and neither of those can refer to one that a workload already has. Whoever needs both stores two secrets.
+
+- **For a registry,** the password then never leaves the server. If it may also push, an agent could otherwise replace an image that afakt runs later.
+- **For tools,** the App can do more than an agent may, and the [MCP gateway](../../engineering/architecture/mcp-gateway/servers.md#credentials) checks each call. A workload with a token of that App would get past those checks. With this rule, `github-app` is enough for both.
+
+`secrets` has the list of what refers to each secret, because it also refuses to delete one in use. It checks the rule for each new reference, and once more before each grant.
 
 ## Left out
 
@@ -123,19 +142,23 @@ A registry whose passwords come from a key and end after some hours gets its own
 
 ## Order of the builds
 
-The move to RFC-0018 goes first and doesn't wait for this. It puts all providers into `secrets`.
+RFC-0018 comes first. Its move doesn't wait for this, and puts all providers into `secrets` until the first build here takes those of a vendor out again.
 
-1. The registry, `RegisterSecretProvider`, and the test with the list. The providers for models move to `models`, with the code that runs the vendors' tools.
-2. `http-basic` for pulls, with its setting. `github-packages-token` goes, and a person stores the token again.
-3. `github-app` in `github`, with the tokens for each recipient.
-4. `mcp-github-app`, with the MCP gateway.
+1. `RegisterSecretProvider` with its registry, and the test with the list. Those for models move to `models`, with the code that runs the vendors' tools.
+2. The module `images` with `ImageRegistry`, and `http-basic` for pulls. `github-packages-token` goes.
+3. `github-app` in `github`, with the tokens for each recipient, and the rule for `credentials`.
+4. Tokens of an App for the MCP gateway, together with the gateway.
+
+Whoever saved a `github-packages-token` stores it again as an `http-basic`, because afakt doesn't convert it. The new server of RFC-0018 [starts with an empty database](../0018-module-layout/moving.md), and people sign in to the models again then.
 
 ## After approval
 
 | Page | Update |
 | --- | --- |
 | [RFC-0018](../0018-module-layout/index.md#forge-and-github) | The secret types of `github` and `models`, `RegisterSecretProvider`, `RegisterSecretSignIn`, and a rule for the test with the list |
-| [RFC-0010](../0010-secret-types/types.md#fields-of-each-type) | `github-packages-token` goes, and pulls use `http-basic` |
+| [RFC-0010](../0010-secret-types/types.md#fields-of-each-type) | `github-packages-token` goes, and `ImageRegistry` uses `http-basic` |
 | [Secrets](../../engineering/architecture/secrets/index.md) | `providers.md`, `types.md`, and the part of `access.md` on private images |
-| [MCP gateway](../../engineering/architecture/mcp-gateway/servers.md#credentials) | `mcp-login` is for later |
+| [MCP gateway](../../engineering/architecture/mcp-gateway/servers.md#credentials) | `mcp-login` is for later, and `github-app` replaces `mcp-github-app`. The account of the App goes into the MCP server's spec |
+| [Container images](../../engineering/architecture/workloads/container-images.md#sign-in-to-a-private-registry) | `ImageRegistry`, with its API, commands, schema, and object record, and the module `images` |
+| [The control for the packages token](../../engineering/security/controls/packages-token-stays-with-github.md) | It's about any registry, and says that the password goes only to the secret's `hosts`. Its tests have a registry that gives a foreign address for its sign-in, and one that redirects to a foreign host |
 | Manual | `afakt-secret-create.1.md`, for a registry's credentials |
