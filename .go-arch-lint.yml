@@ -171,6 +171,9 @@ components:
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   # RFC 0018's modules, one for each folder
+  mod_faults: {in: internal/modules/faults}
+  mod_faultstest: {in: internal/modules/faults/faultstest}
+  mod_faults_around: {in: internal/modules/faults/testdata/around}
   mod_web: {in: internal/modules/web}
   mod_web_site: {in: internal/modules/web/internal/site}
   mod_web_server: {in: internal/modules/web/afaktserver}
@@ -544,6 +547,9 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
+  mod_faults: {mayDependOn: [mod_faults, plat_errs], canUse: [failsafe, otel, rapid]}
+  mod_faultstest: {mayDependOn: [mod_faults], canUse: [otel]}
+  mod_faults_around: {mayDependOn: [mod_faults_around]}
   mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
   mod_web_site: {mayDependOn: [mod_web_site, plat_webroutes], canUse: [rapid]}  # Only a test uses rapid.
   mod_web_server:
