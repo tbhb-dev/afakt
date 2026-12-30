@@ -8,8 +8,8 @@ import (
 	"errors"
 	"fmt"
 
-	"go.tbhb.dev/afakt/internal/driver/hypervisor"
-	"go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/vmsandbox"
 )
 
 var errLaunchUsage = errors.New(

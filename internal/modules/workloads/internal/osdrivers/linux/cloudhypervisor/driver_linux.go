@@ -21,10 +21,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/hypervisor"
-	"go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"
-	"go.tbhb.dev/afakt/internal/support/capture"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/vmsandbox"
+	"go.tbhb.dev/afakt/internal/platform/capture"
 )
 
 const (
@@ -70,14 +70,20 @@ func New(program, launcher, dir string) *Driver {
 // Name names the VMM.
 func (*Driver) Name() string { return "cloud-hypervisor" }
 
-// Start checks what the host needs, and boots machine in the launcher's sandbox.
-// An error that wraps ErrUnavailable names what is missing. Start returns once
+// CheckHost returns nil if this computer has what a VM needs. Otherwise its
+// error wraps ErrUnavailable and names what is missing. It changes nothing.
+func (d *Driver) CheckHost(ctx context.Context) error {
+	return d.host.check(ctx, d.program, d.launcher)
+}
+
+// Start checks what CheckHost does, and boots machine in the launcher's sandbox.
+// Start returns once
 // Cloud Hypervisor runs, before the guest has connected. The VM ends if this
 // process dies.
 //
 //nolint:ireturn // Start has to match hypervisor.Driver, also for Cloud Hypervisor.
-func (d *Driver) Start(ctx context.Context, machine workload.Machine) (hypervisor.VM, error) {
-	err := d.host.check(ctx, d.program, d.launcher)
+func (d *Driver) Start(ctx context.Context, machine workloads.Machine) (hypervisor.VM, error) {
+	err := d.CheckHost(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +112,7 @@ func (d *Driver) Start(ctx context.Context, machine workload.Machine) (hyperviso
 
 // launch listens where the guest connects and then starts the launcher. A
 // failure leaves no process.
-func (d *Driver) launch(ctx context.Context, made folder, machine workload.Machine) (*vm, error) {
+func (d *Driver) launch(ctx context.Context, made folder, machine workloads.Machine) (*vm, error) {
 	// Cloud Hypervisor forwards the guest's connection to this socket.
 	path := fmt.Sprintf("%s_%d", filepath.Join(made.run, vsockName), machine.GuestPort)
 
@@ -139,7 +145,7 @@ func (d *Driver) launch(ctx context.Context, made folder, machine workload.Machi
 
 	running := &vm{
 		files: made, listener: listener, command: command, console: console,
-		exited: make(chan workload.VMExit, 1), done: make(chan struct{}),
+		exited: make(chan workloads.VMExit, 1), done: make(chan struct{}),
 		init: atomic.Pointer[os.File]{}, destroyed: atomic.Bool{}, status: 0, cleanup: nil,
 	}
 	started := make(chan error)
@@ -160,7 +166,7 @@ type vm struct {
 	listener  net.Listener
 	command   *exec.Cmd
 	console   *os.File
-	exited    chan workload.VMExit
+	exited    chan workloads.VMExit
 	done      chan struct{} // Closed once nothing of the VM is left.
 	init      atomic.Pointer[os.File]
 	destroyed atomic.Bool
@@ -174,7 +180,7 @@ type vm struct {
 func (v *vm) Guest() net.Listener { return v.listener }
 
 // Exited delivers one value once the VM has ended.
-func (v *vm) Exited() <-chan workload.VMExit { return v.exited }
+func (v *vm) Exited() <-chan workloads.VMExit { return v.exited }
 
 // Destroy kills the VM and waits until no process and no socket of it is left.
 func (v *vm) Destroy(ctx context.Context) error {
@@ -295,17 +301,17 @@ func (v *vm) finish() {
 		v.status = signalStatus + int(wait.Signal())
 	}
 
-	reason := workload.VMFailed
+	reason := workloads.VMFailed
 	if v.destroyed.Load() {
-		reason = workload.VMDestroyed
+		reason = workloads.VMDestroyed
 	}
 
 	// A launcher that exited with 0 stopped by itself, even if Destroy came next.
 	if v.status == 0 {
-		reason = workload.VMStopped
+		reason = workloads.VMStopped
 	}
 
-	if reason == workload.VMFailed {
+	if reason == workloads.VMFailed {
 		slog.Error("the hypervisor failed", "status", v.status, "console", string(v.tail()))
 	}
 
@@ -315,7 +321,7 @@ func (v *vm) finish() {
 	}
 
 	v.cleanup = errors.Join(err, v.console.Close(), v.files.remove())
-	v.exited <- workload.VMExit{Status: v.status, Reason: reason}
+	v.exited <- workloads.VMExit{Status: v.status, Reason: reason}
 
 	close(v.done)
 }

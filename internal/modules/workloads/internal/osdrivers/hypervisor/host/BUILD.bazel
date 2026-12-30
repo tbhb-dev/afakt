@@ -20,21 +20,21 @@ go_library(
         "host_windows.go",
         "nocgo_darwin.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/driver/hypervisor/host",
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host",
     visibility = ["//:__subpackages__"],
     # keep
     # Gazelle cannot infer the pure transition from the cgo build tag.
     deps = [
-        "//internal/driver/hypervisor",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor",
     ] + select({
         ":darwin_cgo": [
-            "//internal/driver/macos/vz",
+            "//internal/modules/workloads/internal/osdrivers/macos/vz",
         ],
         "@rules_go//go/platform:android": [
-            "//internal/driver/linux/cloudhypervisor",
+            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/driver/linux/cloudhypervisor",
+            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
         ],
         "//conditions:default": [],
     }),
@@ -46,10 +46,12 @@ go_test(
     embed = [":host"],
     deps = select({
         "@rules_go//go/platform:android": [
-            "//internal/driver/hypervisor",
+            "//internal/modules/workloads/internal/osdrivers/hypervisor",
+            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/driver/hypervisor",
+            "//internal/modules/workloads/internal/osdrivers/hypervisor",
+            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
         ],
         "//conditions:default": [],
     }),

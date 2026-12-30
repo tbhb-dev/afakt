@@ -4,7 +4,7 @@
 // Package host picks the hypervisor driver of the system that a program is built for.
 package host
 
-import "go.tbhb.dev/afakt/internal/driver/hypervisor"
+import "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 
 // New returns this system's driver.
 //

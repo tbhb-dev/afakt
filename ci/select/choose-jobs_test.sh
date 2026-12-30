@@ -51,7 +51,10 @@ bazel() {
   *//images/vm-base:arm64*) printf '%s\n' //images/kernel:common.config //images/kernel:vz-arm64.config \
     //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
   *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af:main.go //images/af:version_test.sh ;;
-  *hostile_test*) echo //internal/driver/linux/vmsandbox:launcher.go ;;
+  *hostile_test*)
+    printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
+      //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go
+    ;;
   *boottest_test*)
     printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
       //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
@@ -59,6 +62,9 @@ bazel() {
     if [[ $* == *//test/e2e/workload:workload_test* ]]; then
       printf '%s\n' //test/e2e/workload:workload_test.go //cmd/afakt-workload:main.go
     fi
+    [[ $* != *osdrivers/hypervisor/host* ]] ||
+      printf '%s\n' //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go \
+        //internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor:driver_linux.go
     ;;
   *) return 1 ;;
   esac
@@ -223,6 +229,16 @@ for file in job_linux.go job_linux_test.go job_windows.go job_windows_test.go; d
   change "internal/platform/osdrivers/job/$file"
 done
 change internal/modules/area/internal/adapters/name/osdrivers/name_unix.go mac
+# A folder for one system decides for every file in it, also a BUILD file.
+drivers=internal/modules/workloads/internal/osdrivers
+change "$drivers/hypervisor/hypervisor.go" mac
+change "$drivers/macos/vz/BUILD.bazel" mac
+change "$drivers/linux/other/BUILD.bazel"
+change "$drivers/windows/hcs/BUILD.bazel"
+change "$drivers/hypervisor/linux/BUILD.bazel"
+# The module's Linux drivers pick the jobs that the old ones do.
+change "$drivers/linux/vmsandbox/launcher.go" hostile boot
+change "$drivers/linux/cloudhypervisor/driver_linux.go" boot
 # What signs a Mac program, and the workflows.
 change cmd/afakt/BUILD.bazel binary mac
 change cmd/afakt-server/BUILD.bazel binary mac
@@ -276,6 +292,9 @@ change internal/platform/osdrivers/job/job_darwin.go binary mac
 change internal/platform/osdrivers/job/job_unix.go binary mac
 change internal/platform/osdrivers/job/job_unix_test.go binary mac
 change internal/platform/osdrivers/job/job.go binary mac
+change "$drivers/windows/hcs/BUILD.bazel" binary
+change "$drivers/linux/other/BUILD.bazel"
+change "$drivers/macos/vz/BUILD.bazel" binary mac
 change internal/driver/windows/programs/programs_windows.go binary
 change internal/byname/disk_windows_test.go binary
 change internal/driver/macos/programs/programs_darwin.go binary mac

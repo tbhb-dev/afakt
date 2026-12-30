@@ -4,9 +4,11 @@
 package host //nolint:testpackage // Check arm64 without an arm64 runner.
 
 import (
+	"errors"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor"
 )
 
 func TestPick(t *testing.T) {
@@ -19,6 +21,23 @@ func TestPick(t *testing.T) {
 
 	if got := pick("amd64", "/bin/afakt-workload", t.TempDir()).Name(); got != "cloud-hypervisor" {
 		t.Errorf("pick(amd64).Name() = %q; want %q", got, "cloud-hypervisor")
+	}
+}
+
+// Each architecture says for itself why it can't run a workload.
+func TestCheckHost(t *testing.T) {
+	t.Parallel()
+
+	launcher := t.TempDir() + "/afakt-workload" // Nothing is beside it.
+
+	for arch, want := range map[string]error{
+		"arm64": hypervisor.ErrNone,
+		"amd64": cloudhypervisor.ErrUnavailable,
+	} {
+		err := pick(arch, launcher, t.TempDir()).CheckHost(t.Context())
+		if !errors.Is(err, want) {
+			t.Errorf("pick(%s).CheckHost() = %v; want %v", arch, err, want)
+		}
 	}
 }
 

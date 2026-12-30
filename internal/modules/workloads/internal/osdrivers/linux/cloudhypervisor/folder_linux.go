@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (
@@ -37,7 +37,7 @@ type folder struct {
 	root, images, disks, run string
 }
 
-func checkMachine(machine workload.Machine) error {
+func checkMachine(machine workloads.Machine) error {
 	if machine.VCPUs < 1 || machine.MemoryBytes < mebibyte || machine.MemoryBytes%mebibyte != 0 ||
 		machine.GuestPort == 0 {
 		return fmt.Errorf("%w: needs CPUs, whole MiB of memory and a guest port", errMachine)
@@ -54,7 +54,7 @@ func checkMachine(machine workload.Machine) error {
 
 // newFolder creates the directories and links the machine's files into them.
 // It fails if one of them exists, and leaves that one alone.
-func newFolder(dir string, machine workload.Machine) (folder, error) {
+func newFolder(dir string, machine workloads.Machine) (folder, error) {
 	err := checkMachine(machine)
 	if err != nil {
 		return folder{}, err
@@ -90,7 +90,7 @@ func newFolder(dir string, machine workload.Machine) (folder, error) {
 
 // link gives the sandbox each file by a hard link, so a disk's data stays in
 // the caller's file.
-func (f folder) link(machine workload.Machine) error {
+func (f folder) link(machine workloads.Machine) error {
 	links := map[string]string{
 		filepath.Join(f.images, kernelName): machine.Kernel,
 		filepath.Join(f.images, initrdName): machine.Initrd,
@@ -145,7 +145,7 @@ func removeAll(paths []string) error {
 
 // hypervisorArgs are Cloud Hypervisor's options, with paths inside the sandbox.
 // The machine must have passed checkMachine.
-func hypervisorArgs(machine workload.Machine) []string {
+func hypervisorArgs(machine workloads.Machine) []string {
 	args := []string{
 		"--api-socket", "path=/sockets/" + apiName,
 		"--kernel", "/images/" + kernelName,

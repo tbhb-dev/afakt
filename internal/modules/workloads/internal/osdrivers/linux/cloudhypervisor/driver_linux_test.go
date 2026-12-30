@@ -24,9 +24,9 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/hypervisor"
-	"go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor"
 )
 
 // The driver looks for the children of the launcher's first thread, because
@@ -122,8 +122,8 @@ func obey(conn net.Conn, mode string) int {
 	return status
 }
 
-func testVM(dir, mode string) workload.Machine {
-	return workload.Machine{
+func testVM(dir, mode string) workloads.Machine {
+	return workloads.Machine{
 		Kernel: filepath.Join(dir, "boot.img"), Initrd: filepath.Join(dir, "boot.img"),
 		CommandLine: mode, VCPUs: 1, MemoryBytes: 1 << 29, GuestPort: 1024, Disks: nil,
 	}
@@ -196,7 +196,7 @@ func alive(pid int) bool {
 }
 
 // checkEnd checks the one exit, and that no folder of the VM is left.
-func checkEnd(t *testing.T, running hypervisor.VM, dir string, want workload.VMExit) {
+func checkEnd(t *testing.T, running hypervisor.VM, dir string, want workloads.VMExit) {
 	t.Helper()
 
 	if exit := <-running.Exited(); exit != want {
@@ -227,9 +227,9 @@ func TestEndOfVM(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
-	for send, want := range map[string]workload.VMExit{
-		"0": {Status: 0, Reason: workload.VMStopped},
-		"9": {Status: 9, Reason: workload.VMFailed},
+	for send, want := range map[string]workloads.VMExit{
+		"0": {Status: 0, Reason: workloads.VMStopped},
+		"9": {Status: 9, Reason: workloads.VMFailed},
 	} {
 		dir := t.TempDir()
 
@@ -281,7 +281,7 @@ func TestDestroy(t *testing.T) {
 		}
 
 		// SIGKILL.
-		checkEnd(t, running, dir, workload.VMExit{Status: 128 + 9, Reason: workload.VMDestroyed})
+		checkEnd(t, running, dir, workloads.VMExit{Status: 128 + 9, Reason: workloads.VMDestroyed})
 	}
 }
 
@@ -301,7 +301,7 @@ func TestDestroyAfterShutdown(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	checkEnd(t, running, dir, workload.VMExit{Status: 0, Reason: workload.VMStopped})
+	checkEnd(t, running, dir, workloads.VMExit{Status: 0, Reason: workloads.VMStopped})
 }
 
 // The guest's socket has the longest path, and Linux takes 107 bytes.
@@ -437,8 +437,8 @@ func TestVMEndsWithItsStarter(t *testing.T) {
 	}
 }
 
-// A host that lacks a part gives one error that names it, and Start makes
-// nothing.
+// A host that lacks a part gives one error that names it, to CheckHost and to
+// Start, and neither makes anything.
 func TestMissingFromHost(t *testing.T) {
 	t.Parallel()
 
@@ -484,18 +484,49 @@ func TestMissingFromHost(t *testing.T) {
 		driver := cloudhypervisor.New(test.program, test.launcher, dir)
 		driver.FakeHost(test.kvm, test.sandbox)
 
-		running, err := driver.Start(t.Context(), testVM(dir, "wait"))
-		if running != nil || !errors.Is(err, cloudhypervisor.ErrUnavailable) ||
-			!strings.Contains(err.Error(), test.want) {
-			t.Errorf("Start = %v; want %q", err, test.want)
-		}
+		checkRefused(t, driver, dir, test.want)
+	}
+}
 
-		checkRemoved(t, dir)
+// checkRefused checks that CheckHost and Start both say want, and make nothing.
+func checkRefused(t *testing.T, driver *cloudhypervisor.Driver, dir, want string) {
+	t.Helper()
 
-		_, err = os.Lstat(filepath.Join(dir, "console"))
-		if !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("%s: console file: %v", test.want, err)
+	checked := driver.CheckHost(t.Context())
+	running, err := driver.Start(t.Context(), testVM(dir, "wait"))
+
+	for call, got := range map[string]error{"CheckHost": checked, "Start": err} {
+		if !errors.Is(got, cloudhypervisor.ErrUnavailable) || !strings.Contains(got.Error(), want) {
+			t.Errorf("%s = %v; want %q", call, got, want)
 		}
+	}
+
+	if running != nil {
+		t.Errorf("%s: Start returned a VM", want)
+	}
+
+	checkRemoved(t, dir)
+
+	_, err = os.Lstat(filepath.Join(dir, "console"))
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s: console file: %v", want, err)
+	}
+}
+
+// A check of a host that lacks nothing makes nothing either.
+func TestCheckHostMakesNothing(t *testing.T) {
+	t.Parallel()
+
+	dir := testDir(t)
+
+	err := testDriver(dir).CheckHost(t.Context())
+	if err != nil {
+		t.Errorf("CheckHost = %v; want nil", err)
+	}
+
+	left, err := os.ReadDir(dir)
+	if err != nil || len(left) != 1 { // The boot image that testDir made.
+		t.Errorf("the folder has %v, %v", left, err)
 	}
 }
 

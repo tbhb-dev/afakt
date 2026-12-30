@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const base = "base"
@@ -19,7 +19,7 @@ func TestCheckDisks(t *testing.T) {
 	for name, want := range map[string]error{
 		"work": nil, base: os.ErrInvalid, "a b": os.ErrInvalid, `..\x`: os.ErrInvalid,
 	} {
-		err := checkDisks([]workload.Disk{
+		err := checkDisks([]workloads.Disk{
 			{Name: base, Path: "", ReadOnly: true}, {Name: name, Path: "", ReadOnly: false},
 		})
 		if !errors.Is(err, want) {
@@ -32,10 +32,10 @@ func TestCheckDisks(t *testing.T) {
 func TestExit(t *testing.T) {
 	t.Parallel()
 
-	for report, want := range map[string]workload.VMExit{
-		`{"Status":0,"ExitType":"GracefulExit"}`: {Status: 0, Reason: workload.VMStopped},
-		`{"ExitType":"ForcedExit"}`:              {Status: 0, Reason: workload.VMDestroyed},
-		"":                                       {Status: -1, Reason: workload.VMFailed},
+	for report, want := range map[string]workloads.VMExit{
+		`{"Status":0,"ExitType":"GracefulExit"}`: {Status: 0, Reason: workloads.VMStopped},
+		`{"ExitType":"ForcedExit"}`:              {Status: 0, Reason: workloads.VMDestroyed},
+		"":                                       {Status: -1, Reason: workloads.VMFailed},
 	} {
 		if got := exit(report, nil, report != ""); got != want {
 			t.Errorf("exit(%q) = %+v", report, got)

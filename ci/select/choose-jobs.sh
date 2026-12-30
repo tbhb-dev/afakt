@@ -37,13 +37,15 @@ touches() {
   return 1
 }
 
-# A changed file below an osdrivers folder is tested on macOS. Its name says which systems
-# build it, and a file that names none is for all three (RFC 0018, "Choosing the CI
+# A changed file below an osdrivers folder is tested on macOS. Its folder or its name says
+# which systems build it, and a file that names none is for all three (RFC 0018, "Choosing the CI
 # runners"). Every change is tested on Linux.
 osdrivers_on_mac() {
   local path
   while IFS= read -r path; do
     case $path in
+    */osdrivers/linux/* | */osdrivers/*/linux/*) ;;
+    */osdrivers/windows/* | */osdrivers/*/windows/*) ;;
     */osdrivers/*_linux.go | */osdrivers/*_linux_test.go) ;;
     */osdrivers/*_windows.go | */osdrivers/*_windows_test.go) ;;
     */osdrivers/*) return 0 ;;
@@ -182,16 +184,22 @@ needs() {
   # their own sake.
   binary)
     touches '.github/workflows/*' 'cmd/*' ||
-      feeds "$(job_targets binary || true) - //internal/driver/linux/..."
+      feeds "$(job_targets binary || true) - //internal/driver/linux/... -
+        //internal/modules/workloads/internal/osdrivers/linux/..."
     ;;
   # What goes into one guest image.
   amd64_image) feeds //images/vm-base:amd64 ;;
   arm_image) feeds //images/vm-base:arm64 ;;
-  hostile) feeds //internal/driver/linux/vmsandbox/hostile:hostile_test ;;
-  # The Linux guest boot and local workload tests.
+  hostile)
+    feeds '//internal/driver/linux/vmsandbox/hostile:hostile_test +
+      //internal/modules/workloads/internal/osdrivers/linux/vmsandbox/hostile:hostile_test'
+    ;;
+  # The Linux guest boot and local workload tests. None of them runs the module's
+  # drivers yet, but a change to one picks what a change to the old one does.
   boot)
     feeds '//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test +
-      //test/e2e/workload:workload_test'
+      //test/e2e/workload:workload_test +
+      //internal/modules/workloads/internal/osdrivers/hypervisor/host'
     ;;
   # The tests of the image with the coding agents. The query names its af layers
   # alone, because a query of the image itself would download the agents.
@@ -215,7 +223,10 @@ own() {
     touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ||
       osdrivers_on_mac
     ;;
-  binary) own mac || touches 'internal/driver/windows/*' '*_windows.*' '*_windows_*' ;;
+  binary)
+    own mac || touches 'internal/driver/windows/*' '*/osdrivers/windows/*' \
+      '*_windows.*' '*_windows_*'
+    ;;
   arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
   agents) touches 'images/workload-agents/*' 'images/base-*' ;;
   *)

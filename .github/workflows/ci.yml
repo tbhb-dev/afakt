@@ -577,6 +577,7 @@ jobs:
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/driver/... //internal/platform/osdrivers/...
+          //internal/modules/workloads/internal/osdrivers/...
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4

@@ -14,12 +14,12 @@ import (
 
 	"github.com/Code-Hex/vz/v4"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // configuration describes spec to the framework. Its devices are a VM socket,
 // an entropy source and spec's disks.
-func configuration(spec workload.Machine) (*vz.VirtualMachineConfiguration, error) {
+func configuration(spec workloads.Machine) (*vz.VirtualMachineConfiguration, error) {
 	if spec.VCPUs < 1 || spec.MemoryBytes < 1 {
 		return nil, os.ErrInvalid
 	}
@@ -127,7 +127,7 @@ func attachDevices(config *vz.VirtualMachineConfiguration) error {
 	return nil
 }
 
-func storage(disk workload.Disk) (*vz.VirtioBlockDeviceConfiguration, error) {
+func storage(disk workloads.Disk) (*vz.VirtioBlockDeviceConfiguration, error) {
 	// Without a mode, macOS can read past its own cache. On an M1 Mac with macOS 27.2,
 	// that damaged the guest's memory while the guest read a disk (tbhb-dev/afakt#1165).
 	image, err := vz.NewDiskImageStorageDeviceAttachmentWithCacheAndSync(

@@ -17,8 +17,8 @@ import (
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 )
 
 // Driver starts VMs. Each VM gets the right to change its files, so they must be
@@ -35,7 +35,7 @@ type machineVM struct {
 	files     []string // Those that the VM's account may open.
 	destroyed atomic.Bool
 	done      chan struct{} // Closed once nothing of the VM is left.
-	exited    chan workload.VMExit
+	exited    chan workloads.VMExit
 	cleanup   error // Set before done closes.
 
 	lock   sync.Mutex // Keeps system open while a call uses it.
@@ -45,13 +45,17 @@ type machineVM struct {
 // Name names the VMM.
 func (Driver) Name() string { return "hcs" }
 
-// Start checks what the host needs, and boots machine. An error that wraps
-// ErrUnavailable names what is missing. Start returns once the VM runs, before
-// the guest has connected. The VM ends if this process dies.
+// CheckHost returns nil if this computer has the functions that a VM needs.
+// Otherwise its error wraps ErrUnavailable and names what is missing. It doesn't
+// ask whether this account may start a VM.
+func (Driver) CheckHost(context.Context) error { return checkHost() }
+
+// Start checks what CheckHost does, and boots machine. Start returns once the VM
+// runs, before the guest has connected. The VM ends if this process dies.
 //
 //nolint:ireturn // Start has to match hypervisor.Driver, also on Windows.
-func (d Driver) Start(ctx context.Context, machine workload.Machine) (hypervisor.VM, error) {
-	err := checkHost()
+func (d Driver) Start(ctx context.Context, machine workloads.Machine) (hypervisor.VM, error) {
+	err := d.CheckHost(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +72,7 @@ func (d Driver) Start(ctx context.Context, machine workload.Machine) (hypervisor
 
 	made := new(machineVM)
 	made.name = "afakt-" + rand.Text()
-	made.done, made.exited = make(chan struct{}), make(chan workload.VMExit, 1)
+	made.done, made.exited = make(chan struct{}), make(chan workloads.VMExit, 1)
 
 	err = made.start(ctx, machine, d.Console)
 	if err != nil {
@@ -98,7 +102,7 @@ func (l hvsock) Accept() (net.Conn, error) {
 func (vm *machineVM) Guest() net.Listener { return vm.guest }
 
 // Exited delivers one value once the VM has ended.
-func (vm *machineVM) Exited() <-chan workload.VMExit { return vm.exited }
+func (vm *machineVM) Exited() <-chan workloads.VMExit { return vm.exited }
 
 // Destroy stops the VM without asking the guest, and returns once nothing of it
 // is left.
@@ -124,7 +128,7 @@ func (vm *machineVM) Destroy(ctx context.Context) error {
 }
 
 func (vm *machineVM) start(
-	ctx context.Context, machine workload.Machine, console io.Writer,
+	ctx context.Context, machine workloads.Machine, console io.Writer,
 ) error {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
@@ -178,7 +182,7 @@ func (vm *machineVM) start(
 	return nil
 }
 
-func (vm *machineVM) grant(machine workload.Machine) error {
+func (vm *machineVM) grant(machine workloads.Machine) error {
 	files := append(make([]string, 0, len(machine.Disks)+bootFiles), machine.Kernel, machine.Initrd)
 	for _, disk := range machine.Disks {
 		files = append(files, disk.Path)

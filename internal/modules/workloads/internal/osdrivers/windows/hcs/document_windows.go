@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (
@@ -27,7 +27,7 @@ type object = map[string]any
 
 // document describes the VM to the compute service. Only account may reach the
 // guest's sockets, and the VM ends when the last handle to it closes.
-func document(machine workload.Machine, pipe, account string) (string, error) {
+func document(machine workloads.Machine, pipe, account string) (string, error) {
 	attachments := object{}
 	luns := make([]string, 0, len(machine.Disks))
 
@@ -75,8 +75,8 @@ func document(machine workload.Machine, pipe, account string) (string, error) {
 }
 
 // absolute makes the paths fit for the compute service, which has its own folder.
-func absolute(machine workload.Machine) (workload.Machine, error) {
-	disks := make([]workload.Disk, len(machine.Disks))
+func absolute(machine workloads.Machine) (workloads.Machine, error) {
+	disks := make([]workloads.Disk, len(machine.Disks))
 	copy(disks, machine.Disks)
 	machine.Disks = disks
 

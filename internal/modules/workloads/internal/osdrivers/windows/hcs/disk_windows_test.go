@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/driver/windows/hcs"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/windows/hcs"
 )
 
 const diskSize = 1 << 20

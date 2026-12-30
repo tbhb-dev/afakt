@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-func testMachine(t *testing.T, dir string) workload.Machine {
+func testMachine(t *testing.T, dir string) workloads.Machine {
 	t.Helper()
 
 	for _, name := range []string{"vmlinuz", "initrd.img", "base.img", "work.img"} {
@@ -24,10 +24,10 @@ func testMachine(t *testing.T, dir string) workload.Machine {
 		}
 	}
 
-	return workload.Machine{
+	return workloads.Machine{
 		Kernel: filepath.Join(dir, "vmlinuz"), Initrd: filepath.Join(dir, "initrd.img"),
 		CommandLine: "panic=1", VCPUs: 2, MemoryBytes: 512 << 20, GuestPort: 1024,
-		Disks: []workload.Disk{
+		Disks: []workloads.Disk{
 			{Name: "base", Path: filepath.Join(dir, "base.img"), ReadOnly: true},
 			{Name: "work", Path: filepath.Join(dir, "work.img"), ReadOnly: false},
 		},
@@ -95,14 +95,14 @@ func checkEmpty(t *testing.T, dir string) {
 func TestBadMachine(t *testing.T) {
 	t.Parallel()
 
-	for name, change := range map[string]func(*workload.Machine){
-		"no CPUs":     func(m *workload.Machine) { m.VCPUs = 0 },
-		"odd memory":  func(m *workload.Machine) { m.MemoryBytes++ },
-		"no port":     func(m *workload.Machine) { m.GuestPort = 0 },
-		"disk path":   func(m *workload.Machine) { m.Disks[0].Name = "../x" },
-		"taken name":  func(m *workload.Machine) { m.Disks[0].Name = kernelName },
-		"no file":     func(m *workload.Machine) { m.Kernel += ".missing" },
-		"a directory": func(m *workload.Machine) { m.Initrd = filepath.Dir(m.Initrd) },
+	for name, change := range map[string]func(*workloads.Machine){
+		"no CPUs":     func(m *workloads.Machine) { m.VCPUs = 0 },
+		"odd memory":  func(m *workloads.Machine) { m.MemoryBytes++ },
+		"no port":     func(m *workloads.Machine) { m.GuestPort = 0 },
+		"disk path":   func(m *workloads.Machine) { m.Disks[0].Name = "../x" },
+		"taken name":  func(m *workloads.Machine) { m.Disks[0].Name = kernelName },
+		"no file":     func(m *workloads.Machine) { m.Kernel += ".missing" },
+		"a directory": func(m *workloads.Machine) { m.Initrd = filepath.Dir(m.Initrd) },
 	} {
 		dir := t.TempDir()
 		machine := testMachine(t, dir)

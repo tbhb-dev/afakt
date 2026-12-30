@@ -9,7 +9,7 @@ import (
 	"os"
 	"regexp"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // The other drivers take the same names.
@@ -17,7 +17,7 @@ var diskName = regexp.MustCompile("^[a-z0-9-]{1,14}$")
 
 // checkDisks refuses names that the guest couldn't tell apart, or that would add
 // to the kernel's command line.
-func checkDisks(disks []workload.Disk) error {
+func checkDisks(disks []workloads.Disk) error {
 	taken := map[string]bool{}
 
 	for _, disk := range disks {
@@ -33,7 +33,7 @@ func checkDisks(disks []workload.Disk) error {
 
 // exit reads the service's report about a VM that ended. A VM whose guest shut
 // down has stopped, though Destroy comes before the report.
-func exit(report string, err error, destroyed bool) workload.VMExit {
+func exit(report string, err error, destroyed bool) workloads.VMExit {
 	var ended struct {
 		Status   int32  `json:"status"`
 		ExitType string `json:"exitType"`
@@ -47,14 +47,14 @@ func exit(report string, err error, destroyed bool) workload.VMExit {
 		ended.Status = -1
 	}
 
-	reason := workload.VMFailed
+	reason := workloads.VMFailed
 
 	switch {
 	case ended.Status == 0 && ended.ExitType == "GracefulExit":
-		reason = workload.VMStopped
+		reason = workloads.VMStopped
 	case destroyed:
-		reason = workload.VMDestroyed
+		reason = workloads.VMDestroyed
 	}
 
-	return workload.VMExit{Status: int(ended.Status), Reason: reason}
+	return workloads.VMExit{Status: int(ended.Status), Reason: reason}
 }

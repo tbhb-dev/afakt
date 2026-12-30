@@ -17,7 +17,7 @@ import (
 
 	"github.com/Microsoft/go-winio"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const work = "work"
@@ -25,13 +25,13 @@ const work = "work"
 func TestDocument(t *testing.T) {
 	t.Parallel()
 
-	text, err := document(workload.Machine{
+	text, err := document(workloads.Machine{
 		Kernel:      `C:\w\kernel`,
 		Initrd:      `C:\w\initrd`,
 		CommandLine: "panic=1",
 		VCPUs:       2,
 		MemoryBytes: 1 << 30,
-		Disks: []workload.Disk{
+		Disks: []workloads.Disk{
 			{Name: base, Path: `C:\w\vm\base.vhd`, ReadOnly: true},
 			{Name: "scratch", Path: `C:\w\vm\scratch.vhd`, ReadOnly: false},
 			{Name: work, Path: `C:\w\vm\work.vhd`, ReadOnly: false},
@@ -66,12 +66,24 @@ func TestDocument(t *testing.T) {
 	}
 }
 
+// The answer depends on the computer, but a refusal names what's missing.
+func TestCheckHost(t *testing.T) {
+	t.Parallel()
+
+	var driver Driver
+
+	err := driver.CheckHost(t.Context())
+	if err != nil && !errors.Is(err, ErrUnavailable) {
+		t.Errorf("CheckHost() = %v; want nil or %v", err, ErrUnavailable)
+	}
+}
+
 func TestAbsolute(t *testing.T) {
 	t.Parallel()
 
-	disks := []workload.Disk{{Name: work, Path: work, ReadOnly: false}}
+	disks := []workloads.Disk{{Name: work, Path: work, ReadOnly: false}}
 
-	machine, err := absolute(workload.Machine{
+	machine, err := absolute(workloads.Machine{
 		Kernel: "kernel", Initrd: "initrd", CommandLine: "", VCPUs: 0, MemoryBytes: 0,
 		Disks: disks, GuestPort: 0,
 	})

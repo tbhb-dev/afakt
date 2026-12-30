@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"go.tbhb.dev/afakt/internal/driver/hypervisor"
-	"go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor"
 )
 
 // New returns this system's driver. It can't fail, so that Start reports what's missing.

@@ -6,9 +6,11 @@
 // Package host picks the hypervisor driver of the system that a program is built for.
 package host
 
-import "go.tbhb.dev/afakt/internal/driver/hypervisor"
+import "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 
-// New returns this system's driver.
+// New returns this system's driver. A build without cgo can't use
+// Virtualization.framework, so it gets None, whose CheckHost says nothing about
+// this Mac. A program without cgo that needs to know has to ask afakt-workload.
 //
 //nolint:ireturn // Callers must not see which system's driver they have.
 func New(_, _ string) hypervisor.Driver { return hypervisor.None{} }

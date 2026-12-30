@@ -524,9 +524,9 @@ func checkLimited(found map[string][]string, folder string, files []source, only
 	}
 }
 
-// moved is where RFC 0018 puts code for one system that more than one module uses.
-// The rules on where such code goes don't cover it. The rule on imports does.
-var moved = regexp.MustCompile(`^internal/platform/osdrivers(/|$)`)
+// moved is where RFC 0018 puts code for one system, for more than one module or for
+// one. The rules on where such code goes don't cover it. The rule on imports does.
+var moved = regexp.MustCompile(`^internal/(platform|modules/[^/]+/internal)/osdrivers(/|$)`)
 
 // checkFile applies the rules for the file's folder.
 func checkFile(found map[string][]string, folder string, file source) {
@@ -1068,6 +1068,25 @@ func TestGuestMistakes(t *testing.T) {
 		"a function that only Linux has is fine": {
 			map[string]string{guest: shared, "internal/guest/p/b_linux.go": xsys}, "",
 		},
+	} {
+		mistake.check(t, name)
+	}
+}
+
+// TestModuleDrivers plants code for Linux in a module's folder for it, and outside.
+func TestModuleDrivers(t *testing.T) {
+	t.Parallel()
+
+	const inside, outside = "internal/modules/m/internal/osdrivers/p/a_linux.go",
+		"internal/modules/m/internal/app/a_linux.go"
+
+	for name, mistake := range map[string]planted{
+		"a file for Linux in osdrivers is fine": {map[string]string{inside: shared}, ""},
+		"the same file outside it is not":       {map[string]string{outside: shared}, outside},
+		"nor is an import from every system": {map[string]string{
+			inside:  shared,
+			oneTest: "package p\nimport _ \"" + module + "internal/modules/m/internal/osdrivers/p\"\n",
+		}, oneTest},
 	} {
 		mistake.check(t, name)
 	}

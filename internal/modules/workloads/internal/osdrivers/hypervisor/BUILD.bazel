@@ -9,9 +9,9 @@ repo_files()
 go_library(
     name = "hypervisor",
     srcs = ["hypervisor.go"],
-    importpath = "go.tbhb.dev/afakt/internal/driver/hypervisor",
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/workload"],
+    deps = ["//internal/modules/workloads"],
 )
 
 go_test(
@@ -19,6 +19,6 @@ go_test(
     srcs = ["hypervisor_test.go"],
     deps = [
         ":hypervisor",
-        "//internal/domain/workload",
+        "//internal/modules/workloads",
     ],
 )

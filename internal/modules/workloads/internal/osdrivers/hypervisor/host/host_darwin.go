@@ -7,8 +7,8 @@
 package host
 
 import (
-	"go.tbhb.dev/afakt/internal/driver/hypervisor"
-	"go.tbhb.dev/afakt/internal/driver/macos/vz"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/vz"
 )
 
 // New returns this system's driver.

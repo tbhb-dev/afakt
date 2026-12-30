@@ -7,8 +7,8 @@ import (
 	"errors"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 )
 
 func TestNone(t *testing.T) {
@@ -16,11 +16,16 @@ func TestNone(t *testing.T) {
 
 	var (
 		driver  hypervisor.None
-		machine workload.Machine
+		machine workloads.Machine
 	)
 
 	if got := driver.Name(); got != "none" {
 		t.Errorf("Name() = %q; want %q", got, "none")
+	}
+
+	err := driver.CheckHost(t.Context())
+	if !errors.Is(err, hypervisor.ErrNone) {
+		t.Errorf("CheckHost() = %v; want %v", err, hypervisor.ErrNone)
 	}
 
 	vm, err := driver.Start(t.Context(), machine)

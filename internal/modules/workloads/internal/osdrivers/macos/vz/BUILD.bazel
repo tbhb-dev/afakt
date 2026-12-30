@@ -19,7 +19,7 @@ go_library(
         "doc.go",
         "driver.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/driver/macos/vz",
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/vz",
     # The linter can't type-check the Objective-C dependency, so nogo alone
     # checks this package.
     tags = ["no-go-lint"],
@@ -33,8 +33,8 @@ go_library(
     # Gazelle cannot infer the pure transition from the cgo build tag.
     deps = select({
         ":darwin_cgo": [
-            "//internal/domain/workload",
-            "//internal/driver/hypervisor",
+            "//internal/modules/workloads",
+            "//internal/modules/workloads/internal/osdrivers/hypervisor",
             "//vendor/github.com/Code-Hex/vz/v4:vz",
         ],
         "//conditions:default": [],
@@ -52,6 +52,6 @@ go_test(
     # keep
     deps = [
         ":vz",
-        "//internal/domain/workload",
+        "//internal/modules/workloads",
     ],
 )
