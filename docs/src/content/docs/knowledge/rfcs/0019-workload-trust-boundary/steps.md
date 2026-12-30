@@ -51,9 +51,9 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 ### Gaps
 
-**The later steps close these gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. After somebody takes a token back in afakt, a running workload still uses it until it ends.
+**The later steps close these gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. If somebody takes a token back in afakt, a running workload keeps it.
 
-**The supervisor names the secrets that it wants,** because the server has no record of a workload that starts with `--local`. Any program of the user's account can therefore get a stored GitHub token through that socket. The security model [trusts these programs](../../engineering/security/assumptions/trusted-computers.md), and a guest can't connect to the socket. Once the server has a record of each workload, it answers [from that record](../../../../../requirements/server/brokered-match-own-record.yaml) only.
+**The request for the values lists the secrets by name,** because the server has no record of a workload that starts with `--local`. Any program of the user's account can use that socket and get a stored GitHub token. A guest can't. The security model [trusts the user's programs](../../engineering/security/assumptions/trusted-computers.md). Once the server has a record of each workload, it answers [from that record](../../../../../requirements/server/brokered-match-own-record.yaml) only.
 
 For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
 
