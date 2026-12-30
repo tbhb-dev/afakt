@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The worker's own assessment of its readiness.
+type: object
+additionalProperties: false
+required: [type, status, reason]
+properties:
+  type: {description: The condition the worker reports., type: string, enum: [Ready], maxLength: 5}
+  status: {description: Whether the worker is ready., type: string, enum: ['True', 'False'], maxLength: 5}
+  reason: {description: "Why the worker isn't ready, empty when ready.", type: string, maxLength: 128}
