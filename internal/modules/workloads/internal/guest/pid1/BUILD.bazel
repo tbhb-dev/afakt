@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "pid1",
+    srcs = [
+        "disk_linux.go",
+        "doc.go",
+        "init_linux.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/pid1",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/modules/workloads/internal/guest/agent",
+            "//internal/modules/workloads/internal/guest/launch",
+            "//internal/modules/workloads/internal/guest/runtime",
+            "//internal/support/guestconn",
+            "//vendor/github.com/mdlayher/vsock",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/modules/workloads/internal/guest/agent",
+            "//internal/modules/workloads/internal/guest/launch",
+            "//internal/modules/workloads/internal/guest/runtime",
+            "//internal/support/guestconn",
+            "//vendor/github.com/mdlayher/vsock",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "pid1_test",
+    srcs = ["disk_linux_test.go"],
+    embed = [":pid1"],
+    visibility = ["//:__pkg__"],
+)

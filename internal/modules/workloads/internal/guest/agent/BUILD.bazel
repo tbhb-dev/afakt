@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "agent",
+    srcs = [
+        "agent_linux.go",
+        "diff_linux.go",
+        "doc.go",
+        "network_linux.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/agent",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//api/guest/v1",
+            "//internal/modules/workloads/internal/guest/capture",
+            "//internal/modules/workloads/internal/guest/dns",
+            "//internal/modules/workloads/internal/guest/hostconn",
+            "//internal/modules/workloads/internal/guest/patch",
+            "//internal/modules/workloads/internal/guest/runtime",
+            "//internal/support/guestconn",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//api/guest/v1",
+            "//internal/modules/workloads/internal/guest/capture",
+            "//internal/modules/workloads/internal/guest/dns",
+            "//internal/modules/workloads/internal/guest/hostconn",
+            "//internal/modules/workloads/internal/guest/patch",
+            "//internal/modules/workloads/internal/guest/runtime",
+            "//internal/support/guestconn",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "agent_test",
+    srcs = ["diff_internal_test.go"],
+    embed = [":agent"],
+)
