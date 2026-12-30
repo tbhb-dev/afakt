@@ -19,7 +19,7 @@ var _ models.ProfileManager = facade{profiles: nil}
 // Facade returns what the server's API gets. It shares the gateway's profiles, so a deleted
 // one also leaves the gateway's memory.
 //
-//nolint:ireturn // RFC 0018 lets the package export only Module, so this hands out the root package's interface.
+//nolint:ireturn // The package exports only Module, so this returns the profile manager.
 func (m *Module) Facade() models.ProfileManager { return facade{m.profiles} }
 
 // Create returns what [models.ProfileManager] says.
