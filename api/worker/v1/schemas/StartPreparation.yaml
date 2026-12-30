@@ -3,8 +3,8 @@
 
 ---
 description: >-
-  What a worker needs to prepare a start before it claims it. It has no command, environment, input, folder of a
-  repository or credential.
+  What a worker needs to prepare a start before it claims it. It has no command, environment, repository folder,
+  or credential.
 type: object
 additionalProperties: false
 required: [workloadID, image, imageDigest, resources, disks]

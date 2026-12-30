@@ -17,7 +17,10 @@ exports_files(
 
 go_library(
     name = "agents",
-    srcs = ["gen.go"],
+    srcs = [
+        "doc.go",
+        "gen.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/agents",
     visibility = ["//:__subpackages__"],
     deps = [

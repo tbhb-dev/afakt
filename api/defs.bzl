@@ -85,7 +85,7 @@ def api_types():
         ],
     )
 
-def api_group(uses = [], server = True):
+def api_group(uses = [], server = True, sdk_doc = False):
     """One group of the API, from the YAML files of its folder, such as api/workers/v1.
 
     The targets:
@@ -100,6 +100,7 @@ def api_group(uses = [], server = True):
     Args:
       uses: the other groups whose files this one refers to. common is always one of them.
       server: whether the group has a server's interface. common has only types.
+      sdk_doc: whether the SDK package has a hand-written package comment.
     """
     folder = native.package_name().removeprefix("api/")
     group = folder.split("/")[0]
@@ -169,9 +170,9 @@ def api_group(uses = [], server = True):
         env = _REDOCLY_ENV,
     )
 
-    outputs = {"//sdk/go/%s:gen.go" % group: _go("sdk", group, "sdk/go/" + group)}
+    outputs = {"//sdk/go/%s:gen.go" % group: _go("sdk", group, "sdk/go/" + group, sdk_doc)}
     if server:
-        outputs["//internal/httpapi/%s:gen.go" % group] = _go("httpapi", group, "internal/httpapi/" + group)
+        outputs["//internal/httpapi/%s:gen.go" % group] = _go("httpapi", group, "internal/httpapi/" + group, True)
 
     write_source_files(
         name = "joined",
@@ -188,7 +189,7 @@ def api_group(uses = [], server = True):
         visibility = ["//api:__pkg__"],
     )
 
-def _go(name, package, directory):
+def _go(name, package, directory, omit_package_comment):
     """One gen.go, from the joined file and the oapi.cfg.yaml in directory."""
     config = "//%s:oapi.cfg.yaml" % directory
 
@@ -208,7 +209,9 @@ def _go(name, package, directory):
             "-package " + package,
             "-o $$root/$(execpath %s.gen.go)" % name,
             "openapi.yaml &&",
-            "$$root/$(execpath %s) -generated $$root/$(execpath %s.gen.go)" % (_APIGEN, name),
+            "$$root/$(execpath %s)" % _APIGEN,
+            "-omit-package-comment" if omit_package_comment else "",
+            "-generated $$root/$(execpath %s.gen.go)" % name,
         ]),
         tools = [
             _APIGEN,

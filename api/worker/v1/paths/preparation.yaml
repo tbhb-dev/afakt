@@ -7,7 +7,7 @@ get:
   summary: Read what a worker needs to prepare a reserved start before claiming it.
   description: >-
     Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved start. It
-    contains no command, environment, input, repository folder, or credential.
+    contains no command, environment, repository folder, or credential.
   parameters:
     - {$ref: ../parameters/StartID.yaml}
     - {$ref: ../parameters/WorkerID.yaml}
