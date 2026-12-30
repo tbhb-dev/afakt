@@ -149,9 +149,9 @@ func (r socketRequest) Do(request *http.Request) (*http.Response, error) {
 }
 
 func takeCredentials(data []byte) ([]handover.Credential, error) {
-	const maxEntries, maxName, maxToken = 32, 63, 4096
+	const maxEntries, maxName, maxKind, maxToken = 32, 63, 64, 32768
 
-	var answer workload.WorkloadCredentials
+	var answer workload.Credentials
 
 	err := json.Unmarshal(data, &answer, json.RejectUnknownMembers(true))
 	if err != nil ||
@@ -171,12 +171,17 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 			)
 		}
 
+		kindLength := utf8.RuneCountInString(entry.Kind)
 		tokenLength := utf8.RuneCountInString(string(entry.Token))
-		if !entry.Kind.Valid() || tokenLength == 0 || tokenLength > maxToken {
+		if kindLength > maxKind || tokenLength == 0 || tokenLength > maxToken {
 			return nil, fmt.Errorf(
 				"credential entry %d has an invalid token or kind: %w",
 				index+1, errCredentialAnswer,
 			)
+		}
+
+		if entry.Kind != workloads.GitHubTokenKind {
+			continue
 		}
 
 		credentials = append(
