@@ -9,6 +9,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"time"
 
@@ -21,6 +22,11 @@ import (
 type Ends interface {
 	Outcome(ctx context.Context, report workloads.OutcomeReport) error
 	End(ctx context.Context, report workloads.EndReport) error
+	AppendOutput(
+		ctx context.Context,
+		part workloads.OutputPart,
+		body io.Reader,
+	) (workloads.OutputAnswer, error)
 }
 
 // delivery does the work that the folders of the starts call for.
@@ -51,15 +57,7 @@ func (r Reporter) deliver(
 	defer work.work.wait()
 
 	for ctx.Err() == nil {
-		sender := claim()
-
-		for _, start := range work.Folders.Scan(ctx).Starts {
-			work.clean(ctx, start)
-
-			if sender != nil && start.Answer == "" {
-				work.send(ctx, *sender, start)
-			}
-		}
+		work.pass(ctx, claim())
 
 		select {
 		case <-ctx.Done():
@@ -68,9 +66,34 @@ func (r Reporter) deliver(
 	}
 }
 
+// pass follows each durable start before taking a fresh offer.
+func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
+	found := d.Folders.Scan(ctx)
+
+	for _, start := range found.Starts {
+		d.clean(ctx, start)
+		d.limit(ctx, start)
+		d.halt(ctx, start)
+
+		if len(found.Unread) == 0 {
+			d.boot(ctx, sender, start)
+		}
+
+		if sender != nil && start.Answer == "" {
+			d.claim(ctx, *sender, start)
+			d.send(ctx, *sender, start)
+		}
+	}
+
+	if sender != nil && d.Starts != nil && d.Gate != nil && !d.work.running(prepareKey) &&
+		!d.taken.holds() {
+		d.take(ctx, *sender, found)
+	}
+}
+
 // clean has a dead start's virtual machine proven gone.
 func (d *delivery) clean(ctx context.Context, start workloads.Folder) {
-	if start.Held || start.Gone {
+	if start.Held || start.Gone || start.Waits() {
 		return
 	}
 
@@ -99,6 +122,7 @@ func (d *delivery) send(ctx context.Context, sender workloads.Claim, start workl
 
 	if !start.Gone {
 		d.work.start(ctx, "outcome "+start.Dir, func() error {
+			// The supervisor can still be draining output. The end reports its size.
 			err := d.Ends.Outcome(ctx, workloads.OutcomeReport{Claim: sender, Result: result})
 			if err == nil {
 				d.told.add(start.Dir)
@@ -113,9 +137,14 @@ func (d *delivery) send(ctx context.Context, sender workloads.Claim, start workl
 	}
 
 	d.work.start(ctx, "end "+start.Dir, func() error {
+		err := d.sendOutput(ctx, sender, start, &result)
+		if err != nil {
+			return d.refused(ctx, start, err)
+		}
+
 		end := workloads.EndReport{Claim: sender, Result: result, CreationMarker: start.Marker}
 
-		err := d.Ends.End(ctx, end)
+		err = d.Ends.End(ctx, end)
 		if err != nil {
 			return d.refused(ctx, start, err)
 		}

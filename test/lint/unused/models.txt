@@ -3,10 +3,6 @@
 
 # The models module's use cases and cmd/afakt-server-next will call them to parse and
 # validate LLM profiles and provider references.
-internal/modules/models/errors.go ModelAddressError.Error
-internal/modules/models/llmprofile.go NewID
-internal/modules/models/llmprofile.go ParseLookup
-internal/modules/models/llmprofile.go Provider.SecretType
 internal/modules/models/llmprofile.go Providers
 
 # The remaining model wiring will use this API at the switch: tbhb-dev/afakt#2758.
@@ -28,18 +24,6 @@ internal/modules/models/internal/adapters/llmlink/client.go socket.checkTimeout
 internal/modules/models/internal/adapters/llmlink/client.go socket.stalled
 internal/modules/models/internal/adapters/llmlink/report.go Logged
 internal/modules/models/internal/adapters/llmlink/report.go Timeout
-internal/modules/models/internal/adapters/llmproxy/ca.go CA.CertificatePEM
-internal/modules/models/internal/adapters/llmproxy/ca.go CA.ServerCertificateFor
-internal/modules/models/internal/adapters/llmproxy/ca.go CA.issue
-internal/modules/models/internal/adapters/llmproxy/ca.go NewCA
-internal/modules/models/internal/adapters/llmproxy/ca.go badDNSLabel
-internal/modules/models/internal/adapters/llmproxy/ca.go certificate
-internal/modules/models/internal/adapters/llmproxy/ca.go isDNSChar
-internal/modules/models/internal/adapters/llmproxy/ca.go sign
-internal/modules/models/internal/adapters/llmproxy/ca.go validDNSName
-internal/modules/models/internal/adapters/llmproxy/errors.go connection.refuse
-internal/modules/models/internal/adapters/llmproxy/errors.go connection.refuseHead
-internal/modules/models/internal/adapters/llmproxy/errors.go connection.refuseSend
 internal/modules/models/internal/adapters/llmproxy/handler.go oneConnection.Accept
 internal/modules/models/internal/adapters/llmproxy/handler.go oneConnection.Addr
 internal/modules/models/internal/adapters/llmproxy/handler.go oneConnection.Close
@@ -50,23 +34,6 @@ internal/modules/models/internal/adapters/llmproxy/proxy.go Open
 internal/modules/models/internal/adapters/llmproxy/proxy.go Proxy.Dial
 internal/modules/models/internal/adapters/llmproxy/proxy.go Proxy.Run
 internal/modules/models/internal/adapters/llmproxy/proxy.go Proxy.serve
-internal/modules/models/internal/adapters/llmproxy/proxy.go serverTLS
-internal/modules/models/internal/adapters/llmproxy/serve.go Serve
-internal/modules/models/internal/adapters/llmproxy/serve.go connection.answer
-internal/modules/models/internal/adapters/llmproxy/serve.go connection.answerHead
-internal/modules/models/internal/adapters/llmproxy/serve.go connection.forward
-internal/modules/models/internal/adapters/llmproxy/serve.go connection.head
-internal/modules/models/internal/adapters/llmproxy/serve.go connection.next
-internal/modules/models/internal/adapters/llmproxy/serve.go flushing.Write
-internal/modules/models/internal/adapters/llmproxy/serve.go serveConn
-internal/modules/models/internal/adapters/llmproxy/serve.go stalling.Write
-internal/modules/models/internal/adapters/llmproxy/serve.go upload
-internal/modules/models/internal/adapters/llmproxy/serve.go uploadChunks
-internal/modules/models/internal/adapters/llmproxy/serve.go value
-internal/modules/models/internal/adapters/llmproxy/token.go ServeToken
-internal/modules/models/internal/adapters/llmproxy/token.go connection.answerToken
-internal/modules/models/internal/adapters/llmproxy/token.go connection.drainTokenBody
-internal/modules/models/internal/adapters/llmproxy/token.go connection.refuseTokenBody
 internal/modules/models/internal/adapters/llmproxy/tunnel.go Tunnel.Close
 internal/modules/models/internal/adapters/llmproxy/tunnel.go Tunnel.CloseWrite
 internal/modules/models/internal/adapters/llmproxy/tunnel.go Tunnel.SetDeadline

@@ -170,6 +170,7 @@ func finishWorkload(t *testing.T, store *Server, database *sql.DB, first string)
 	want := workloads.WorkloadRecord{
 		ID:                     workloadPrefix + "1",
 		ProjectID:              defaultProject,
+		FirstStartID:           startPrefix + "1",
 		Name:                   "build",
 		Spec:                   "{}",
 		CreatedAt:              start,

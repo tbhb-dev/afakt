@@ -111,7 +111,7 @@ func serve(
 		return err
 	}
 
-	prog, err := build(log, cfg, conn, mods)
+	prog, err := build(log, cfg, version, conn, mods)
 	if err != nil {
 		return errors.Join(err, conn.close())
 	}
@@ -226,7 +226,8 @@ func startListeners(
 			Runtime:          cfg.dataDir,
 			UnencryptedHTTP2: true,
 			BodyLimits:       linkLimits,
-			Streams:          prog.linkStreams,
+			Streams:          slices.Concat(prog.linkStreams, prog.linkWatches),
+			Uncounted:        prog.linkWatches,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},

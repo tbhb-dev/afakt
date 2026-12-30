@@ -23,6 +23,7 @@ import (
 	projectsserver "go.tbhb.dev/afakt/internal/modules/projects/afaktserver"
 	secretsactions "go.tbhb.dev/afakt/internal/modules/secrets/actions"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
+	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
 	"go.tbhb.dev/afakt/internal/platform/health"
@@ -50,6 +51,7 @@ type moduleDeps struct {
 	secretKeyFile string
 	folder        string
 	home          string
+	version       string
 }
 
 // moduleStarter starts a module before listeners open. When a later start fails,
@@ -65,6 +67,7 @@ type moduleHooks struct {
 	starts      []moduleStarter
 	runners     []runnerFunc
 	linkStreams []string
+	linkWatches []string //exhaustruct:optional
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -80,6 +83,7 @@ func defaultModules() moduleSet {
 			projectsserver.Migrations(),
 			secretsserver.Migrations(),
 			modelsserver.Migrations(),
+			workloadsserver.Migrations(),
 		},
 		register: registerModules,
 	}
@@ -87,9 +91,18 @@ func defaultModules() moduleSet {
 
 // registerModules builds and registers every module of afakt-server-next.
 func registerModules(deps moduleDeps) (moduleHooks, error) {
+	_, _, hooks, err := wireModules(deps)
+
+	return hooks, err
+}
+
+// wireModules is [registerModules] that also returns the modules a test calls.
+func wireModules(
+	deps moduleDeps,
+) (*secretsserver.Module, *modelsserver.Module, moduleHooks, error) {
 	projectsMod, err := projectsserver.New(deps.db.For("projects"))
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build projects module: %w", err)
+		return nil, nil, moduleHooks{}, fmt.Errorf("build projects module: %w", err)
 	}
 
 	auditLog, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
@@ -97,7 +110,7 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		Granted: secretsactions.Granted(),
 	})
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build audit module: %w", err)
+		return nil, nil, moduleHooks{}, fmt.Errorf("build audit module: %w", err)
 	}
 
 	secretsMod, err := secretsserver.New(secretsserver.Deps{
@@ -111,7 +124,7 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		Log:          deps.log.With("module", "secrets"),
 	})
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
+		return nil, nil, moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
 	}
 
 	modelsMod, err := modelsserver.New(modelsserver.Deps{
@@ -121,24 +134,31 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		Log:       deps.log.With("module", "models"),
 	})
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build models module: %w", err)
+		return nil, nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
 	}
 
 	err = registerAPIRoutes(deps.log, deps.apiMux, secretsMod, modelsMod)
 	if err != nil {
-		return moduleHooks{}, err
+		return nil, nil, moduleHooks{}, err
 	}
 
 	modelsMod.RegisterHTTP(deps.linkMux)
 
-	return moduleHooks{
+	hooks := moduleHooks{
 		starts: []moduleStarter{
 			{start: projectsMod.EnsureDefault, stop: nil},
 			{start: secretsMod.Start, stop: nil},
 		},
 		runners:     []runnerFunc{secretsMod.Run},
 		linkStreams: []string{modelsLinkRoute},
-	}, nil
+	}
+
+	err = registerWorkloads(deps, secretsMod.ForWorkloads(), &hooks)
+	if err != nil {
+		return nil, nil, moduleHooks{}, err
+	}
+
+	return secretsMod, modelsMod, hooks, nil
 }
 
 func registerAPIRoutes(
@@ -182,9 +202,12 @@ type program struct {
 	starts      []moduleStarter
 	modules     []runnerFunc
 	linkStreams []string
+	linkWatches []string
 }
 
-func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet) (*program, error) {
+func build(
+	log *slog.Logger, cfg serverConfig, version string, conn connections, mods moduleSet,
+) (*program, error) {
 	// The data folder lock keeps a second server off this NATS store directory.
 	bus, err := nats.Start(filepath.Join(cfg.dataDir, natsDirName))
 	if err != nil {
@@ -222,6 +245,7 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 			secretKeyFile: cfg.secretKeyFile,
 			folder:        cfg.dataDir,
 			home:          home,
+			version:       version,
 		})
 		if err != nil {
 			bus.Stop()
@@ -238,5 +262,6 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 		starts:      hooks.starts,
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
+		linkWatches: hooks.linkWatches,
 	}, nil
 }

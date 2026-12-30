@@ -37,8 +37,6 @@ internal/platform/temporalworker/worker.go poll
 internal/platform/temporalworker/worker.go run
 
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
-internal/platform/bytesize/bytesize.go ParseBytes
-internal/platform/bytesize/bytesize.go FormatBytes
 internal/platform/cli/exit.go NewCodeError
 internal/platform/cli/exit.go ChildExit
 internal/platform/cli/read.go Age
@@ -46,10 +44,6 @@ internal/platform/cli/terminal.go Process.ReadOutput
 internal/platform/cli/terminal.go Interactive
 internal/platform/dropwriter/writer.go newWriter
 internal/platform/dropwriter/writer.go lines.Write
-internal/platform/health/health.go Handler
-internal/platform/health/health.go healthz
-internal/platform/health/health.go readyz
-internal/platform/health/health.go passed
 internal/platform/health/health.go Server
 internal/platform/health/health.go CloseUnused
 internal/platform/health/health.go Run
@@ -71,21 +65,9 @@ internal/platform/lintpackages/modules.go goStatements
 internal/platform/lintpackages/modules.go versions
 internal/platform/retry/retry.go Call
 internal/platform/retry/telemetry.go NewTelemetry
-internal/platform/safego/safego.go Run
-internal/platform/safego/safego.go Go
-internal/platform/telemetry/telemetry.go New
-internal/platform/telemetry/telemetry.go Providers.Stop
-internal/platform/telemetry/telemetry.go Providers.stopMeters
-internal/platform/typeid/id.go New
-internal/platform/typeid/id.go Parse
-internal/platform/typeid/id.go UUID
-internal/platform/typeid/id.go FromUUID
-internal/platform/retry/telemetry.go Telemetry.start
 
 # RFC 0018 platform, driver, and workloads root code waits for the module switch
 # to call it: tbhb-dev/afakt#3008.
-internal/platform/atomicfile/atomicfile.go Place
-internal/platform/atomicfile/atomicfile.go Writer.Record
 internal/platform/cli/service/service.go Args
 internal/platform/cli/service/service.go Configured
 internal/platform/cli/service/service.go Main
@@ -151,7 +133,6 @@ internal/platform/config/config.go checkPostgresURL
 internal/platform/config/config.go configReadError
 internal/platform/config/config.go defaults
 internal/platform/config/config.go skipUserConfig
-internal/platform/config/config.go validWorkerName
 internal/platform/config/folders.go Config.ModelsEnabled
 internal/platform/config/folders.go Loader.Local
 internal/platform/config/folders.go Loader.Managed
@@ -168,16 +149,8 @@ internal/platform/config/worker.go defaultWorker
 internal/platform/config/worker.go parseBytes
 internal/platform/hostresources/hostresources.go Host.Free
 internal/platform/hostresources/hostresources.go Host.TotalMemory
-internal/platform/osdrivers/diskspace/diskspace.go Free
-internal/platform/osdrivers/diskspace/diskspace_unix.go free
 internal/platform/osdrivers/files/files.go CheckOwnedDir
-internal/platform/osdrivers/files/files.go MakePrivate
-internal/platform/osdrivers/files/files.go SocketOwner
 internal/platform/osdrivers/files/files.go Used
-internal/platform/osdrivers/files/files.go wrap
-internal/platform/osdrivers/files/private_unix.go checkOwnedDir
-internal/platform/osdrivers/files/private_unix.go makePrivate
-internal/platform/osdrivers/files/private_unix.go owner
 internal/platform/osdrivers/files/sparse_unix.go used
 internal/platform/osdrivers/folders/config_linux.go hostConfigFiles
 internal/platform/osdrivers/folders/config_linux.go systemDirs
@@ -191,30 +164,13 @@ internal/platform/osdrivers/folders/folders_linux.go resolve
 internal/platform/osdrivers/folders/folders_linux.go xdg
 internal/platform/osdrivers/folders/local.go Own
 internal/platform/osdrivers/folders/local.go workloads
-internal/platform/osdrivers/memory/memory.go Total
-internal/platform/osdrivers/memory/memory_linux.go total
-internal/platform/osdrivers/process/process.go Detach
-internal/platform/osdrivers/process/process.go Group
-internal/platform/osdrivers/process/process.go Groups
-internal/platform/osdrivers/process/process.go KillGroup
-internal/platform/osdrivers/process/process.go Terminate
-internal/platform/osdrivers/process/process_linux.go allEnded
-internal/platform/osdrivers/process/process_unix.go attributes
-internal/platform/osdrivers/process/process_unix.go detach
-internal/platform/osdrivers/process/process_unix.go group
-internal/platform/osdrivers/process/process_unix.go killGroup
-internal/platform/osdrivers/process/process.go Paused
-internal/platform/osdrivers/process/process_unix.go paused
-internal/platform/osdrivers/process/process_unix.go terminate
 internal/platform/osdrivers/programs/programs.go Point
 internal/platform/osdrivers/programs/programs.go Sync
 internal/platform/osdrivers/programs/programs.go isLink
 internal/platform/osdrivers/programs/programs_linux.go Linux.Executable
 internal/platform/osdrivers/programs/programs_linux.go Linux.Folders
-internal/platform/osdrivers/programs/programs_linux.go Linux.Platform
 internal/platform/osdrivers/programs/programs_linux.go Linux.Point
 internal/platform/osdrivers/programs/programs_linux.go Linux.Sync
-internal/platform/osdrivers/programs/programs_linux.go New
 internal/platform/osdrivers/service/service.go Ours
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Disable
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Enable
@@ -229,10 +185,6 @@ internal/platform/osdrivers/signals/signals.go Driver.Hangup
 internal/platform/osdrivers/signals/signals.go Driver.Quit
 internal/platform/osdrivers/signals/signals_unix.go hangup
 internal/platform/osdrivers/signals/signals_unix.go quit
-internal/platform/osdrivers/sockets/sockets.go SameUser
-internal/platform/osdrivers/sockets/hangup.go HungUp
-internal/platform/osdrivers/sockets/hangup_unix.go hungUp
-internal/platform/osdrivers/sockets/sockets.go Peer
 internal/platform/osdrivers/terminal/terminal.go Check
 internal/platform/osdrivers/terminal/terminal.go CheckChild
 internal/platform/osdrivers/terminal/terminal.go ChildSignal
@@ -247,7 +199,6 @@ internal/platform/osdrivers/terminal/terminal_unix.go keepLines
 internal/platform/osdrivers/terminal/terminal_unix.go read
 internal/platform/osdrivers/terminal/terminal_unix.go resizeSignal
 internal/platform/program/program.go Become
-internal/platform/program/program.go Find
 internal/platform/stackdump/catch.go Catch
 internal/platform/stackdump/stackdump.go Open
 internal/platform/stackdump/stackdump.go Write
@@ -257,10 +208,7 @@ internal/platform/config/binds.go Server.Permits
 
 # The new server of RFC 0018 and its modules will call them: tbhb-dev/afakt#3013.
 internal/platform/events/nats/bus.go Connect
-internal/platform/events/nats/streams.go Bus.JetStream
 internal/platform/events/nats/streams.go EnsureStream
-internal/platform/events/nats/streams.go SingleServer
-internal/platform/events/nats/streams.go StreamError
 internal/platform/events/nats/streams.go createStream
 
 # The server frame of RFC 0018 will run the outbox relay: it calls New, SetUpStream,
@@ -284,60 +232,3 @@ internal/platform/events/relay/relay.go Relay.Register
 internal/platform/events/relay/relay.go Relay.SetUpStream
 internal/platform/events/relay/relay.go Start
 internal/platform/events/relay/relay.go outboxRelayWorkflow
-
-# cmd/afakt-server-next will call them, as the first program of RFC 0018: tbhb-dev/afakt#3008.
-internal/platform/httpserver/body.go limitBody
-internal/platform/httpserver/caller.go CallerFrom
-internal/platform/httpserver/caller.go SocketUser
-internal/platform/httpserver/caller.go withSocketUser
-internal/platform/httpserver/listen.go closeAll
-internal/platform/httpserver/listen.go closeUnused
-internal/platform/httpserver/listen.go explain
-internal/platform/httpserver/listen.go listen
-internal/platform/httpserver/listen.go listenUnanswered
-internal/platform/httpserver/listen.go prepareFolder
-internal/platform/httpserver/requests.go Requests.Begin
-internal/platform/httpserver/requests.go Requests.Drain
-internal/platform/httpserver/requests.go Requests.Running
-internal/platform/httpserver/requests.go Requests.admit
-internal/platform/httpserver/requests.go Requests.change
-internal/platform/httpserver/requests.go gate.enter
-internal/platform/httpserver/requests.go gate.settle
-internal/platform/httpserver/requests.go gate.stop
-internal/platform/httpserver/requests.go gate.stopping
-internal/platform/httpserver/requests.go Stopping
-internal/platform/httpserver/requests.go newGate
-internal/platform/httpserver/server.go New
-internal/platform/httpserver/server.go Server.Run
-internal/platform/httpserver/server.go Server.Start
-internal/platform/httpserver/server.go Server.checkPatterns
-internal/platform/httpserver/server.go Server.count
-internal/platform/httpserver/server.go Server.httpServer
-internal/platform/httpserver/server.go Server.limit
-internal/platform/httpserver/server.go Server.recovered
-internal/platform/httpserver/server.go Server.refuse
-internal/platform/httpserver/server.go Server.route
-internal/platform/httpserver/server.go Server.serve
-internal/platform/httpserver/server.go Server.stop
-internal/platform/httpserver/server.go Server.unmatched
-internal/platform/httpserver/server.go answer.Flush
-internal/platform/httpserver/server.go answer.Unwrap
-internal/platform/httpserver/server.go answer.Write
-internal/platform/httpserver/server.go answer.WriteHeader
-internal/platform/httpserver/server.go errStopping
-internal/platform/httpserver/server.go hasPattern
-internal/platform/httpserver/server.go muxAnswer.Header
-internal/platform/httpserver/server.go muxAnswer.Write
-internal/platform/httpserver/server.go muxAnswer.WriteHeader
-internal/platform/problemdetails/problemdetails.go Error.Error
-internal/platform/problemdetails/problemdetails.go Error.Unwrap
-internal/platform/problemdetails/problemdetails.go Errors.Request
-internal/platform/problemdetails/problemdetails.go Errors.Response
-internal/platform/problemdetails/problemdetails.go New
-internal/platform/problemdetails/problemdetails.go find
-internal/platform/problemdetails/problemdetails.go write
-
-# cmd/afakt-server-next will call them, to serve the group system: tbhb-dev/afakt#3008.
-internal/platform/health/readiness.go Checklist.Readiness
-internal/platform/health/readiness.go Checklist.askReady
-# Routes that wait, or that act for their caller, will call them: tbhb-dev/afakt#3008.

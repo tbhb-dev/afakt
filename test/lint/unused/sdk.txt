@@ -15,14 +15,12 @@ sdk/go/client.go again
 sdk/go/client.go Client.exchange
 sdk/go/client.go streamBody.Read
 sdk/go/client.go streamBody.Close
-sdk/go/client.go Error.Error
-sdk/go/client.go printable
 sdk/go/client.go problem
 
 # The worker and workload supervisor will open these clients.
 # Remove these entries at the switch: tbhb-dev/afakt#3013.
 sdk/go/worker/client.go New
-sdk/go/workload/client.go New
+sdk/go/workload/client.go NewFromConfig
 
 # The workload supervisor will receive credentials that redact their values when logged.
 # Remove these entries at the switch: tbhb-dev/afakt#3013.
