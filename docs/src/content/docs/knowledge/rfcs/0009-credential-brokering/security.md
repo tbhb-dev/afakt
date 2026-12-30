@@ -16,7 +16,7 @@ sidebar: {label: Security, order: 4}
 
 # Security
 
-The guest is hostile, with root in the virtual machine. Whatever it says can take a right away, and never add one. It can use each entry of its own instance, so **the entries are what a hostile workload can do.** It can't get a value, unless it [compromises the proxy](../0019-workload-trust-boundary/threat-model.md#accepted-risks).
+The guest is hostile, with root in the virtual machine. Whatever it says can take a right away, and never add one. It can use each entry of its own instance, so **the entries are what a hostile workload can do.** It gets a value only if it [compromises the proxy](../0019-workload-trust-boundary/threat-model.md#accepted-risks), or if a site repeats the value where the proxy [doesn't redact it](requests.md#answers), such as in a body. In the [first version](../0019-workload-trust-boundary/steps.md#gaps), that's everywhere.
 
 ## Attempts by a hostile guest
 
@@ -61,7 +61,7 @@ Suppose that an entry of the kind `githubAppInstallationToken` or an `http` entr
 | Request | Token added |
 | --- | --- |
 | `GET /acme/widgets.git/info/refs?service=git-upload-pack` | Yes |
-| `GET /acme/widgets.git/info/refs?service=git-receive-pack` | No. That's the start of a push |
+| `GET /acme/widgets.git/info/refs?service=git-receive-pack` | No with `githubAppInstallationToken`. Yes with `http`, because that kind [doesn't look at the query](requests.md#gits-two-addresses). It's the start of a push, and the answer only lists references |
 | `POST /acme/widgets.git/git-upload-pack` | Yes |
 | `POST /acme/widgets.git/git-receive-pack` | No. The entry doesn't have it, and afakt refuses that ending |
 | `POST /acme/widgets.git/git-receive-pac%6b` | No. Unusual, and the same ending once decoded |

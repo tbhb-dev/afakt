@@ -56,7 +56,7 @@ The work starts with [one small version](steps.md#the-first-version), and everyt
 
 **The [first version](steps.md#the-first-version) is as small as possible:** an agent in a workload calls GitHub's API with a brokered personal access token. The operator decided that. Placeholders, limits that people can set, and redaction come right after it. The sandbox, more checks of addresses, encrypted connections, renewal, network rules, and Windows come later. These pages describe the later steps too.
 
-**The operator still has to approve one text:** the [new `confined-reader`](compromised-proxy.md#the-new-requirement), before a build relies on it. These other choices are proposals, and each one comes up with its own step:
+**The approval of this RFC includes the [new text of `confined-reader`](compromised-proxy.md#the-new-requirement),** an approved requirement. These other choices are proposals, and each one comes up with its own step:
 
 | Choice | Proposal | Step |
 | --- | --- | --- |
@@ -99,3 +99,5 @@ A **connection** has the name of the side that opens it, and then the one that a
 | Supervisor-server | Credentials, rules, and audit records |
 | Proxy-server | Model requests, signatures, and name lookups |
 | Worker-server | The workloads to start, and reports |
+
+For the proxy-server connection, the supervisor [opens the socket](processes.md#sockets-that-the-supervisor-passes-on), and the proxy speaks over it as the client.

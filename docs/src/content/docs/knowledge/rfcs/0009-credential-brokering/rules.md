@@ -86,7 +86,7 @@ credentials:
 
 ### GitHub's API
 
-**`githubPersonalAccessToken` adds its token to every request to `api.github.com`,** as `Authorization: Bearer`. It doesn't limit paths or methods, so the token's own rights are the only limit. Take a fine-grained one that has an end date and only the repositories and permissions that the work needs.
+**`githubPersonalAccessToken` adds its token to each request to `api.github.com` with one of the [six methods](#http),** as `Authorization: Bearer`. A request with another method, such as `TRACE`, goes on without it. The entry doesn't limit paths, so for those six, the token's own rights are the only limit. Take a fine-grained one that has an end date and only the repositories and permissions that the work needs.
 
 - **`repositories` doesn't limit the API.** GraphQL has one address for everything, and [later pages of a list](#read-one-address-of-githubs-api) have the repository's number in their address. A list of names would promise more than it could keep.
 - **For fewer addresses of the API,** write an `http` entry in its place.
@@ -172,7 +172,7 @@ This adds five [types](../../engineering/architecture/secrets/types.md#types):
 | `http-basic` | A user name and a password | The ones on the secret's record |
 | `http-token` | One token | The ones on the secret's record |
 | `github-token` | A fine-grained or classic token for GitHub | `github.com` and `api.github.com` |
-| `github-app` | `appID` and `privateKeyBase64` | The same |
+| `github-app` | `appID` and `privateKey` | The same |
 | [`ssh-key`](signing.md#the-secret-type-ssh-key) | One private key: Ed25519, ECDSA, or RSA | None. The server signs with it, and never sends it |
 
 - **`http-basic` and `http-token` need their host names** when a person creates them, for example `--host npm.example.com` (the option's name is open). Nobody can change them afterward, so the value can't go to another site later.

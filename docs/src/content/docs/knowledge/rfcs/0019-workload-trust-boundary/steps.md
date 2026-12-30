@@ -20,13 +20,13 @@ sidebar: {label: Steps, order: 10}
 
 > An agent in a workload calls GitHub's API with a brokered personal access token.
 
-The caller creates the workload on the server, and a worker starts it, also when both run on the same host. Its spec has an `llmProfile` and one entry of the kind [`githubPersonalAccessToken`](../0009-credential-brokering/rules.md#githubs-api) with the `secretName` of the stored token. Its model requests go through the server. When the agent calls `https://api.github.com`, the proxy adds the token. **It never gets to the guest or into a log.**
+The caller creates the workload on the server, and a worker starts it, also when both run on the same host. Its spec has an `llmProfile` and one entry of the kind [`githubPersonalAccessToken`](../0009-credential-brokering/rules.md#githubs-api) with the `secretName` of the stored token. Its model requests go through the server. When the agent calls `https://api.github.com`, the proxy adds the token. **afakt doesn't give it to the guest or write it to a log.** If GitHub repeats it in an answer, the guest does get it. [Redaction](#the-steps) comes in a later step, and never covers a body.
 
 This start is the operator's decision.
 
 **Parts:**
 
-1. **A route that creates a workload,** `POST /api/v1/workloads`. On `main`, the server can only read a workload and stop it, and its spec refuses `llmProfile` and `credentials`. The spec gets both.
+1. **A route that creates a workload,** `POST /api/v1/workloads`. On `main`, the server can only read a workload and stop it, and its spec refuses `llmProfile`, `credentials`, and a container's `env`. The spec gets all three. A person needs `env` to set `GH_TOKEN` for `gh`.
 2. **Two processes.** `afakt-workload` runs the virtual machine. It passes the guest-supervisor connection on to `afakt-workload-proxy`, which reads the guest and connects to sites.
 3. **The value, from the server to the proxy.** The supervisor sends a request to the server's Unix socket on the same host. It has the start of the workload and the worker's claim on it, and doesn't list secrets. The entries come from the server's own record. Only a claimed start that nobody has stopped gets an answer. The supervisor passes the value on through the supervisor-proxy pipe.
 4. **The worker's ID and run,** which show who has the claim. On `main`, the worker's record for a supervisor has the start, the reservation, and the attempt, but neither of these. The worker adds both before it starts the supervisor. A later run of the worker shows its higher number at the [adoption](../../engineering/architecture/workloads/supervision.md#adoption), and the supervisor uses that one from then on.
@@ -68,7 +68,7 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 **The later steps close these gaps.** Without a sandbox, a guest that compromises the proxy has the rights of the user's account. Denial of service is possible too. A site that repeats the token in an answer gives it to the guest. If somebody takes a token back in afakt, a running workload keeps it, and also while the server is away. Only the end of the workload helps then, and a person's order for that needs the server. If the proxy ends, so does [the workload](processes.md#end-of-a-process). For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
 
-**Every container can use everything that the token may do,** and not only the agent's own. That includes writing and deleting, because [no path or method limits it](../0009-credential-brokering/rules.md#githubs-api). That stays so for this kind. Take a token with fewer rights to limit it.
+**Every container can use everything that the token may do,** and not only the agent's own. That includes writing and deleting, because [the entry can't narrow it](../0009-credential-brokering/rules.md#githubs-api). That stays so for this kind. Take a token with fewer rights to limit it.
 
 **Another program of the same user can pose as the supervisor.** If it knows the claim of a running start, it gets the values. A guest can't get to that socket. In the security model, [the user's own programs aren't attackers](../../engineering/security/assumptions/trusted-computers.md). With the encrypted connections, a request also needs the instance's certificate.
 
@@ -97,6 +97,7 @@ Each later step replaces the old way in one change, and removes the old code. **
 | **Windows,** with the split, the sandbox, and the same tests | The sandbox, and its trial | As on the other systems |
 
 - **The sandbox comes after these three** (proposed), because without it a compromise costs the user's whole account, and not only one token.
+- **The sandbox fulfills the [new text of `confined-reader`](compromised-proxy.md#the-new-requirement).** The approval of this RFC includes that text.
 - **Protection in code that moves over stays.** `main`'s check of addresses is an example, and an [approved requirement](../../../../../requirements/supervisor/refused-connection.yaml) has it. More such checks come in later steps.
 - **`gitPush` and `gitSigning`** wait for [snapshots](../0009-credential-brokering/signing.md#in-a-workflow), as before.
 - **An agent that nobody watches** runs only on a system whose hostile test has passed, as before.

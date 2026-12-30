@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Defenses against a compromised proxy
-description: Each defense of today's design that expects a guest to control the workload proxy, with its place and whether it stays, the new text of the requirement, and what two processes still give.
+description: Each defense of today's design that expects a guest to control the workload proxy, with its place and whether it stays, the change to a requirement, and what two processes still give.
 x-afakt-id: 01mb38ej23ekgtm0rnqwvgsmbc
 generated:
   by: claude-code/claude-opus-5-6
@@ -67,35 +67,7 @@ This table comes from a search through the architecture, the RFCs, the requireme
 
 ## The new requirement
 
-The process that reads a workload's data now needs keys and a network for its work. This text replaces the one in `confined-reader.yaml`:
-
-```yaml
-x-afakt-ears:
-  system: supervisor
-  shall: read a workload's data only in a process that can't open the person's files or start a program
-x-afakt-reason: >-
-  The program that reads a hostile workload's data is the likeliest way out. It connects
-  for the workload and has its credentials, so a guest that takes it over gets those. It
-  mustn't get the person's account.
-x-afakt-verification:
-  file:
-    method: test
-    level: part
-    platforms: [macOS, Linux, Windows]
-    shows: A hostile stand-in for the process can't open a file of the person or of another workload.
-  program:
-    method: test
-    level: part
-    platforms: [macOS, Linux, Windows]
-    shows: It can't start a program.
-  process:
-    method: test
-    level: part
-    platforms: [macOS, Linux, Windows]
-    shows: It can't read the memory of another process, or the arguments that one started with.
-```
-
-The cases `key` and `network` go. **The operator approved the old text, so they have to approve this one before a build relies on it.** They already decided that this process connects to sites and holds the credentials, and that contradicts the old text. Until then, the old text stays in the file.
+**[`confined-reader`](../../../../../requirements/supervisor/confined-reader.yaml) loses its cases `key` and `network`.** The process that reads a workload's data connects to sites and holds the credentials, and the old text contradicted that. It still can't open the person's files or start a program, and new checks cover other workloads' files and other processes.
 
 ## Two processes
 

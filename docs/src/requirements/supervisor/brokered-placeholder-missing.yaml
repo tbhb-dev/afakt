@@ -6,10 +6,10 @@ tags:
 x-afakt-id: 01mb3tae9gfvztnqzy1ew05f74
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: "a request matches an entry of `credentials` that requires its placeholder, and doesn't have it"
+  if: "a request matches an entry of `credentials` that requires its placeholder, doesn't have it, and isn't one of Git's two requests for reading"
   system: supervisor
   shall: "answer `403` with the reason `PlaceholderMissing`, and send nothing to the site"
-x-afakt-reason: "A wrong setup of a program then shows at its first request, and not as a strange answer from the site."
+x-afakt-reason: "A wrong setup of a program then shows at its first request, and not as a strange answer from the site. Git sends a password only after a `401`, so a `403` would end each clone."
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
@@ -23,6 +23,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: "The same request with the placeholder gets to the site with the real token."
+  git-read:
+    method: test
+    level: part
+    shows: "Without the placeholder, requests to `info/refs` with the query `service=git-upload-pack` and to `git-upload-pack` get to the site with the real token. One to `info/refs` with `service=git-receive-pack` gets `403`."
   not-required:
     method: test
     level: part

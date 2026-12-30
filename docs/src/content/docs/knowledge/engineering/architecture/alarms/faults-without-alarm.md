@@ -138,6 +138,7 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 
 The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
 
+- [A request doesn't have the placeholder of its entry](../../faults/brokered-placeholder-missing.md)
 - [A site refuses a credential that afakt added](../../faults/brokered-credential-refused.md)
 - [A secret goes away while a workload uses it](../../faults/brokered-secret-taken-away.md)
 - [A request with a credential breaks off](../../faults/brokered-transfer-breaks.md)
