@@ -37,15 +37,15 @@ func (d Direct) Open(ctx context.Context, migrations ...fs.FS) (*database.DB, st
 
 // Acquire takes the lock that keeps a second server off the database. It fails with
 // [ownership.ErrPooled] if the address for the lock reaches a pooler. It's an [ownership.Acquire].
-//
-//nolint:ireturn // Its signature has to be the one of ownership.Acquire.
-func (d Direct) Acquire(ctx context.Context) (ownership.Lock, string, error) {
+func (d Direct) Acquire(ctx context.Context) (ownership.Acquired, string, error) {
 	lock, err := lockServer(ctx, cmp.Or(d.DirectURL, d.URL), d.PasswordFile)
 	if err != nil {
-		return nil, "", fmt.Errorf("AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: %w", err)
+		err = fmt.Errorf("AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: %w", err)
+
+		return ownership.Acquired{}, "", err
 	}
 
-	return lock, "", nil
+	return ownership.Acquired{Lock: lock}, "", nil
 }
 
 // lockServer takes a session advisory lock. The address must reach PostgreSQL directly:

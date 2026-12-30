@@ -99,6 +99,7 @@ func Transactions(t *testing.T, empty Empty) {
 		"gives the audit any module's":              checkAudit,
 		"reads inside its own transaction":          checkOwnReads,
 		"ends a context that somebody keeps":        checkKept,
+		"keeps the transaction to itself":           checkNoControl,
 		"reports what fails to begin and to commit": checkDriverFailures,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -368,7 +369,7 @@ func checkOtherTx(t *testing.T, env modules) {
 func checkNoTransaction(t *testing.T, env modules) {
 	t.Helper()
 
-	for name, get := range map[string]func(context.Context) (database.Querier, error){
+	for name, get := range map[string]func(context.Context) (*database.Statements, error){
 		"Tx": env.mine.Tx, "ForAudit": database.ForAudit,
 	} {
 		tx, err := get(t.Context())
@@ -440,19 +441,15 @@ func checkOwnReads(t *testing.T, env modules) {
 func checkKept(t *testing.T, env modules) {
 	t.Helper()
 
-	joined := make([]context.Context, 0, 1) // Each one is kept past the end of its transaction.
+	keeper := make(chan context.Context, 1)
 
 	must(t, inTx(t, env.mine, func(ctx context.Context) error {
-		joined = append(joined, context.WithoutCancel(ctx))
+		keeper <- context.WithoutCancel(ctx)
 
 		return nil
 	}))
 
-	if len(joined) == 0 {
-		t.Fatal("the transaction never ran")
-	}
-
-	kept := joined[len(joined)-1]
+	kept := <-keeper
 
 	err := env.mine.InTx(kept, func(context.Context) error {
 		t.Error("joined a transaction that has ended")
@@ -479,6 +476,28 @@ func checkKept(t *testing.T, env modules) {
 	}
 
 	env.left(t, 0, 0)
+}
+
+// No caller can commit or roll back through what a handle hands out.
+func checkNoControl(t *testing.T, env modules) {
+	t.Helper()
+
+	must(t, inTx(t, env.mine, func(ctx context.Context) error {
+		for name, get := range map[string]func(context.Context) (*database.Statements, error){
+			"Querier": env.mine.Querier, "Tx": env.mine.Tx, "ForAudit": database.ForAudit,
+		} {
+			statements, err := get(ctx)
+			must(t, err)
+
+			var querier database.Querier = statements
+
+			if _, ok := querier.(*sql.Tx); ok {
+				t.Errorf("%s gives the transaction away", name)
+			}
+		}
+
+		return nil
+	}))
 }
 
 func checkDriverFailures(t *testing.T, env modules) {

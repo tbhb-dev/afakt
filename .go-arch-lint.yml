@@ -13,6 +13,7 @@ allow:
 exclude:
   - internal/modules
   - internal/platform
+  - cmd/af-next
 
 components:
   cmd_af: {in: cmd/af}

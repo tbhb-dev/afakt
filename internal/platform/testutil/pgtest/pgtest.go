@@ -14,10 +14,12 @@ import (
 	"math"
 	"math/big"
 	"os"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/postgres"
+	"go.tbhb.dev/afakt/internal/platform/events"
 )
 
 // Address creates a schema, which stands for a database, and returns a
@@ -44,20 +46,19 @@ func Address(tb testing.TB) string {
 	}
 
 	name := "store_" + number.String()
+	// DDL takes no parameters, so the name goes in as a quoted identifier.
+	quoted := `"` + name + `"`
+	named := func(statement string) string { return strings.ReplaceAll(statement, "$name", quoted) }
 
-	// #nosec G202 -- The role's name is a prefix and a random number.
-	create := "CREATE ROLE " + name + " LOGIN; CREATE SCHEMA AUTHORIZATION " + name
-
-	_, err = admin.ExecContext(tb.Context(), create)
+	_, err = admin.ExecContext(tb.Context(),
+		named("CREATE ROLE $name LOGIN; CREATE SCHEMA AUTHORIZATION $name"))
 	if err != nil {
 		tb.Fatal(err)
 	}
 
 	tb.Cleanup(func() {
-		// #nosec G202 -- Drops the schema and role that this test just made.
-		drop := "DROP SCHEMA " + name + " CASCADE; DROP ROLE " + name
-
-		_, err := admin.ExecContext(context.Background(), drop)
+		_, err := admin.ExecContext(context.Background(),
+			named("DROP SCHEMA $name CASCADE; DROP ROLE $name"))
 		if err != nil {
 			tb.Error(err)
 		}
@@ -74,12 +75,14 @@ func Address(tb testing.TB) string {
 	return dsn + " dbname=" + current + " user=" + name + " search_path=" + name
 }
 
-// Open creates a database in a new schema with the migrations of each set, and
-// closes it at the test's end.
+// Open creates a database in a new schema with the migrations of the outbox, of
+// the history of records, and of each set, and closes it at the test's end.
 func Open(tb testing.TB, migrations ...fs.FS) *database.DB {
 	tb.Helper()
 
-	opened, err := postgres.Open(tb.Context(), Address(tb), migrations...)
+	sets := append([]fs.FS{events.Migrations()}, migrations...)
+
+	opened, err := postgres.Open(tb.Context(), Address(tb), sets...)
 	if err != nil {
 		tb.Fatal(err)
 	}

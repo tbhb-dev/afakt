@@ -2,16 +2,33 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "audit",
     srcs = [
+        "action.go",
         "doc.go",
         "record.go",
+        "registry.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/audit",
     visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "audit_test",
+    srcs = ["registry_test.go"],
+    deps = [":audit"],
+)
+
+gobco_test(
+    name = "gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = ["//vendor:modules.txt"],
+    go_mod = "//:go.mod",
+    tests = [":audit_test"],
 )

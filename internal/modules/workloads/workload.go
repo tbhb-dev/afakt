@@ -130,10 +130,11 @@ type WorkloadSpec struct {
 	Command []string `json:"command,omitempty"`
 	// ImageCommand runs the image's own command as the main process. Command is
 	// empty then. Without both, the container is held open.
-	ImageCommand bool `json:"image_command,omitempty"`
+	ImageCommand bool `json:"image_command,omitempty"` //nolint:tagliatelle // naming-004
 	// Streams sets input and a terminal for the main process of a local workload.
 	Streams Streams `json:"streams,omitzero"`
 	// AllowPrivate lists private IPv4 targets a local workload may connect to.
+	//nolint:tagliatelle // The boot record uses snake case JSON fields.
 	AllowPrivate []netip.AddrPort `json:"allow_private,omitempty"`
 }
 
@@ -174,17 +175,6 @@ const (
 	Terminate Signal = "TERM"
 	Hangup    Signal = "HUP"
 	Kill      Signal = "KILL"
-)
-
-// LocalState says whether a local workload's supervisor and main process are there.
-type LocalState string
-
-// States of a local workload.
-const (
-	LocalRunning LocalState = "running" // A process holds the workload, even while it boots.
-	LocalExited  LocalState = "exited"  // Its main process has ended.
-	LocalLost    LocalState = "lost"    // The supervisor ended first. The disks remain.
-	LocalUnknown LocalState = "unknown" // The records don't say.
 )
 
 // LocalOptions are the settings of a new workload on this machine.

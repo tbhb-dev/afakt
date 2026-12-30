@@ -13,7 +13,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -126,9 +125,7 @@ func TestDurable(t *testing.T) {
 }
 
 // lockServer takes the lock of a server's folder.
-//
-//nolint:ireturn // The shared folder lock checks accept any kind of lock.
-func lockServer(ctx context.Context, folder string) (ownership.Lock, error) {
+func lockServer(ctx context.Context, folder string) (ownership.Acquired, error) {
 	lock, _, err := sqlite.Folder{State: folder, Log: slog.New(slog.DiscardHandler)}.Acquire(ctx)
 
 	return lock, err
@@ -197,7 +194,7 @@ func TestNoFolder(t *testing.T) {
 
 	// Without a folder, ownership has to come from PostgreSQL.
 	lock, path, err := sqlite.Folder{State: "", Log: nil}.Acquire(t.Context())
-	if err != nil || lock == nil || path != "" {
+	if err != nil || lock.Lock == nil || path != "" {
 		t.Fatalf("no folder: lock %v, path %q, %v", lock, path, err)
 
 		return
@@ -218,7 +215,7 @@ func TestFolder(t *testing.T) {
 	}
 
 	lock, path, err := folder.Acquire(t.Context())
-	if err != nil || lock == nil {
+	if err != nil || lock.Lock == nil {
 		t.Fatalf("lock %v, %v", lock, err)
 
 		return
@@ -243,15 +240,16 @@ func TestFolder(t *testing.T) {
 func TestPermissionWarning(t *testing.T) {
 	t.Parallel()
 
-	state := t.TempDir()
+	// A folder that its group can read needs the repair.
+	state := filepath.Join(t.TempDir(), "state")
 
-	err := os.Chmod(state, 0o755) // #nosec G302 -- The test needs an open folder for the repair.
+	err := os.Mkdir(state, 0o750)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	info, err := os.Stat(state)
-	if err != nil || info.Mode().Perm() != 0o755 {
+	if err != nil || info.Mode().Perm() != 0o750 {
 		t.Skipf("no such permissions here: %v", err)
 	}
 
@@ -262,7 +260,7 @@ func TestPermissionWarning(t *testing.T) {
 	// The second start has nothing to change.
 	for range 2 {
 		lock, _, err := folder.Acquire(t.Context())
-		if err != nil || lock == nil {
+		if err != nil || lock.Lock == nil {
 			t.Fatalf("lock %v, %v", lock, err)
 
 			return
@@ -275,7 +273,7 @@ func TestPermissionWarning(t *testing.T) {
 	}
 
 	const want = `"level":"WARN","msg":"changed a folder's permissions","folder":"database",` +
-		`"before":"drwxr-xr-x","after":"drwx------"}` + "\n"
+		`"before":"drwxr-x---","after":"drwx------"}` + "\n"
 
 	if got := logged.String(); !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 {
 		t.Errorf("log: %s", got)
@@ -300,7 +298,7 @@ func TestFolderOpen(t *testing.T) {
 	folder := sqlite.Folder{State: state, Log: slog.New(slog.DiscardHandler)}
 
 	lock, _, err := folder.Acquire(t.Context())
-	if err != nil || lock == nil {
+	if err != nil || lock.Lock == nil {
 		t.Fatalf("lock %v, %v", lock, err)
 
 		return
@@ -387,38 +385,29 @@ func TestConcurrentOpen(t *testing.T) {
 
 	const rounds, processes = 30, 2
 
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	var (
 		inputs  [processes]io.Writer
 		answers [processes]*bufio.Reader
 	)
 
 	for process := range processes {
-		//nolint:gosec // Two children of this test binary open one database.
-		child := exec.CommandContext(t.Context(), self, "-test.run=^TestOpener$")
-		child.Env = []string{openerEnv + "=true"}
+		child := databasetest.Child(t, "TestOpener", openerEnv+"=true")
 
 		input, inputErr := child.StdinPipe()
 		output, outputErr := child.StdoutPipe()
 
-		err = errors.Join(inputErr, outputErr, child.Start())
+		err := errors.Join(inputErr, outputErr, child.Start())
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		inputs[process], answers[process] = input, bufio.NewReader(output)
-
-		t.Cleanup(func() { _ = child.Wait() }) // The test's context has ended it.
 	}
 
 	for range rounds {
 		path := filepath.Join(t.TempDir(), "store.db")
 
-		_, err = io.WriteString(io.MultiWriter(inputs[:]...), path+"\n")
+		_, err := io.WriteString(io.MultiWriter(inputs[:]...), path+"\n")
 		if err != nil {
 			t.Fatal(err)
 		}

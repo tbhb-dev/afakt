@@ -63,7 +63,7 @@ go_library(
 go_test(
     name = "sockets_test",
     srcs = [
-        "hangup_unix_test.go",
+        "hangup_internal_unix_test.go",
         "hangup_windows_test.go",
         "inherited_unix_test.go",
         "listen_internal_unix_test.go",

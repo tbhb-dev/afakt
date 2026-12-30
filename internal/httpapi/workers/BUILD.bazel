@@ -17,7 +17,10 @@ exports_files(
 
 go_library(
     name = "workers",
-    srcs = ["gen.go"],
+    srcs = [
+        "doc.go",
+        "gen.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/workers",
     visibility = ["//:__subpackages__"],
     deps = [

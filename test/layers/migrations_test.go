@@ -22,10 +22,15 @@ import (
 	"time"
 )
 
-var timestampedMigrationName = regexp.MustCompile(`^([0-9]{14})_[a-z0-9_]+\.sql$`)
+const (
+	postgresMigrationDir = "postgresql"
+	sqliteMigrationDir   = "sqlite"
+)
+
+var migrationTimeName = regexp.MustCompile(`^([0-9]{14})_[a-z0-9_]+\.sql$`)
 
 // migrationDatabases are the folders of a set, one for each database.
-func migrationDatabases() []string { return []string{"postgresql", "sqlite"} }
+func migrationDatabases() []string { return []string{postgresMigrationDir, sqliteMigrationDir} }
 
 // migrationFiles returns the files of each time, as paths, and those that aren't
 // named or placed as a migration is.
@@ -56,7 +61,7 @@ func migrationFiles(repository fs.FS) (map[string][]string, []string, error) {
 
 // migrationTime returns the time in a migration's name, if it has one.
 func migrationTime(name string) (string, bool) {
-	parts := timestampedMigrationName.FindStringSubmatch(name)
+	parts := migrationTimeName.FindStringSubmatch(name)
 	if parts == nil {
 		return "", false
 	}
@@ -153,7 +158,7 @@ func TestMigrationTimeRules(t *testing.T) {
 	)
 
 	both := func(set, file string) []string {
-		return []string{set + "sqlite" + file, set + "postgresql" + file}
+		return []string{set + sqliteMigrationDir + file, set + postgresMigrationDir + file}
 	}
 
 	for name, test := range map[string]struct {
@@ -165,11 +170,11 @@ func TestMigrationTimeRules(t *testing.T) {
 		"gaps":            {slices.Concat(both(first, one), both(second, "/20280630120000_b.sql")), ""},
 		"a repeat":        {slices.Concat(both(first, one), both(second, one)), repeated},
 		"a repeat in one": {slices.Concat(both(first, one), both(first, "/20270101000001_c.sql")), repeated},
-		"one database":    {[]string{first + "sqlite" + one}, repeated},
+		"one database":    {[]string{first + sqliteMigrationDir + one}, repeated},
 		"two names": {
-			[]string{first + "sqlite" + one, first + "postgresql/20270101000001_c.sql"}, repeated,
+			[]string{first + sqliteMigrationDir + one, first + postgresMigrationDir + "/20270101000001_c.sql"}, repeated,
 		},
-		"two halves":     {[]string{first + "sqlite" + one, second + "postgresql" + one}, repeated},
+		"two halves":     {[]string{first + sqliteMigrationDir + one, second + postgresMigrationDir + one}, repeated},
 		"a wrong folder": {append(both(first, one), first+"mysql"+two), wrong},
 		"a wrong name":   {append(both(first, one), first+"sqlite/two.sql"), wrong},
 		"a number":       {both(first, "/0001_a.up.sql"), wrong},
