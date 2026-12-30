@@ -23,7 +23,7 @@ const (
 )
 
 func environment(home string) folders.Lookup {
-	return func(name string) (string, bool) { return home, name == "HOME" && home != "" }
+	return func(name string) (string, bool) { return home, name == homeEnv && home != "" }
 }
 
 func TestResolve(t *testing.T) {

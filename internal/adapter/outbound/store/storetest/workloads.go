@@ -53,15 +53,12 @@ func databaseKey(t *testing.T, postgres bool) func(prefix, id string) string {
 func Workloads(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
 	t.Helper()
 
-	const other = "project_01kc000000e008000000000002"
-
 	key := databaseKey(t, postgres)
-
-	const addProject = "INSERT INTO projects (id, name) VALUES ($1, 'other')"
-
 	ctx := t.Context()
-	_, err := database.ExecContext(ctx, addProject, key("project", other))
+	added, err := store.InsertProject(ctx, otherName, operator())
 	must(t, err)
+
+	other := added.ID
 
 	insert := func(number, project, name string) error {
 		id := key("workload", workloadPrefix+number)

@@ -41,7 +41,7 @@ func LLMProfiles(t *testing.T, store profileStore, writer llmprofiles.Store) {
 	older.Ref, older.Revision = llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "primary"}, 1
 
 	newer := older
-	newer.ID, newer.Ref.Name = llmprofile.NewID(now.Add(time.Second), idbytes.New()), "other"
+	newer.ID, newer.Ref.Name = llmprofile.NewID(now.Add(time.Second), idbytes.New()), otherName
 	newer.SecretID = second.ID
 
 	duplicate := older
@@ -213,7 +213,7 @@ func checkProfileProviders(
 		checkProfile(t, store, want, held)
 	}
 
-	profile.ID, profile.Ref.Provider = llmprofile.NewID(time.Now(), idbytes.New()), "other"
+	profile.ID, profile.Ref.Provider = llmprofile.NewID(time.Now(), idbytes.New()), otherName
 	checkRefusal(t, store.InsertLLMProfile(t.Context(), profile), "llm_profiles_provider_check")
 }
 

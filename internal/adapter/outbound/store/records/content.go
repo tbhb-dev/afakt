@@ -42,7 +42,13 @@ func (s connection) forUpdate() string {
 
 // transaction runs work, and commits if it returns no error.
 func (s connection) transaction(ctx context.Context, work func(*sql.Tx) error) error {
-	transaction, err := s.db.BeginTx(ctx, nil)
+	return s.transactionWith(ctx, nil, work)
+}
+
+func (s connection) transactionWith(
+	ctx context.Context, options *sql.TxOptions, work func(*sql.Tx) error,
+) error {
+	transaction, err := s.db.BeginTx(ctx, options)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
