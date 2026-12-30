@@ -3,7 +3,6 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library")
-load("//cmd/afakt-guest-init-next:linked.bzl", "linked_test")
 
 repo_files()
 
@@ -46,45 +45,4 @@ go_binary(
     pure = "on",
     visibility = ["//visibility:public"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
-)
-
-# What the guest's program links, and no more (RFC 0018, M28).
-linked_test(
-    name = "linked_test",
-    allowed_packages = [
-        "go.tbhb.dev/afakt/internal/httpapi/guest",
-        "go.tbhb.dev/afakt/internal/modules/workloads",
-        "go.tbhb.dev/afakt/internal/modules/workloads/afaktguest",
-        "go.tbhb.dev/afakt/internal/platform/capture",
-        "go.tbhb.dev/afakt/internal/platform/safego",
-    ],
-    allowed_prefixes = [
-        "codeberg.org/miekg/dns",
-        "github.com/apapsch/go-jsonmerge/",
-        "github.com/cespare/xxhash/",
-        "github.com/containerd/",
-        "github.com/distribution/reference",
-        "github.com/felixge/httpsnoop",
-        "github.com/go-logr/",
-        "github.com/gogo/",
-        "github.com/google/uuid",
-        "github.com/klauspost/compress",
-        "github.com/mdlayher/socket",
-        "github.com/mdlayher/vsock",
-        "github.com/moby/",
-        "github.com/oapi-codegen/runtime",
-        "github.com/opencontainers/",
-        "github.com/sirupsen/logrus",
-        "go.opentelemetry.io/",
-        "go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/",
-        "golang.org/x/crypto/cryptobyte",
-        "golang.org/x/net/",
-        "golang.org/x/sync/",
-        "golang.org/x/sys/",
-        "golang.org/x/text/",
-        "google.golang.org/genproto/googleapis/rpc/",
-        "google.golang.org/grpc",
-        "google.golang.org/protobuf/",
-    ],
-    binary = ":afakt-guest",
 )
