@@ -106,6 +106,10 @@ copy_to_bin(
 # Writes every folder's generated files into the source tree, for the tools outside Bazel.
 write_source_files(
     name = "generate",
-    additional_update_targets = [":joined"] + ["//api/%s:generate" % folder for folder in _FOLDERS],
+    additional_update_targets = [":joined"] + ["//api/%s:generate" % folder for folder in _FOLDERS] + [
+        "//api/guest/v1:generate_openapi",
+        "//internal/guestclient:generate",
+        "//internal/httpapi/guest:generate",
+    ],
     diff_test = False,
 )

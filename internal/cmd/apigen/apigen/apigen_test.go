@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -37,7 +38,7 @@ func TestFails(t *testing.T) {
 	t.Parallel()
 
 	for status, args := range map[int][]string{
-		1: {"-api", t.TempDir(), "-folder", "core/v1"},
+		1: {apiFlag, t.TempDir(), "-folder", "core/v1"},
 		2: {"-unknown"},
 	} {
 		if got := apigen.Main(args, io.Discard); got != status {
@@ -70,7 +71,7 @@ func TestTidies(t *testing.T) {
 	}
 }
 
-const outFlag = "-out"
+const apiFlag, outFlag = "-api", "-out"
 
 // The overlay is written, and the joined file is copied only when it passes.
 func TestGroup(t *testing.T) {
@@ -88,7 +89,7 @@ func TestGroup(t *testing.T) {
 	}
 
 	out := filepath.Join(folder, "out.yaml")
-	group := []string{"-api", folder, "-group", "g/v1"}
+	group := []string{apiFlag, folder, "-group", "g/v1"}
 
 	for _, test := range []struct {
 		args   []string
@@ -106,5 +107,26 @@ func TestGroup(t *testing.T) {
 	_, err = os.Stat(out + ".no")
 	if err == nil {
 		t.Error("a joined file that fails was copied")
+	}
+}
+
+func TestBundles(t *testing.T) {
+	t.Parallel()
+
+	out := filepath.Join(t.TempDir(), "openapi.yaml")
+	args := []string{apiFlag, "../../../../api", "-folder", "guest/v1", "-bundle", out}
+
+	if status := apigen.Main(args, io.Discard); status != 0 {
+		t.Fatalf("want status 0, got %d", status)
+	}
+
+	data, err := os.ReadFile(filepath.Clean(out))
+	if err != nil || !strings.Contains(string(data), `"operationId":"health"`) {
+		t.Errorf("got %d bytes and %v", len(data), err)
+	}
+
+	args[1] = t.TempDir()
+	if status := apigen.Main(args, io.Discard); status != 1 {
+		t.Errorf("want status 1 for a folder without files, got %d", status)
 	}
 }

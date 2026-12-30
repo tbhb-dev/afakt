@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "string"
+description: "The id that the host gave a command or a diff."
+maxLength: 64
+pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"

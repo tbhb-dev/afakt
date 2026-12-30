@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "One line of the guest's reports: a program has made a connection, which waits for its streams."
+additionalProperties: false
+required:
+  - "id"
+  - "name"
+  - "port"
+properties:
+  id:
+    $ref: "./ConnectionId.yaml"
+  name:
+    type: "string"
+    description: "The name that the program connects to, or its IP address. The host resolves it."
+    minLength: 1
+    maxLength: 253
+  port:
+    type: "integer"
+    description: "The port that the program connects to."
+    minimum: 1
+    maximum: 65535
