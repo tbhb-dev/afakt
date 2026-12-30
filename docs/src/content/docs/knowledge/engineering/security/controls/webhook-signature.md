@@ -31,7 +31,7 @@ x-afakt-requirements:
       - test: internal/bootstrap/server/server_internal_test.go#TestPullRequestWebhook
         shows: stand-in
   - id: unsigned-unread
-    text: A request gets 401, and its body isn't read, if it has no signature or the server has no secret.
+    text: A request gets 401, and the receiver doesn't read its body, if it has no signature or the server has no secret.
     evidence:
       - test: internal/adapter/inbound/webhook/github_test.go#TestGitHub
         shows: stand-in
