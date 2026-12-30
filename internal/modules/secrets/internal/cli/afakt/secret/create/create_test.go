@@ -48,7 +48,8 @@ func options(env ...string) (create.Options, *cobra.Command) {
 	return create.Options{
 		Client: func() (*sdk.Client, error) {
 			return sdk.New(sdk.Config{
-				Address: "http://never.invalid", Socket: "", CheckPeer: nil, Timeout: 0, MaxAnswer: 0,
+				Address: "http://never.invalid", Socket: "", CheckPeer: nil, Timeout: 0,
+				MaxAnswer: 0,
 			})
 		},
 		Process: process, Output: cli.RegisterOutputFlags(root), Prompter: new(person),
@@ -428,8 +429,11 @@ func TestAnswers(t *testing.T) {
 		status int
 		output string
 	}{
-		{new(fake), cli.ModeJSON, 0, `{"schema_version":"v1","secret":{"createdAt":"","expiry":"",` +
-			`"id":"secret_1","name":"work","revision":0,"state":"","type":"github-token","version":0}}`},
+		{
+			new(fake), cli.ModeJSON, 0,
+			`{"schema_version":"v1","secret":{"createdAt":"","expiry":"",` +
+				`"id":"secret_1","name":"work","revision":0,"state":"","type":"github-token","version":0}}`,
+		},
 		{&fake{got: nil, limited: false, err: refused, noAnswer: true}, cli.ModePlain, 1,
 			"error: secret-exists: another secret has this name\n"},
 		{&fake{got: nil, limited: false, err: nil, noAnswer: true}, cli.ModePlain, 1,

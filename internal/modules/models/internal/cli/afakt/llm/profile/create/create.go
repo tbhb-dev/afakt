@@ -143,7 +143,9 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 		return fmt.Errorf("make the client of models: %w", err)
 	}
 
-	secretClient, err := secrets.NewClientWithResponses(client.URL(), secrets.WithHTTPClient(client))
+	secretClient, err := secrets.NewClientWithResponses(
+		client.URL(), secrets.WithHTTPClient(client),
+	)
 	if err != nil {
 		return fmt.Errorf("make the client of secrets: %w", err)
 	}
@@ -185,13 +187,9 @@ func refString(provider, name string) string { return provider + ":" + name }
 
 // Run creates the profile and has the server load its secret once.
 func Run(ctx context.Context, servers Servers, request Request) error {
-	listedProfiles, err := servers.Models.ListLLMProfilesWithResponse(ctx, nil)
+	used, err := existingProfiles(ctx, servers.Models)
 	if err != nil {
-		return cli.ServerError(err)
-	}
-
-	if listedProfiles.JSON200 == nil {
-		return cli.AnswerError()
+		return err
 	}
 
 	listedSecrets, err := servers.Secrets.ListSecretsWithResponse(ctx)
@@ -203,29 +201,15 @@ func Run(ctx context.Context, servers Servers, request Request) error {
 		return cli.AnswerError()
 	}
 
-	used := make(map[string]string, len(listedProfiles.JSON200.Profiles))
-	for _, one := range listedProfiles.JSON200.Profiles {
-		used[refString(one.Provider, one.Name)] = one.SecretName
+	chosen, pickErr := pick(listedSecrets.JSON200.Secrets, request)
+
+	existsErr := checkExists(used, request, chosen.Name)
+	if existsErr != nil {
+		return existsErr
 	}
 
-	chosen, err := pick(listedSecrets.JSON200.Secrets, request)
-
-	ref := refString(request.Provider, request.Name)
-	if secretName, taken := used[ref]; taken {
-		next := request.Name
-		for number := 2; taken; number++ {
-			next = fmt.Sprintf("%s-%d", request.Name, number)
-			_, taken = used[refString(request.Provider, next)]
-		}
-
-		return cli.NewCodeError("profile-exists", fmt.Sprintf(
-			"The LLM profile %s exists already, with the secret %s. Choose another name%s",
-			ref, cli.Escape(secretName), line(request.Provider, next, chosen.Name),
-		))
-	}
-
-	if err != nil {
-		return err
+	if pickErr != nil {
+		return pickErr
 	}
 
 	createdResp, err := servers.Models.CreateLLMProfileWithResponse(
@@ -246,6 +230,44 @@ func Run(ctx context.Context, servers Servers, request Request) error {
 	return load(ctx, servers.Models, createdResp.JSON201.Id, request)
 }
 
+func existingProfiles(ctx context.Context, server ModelsServer) (map[string]string, error) {
+	listedProfiles, err := server.ListLLMProfilesWithResponse(ctx, nil)
+	if err != nil {
+		return nil, cli.ServerError(err)
+	}
+
+	if listedProfiles.JSON200 == nil {
+		return nil, cli.AnswerError()
+	}
+
+	used := make(map[string]string, len(listedProfiles.JSON200.Profiles))
+	for _, one := range listedProfiles.JSON200.Profiles {
+		used[refString(one.Provider, one.Name)] = one.SecretName
+	}
+
+	return used, nil
+}
+
+func checkExists(used map[string]string, request Request, chosenName string) error {
+	ref := refString(request.Provider, request.Name)
+
+	secretName, taken := used[ref]
+	if !taken {
+		return nil
+	}
+
+	next := request.Name
+	for number := 2; taken; number++ {
+		next = fmt.Sprintf("%s-%d", request.Name, number)
+		_, taken = used[refString(request.Provider, next)]
+	}
+
+	return cli.NewCodeError("profile-exists", fmt.Sprintf(
+		"The LLM profile %s exists already, with the secret %s. Choose another name%s",
+		ref, cli.Escape(secretName), line(request.Provider, next, chosenName),
+	))
+}
+
 func line(provider, name, secretName string) string {
 	if !namePattern.MatchString(name) {
 		return ""
@@ -259,21 +281,11 @@ func line(provider, name, secretName string) string {
 // someone can have pasted a token in its place.
 func pick(items []secrets.Secret, request Request) (secrets.Secret, error) {
 	want := providerSecrets()[request.Provider]
+	chosen, names := findSecret(items, request.Secret, want)
+
 	hint := "The server has no usable secret for " + request.Provider + " yet"
-
-	var names []string
-
-	var chosen secrets.Secret
-
-	for _, one := range items {
-		if one.Name == request.Secret || one.Id == request.Secret {
-			chosen = one
-		}
-
-		if one.Type == want && (one.State == secrets.SecretStateReady || one.State == secrets.SecretStateUnchecked) {
-			names = append(names, cli.Escape(one.Name))
-			hint = "Secrets for " + request.Provider + ": " + strings.Join(names, ", ")
-		}
+	if len(names) > 0 {
+		hint = "Secrets for " + request.Provider + ": " + strings.Join(names, ", ")
 	}
 
 	switch {
@@ -292,6 +304,25 @@ func pick(items []secrets.Secret, request Request) (secrets.Secret, error) {
 	default:
 		return chosen, nil
 	}
+}
+
+func findSecret(items []secrets.Secret, target, wantType string) (secrets.Secret, []string) {
+	var names []string
+
+	var chosen secrets.Secret
+
+	for _, one := range items {
+		if one.Name == target || one.Id == target {
+			chosen = one
+		}
+
+		usable := one.State == secrets.SecretStateReady || one.State == secrets.SecretStateUnchecked
+		if one.Type == wantType && usable {
+			names = append(names, cli.Escape(one.Name))
+		}
+	}
+
+	return chosen, names
 }
 
 func load(ctx context.Context, server ModelsServer, profileID string, request Request) error {
@@ -313,6 +344,7 @@ func load(ctx context.Context, server ModelsServer, profileID string, request Re
 	}
 
 	ref := refString(request.Provider, request.Name)
+
 	if err != nil {
 		serverErr := cli.ServerError(err)
 		if code, coded := cli.ErrorCode(serverErr); coded {

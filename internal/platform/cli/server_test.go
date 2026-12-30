@@ -34,16 +34,20 @@ func TestServerError(t *testing.T) {
 	name := common.FieldError{Field: "name", Detail: "taken"}
 
 	for want, err := range map[string]error{
-		"1 error: secret-exists: another secret has this name":                refusal("SecretExists"),
-		"1 error: id-prefix-mismatch: another secret has this name":           refusal("IDPrefixMismatch"),
-		"1 error: llm-profile-gone: another secret has this name (name: taken)": refusal("LLMProfileGone", name),
+		"1 error: secret-exists: another secret has this name":      refusal("SecretExists"),
+		"1 error: id-prefix-mismatch: another secret has this name": refusal("IDPrefixMismatch"),
+		"1 error: llm-profile-gone: another secret has this name (name: taken)": refusal(
+			"LLMProfileGone", name,
+		),
 		"1 error: server-answer: the afakt server gave an answer with status 409 " +
 			"that this client can't read": refusal(""),
 		"1 error: server-unreachable: no afakt server takes the connection": sdk.ErrUnreachable,
 		"1 error: unknown-result: the answer was lost, so the server may have done what " +
 			"the request asks": sdk.ErrUnknownResult,
 		"2 error: interrupted: the answer was lost, so the server may have done what the " +
-			"request asks: context canceled": fmt.Errorf("%w: %w", sdk.ErrUnknownResult, context.Canceled),
+			"request asks: context canceled": fmt.Errorf(
+			"%w: %w", sdk.ErrUnknownResult, context.Canceled,
+		),
 		"1 error: failure: unexpected EOF": io.ErrUnexpectedEOF,
 		"1 error: server-answer: The afakt server gave an answer that this afakt can't read.": cli.AnswerError(),
 		"0 ": nil,

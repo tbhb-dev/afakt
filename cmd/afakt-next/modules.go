@@ -10,6 +10,7 @@ import (
 
 	modelsafakt "go.tbhb.dev/afakt/internal/modules/models/afakt"
 	secretsafakt "go.tbhb.dev/afakt/internal/modules/secrets/afakt"
+	workloadsafakt "go.tbhb.dev/afakt/internal/modules/workloads/afakt"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -42,6 +43,15 @@ func build(root *cobra.Command, with shared) error {
 	}
 
 	models.RegisterCLI(root)
+
+	workloads, err := workloadsafakt.New(workloadsafakt.Deps{
+		Client: with.client, Process: with.process, Output: with.output,
+	})
+	if err != nil {
+		return fmt.Errorf("build the module workloads: %w", err)
+	}
+
+	workloads.RegisterCLI(root)
 
 	return nil
 }

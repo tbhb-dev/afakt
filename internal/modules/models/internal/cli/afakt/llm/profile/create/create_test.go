@@ -18,7 +18,12 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/secrets"
 )
 
-const marker = "made-up-secret-value-not-a-name"
+const (
+	marker         = "made-up-secret-value-not-a-name"
+	claudeProvider = "claude-code"
+	primaryName    = "primary"
+	claudeSecret   = "my-claude"
+)
 
 func options() (create.Options, *cobra.Command) {
 	root := new(cobra.Command)
@@ -32,7 +37,8 @@ func options() (create.Options, *cobra.Command) {
 	return create.Options{
 		Client: func() (*sdk.Client, error) {
 			return sdk.New(sdk.Config{
-				Address: "http://never.invalid", Socket: "", CheckPeer: nil, Timeout: 0, MaxAnswer: 0,
+				Address: "http://never.invalid", Socket: "", CheckPeer: nil, Timeout: 0,
+				MaxAnswer: 0,
 			})
 		},
 		Process: process, Output: cli.RegisterOutputFlags(root),
@@ -88,7 +94,7 @@ func TestUsageErrors(t *testing.T) {
 
 	for _, test := range []struct{ args, want string }{
 		{"", "accepts 2 arg(s)"},
-		{"claude-code", "accepts 2 arg(s)"},
+		{claudeProvider, "accepts 2 arg(s)"},
 		{"claude-code primary", "--secret is required"},
 		{"claude-code primary --secret=  ", "--secret is required"},
 		{"unknown primary --secret s", "unknown LLM provider"},
@@ -120,9 +126,10 @@ type fakeModels struct {
 func (f *fakeModels) ListLLMProfilesWithResponse(
 	context.Context, *models.ListLLMProfilesParams, ...models.RequestEditorFn,
 ) (*models.ListLLMProfilesResponse, error) {
-	return &models.ListLLMProfilesResponse{
-		JSON200: &models.LLMProfileList{Profiles: f.profiles},
-	}, nil
+	resp := new(models.ListLLMProfilesResponse)
+	resp.JSON200 = &models.LLMProfileList{Profiles: f.profiles}
+
+	return resp, nil
 }
 
 func (f *fakeModels) CreateLLMProfileWithResponse(
@@ -130,13 +137,18 @@ func (f *fakeModels) CreateLLMProfileWithResponse(
 ) (*models.CreateLLMProfileResponse, error) {
 	f.created = append(f.created, body)
 
-	return &models.CreateLLMProfileResponse{
-		JSON201: &models.LLMProfile{
-			Id: "llm_profile_1", Provider: body.Provider, Name: body.Name,
-			Ref: body.Provider + ":" + body.Name, SecretID: body.SecretID,
-			State: models.LLMProfileStateNotLoaded,
-		},
-	}, nil
+	profile := new(models.LLMProfile)
+	profile.Id = "llm_profile_1"
+	profile.Provider = body.Provider
+	profile.Name = body.Name
+	profile.Ref = body.Provider + ":" + body.Name
+	profile.SecretID = body.SecretID
+	profile.State = models.LLMProfileStateNotLoaded
+
+	resp := new(models.CreateLLMProfileResponse)
+	resp.JSON201 = profile
+
+	return resp, nil
 }
 
 func (f *fakeModels) GetLLMProfileWithResponse(
@@ -146,7 +158,10 @@ func (f *fakeModels) GetLLMProfileWithResponse(
 		return nil, f.loadErr
 	}
 
-	return &models.GetLLMProfileResponse{JSON200: f.loaded}, nil
+	resp := new(models.GetLLMProfileResponse)
+	resp.JSON200 = f.loaded
+
+	return resp, nil
 }
 
 type fakeSecrets struct {
@@ -156,124 +171,164 @@ type fakeSecrets struct {
 func (f *fakeSecrets) ListSecretsWithResponse(
 	context.Context, ...secrets.RequestEditorFn,
 ) (*secrets.ListSecretsResponse, error) {
-	return &secrets.ListSecretsResponse{
-		JSON200: &secrets.SecretList{Secrets: f.items},
-	}, nil
+	listResp := new(secrets.ListSecretsResponse)
+	listResp.JSON200 = &secrets.SecretList{Secrets: f.items}
+
+	return listResp, nil
 }
 
-func TestRun(t *testing.T) {
+func readyProfile() *models.LLMProfile {
+	profile := new(models.LLMProfile)
+	profile.Id = "llm_profile_1"
+	profile.Provider = claudeProvider
+	profile.Name = primaryName
+	profile.Ref = claudeProvider + ":" + primaryName
+	profile.SecretID = "secret_1"
+	profile.SecretName = claudeSecret
+	profile.Revision = 1
+	profile.State = models.LLMProfileStateReady
+
+	return profile
+}
+
+func testSecrets() []secrets.Secret {
+	var first secrets.Secret
+
+	first.Id = "secret_1"
+	first.Name = claudeSecret
+	first.Type = "claude-code-oauth-token"
+	first.State = secrets.SecretStateReady
+
+	var second secrets.Secret
+
+	second.Id = "secret_2"
+	second.Name = "my-gh"
+	second.Type = "github-token"
+	second.State = secrets.SecretStateReady
+
+	return []secrets.Secret{first, second}
+}
+
+func TestRunSuccess(t *testing.T) {
 	t.Parallel()
 
-	ready := &models.LLMProfile{
-		Id: "llm_profile_1", Provider: "claude-code", Name: "primary",
-		Ref: "claude-code:primary", SecretID: "secret_1", SecretName: "my-claude",
-		Revision: 1, State: models.LLMProfileStateReady,
-	}
+	for _, format := range []string{cli.ModePlain, cli.ModeJSON} {
+		var out, errOut strings.Builder
 
-	locked := models.LLMProfileStateReasonSecretStoreLocked
-	secretList := []secrets.Secret{
-		{Id: "secret_1", Name: "my-claude", Type: "claude-code-oauth-token", State: secrets.SecretStateReady},
-		{Id: "secret_2", Name: "my-gh", Type: "github-token", State: secrets.SecretStateReady},
-	}
+		fakeModel := new(fakeModels)
+		fakeModel.loaded = readyProfile()
+		fakeSec := &fakeSecrets{items: testSecrets()}
 
-	t.Run("success plain and json", func(t *testing.T) {
-		t.Parallel()
-
-		for _, format := range []string{cli.ModePlain, cli.ModeJSON} {
-			var out, errOut strings.Builder
-
-			fm := &fakeModels{loaded: ready}
-			fs := &fakeSecrets{items: secretList}
-			err := create.Run(t.Context(), create.Servers{Models: fm, Secrets: fs}, create.Request{
-				Provider: "claude-code", Name: "primary", Secret: "my-claude",
+		err := create.Run(t.Context(), create.Servers{Models: fakeModel, Secrets: fakeSec},
+			create.Request{
+				Provider: claudeProvider, Name: primaryName, Secret: claudeSecret,
 				Format: format, Out: &out, ErrOut: &errOut,
 			})
-			if err != nil {
-				t.Fatalf("%s: %v", format, err)
-			}
-
-			if len(fm.created) != 1 || fm.created[0].SecretID != "secret_1" {
-				t.Fatalf("created: %+v", fm.created)
-			}
-
-			if format == cli.ModePlain && out.String() != "Profile claude-code:primary is ready.\n" {
-				t.Errorf("plain out %q", out.String())
-			}
-
-			if format == cli.ModeJSON {
-				var doc map[string]any
-				if jsonErr := json.Unmarshal([]byte(out.String()), &doc); jsonErr != nil {
-					t.Fatal(jsonErr)
-				}
-
-				if doc["schema_version"] != "v1" || doc["profile"] == nil {
-					t.Errorf("json out %q", out.String())
-				}
-			}
+		if err != nil {
+			t.Fatalf("%s: %v", format, err)
 		}
-	})
 
-	t.Run("refuses missing or wrong secret without echoing input", func(t *testing.T) {
-		t.Parallel()
+		if len(fakeModel.created) != 1 || fakeModel.created[0].SecretID != "secret_1" {
+			t.Fatalf("created: %+v", fakeModel.created)
+		}
 
-		for _, test := range []struct{ secret, code string }{
-			{marker, "secret-not-found"},
-			{"my-gh", "secret-type-mismatch"},
-		} {
-			fm := &fakeModels{loaded: ready}
-			fs := &fakeSecrets{items: secretList}
-			err := create.Run(t.Context(), create.Servers{Models: fm, Secrets: fs}, create.Request{
-				Provider: "claude-code", Name: "primary", Secret: test.secret,
+		checkOutput(t, format, out.String())
+	}
+}
+
+func checkOutput(t *testing.T, format, got string) {
+	t.Helper()
+
+	if format == cli.ModePlain {
+		if got != "Profile claude-code:primary is ready.\n" {
+			t.Errorf("plain out %q", got)
+		}
+
+		return
+	}
+
+	var doc map[string]any
+
+	err := json.Unmarshal([]byte(got), &doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if doc["schema_version"] != "v1" || doc["profile"] == nil {
+		t.Errorf("json out %q", got)
+	}
+}
+
+func TestRunErrors(t *testing.T) {
+	t.Parallel()
+
+	fakeSec := &fakeSecrets{items: testSecrets()}
+
+	for _, test := range []struct{ secret, code string }{
+		{marker, "secret-not-found"},
+		{"my-gh", "secret-type-mismatch"},
+	} {
+		fakeModel := new(fakeModels)
+		fakeModel.loaded = readyProfile()
+
+		err := create.Run(t.Context(), create.Servers{Models: fakeModel, Secrets: fakeSec},
+			create.Request{
+				Provider: claudeProvider, Name: primaryName, Secret: test.secret,
 				Format: cli.ModePlain, Out: &strings.Builder{}, ErrOut: &strings.Builder{},
 			})
 
-			code, _ := cli.ErrorCode(err)
-			if code != test.code || strings.Contains(err.Error(), marker) || len(fm.created) != 0 {
-				t.Errorf("%s: got %v (code %q)", test.code, err, code)
-			}
+		code, _ := cli.ErrorCode(err)
+		if code != test.code || strings.Contains(err.Error(), marker) || len(fakeModel.created) != 0 {
+			t.Errorf("%s: got %v (code %q)", test.code, err, code)
 		}
-	})
+	}
 
-	t.Run("existing profile and not ready", func(t *testing.T) {
-		t.Parallel()
+	testExistingAndNotReady(t, fakeSec)
+}
 
-		fm := &fakeModels{profiles: []models.LLMProfile{*ready}, loaded: ready}
-		fs := &fakeSecrets{items: secretList}
-		err := create.Run(t.Context(), create.Servers{Models: fm, Secrets: fs}, create.Request{
-			Provider: "claude-code", Name: "primary", Secret: "my-claude",
+func testExistingAndNotReady(t *testing.T, fakeSec *fakeSecrets) {
+	t.Helper()
+
+	existing := readyProfile()
+	fakeModel := new(fakeModels)
+	fakeModel.profiles = []models.LLMProfile{*existing}
+	fakeModel.loaded = existing
+
+	err := create.Run(t.Context(), create.Servers{Models: fakeModel, Secrets: fakeSec},
+		create.Request{
+			Provider: claudeProvider, Name: primaryName, Secret: claudeSecret,
 			Format: cli.ModePlain, Out: &strings.Builder{}, ErrOut: &strings.Builder{},
 		})
+	if code, _ := cli.ErrorCode(err); code != "profile-exists" {
+		t.Errorf("existing: %v", err)
+	}
 
-		if code, _ := cli.ErrorCode(err); code != "profile-exists" {
-			t.Errorf("existing: %v", err)
-		}
+	locked := models.LLMProfileStateReasonSecretStoreLocked
+	unready := *existing
+	unready.State, unready.StateReason = models.LLMProfileStateUnavailable, &locked
 
-		unready := *ready
-		unready.State, unready.StateReason = models.LLMProfileStateUnavailable, &locked
-		fm2 := &fakeModels{loaded: &unready}
-		err = create.Run(t.Context(), create.Servers{Models: fm2, Secrets: fs}, create.Request{
-			Provider: "claude-code", Name: "primary", Secret: "secret_1",
+	fakeUnready := new(fakeModels)
+	fakeUnready.loaded = &unready
+
+	err = create.Run(t.Context(), create.Servers{Models: fakeUnready, Secrets: fakeSec},
+		create.Request{
+			Provider: claudeProvider, Name: primaryName, Secret: "secret_1",
 			Format: cli.ModePlain, Out: &strings.Builder{}, ErrOut: &strings.Builder{},
 		})
+	if code, _ := cli.ErrorCode(err); code != "secret-store-locked" {
+		t.Errorf("not ready: %v", err)
+	}
 
-		if code, _ := cli.ErrorCode(err); code != "secret-store-locked" {
-			t.Errorf("not ready: %v", err)
-		}
-	})
+	fakeLoadErr := new(fakeModels)
+	fakeLoadErr.loadErr = sdk.ErrUnreachable
 
-	t.Run("load failure keeps existing profile message", func(t *testing.T) {
-		t.Parallel()
-
-		fm := &fakeModels{loadErr: sdk.ErrUnreachable}
-		fs := &fakeSecrets{items: secretList}
-		err := create.Run(t.Context(), create.Servers{Models: fm, Secrets: fs}, create.Request{
-			Provider: "claude-code", Name: "primary", Secret: "secret_1",
+	err = create.Run(t.Context(), create.Servers{Models: fakeLoadErr, Secrets: fakeSec},
+		create.Request{
+			Provider: claudeProvider, Name: primaryName, Secret: "secret_1",
 			Format: cli.ModePlain, Out: &strings.Builder{}, ErrOut: &strings.Builder{},
 		})
-
-		if code, _ := cli.ErrorCode(err); code != "server-unreachable" ||
-			!strings.Contains(err.Error(), "exists now") {
-			t.Errorf("loadErr: %v", err)
-		}
-	})
+	if code, _ := cli.ErrorCode(err); code != "server-unreachable" ||
+		!strings.Contains(err.Error(), "exists now") {
+		t.Errorf("loadErr: %v", err)
+	}
 }
