@@ -90,7 +90,14 @@ func TestOrdinaryUse(t *testing.T) {
 	server, report := reservedOn(t)
 	claim := workloads.Claim{StartID: useStart, WorkerID: useWorker, Run: 1, Reservation: 1}
 
-	_, err := server.Claim(t.Context(), claim)
+	answer, err := server.ReportAnswer(t.Context(), report)
+	noError(t, err)
+	want := workloads.Offer{StartID: useStart, Reservation: 1}
+	if len(answer.Reserved) != 1 || answer.Reserved[0] != want {
+		t.Fatalf("got the reservations %+v", answer.Reserved)
+	}
+
+	_, err = server.Claim(t.Context(), claim)
 	noError(t, err)
 
 	record, err := server.Record(t.Context(), useProject, useWorkload)
@@ -102,7 +109,7 @@ func TestOrdinaryUse(t *testing.T) {
 	_, err = server.StopStart(t.Context(), useProject, useWorkload, useStart, time.Second)
 	noError(t, err)
 
-	answer, err := server.ReportAnswer(t.Context(), report)
+	answer, err = server.ReportAnswer(t.Context(), report)
 	noError(t, err)
 
 	if len(answer.Stops) != 1 {

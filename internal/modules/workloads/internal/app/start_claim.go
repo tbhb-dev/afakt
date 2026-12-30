@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
@@ -46,9 +47,9 @@ func (c Claims) Claim(ctx context.Context, claim workloads.Claim) (workloads.Cla
 
 		switch domain.Hold(domain.ClaimMessage, start, worker, claim) {
 		case domain.Repeats:
-			answer = standingAnswer(start)
+			answer, err = standingAnswer(start, workload.Spec)
 
-			return nil
+			return err
 		case domain.Holds:
 			answer, err = c.newClaim(ctx, claim, workload, start)
 
@@ -66,17 +67,34 @@ func (c Claims) Claim(ctx context.Context, claim workloads.Claim) (workloads.Cla
 }
 
 // standingAnswer is what a repeated claim gets: the end of the start, or its receipt.
-func standingAnswer(start domain.StartRecord) workloads.ClaimAnswer {
+func standingAnswer(
+	start domain.StartRecord, spec workloads.StoredSpec,
+) (workloads.ClaimAnswer, error) {
 	var answer workloads.ClaimAnswer
 
 	if start.State == workloads.StartEnded {
 		answer.Ended = &workloads.Disposition{Outcome: string(start.Outcome), Reason: start.Reason}
-	} else {
-		answer.Receipt = start.Receipt()
+
+		return answer, nil
 	}
 
-	return answer
+	var profile struct {
+		LLMProfile string `json:"llmProfile"`
+	}
+
+	receipt := start.Receipt()
+	if json.Unmarshal([]byte(start.Command), &receipt.Command) != nil ||
+		json.Unmarshal([]byte(spec), &profile) != nil {
+		return answer, errClaimSpec
+	}
+
+	receipt.LLMProfile = profile.LLMProfile
+	answer.Receipt = receipt
+
+	return answer, nil
 }
+
+var errClaimSpec = errors.New("the stored workload command or LLM profile is invalid")
 
 // newClaim stores a claim: the run, the control number, the time, the deadline
 // and the workload's first claim.
@@ -107,7 +125,11 @@ func (c Claims) newClaim(
 		start, err = c.store.LockStart(ctx, claim.StartID)
 	}
 
-	return standingAnswer(start), err
+	if err != nil {
+		return none, err
+	}
+
+	return standingAnswer(start, workload.Spec)
 }
 
 // sender locks the worker that sends a message, if its run may still send one.

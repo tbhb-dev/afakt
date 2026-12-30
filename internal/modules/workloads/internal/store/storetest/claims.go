@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -151,7 +152,7 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	want := first
 	want.Receipt.Stopped = true
 
-	if again := claimWith(t, fixture.second, claim); again.Receipt != want.Receipt {
+	if again := claimWith(t, fixture.second, claim); !reflect.DeepEqual(again.Receipt, want.Receipt) {
 		t.Errorf("got %+v, want %+v", again.Receipt, want.Receipt)
 	}
 
@@ -165,7 +166,7 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	mine.report.Sequence = 1
 	must(t, fixture.records.SaveWorkerReport(ctx, mine.report))
 
-	if again := claimWith(t, fixture.second, newer); again.Receipt != want.Receipt {
+	if again := claimWith(t, fixture.second, newer); !reflect.DeepEqual(again.Receipt, want.Receipt) {
 		t.Errorf("after a restart of the worker: got %+v", again.Receipt)
 	}
 
@@ -176,7 +177,7 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 
 	ended := claimWith(t, fixture.records, newer)
 	if ended.Ended == nil || ended.Ended.Outcome != string(workloads.OutcomeSucceeded) ||
-		ended.Receipt != noReceipt {
+		!reflect.DeepEqual(ended.Receipt, noReceipt) {
 		t.Errorf("a claim of an ended start: %+v", ended)
 	}
 }
@@ -277,7 +278,7 @@ func checkClaimsAtOnce(t *testing.T, fixture reservations) {
 		}()
 
 		one := claimWith(t, fixture.records, claim)
-		if two := <-other; one.Receipt != two.Receipt || one.Receipt.Control != int64(round+1) {
+		if two := <-other; !reflect.DeepEqual(one.Receipt, two.Receipt) || one.Receipt.Control != int64(round+1) {
 			t.Fatalf("got %+v and %+v", one.Receipt, two.Receipt)
 		}
 	}

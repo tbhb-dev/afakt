@@ -113,6 +113,8 @@ func (f Folder) Result() (Result, bool) {
 // Preparation is what a worker needs to prepare a start before it claims it. It
 // has no command, environment, input, folder or credential.
 type Preparation struct {
+	// WorkloadID is the workload that owns the start.
+	WorkloadID string
 	// Image is the reference as the workload's caller wrote it, and ImageDigest
 	// what it has to resolve to.
 	Image, ImageDigest string
@@ -136,6 +138,14 @@ type Answer struct {
 	// Control is the newest control number of the worker.
 	Control int64
 	Stops   []Stop
+	// Reserved stays in each answer until the starts are claimed or withdrawn.
+	Reserved []Offer
+}
+
+// Offer is a start that the worker must prepare and claim.
+type Offer struct {
+	StartID     string
+	Reservation int64
 }
 
 // Stop tells a worker to stop one start with one reservation.

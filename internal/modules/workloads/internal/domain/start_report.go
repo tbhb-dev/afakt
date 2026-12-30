@@ -68,6 +68,19 @@ func number(progress *int64) int64 {
 	return *progress
 }
 
+// AnswerOffers returns the worker's outstanding reservations.
+func AnswerOffers(open []StartRecord) []workloads.Offer {
+	var offers []workloads.Offer
+
+	for _, start := range open {
+		if start.State == workloads.StartReserved && start.StopRequestedAt.IsZero() {
+			offers = append(offers, workloads.Offer{StartID: start.ID, Reservation: start.Reservation})
+		}
+	}
+
+	return offers
+}
+
 // AnswerStops returns the stops of an answer to a report: every pending stop of
 // the worker's reserved and claimed starts, in the order of their numbers, and a
 // stop for each entry that isn't one of them with its reservation, so that the

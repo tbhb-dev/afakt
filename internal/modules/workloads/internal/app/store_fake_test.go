@@ -481,6 +481,7 @@ func (m *memory) reserve(workload, key, worker string) {
 	start.ID, start.WorkloadID, start.ProjectID = key, workload, projectID
 	start.State, start.WorkerID, start.Reservation = workloads.StartReserved, worker, 1
 	start.ReservedAt = time.Now()
+	record.Spec, start.Command = "{}", "[]"
 	m.workloads[workload], m.starts[key] = record, start
 }
 

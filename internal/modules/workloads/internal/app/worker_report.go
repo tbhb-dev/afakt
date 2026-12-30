@@ -120,6 +120,7 @@ func (s *ReportService) Answer(
 		}
 
 		answer.Control, answer.Stops = worker.Control, domain.AnswerStops(open, report.Starts)
+		answer.Reserved = domain.AnswerOffers(open)
 
 		return nil
 	})

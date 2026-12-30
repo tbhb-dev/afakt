@@ -6,6 +6,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"pgregory.net/rapid"
@@ -105,7 +106,7 @@ func (m *claimModel) send(
 	receipt.Stopped = false
 	number := claim.Reservation
 
-	if known, claimed := one.receipts[number]; claimed && known != receipt {
+	if known, claimed := one.receipts[number]; claimed && !reflect.DeepEqual(known, receipt) {
 		run.Fatalf("the receipt changed from %+v to %+v", known, receipt)
 	}
 

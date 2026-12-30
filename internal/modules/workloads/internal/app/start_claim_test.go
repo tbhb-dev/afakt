@@ -57,15 +57,19 @@ func TestClaim(t *testing.T) {
 		store := oneStart()
 		start := store.starts["s"]
 		start.ActiveDeadline = time.Hour
+		start.Command = `["claude","--print"]`
+		parent := store.workloads["a"]
+		parent.Spec = `{"llmProfile":"claude-code:primary"}`
+		store.workloads["a"] = parent
 		store.starts["s"] = start
 
 		want := workloads.Receipt{
 			Control: 1, Run: 2, ClaimedAt: time.Now(), Deadline: time.Now().Add(time.Hour),
-			Stopped: false,
+			Stopped: false, Command: []string{"claude", "--print"}, LLMProfile: "claude-code:primary",
 		}
 		wantReceipt(t, store, want)
 
-		parent := store.workloads["a"]
+		parent = store.workloads["a"]
 		if parent.State != workloads.WorkloadProvisioning || parent.WorkerID != "w" ||
 			!parent.FirstClaimedAt.Equal(time.Now()) {
 			t.Errorf("the workload is %+v", parent)
@@ -82,7 +86,7 @@ func wantReceipt(t *testing.T, store *memory, want workloads.Receipt) {
 	t.Helper()
 
 	got, err := claims(store).Claim(t.Context(), holder())
-	if err != nil || got.Ended != nil || got.Receipt != want {
+	if err != nil || got.Ended != nil || !reflect.DeepEqual(got.Receipt, want) {
 		t.Errorf("claimed %+v, %v, want %+v", got, err, want)
 	}
 }
@@ -324,7 +328,7 @@ func TestPreparation(t *testing.T) {
 		t.Errorf("without a digest: %v", err)
 	}
 
-	want := workloads.Preparation{Image: "i", ImageDigest: "d", VCPUs: 2, Memory: "8GiB"}
+	want := workloads.Preparation{WorkloadID: "a", Image: "i", ImageDigest: "d", VCPUs: 2, Memory: "8GiB"}
 
 	var none workloads.Preparation
 

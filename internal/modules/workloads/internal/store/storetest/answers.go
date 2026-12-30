@@ -71,7 +71,7 @@ func checkPendingStops(t *testing.T, fixture *lifecycle) {
 	_, err = fixture.stop(ctx, second, time.Minute)
 	must(t, err)
 
-	want := workloads.Answer{Replaced: false, Control: fixture.control(ctx, t, mine), Stops: nil}
+	want := workloads.Answer{Replaced: false, Control: fixture.control(ctx, t, mine), Stops: nil, Reserved: nil}
 	for _, stopped := range []struct {
 		start string
 		grace time.Duration
@@ -115,7 +115,7 @@ func checkReplaced(t *testing.T, fixture *lifecycle, mine *testWorker) {
 	got, err := fixture.records.ReportAnswer(ctx, older)
 	must(t, err)
 
-	if !reflect.DeepEqual(got, workloads.Answer{Replaced: true, Control: 0, Stops: nil}) {
+	if !reflect.DeepEqual(got, workloads.Answer{Replaced: true, Control: 0, Stops: nil, Reserved: nil}) {
 		t.Errorf("a replaced report got %+v", got)
 	}
 }
