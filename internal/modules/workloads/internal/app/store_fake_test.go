@@ -47,7 +47,9 @@ type memory struct {
 	needs map[string]workloads.Preparation
 	input map[string]workloads.StoredPart
 
-	rank   int // Of the newest lock in the open transaction.
+	rank int // Of the newest lock in the open transaction.
+	// A removal locks each of its workloads after the start of the one before.
+	removing bool
 	broken []error
 	fail   string // The call that fails, with errDown.
 }
@@ -58,7 +60,7 @@ func newMemory() *memory {
 		rows: map[string]domain.WorkerRow{}, records: map[string]workloads.WorkerRecord{},
 		workloads: map[string]workloads.WorkloadRecord{}, starts: map[string]domain.StartRecord{},
 		needs: map[string]workloads.Preparation{}, input: map[string]workloads.StoredPart{},
-		rank: 0, broken: nil, fail: "",
+		rank: 0, removing: false, broken: nil, fail: "",
 	}
 }
 
@@ -68,7 +70,7 @@ func (m *memory) InTx(ctx context.Context, fn func(context.Context) error) error
 
 	rows, records := maps.Clone(m.rows), maps.Clone(m.records)
 	parents, starts := maps.Clone(m.workloads), maps.Clone(m.starts)
-	m.rank = 0
+	m.rank, m.removing = 0, false
 
 	err := fn(context.WithValue(ctx, txKey{}, true))
 	if err != nil {
@@ -121,6 +123,10 @@ func (m *memory) StartWorkload(ctx context.Context, id string) (string, error) {
 }
 
 func (m *memory) LockWorkload(ctx context.Context, id string) (workloads.WorkloadRecord, error) {
+	if m.removing {
+		m.rank = workerRank
+	}
+
 	return m.workloads[id], m.call(ctx, "LockWorkload", workloadRank)
 }
 
@@ -385,6 +391,7 @@ func (m *memory) HeldWorkloads(ctx context.Context, id string) (workloads.Held, 
 
 func (m *memory) LockWorkerRevision(ctx context.Context, id string, revision uint64) error {
 	err := m.call(ctx, "LockWorkerRevision", workerRank)
+	m.removing = true
 	if err == nil && (m.rows[id].Removed || m.records[id].Revision != revision) {
 		err = workloads.ErrStale
 	}
@@ -399,7 +406,6 @@ func (m *memory) TouchedWorkloads(ctx context.Context, worker string) ([]string,
 		open := m.openStart(id)
 		if domain.HeldOn(m.workloads[id], open, worker) || open != nil && open.WorkerID == worker {
 			ids = append(ids, id)
-			// Each workload comes with its own locks, after the one before.
 		}
 	}
 
@@ -410,8 +416,6 @@ func (m *memory) LockOpenStart(
 	ctx context.Context, workload string,
 ) (domain.StartRecord, bool, error) {
 	err := m.call(ctx, "LockOpenStart", startRank)
-	// The next workload of a removal gets its lock after this start's.
-	m.rank = workerRank
 
 	start := m.openStart(workload)
 	if start == nil {

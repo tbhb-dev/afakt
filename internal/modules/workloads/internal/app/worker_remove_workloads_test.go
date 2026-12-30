@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package app_test
+
+import (
+	"errors"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+)
+
+// loaded is a worker w with a claimed start s of the workload a, and a reserved
+// start r of the workload b.
+func loaded(t *testing.T) (*memory, *app.Directory) {
+	t.Helper()
+
+	store := oneStart()
+	store.reserve("b", "r", "w")
+
+	_, err := claims(store).Claim(t.Context(), holder())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	d := app.Deps{Store: store}
+
+	return store, app.NewDirectory(d, "dev", app.NewReportService(d))
+}
+
+// Safety: a removal loses no workload unless somebody forces it. A forced one
+// loses a claimed start, fails one that waits for the worker, and marks the
+// workload that the server has there as lost.
+func TestRemoveWithWorkloads(t *testing.T) {
+	t.Parallel()
+
+	store, directory := loaded(t)
+
+	_, err := directory.Remove(t.Context(), "w", "w", 1, false)
+
+	var held *workloads.HasWorkloadsError
+	if !errors.As(err, &held) || held.Held.Total != 1 || store.rows["w"].Removed ||
+		store.start("s").State != workloads.StartClaimed {
+		t.Fatalf("without force: %v", err)
+	}
+
+	removal, err := directory.Remove(t.Context(), "w", "w", 1, true)
+	claimed, waiting := store.start("s"), store.start("r")
+
+	if err != nil || removal.Name != "w-name" || removal.Lost.Total != 1 || !store.rows["w"].Removed {
+		t.Fatalf("forced: %+v, %v", removal, err)
+	}
+
+	if claimed.Outcome != workloads.OutcomeLost || claimed.Reason != domain.Unconfirmed ||
+		waiting.Outcome != workloads.OutcomeFailed || waiting.Reason != domain.NoWorkerFits {
+		t.Errorf("starts: %+v and %+v", claimed.Start, waiting.Start)
+	}
+
+	lost, kept := store.workloads["a"], store.workloads["b"]
+	if lost.State != workloads.WorkloadLost || lost.Reason != domain.Unconfirmed ||
+		lost.EndedAt.IsZero() || kept.State != workloads.WorkloadWaiting {
+		t.Errorf("workloads: %+v and %+v", lost, kept)
+	}
+
+	if len(store.broken) != 0 {
+		t.Error(store.broken)
+	}
+}
+
+// Safety: a removal that fails halfway changes nothing.
+func TestRemoveFails(t *testing.T) {
+	t.Parallel()
+
+	for _, fails := range []string{
+		"LockWorkerRevision", "HeldWorkloads", "TouchedWorkloads", "LockWorkload", "LockOpenStart",
+		"SaveStart", "SaveWorkload", "MarkWorkerRemoved",
+	} {
+		store, directory := loaded(t)
+		store.fail = fails
+
+		_, err := directory.Remove(t.Context(), "w", "w", 1, true)
+		if !errors.Is(err, errDown) || store.rows["w"].Removed ||
+			store.start("s").State != workloads.StartClaimed ||
+			store.workloads["a"].State == workloads.WorkloadLost {
+			t.Errorf("failing %s: %v", fails, err)
+		}
+	}
+}
