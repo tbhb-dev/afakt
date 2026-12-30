@@ -197,7 +197,7 @@ Their code is in `internal/platform/httpserver`. Modules and handlers only add r
 - **Each route has a caller check and a limit on its body.** See [who can call](#who-can-call).
 - **Middleware for every request wraps a server once,** in `internal/platform/httpserver`, as with recovery from a panic and traces. A module adds only what its routes need, such as the check of a webhook's signature.
 
-A module has a listener of its own when it needs another protocol or address, such as the receiver of webhooks in `github`, or DNS in the guest. It's in the package of the program that needs it. `workloads/afaktguest` opens DNS and the capture proxy, and `workloads/afaktworkload` opens its control socket. Neither listener is in `afakt-server`, though `workloads` has an `afaktserver` package too.
+A module has a listener of its own when it needs another protocol or address, such as the port of the web app in `web`, the receiver of webhooks in `github`, or DNS in the guest. It's in the package of the program that needs it. `workloads/afaktguest` opens DNS and the capture proxy, and `workloads/afaktworkload` opens its control socket. Neither listener is in `afakt-server`, though `workloads` has an `afaktserver` package too.
 
 - **The protocol's code takes a `net.Listener`,** or a function that opens one, and never calls `net.Listen`. Its tests pass a listener on a free port.
 - **The module's program package opens it** at start, and never in `New` or a `Register` method. A test can then build the module without taking a port.
