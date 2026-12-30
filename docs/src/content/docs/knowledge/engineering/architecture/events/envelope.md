@@ -78,7 +78,7 @@ An external event has other fields, because the outside system has its own IDs a
 | `id` | How to find it there, such as the number of the pull request |
 | `parent` | The `kind` and `id` of the record that it belongs to, if a reader needs that to find it. GitHub finds a review only through its pull request |
 | `repositoryID` | The repository's ID in the outside system, because its name can change |
-| `installationID` | The installation of the GitHub App, if the webhook came through one. It says which token can read the record |
+| `installationID` | The installation of the GitHub App, if the webhook came through one. An event from an organization's webhook doesn't have it. Calls use the installation of the integration that has the repository |
 | `version` | What the outside system said, such as the newest commit |
 | `changedAt` | When it changed there, if the outside system says so. It shows how far behind afakt is |
 
