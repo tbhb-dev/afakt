@@ -197,6 +197,7 @@ components:
   out_secretprovider_claudecode: {in: internal/adapter/outbound/secretprovider/claudecode}
   out_secretprovider_agylogin: {in: internal/adapter/outbound/secretprovider/agylogin}
   out_secretprovider_codexlogin: {in: internal/adapter/outbound/secretprovider/codexlogin}
+  out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
   out_secretprovider_sshkey: {in: internal/adapter/outbound/secretprovider/sshkey}
   out_serverapi: {in: internal/adapter/outbound/serverapi}
   out_terminaltool: {in: internal/adapter/outbound/terminaltool}
@@ -578,6 +579,8 @@ deps:
     mayDependOn: [app_secrets, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego,
                   s_testkit]
     canUse: [rapid]  # Only a test can use it.
+  out_secretprovider_githubapp:
+    mayDependOn: [app_secrets, domain_secret, out_secretprovider_githubapp]
   out_secretprovider_sshkey:
     mayDependOn: [app_secrets, domain_secret, out_secretprovider_sshkey]
     canUse: [xssh]
@@ -853,7 +856,7 @@ deps:
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,
                   out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
-                  out_secretprovider_sshkey,
+                  out_secretprovider_githubapp, out_secretprovider_sshkey,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults, out_gitbundle,
                   out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets,
