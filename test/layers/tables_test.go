@@ -164,7 +164,7 @@ func (all *tables) migrations(repository fs.FS, names []string) error {
 	for _, name := range names {
 		data, err := fs.ReadFile(repository, name)
 		if err != nil {
-			return err //nolint:wrapcheck // It names the file.
+			return fmt.Errorf("read a migration: %w", err)
 		}
 
 		// The comments go, and their lines stay.
