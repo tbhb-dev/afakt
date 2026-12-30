@@ -28,7 +28,7 @@ The first goal is that afakt follows a pull request on GitHub. Its record change
 | 4 | Read of pulls and checks | 3, and the tables of pulls and checks | With the stand-in, the records show a pushed commit and a finished check |
 | 5 | Comparison, for pulls | 4 | The test drops each event, also those of a pull that opens and merges between two comparisons, and the records still match within 15 minutes |
 | 6 | Queue entries, merges, and required checks | 5 | A pull that merges through a queue has its tested commit, and the branch has its required checks |
-| 7 | Opening a pull request: find one by its source branch, or open one | 1, and `github-app` from [RFC-0010](../0010-secret-types/index.md) | With the stand-in, a try without a clear answer never opens a second pull request |
+| 7 | Opening a pull request: find one by its source branch or open one, and switch on [merging by the forge](../../engineering/architecture/work-management/workflows/pull/merges.md#merges-by-the-forge) | 1, and `github-app` from [RFC-0010](../0010-secret-types/index.md) | With the stand-in, a lost answer never leads to a second pull request, and afakt takes only its own account's pull from the same repository |
 
 Each one also adds the fault pages for its code, and points the alarms to them.
 
