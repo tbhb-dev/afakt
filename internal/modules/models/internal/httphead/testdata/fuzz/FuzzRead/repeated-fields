@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("POST /v1/messages?beta=true HTTP/1.1\r\nHost: llm.example\r\nx-a: 1\r\nX-A:\t2 \r\nPragma: no-cache\r\nConnection: close\r\n\r\n")
