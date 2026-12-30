@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package domain_test
+package kbquery_test
 
 import (
 	"errors"
@@ -13,6 +13,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 )
 
 // The pages of an export are the matching ones, once each and in the order of their
@@ -31,11 +32,11 @@ func TestExportAnyCorpus(t *testing.T) {
 			pages = append(pages, page)
 
 			if tagged {
-				page.Data[tagsKey], want = []any{"in"}, append(want, page.Path)
+				page.Data["tags"], want = []any{"in"}, append(want, page.Path)
 			}
 		}
 
-		input := domain.Input{Corpus: new(domain.Corpus), Relations: nil, Texts: nil}
+		input := kbquery.Input{Corpus: new(domain.Corpus), Relations: nil, Texts: nil}
 		input.Corpus.Pages = rapid.Permutation(pages).Draw(run, "order")
 
 		query, err := newQuery(input, []string{"tag:in"}, asIs)
@@ -54,7 +55,7 @@ func TestExportAnyCorpus(t *testing.T) {
 		}
 
 		if !slices.Equal(paths, want) || got.Total != len(want) || got.Read != len(pages) ||
-			domain.CheckReadable("c0ffee", input.Corpus) != nil {
+			kbquery.CheckReadable("c0ffee", input.Corpus) != nil {
 			run.Fatalf("got %q, want %q", paths, want)
 		}
 	})
@@ -66,11 +67,11 @@ func TestCheckReadable(t *testing.T) {
 	latin, closed := new(domain.Page), new(domain.Page)
 	latin.Path, latin.Body, closed.Path, closed.Unreadable = pear, []byte("\xe9"), broken, "Broken."
 
-	err := domain.CheckReadable(
+	err := kbquery.CheckReadable(
 		"c0ffee",
 		&domain.Corpus{Pages: []*domain.Page{closed, latin}, SitePages: nil, Files: nil},
 	)
-	if !errors.Is(err, domain.ErrUnreadable) || fmt.Sprint(err) !=
+	if !errors.Is(err, kbquery.ErrUnreadable) || fmt.Sprint(err) !=
 		"commit c0ffee has unreadable files: a/broken.md (Broken.), b/pear.md (The text isn't valid UTF-8.)" {
 		t.Errorf("got %v", err)
 	}

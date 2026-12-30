@@ -17,14 +17,16 @@ func TestRules(t *testing.T) {
 		record, topic = "docs/src/rules/a.yaml", "Rules"
 		statusKey     = "x-afakt-rules-status"
 		words         = "Do it."
+		ruleKey       = "rule"
+		typeKey       = "type"
 		approved      = "approved"
 	)
 
 	active := domain.PageRule{
-		ID: activeRuleID, Key: "x-afakt-rules.a-002", Retired: false, Level: must, Text: words,
+		ID: "a-002", Key: "x-afakt-rules.a-002", Retired: false, Level: "must", Text: words,
 	}
 	gone := domain.PageRule{
-		ID: oldRuleID, Key: "x-afakt-retired-rules[0]", Retired: true, Level: "", Text: "",
+		ID: "a-001", Key: "x-afakt-retired-rules[0]", Retired: true, Level: "", Text: "",
 	}
 
 	for name, row := range map[string]struct {
@@ -35,16 +37,16 @@ func TestRules(t *testing.T) {
 		"retired topic": {record, topic, "retired", "", []domain.PageRule{gone}},
 		"unreadable":    {record, topic, approved, "Empty.", nil},
 		"a page":        {"docs/src/content/docs/a.md", topic, approved, "", nil},
-		"another type":  {record, policyType, approved, "", nil},
+		"another type":  {record, "Policy", approved, "", nil},
 	} {
 		var page domain.Page
 
 		page.Kind.StatusKey, page.Path, page.Unreadable = statusKey, row.path, row.unreadable
-		fields := map[string]any{levelKey: must, ruleKey: words}
+		fields := map[string]any{"level": "must", ruleKey: words}
 		page.Data = map[string]any{
 			typeKey: row.kind, statusKey: row.status,
 			"x-afakt-rules":         map[string]any{active.ID: fields},
-			"x-afakt-retired-rules": []any{oldRuleID, 7},
+			"x-afakt-retired-rules": []any{"a-001", 7},
 		}
 
 		if got := page.Rules(); !slices.Equal(got, row.want) {

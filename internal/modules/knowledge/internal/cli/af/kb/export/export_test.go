@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/export"
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
@@ -31,9 +31,9 @@ func TestExport(t *testing.T) {
 		refused           = `"code":"usage","exit_code":1,"hint":"export --help","message":`
 	)
 
-	var found domain.Export
+	var found kbquery.Export
 
-	found.Unmatched, found.Pages = []string{"tag:\x1b"}, make([]domain.ExportPage, 1)
+	found.Unmatched, found.Pages = []string{"tag:\x1b"}, make([]kbquery.Page, 1)
 	found.Pages[0].Body = strings.Repeat("x", 20000)
 
 	for _, row := range []struct {
@@ -47,7 +47,7 @@ func TestExport(t *testing.T) {
 		{"--json --at=", "", nil, nil, refused + `"--at requires a commit"`},
 		{args, "", nil, nil, "error: usage: an export is always JSON, so use --json\n"},
 		{"--plain --json", "", nil, nil, "must agree"},
-		{asJSON, ran, &domain.UsageError{Message: "no such filter"}, nil, refused + `"no such filter"`},
+		{asJSON, ran, &kbquery.UsageError{Message: "no such filter"}, nil, refused + `"no such filter"`},
 		{asJSON, ran, missing{os.ErrNotExist}, nil, `"exit_code":1,"hint":"git fetch","message":"export pages: `},
 		{asJSON, ran, nil, (*os.File)(nil), `"message":"write export: write JSON: invalid argument"`},
 	} {
@@ -65,7 +65,7 @@ func TestExport(t *testing.T) {
 
 // execute runs af export, and says what it gave the runner.
 func execute(
-	t *testing.T, args []string, found domain.Export, failure error, out io.Writer,
+	t *testing.T, args []string, found kbquery.Export, failure error, out io.Writer,
 ) (string, string, string, int) {
 	t.Helper()
 
@@ -74,7 +74,7 @@ func execute(
 	ran := ""
 
 	getenv := func(string) string { return "" }
-	run := func(_ context.Context, dir, rev string, filters []string) (domain.Export, error) {
+	run := func(_ context.Context, dir, rev string, filters []string) (kbquery.Export, error) {
 		ran = fmt.Sprint(dir, rev, filters)
 
 		return found, failure

@@ -15,14 +15,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 var errOptions = errors.New("give --file or --id and use nonempty values")
 
 // Run assembles context from a commit and the given starting points.
-type Run func(ctx context.Context, dir, rev string, code, ids []string) (domain.Context, error)
+type Run func(ctx context.Context, dir, rev string, code, ids []string) (kbquery.Context, error)
 
 // Options holds the dependencies of the assemble command.
 type Options struct {
@@ -72,7 +72,7 @@ func NewCmdAssemble(opts Options) *cobra.Command {
 	return cmd
 }
 
-func plain(answer domain.Context) string {
+func plain(answer kbquery.Context) string {
 	var out strings.Builder
 
 	fmt.Fprintf(&out, "Commit %s\n", cli.Escape(answer.Commit))
@@ -96,7 +96,7 @@ func plain(answer domain.Context) string {
 	return out.String()
 }
 
-func writeItems(out *strings.Builder, items []domain.Item) {
+func writeItems(out *strings.Builder, items []kbquery.Item) {
 	if len(items) == 0 {
 		out.WriteString("none\n")
 	}

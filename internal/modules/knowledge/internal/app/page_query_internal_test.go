@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 )
 
 const above = "../x"
@@ -44,7 +44,7 @@ func TestFirstInvalidFilter(t *testing.T) {
 
 		_, err := reader(sources).Query(t.Context(), "", "", row.filters)
 
-		usage, ok := errors.AsType[*domain.UsageError](err)
+		usage, ok := errors.AsType[*kbquery.UsageError](err)
 		if !ok || usage.Message != row.want || len(sources.asked) != row.asked {
 			t.Errorf("%q: got %v after asking for %v", row.filters, err, sources.asked)
 		}

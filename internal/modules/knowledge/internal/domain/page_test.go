@@ -21,7 +21,7 @@ func TestPagePlace(t *testing.T) {
 	var page domain.Page
 
 	page.Fields = map[string]domain.Span{
-		tagsKey:        {Start: 1, End: 9},
+		"tags":         {Start: 1, End: 9},
 		"tags[1]":      {Start: 4, End: 8},
 		"owner":        {Start: 10, End: 30},
 		"owner.name":   {Start: 17, End: 30},
@@ -36,9 +36,9 @@ func TestPagePlace(t *testing.T) {
 		{"owner.mail", page.Fields["owner"]},
 		{"owner.name.first", page.Fields["owner.name"]},
 		{"tags[1]", page.Fields["tags[1]"]},
-		{"tags[2]", page.Fields[tagsKey]},
+		{"tags[2]", page.Fields["tags"]},
 		{"tags[1].label", page.Fields["tags[1]"]},
-		{titleKey, domain.Span{Start: 0, End: 0}},
+		{"title", domain.Span{Start: 0, End: 0}},
 		{"links[1].url", domain.Span{Start: 0, End: 0}},
 	} {
 		if got := page.Place(row.key); got != row.want {
@@ -61,13 +61,13 @@ func TestCorpus(t *testing.T) {
 		Kind: domain.Kind{StatusKey: statusKey},
 		Data: map[string]any{
 			"x-afakt-id": identifier,
-			typeKey:      "Guide",
+			"type":       "Guide",
 			statusKey:    domain.WIP,
 		},
 	}
 	second := &domain.Page{
 		Path: "b.md",
-		Data: map[string]any{"x-afakt-id": identifier, typeKey: 3, "status": domain.WIP},
+		Data: map[string]any{"x-afakt-id": identifier, "type": 3, "status": domain.WIP},
 	}
 	corpus := domain.Corpus{Pages: []*domain.Page{first, second}}
 
@@ -103,7 +103,7 @@ func TestPageDescriptions(t *testing.T) {
 		{3, []any{"Green"}, "red", "", "", nil},
 	} {
 		page := &domain.Page{Data: map[string]any{
-			titleKey: row.title, "description": row.summary, tagsKey: row.tags,
+			"title": row.title, "description": row.summary, "tags": row.tags,
 		}}
 		if page.Title() != row.wantTitle || page.Description() != row.wantSummary ||
 			!slices.Equal(page.Tags(), row.wantTags) {

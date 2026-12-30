@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )
 
@@ -331,8 +332,8 @@ func TestQueryAnswer(t *testing.T) {
 
 	got, err := reader(sources).Query(t.Context(), "", "", []string{"type:Fruit", "tag:green"})
 
-	want := domain.Answer{
-		Results: []domain.Result{{
+	want := kbquery.Answer{
+		Results: []kbquery.Result{{
 			ID: "", Path: source, Type: "Fruit", Status: "", Title: "Pear", Description: "",
 			Rule: nil,
 		}},

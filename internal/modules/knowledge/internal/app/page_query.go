@@ -10,16 +10,17 @@ import (
 	"fmt"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 )
 
 const textsFile = "docs/src/records/texts.json"
 
 // Query finds the files on disk that match every filter. Paths in filters may be
-// absolute or relative to dir. A filter that can't be used is a *domain.UsageError.
+// absolute or relative to dir. A filter that can't be used is a *kbquery.UsageError.
 func (r *Reader) Query(
 	ctx context.Context, dir, tree string, filters []string,
-) (domain.Answer, error) {
-	var none domain.Answer
+) (kbquery.Answer, error) {
+	var none kbquery.Answer
 
 	root, err := r.sources.Root(ctx, dir, tree)
 	if err != nil {
@@ -58,13 +59,13 @@ func (r *Reader) newQuery(
 	paths domain.Paths,
 	tree folders,
 	filters []string,
-) (*domain.Query, error) {
+) (*kbquery.Query, error) {
 	texts, err := readTexts(ctx, view, pages.corpus)
 	if err != nil {
 		return nil, err
 	}
 
-	query, err := domain.NewQuery(domain.Input{
+	query, err := kbquery.NewQuery(kbquery.Input{
 		Corpus: pages.corpus, Relations: pages.relations, Texts: texts,
 	})
 	if err != nil {
@@ -88,9 +89,9 @@ func (r *Reader) newQuery(
 
 // place says what the path of a filter means.
 func (r *Reader) place(
-	ctx context.Context, paths domain.Paths, tree folders, filter domain.Filter,
-) domain.Place {
-	var place domain.Place
+	ctx context.Context, paths domain.Paths, tree folders, filter kbquery.Filter,
+) kbquery.Place {
+	var place kbquery.Place
 	if filter.Path == "" {
 		return place
 	}

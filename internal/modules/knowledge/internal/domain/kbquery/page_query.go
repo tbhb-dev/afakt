@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package domain
+// Package kbquery finds knowledge base files by their fields.
+package kbquery
 
 import (
 	"cmp"
@@ -11,15 +12,17 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 var errRelationName = errors.New("the schemas declare a relation with the name of a filter")
 
 // Input holds the files to search.
 type Input struct {
-	Corpus    *Corpus
-	Relations []string           // The names that the schemas declare, each once.
-	Texts     map[string][]Piece // By type. A text stands in for a missing title or description.
+	Corpus    *domain.Corpus
+	Relations []string                  // The names that the schemas declare, each once.
+	Texts     map[string][]domain.Piece // By type. A text stands in for a missing title or description.
 }
 
 // Query collects the filters that a file has to match.
@@ -79,7 +82,7 @@ type UsageError struct{ Message string }
 func (e *UsageError) Error() string { return e.Message }
 
 type (
-	matcher func(*Page) bool
+	matcher func(*domain.Page) bool
 	// kind describes the filters that share a name.
 	kind struct {
 		once  bool                    // A file has only one such value.
@@ -112,8 +115,8 @@ func NewQuery(input Input) (*Query, error) {
 func (input Input) kinds() (map[string]kind, error) {
 	known := map[string]kind{
 		"id":      {once: true, quiet: false, place: never, parse: id},
-		"type":    field((*Page).Type),
-		"status":  field((*Page).Status),
+		"type":    field((*domain.Page).Type),
+		"status":  field((*domain.Page).Status),
 		"tag":     {once: false, quiet: false, place: never, parse: tag},
 		"folder":  {once: false, quiet: false, place: always, parse: folder},
 		"code":    {once: false, quiet: false, place: always, parse: code},
@@ -144,15 +147,15 @@ func always(string) bool { return true }
 func never(string) bool { return false }
 
 // readable lists the files that filters can match.
-func (input Input) readable() []*Page {
-	return slices.DeleteFunc(slices.Clone(input.Corpus.Pages), func(page *Page) bool {
+func (input Input) readable() []*domain.Page {
+	return slices.DeleteFunc(slices.Clone(input.Corpus.Pages), func(page *domain.Page) bool {
 		return page.Unreadable != ""
 	})
 }
 
-func field(value func(*Page) string) kind {
+func field(value func(*domain.Page) string) kind {
 	parse := func(want string, _ Place) (matcher, error) {
-		return func(page *Page) bool { return value(page) == want }, nil
+		return func(page *domain.Page) bool { return value(page) == want }, nil
 	}
 
 	return kind{once: true, quiet: false, place: never, parse: parse}
@@ -161,14 +164,14 @@ func field(value func(*Page) string) kind {
 // frontMatter matches the files with this value in the field at key, at any depth.
 func (input Input) frontMatter(key string) kind {
 	parse := func(want string, _ Place) (matcher, error) {
-		known := slices.ContainsFunc(input.readable(), func(page *Page) bool {
+		known := slices.ContainsFunc(input.readable(), func(page *domain.Page) bool {
 			return len(page.Values(key)) > 0
 		})
 		if !known {
 			return nil, usage("no file has a value to compare in the field %q", key)
 		}
 
-		return func(page *Page) bool { return slices.Contains(page.Values(key), want) }, nil
+		return func(page *domain.Page) bool { return slices.Contains(page.Values(key), want) }, nil
 	}
 
 	return kind{once: false, quiet: false, place: never, parse: parse}
@@ -176,10 +179,10 @@ func (input Input) frontMatter(key string) kind {
 
 // id matches a file by its own permanent ID, or by the ID of one of its rules.
 func id(want string, _ Place) (matcher, error) {
-	return func(page *Page) bool { return page.ID() == want || rule(page, want) != nil }, nil
+	return func(page *domain.Page) bool { return page.ID() == want || rule(page, want) != nil }, nil
 }
 
-func rule(page *Page, want string) *Rule {
+func rule(page *domain.Page, want string) *Rule {
 	for _, found := range page.Rules() {
 		if found.ID != want {
 			continue
@@ -187,7 +190,7 @@ func rule(page *Page, want string) *Rule {
 
 		state := "active"
 		if found.Retired {
-			state = retiredStatus
+			state = "retired"
 		}
 
 		return &Rule{ID: want, State: state, Level: found.Level, Text: found.Text}
@@ -197,7 +200,7 @@ func rule(page *Page, want string) *Rule {
 }
 
 func tag(value string, _ Place) (matcher, error) {
-	return func(page *Page) bool { return slices.Contains(page.Tags(), value) }, nil
+	return func(page *domain.Page) bool { return slices.Contains(page.Tags(), value) }, nil
 }
 
 func folder(_ string, place Place) (matcher, error) {
@@ -209,7 +212,7 @@ func folder(_ string, place Place) (matcher, error) {
 		return nil, usage("folder: no folder has the path %s", place.Path)
 	}
 
-	return func(page *Page) bool {
+	return func(page *domain.Page) bool {
 		return place.Path == "." || strings.HasPrefix(page.Path, place.Path+"/")
 	}, nil
 }
@@ -220,7 +223,7 @@ func code(_ string, place Place) (matcher, error) {
 		return nil, usage("code: %v", place.Err)
 	}
 
-	return func(page *Page) bool {
+	return func(page *domain.Page) bool {
 		key, _ := page.CodeKey(place.Path)
 
 		return key != ""
@@ -239,7 +242,7 @@ func (input Input) without(key string, _ Place) (matcher, error) {
 		return nil, usage("no file has the key %q", key)
 	}
 
-	return func(page *Page) bool {
+	return func(page *domain.Page) bool {
 		switch value := page.Data[key].(type) {
 		case nil:
 			return true
@@ -258,7 +261,7 @@ func (input Input) without(key string, _ Place) (matcher, error) {
 // relation matches the files with this relation to what its value names: a web
 // address, every file with this ID, a file, or the index.md of a folder.
 func (input Input) relation(name string) kind {
-	readable := Corpus{Pages: input.readable(), SitePages: nil, Files: nil}
+	readable := domain.Corpus{Pages: input.readable(), SitePages: nil, Files: nil}
 	place := func(value string) bool {
 		return !strings.HasPrefix(value, "https://") && len(readable.WithID(value)) == 0
 	}
@@ -268,7 +271,7 @@ func (input Input) relation(name string) kind {
 			return nil, err
 		}
 
-		return func(page *Page) bool {
+		return func(page *domain.Page) bool {
 			return slices.ContainsFunc(page.Relations()[name], func(target string) bool {
 				return slices.Contains(targets, target)
 			})
@@ -278,7 +281,7 @@ func (input Input) relation(name string) kind {
 	return kind{once: false, quiet: false, place: place, parse: parse}
 }
 
-func targets(readable Corpus, name, value string, place Place) ([]string, error) {
+func targets(readable domain.Corpus, name, value string, place Place) ([]string, error) {
 	if strings.HasPrefix(value, "https://") {
 		return []string{value}, nil
 	}
@@ -382,35 +385,16 @@ func (q *Query) Run() Answer {
 	return answer
 }
 
-// Export collects the files that match every filter, whole, in the order of their paths.
-func (q *Query) Export(commit string) Export {
-	selected, answer, found := q.run()
-	pages := make([]ExportPage, 0, len(selected))
-
-	for _, page := range selected {
-		// maps.Collect gives no nil map, so missing front matter is {} in JSON.
-		pages = append(pages, ExportPage{
-			Result: result(page, q.input.Texts[page.Type()]), Body: string(page.Body),
-			FrontMatter: maps.Collect(maps.All(page.Data)), Relations: page.Relations(),
-		})
-	}
-
-	return Export{
-		Commit: commit, Read: answer.Read, Total: len(pages), Pages: pages,
-		Unmatched: unmatched(q.filters, found),
-	}
-}
-
 // run selects the readable files that match every filter, in the order of their
 // paths. The answer counts the files that it read, and has no results yet. The last
 // result says whether each filter matches any file.
-func (q *Query) run() ([]*Page, Answer, []bool) {
+func (q *Query) run() ([]*domain.Page, Answer, []bool) {
 	var (
-		selected []*Page
+		selected []*domain.Page
 		answer   Answer
 	)
 
-	pages := slices.SortedFunc(slices.Values(q.input.Corpus.Pages), func(a, b *Page) int {
+	pages := slices.SortedFunc(slices.Values(q.input.Corpus.Pages), func(a, b *domain.Page) int {
 		return cmp.Compare(a.Path, b.Path)
 	})
 	found := make([]bool, len(q.filters))
@@ -437,7 +421,7 @@ func usage(format string, args ...any) error {
 }
 
 // matchesAll tries every filter, even after one fails, to record in found which ones match.
-func matchesAll(page *Page, filters []filter, found []bool) bool {
+func matchesAll(page *domain.Page, filters []filter, found []bool) bool {
 	all := true
 
 	for i, filter := range filters {
@@ -463,7 +447,7 @@ func unmatched(filters []filter, found []bool) []string {
 	return texts
 }
 
-func result(page *Page, pieces []Piece) Result {
+func result(page *domain.Page, pieces []domain.Piece) Result {
 	text := page.Text(pieces)
 
 	description := page.Description()

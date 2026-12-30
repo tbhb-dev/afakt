@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 )
 
 // committed is the knowledge base of one commit.
@@ -23,31 +24,31 @@ type committed struct {
 // Assemble reads the knowledge base of one commit.
 func (r *Reader) Assemble(
 	ctx context.Context, dir, rev string, code, ids []string,
-) (domain.Context, error) {
+) (kbquery.Context, error) {
 	paths, err := r.commitPaths(ctx, dir)
 	if err != nil {
-		return domain.Context{}, err
+		return kbquery.Context{}, err
 	}
 
 	paths.Names = code
 
 	code, err = r.sources.Relative(ctx, paths)
 	if err != nil {
-		return domain.Context{}, errors.Join(err)
+		return kbquery.Context{}, errors.Join(err)
 	}
 
 	// A commit from before the knowledge base has no pages, and so covers nothing.
 	then, err := r.openCommit(ctx, paths, rev)
 	if err != nil && !errors.Is(err, errNoPages) {
-		return domain.Context{}, err
+		return kbquery.Context{}, err
 	}
 
 	texts, err := readTexts(ctx, then.view, then.corpus)
 	if err != nil {
-		return domain.Context{}, err
+		return kbquery.Context{}, err
 	}
 
-	answer := domain.Assemble(then.corpus, texts, append(code, ids...))
+	answer := kbquery.Assemble(then.corpus, texts, append(code, ids...))
 	answer.Commit = then.commit
 
 	return answer, nil

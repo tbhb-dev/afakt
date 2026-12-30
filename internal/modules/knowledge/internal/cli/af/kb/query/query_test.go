@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/query"
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
@@ -46,8 +46,8 @@ func execute(t *testing.T, format string, run query.Run, args ...string) (string
 	return stdout.String(), stderr.String(), status
 }
 
-func finds(answer domain.Answer) query.Run {
-	return func(context.Context, string, string, []string) (domain.Answer, error) {
+func finds(answer kbquery.Answer) query.Run {
+	return func(context.Context, string, string, []string) (kbquery.Answer, error) {
 		return answer, nil
 	}
 }
@@ -58,11 +58,11 @@ func TestOutput(t *testing.T) {
 	long := strings.Repeat("é", 300)
 
 	for name, row := range map[string]struct {
-		answer     domain.Answer
+		answer     kbquery.Answer
 		text, json string
 	}{
 		"results": {
-			domain.Answer{Read: 3, Unmatched: nil, Unreadable: []string{"bad\x1b.md"}, Results: []domain.Result{
+			kbquery.Answer{Read: 3, Unmatched: nil, Unreadable: []string{"bad\x1b.md"}, Results: []kbquery.Result{
 				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Status: "ri\x1bpe", Title: "A\x1bpple", Description: long, Rule: nil},
 				{ID: "", Path: "b.md", Type: "", Status: "", Title: "b.md", Description: "", Rule: nil},
 			}},
@@ -76,14 +76,14 @@ func TestOutput(t *testing.T) {
 				long + `"},{"id":"","path":"b.md","type":"","status":"","title":"b.md","description":""}]}` + "\n",
 		},
 		"rules": {
-			domain.Answer{Read: 2, Unmatched: nil, Unreadable: nil, Results: []domain.Result{
+			kbquery.Answer{Read: 2, Unmatched: nil, Unreadable: nil, Results: []kbquery.Result{
 				{
 					ID: "", Path: "a.yaml", Type: "Rules", Status: "", Title: "A", Description: "",
-					Rule: &domain.Rule{ID: "a-002", State: "active", Level: "must", Text: "Do\nit."},
+					Rule: &kbquery.Rule{ID: "a-002", State: "active", Level: "must", Text: "Do\nit."},
 				},
 				{
 					ID: "", Path: "b.yaml", Type: "Rules", Status: "", Title: "B", Description: "",
-					Rule: &domain.Rule{ID: "a-001", State: "retired", Level: "", Text: ""},
+					Rule: &kbquery.Rule{ID: "a-001", State: "retired", Level: "", Text: ""},
 				},
 			}},
 			"2 results. Read 2 files.\n" +
@@ -97,7 +97,7 @@ func TestOutput(t *testing.T) {
 				`"rule":{"id":"a-001","state":"retired"}}]}` + "\n",
 		},
 		"nothing": {
-			domain.Answer{Read: 1, Unmatched: []string{"tag:\x1b"}, Unreadable: nil, Results: nil},
+			kbquery.Answer{Read: 1, Unmatched: []string{"tag:\x1b"}, Unreadable: nil, Results: nil},
 			"0 results. Read 1 file.\nNo file has tag:\\x1b.\n",
 			`{"schema_version":"v1","files_read":1,"results_total":0,"results_shown":0,` +
 				`"unmatched_filters":["tag:\u001b"],"unreadable_total":0,"unreadable":[],"results":[]}` + "\n",
@@ -116,14 +116,14 @@ func TestOutput(t *testing.T) {
 }
 
 // numbered counts down in paths and titles, so 0001 marks the last one of each.
-func numbered(unreadable, results int) domain.Answer {
-	answer := domain.Answer{Read: results, Unreadable: nil, Unmatched: nil, Results: nil}
+func numbered(unreadable, results int) kbquery.Answer {
+	answer := kbquery.Answer{Read: results, Unreadable: nil, Unmatched: nil, Results: nil}
 	for i := range unreadable {
 		answer.Unreadable = append(answer.Unreadable, fmt.Sprintf("bad-%04d.md", unreadable-i))
 	}
 
 	for index := range results {
-		answer.Results = append(answer.Results, domain.Result{
+		answer.Results = append(answer.Results, kbquery.Result{
 			ID:          "",
 			Path:        "page.md",
 			Type:        "Fruit",
@@ -215,12 +215,12 @@ func TestArguments(t *testing.T) {
 		{
 			[]string{filter, second},
 			"",
-			errors.Join(&domain.UsageError{Message: "no such filter"}),
+			errors.Join(&kbquery.UsageError{Message: "no such filter"}),
 			"error: usage: no such filter\n",
 		},
 		{[]string{filter, second}, "", errors.ErrUnsupported, "error: failure: query pages: unsupported operation\n"},
 	} {
-		run := func(_ context.Context, dir, tree string, filters []string) (domain.Answer, error) {
+		run := func(_ context.Context, dir, tree string, filters []string) (kbquery.Answer, error) {
 			if dir != "." || tree != row.tree || !slices.Equal(filters, []string{filter, second}) {
 				t.Errorf("%q: got %q, %q, %q", row.args, dir, tree, filters)
 			}

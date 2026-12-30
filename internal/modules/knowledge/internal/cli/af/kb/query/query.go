@@ -14,15 +14,15 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 var errRoot = errors.New("--root requires a directory")
 
 // Run finds the files that match every filter. A filter that can't be used is a
-// *domain.UsageError.
-type Run func(ctx context.Context, dir, tree string, filters []string) (domain.Answer, error)
+// *kbquery.UsageError.
+type Run func(ctx context.Context, dir, tree string, filters []string) (kbquery.Answer, error)
 
 // Options holds the dependencies of the query command.
 type Options struct {
@@ -54,7 +54,7 @@ func NewCmdQuery(opts Options) *cobra.Command {
 		}
 
 		answer, err := opts.Run(command.Context(), cli.StartDir(opts.Getenv), *tree, filters)
-		if usage, ok := errors.AsType[*domain.UsageError](err); ok {
+		if usage, ok := errors.AsType[*kbquery.UsageError](err); ok {
 			return cli.FlagErrorFunc(command, usage)
 		}
 
@@ -77,25 +77,25 @@ const outputLimit = 8000
 
 //nolint:tagliatelle // The CLI schema requires snake_case fields.
 type report struct {
-	SchemaVersion   string          `json:"schema_version"`
-	Read            int             `json:"files_read"`
-	Total           int             `json:"results_total"`
-	Shown           int             `json:"results_shown"`
-	Hint            string          `json:"hint,omitempty"`
-	Unmatched       []string        `json:"unmatched_filters"`
-	UnreadableTotal int             `json:"unreadable_total"`
-	Unreadable      []string        `json:"unreadable"`
-	Results         []domain.Result `json:"results"`
+	SchemaVersion   string           `json:"schema_version"`
+	Read            int              `json:"files_read"`
+	Total           int              `json:"results_total"`
+	Shown           int              `json:"results_shown"`
+	Hint            string           `json:"hint,omitempty"`
+	Unmatched       []string         `json:"unmatched_filters"`
+	UnreadableTotal int              `json:"unreadable_total"`
+	Unreadable      []string         `json:"unreadable"`
+	Results         []kbquery.Result `json:"results"`
 }
 
-func newReport(answer domain.Answer) report {
+func newReport(answer kbquery.Answer) report {
 	return report{
 		SchemaVersion: "v1", Read: answer.Read,
 		Total: len(answer.Results), Shown: len(answer.Results), Hint: "",
 		Unmatched:       append([]string{}, answer.Unmatched...),
 		UnreadableTotal: len(answer.Unreadable),
 		Unreadable:      append([]string{}, answer.Unreadable...),
-		Results:         append([]domain.Result{}, answer.Results...),
+		Results:         append([]kbquery.Result{}, answer.Results...),
 	}
 }
 
@@ -176,7 +176,7 @@ func (r report) text() []byte {
 	return out.Bytes()
 }
 
-func writeRule(out *bytes.Buffer, rule *domain.Rule) {
+func writeRule(out *bytes.Buffer, rule *kbquery.Rule) {
 	if rule == nil {
 		return
 	}

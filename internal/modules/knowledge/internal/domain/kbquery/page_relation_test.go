@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package domain_test
+package kbquery_test
 
 import (
 	"bytes"
@@ -20,6 +20,7 @@ import (
 	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 )
 
 const (
@@ -73,22 +74,22 @@ func garden() *domain.Corpus {
 }
 
 // inOrchard places arguments as if someone had typed them in orchard.
-func inOrchard(argument string) domain.Place {
+func inOrchard(argument string) kbquery.Place {
 	name := path.Join("orchard", argument)
 	if strings.HasPrefix(name, "..") {
-		return domain.Place{
+		return kbquery.Place{
 			Path: "", Folder: false, Err: fmt.Errorf("%w: %q", errOutside, argument),
 		}
 	}
 
-	return domain.Place{Path: name, Folder: name != "orchard/typo", Err: nil}
+	return kbquery.Place{Path: name, Folder: name != "orchard/typo", Err: nil}
 }
 
 func search(
 	corpus *domain.Corpus, filters []string, relations ...string,
-) (domain.Answer, error) {
+) (kbquery.Answer, error) {
 	return query(
-		domain.Input{Corpus: corpus, Relations: relations, Texts: nil}, filters, inOrchard,
+		kbquery.Input{Corpus: corpus, Relations: relations, Texts: nil}, filters, inOrchard,
 	)
 }
 
@@ -154,7 +155,7 @@ func TestPlaceErrors(t *testing.T) {
 	} {
 		_, err := search(garden(), []string{row.filter}, unused)
 
-		usage, ok := errors.AsType[*domain.UsageError](err)
+		usage, ok := errors.AsType[*kbquery.UsageError](err)
 		if !ok || usage.Error() != row.want {
 			t.Errorf("%s: got %v, want %s", row.filter, err, row.want)
 		}
@@ -166,7 +167,7 @@ func TestRelationNamedLikeFilter(t *testing.T) {
 	t.Parallel()
 
 	_, err := search(garden(), nil, unused, "tag")
-	if _, usage := errors.AsType[*domain.UsageError](err); err == nil || usage ||
+	if _, usage := errors.AsType[*kbquery.UsageError](err); err == nil || usage ||
 		!strings.HasSuffix(err.Error(), " with the name of a filter: tag") {
 		t.Errorf("got %v", err)
 	}
@@ -182,7 +183,7 @@ func TestFolderParts(t *testing.T) {
 		want := len(file) > len(folder) && slices.Equal(file[:len(folder)], folder)
 
 		//nolint:exhaustruct_v5 // The query reads only the path.
-		answer, err := query(domain.Input{
+		answer, err := query(kbquery.Input{
 			Corpus: &domain.Corpus{Pages: []*domain.Page{{Path: path.Join(file...)}}},
 		}, []string{"folder:" + path.Join(folder...)}, asIs)
 		if err != nil || (len(answer.Results) == 1) != want {
@@ -217,7 +218,7 @@ func TestAssemble(t *testing.T) {
 		corpus.Pages = append(corpus.Pages, page)
 	}
 
-	answer := domain.Assemble(corpus, nil, fixture.Starts)
+	answer := kbquery.Assemble(corpus, nil, fixture.Starts)
 
 	got, err := json.MarshalIndent(answer, "  ", "  ")
 	if err != nil || !bytes.Equal(got, fixture.Want) {
@@ -236,7 +237,7 @@ func TestAssembleBelowFolder(t *testing.T) {
 	corpus := &domain.Corpus{Pages: []*domain.Page{page}, SitePages: nil, Files: nil}
 
 	for _, start := range []string{".", "deep", "deep/", "deep/low", stone} {
-		answer := domain.Assemble(corpus, nil, []string{start})
+		answer := kbquery.Assemble(corpus, nil, []string{start})
 		if len(answer.Index) != 1 || answer.Index[0].Step.From != stone {
 			t.Errorf("%s: got %+v", start, answer)
 		}
@@ -262,7 +263,7 @@ func TestAssembleAnyGraph(t *testing.T) {
 
 		corpus.Pages[0].Data[relationsKey] = map[string]any{"describes": []any{"1"}}
 		withStatus(corpus.Pages[1], "status", "retired")
-		got := domain.Assemble(corpus, nil, []string{"0"})
+		got := kbquery.Assemble(corpus, nil, []string{"0"})
 
 		seen := make(map[string]bool, count)
 

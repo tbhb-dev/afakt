@@ -21,6 +21,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/modules/knowledge/internal/domain",
+        "//internal/modules/knowledge/internal/domain/kbquery",
         "//internal/modules/knowledge/internal/domain/lint",
     ],
 )
@@ -39,6 +40,7 @@ go_test(
     embed = [":app"],
     deps = [
         "//internal/modules/knowledge/internal/domain",
+        "//internal/modules/knowledge/internal/domain/kbquery",
         "//internal/modules/knowledge/internal/domain/lint",
         "//vendor/pgregory.net/rapid",
     ],
