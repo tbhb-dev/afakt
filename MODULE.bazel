@@ -326,6 +326,7 @@ npm.npm_translate_lock(
         "//design/packages/tokens:package.json",
         "//design/packages/ui:package.json",
         "//docs:package.json",
+        "//sdk/ts:package.json",
         "//web:package.json",
     ],
     lifecycle_hooks = {"*": []},

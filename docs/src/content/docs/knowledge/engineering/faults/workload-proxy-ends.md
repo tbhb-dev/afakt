@@ -2,7 +2,7 @@
 type: Fault
 title: A workload proxy ends during a start
 description: The workload proxy stops before the main process reports its exit.
-x-afakt-id: 01mb3pf6s8ead9ean4ygyc1eer
+x-afakt-id: 01mb3hdv35ev1a5h9r7rveabw1
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
