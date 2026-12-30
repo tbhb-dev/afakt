@@ -524,10 +524,9 @@ func checkLimited(found map[string][]string, folder string, files []source, only
 	}
 }
 
-// moved is where RFC 0018 puts code for one system, either below internal/platform when
-// more than one module uses it or inside a module's internal folder. The rules on where
-// such code goes don't cover it; the rule on imports does.
-var moved = regexp.MustCompile(`^internal/(platform|modules/[^/]+/internal)/osdrivers(/|$)`)
+// moved matches RFC 0018's osdrivers folders under an adapter, a module's
+// internal folder, or internal/platform. The import rule still applies there.
+var moved = regexp.MustCompile(`^internal/(platform|modules/[^/]+/internal(/adapters/[^/]+)?)/osdrivers(/|$)`)
 
 // checkFile applies the rules for the file's folder.
 func checkFile(found map[string][]string, folder string, file source) {
@@ -867,6 +866,8 @@ func (mistake planted) check(t *testing.T, name string) {
 func TestMistakes(t *testing.T) {
 	t.Parallel()
 
+	const adapterLinux = "internal/modules/m/internal/adapters/s/a_linux.go"
+
 	for name, mistake := range map[string]planted{
 		"a file for two systems":          {map[string]string{one: two}, one},
 		"a file that no system builds":    {map[string]string{one: "//go:build tools\n\n" + shared}, one},
@@ -887,6 +888,15 @@ func TestMistakes(t *testing.T) {
 		"a small job with a picker": {map[string]string{
 			treeLinux: shared, "internal/driver/files/host/host.go": shared,
 		}, "internal/driver/files/host"},
+		"an adapter driver for one system is fine": {map[string]string{
+			"internal/modules/m/internal/adapters/s/osdrivers/p/a_linux.go": shared,
+		}, ""},
+		"a module driver for one system is fine": {map[string]string{
+			"internal/modules/m/internal/osdrivers/p/a_linux.go": shared,
+		}, ""},
+		"an adapter file for one system outside osdrivers": {
+			map[string]string{adapterLinux: shared}, adapterLinux,
+		},
 		"packages that are fine": {map[string]string{
 			one:               "package p\nimport \"syscall\"\nvar _ = syscall.SIGPIPE\n",
 			treeLinux:         xsys,
