@@ -254,6 +254,12 @@ internal/modules/workloads/internal/app/content_sweep.go ContentService.leftover
 internal/modules/workloads/internal/app/content_sweep.go ContentService.mark
 internal/modules/workloads/internal/app/content_sweep.go ContentService.remove
 internal/modules/workloads/internal/app/content_sweep.go failures.add
+internal/modules/workloads/internal/app/image_pull.go ImageToken.Format
+internal/modules/workloads/internal/app/image_pull.go ImageToken.LogValue
+internal/modules/workloads/internal/app/image_pull.go ImageToken.MarshalText
+internal/modules/workloads/internal/app/image_pull.go ImageToken.Reveal
+internal/modules/workloads/internal/app/image_pull.go ImageToken.String
+internal/modules/workloads/internal/app/image_pull.go NewImageToken
 internal/modules/workloads/internal/app/image_pull.go Pull.Signed
 internal/modules/workloads/internal/app/image_pull.go SignedImages.Fetch
 internal/modules/workloads/internal/app/image_pull.go SignedImages.Open

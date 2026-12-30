@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -19,28 +18,22 @@ import (
 
 const madeUpValue = "made-up-token-"
 
-// token is a made-up packages token, which formatting never shows.
-type token struct{}
-
-func (token) Reveal() []byte                 { return []byte(madeUpValue + "a") }
-func (token) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, "[secret]") }
-
 // vault stands for the module of secrets. It counts the audit entries of its grants.
 type vault struct {
 	entries []string
 	err     error
 }
 
-//
-//nolint:ireturn // A fake has to return what the Secrets port returns.
 func (v *vault) GrantImagePull(_ context.Context, project string) (app.ImageToken, error) {
 	if v.err != nil {
-		return nil, v.err
+		var none app.ImageToken
+
+		return none, v.err
 	}
 
 	v.entries = append(v.entries, project)
 
-	return token{}, nil
+	return app.NewImageToken([]byte(madeUpValue + "a")), nil
 }
 
 // pulls notes what a pull does, in order. It stands for the cache and the images.
@@ -192,10 +185,10 @@ func TestPullRouteRefuses(t *testing.T) {
 	t.Parallel()
 
 	fake := newPulls(func() {})
-	fake.err = app.ErrNoImageToken
+	fake.err = workloads.ErrNoImageToken
 
 	digest, err := fake.pull(t.Context())
-	if digest != "" || !errors.Is(err, app.ErrNoImageToken) || fake.steps != nil {
+	if digest != "" || !errors.Is(err, workloads.ErrNoImageToken) || fake.steps != nil {
 		t.Errorf("no token: %q, %v, %q", digest, err, fake.steps)
 	}
 
@@ -206,5 +199,44 @@ func TestPullRouteRefuses(t *testing.T) {
 
 	if here.Signed(nil, nil, "p1", "") != nil || elsewhere.Signed(nil, nil, "p1", "CACHE") != nil {
 		t.Error("pulls without a cache, or without local workloads")
+	}
+}
+
+func TestImageTokenRedacts(t *testing.T) {
+	t.Parallel()
+
+	var empty app.ImageToken
+	if empty.Reveal() != nil {
+		t.Fatalf("empty reveal: %q", empty.Reveal())
+	}
+
+	tok := app.NewImageToken([]byte(madeUpValue + "b"))
+
+	text, err := tok.MarshalText()
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+
+	if got := fmt.Sprintf(
+		"%s %v %#v %s %s", tok, tok, tok, tok.String(), text,
+	); got != "[secret] [secret] [secret] [secret] [secret]" {
+		t.Errorf("formatted as %q", got)
+	}
+
+	if got := tok.LogValue().String(); got != "[secret]" {
+		t.Errorf("log value %q", got)
+	}
+
+	raw := tok.Reveal()
+	if string(raw) != madeUpValue+"b" {
+		t.Errorf("reveal got %q", raw)
+	}
+
+	if len(raw) > 0 {
+		raw[0] = 'X'
+	}
+
+	if got := string(tok.Reveal()); got != madeUpValue+"b" {
+		t.Errorf("reveal was not copied: %q", got)
 	}
 }

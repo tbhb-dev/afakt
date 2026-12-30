@@ -6,6 +6,8 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"slices"
 	"sync"
@@ -13,21 +15,48 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-// ErrNoImageToken means that no checked secret can read afakt's private image.
-const ErrNoImageToken workloads.Error = "image-token-missing"
+const redactedToken = "[secret]"
 
-// ImageToken is a token that reads afakt's private image. Formatting one never
-// shows it.
-type ImageToken interface {
-	// Reveal returns a copy of the token.
-	Reveal() []byte
+// ImageToken is a token that reads afakt's private image. Formatting, logging,
+// and encoding one never show it.
+type ImageToken struct {
+	// A function, because fmt prints what a pointer or a slice field holds.
+	reveal func() []byte
 }
+
+// NewImageToken holds a copy of value.
+func NewImageToken(value []byte) ImageToken {
+	kept := slices.Clone(value)
+
+	return ImageToken{reveal: func() []byte { return slices.Clone(kept) }}
+}
+
+// Reveal returns a copy of the token.
+func (t ImageToken) Reveal() []byte {
+	if t.reveal == nil {
+		return nil
+	}
+
+	return t.reveal()
+}
+
+// Format covers every verb of fmt.
+func (ImageToken) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, redactedToken) }
+
+// String implements fmt.Stringer.
+func (ImageToken) String() string { return redactedToken }
+
+// MarshalText covers encoding/json and other text encodings.
+func (ImageToken) MarshalText() ([]byte, error) { return []byte(redactedToken), nil }
+
+// LogValue implements slog.LogValuer.
+func (ImageToken) LogValue() slog.Value { return slog.StringValue(redactedToken) }
 
 // Secrets is what workloads ask of the module of secrets.
 type Secrets interface {
 	// GrantImagePull grants one pull of afakt's private image with the project's
 	// packages token, with an audit entry before it returns. It fails with
-	// [ErrNoImageToken] without a token that can read the image.
+	// [workloads.ErrNoImageToken] without a token that can read the image.
 	GrantImagePull(ctx context.Context, projectID string) (ImageToken, error)
 }
 

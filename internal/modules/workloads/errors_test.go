@@ -60,6 +60,7 @@ func comparableSentinels() []sentinel {
 				"but take no launches yet",
 		},
 		{workloads.ErrNoRepository, "the launch has no repository"},
+		{workloads.ErrNoImageToken, "image-token-missing"},
 		{workloads.ErrImageNotFound, "image-not-found"},
 		{workloads.ErrImageRefused, "image-token-refused"},
 		{workloads.ErrImageUnsigned, "image-not-signed"},
