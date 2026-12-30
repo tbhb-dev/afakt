@@ -18,6 +18,7 @@ exports_files(
 go_library(
     name = "worker",
     srcs = [
+        "doc.go",
         "gen.go",
         "handler.go",
         "worker.go",

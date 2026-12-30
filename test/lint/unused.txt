@@ -495,6 +495,12 @@ internal/platform/problemdetails/problemdetails.go New
 internal/platform/problemdetails/problemdetails.go find
 internal/platform/problemdetails/problemdetails.go write
 
+# These methods redact credential responses when the RFC 0018 server serves the supervisor API.
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.Format
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.GoString
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.LogValue
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.String
+
 # RFC 0018's new server will build the web UI from this module: tbhb-dev/afakt#3008.
 internal/modules/web/config.go DefaultConfig
 internal/modules/web/internal/site/files.go contentType

@@ -247,7 +247,7 @@ func (both bothModules) readToken(t *testing.T, claim workloads.Claim) {
 
 	credential := answer.JSON200.Credentials[0]
 	if credential.Name != "forge" || string(credential.Token) != pasted ||
-		credential.Kind != workload.WorkloadCredentialKindGithubToken ||
+		credential.Kind != workloads.GitHubTokenKind ||
 		answer.HTTPResponse.Header.Get("Cache-Control") != "no-store" {
 		t.Errorf("got %v, with Cache-Control %q",
 			credential, answer.HTTPResponse.Header.Get("Cache-Control"))

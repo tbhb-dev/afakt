@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package worker serves the API that a worker calls, on link.sock. Its methods
-// convert and call, and the module of workloads decides.
-//
-//nolint:godoclint // gen.go carries a generated package comment.
 package worker
 
 import (

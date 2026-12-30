@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package workload serves the workload supervisor API.
-//
-//nolint:godoclint // gen.go carries a generated package comment.
 package workload
 
 import (
@@ -49,17 +46,17 @@ func (h *Handler) GetStartCredentials(
 
 // found is the answer with the credentials of a claimed start.
 func found(credentials []workloads.Credential) GetStartCredentials200JSONResponse {
-	list := make(api.WorkloadCredentialList, 0, len(credentials))
+	list := make(api.CredentialList, 0, len(credentials))
 	for _, credential := range credentials {
-		list = append(list, api.WorkloadCredential{
+		list = append(list, api.Credential{
 			Name:  credential.Name,
-			Kind:  api.WorkloadCredentialKind(credential.Kind),
+			Kind:  credential.Kind,
 			Token: api.Token(credential.Token.Reveal()),
 		})
 	}
 
 	return GetStartCredentials200JSONResponse{
-		Body:    api.WorkloadCredentials{Credentials: list},
+		Body:    api.Credentials{Credentials: list},
 		Headers: GetStartCredentials200ResponseHeaders{CacheControl: "no-store"},
 	}
 }

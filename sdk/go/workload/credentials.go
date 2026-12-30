@@ -28,29 +28,12 @@ func (Token) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, reda
 // LogValue returns a redacted log value instead of the token.
 func (Token) LogValue() slog.Value { return slog.StringValue(redactedToken) }
 
-// WorkloadCredentialKind defines the secret type of a workload credential.
-// Secret type names stay as RFC 0020 spells them.
-//
-//nolint:revive // Matches the OpenAPI schema name in api/workload/v1.
-type WorkloadCredentialKind string
-
-// Defines values for WorkloadCredentialKind.
-const (
-	WorkloadCredentialKindGithubToken WorkloadCredentialKind = "github-token"
-)
-
-// Valid reports whether the value is a known member of the WorkloadCredentialKind enum.
-func (e WorkloadCredentialKind) Valid() bool {
-	return e == WorkloadCredentialKindGithubToken
-}
-
-// WorkloadCredential is one credential issued to a workload supervisor for its own workload.
+// Credential is one credential issued to a workload supervisor for its own workload.
 // Formatting or logging it never reveals Token.
-//
-//nolint:revive // Matches the OpenAPI schema name in api/workload/v1.
-type WorkloadCredential struct {
-	// Kind The secret type of the credential. Names of secret types stay as RFC 0020 spells them.
-	Kind WorkloadCredentialKind `json:"kind"`
+type Credential struct {
+	// Kind is the type of the secret, such as github-token. A supervisor skips credentials
+	// with unfamiliar kinds and reports only the kind. It never reports the token.
+	Kind string `json:"kind"`
 
 	// Name The name of the credential in the server.
 	Name string `json:"name"`
@@ -61,14 +44,14 @@ type WorkloadCredential struct {
 }
 
 // String formats the credential without revealing its token.
-func (c WorkloadCredential) String() string {
+func (c Credential) String() string {
 	return fmt.Sprintf("{Name:%s Kind:%s Token:%s}", c.Name, c.Kind, redactedToken)
 }
 
 // GoString formats the credential as Go syntax without revealing its token.
-func (c WorkloadCredential) GoString() string {
+func (c Credential) GoString() string {
 	return fmt.Sprintf(
-		"workload.WorkloadCredential{Kind:%q, Name:%q, Token:%s}",
+		"workload.Credential{Kind:%q, Name:%q, Token:%s}",
 		c.Kind,
 		c.Name,
 		redactedToken,
@@ -76,7 +59,7 @@ func (c WorkloadCredential) GoString() string {
 }
 
 // Format writes the credential without revealing its token for every format verb.
-func (c WorkloadCredential) Format(state fmt.State, verb rune) {
+func (c Credential) Format(state fmt.State, verb rune) {
 	if verb == 'v' && state.Flag('#') {
 		_, _ = io.WriteString(state, c.GoString())
 
@@ -87,21 +70,19 @@ func (c WorkloadCredential) Format(state fmt.State, verb rune) {
 }
 
 // LogValue returns a structured log value without the token.
-func (c WorkloadCredential) LogValue() slog.Value {
+func (c Credential) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("name", c.Name),
-		slog.String("kind", string(c.Kind)),
+		slog.String("kind", c.Kind),
 		slog.String("token", redactedToken),
 	)
 }
 
-// WorkloadCredentialList is a slice of credentials that redacts tokens when formatted or logged.
-//
-//nolint:revive // Matches the OpenAPI schema name in api/workload/v1.
-type WorkloadCredentialList []WorkloadCredential
+// CredentialList is a slice of credentials that redacts tokens when formatted or logged.
+type CredentialList []Credential
 
 // String formats the credential slice without revealing any token.
-func (l WorkloadCredentialList) String() string {
+func (l CredentialList) String() string {
 	parts := make([]string, len(l))
 	for i, cred := range l {
 		parts[i] = cred.String()
@@ -111,17 +92,17 @@ func (l WorkloadCredentialList) String() string {
 }
 
 // GoString formats the credential slice as Go syntax without revealing any token.
-func (l WorkloadCredentialList) GoString() string {
+func (l CredentialList) GoString() string {
 	parts := make([]string, len(l))
 	for i, cred := range l {
 		parts[i] = cred.GoString()
 	}
 
-	return "workload.WorkloadCredentialList{" + strings.Join(parts, ", ") + "}"
+	return "workload.CredentialList{" + strings.Join(parts, ", ") + "}"
 }
 
 // Format writes the credential slice without revealing any token for every format verb.
-func (l WorkloadCredentialList) Format(state fmt.State, verb rune) {
+func (l CredentialList) Format(state fmt.State, verb rune) {
 	if verb == 'v' && state.Flag('#') {
 		_, _ = io.WriteString(state, l.GoString())
 
@@ -132,7 +113,7 @@ func (l WorkloadCredentialList) Format(state fmt.State, verb rune) {
 }
 
 // LogValue returns a structured log value without any token.
-func (l WorkloadCredentialList) LogValue() slog.Value {
+func (l CredentialList) LogValue() slog.Value {
 	values := make([]slog.Value, len(l))
 	for i, cred := range l {
 		values[i] = cred.LogValue()
@@ -141,27 +122,25 @@ func (l WorkloadCredentialList) LogValue() slog.Value {
 	return slog.AnyValue(values)
 }
 
-// WorkloadCredentials is the credentials issued to a workload supervisor for its own workload.
+// Credentials holds the credentials issued to a workload supervisor for its own workload.
 // Formatting or logging it never reveals any token.
-//
-//nolint:revive // Matches the OpenAPI schema name in api/workload/v1.
-type WorkloadCredentials struct {
+type Credentials struct {
 	// Credentials The credentials for the workload. Empty when the workload has none.
-	Credentials WorkloadCredentialList `json:"credentials"`
+	Credentials CredentialList `json:"credentials"`
 }
 
 // String formats the credential list without revealing any token.
-func (c WorkloadCredentials) String() string {
+func (c Credentials) String() string {
 	return "{Credentials:" + c.Credentials.String() + "}"
 }
 
 // GoString formats the credential list as Go syntax without revealing any token.
-func (c WorkloadCredentials) GoString() string {
-	return "workload.WorkloadCredentials{Credentials:" + c.Credentials.GoString() + "}"
+func (c Credentials) GoString() string {
+	return "workload.Credentials{Credentials:" + c.Credentials.GoString() + "}"
 }
 
 // Format writes the credential list without revealing any token for every format verb.
-func (c WorkloadCredentials) Format(state fmt.State, verb rune) {
+func (c Credentials) Format(state fmt.State, verb rune) {
 	if verb == 'v' && state.Flag('#') {
 		_, _ = io.WriteString(state, c.GoString())
 
@@ -172,7 +151,7 @@ func (c WorkloadCredentials) Format(state fmt.State, verb rune) {
 }
 
 // LogValue returns a structured log value without any token.
-func (c WorkloadCredentials) LogValue() slog.Value {
+func (c Credentials) LogValue() slog.Value {
 	return slog.GroupValue(slog.Any("credentials", c.Credentials.LogValue()))
 }
 
@@ -220,7 +199,7 @@ func (r GetStartCredentialsResponse) LogValue() slog.Value {
 	return slog.GroupValue(attrs...)
 }
 
-func formatCreds(creds *WorkloadCredentials) string {
+func formatCreds(creds *Credentials) string {
 	if creds == nil {
 		return "<nil>"
 	}
@@ -228,7 +207,7 @@ func formatCreds(creds *WorkloadCredentials) string {
 	return creds.String()
 }
 
-func goFormatCreds(creds *WorkloadCredentials) string {
+func goFormatCreds(creds *Credentials) string {
 	if creds == nil {
 		return "nil"
 	}

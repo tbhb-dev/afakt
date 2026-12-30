@@ -226,15 +226,6 @@ func (h *Handler) AppendStartOutput(
 	}, nil
 }
 
-// GetStartInput finds nothing, because the server stores no input yet.
-//
-//nolint:ireturn // The generated interface fixes this return type.
-func (*Handler) GetStartInput(
-	context.Context, GetStartInputRequestObject,
-) (GetStartInputResponseObject, error) {
-	return nil, problemdetails.New(http.StatusNotFound, "NotFound", "the server stores no input")
-}
-
 // claimOf reads the claim that a request names. Each ID needs its prefix.
 func claimOf(start, sender string, run, reservation int) (workloads.Claim, error) {
 	startID, startErr := typeid.Parse("workload_start", start)

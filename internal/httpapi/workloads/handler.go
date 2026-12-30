@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package workloads serves the API of the workloads group, on the server's API
-// socket. Its methods convert and call, and the module of workloads decides.
-//
-//nolint:godoclint // gen.go carries a generated package comment.
 package workloads
 
 import (
