@@ -28,6 +28,7 @@ go_library(
     visibility = ["//internal/modules/models:__subpackages__"],
     deps = [
         "//internal/modules/models",
+        "//internal/modules/models/faults",
         "//internal/modules/models/internal/httphead",
         "//internal/modules/secrets",
         "//internal/platform/faults",

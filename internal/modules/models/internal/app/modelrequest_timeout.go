@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	modelfaults "go.tbhb.dev/afakt/internal/modules/models/faults"
 	"go.tbhb.dev/afakt/internal/platform/faults"
 )
 
@@ -15,8 +16,12 @@ import (
 func Timeout(reporter faults.Reporter, now func() time.Time) func(context.Context) {
 	return func(ctx context.Context) {
 		reporter.Report(ctx, faults.Report{
-			Fault: faults.ProviderUnreachable, Subject: "model provider", State: faults.Unresolved,
-			Since: now(), Tries: 1, Source: "llmgateway.forward",
+			Fault:     modelfaults.ProviderUnreachable,
+			Subject:   "model provider",
+			State:     faults.Unresolved,
+			Since:     now(),
+			Tries:     1,
+			Source:    "llmgateway.forward",
 			LastError: "no response head within the time limit",
 		})
 	}

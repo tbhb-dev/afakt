@@ -23,6 +23,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	modelfaults "go.tbhb.dev/afakt/internal/modules/models/faults"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmupstream"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
@@ -164,7 +165,7 @@ func (m *modelTrial) checkTimeout(
 	}
 
 	want := faults.Report{
-		Fault: faults.ProviderUnreachable, Subject: "model provider", State: faults.Unresolved,
+		Fault: modelfaults.ProviderUnreachable, Subject: "model provider", State: faults.Unresolved,
 		Since: detected, Tries: 1, Source: "llmgateway.forward",
 		LastError: "no response head within the time limit",
 	}

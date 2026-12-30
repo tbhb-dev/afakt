@@ -32,6 +32,7 @@ go_test(
     deps = [
         ":llmupstream",
         "//internal/modules/models",
+        "//internal/modules/models/faults",
         "//internal/modules/models/internal/adapters/llmupstream/llmupstreamtest",
         "//internal/modules/models/internal/app",
         "//internal/platform/egress",
