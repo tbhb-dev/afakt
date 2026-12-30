@@ -423,7 +423,7 @@ func TestModuleRules(t *testing.T) {
 		{row, guestDir + "/x.go", jobDir, appDir},
 		{row, cliDir + "/pr.go", cliDir + "/check", appDir},
 		{row, cliDir + "/check/check.go", jobDir, cliDir},
-		{row, serverDir + "/x.go", guestDir, mine + "afaktworker"},
+		{row, serverDir + "/x.go", system, mine + "afaktworker"},
 		{row, mine + "internal/wiring/x.go", guestDir, serverDir},
 		{row, appDir + "/x.go", other, other + "/afaktserver"},
 		{"M3", jobDir + "/x.go", jobDir + "/sub", domainDir},
@@ -445,11 +445,10 @@ func TestModuleRules(t *testing.T) {
 		oneImport(t, test.file, test.mayNot, test.rule)
 	}
 
-	// Of these folders, only the first four import an osdrivers.
-	for i, folder := range strings.Fields("internal/adapters/a internal/guest internal/wiring " +
-		"afakt internal/domain internal/app internal/store internal/mcp internal/activities " +
-		"internal/workflows internal/subscribers internal/cli internal/prsize") {
-		oneImport(t, mine+folder+"/x.go", system, map[bool]string{true: "M17"}[i >= 4])
+	// Of these folders of internal/, only the first three import an osdrivers.
+	for i, folder := range strings.Fields("adapters/a guest wiring domain app store mcp " +
+		"activities workflows subscribers cli prsize") {
+		oneImport(t, mine+"internal/"+folder+"/x.go", system, map[bool]string{true: "M17"}[i >= 3])
 	}
 
 	// Where a file may be, and what the rules leave alone.
