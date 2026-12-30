@@ -301,8 +301,10 @@ func connect(
 	lookup func(string) (string, bool),
 	timing probeTiming,
 ) (connections, error) {
-	acquire := func(lockCtx context.Context) (ownership.Lock, string, error) {
-		return acquireWorkerFolder(lockCtx, cfg.dataDir, log)
+	acquire := func(lockCtx context.Context) (ownership.Acquired, string, error) {
+		lock, path, err := acquireWorkerFolder(lockCtx, cfg.dataDir, log)
+
+		return ownership.Acquired{Lock: lock}, path, err
 	}
 
 	_, release, err := ownership.Take(ctx, acquire, nil, false, log)
@@ -331,7 +333,7 @@ func (c connections) close(ctx context.Context) {
 	}
 
 	if c.telemetry != nil {
-		c.telemetry.StopContext(context.WithoutCancel(ctx), telemetryStopLimit)
+		c.telemetry.Stop(telemetryStopLimit)
 	}
 
 	if c.release != nil {

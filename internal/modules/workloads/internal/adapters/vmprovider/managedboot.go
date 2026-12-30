@@ -258,7 +258,7 @@ func (p Provider) launchStart(
 	defer func() { _ = life.Close() }()
 
 	client := Client{Remove: false}
-	p.client, p.life, p.Profile = &client, life, ready.claim.LLMProfile
+	p.client, p.life = &client, life
 	p.lastLook = func() error { return p.lastCheck(start, ready.claim) }
 
 	handle := new(guest)
