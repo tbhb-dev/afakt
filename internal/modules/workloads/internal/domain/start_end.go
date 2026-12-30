@@ -94,7 +94,10 @@ func End(start StartRecord, ending Ending, now time.Time) (StartRecord, bool) {
 
 		after.Stdout, after.Stderr = breakStream(start.Stdout), breakStream(start.Stderr)
 	case endUnclaimed:
-		after.Outcome, after.Reason = ending.outcome, ending.reason
+		if after.Outcome == "" {
+			after.Outcome, after.Reason = ending.outcome, ending.reason
+		}
+
 		after.CreationMarker = &ending.marker
 		after.Stdout, after.Stderr = emptyStream(start.Stdout), emptyStream(start.Stderr)
 	}
