@@ -98,7 +98,6 @@ func NewCmdLogs(opts Options, run Runner) *cobra.Command {
 		err = opts.send(command.Context(), run, request)
 		// What a terminal writer held back shows also after a failure.
 		err = errors.Join(err, endOut(), endErr())
-
 		if err != nil {
 			return &cli.ModeError{Err: err, Mode: mode.OutputMode}
 		}
@@ -186,12 +185,9 @@ func (s *streamReader) readOnce(
 
 	defer func() { _ = resp.Body.Close() }()
 
-	state := workloads.WorkloadOutputState(resp.Header.Get("Afakt-Output-State"))
-
-	end, err := strconv.ParseInt(resp.Header.Get("Afakt-Output-End"), 10, 64)
-	if err != nil || resp.StatusCode != http.StatusOK || !state.Valid() ||
-		end < s.offset || end-s.offset > maxChunk {
-		return false, cli.AnswerError()
+	state, end, err := s.answerHead(resp)
+	if err != nil {
+		return false, err
 	}
 
 	want := end - s.offset
@@ -220,6 +216,21 @@ func (s *streamReader) readOnce(
 	s.updateState(state, want == 0)
 
 	return want > 0, nil
+}
+
+// answerHead returns the stream's state and the offset after an answer's last byte.
+func (s *streamReader) answerHead(
+	resp *http.Response,
+) (workloads.WorkloadOutputState, int64, error) {
+	state := workloads.WorkloadOutputState(resp.Header.Get("Afakt-Output-State"))
+
+	end, err := strconv.ParseInt(resp.Header.Get("Afakt-Output-End"), 10, 64)
+	if err != nil || resp.StatusCode != http.StatusOK || !state.Valid() ||
+		end < s.offset || end-s.offset > maxChunk {
+		return "", 0, cli.AnswerError()
+	}
+
+	return state, end, nil
 }
 
 // dropped waits before the next read, after an answer that broke off.

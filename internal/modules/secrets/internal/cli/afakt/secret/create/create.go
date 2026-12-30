@@ -194,7 +194,8 @@ func Run(ctx context.Context, server Server, request Request) error {
 	response, err := server.CreateSecretWithResponse(
 		httptrace.WithClientTrace(ctx, trace), nil, secrets.NewSecret{
 			Name: request.Name, Type: request.Type, Data: &hidden, SkipCheck: nil,
-		})
+		},
+	)
 	if err != nil {
 		return unstored(request, err, connected.Load())
 	}

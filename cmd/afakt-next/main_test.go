@@ -30,6 +30,11 @@ const (
 	e2eStateKey     = "state"
 	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"
+	e2eVersion      = "v1.2.3"
+	e2eVersionLine  = e2eVersion + "\n"
+	versionWord     = "version"
+	versionFlag     = "--" + versionWord
+	broken          = "broken"
 	e2eImage        = "example.test/agent@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
@@ -42,7 +47,7 @@ func started(t *testing.T, args ...string) (int, string, string) {
 
 	status := run(t.Context(), cli.Process{
 		Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
-		LookupEnv: func(string) (string, bool) { return "", false }, Version: "v1.2.3",
+		LookupEnv: func(string) (string, bool) { return "", false }, Version: e2eVersion,
 	})
 
 	return status, stdout.String(), stderr.String()
@@ -56,8 +61,8 @@ func TestStart(t *testing.T) {
 		status         int
 		stdout, stderr string
 	}{
-		{"--version", 0, "v1.2.3\n", ""},
-		{"version", 0, "v1.2.3\n", ""},
+		{versionFlag, 0, e2eVersionLine, ""},
+		{versionWord, 0, e2eVersionLine, ""},
 		{"version --json", 0, `{"schema_version":"v1","version":"v1.2.3"}` + "\n", ""},
 		{"--wrong", 1, "", "error: usage: unknown flag: --wrong\n"},
 		{"wrong", 1, "", `error: usage: unknown command "wrong" for "afakt"` + "\n"},
@@ -110,15 +115,15 @@ func TestVariables(t *testing.T) {
 		stdout string
 		stderr string // The start of it.
 	}{
-		{map[string]string{output: "broken"}, "--version", 0, "v1.2.3\n", ""},
-		{map[string]string{output: "broken"}, "version", 0, "v1.2.3\n", ""},
-		{map[string]string{output: "broken"}, "version --json", 0, versionJSON, ""},
-		{map[string]string{socket: "relative"}, "--version", 0, "v1.2.3\n", ""},
-		{map[string]string{output: "json"}, "version", 0, versionJSON, ""},
-		{map[string]string{output: "broken"}, "version --format=yaml", 1, "", "error: usage: --format: "},
-		{map[string]string{output: "broken"}, stopped, 1, "", "error: usage: " + output + ": "},
+		{map[string]string{output: broken}, versionFlag, 0, e2eVersionLine, ""},
+		{map[string]string{output: broken}, versionWord, 0, e2eVersionLine, ""},
+		{map[string]string{output: broken}, "version --json", 0, versionJSON, ""},
+		{map[string]string{socket: "relative"}, versionFlag, 0, e2eVersionLine, ""},
+		{map[string]string{output: "json"}, versionWord, 0, versionJSON, ""},
+		{map[string]string{output: broken}, "version --format=yaml", 1, "", "error: usage: --format: "},
+		{map[string]string{output: broken}, stopped, 1, "", "error: usage: " + output + ": "},
 		{
-			map[string]string{"AFAKT_OUTPUT": "broken", "AFAKT_SOCKET": "/present.sock"},
+			map[string]string{"AFAKT_OUTPUT": broken, "AFAKT_SOCKET": "/present.sock"},
 			stopped, 1, "", "error: socket-required: ",
 		},
 	} {
@@ -126,7 +131,7 @@ func TestVariables(t *testing.T) {
 
 		status := run(t.Context(), cli.Process{
 			Args: strings.Fields(test.args), Stdin: strings.NewReader(""),
-			Stdout: &stdout, Stderr: &stderr, Version: "v1.2.3",
+			Stdout: &stdout, Stderr: &stderr, Version: e2eVersion,
 			LookupEnv: func(key string) (string, bool) {
 				value, set := test.env[key]
 
@@ -456,7 +461,7 @@ func (e *e2eRunner) run(stdin string, args ...string) (int, string, string) {
 		Stdout:    &stdout,
 		Stderr:    &stderr,
 		LookupEnv: func(string) (string, bool) { return "", false },
-		Version:   "v1.2.3",
+		Version:   e2eVersion,
 	})
 
 	e.output.WriteString(stdout.String())

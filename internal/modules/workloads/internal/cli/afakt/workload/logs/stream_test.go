@@ -182,6 +182,28 @@ func TestConnectionThatKeepsDropping(t *testing.T) {
 	}
 }
 
+// screen opens a terminal, and returns it with what it gets once it's closed.
+func screen(t *testing.T) (*os.File, <-chan string) {
+	t.Helper()
+
+	terminal, user, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = terminal.Close() })
+
+	got := make(chan string)
+
+	go func() {
+		// The read ends with an error once the other end is closed.
+		data, _ := io.ReadAll(terminal)
+		got <- string(data)
+	}()
+
+	return user, got
+}
+
 // A terminal shows control characters as text, and a file gets the bytes as they are,
 // also when the other stream stays on the terminal.
 func TestTerminalAndFile(t *testing.T) {
@@ -191,25 +213,12 @@ func TestTerminalAndFile(t *testing.T) {
 
 	const visible = `\x1b]52;c;aGk=\a\x1b[2K\u202e` + "\x1b[31mred\x1b[0m\ttab\r\n" + `\x1b`
 
-	terminal, user, err := pty.Open()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = terminal.Close() })
+	user, got := screen(t)
 
 	file, err := os.Create(filepath.Join(t.TempDir(), "out"))
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	got := make(chan string)
-
-	go func() {
-		// The read ends with an error once the other end is closed.
-		data, _ := io.ReadAll(terminal)
-		got <- string(data)
-	}()
 
 	handler := &stored{
 		stdout: hostile, stderr: hostile, breaks: nil, mu: sync.Mutex{}, reads: 0,

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -83,18 +84,14 @@ func showFirst(text []byte, last bool) ([]byte, int) {
 	case first == '\r':
 		return showReturn(text, last)
 	case first == escape:
-		size, known := colorSize(text)
-
-		switch {
-		case size > 0:
-			return text[:size], size
-		case !known && !last:
-			return nil, 0
-		}
-
-		return spelled(escape), 1
+		return showEscape(text, last)
 	}
 
+	return showRune(text, last)
+}
+
+// showRune is showFirst for a character that's neither printable ASCII nor handled alone.
+func showRune(text []byte, last bool) ([]byte, int) {
 	if !last && !utf8.FullRune(text) {
 		return nil, 0
 	}
@@ -111,12 +108,27 @@ func showFirst(text []byte, last bool) ([]byte, int) {
 	return text[:size], size
 }
 
+// showEscape keeps a whole color sequence. Any other escape is spelled out, and what
+// follows it then shows as text.
+func showEscape(text []byte, last bool) ([]byte, int) {
+	size, known := colorSize(text)
+
+	switch {
+	case size > 0:
+		return text[:size], size
+	case !known && !last:
+		return nil, 0
+	}
+
+	return spelled(escape), 1
+}
+
 // showReturn keeps a carriage return that ends a line. One on its own goes back to the
 // start of the line, where what follows would cover the text.
 func showReturn(text []byte, last bool) ([]byte, int) {
 	switch {
 	case len(text) > 1 && text[1] == '\n':
-		return text[:2], 2
+		return text[:len("\r\n")], len("\r\n")
 	case len(text) == 1 && !last:
 		return nil, 0
 	}
@@ -164,56 +176,66 @@ func colorSize(text []byte) (int, bool) {
 func isColor(params string) bool {
 	fields := strings.Split(params, ";")
 
-	for at := 0; at < len(fields); at++ {
-		head, _, joined := strings.Cut(fields[at], ":")
-
-		code, err := strconv.Atoi(cmp.Or(head, "0"))
-
-		switch {
-		case err != nil:
-			return false
-		case code == 38 || code == 48:
-			// The color is in this field, after colons, or in the next ones.
-			if joined {
-				continue
-			}
-
-			at += colorFields(fields[at+1:])
-			if at >= len(fields) || fields[at] == "" {
-				return false
-			}
-		case joined && code != 4 || !isStyle(code):
+	for len(fields) > 0 {
+		used := colorFields(fields)
+		if used == 0 {
 			return false
 		}
+
+		fields = fields[used:]
 	}
 
 	return true
 }
 
-// colorFields returns how many fields after 38 or 48 name the color: 5 and a number of
-// the palette, or 2 and three parts. It returns more than there are for anything else.
-func colorFields(rest []string) int {
+// colorFields returns how many fields the parameter at the start of fields takes, or
+// zero if it isn't allowed.
+func colorFields(fields []string) int {
+	const foreground, background, underline = 38, 48, 4
+
+	head, _, joined := strings.Cut(fields[0], ":")
+
+	code, err := strconv.Atoi(cmp.Or(head, "0"))
+
+	switch {
+	case err != nil:
+		return 0
+	case code == foreground || code == background:
+		if joined {
+			return 1 // The color is in this field, after colons.
+		}
+
+		return namedColor(fields[1:])
+	case joined && code != underline || !isStyle(code):
+		return 0
+	}
+
+	return 1
+}
+
+// namedColor is colorFields for 38 or 48 whose color is in the next fields: 5 and a number
+// of the palette, or 2 and three parts.
+func namedColor(rest []string) int {
 	const palette, parts = 2, 4
 
 	switch {
-	case len(rest) >= palette && rest[0] == "5":
-		return palette
+	case len(rest) >= palette && rest[0] == "5" && rest[1] != "":
+		return 1 + palette
 	case len(rest) >= parts && rest[0] == "2":
-		return parts
+		return 1 + parts
 	}
 
-	return len(rest) + 1
+	return 0
 }
 
+// isStyle allows reset, bold, faint, italic, underline and reverse and their ends, and
+// the colors of the text and of the background.
 func isStyle(code int) bool {
-	switch {
-	case code >= 0 && code <= 4, code == 7, code >= 22 && code <= 24, code == 27:
-		return true // Reset, bold, faint, italic, underline and reverse, and their ends.
-	case code >= 30 && code <= 37, code == 39, code >= 90 && code <= 97:
-		return true // The text's color.
-	case code >= 40 && code <= 47, code == 49, code >= 100 && code <= 107:
-		return true // The background's color.
+	allowed := [][2]int{
+		{0, 4}, {7, 7}, {22, 24}, {27, 27}, {30, 37}, {39, 47}, {49, 49}, {90, 97}, {100, 107},
 	}
 
-	return false
+	return slices.ContainsFunc(allowed, func(codes [2]int) bool {
+		return code >= codes[0] && code <= codes[1]
+	})
 }

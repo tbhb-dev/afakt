@@ -61,11 +61,13 @@ go 1.27
 
 require (
   golang.org/x/sys v0.0.0
+  golang.org/x/term v0.0.0
   oras.land/oras-go/v2 v2.0.0
 )
 
 replace (
   golang.org/x/sys => ./sys
+  golang.org/x/term => ./term
   oras.land/oras-go/v2 => ./oras
 )
 MOD
@@ -74,6 +76,13 @@ file oras/registry/remote/retry/retry.go </dev/null
 printf 'module oras.land/oras-go/v2\n\ngo 1.27\n' >"$module/oras/go.mod"
 file sys/windows/windows.go <<<'func GetStdHandle() {}'
 printf 'module golang.org/x/sys\n\ngo 1.27\n' >"$module/sys/go.mod"
+file term/term.go <<<'func IsTerminal(int) bool { return false }'
+printf 'module golang.org/x/term\n\ngo 1.27\n' >"$module/term/go.mod"
+
+# Refused in a module's command and in a new program, which ask internal/platform.
+module_command=internal/modules/m/internal/cli/afakt/show/show.go
+imports $module_command golang.org/x/term
+imports cmd/p-next/q/q.go golang.org/x/term
 
 # Refused.
 file "$registryhttp/retry.go" <<<"import _ \"$retry\""
@@ -214,6 +223,7 @@ func first(one, two error) error { return cmp.Or(one, two) }
 GO
 
 # Accepted.
+imports internal/platform/cli/q.go golang.org/x/term
 imports internal/domain/workload/values.go net/netip net/url
 file "internal/$secretstoretest/doc.go" </dev/null
 imports internal/app/secrets/fake_test.go "$afakt/$secretstoretest"
@@ -253,6 +263,7 @@ func say(w io.Writer, text string) (int, error)  { return fmt.Fprintln(w, text) 
 func write(f *os.File, b []byte) (int, error)    { return f.Write(b) }
 GO
 
+no_term="import 'golang.org/x/term' is not allowed from list 'terminal library of a module's commands': use internal/platform/cli or internal/platform/cliprompt (depguard)"
 no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
 no_client="use of \`http.Client\` forbidden because \"use faults.NewHTTPClient inside faults.Call or faults.Retry\" (forbidigo)"
 no_context="error returned from external package is unwrapped: sig: func"
@@ -315,6 +326,8 @@ no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
   banned $app 7 application "$afakt/${app_bans[3]}" "a command calls the use case"
   banned $app 8 application "$afakt/${app_bans[4]}" "a composition root wires the use case"
   cat <<EXPECTED
+cmd/p-next/q/q.go:4: $no_term
+$module_command:4: $no_term
 $registryhttp/retry.go:3: $no_retry
 $registryhttp/retry_test.go:3: $no_retry
 internal/adapter/outbound/copy/copy.go:18: $no_context io.Copy(dst io.Writer, src io.Reader) (written int64, err error) (wrapcheck)

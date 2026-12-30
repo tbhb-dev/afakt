@@ -118,7 +118,9 @@ func TestReadOutput(t *testing.T) {
 	} {
 		root := new(cobra.Command)
 
-		got, err := environment(test.variables).ReadOutput(cli.RegisterOutputFlags(root, prefix), test.out)
+		got, err := environment(
+			test.variables,
+		).ReadOutput(cli.RegisterOutputFlags(root, prefix), test.out)
 		if err != nil || got.Format != test.format || got.Agent != test.agent ||
 			got.Width != test.width {
 			t.Errorf("%s: got %+v, %v", test.name, got, err)

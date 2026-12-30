@@ -49,9 +49,6 @@ type OutputMode struct {
 	Agent  bool
 }
 
-// variable names the environment variable that selects the format.
-func (opts *OutputFlags) variable() string { return opts.prefix + "OUTPUT" }
-
 // Mode resolves output for a structured read from flags, environment and stdout.
 func (opts *OutputFlags) Mode(getenv func(string) string, stdoutTTY bool) (OutputMode, error) {
 	agent := IsAgent(getenv)
@@ -93,6 +90,9 @@ func (opts *OutputFlags) UsageMode(
 
 	return mode
 }
+
+// variable names the environment variable that selects the format.
+func (opts *OutputFlags) variable() string { return opts.prefix + "OUTPUT" }
 
 // readOutputFlags finds the output flags in args and skips what's wrong with the rest,
 // because Cobra stops at the first wrong flag of the command ran.

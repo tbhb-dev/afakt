@@ -149,6 +149,7 @@ const agentKey = "AI_AGENT"
 const (
 	prefix    = "AFAKT_NEXT_"
 	outputKey = prefix + "OUTPUT"
+	badFormat = "bad"
 )
 
 const codexKey = "CODEX_THREAD_ID"
@@ -184,7 +185,7 @@ func TestOutputFlags(t *testing.T) {
 		{"--json --format=json", nil, true, cli.ModeJSON},
 		{"--plain --json", nil, true, ""},
 		{"--json --format=plain", nil, true, ""},
-		{"", map[string]string{outputKey: "bad"}, true, ""},
+		{"", map[string]string{outputKey: badFormat}, true, ""},
 	} {
 		root := new(cobra.Command)
 		opts := cli.RegisterOutputFlags(root, prefix)
@@ -232,7 +233,7 @@ func TestInvalidOutputEnvironment(t *testing.T) {
 
 	opts := cli.RegisterOutputFlags(new(cobra.Command), prefix)
 
-	env := map[string]string{outputKey: "bad"}
+	env := map[string]string{outputKey: badFormat}
 	_, err := opts.Mode(func(key string) string { return env[key] }, false)
 
 	if err == nil || !strings.Contains(err.Error(), outputKey) {
@@ -245,7 +246,7 @@ func TestOutputPrefix(t *testing.T) {
 	t.Parallel()
 
 	opts := cli.RegisterOutputFlags(new(cobra.Command), prefix)
-	env := map[string]string{"AFAKT_OUTPUT": "bad"}
+	env := map[string]string{"AFAKT_OUTPUT": badFormat}
 
 	got, err := opts.Mode(func(key string) string { return env[key] }, false)
 	if err != nil || got.Format != cli.ModePlain {
@@ -257,9 +258,9 @@ func TestLenientMode(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct{ flags, variable, want string }{
-		{"", "bad", cli.ModePlain},
+		{"", badFormat, cli.ModePlain},
 		{"", cli.ModeJSON, cli.ModeJSON},
-		{"--json", "bad", cli.ModeJSON},
+		{"--json", badFormat, cli.ModeJSON},
 		{"--format=bad", cli.ModeJSON, ""},
 	} {
 		root := new(cobra.Command)

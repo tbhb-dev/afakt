@@ -52,7 +52,9 @@ func options(env ...string) (create.Options, *cobra.Command) {
 				MaxAnswer: 0,
 			})
 		},
-		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"), Prompter: new(person),
+		Process:  process,
+		Output:   cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
+		Prompter: new(person),
 	}, root
 }
 
@@ -261,12 +263,12 @@ func (p *person) Secret(_ context.Context, question string) (cliprompt.SecretVal
 
 func request(kind string, stdin io.Reader, out io.Writer) create.Request {
 	field := "token"
-	if kind == "ssh-key" {
+	if kind == sshKey {
 		field = "privateKey"
 	}
 
 	return create.Request{
-		Type: kind, Name: "work", Field: field, Format: cli.ModePlain,
+		Type: kind, Name: named, Field: field, Format: cli.ModePlain,
 		Stdin: stdin, Out: out, ErrOut: out, Prompter: nil,
 	}
 }
@@ -285,7 +287,7 @@ func TestStandardInput(t *testing.T) {
 		// claude can show a token on two lines.
 		{claude, " sk-ant-made-\r\n up \n", `{"token":"sk-ant-made-up"}`},
 		// A file of several lines stays whole.
-		{"ssh-key", "BEGIN\nKEY\nEND\n", `{"privateKey":"BEGIN\nKEY\nEND\n"}`},
+		{sshKey, "BEGIN\nKEY\nEND\n", `{"privateKey":"BEGIN\nKEY\nEND\n"}`},
 	} {
 		var out strings.Builder
 
