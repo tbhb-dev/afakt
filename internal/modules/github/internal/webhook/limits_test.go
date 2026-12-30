@@ -137,7 +137,7 @@ func TestTenPlaces(t *testing.T) {
 //
 //nolint:paralleltest // It counts the allocations of the whole process.
 func TestBodiesReuseMemory(t *testing.T) {
-	body := strings.Repeat(" ", 5<<20)
+	body := strings.Repeat(" ", 2<<20)
 	handler := webhook.Receiver(slog.New(slog.DiscardHandler), keyOf(key), nil)
 
 	for index := range 11 {
@@ -153,7 +153,7 @@ func TestBodiesReuseMemory(t *testing.T) {
 
 		allocated := after.TotalAlloc - before.TotalAlloc
 		if rec.Code != http.StatusUnauthorized ||
-			index == 0 && allocated >= 8<<20 || index == 10 && allocated >= 1<<20 {
+			index == 0 && allocated >= 3<<20 || index == 10 && allocated >= 1<<20 {
 			t.Errorf("request %d gets %d and allocates %d bytes", index+1, rec.Code, allocated)
 		}
 	}

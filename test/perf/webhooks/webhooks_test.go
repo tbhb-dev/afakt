@@ -22,7 +22,7 @@ import (
 
 // maxBody is the receiver's limit for a body. A body over it is refused unread, so the
 // checks send one byte less.
-const maxBody = 5 << 20
+const maxBody = 2 << 20
 
 // run starts the server, and sends it one signed webhook before the check.
 func run(t *testing.T) server {

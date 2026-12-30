@@ -29,7 +29,9 @@ import (
 // The limits of what the receiver reads and accepts. The design is
 // knowledge/engineering/architecture/github-webhooks/receiving.md.
 const (
-	maxPayload = 5 << 20
+	// maxPayload is the largest body. Ten of them stay in memory, and Go lets the heap grow
+	// to about twice what stays. test/perf/webhooks measures that.
+	maxPayload = 2 << 20
 	// maxBodies is how many bodies the receiver holds at once.
 	maxBodies = 10
 	// signedPerSecond is the rate of signed webhooks, and their burst.

@@ -64,7 +64,7 @@ func TestAnswersBeforeTheBody(t *testing.T) {
 
 		length, status := "9", http.StatusUnauthorized
 		if name == "too large" {
-			length, status = "5242881", http.StatusRequestEntityTooLarge
+			length, status = "2097153", http.StatusRequestEntityTooLarge
 		}
 
 		_, err = io.WriteString(conn, "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: "+
@@ -156,7 +156,7 @@ func wrong(name, body, field, hidden string) delivery {
 }
 
 func deliveries() []delivery {
-	full := payload + strings.Repeat(" ", 5<<20-len(payload))
+	full := payload + strings.Repeat(" ", 2<<20-len(payload))
 	header := func(name, value string) func(*testing.T, *http.Request) {
 		return func(_ *testing.T, req *http.Request) { req.Header.Set(name, value) }
 	}
