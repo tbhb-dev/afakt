@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -21,8 +22,8 @@ import (
 // refusal changes nothing, and one of a claimed start is
 // [worker.ErrClaimRefused].
 func (s Store) Refuse(ctx context.Context, refusal worker.Refusal) error {
-	start, startErr := s.databaseID("workload_start", refusal.StartID)
-	holder, holderErr := s.databaseID("worker", refusal.WorkerID)
+	start, startErr := s.database.ID("workload_start", refusal.StartID)
+	holder, holderErr := s.database.ID("worker", refusal.WorkerID)
 
 	err := errors.Join(startErr, holderErr)
 	if err != nil {
@@ -74,7 +75,7 @@ func keepRefusal(
 ) error {
 	_, err := transaction.ExecContext(ctx, `UPDATE workload_starts SET refusal_reason=$2,
 		refusal_message=$3, refusal_worker_name=(SELECT name FROM workers WHERE id=$4)
-		WHERE id=$1`, start, reason, optional(message), holder)
+		WHERE id=$1`, start, reason, dialect.Optional(message), holder)
 	if err != nil {
 		return fmt.Errorf("record the refusal: %w", err)
 	}

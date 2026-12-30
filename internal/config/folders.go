@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"go.tbhb.dev/afakt/internal/driver/folders"
@@ -21,6 +22,35 @@ func LocalFolders(
 	ctx context.Context, lookup func(string) (string, bool),
 ) (folders.Folders, error) {
 	return Loader{Folders: folders.Resolver{}}.Local(ctx, lookup)
+}
+
+// managedFolder is the name of the folder of the workloads from the server, for
+// their state and for their logs.
+const managedFolder = "managed"
+
+// ManagedFolders is [LocalFolders] for the workloads from the server.
+func ManagedFolders(
+	ctx context.Context, lookup func(string) (string, bool),
+) (folders.Folders, error) {
+	return Loader{Folders: folders.Resolver{}}.Managed(ctx, lookup)
+}
+
+// Managed is [Loader.Local] for the workloads from the server. Their state is beside
+// that of local ones, and their logs have a folder of their own. Without a folder for
+// logs, each workload's state has its log.
+func (l Loader) Managed(
+	ctx context.Context, lookup func(string) (string, bool),
+) (folders.Folders, error) {
+	paths, err := l.Local(ctx, lookup)
+	if paths.State != "" {
+		paths.State = filepath.Join(filepath.Dir(paths.State), managedFolder)
+	}
+
+	if paths.Logs != "" {
+		paths.Logs = filepath.Join(paths.Logs, managedFolder)
+	}
+
+	return paths, err
 }
 
 // Local loads workload settings without applying server flags or addresses. It

@@ -35,7 +35,7 @@ func (s Store) applyReport(
 	entries := make(map[string][]worker.StartReport, len(report.Starts))
 
 	for _, entry := range report.Starts {
-		key, err := s.databaseID("workload_start", entry.ID)
+		key, err := s.database.ID("workload_start", entry.ID)
 		if err != nil {
 			return err
 		}
@@ -189,7 +189,7 @@ func (s Store) markStarted(
 // the workload.
 func (s Store) lockWorkload(ctx context.Context, transaction *sql.Tx, key string) error {
 	query := "SELECT id FROM workloads WHERE id=$1"
-	if s.postgres {
+	if s.database.Postgres {
 		query += " FOR NO KEY UPDATE"
 	}
 
