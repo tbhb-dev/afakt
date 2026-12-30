@@ -15,6 +15,19 @@ internal/support/guestconn/credentials.go PrivateKey.LogValue
 internal/support/guestconn/credentials.go PrivateKey.MarshalText
 internal/support/guestconn/credentials.go PrivateKey.String
 
+# The commands of RFC 0018's new programs will call this client.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
+sdk/go/client.go New
+sdk/go/client.go transport
+sdk/go/client.go Client.URL
+sdk/go/client.go Client.Do
+sdk/go/client.go Client.limit
+sdk/go/client.go again
+sdk/go/client.go Client.exchange
+sdk/go/client.go Error.Error
+sdk/go/client.go printable
+sdk/go/client.go problem
+
 # Agent runs on the local machine will call them: tbhb-dev/afakt#1666, tbhb-dev/afakt#1667.
 
 # afaktup will call them on Linux to set up its service: tbhb-dev/afakt#573.
@@ -98,6 +111,29 @@ internal/modules/web/afaktserver/module.go Module.Routes
 internal/modules/web/internal/site/routes.go Routes.Handle
 internal/modules/web/internal/site/routes.go listed
 
+# RFC 0018's new server and modules (starting with models) will call faults and errs: tbhb-dev/afakt#3008.
+internal/modules/faults/faults.go FailureMode.String
+internal/modules/faults/faults.go NewFailureMode
+internal/modules/faults/faults.go Of
+internal/modules/faults/faults.go Wrap
+internal/modules/faults/faults.go faultError.Error
+internal/modules/faults/faults.go faultError.Unwrap
+internal/modules/faults/http.go NewHTTPClient
+internal/modules/faults/http.go transport.RoundTrip
+internal/modules/faults/http.go watched.Close
+internal/modules/faults/http.go watched.Read
+internal/modules/faults/report.go LogReporter.Report
+internal/modules/faults/report.go history.finish
+internal/modules/faults/report.go history.meet
+internal/modules/faults/report.go history.report
+internal/modules/faults/report.go history.retry
+internal/modules/faults/retry.go Call
+internal/modules/faults/retry.go Retry
+internal/modules/faults/retry.go outOfTime
+internal/modules/faults/retry.go retry
+internal/modules/faults/telemetry.go NewTelemetry
+internal/modules/faults/telemetry.go Telemetry.start
+
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
 internal/platform/bytesize/bytesize.go FormatBytes
@@ -105,25 +141,9 @@ internal/platform/capture/capture.go Limit
 internal/platform/capture/capture.go limited.Write
 internal/platform/cli/exit.go NewCodeError
 internal/platform/cli/exit.go ChildExit
-internal/platform/cli/output.go RegisterOutputFlags
-internal/platform/cli/output.go OutputFlags.Mode
-internal/platform/cli/output.go UsageMode
-internal/platform/cli/output.go readOutputFlags
-internal/platform/cli/output.go IsAgent
-internal/platform/cli/output.go OutputFlags.resolveFormat
-internal/platform/cli/output.go OutputFlags.conflict
-internal/platform/cli/output.go validateFormat
-internal/platform/cli/process.go Process.Getenv
-internal/platform/cli/read.go StartDir
-internal/platform/cli/read.go Escape
-internal/platform/cli/read.go WriteJSON
-internal/platform/cli/read.go WriteBounded
-internal/platform/cli/read.go Plural
 internal/platform/cli/read.go Age
 internal/platform/cli/terminal.go Process.ReadOutput
 internal/platform/cli/terminal.go Interactive
-internal/platform/cli/version.go NewCmdVersion
-internal/platform/cli/version.go writeVersion
 internal/platform/dropwriter/writer.go newWriter
 internal/platform/dropwriter/writer.go lines.Write
 internal/platform/egress/address.go CheckAddress
@@ -168,7 +188,6 @@ internal/platform/history/history.go Actor.valid
 internal/platform/history/history.go isID
 internal/platform/history/history.go fits
 internal/platform/history/history.go distinct
-internal/platform/idbytes/idbytes.go New
 internal/platform/lintpackages/lintpackages.go Select
 internal/platform/lintpackages/lintpackages.go packages
 internal/platform/lintpackages/lintpackages.go changes
@@ -191,7 +210,6 @@ internal/platform/telemetry/telemetry.go New
 internal/platform/telemetry/telemetry.go Providers.Stop
 internal/platform/telemetry/telemetry.go Providers.stopMeters
 internal/platform/typeid/id.go New
-internal/platform/typeid/id.go Suffix
 internal/platform/typeid/id.go Parse
 internal/platform/typeid/id.go UUID
 internal/platform/typeid/id.go FromUUID

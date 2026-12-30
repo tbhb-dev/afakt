@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A condition as the server works it out at each read.
+type: object
+additionalProperties: false
+required: [type, status]
+properties:
+  type: {description: The condition., type: string, enum: [Ready]}
+  status: {description: Unknown after 30 seconds without a report., type: string, enum: ["True", "False", Unknown]}
+  reason: {description: "Why the worker isn't ready, missing when it is.", type: string, maxLength: 128}
