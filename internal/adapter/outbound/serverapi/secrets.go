@@ -36,7 +36,7 @@ func (c *Client) PrepareSecret(
 		Name: name, Type: kind, SkipCheck: &skipTool, Value: nil,
 	})
 	ask := call{
-		http.MethodPost, recordsPath + "?dry_run=true", body, prepareLimit, maxAnswer, false,
+		http.MethodPost, recordsPath + "?dryRun=true", body, prepareLimit, maxAnswer, false,
 	}
 	err := c.do(ctx, ask, &answer)
 

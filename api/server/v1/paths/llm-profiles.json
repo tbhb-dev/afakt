@@ -5,7 +5,7 @@
       "summary": "List the LLM profiles, newest first.",
       "parameters": [
         {
-          "name": "secret_id",
+          "name": "secretID",
           "in": "query",
           "description": "Only the profiles of this secret. Without it, or empty, all of them.",
           "schema": {"type": "string", "maxLength": 33}
@@ -17,7 +17,7 @@
           "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LLMProfileList"}}}
         },
         "400": {
-          "description": "invalid-request: the query doesn't parse, or secret_id isn't one secret's ID.",
+          "description": "invalid-request: the query doesn't parse or has another name, or secretID isn't one secret's ID.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "403": {

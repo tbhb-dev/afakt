@@ -39,7 +39,7 @@ func ValidateExecutionSettings(settings ExecutionSettings) error {
 
 	return firstInvalid([]fieldCheck{
 		{provider != "", "harness"},
-		{profileErr == nil && profile.Provider == provider, "llm_profile"},
+		{profileErr == nil && profile.Provider == provider, "llmProfile"},
 		{modelName.MatchString(settings.Model), "model"},
 		{
 			slices.Contains([]string{"", "low", "medium", "high", "xhigh", "max"}, settings.Effort),

@@ -193,7 +193,7 @@ func TestWorkerLabelTarget(t *testing.T) {
 		fails        error
 		tags         []string
 	}{
-		{fixtureRoute + "?dry_run=true", badRequest, 400, nil, []string{fixtureTag}},
+		{fixtureRoute + "?dryRun=true", badRequest, 400, nil, []string{fixtureTag}},
 		{fixtureRoute, noTag, 428, nil, nil},
 		{fixtureRoute, staleTag, 412, nil, []string{`"` + fixtureWorker + `:2"`}},
 		{fixtureRoute, badRequest, 400, nil, []string{"W/" + fixtureTag}},
@@ -233,7 +233,7 @@ func TestWorkerCordonStatuses(t *testing.T) {
 			{route, "", shows[0], shows[1], 200, nil, []string{fixtureTag}},
 			{route, "{}", badRequest, "", 400, nil, []string{fixtureTag}},
 			{route, " ", badRequest, "", 400, nil, []string{fixtureTag}},
-			{route + "?dry_run=true", "", badRequest, "", 400, nil, []string{fixtureTag}},
+			{route + "?dryRun=true", "", badRequest, "", 400, nil, []string{fixtureTag}},
 			{route, "", noTag, "", 428, nil, nil},
 			{route, "", staleTag, "", 412, nil, []string{old}},
 			{route, "", badRequest, "", 400, nil, []string{fixtureTag, fixtureTag}},
