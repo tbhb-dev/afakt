@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy5ez58f8zfanae21rz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: worker
+  shall: keep the output's disk
+x-afakt-reason: A server that's down at the end of the work would otherwise cost the whole result.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/engineering/architecture/workloads/input-output.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  server-away:
+    method: test
+    level: whole
+    shows: The server is off when a workload ends. After it starts again, it gets the output, and it's no longer `Pending`.
+  delete:
+    method: test
+    level: part
+    shows: A delete of the workload waits for the confirmation too.

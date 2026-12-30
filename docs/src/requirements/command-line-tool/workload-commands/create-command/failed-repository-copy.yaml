@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayfstwvehttm8vchc86vzm2
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: some files of a repository from `--repo` don't arrive in the new workload
+  if: some files of the workspace's source don't arrive in the new workload
   system: create command
   shall: fail, and delete the workload
 x-afakt-reason: Without an error, an agent would work on a part of the repository.
