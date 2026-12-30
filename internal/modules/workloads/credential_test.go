@@ -18,7 +18,9 @@ func TestCredentialTokenMasks(t *testing.T) {
 	const value = "fixture-token-value"
 
 	token := workloads.NewCredentialToken(value)
-	list := []workloads.Credential{{Name: "forge", Kind: workloads.GitHubTokenKind, Token: token}}
+	list := []workloads.Credential{{
+		Name: "forge", Kind: workloads.GitHubTokenKind, Token: token, Placeholder: nil,
+	}}
 
 	var logged strings.Builder
 

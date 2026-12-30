@@ -119,6 +119,7 @@ func placeholderRefusal(index int, raw jsontext.Value) error {
 	requested := workloads.CredentialPlaceholder{
 		EnvNames: nil, Generate: string(placeholder["generate"]) == "true",
 	}
+
 	err = json.Unmarshal(placeholder["envNames"], &requested.EnvNames)
 	if err != nil {
 		requested.EnvNames = nil

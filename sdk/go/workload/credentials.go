@@ -44,7 +44,7 @@ type Credential struct {
 	Token Token `json:"token"`
 
 	// Placeholder supplies a substitute for the main container's variables.
-	Placeholder *IssuedPlaceholder `json:"placeholder,omitempty"` //exhaustruct:optional
+	Placeholder *IssuedPlaceholder `json:"placeholder,omitempty"`
 }
 
 // String formats the credential without revealing its token.

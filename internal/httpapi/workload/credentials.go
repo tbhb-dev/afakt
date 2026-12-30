@@ -49,9 +49,10 @@ func found(credentials []workloads.Credential) GetStartCredentials200JSONRespons
 	list := make(api.CredentialList, 0, len(credentials))
 	for _, credential := range credentials {
 		entry := api.Credential{
-			Name:  credential.Name,
-			Kind:  credential.Kind,
-			Token: api.Token(credential.Token.Reveal()),
+			Name:        credential.Name,
+			Kind:        credential.Kind,
+			Token:       api.Token(credential.Token.Reveal()),
+			Placeholder: nil,
 		}
 		if credential.Placeholder != nil {
 			entry.Placeholder = &api.IssuedPlaceholder{

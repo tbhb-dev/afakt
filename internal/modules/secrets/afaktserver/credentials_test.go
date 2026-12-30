@@ -175,6 +175,7 @@ func (both bothModules) claimed(
 			GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: secretName,
 			},
+			Placeholder: nil,
 		})
 	}
 
