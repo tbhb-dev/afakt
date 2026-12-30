@@ -14,11 +14,14 @@ const allowRelativeAssets = true
 
 // hostConfigFiles lists the file for all users, and then the user's. It asks
 // Windows for both folders, and ignores the environment.
-func hostConfigFiles(Lookup) ([]string, error) {
-	return configFiles(windows.KnownFolderPath)
+func hostConfigFiles(_ Lookup, family string) ([]string, error) {
+	return configFiles(windows.KnownFolderPath, family)
 }
 
-func configFiles(known func(*windows.KNOWNFOLDERID, uint32) (string, error)) ([]string, error) {
+func configFiles(
+	known func(*windows.KNOWNFOLDERID, uint32) (string, error),
+	family string,
+) ([]string, error) {
 	system, err := known(windows.FOLDERID_ProgramData, 0)
 	if err != nil {
 		return nil, fmt.Errorf("resolve ProgramData: %w", err)
@@ -30,7 +33,7 @@ func configFiles(known func(*windows.KNOWNFOLDERID, uint32) (string, error)) ([]
 	}
 
 	return []string{
-		filepath.Join(system, "afakt", "config.toml"),
-		filepath.Join(user, "afakt", "config.toml"),
+		filepath.Join(system, family, "config.toml"),
+		filepath.Join(user, family, "config.toml"),
 	}, nil
 }
