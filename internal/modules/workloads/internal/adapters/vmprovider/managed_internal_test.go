@@ -429,7 +429,7 @@ func TestRecorderClaim(t *testing.T) {
 	rec := recorderOf(start.Dir)
 
 	answer := aReceipt(deadline)
-	answer.Receipt.LLMProfile = "claude-code:main"
+	answer.Receipt.LLMProfile = fixtureProfile
 
 	record, _ := claimedOf(rec.boot.ManagedStart, answer)
 
@@ -443,7 +443,7 @@ func TestRecorderClaim(t *testing.T) {
 	got, receipt, err := rec.claim()
 	if err != nil || got.StartID != start.StartID || got.Reservation != start.Reservation ||
 		got.WorkerID != rec.worker || got.Run != 1 || receipt.Run != got.Run ||
-		!receipt.Deadline.Equal(deadline) || receipt.LLMProfile != "claude-code:main" {
+		!receipt.Deadline.Equal(deadline) || receipt.LLMProfile != fixtureProfile {
 		t.Errorf("claim = %+v, receipt = %+v, err = %v", got, receipt, err)
 	}
 }

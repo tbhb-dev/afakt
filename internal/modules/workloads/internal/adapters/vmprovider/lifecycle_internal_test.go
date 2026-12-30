@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/opencontainers/go-digest"
+
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
+	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
+)
+
+const (
+	fixtureProfile   = "claude-code:main"
+	fixtureBootError = "fixture supervisor ends before sign-in"
+)
+
+type fixtureDriver struct {
+	hypervisor.None
+
+	machine *endingVM
+}
+
+//nolint:ireturn // The fixture implements the VM provider's driver contract.
+func (f fixtureDriver) Start(context.Context, workloads.Machine) (hypervisor.VM, error) {
+	return f.machine, nil
+}
+
+type fixtureSession struct {
+	standIn
+
+	exited   func(int)
+	signaled chan guestv1.SignalName
+}
+
+func (fixtureSession) Health(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
+	return guestv1.HealthResult{UptimeMs: 10, ContainerdReady: new(true)}, nil
+}
+
+func (f fixtureSession) Signal(
+	_ context.Context,
+	params guestv1.SignalParams,
+) (guestv1.SignalResult, error) {
+	const code = 7
+
+	f.signaled <- params.Signal
+
+	f.exited(code)
+
+	var acknowledged guestv1.SignalResult
+
+	return acknowledged, nil
+}
+
+func TestClaimedSupervisorLifecycle(t *testing.T) {
+	requireUnixFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+
+	provider, start := claimedStart(t, time.Time{})
+	provider.Sockets = "sockets"
+
+	plan := claimedBootPlan(t, start, provider.controlSocket(start.Dir))
+	t.Chdir(start.Dir)
+
+	input, err := os.Open("spec")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oldInput := os.Stdin
+	os.Stdin = input
+
+	t.Cleanup(func() { os.Stdin = oldInput; _ = input.Close() })
+
+	machine := newEndingVM()
+	started, stopped, signaled := serveFixture(t, start.Dir, machine)
+
+	client := new(guest)
+	client.dir, client.key = t.TempDir(), plan.Key
+	client.socket, client.done = plan.Socket, make(chan struct{})
+
+	err = client.ready(ctx, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkClaim(ctx, t, started, start.StartID)
+	checkRestoredSocket(ctx, t, client)
+
+	// The test process cannot be a signal target if the stop falls back.
+	remove(t, start.Dir, processRecord)
+
+	err = provider.Stop(ctx, start, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkStopped(ctx, t, machine, stopped, signaled)
+}
+
+func checkClaim(ctx context.Context, t *testing.T, started <-chan Boot, startID string) {
+	t.Helper()
+
+	select {
+	case got := <-started:
+		if got.Claim.StartID != startID || !slices.Equal(got.Receipt.Command, []string{"make"}) {
+			t.Fatalf("the supervisor got a different claim: %+v", got.Claim)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+}
+
+func checkStopped(
+	ctx context.Context,
+	t *testing.T,
+	machine *endingVM,
+	stopped <-chan error,
+	signaled <-chan guestv1.SignalName,
+) {
+	t.Helper()
+
+	select {
+	case err := <-stopped:
+		if err != nil || !machine.destroyed.Load() {
+			t.Fatalf("the VM did not stop cleanly: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	select {
+	case signal := <-signaled:
+		if signal != signalTerminate {
+			t.Errorf("main command got %s, want TERM", signal)
+		}
+	default:
+		t.Fatal("the main command received no signal")
+	}
+}
+
+func requireUnixFixture(t *testing.T) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixture needs Unix sockets and inherited file descriptors")
+	}
+}
+
+func claimedBootPlan(t *testing.T, start workloads.Folder, socket string) boot {
+	t.Helper()
+
+	ready, err := readDue(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	spec, err := ready.spec()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	spec.ImageRef = fixtureImage
+
+	var plan boot
+
+	plan.Spec, plan.Assets, plan.Socket, plan.Managed = spec, t.TempDir(), socket, true
+	plan.Key = make([]byte, control.KeySize)
+
+	for _, file := range []string{"kernel", "initrd", baseDisk} {
+		write(t, plan.Assets, file, "")
+	}
+
+	write(t, start.Dir, imageSettings, "{}")
+
+	err = errors.Join(
+		os.MkdirAll(filepath.Join(plan.Assets, "oci", "blobs"), privateDir),
+		PrepareDisks(plan.Assets),
+		writeBoot(start.Dir, plan),
+		writeRecord(atomicfile.Writer{Fail: nil}, start.Dir, attemptRecord,
+			marked{ManagedStart: ready.intent.ManagedStart, Boot: "fixture"}),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return plan
+}
+
+func serveFixture(
+	t *testing.T,
+	dir string,
+	machine *endingVM,
+) (<-chan Boot, <-chan error, <-chan guestv1.SignalName) {
+	t.Helper()
+
+	stopping := newHalt()
+	started, stopped := make(chan Boot, 1), make(chan error, 1)
+	signaled, done := make(chan guestv1.SignalName, 1), make(chan struct{})
+
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	if err != nil || lock == nil {
+		t.Fatal(err)
+
+		return nil, nil, nil
+	}
+
+	supervise := func(_ context.Context, start Boot) (Session, error) {
+		start.SignedIn()
+
+		err := start.Created()
+		if err != nil {
+			return nil, err
+		}
+
+		start.Ran()
+
+		started <- start
+
+		guest := guestThat(func(context.Context) error {
+			machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+
+			return nil
+		})
+
+		return fixtureSession{standIn: guest, exited: start.Exited, signaled: signaled}, nil
+	}
+
+	go func() {
+		defer close(done)
+		defer func() { _ = lock.Unlock() }()
+
+		stopped <- serve(stopping, supervise, func(string) hypervisor.Driver {
+			return fixtureDriver{None: hypervisor.None{}, machine: machine}
+		})
+	}()
+
+	t.Cleanup(func() { stopping.force(); stopping.stop(); <-done })
+
+	return started, stopped, signaled
+}
+
+func checkRestoredSocket(ctx context.Context, t *testing.T, client *guest) {
+	t.Helper()
+
+	err := os.Remove(client.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = client.ready(ctx, 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSupervisorHoldsWorkerSlot(t *testing.T) {
+	t.Parallel()
+
+	requireUnixFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+
+	provider := managedProvider(t)
+
+	lock, err := lockPastReaders(filepath.Join(provider.State, ownerLock))
+	if err != nil || lock == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = lock.Unlock() }()
+
+	life, exitLife, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = life.Close(); _ = exitLife.Close() }()
+
+	provider.client, provider.life = &Client{Worker: "worker", Remove: false}, life
+
+	cmd := exec.CommandContext(ctx, "/bin/cat")
+	cmd.Stdin = life
+
+	err = provider.startSupervisor(cmd, lock, profileOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	held, heldErr := provider.HeldSlots()
+	_ = exitLife.Close()
+
+	err = cmd.Wait()
+	if err != nil || heldErr != nil || !slices.Equal(held, []string{profileOwner}) {
+		t.Fatalf("held slots = %v, worker error %v, process error %v", held, heldErr, err)
+	}
+
+	held, err = provider.HeldSlots()
+	if err != nil || len(held) != 0 {
+		t.Fatalf("held slots after exit = %v, %v", held, err)
+	}
+}
+
+func TestFailedSupervisorKeepsBootLog(t *testing.T) {
+	requireUnixFixture(t)
+
+	t.Setenv("HOME", t.TempDir())
+
+	provider := managedProvider(t)
+	provider.Logs, provider.Cache, provider.Sockets = t.TempDir(), t.TempDir(), t.TempDir()
+	provider.VMImage = writeLocalVMArchive(t, vmimagetest.VMFiles(runtime.GOARCH))
+	provider.Assets = t.TempDir()
+
+	err := PrepareDisks(provider.Assets)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	intent := anIntent()
+	intent.Image, intent.ImageDigest = launchImage(t, &provider)
+
+	provider.Binary = failingSupervisor(t)
+
+	err = provider.Intend(intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := onlyStart(t, provider)
+
+	answer := aReceipt(time.Time{})
+	answer.Receipt.LLMProfile = fixtureProfile
+
+	err = provider.Received(start, answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	err = provider.RunStart(ctx, start, free)
+	if !errors.Is(err, workloads.ErrStopped) {
+		t.Fatalf("start = %v, want %v", err, workloads.ErrStopped)
+	}
+
+	log, err := os.OpenRoot(provider.Logs)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = log.Close() })
+
+	data, err := log.ReadFile(filepath.Base(provider.failedLog(start.Dir)))
+	if err != nil || string(data) != fixtureBootError+"\n" {
+		t.Fatalf("failure log = %q, %v", data, err)
+	}
+
+	if reason := storedCause(t, start.Dir); reason != workloads.BootFailedReason {
+		t.Errorf("cause = %q, want %q", reason, workloads.BootFailedReason)
+	}
+}
+
+func failingSupervisor(t *testing.T) string {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+
+	const (
+		name   = "supervisor"
+		script = "#!/bin/sh\nprintf '%s\\n' '" + fixtureBootError + "' >&2\nexit 1\n"
+	)
+
+	err = root.WriteFile(name, []byte(script), 0o500)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return filepath.Join(dir, name)
+}
+
+func launchImage(t *testing.T, provider *Provider) (string, string) {
+	t.Helper()
+
+	registry := vmimagetest.New(t)
+	provider.images.fetcher.Transport = registry.Transport()
+
+	layer := registry.Put(ocispec.MediaTypeImageLayer, vmimagetest.Tar(t, []vmimagetest.File{
+		{Name: "tool", Data: "test content"},
+	}))
+
+	var image ocispec.Image
+
+	image.OS, image.Architecture = "linux", runtime.GOARCH
+	image.RootFS = ocispec.RootFS{Type: "layers", DiffIDs: []digest.Digest{layer.Digest}}
+
+	config, err := json.Marshal(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	manifest := registry.Manifest(t, registry.Put(ocispec.MediaTypeImageConfig, config), layer)
+
+	return registry.Host() + "/workload", manifest.Digest.String()
+}

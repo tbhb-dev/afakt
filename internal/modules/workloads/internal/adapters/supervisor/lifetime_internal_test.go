@@ -30,9 +30,7 @@ const (
 	proxyLifetimeMode = "AFAKT_TEST_PROXY_LIFETIME"
 )
 
-var (
-	errFixtureSocket = errors.New("the supervisor fixture needs a guest socket")
-)
+var errFixtureSocket = errors.New("the supervisor fixture needs a guest socket")
 
 func TestKilledProxyEndsSession(t *testing.T) {
 	t.Parallel()

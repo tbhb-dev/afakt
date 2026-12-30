@@ -594,7 +594,10 @@ func printable(err error) bool {
 func FuzzCall(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		conn := &replay{Conn: nil, from: bytes.NewReader(data), sent: 0}
-		result := guestv1.HealthResult{UptimeMs: -1} //nolint:exhaustruct_v5 // optional field
+
+		var result guestv1.HealthResult
+
+		result.UptimeMs = -1
 
 		err := control.Call(
 			t.Context(),
