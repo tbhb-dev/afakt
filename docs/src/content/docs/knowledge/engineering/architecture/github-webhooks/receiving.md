@@ -26,7 +26,7 @@ x-afakt-relations:
 
 # Receiving webhooks
 
-This page is for people and agents who build or operate the receiver. Much of it's a proposal. Today the receiver has the signature check, the size limit, and the event for a pull request. The [overview](index.md#today) says what else is missing.
+This page is for people and agents who build or operate the receiver. Much of it's a proposal. Today the receiver has a port of its own, the signature check, the size limit, and the event for a pull request. The [overview](index.md#today) says what else is missing.
 
 ## Order of the checks
 

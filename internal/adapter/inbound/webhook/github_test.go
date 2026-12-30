@@ -82,6 +82,8 @@ func (d delivery) check(t *testing.T, status, calls int, said string) {
 		t.Errorf("status %d and %d calls, want %d and %d", status, calls, d.status, want)
 	}
 
+	_, said, _ = strings.Cut(said, " ") // A line's time can contain a forbidden text.
+
 	if (d.logged == "") != (said == "") || !strings.Contains(said, d.logged) ||
 		d.hidden != "" && strings.Contains(said, d.hidden) {
 		t.Errorf("log %q, want %q without %q", said, d.logged, d.hidden)
