@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
-	"regexp"
 	"strings"
 )
 
@@ -16,15 +15,9 @@ import (
 // the tree where no code may be left out.
 const marker, domain = "//coverage:ignore", "internal/domain/"
 
-// movedDomain matches the places that RFC 0018 gives the code of that tree, where
-// no code may be left out either.
-var movedDomain = regexp.MustCompile(`^internal/(platform/(bytesize|history|typeid)/|` +
-	`modules/[^/]+/(internal/domain/|[^/]+\.go$))`)
-
 var (
 	errReason = errors.New("give the reason, as " + marker + " REASON")
-	errDomain = errors.New(marker + " isn't allowed under " + domain +
-		" or in its new places, so write a test")
+	errDomain = errors.New(marker + " isn't allowed under " + domain + ", so write a test")
 	errTarget = errors.New("put " + marker + " on the line that opens a function or a block, " +
 		"or right above it")
 )
@@ -61,7 +54,7 @@ func (m *markers) read(group *ast.CommentGroup, comment *ast.Comment) (int, stri
 	var err error
 
 	switch {
-	case strings.HasPrefix(m.name, domain), movedDomain.MatchString(m.name):
+	case strings.HasPrefix(m.name, domain):
 		err = errDomain
 	case reason == "":
 		err = errReason

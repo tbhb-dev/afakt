@@ -34,8 +34,7 @@ test --config=cover joined into PROFILE. It fails under %d%% of %d or more chang
 lines that can run. Without BASE, it lists each package instead, and passes.
 
 A %s REASON comment on a function or a block leaves its lines out, except
-under %s and in its new places. Each marker that the change adds or
-changes is listed.`,
+under %s. Each marker that the change adds or changes is listed.`,
 		percent, smallest, marker, domain)
 	cmd.Args = cmdutil.WrapArgs(cobra.RangeArgs(1, 2)) //nolint:mnd // BASE and PROFILE.
 	cmd.RunE = func(command *cobra.Command, args []string) error {

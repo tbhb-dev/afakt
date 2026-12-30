@@ -108,17 +108,6 @@ rules/** -pr-coverage
 third_party/** -pr-coverage
 # internal/domain has its own check, of every condition.
 internal/domain/** -pr-coverage
-# The same in RFC 0018's places.
-internal/modules/*/internal/domain/** -pr-coverage
-internal/modules/*/internal/store/storetest/** -pr-coverage
-internal/modules/workloads/internal/adapters/vmprovider/vmprovidertest/** -pr-coverage
-internal/modules/workloads/internal/guest/pid1/** -pr-coverage
-internal/modules/workloads/internal/guest/runtime/** -pr-coverage
-internal/platform/database/databasetest/** -pr-coverage
-internal/platform/events/eventstest/** -pr-coverage
-internal/platform/history/** -pr-coverage
-internal/platform/testutil/** -pr-coverage
-internal/platform/typeid/** -pr-coverage
 # Run only in a VM: PID 1, containerd, and network devices.
 internal/guest/pid1/** -pr-coverage
 internal/guest/runtime/** -pr-coverage
