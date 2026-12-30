@@ -13,6 +13,7 @@ go_library(
         "output.go",
         "process.go",
         "read.go",
+        "server.go",
         "terminal.go",
         "version.go",
     ],
@@ -20,6 +21,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/platform/errs",
+        "//sdk/go",
         "//vendor/github.com/spf13/cobra",
         "//vendor/golang.org/x/term",
     ],
@@ -32,6 +34,7 @@ go_test(
         "exit_test.go",
         "process_test.go",
         "read_test.go",
+        "server_test.go",
         "terminal_test.go",
         "usage_test.go",
         "version_test.go",
@@ -40,6 +43,8 @@ go_test(
     deps = [
         ":cli",
         "//internal/platform/errs",
+        "//sdk/go",
+        "//sdk/go/common",
         "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",
     ],

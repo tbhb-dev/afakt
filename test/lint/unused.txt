@@ -17,21 +17,6 @@ internal/support/guestconn/credentials.go PrivateKey.String
 
 # The commands of RFC 0018's new programs will call this client.
 # Remove these entries at the switch: tbhb-dev/afakt#3013.
-sdk/go/client.go New
-sdk/go/client.go transport
-sdk/go/client.go Client.URL
-sdk/go/client.go Client.Do
-sdk/go/client.go Client.limitOpening
-sdk/go/client.go uploadBody.Read
-sdk/go/client.go uploadBody.stop
-sdk/go/client.go requestError
-sdk/go/client.go again
-sdk/go/client.go Client.exchange
-sdk/go/client.go streamBody.Read
-sdk/go/client.go streamBody.Close
-sdk/go/client.go Error.Error
-sdk/go/client.go printable
-sdk/go/client.go problem
 
 # The worker and workload supervisor will open these clients.
 # Remove these entries at the switch: tbhb-dev/afakt#3013.
@@ -501,14 +486,6 @@ internal/modules/faults/report.go LogReporter.Report
 
 # RFC 0018's new programs and the server's secrets handlers will call these to send, decode,
 # and mask secret data. Remove these entries at the switch: tbhb-dev/afakt#3013.
-sdk/go/common/hidden.go HiddenJSON.Format
-sdk/go/common/hidden.go HiddenJSON.String
-sdk/go/common/hidden.go HiddenJSON.GoString
-sdk/go/common/hidden.go HiddenJSON.LogValue
-sdk/go/common/hidden.go HiddenJSON.MarshalText
-sdk/go/common/hidden.go HiddenJSON.MarshalJSON
-sdk/go/common/hidden.go HiddenJSON.UnmarshalJSON
-sdk/go/secrets/redact.go NewSecret.LogValue
 
 # slog will call it when a secrets handler logs a request. Remove this entry at the switch: tbhb-dev/afakt#3013.
 internal/httpapi/secrets/redact.go CreateSecretRequestObject.LogValue
@@ -518,11 +495,8 @@ internal/platform/bytesize/bytesize.go ParseBytes
 internal/platform/bytesize/bytesize.go FormatBytes
 internal/platform/capture/capture.go Limit
 internal/platform/capture/capture.go limited.Write
-internal/platform/cli/exit.go NewCodeError
 internal/platform/cli/exit.go ChildExit
 internal/platform/cli/read.go Age
-internal/platform/cli/terminal.go Process.ReadOutput
-internal/platform/cli/terminal.go Interactive
 internal/platform/dropwriter/writer.go newWriter
 internal/platform/dropwriter/writer.go lines.Write
 internal/platform/egress/address.go CheckAddress
@@ -711,39 +685,6 @@ internal/platform/cli/service/service.go Redact
 internal/platform/cli/service/service.go RefuseCompletion
 internal/platform/cli/service/service.go SafeError.Error
 internal/platform/cli/service/service.go SafeError.Unwrap
-internal/platform/cliprompt/cliprompt.go New
-internal/platform/cliprompt/cliprompt.go Session.Close
-internal/platform/cliprompt/cliprompt.go Session.Confirm
-internal/platform/cliprompt/cliprompt.go Session.hide
-internal/platform/cliprompt/cliprompt.go Session.ignore
-internal/platform/cliprompt/cliprompt.go Session.open
-internal/platform/cliprompt/cliprompt.go Session.run
-internal/platform/cliprompt/cliprompt.go confirm
-internal/platform/cliprompt/decoder.go decoder.mark
-internal/platform/cliprompt/decoder.go decoder.next
-internal/platform/cliprompt/decoder.go decoder.sequence
-internal/platform/cliprompt/decoder.go decoder.unfinished
-internal/platform/cliprompt/decoder.go introduced
-internal/platform/cliprompt/decoder.go numbers.add
-internal/platform/cliprompt/decoder.go numbers.code
-internal/platform/cliprompt/decoder.go numbers.key
-internal/platform/cliprompt/reader.go newReader
-internal/platform/cliprompt/reader.go reader.answer
-internal/platform/cliprompt/reader.go reader.decode
-internal/platform/cliprompt/reader.go reader.discard
-internal/platform/cliprompt/secret.go SecretValue.Format
-internal/platform/cliprompt/secret.go SecretValue.GoString
-internal/platform/cliprompt/secret.go SecretValue.LogValue
-internal/platform/cliprompt/secret.go SecretValue.MarshalText
-internal/platform/cliprompt/secret.go SecretValue.String
-internal/platform/cliprompt/secret.go Session.Secret
-internal/platform/cliprompt/secret.go ends
-internal/platform/cliprompt/secret.go entry.add
-internal/platform/cliprompt/secret.go entry.check
-internal/platform/cliprompt/secret.go entry.erase
-internal/platform/cliprompt/secret.go entry.result
-internal/platform/cliprompt/secret.go entry.take
-internal/platform/cliprompt/secret.go newEntry
 internal/platform/config/binds.go Server.Validate
 internal/platform/config/binds.go Server.WebListen
 internal/platform/config/binds.go Server.WebhookListen
@@ -895,23 +836,14 @@ internal/platform/osdrivers/sockets/listen_unix.go listenOwned
 internal/platform/osdrivers/sockets/listen_unix.go owned
 internal/platform/osdrivers/sockets/listen_unix.go remove
 internal/platform/osdrivers/sockets/listen_unix.go secure
-internal/platform/osdrivers/sockets/peer_linux.go peer
-internal/platform/osdrivers/sockets/sockets.go CheckPeer
 internal/platform/osdrivers/sockets/sockets.go Listen
-internal/platform/osdrivers/sockets/sockets.go Peer
 internal/platform/osdrivers/sockets/sockets.go SameUser
-internal/platform/osdrivers/terminal/terminal.go Check
 internal/platform/osdrivers/terminal/terminal.go CheckChild
 internal/platform/osdrivers/terminal/terminal.go ChildSignal
-internal/platform/osdrivers/terminal/terminal.go KeepLines
-internal/platform/osdrivers/terminal/terminal.go Read
 internal/platform/osdrivers/terminal/terminal.go ResizeSignal
 internal/platform/osdrivers/terminal/terminal_linux.go checkChild
 internal/platform/osdrivers/terminal/terminal_linux.go continueChild
-internal/platform/osdrivers/terminal/terminal_unix.go check
 internal/platform/osdrivers/terminal/terminal_unix.go childSignal
-internal/platform/osdrivers/terminal/terminal_unix.go keepLines
-internal/platform/osdrivers/terminal/terminal_unix.go read
 internal/platform/osdrivers/terminal/terminal_unix.go resizeSignal
 internal/platform/privatefolder/privatefolder.go Prepare
 internal/platform/program/program.go Become

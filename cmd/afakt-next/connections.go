@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package main
+
+import (
+	"fmt"
+	"net"
+	"os"
+
+	"github.com/spf13/pflag"
+
+	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	sdk "go.tbhb.dev/afakt/sdk/go"
+)
+
+// connections returns what the modules share: the client of the server. A command calls it
+// when it runs, after the flags are parsed. Each request opens its own connection, so there's
+// nothing to close.
+func connections(process cli.Process, flags *pflag.FlagSet) func() (*sdk.Client, error) {
+	return func() (*sdk.Client, error) {
+		cfg, err := load(process, flags)
+		if err != nil {
+			return nil, err
+		}
+
+		client, err := sdk.New(sdk.Config{
+			Address: "", Socket: cfg.Socket, CheckPeer: sameUser, Timeout: 0, MaxAnswer: 0,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("make the client: %w", err)
+		}
+
+		return client, nil
+	}
+}
+
+// sameUser refuses a socket whose process runs as another user, because a request can hold
+// a secret.
+func sameUser(conn *net.UnixConn) error {
+	return sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
+}
