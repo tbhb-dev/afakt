@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//nolint:tagliatelle // The CLI output uses snake case JSON fields.
 package workloads
 
 import (
@@ -130,10 +129,11 @@ type WorkloadSpec struct {
 	Command []string `json:"command,omitempty"`
 	// ImageCommand runs the image's own command as the main process. Command is
 	// empty then. Without both, the container is held open.
-	ImageCommand bool `json:"image_command,omitempty"`
+	ImageCommand bool `json:"image_command,omitempty"` //nolint:tagliatelle // naming-004
 	// Streams sets input and a terminal for the main process of a local workload.
 	Streams Streams `json:"streams,omitzero"`
 	// AllowPrivate lists private IPv4 targets a local workload may connect to.
+	//nolint:tagliatelle // The boot record uses snake case JSON fields.
 	AllowPrivate []netip.AddrPort `json:"allow_private,omitempty"`
 }
 
@@ -239,12 +239,15 @@ type LocalRun struct {
 
 // Local describes a workload on this machine.
 type Local struct {
-	ID         string     `json:"id"`
-	State      LocalState `json:"state"`
-	ExitCode   *int       `json:"exit_code,omitempty"`   // Unset while it runs, or if nobody knows it.
-	Image      string     `json:"image,omitempty"`       // Empty only when a record is damaged.
-	CreatedAt  time.Time  `json:"created_at,omitzero"`   // Zero only when a record is damaged.
-	LLMProfile string     `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
+	ID    string     `json:"id"`
+	State LocalState `json:"state"`
+	//nolint:tagliatelle // CLI output keeps exit code in snake case JSON.
+	ExitCode *int   `json:"exit_code,omitempty"` // Unset while it runs, or if nobody knows it.
+	Image    string `json:"image,omitempty"`     // Empty only when a record is damaged.
+	//nolint:tagliatelle // CLI output keeps creation time in snake case JSON.
+	CreatedAt time.Time `json:"created_at,omitzero"` // Zero only when a record is damaged.
+	//nolint:tagliatelle // CLI output keeps LLM profile in snake case JSON.
+	LLMProfile string `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
 }
 
 // LocalView describes one workload on this machine in detail. A field that no
@@ -252,21 +255,26 @@ type Local struct {
 type LocalView struct {
 	Local
 
-	ImageDigest string      `json:"image_digest,omitempty"`
-	VMImage     string      `json:"vm_image,omitempty"` // With its digest.
-	HasCommand  *bool       `json:"has_command,omitempty"`
-	Command     []string    `json:"command,omitempty"` // May hold something private.
-	Disks       []LocalDisk `json:"disks"`
-	Folder      string      `json:"folder"`
-	Log         string      `json:"log"`
-	Damaged     []Damage    `json:"damaged,omitempty"`
+	//nolint:tagliatelle // CLI output keeps image digest in snake case JSON.
+	ImageDigest string `json:"image_digest,omitempty"`
+	//nolint:tagliatelle // CLI output keeps VM image in snake case JSON.
+	VMImage string `json:"vm_image,omitempty"` // With its digest.
+	//nolint:tagliatelle // CLI output keeps command flag in snake case JSON.
+	HasCommand *bool       `json:"has_command,omitempty"`
+	Command    []string    `json:"command,omitempty"` // May hold something private.
+	Disks      []LocalDisk `json:"disks"`
+	Folder     string      `json:"folder"`
+	Log        string      `json:"log"`
+	Damaged    []Damage    `json:"damaged,omitempty"`
 }
 
 // LocalDisk is one disk of a local workload.
 type LocalDisk struct {
-	Name      string `json:"name"`
-	SizeBytes int64  `json:"size_bytes"`
-	UsedBytes int64  `json:"used_bytes"` // The blocks that it has on this machine.
+	Name string `json:"name"`
+	//nolint:tagliatelle // CLI output keeps disk size in snake case JSON.
+	SizeBytes int64 `json:"size_bytes"`
+	//nolint:tagliatelle // CLI output keeps used bytes in snake case JSON.
+	UsedBytes int64 `json:"used_bytes"` // The blocks that it has on this machine.
 }
 
 // Damage names a record that couldn't be read.
