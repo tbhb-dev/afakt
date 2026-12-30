@@ -9,7 +9,6 @@ package layers_test
 import (
 	"fmt"
 	"io/fs"
-	"iter"
 	"os"
 	"path"
 	"regexp"
@@ -31,7 +30,7 @@ var (
 	migrationFile = regexp.MustCompile(`^(?:internal/modules/[^/]+/internal/store|` +
 		`internal/platform(?:/.+)?)/migrate/(?:sqlite|postgresql)/[^/]+\.sql$`)
 	moduleFile    = regexp.MustCompile(`^internal/modules/[^/]+/.+\.sql$`)
-	migrationName = regexp.MustCompile(`^(\d{14})(?:_[a-z0-9]+)+\.sql$`)
+	migrationName = regexp.MustCompile(`^\d{14}(?:_[a-z0-9]+)+\.sql$`)
 	sqlNoise      = regexp.MustCompile(`(?s)'(?:''|[^'])*'|--[^\n]*|/\*.*?\*/`)
 	createdTable  = regexp.MustCompile(`(?i)\b(?:CREATE(?:\s+(?:TEMP|TEMPORARY|UNLOGGED|` +
 		`VIRTUAL))?\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?` +
@@ -72,46 +71,41 @@ func (all *tables) use(file, owner, sql string) {
 		keyword := strings.ToUpper(sql[place[2]:place[3]])
 		source := keyword == "FROM" || keyword == "JOIN"
 
-		for name, offset := range tableItems(sql, place[1], source || keyword == "TRUNCATE") {
-			if source && !strings.Contains(name, ".") && ctes[bare(name)].contains(offset) {
-				continue
+		tableItems(sql, place[1], source || keyword == "TRUNCATE", func(name string, offset int) {
+			if !source || strings.Contains(name, ".") || !ctes[bare(name)].contains(offset) {
+				all.useTable(file, owner, sql, offset, name, keyword)
 			}
-
-			all.useTable(file, owner, sql, offset, name, keyword)
-		}
+		})
 	}
 }
 
-func tableItems(sql string, start int, list bool) iter.Seq2[string, int] {
-	return func(yield func(string, int) bool) {
-		for offset := start; offset < len(sql); {
-			item := tableItem.FindStringSubmatchIndex(sql[offset:])
-			if item == nil {
-				return
-			}
-
-			nameAt, end := offset+item[2], offset+item[3]
-			name := sql[nameAt:end]
-
-			if name == "(" {
-				// The table position scan also visits the subquery itself.
-				end += sqlScopeEnd(sql[end:])
-				if end == len(sql) || sql[end] != ')' {
-					return
-				}
-
-				end++
-			} else if !yield(name, nameAt) {
-				return
-			}
-
-			next := nextItem.FindStringIndex(sql[end:])
-			if !list || next == nil {
-				return
-			}
-
-			offset = end + next[1]
+func tableItems(sql string, offset int, list bool, visit func(string, int)) {
+	for offset < len(sql) {
+		item := tableItem.FindStringSubmatchIndex(sql[offset:])
+		if item == nil {
+			return
 		}
+
+		start, end := offset+item[2], offset+item[3]
+
+		if name := sql[start:end]; name == "(" {
+			// The table position scan also visits the subquery itself.
+			end += sqlScopeEnd(sql[end:])
+			if end == len(sql) || sql[end] != ')' {
+				return
+			}
+
+			end++
+		} else {
+			visit(name, start)
+		}
+
+		next := nextItem.FindStringIndex(sql[end:])
+		if !list || next == nil {
+			return
+		}
+
+		offset = end + next[1]
 	}
 }
 
@@ -305,25 +299,20 @@ func (all *tables) create(name, text string) {
 func (all *tables) checkName(repository fs.FS, name string, times map[string]string) {
 	file, folder := path.Base(name), path.Dir(path.Dir(name))
 
-	parts := migrationName.FindStringSubmatch(file)
-	if parts != nil {
-		_, err := time.Parse("20060102150405", parts[1])
-		if err != nil {
-			parts = nil
-		}
-	}
+	stamp, _, _ := strings.Cut(file, "_")
+	_, err := time.Parse("20060102150405", stamp)
 
-	if parts == nil {
+	if err != nil || !migrationName.MatchString(file) {
 		all.refuse(name, 1, "isn't named YYYYMMDDHHMMSS_<snake_case>.sql, against M31")
 
 		return
 	}
 
 	// The two databases share a migration's name, and so its time.
-	first, taken := times[parts[1]]
+	first, taken := times[stamp]
 	switch {
 	case !taken:
-		times[parts[1]] = name
+		times[stamp] = name
 	case path.Base(first) != file || path.Dir(path.Dir(first)) != folder:
 		all.refuse(name, 1, "has the time of "+first+", against M31. Give it its own")
 	}
@@ -362,27 +351,6 @@ const (
 	usesSecrets = "uses the table secrets, against M30"
 	misnamed    = "isn't named"
 )
-
-// threeOwners are the tables that each planted case adds its files to.
-func threeOwners() map[string]string {
-	const (
-		secrets   = "CREATE TABLE secrets (id TEXT);"
-		outbox    = "CREATE TABLE IF NOT EXISTS outbox_messages (id TEXT);"
-		workloads = "-- +goose Up\nCREATE TABLE public.\"workloads\" (id TEXT);"
-		first     = "20261230100000_s.sql"
-		second    = "20261230110000_o.sql"
-		third     = "20261230120000_a.sql"
-	)
-
-	return map[string]string{
-		secretsDir + "internal/store/migrate/sqlite/" + first:     secrets,
-		secretsDir + "internal/store/migrate/postgresql/" + first: secrets,
-		eventsDir + "sqlite/" + second:                            outbox,
-		eventsDir + "postgresql/" + second:                        outbox,
-		ownSQLite + third:                                         workloads,
-		ownPostgres + third:                                       workloads,
-	}
-}
 
 func TestPlantedStatements(t *testing.T) {
 	t.Parallel()
@@ -462,14 +430,20 @@ func onePlanted(t *testing.T, files map[string]string, want string) {
 
 	repository := fstest.MapFS{}
 
-	for _, planted := range []map[string]string{threeOwners(), files} {
-		for name, text := range planted {
-			repository[name] = &fstest.MapFile{
-				Data:    []byte(text),
-				Mode:    0,
-				ModTime: time.Time{},
-				Sys:     nil,
-			}
+	const workloads = "-- +goose Up\nCREATE TABLE public.\"workloads\" (id TEXT);"
+
+	for _, dialect := range []string{"sqlite", "postgresql"} {
+		files[secretsDir+"internal/store/migrate/"+dialect+"/20261230100000_s.sql"] = "CREATE TABLE secrets (id TEXT);"
+		files[eventsDir+dialect+"/20261230110000_o.sql"] = "CREATE TABLE IF NOT EXISTS outbox_messages (id TEXT);"
+		files[ownStore+"migrate/"+dialect+"/20261230120000_a.sql"] = workloads
+	}
+
+	for name, sql := range files {
+		repository[name] = &fstest.MapFile{
+			Data:    []byte(sql),
+			Mode:    0,
+			ModTime: time.Time{},
+			Sys:     nil,
 		}
 	}
 
@@ -480,6 +454,6 @@ func onePlanted(t *testing.T, files map[string]string, want string) {
 
 	got := strings.Join(problems, "\n")
 	if (want == "") != (got == "") || !strings.Contains(got, want) {
-		t.Errorf("%v: got %q, want %q", files, got, want)
+		t.Errorf("got %q, want finding %q (case: %v)", got, want, files)
 	}
 }
