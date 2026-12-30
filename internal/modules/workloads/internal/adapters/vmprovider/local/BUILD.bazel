@@ -27,9 +27,12 @@ go_library(
 
 go_test(
     name = "local_test",
-    srcs = ["managed_test.go"],
+    srcs = [
+        "managed_internal_test.go",
+        "managed_test.go",
+    ],
+    embed = [":local"],
     deps = [
-        ":local",
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
         "//internal/modules/workloads/internal/domain",

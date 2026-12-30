@@ -175,6 +175,7 @@ func cachedBlob(digest string) string {
 type source struct {
 	prefix  string // Ends the repository names of the base images with "-base-NAME".
 	vm      string // Only tests set another VM image than the pinned one.
+	vmFile  string // A local VM image archive, in place of the pinned image.
 	fetcher vmimage.Fetcher
 	pull    func(ctx context.Context, reference string) (string, error) // Provider.PullImage.
 }
@@ -190,7 +191,9 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 	var image string
 
 	err := together(ctx,
-		func(ctx context.Context) error { return fetchVM(ctx, dir, from.vm, from.fetcher) },
+		func(ctx context.Context) error {
+			return fetchVM(ctx, dir, from.vm, from.vmFile, from.fetcher)
+		},
 		func(ctx context.Context) error {
 			var err error
 
@@ -323,8 +326,15 @@ func (from source) fetchCached(ctx context.Context, layout, image, _ string) (st
 }
 
 // fetchVM puts the files of the VM image into dir, with the records of what it
-// fetched. An empty reference means the image that this build is pinned to.
-func fetchVM(ctx context.Context, dir, reference string, fetcher vmimage.Fetcher) error {
+// fetched. A non-empty localFile unpacks that archive instead of fetching. An
+// empty reference means the image that this build is pinned to.
+func fetchVM(
+	ctx context.Context, dir, reference, localFile string, fetcher vmimage.Fetcher,
+) error {
+	if localFile != "" {
+		return unpackLocalVM(dir, localFile)
+	}
+
 	if reference == "" {
 		pinned, err := vmimage.Pinned(runtime.GOARCH)
 		if err != nil {
@@ -356,6 +366,18 @@ func fetchVM(ctx context.Context, dir, reference string, fetcher vmimage.Fetcher
 	return errors.Join(
 		os.WriteFile(filepath.Join(dir, imagecache.UsesFile), []byte(uses), privateFile),
 	)
+}
+
+// unpackLocalVM extracts a local VM archive into dir and records its path for
+// inspection. It writes no cache-uses record because the archive isn't cached.
+func unpackLocalVM(dir, path string) error {
+	err := vmimage.Unpack(path, runtime.GOARCH, dir)
+	if err != nil {
+		return fmt.Errorf("local VM image %s: %w", path, err)
+	}
+
+	// Kept with the workload, for inspection.
+	return errors.Join(os.WriteFile(filepath.Join(dir, vmImageFile), []byte(path), privateFile))
 }
 
 const publicImages = "ghcr.io/tbhb-dev/afakt"
