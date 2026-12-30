@@ -302,6 +302,138 @@ def test_move_and_one_in_one_out_pass_without_factory(repo: Path) -> None:
     assert check(repo, base, commit(repo)) == []
 
 
+OLD_FILE = "internal/old/a.go"
+OTHER_REASON = "generated client needs this exact field name"
+NOLINT = f"package p //nolint:gosec // {GOOD_REASON}\n"
+NEW_NOLINT = f"package p //nolint:gosec // {OTHER_REASON}\n"
+
+
+def original(repo: Path, content: str = NOLINT) -> str:
+    write(repo, OLD_FILE, content)
+    return commit(repo)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "internal/modules/a/a.go",
+        "internal/platform/a.go",
+        "internal/httpapi/a.go",
+        "internal/guestclient/a.go",
+        "sdk/a.go",
+    ],
+)
+@pytest.mark.parametrize(
+    "comment",
+    [NOLINT, "package p //nolint:gosec\n", "package p //nolint // as above\n"],
+)
+def test_a_copy_in_the_new_tree_passes(repo: Path, path: str, comment: str) -> None:
+    base = original(repo, comment)
+    write(repo, path, comment)
+    assert check(repo, base, commit(repo)) == []
+
+
+@pytest.mark.parametrize("first_copy_merged", [False, True])
+def test_a_second_copy_of_one_comment_fails(
+    repo: Path, *, first_copy_merged: bool
+) -> None:
+    base = original(repo)
+    write(repo, "sdk/b.go", NOLINT)
+    if first_copy_merged:
+        base = commit(repo)
+    # It sorts before the first copy, and the error still names it.
+    write(repo, "internal/modules/a.go", NOLINT)
+    errors = check(repo, base, commit(repo))
+    assert_helpful(errors)
+    assert errors[0] == "suppressions grew from 1 to 2 (one in, one out)"
+    named = "internal/modules/a.go" if first_copy_merged else "sdk/b.go"
+    assert errors[1] == f"new: {named}:1 nolint (duplicate reason)"
+
+
+def test_each_of_two_old_comments_covers_one_copy(repo: Path) -> None:
+    write(repo, "internal/old/b.go", NOLINT)
+    base = original(repo)
+    write(repo, "sdk/a.go", NOLINT)
+    write(repo, "sdk/b.go", NOLINT)
+    assert check(repo, base, commit(repo)) == []
+
+
+@pytest.mark.parametrize(
+    "copy",
+    [
+        NEW_NOLINT,
+        NOLINT.replace("upstream", "server"),
+        NOLINT.replace("gosec", "mnd"),
+        NOLINT.replace("gosec", "gosec,mnd"),
+        NOLINT.replace("//nolint:gosec", "//lint:ignore SA1019"),
+    ],
+)
+def test_a_changed_comment_in_the_new_tree_fails(repo: Path, copy: str) -> None:
+    base = original(repo)
+    write(repo, "internal/modules/a.go", copy)
+    errors = check(repo, base, commit(repo))
+    assert_helpful(errors)
+    assert errors[0].startswith("suppressions grew from 1 to ")
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["internal/other/a.go", "internal/modulesx/a.go", "rules/sdk/a.go", "a.go"],
+)
+def test_a_copy_outside_the_new_tree_fails(repo: Path, path: str) -> None:
+    base = original(repo)
+    write(repo, path, NOLINT)
+    errors = check(repo, base, commit(repo))
+    assert_helpful(errors)
+    assert errors[1] == f"new: {path}:1 nolint (duplicate reason)"
+
+
+def test_a_comment_new_in_both_trees_is_not_a_copy(repo: Path) -> None:
+    write(repo, "README.md", "base\n")
+    base = commit(repo)
+    original(repo)
+    write(repo, "sdk/a.go", NOLINT)
+    errors = check(repo, base, commit(repo))
+    assert errors[0] == "suppressions grew from 0 to 2 (one in, one out)"
+
+
+@pytest.mark.parametrize("gone", [OLD_FILE, "sdk/a.go"])
+def test_deleting_one_of_a_pair_passes_and_makes_no_room(
+    repo: Path, gone: str
+) -> None:
+    original(repo)
+    write(repo, "sdk/a.go", NOLINT)
+    base = commit(repo)
+    (repo / gone).unlink()
+    head = commit(repo)
+    assert check(repo, base, head) == []
+    write(repo, "b.go", NEW_NOLINT)
+    for start in (base, head):
+        errors = check(repo, start, commit(repo))
+        assert errors[0] == "suppressions grew from 1 to 2 (one in, one out)"
+
+
+def test_a_copy_passes_while_its_original_moves(repo: Path) -> None:
+    base = original(repo)
+    git_output(repo, "mv", OLD_FILE, "internal/old/b.go")
+    write(repo, "internal/modules/a.go", NOLINT)
+    assert check(repo, base, commit(repo)) == []
+
+
+def test_the_switch_passes_and_leaves_no_room(repo: Path) -> None:
+    write(repo, "internal/old/b.go", NEW_NOLINT)
+    original(repo)
+    write(repo, "sdk/a.go", NOLINT)
+    write(repo, "sdk/b.go", NEW_NOLINT)
+    base = commit(repo)
+    git_output(repo, "rm", "-qr", "internal/old")
+    switch = commit(repo)
+    assert check(repo, base, switch) == []
+    write(repo, "c.go", "package p //nolint:mnd // the protocol fixes this number\n")
+    errors = check(repo, switch, commit(repo))
+    assert errors[0] == "suppressions grew from 2 to 3 (one in, one out)"
+
+
 @pytest.mark.parametrize(
     ("reason", "expected"),
     [

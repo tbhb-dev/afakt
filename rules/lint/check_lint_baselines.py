@@ -21,6 +21,16 @@ from lint.private.instruction_budgets import check_instruction_budgets
 
 IGNORED_DRAFT = ".github/PULL_REQUEST_DRAFT.md"
 GO_MODULE_LIMIT, GO_TEST_LIMIT, MIN_WORDS, MAX_WORDS = 400, 800, 5, 12
+# RFC 0018 builds a new tree in these folders beside the old one, so a comment of
+# the old code stands twice until the switch. Its copy doesn't count. This rule
+# goes with tbhb-dev/afakt#3013.
+NEW_TREE = (
+    "internal/modules/",
+    "internal/platform/",
+    "internal/httpapi/",
+    "internal/guestclient/",
+    "sdk/",
+)
 SHOWN_LIMIT, GEN_SCAN_LINES = 3, 10
 GO_GENERATED = re.compile(r"// Code generated .* DO NOT EDIT\.")
 GENERATED_HEADER = re.compile(r"(?:Code|Auto)generated .* DO NOT EDIT", re.IGNORECASE)
@@ -533,6 +543,35 @@ def _norm_reason(reason: str) -> str:
     return " ".join(m[0].lower() for m in WORD.finditer(reason))
 
 
+def _without_copies(
+    items: list[Suppression], base_items: list[Suppression]
+) -> list[Suppression]:
+    """Drop the comments in the new tree that copy an old one.
+
+    A comment outside the new tree that the base has, and that `items` still has,
+    covers one comment in the new tree with the same kind, rules and reason. The
+    copies that the base already has take their cover first.
+    """
+
+    def key(s: Suppression) -> tuple[str, tuple[str, ...], bool, str]:
+        return s.kind, s.rules, s.bare, s.reason
+
+    old, old_in_base = (
+        Counter(key(s) for s in found if not s.path.startswith(NEW_TREE))
+        for found in (items, base_items)
+    )
+    cover = old & old_in_base
+    known = {(s.path, key(s)) for s in base_items}
+    copies: set[int] = set()
+    for i, s in sorted(
+        enumerate(items), key=lambda pair: (pair[1].path, key(pair[1])) not in known
+    ):
+        if s.path.startswith(NEW_TREE) and cover[key(s)] > 0:
+            cover[key(s)] -= 1
+            copies.add(i)
+    return [s for i, s in enumerate(items) if i not in copies]
+
+
 def _check_new(
     base_items: list[Suppression], head_items: list[Suppression]
 ) -> tuple[list[Suppression], list[str]]:
@@ -570,9 +609,10 @@ def _check_new(
 
 
 def check_suppressions(root: Path, base: str, head: str) -> list[str]:
+    found = scan_suppressions(root, base)
     base_items, head_items = (
-        scan_suppressions(root, base),
-        scan_suppressions(root, head),
+        _without_copies(found, found),
+        _without_copies(scan_suppressions(root, head), found),
     )
     base_total, head_total = (
         sum(s.count for s in base_items),
