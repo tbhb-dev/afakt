@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//nolint:tagliatelle // The CLI output and boot record use snake case.
+//nolint:tagliatelle // The CLI output uses snake case JSON fields.
 package workloads
 
 import (
