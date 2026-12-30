@@ -9,6 +9,7 @@ repo_files()
 
 go_library(
     name = "cli",
+    testonly = True,
     srcs = [
         "pages.go",
         "tree.go",

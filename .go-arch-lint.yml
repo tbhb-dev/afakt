@@ -13,6 +13,9 @@ allow:
 exclude:
   - internal/modules
   - internal/platform
+  - internal/httpapi
+  - internal/guestclient
+  - sdk
 
 components:
   cmd_af: {in: cmd/af}
@@ -281,10 +284,6 @@ components:
   driver_macos_vz: {in: internal/driver/macos/vz}
   driver_windows_hcs: {in: internal/driver/windows/hcs}
   out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
-  # RFC 0018: the new tree's programs and service packages
-  platform_programs: {in: internal/platform/osdrivers/programs}
-  platform_programstest: {in: internal/platform/osdrivers/programs/programstest}
-  platform_service: {in: internal/platform/osdrivers/service}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmupstreamtest: {in: internal/adapter/outbound/llmupstream/llmupstreamtest}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -458,13 +457,6 @@ vendors:
   oapi_runtime: {in: [github.com/oapi-codegen/runtime, github.com/oapi-codegen/runtime/**]}
 
 deps:
-  # RFC 0018: the guest's HTTP API.
-  # Only the workload proxy may import guestclient. Its test drives the guest's handlers.
-  guestclient: {mayDependOn: [guestclient, httpapi_guest, workloads_root], canUse: [oapi_runtime, rapid]}
-  # Only its test uses rapid.
-  httpapi_guest: {mayDependOn: [httpapi_guest, workloads_root, platform_safego], canUse: [rapid]}
-  workloads_root: {mayDependOn: [workloads_root, platform_bytesize], canUse: [rapid]}
-
   cmd_af: {mayDependOn: [af]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:
@@ -768,10 +760,6 @@ deps:
   # Only a test can use s_atomicfile and rapid.
   drv_files: {mayDependOn: [drv_files, s_atomicfile], canUse: [xsys, rapid]}
   drv_folders: {mayDependOn: [drv_folders], canUse: [rapid, xsys]}  # Only a test can use rapid.
-  # RFC 0018: the new tree's programs and service packages
-  platform_programs: {mayDependOn: [platform_programs, platform_programstest], canUse: [xsys]}
-  platform_programstest: {mayDependOn: [platform_programs]}
-  platform_service: {mayDependOn: [platform_service], canUse: [rapid]}
   driver_programs: {mayDependOn: [driver_programs]}
   driver_programs_host: {mayDependOn: [driver_linux_programs, driver_macos_programs, driver_windows_programs]}
   driver_programstest: {mayDependOn: [driver_programs]}

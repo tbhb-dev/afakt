@@ -76,7 +76,8 @@ func healthz(live ask) http.HandlerFunc {
 // or when the service stops.
 func readyz(service context.Context, ready ask) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
-		states, answered := ready(request.Context()) //nolint:contextcheck // A run outlasts it.
+		//nolint:contextcheck // A run of checks outlasts its probe.
+		states, answered := ready(request.Context())
 		if !answered {
 			return
 		}

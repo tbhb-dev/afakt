@@ -88,7 +88,12 @@ func New(
 
 // Stop sends the rest and ends the providers. It returns after limit at the latest, and what's left then is lost.
 func (p *Providers) Stop(limit time.Duration) {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	p.StopContext(context.Background(), limit)
+}
+
+// StopContext is like Stop, using ctx as the parent of the flush deadline.
+func (p *Providers) StopContext(ctx context.Context, limit time.Duration) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
 	// Both at once, so that a slow answer to one doesn't use up the time of the other.
