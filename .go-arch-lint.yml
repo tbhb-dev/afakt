@@ -523,9 +523,9 @@ deps:
     canUse: [erofs, compress, oci_registry]
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
-    mayDependOn: [app_ownership, app_secrets, domain_history, domain_ownership, domain_project,
-                  domain_secret, out_records, out_secretstoretest, out_sqlite, out_storetest, drv_files,
-                  s_atomicfile, s_idbytes, s_privatefolder]
+    mayDependOn: [app_ownership, app_secrets, domain_history, domain_ownership, domain_secret,
+                  out_records, out_secretstoretest, out_sqlite, out_storetest, drv_files, s_atomicfile,
+                  s_idbytes, s_privatefolder]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]

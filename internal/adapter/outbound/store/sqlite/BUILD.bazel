@@ -86,7 +86,6 @@ go_test(
         "//internal/app/secrets",
         "//internal/domain/history",
         "//internal/domain/ownership",
-        "//internal/domain/project",
         "//internal/domain/secret",
         "//internal/support/idbytes",
     ],

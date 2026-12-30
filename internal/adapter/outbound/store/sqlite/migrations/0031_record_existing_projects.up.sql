@@ -4,12 +4,9 @@
 -- Revision 1 of each project that's already there, with its one event. Besides
 -- this file, only records.recordChange writes to either table.
 
--- afakt creates no project but the default one, so far. Another one takes its
--- revision's ID from its own.
+-- A revision's ID takes its project's suffix, so that no two rows share one.
 INSERT INTO record_revisions (id, project_id, record_kind, record_id, revision, actor_kind, happened_at, changed_fields)
-SELECT CASE id WHEN 'project_01kc000000e008000000000001' THEN 'record_revision_01kc000000e008000000000002'
-        ELSE 'record_revision_' || substr(id, 9) END,
-    id, 'project', id, 1, 'server', created_at, json_object('name', name)
+SELECT 'record_revision_' || substr(id, 9), id, 'project', id, 1, 'server', created_at, json_object('name', name)
 FROM projects;
 
 -- The message's ID is a UUIDv7. MATERIALIZED gives the row and its event the same one.

@@ -24,7 +24,6 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/history"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	projects "go.tbhb.dev/afakt/internal/domain/project"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
@@ -517,11 +516,9 @@ func TestProjectEventCatalog(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "store.db")
-	created, err := projects.New("cataloged", time.Now(), idbytes.New())
-	requireNoError(t, err)
-
 	operator := history.Actor{Kind: history.Operator, ID: ""}
-	requireNoError(t, openStore(t, path).InsertProject(t.Context(), created, operator))
+	_, err := openStore(t, path).InsertProject(t.Context(), "cataloged", operator)
+	requireNoError(t, err)
 
 	var event, subject string
 

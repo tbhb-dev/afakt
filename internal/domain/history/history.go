@@ -41,11 +41,12 @@ type Actor struct {
 	ID   string
 }
 
-// Field is a changed field, by its name in the API. A nil value means that it
-// changed, but the history doesn't keep the value.
+// Field is a changed field, by its name in the API, with its whole new value. An
+// empty value means that the change cleared the field, and never that the history
+// left the value out.
 type Field struct {
 	Name  string
-	Value *string
+	Value string
 }
 
 // Change is one revision of a record.
@@ -70,22 +71,26 @@ const maxKind, maxReason, maxSourceURL = 63, 1024, 2048
 
 var kindPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*$`)
 
-// Check says what's wrong with a change that's about to be stored.
+// Check names the first thing that's wrong with a change that's about to be
+// stored. The kind comes before the record ID, whose form depends on it.
 func (c Change) Check() error {
-	for what, valid := range map[string]bool{
-		"kind":       len(c.Kind) <= maxKind && kindPattern.MatchString(string(c.Kind)),
-		"record ID":  isID(c.Kind.IDPrefix(), c.RecordID),
-		"project ID": c.ProjectID == "" || isID(Project.IDPrefix(), c.ProjectID),
-		"revision":   c.Revision > 0,
-		"actor":      c.Actor.valid(),
-		"reason":     fits(c.Reason, maxReason),
+	for _, part := range []struct {
+		what  string
+		valid bool
+	}{
+		{"kind", len(c.Kind) <= maxKind && kindPattern.MatchString(string(c.Kind))},
+		{"record ID", isID(c.Kind.IDPrefix(), c.RecordID)},
+		{"project ID", c.ProjectID == "" || isID(Project.IDPrefix(), c.ProjectID)},
+		{"revision", c.Revision > 0},
+		{"actor", c.Actor.valid()},
+		{"reason", fits(c.Reason, maxReason)},
 		// Only the first revision can come from outside.
-		"source URL": fits(c.SourceURL, maxSourceURL) && (c.SourceURL == "" || c.Revision == 1),
-		"time":       !c.HappenedAt.IsZero(),
-		"fields":     distinct(c.Fields),
+		{"source URL", fits(c.SourceURL, maxSourceURL) && (c.SourceURL == "" || c.Revision == 1)},
+		{"time", !c.HappenedAt.IsZero()},
+		{"fields", distinct(c.Fields)},
 	} {
-		if !valid {
-			return fmt.Errorf("%w: %s", ErrInvalid, what)
+		if !part.valid {
+			return fmt.Errorf("%w: %s", ErrInvalid, part.what)
 		}
 	}
 

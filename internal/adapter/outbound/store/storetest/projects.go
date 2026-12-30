@@ -27,9 +27,12 @@ import (
 // hyphenated is a name that sorts before "a0" by bytes, and not in every collation.
 const projectsTable, hyphenated, standardName = "projects", "a-b", "default"
 
+// otherName is a second name, such as of a second project.
+const otherName = "other"
+
 // ProjectStore is what the contracts of projects call.
 type ProjectStore interface {
-	InsertProject(ctx context.Context, record project.Project, actor history.Actor) error
+	InsertProject(ctx context.Context, name string, actor history.Actor) (project.Project, error)
 	ReadProject(ctx context.Context, ref string) (project.Project, error)
 	ListProjects(ctx context.Context) ([]project.Project, error)
 }
@@ -52,8 +55,8 @@ func Projects(t *testing.T, store ProjectStore, database *sql.DB, postgres bool)
 	created := map[string]project.Project{}
 
 	for _, name := range []string{"ab", "a0", lookalike, hyphenated} {
-		record := newProject(t, name)
-		must(t, store.InsertProject(ctx, record, operator()))
+		record, err := store.InsertProject(ctx, name, operator())
+		must(t, err)
 
 		created[name] = record
 	}
@@ -85,23 +88,22 @@ func Projects(t *testing.T, store ProjectStore, database *sql.DB, postgres bool)
 		t.Fatalf("listed %q, want %q", got, want)
 	}
 
-	wantError(t, store.InsertProject(ctx, newProject(t, "ab"), operator()), project.ErrNameTaken)
+	before := counts(t, database)
+
+	for name, want := range map[string]error{"ab": project.ErrNameTaken, "A": project.ErrInvalidName} {
+		_, err = store.InsertProject(ctx, name, operator())
+		wantError(t, err, want)
+	}
+
+	if after := counts(t, database); after != before {
+		t.Fatalf("rows %s after two refused names, want %s", after, before)
+	}
+
 	checkHistory(t, database, projectsTable, history.Project)
 	checkFields(t, database, created["ab"].ID, `{"name":"ab"}`, postgres)
 	checkRefusedEvent(t, store, database, postgres)
 	checkAppendOnly(t, database, postgres)
 	checkHistory(t, database, projectsTable, history.Project)
-}
-
-func newProject(t reporter, name string) project.Project {
-	t.Helper()
-
-	record, err := project.New(name, time.Now(), idbytes.New())
-	if err != nil {
-		t.Fatalf("new project %q: %v", name, err)
-	}
-
-	return record
 }
 
 func checkProjectRead(t *testing.T, store ProjectStore, ref string, want project.Project) {
@@ -161,11 +163,9 @@ func checkRefusedEvent(t *testing.T, store ProjectStore, database *sql.DB, postg
 	before := counts(t, database)
 
 	execute(t, database, refuse)
-	checkRefusal(
-		t,
-		store.InsertProject(t.Context(), newProject(t, "refused"), operator()),
-		"no outbox today",
-	)
+
+	_, err := store.InsertProject(t.Context(), "refused", operator())
+	checkRefusal(t, err, "no outbox today")
 	execute(t, database, allow)
 
 	if after := counts(t, database); after != before {
@@ -297,11 +297,9 @@ func (m *projectModel) insert(run *rapid.T, writers []ProjectStore, name string)
 	)
 
 	for index, writer := range writers {
-		attempts[index] = newProject(run, name)
-
-		group.Go(
-			func() { failures[index] = writer.InsertProject(run.Context(), attempts[index], operator()) },
-		)
+		group.Go(func() {
+			attempts[index], failures[index] = writer.InsertProject(run.Context(), name, operator())
+		})
 	}
 
 	group.Wait()
@@ -352,7 +350,8 @@ func HoldProject(t *testing.T, open OpenProjects) {
 
 	store, err := open(t.Context(), database)
 	must(t, err)
-	must(t, store.InsertProject(t.Context(), newProject(t, "survivor"), operator()))
+	_, err = store.InsertProject(t.Context(), "survivor", operator())
+	must(t, err)
 
 	_, err = os.Stdout.WriteString(committed)
 	must(t, err)

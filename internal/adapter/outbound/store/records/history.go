@@ -65,7 +65,7 @@ func (s Store) insertRevision(
 	record, recordErr := s.databaseID(change.Kind.IDPrefix(), change.RecordID)
 	actor, actorErr := s.optionalID(string(change.Actor.Kind), change.Actor.ID)
 
-	values := map[string]*string{}
+	values := map[string]string{}
 	for _, field := range change.Fields {
 		values[field.Name] = field.Value
 	}
