@@ -86,7 +86,7 @@ For renewal, `agy` gets 45 seconds, and Codex five minutes. Codex 0.171.0 renews
 
 `claude`, `codex`, and `agy` run as child processes of the server, which needs them for refreshes and checks too. Beside the person, a finished sign-in would have to cross the network.
 
-1. Before the run, the server creates a folder that only its user can open, as the tool's temporary home. It's in `sign-ins`, beside the server's database, and never in the system's temporary folder. Disk encryption has to protect the bytes of a deleted file. A folder in memory is proposed for Linux, under `$XDG_RUNTIME_DIR` or the service's runtime folder.
+1. Before the run, the server creates a folder that only its user can open, as the tool's temporary home. It's in `sign-ins`, beside the server's database, and never in the system's temporary folder. Disk encryption has to protect the bytes of a deleted file. On Linux, the proposal is a folder in memory, under `$XDG_RUNTIME_DIR` or the service's runtime folder.
 2. The tool gets a short list of environment variables and inherits nothing else, such as an SSH agent. A value goes into a file and not into a variable, with [one exception](#checks).
 3. Settings make the tool use files and not the keychain. For [Codex](https://learn.chatgpt.com/docs/auth), that's `cli_auth_credentials_store = "file"`. For `agy`, it's the variable `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`. Google [documents](https://antigravity.google/docs/cli/install) only the keyring. Version 1.6.4 on Linux read and wrote the file with it.
 4. **A check or a refresh may connect only to the vendor's hosts,** because the tool has the real credential. afakt doesn't enforce that yet. A local proxy for both comes later.

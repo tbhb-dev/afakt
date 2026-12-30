@@ -53,7 +53,7 @@ The server stops, and so does the API. Severity is 2, because the server stays d
 
 A server with a [key file](../architecture/secrets/stores.md#linux-server) can have running agents, and they lose it [as after a crash](server-crash.md#effect). A server without one can't create secrets with PostgreSQL. None of its LLM profiles is ready then, and it refuses each agent launch.
 
-The key file also moves the sign-ins into PostgreSQL. Before each renewal, the server asks whether PostgreSQL answers. A loss after that, while `agy` or `codex` renews a sign-in, can cost the replacement, and [a person may have to sign in again](sign-in-not-renewed.md).
+The key file also moves the sign-ins into PostgreSQL. The server starts a renewal only while PostgreSQL answers. A loss after that, while `agy` or `codex` renews a sign-in, can cost the replacement, and [a person may have to sign in again](sign-in-not-renewed.md).
 
 ## Cause
 

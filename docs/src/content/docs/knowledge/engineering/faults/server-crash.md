@@ -61,7 +61,9 @@ With a folder for data, the built-in NATS keeps the messages it confirmed before
 
 An input or a part of output that the server had confirmed is still there after the restart. A write that the crash cut off counts for nothing, because its record doesn't say `available`. The next sweep deletes it once five minutes have passed, and any bytes without a record after an hour. A worker sends its part again.
 
-Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) on a Mac with a database on disk, and anywhere with a [key file](../architecture/secrets/stores.md#linux-server). A crash while the server renews a sign-in can [end that sign-in](sign-in-not-renewed.md), because the replacement may exist only in a temporary folder that the next start deletes. A crash can [interrupt the creation of a secret](secret-create-interrupted.md).
+Saved secrets and LLM profiles stay.
+
+A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) on a Mac with a database on disk, and anywhere with a [key file](../architecture/secrets/stores.md#linux-server). A crash while the server renews a sign-in can [end that sign-in](sign-in-not-renewed.md), because the replacement may exist only in a temporary folder that the next start deletes. A crash can [interrupt the creation of a secret](secret-create-interrupted.md).
 
 ## Cause
 

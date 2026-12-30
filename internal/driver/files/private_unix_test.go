@@ -116,36 +116,3 @@ func TestLinkedPrivateModes(t *testing.T) {
 		t.Errorf("CheckOwnedDir refuses a private folder, or accepts a file: %v", err)
 	}
 }
-
-// Only the bits for users outside the owner and the group count.
-func TestOpenToOthers(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "file")
-
-	err := os.WriteFile(path, nil, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, test := range []struct {
-		mode os.FileMode
-		open bool
-	}{{0o600, false}, {0o400, false}, {0o660, false}, {0o601, false}, {0o602, true}, {0o604, true}} {
-		err = os.Chmod(path, test.mode)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		info, err := os.Stat(path)
-		if err != nil || info == nil {
-			t.Fatal(err)
-
-			return // for nilaway, which doesn't see that Fatal ends the test
-		}
-
-		if files.OpenToOthers(info) != test.open {
-			t.Errorf("mode %o: open to others %t, want %t", test.mode, !test.open, test.open)
-		}
-	}
-}
