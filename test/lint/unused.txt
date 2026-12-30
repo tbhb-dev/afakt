@@ -98,6 +98,19 @@ internal/modules/web/afaktserver/module.go Module.Routes
 internal/modules/web/internal/site/routes.go Routes.Handle
 internal/modules/web/internal/site/routes.go listed
 
+# The commands of RFC 0018's new programs will call this client.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
+sdk/go/client.go New
+sdk/go/client.go transport
+sdk/go/client.go Client.URL
+sdk/go/client.go Client.Do
+sdk/go/client.go Client.limit
+sdk/go/client.go again
+sdk/go/client.go Client.exchange
+sdk/go/client.go Error.Error
+sdk/go/client.go printable
+sdk/go/client.go problem
+
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
 internal/platform/bytesize/bytesize.go FormatBytes
