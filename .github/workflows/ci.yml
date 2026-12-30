@@ -461,9 +461,10 @@ jobs:
     # macos-latest has no Xcode 27. The job keeps that name, which merge-queue.sh
     # and the artifacts use.
     runs-on: ${{ matrix.os == 'macos-latest' && 'xcode-27' || matrix.os }}
-    # Choosing can take 15 minutes. Leave five minutes for the conclusion
-    # before the merge queue's 60-minute check timeout.
-    timeout-minutes: 30
+    # Choosing can take 15 minutes. On Linux, leave five minutes for the conclusion
+    # before the merge queue's 60-minute check timeout. macOS and Windows need room
+    # for two long attempts of Test afakt, and a job's limit can't depend on a step.
+    timeout-minutes: ${{ matrix.os == 'ubuntu-26.04' && 30 || 75 }}
     permissions:
       contents: read
       id-token: write
@@ -488,6 +489,7 @@ jobs:
             build:macos --jobs=32
             build:windows --jobs=32
       - name: Configure the remote cache
+        id: caches
         uses: ./.github/actions/remote-cache
         with:
           cache-url: ${{ secrets.BAZEL_CACHE_URL }}
@@ -531,13 +533,15 @@ jobs:
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //test/e2e/bundle:bundle_test
-      # Allow two 10-minute attempts and two minutes for diagnostics and restart.
+      # Room for two attempts and two minutes for diagnostics and restart. Without a
+      # disk cache, the job compiles everything, so each attempt gets longer.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
-        timeout-minutes: 22
+        timeout-minutes: ${{ steps.caches.outputs.disk-cache == 'true' && 22 || 52 }}
         shell: pwsh
         run: >-
-          ci/run/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
+          ci/run/hang-watchdog.ps1 -Minutes ${{ steps.caches.outputs.disk-cache == 'true' && 10 || 25 }}
+          -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
           --flaky_test_attempts=1
           //internal/cmdutil/...
@@ -701,6 +705,30 @@ jobs:
           --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
           ${{ matrix.runner == 'ubuntu-26.04-arm' && '//images/base-alpine:af_arm64_v8_test
           //images/base-alpine:user_arm64_v8_test //images/base-ubuntu:af_arm64_v8_test' || '' }} "$TEST"
+
+  # Deletes the disk caches that newer saves replaced, those of the mac-cache
+  # workflow too. Nothing waits for it, and it can't fail the run.
+  delete-replaced-caches:
+    name: Delete replaced disk caches
+    needs: [checks, lint, docs]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04
+    continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out the repository
+        id: checkout
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
+        with:
+          persist-credentials: false
+      - *checkout-again
+      - name: Delete the replaced disk caches
+        uses: ./.github/actions/delete-replaced-caches
 
   # GitHub deletes a group's branch when it drops the group, but the group's runs
   # go on and hold runners. A merged group's
