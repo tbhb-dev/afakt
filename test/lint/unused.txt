@@ -153,3 +153,182 @@ internal/platform/events/migrations.go Migrations
 internal/platform/events/record.go RecordChange
 internal/platform/events/record.go insertMessage
 internal/platform/events/record.go insertRevision
+
+# No program builds the new module tree yet. cmd/afakt-server-next will make the registry,
+# with the store of the audit module as its writer.
+internal/modules/audit/registry.go NewRegistry
+
+# Each module's RegisterAuditLogger will claim its actions, and its use cases will log.
+internal/modules/audit/registry.go ActionLogger.Log
+internal/modules/audit/registry.go Registry.Logger
+internal/modules/secrets/actions/actions.go All
+internal/modules/secrets/actions/actions.go Created
+internal/modules/secrets/actions/actions.go Granted
+
+# The use case of the projects module that creates a project will call it.
+internal/modules/projects/internal/domain/project.go New
+
+# The agents module's use cases and cmd/afakt-server-next will call them to validate
+# launches, execution settings, and allowed commands.
+internal/modules/agents/command.go ParseAllowedCommands
+internal/modules/agents/errors.go Error.Error
+internal/modules/agents/errors.go FieldError.Error
+internal/modules/agents/errors.go FieldError.Unwrap
+internal/modules/agents/internal/domain/command.go Allows
+internal/modules/agents/internal/domain/command.go couldBe
+internal/modules/agents/internal/domain/command.go environment
+internal/modules/agents/internal/domain/command.go fixedText
+internal/modules/agents/internal/domain/command.go gitCall
+internal/modules/agents/internal/domain/command.go match
+internal/modules/agents/internal/domain/command.go permitted
+internal/modules/agents/internal/domain/command.go program
+internal/modules/agents/internal/domain/command.go shellAllows
+internal/modules/agents/internal/domain/command.go skipAssignments
+internal/modules/agents/internal/domain/command.go substitute
+internal/modules/agents/internal/domain/command.go xargs
+internal/modules/agents/internal/domain/launch.go CommandImages
+internal/modules/agents/launch.go Launch.CommandList
+internal/modules/agents/launch.go Launch.Limits
+internal/modules/agents/launch.go Launch.UnmarshalJSON
+internal/modules/agents/launch.go Launch.Validate
+internal/modules/agents/launch.go commandList
+internal/modules/agents/launch.go unknownField
+internal/modules/agents/launch_settings.go ValidateExecutionSettings
+internal/modules/agents/launch_settings.go firstInvalid
+internal/modules/agents/launch_settings.go promptLimit
+internal/modules/agents/launch_settings.go providerOf
+internal/modules/agents/launch_settings.go validCommands
+
+# The models module's use cases and cmd/afakt-server-next will call them to parse and
+# validate LLM profiles and provider references.
+internal/modules/models/errors.go ModelAddressError.Error
+internal/modules/models/llmprofile.go CheckName
+internal/modules/models/llmprofile.go NewID
+internal/modules/models/llmprofile.go ParseLookup
+internal/modules/models/llmprofile.go ParseProvider
+internal/modules/models/llmprofile.go ParseRef
+internal/modules/models/llmprofile.go Provider.SecretType
+internal/modules/models/llmprofile.go Providers
+internal/modules/models/llmprofile.go Record.CheckSecret
+internal/modules/models/llmprofile.go Ref.String
+internal/modules/models/llmprofile.go State.Ready
+
+# The model gateway in the models module will call it to read and frame HTTP request heads.
+internal/modules/models/internal/httphead/head.go Head.frame
+internal/modules/models/internal/httphead/head.go Head.requestLine
+internal/modules/models/internal/httphead/head.go Head.values
+internal/modules/models/internal/httphead/head.go Read
+internal/modules/models/internal/httphead/head.go invalid
+internal/modules/models/internal/httphead/head.go isOriginForm
+internal/modules/models/internal/httphead/head.go isToken
+internal/modules/models/internal/httphead/head.go parseField
+internal/modules/models/internal/httphead/head.go readLine
+internal/modules/models/internal/httphead/head.go unexpected
+
+# They keep a secret out of logs and text output. Nothing should ever reach them, so they stay.
+internal/modules/secrets/secret.go Bytes.Format
+internal/modules/secrets/secret.go Bytes.LogValue
+internal/modules/secrets/secret.go Bytes.MarshalText
+internal/modules/secrets/secret.go Bytes.String
+internal/modules/secrets/secret.go Data.Format
+internal/modules/secrets/secret.go Data.LogValue
+internal/modules/secrets/secret.go Data.MarshalText
+internal/modules/secrets/secret.go Data.String
+internal/modules/secrets/signin.go AgySignIn.Format
+internal/modules/secrets/signin.go AgySignIn.LogValue
+internal/modules/secrets/signin.go AgySignIn.MarshalText
+
+# The secrets module's use cases, cmd/afakt-server-next, and model gateway will call them
+# to handle secret records, types, schemas, grants, errors, and sign-ins.
+internal/modules/secrets/errors.go Error.Error
+internal/modules/secrets/errors.go PutPendingError.Error
+internal/modules/secrets/errors.go PutPendingError.Unwrap
+internal/modules/secrets/grant.go Grant.Value
+internal/modules/secrets/grant.go NewGrant
+internal/modules/secrets/grant.go NewGrantID
+internal/modules/secrets/secret.go Bytes.Reveal
+internal/modules/secrets/secret.go Bytes.Without
+internal/modules/secrets/secret.go Data.Encode
+internal/modules/secrets/secret.go Data.Text
+internal/modules/secrets/secret.go Data.fields
+internal/modules/secrets/secret.go DecodeData
+internal/modules/secrets/secret.go NewBytes
+internal/modules/secrets/secret.go NewData
+internal/modules/secrets/secret.go NewID
+internal/modules/secrets/secret.go TextData
+internal/modules/secrets/secret.go dataError
+internal/modules/secrets/secrettype.go ParseSchema
+internal/modules/secrets/secrettype.go Schema.Check
+internal/modules/secrets/secrettype.go Type.Field
+internal/modules/secrets/secrettype.go Type.ForGateway
+internal/modules/secrets/secrettype.go Type.NeedsCheck
+internal/modules/secrets/secrettype.go Types
+internal/modules/secrets/secrettype.go property.check
+internal/modules/secrets/secrettype.go property.checkWhole
+internal/modules/secrets/signin.go Due
+internal/modules/secrets/signin.go ParseAgySignIn
+internal/modules/secrets/signin.go ParseCodexLogin
+internal/modules/secrets/signin.go codexExpiry
+internal/modules/secrets/signin.go codexExtraChecks
+internal/modules/secrets/signin.go codexFieldOK
+internal/modules/secrets/signin.go codexString
+internal/modules/secrets/signin.go visible
+
+# The secrets module's use cases and adapters will call them to check secret names,
+# state transitions, store keys, and PEM blocks.
+internal/modules/secrets/internal/domain/pem.go PEMBlock
+internal/modules/secrets/internal/domain/secret.go CheckName
+internal/modules/secrets/internal/domain/secret.go CheckTransition
+internal/modules/secrets/internal/domain/secret.go Key
+
+# The secrets module's sign-in refresh and check use cases will call it to refresh and
+# check Codex logins.
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go Codex
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go New
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go Provider.Check
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go Provider.Complete
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go Provider.Refresh
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go fail
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go newest
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go parseRenewed
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go readRenewed
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go readSignIn
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go refreshToken
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go renewed
+internal/modules/secrets/internal/adapters/codexlogin/codexlogin.go writePrivate
+
+# The secrets module's store wiring will use Unavailable when a host has no usable secret store.
+internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret/unavailable.go Unavailable.Delete
+internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret/unavailable.go Unavailable.Get
+internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret/unavailable.go Unavailable.List
+internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret/unavailable.go Unavailable.Put
+internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret/unavailable.go Unavailable.Status
+
+# The secrets module's provider adapters will call them to find vendor tools, manage
+# private home folders, and prepare sign-in folders.
+internal/modules/secrets/internal/adapters/vendortool/homes.go Homes.Make
+internal/modules/secrets/internal/adapters/vendortool/homes.go Homes.Remove
+internal/modules/secrets/internal/adapters/vendortool/homes.go Homes.Sweep
+internal/modules/secrets/internal/adapters/vendortool/homes.go sweepProcess
+internal/modules/secrets/internal/adapters/vendortool/signins.go PrepareSignIns
+internal/modules/secrets/internal/adapters/vendortool/signins.go refuseNonFolder
+internal/modules/secrets/internal/adapters/vendortool/signins.go warnLeft
+internal/modules/secrets/internal/adapters/vendortool/tool.go Tool.Output
+internal/modules/secrets/internal/adapters/vendortool/tool.go Tool.Path
+internal/modules/secrets/internal/adapters/vendortool/tool.go Tool.command
+internal/modules/secrets/internal/adapters/vendortool/tool.go collect
+internal/modules/secrets/internal/adapters/vendortool/tool.go failure
+internal/modules/secrets/internal/adapters/vendortool/tool.go record
+internal/modules/secrets/internal/adapters/vendortool/tool.go start
+internal/modules/secrets/internal/adapters/vendortool/tool.go within
+internal/modules/secrets/internal/adapters/vendortool/vendor.go InstallFolders
+internal/modules/secrets/internal/adapters/vendortool/vendor.go Vendor.Find
+internal/modules/secrets/internal/adapters/vendortool/vendor.go Vendor.accepts
+internal/modules/secrets/internal/adapters/vendortool/vendor.go Vendor.check
+internal/modules/secrets/internal/adapters/vendortool/vendor.go Vendor.untested
+internal/modules/secrets/internal/adapters/vendortool/vendor.go normalFile
+
+# The workloads module's use cases and cmd/afakt-server-next will call them to validate
+# worker names and commit formats.
+internal/modules/workloads/worker.go ValidWorkerName
+internal/modules/workloads/workload.go CommitFormat
