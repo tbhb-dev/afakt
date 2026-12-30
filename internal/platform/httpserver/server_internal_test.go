@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
@@ -69,7 +70,7 @@ func requireOK(t *testing.T, err error) {
 func socketPath(t *testing.T) string {
 	t.Helper()
 
-	//nolint:usetesting // A path below Bazel's own folder is too long for a socket.
+	//nolint:usetesting // Socket paths have no room for deep temporary folders.
 	folder, err := os.MkdirTemp("/tmp", "afakt")
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
@@ -276,9 +277,10 @@ func TestKnownCaller(t *testing.T) {
 		status       int
 		code, header string
 	}{
-		"GET /api/nothing": {http.StatusNotFound, `"code":"not-found"`, ""},
-		"PUT /api/closed":  {http.StatusMethodNotAllowed, `"code":"method-not-allowed"`, "POST"},
-		treePath:           {http.StatusTemporaryRedirect, "", ""},
+		"GET /api/nothing":  {http.StatusNotFound, `"code":"not-found"`, ""},
+		"GET /api//nothing": {http.StatusTemporaryRedirect, "", ""},
+		"PUT /api/closed":   {http.StatusMethodNotAllowed, `"code":"method-not-allowed"`, "POST"},
+		treePath:            {http.StatusTemporaryRedirect, "", ""},
 	} {
 		got := ask(t, "unix", server.socket, line, "")
 		if got.status != want.status || !strings.Contains(got.body, want.code) ||
@@ -573,6 +575,87 @@ func TestRelativeSocket(t *testing.T) {
 
 	requireOK(t, server.Start(t.Context()))
 	requireOK(t, server.Run(ctx))
+}
+
+// The server doesn't start in a folder that a symbolic link stands for, and it keeps a socket
+// where another user could have put something in its place.
+func TestFoldersAndKeptSocket(t *testing.T) {
+	t.Parallel()
+
+	folder := filepath.Dir(socketPath(t))
+	link := filepath.Join(folder, "link")
+	requireOK(t, os.Symlink(folder, link))
+
+	var linked Options
+
+	linked.Socket, linked.Runtime = filepath.Join(link, "api.sock"), link
+
+	err := newServer(http.NewServeMux(), linked).Start(t.Context())
+	if !errors.Is(err, syscall.ENOTDIR) {
+		t.Errorf("a link in the folder's place: %v", err)
+	}
+
+	// /tmp is no folder of mode 0700, so others can put something in the socket's place there.
+	left := filepath.Join("/tmp", filepath.Base(folder)+".sock")
+
+	t.Cleanup(func() { requireOK(t, os.Remove(left)) })
+
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: left, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	listener.SetUnlinkOnClose(false)
+	requireOK(t, listener.Close())
+
+	var kept Options
+
+	kept.Socket = left
+
+	err = newServer(http.NewServeMux(), kept).Start(t.Context())
+	if !errors.Is(err, sockets.ErrKept) || !strings.Contains(err.Error(), "then delete it") {
+		t.Errorf("a socket that somebody left: %v", err)
+	}
+}
+
+// A handler reaches net/http's own writer, for what http.ResponseController does.
+func TestResponseController(t *testing.T) {
+	t.Parallel()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /full", func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(writer, http.NewResponseController(writer).EnableFullDuplex())
+	})
+
+	server := start(t, mux, Options{})
+
+	if got := ask(t, "unix", server.socket, "GET /full", ""); got.body != "<nil>" {
+		t.Errorf("got %d %q", got.status, got.body)
+	}
+}
+
+// A connection that's accepted while the listeners close gets closed at once.
+func TestLateConnection(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		srv := new(http.Server)
+		closeUnused(srv)
+		requireOK(t, srv.Shutdown(t.Context()))
+		synctest.Wait() // For the functions that Shutdown starts.
+
+		client, conn := net.Pipe()
+		defer func() { _ = client.Close() }()
+
+		srv.ConnState(conn, http.StateNew)
+
+		_, err := conn.Write(nil)
+		if !errors.Is(err, io.ErrClosedPipe) {
+			t.Errorf("the late connection is open: %v", err)
+		}
+	})
 }
 
 // A pattern in the options that the mux doesn't have is an error of Start.

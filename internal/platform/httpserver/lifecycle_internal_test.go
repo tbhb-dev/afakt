@@ -90,7 +90,7 @@ type world struct {
 	run      *rapid.T
 	listener *pipes
 	requests *Requests
-	ctx      context.Context //nolint:containedctx // The server's, which the test ends.
+	asked    <-chan struct{} // Closed at the server's request to stop.
 	cancel   context.CancelFunc
 	ended    chan time.Time
 
@@ -132,7 +132,8 @@ func newWorld(run *rapid.T) *world {
 		conns: make(chan net.Conn), closed: make(chan struct{}), once: sync.Once{},
 	}
 	state.ended = make(chan time.Time, 1)
-	state.ctx, state.cancel = context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(context.Background())
+	state.asked, state.cancel = ctx.Done(), cancel
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /obeys", state.handle(true))
@@ -147,7 +148,7 @@ func newWorld(run *rapid.T) *world {
 	server.started, server.listeners = true, []net.Listener{state.listener}
 
 	go func() {
-		err := server.Run(state.ctx)
+		err := server.Run(ctx)
 		if err != nil {
 			run.Errorf("Run: %v", err)
 		}
@@ -162,8 +163,12 @@ func newWorld(run *rapid.T) *world {
 func (state *world) observe() {
 	synctest.Wait()
 
-	if state.stoppedAt.IsZero() && state.ctx.Err() != nil {
-		state.stoppedAt = time.Now()
+	select {
+	case <-state.asked:
+		if state.stoppedAt.IsZero() {
+			state.stoppedAt = time.Now()
+		}
+	default:
 	}
 }
 

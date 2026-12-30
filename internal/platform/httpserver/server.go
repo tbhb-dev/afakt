@@ -190,8 +190,12 @@ func (s *Server) Run(ctx context.Context) error {
 
 	s.stop(ctx, srv, cut)
 
+	// Shutdown closed the other listeners, so only another error says something new.
 	for range len(listeners) - ended {
-		<-done //nolint:errcheck // Shutdown closed the listener, so its error says nothing new.
+		err := <-done
+		if !errors.Is(err, http.ErrServerClosed) {
+			failed = errors.Join(failed, err)
+		}
 	}
 
 	if failed != nil {
@@ -202,19 +206,17 @@ func (s *Server) Run(ctx context.Context) error {
 }
 
 func (s *Server) httpServer(requests context.Context) *http.Server {
-	return &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
-		Handler:     http.HandlerFunc(s.serve),
-		BaseContext: func(net.Listener) context.Context { return requests },
-		ConnContext: withSocketUser,
-		ErrorLog:    slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
-		HTTP2:       s.opts.HTTP2,
-		// Otherwise net/http answers OPTIONS * before anybody checks the caller.
-		DisableGeneralOptionsHandler: true,
-		ReadHeaderTimeout:            s.opts.HeaderTimeout,
-		ReadTimeout:                  s.opts.ReadTimeout,
-		WriteTimeout:                 s.opts.WriteTimeout,
-		IdleTimeout:                  s.opts.IdleTimeout,
-	}
+	srv := new(http.Server)
+	srv.Handler = http.HandlerFunc(s.serve)
+	srv.ConnContext, srv.HTTP2 = withSocketUser, s.opts.HTTP2
+	srv.BaseContext = func(net.Listener) context.Context { return requests }
+	srv.ErrorLog = slog.NewLogLogger(s.log.Handler(), slog.LevelWarn)
+	srv.ReadHeaderTimeout, srv.ReadTimeout = s.opts.HeaderTimeout, s.opts.ReadTimeout
+	srv.WriteTimeout, srv.IdleTimeout = s.opts.WriteTimeout, s.opts.IdleTimeout
+	// Otherwise net/http answers OPTIONS * before anybody checks the caller.
+	srv.DisableGeneralOptionsHandler = true
+
+	return srv
 }
 
 // stop refuses new requests, and ends srv once no request runs, or at the limit. The
