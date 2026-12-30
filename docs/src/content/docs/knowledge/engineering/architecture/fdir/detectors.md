@@ -87,8 +87,6 @@ It runs as close to the fault as possible. The subsystem that handles the fault 
 
 **A Temporal schedule is for two cases:** a check that takes minutes, or one that may run only once for more than one server. Detectors don't need that yet. The contract stays the same. An activity calls `Check`, and gives the results to the runner in the server.
 
-**With `--local`,** the supervisor runs its own detectors, and writes their reports to the workload's log. The next `afakt` command notices a silent supervisor.
-
 ## A symptom isn't a fault
 
 “Launches take twice as long as usual” says that something is wrong, but not what. A detector can't check for that, because it has no fault to name. A fault called “high latency” would only hide the cause.
