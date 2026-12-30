@@ -127,7 +127,7 @@ type slowItems struct {
 	unlock chan struct{}
 }
 
-func (s slowItems) Get(ctx context.Context, key string) ([]byte, error) {
+func (s *slowItems) Get(ctx context.Context, key string) ([]byte, error) {
 	<-s.unlock
 
 	return s.ValueStore.Get(ctx, key)
@@ -142,7 +142,7 @@ func TestWebhookKeyFollow(t *testing.T) {
 		fix, unlock := newFixture(), make(chan struct{})
 		fix.keep(webhookRecord("a", 1))
 		log := slog.New(slog.NewTextHandler(fix.output, nil))
-		values := slowItems{fix.values, unlock}
+		values := &slowItems{fix.values, unlock}
 		service := secrets.New(fix.database, values, fix.database, fix.lock, log, "d1")
 		key := secrets.NewWebhookKey(service, "p1")
 		stop := key.Follow(t.Context(), newCFix().cr)
@@ -154,9 +154,10 @@ func TestWebhookKeyFollow(t *testing.T) {
 
 		read := string(key.Value().Reveal())
 
+		stop()
+		checkStopWaits(t, key, values)
 		fix.values.Fail(secret.ErrSecretStoreLocked)
 		key.Read(t.Context())
-		stop()
 
 		if early != 0 || read != webhookValue+"a" || len(key.Value().Reveal()) != 0 ||
 			strings.Count(fix.output.String(), "has no secret") != 1 ||
@@ -164,6 +165,32 @@ func TestWebhookKeyFollow(t *testing.T) {
 			t.Error(early, read, fix.output)
 		}
 	})
+}
+
+// checkStopWaits expects no end of the stop while a read runs.
+func checkStopWaits(t *testing.T, key *secrets.WebhookKey, values *slowItems) {
+	t.Helper()
+
+	values.unlock = make(chan struct{})
+	stop, stopped := key.Follow(t.Context(), newCFix().cr), make(chan struct{})
+
+	synctest.Wait()
+
+	go func() {
+		stop()
+		close(stopped)
+	}()
+
+	synctest.Wait()
+
+	select {
+	case <-stopped:
+		t.Error("the stop didn't wait for the read")
+	default:
+	}
+
+	close(values.unlock)
+	<-stopped
 }
 
 // holdLog holds the first read that got its grant, before the read stores the value.
