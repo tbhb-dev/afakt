@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: ref
+in: path
+required: true
+description: "The profile's ID, or its provider and name as in claude-code:primary."
+schema: {type: string, maxLength: 128}

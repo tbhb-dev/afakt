@@ -22,15 +22,15 @@ afakt plans joining with a grant, so workers don't join a server today. `afakt w
 
 ## Embedded mode
 
-One machine runs one `afakt-server`, which embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. Embedded mode is always one server.
+In embedded mode, one `afakt-server` runs SQLite, Temporal, and NATS. Its API listens on loopback and a local socket.
 
 Under `nats/` in the server's data folder, NATS keeps the stream for external events and the `AFAKT_CONTENT` bucket in files. Without a data folder, NATS uses a temporary one that it removes at shutdown. In the bucket are uploaded inputs and the output that workers sent, with a record of each one in the database.
 
-If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a grant on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). A workload with `--local` doesn't need a worker.
+If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a grant on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). The server schedules workloads on that worker the same way it schedules workloads on another machine.
 
 ## Hosted mode
 
-![Clients connect to the servers through the ingress gateway. Workers and workload supervisors connect to the servers through a TCP passthrough link balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
+![Clients connect to the servers through the ingress gateway. Workers exchange reports, reservations, and stops with the servers through a TCP passthrough link balancer. Workload supervisors use the same balancer for their connections. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
 
 - **Servers.** One or more `afakt-server` processes behind the ingress gateway. Any server can serve any request. The design proposes active-active servers in one region and requires at least failover.
 - **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream. On creation, afakt requests three copies of `AFAKT_CONTENT`. An existing bucket keeps its number of copies.
@@ -57,7 +57,7 @@ A worker keeps verified Open Container Initiative (OCI) artifacts in its own cac
 
 On amd64, one guest kernel boots under `cloud-hypervisor` and Firecracker alike, through Advanced Configuration and Power Interface (ACPI) tables and Peripheral Component Interconnect (PCI) devices. CI boots it on both, so a later Firecracker driver can reuse it.
 
-As a direction, `afakt workload` commands with `--local` start `afakt-workload` on this machine directly. The server, a worker, Temporal, and the database take no part.
+A developer who runs workloads on one computer starts an embedded server and a worker beside it. The command-line tool sends requests to the server, and the worker claims reservations there.
 
 ## Inference servers
 
@@ -70,5 +70,5 @@ Besides local development, afakt runs in two shared environments, `dqt` and `prd
 ## Releases and updates
 
 - **Releases.** Every push to `main` produces a signed development release with a signed tag. It contains every afakt binary, the web UI, and the container images. Each artifact gets a keyless cosign signature, and macOS binaries get Developer ID signing and notarization. Guest images come as signed sets, and a worker verifies each set before it boots them.
-- **Updates.** A server host pulls the newest release on a timer, or through `afakt self-update`, unless its pin file specifies a version. Rolling back means pinning the previous release. Workers follow the server's desired version, and the server downloads their release. It accepts workers at its own version and the one before. Who sets the desired version is open.
+- **Updates.** A server host pulls the newest release on a timer, or through `afakt self-update`, unless its pin file specifies a version. Rolling back means pinning the previous release. Workers follow the server's desired version, and the server downloads their release. The scheduler assigns new workloads to workers on the server's version. Who sets the desired version is open.
 - **Handover.** On macOS and Linux, a process upgrades in place by handing its listening sockets to its successor. On Windows, the listeners close and reopen, and clients retry. See [the upgrade scenario](06-runtime-view.md#upgrade).

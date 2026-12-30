@@ -25,21 +25,21 @@ Most of afakt's work runs in Temporal workflows. The [fault handling standard](.
 | Try at one level only | The activity's retry policy is that level. Libraries inside the activity don't try again, and neither does the whole workflow. |
 | Limit the tries and the time | Each activity sets both. [The default in Temporal](https://docs.temporal.io/encyclopedia/retry-policies) is to try forever. One kind of activity is an exception: it only waits, and the wait can take days (proposed). It has no limit on its tries or its total time, but each try has a time limit. |
 | Wait longer each time, with a random part | Temporal does the first, but doesn't add anything random. The activity wrapper does. |
-| Do only what can run twice | This goes for every activity. A worker can crash after finishing the work, and before Temporal hears about it. |
+| Do only what can run twice | This goes for every activity. The server's Temporal worker can finish the activity and crash before Temporal hears about it. |
 | Notice silence | A [heartbeat](https://docs.temporal.io/encyclopedia/detecting-activity-failures) for long activities, and a time limit for each try of the others. |
 
 **A wait is the exception when its end isn't the activity's to decide.** For example, a start waits for a free worker, or a workflow waits for a workload that runs. A limit would give up on work that's still fine. The page of each workflow lists them. A message that has to arrive counts as work [that has to finish](#after-the-last-try).
 
 ## Who reports
 
-Workflow code can't call the [`Reporter`](reports.md) itself. Temporal runs that code again after a restart, so it would report again. Instead, two wrappers do it, one around activities, and one around workflows. Each worker sets them up once, as Temporal interceptors, next to the ones for [telemetry](../observability/instrumentation.md#the-wrappers). Nobody has to remember them.
+Workflow code can't call the [`Reporter`](reports.md) itself. Temporal runs that code again after a restart, so it would report again. Instead, two wrappers do it, one around activities, and one around workflows. The server's Temporal worker installs these as interceptors alongside the [telemetry wrappers](../observability/instrumentation.md#the-wrappers). Nobody has to remember them.
 
 | Wrapper | Sees | Reports |
 | --- | --- | --- |
 | Activity | Each try, with its error | `handling` after a failed try, and `ended` if a later one works |
 | Workflow | Only the result after the last try | `unresolved`, with a short activity of its own |
 
-The workflow's wrapper is also the only one that learns of a lost worker, because that try never returns.
+If the server stops before an activity returns, the workflow's wrapper sees a timeout. For a silent workload worker, the server uses [missed reports](../workloads/scheduling.md#failures).
 
 **The activity has one duty: to name the fault.**
 

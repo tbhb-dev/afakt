@@ -254,3 +254,72 @@ func TestConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONLinesWaitForBytes(t *testing.T) {
+	t.Parallel()
+
+	const timeout = 500 * time.Millisecond
+
+	next := make(chan struct{})
+	address, _ := server(t, func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "application/jsonl; charset=utf-8")
+		_, _ = io.WriteString(writer, "1\n")
+		_ = http.NewResponseController(writer).Flush()
+
+		select {
+		case <-next:
+		case <-request.Context().Done():
+			return
+		}
+
+		_, _ = io.WriteString(writer, "2\n")
+		_ = http.NewResponseController(writer).Flush()
+
+		<-request.Context().Done()
+	})
+
+	client, err := sdk.New(at(address, timeout, 2))
+	if err != nil {
+		panic(err)
+	}
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, http.NoBody)
+	if err != nil {
+		panic(err)
+	}
+
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	expectLine(t, response.Body, "1\n")
+
+	// The caller can spend more than Timeout processing a line. MaxAnswer
+	// limits a read, so a second line can take the stream past the same limit.
+	<-time.After(2 * timeout)
+	close(next)
+
+	expectLine(t, response.Body, "2\n")
+
+	var line [2]byte
+
+	_, err = response.Body.Read(line[:])
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("waiting for a third line: %v", err)
+	}
+}
+
+func expectLine(t *testing.T, reader io.Reader, want string) {
+	t.Helper()
+
+	line := make([]byte, len(want))
+
+	_, err := io.ReadFull(reader, line)
+	if err != nil || string(line) != want {
+		t.Fatalf("read %q, want %q: %v", line, want, err)
+	}
+}
