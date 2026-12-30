@@ -221,6 +221,7 @@ components:
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   mod_web: {in: internal/modules/web}
   mod_web_site: {in: internal/modules/web/internal/site}
+  plat_events_nats: {in: internal/platform/events/nats}
   plat_health: {in: internal/platform/health}
   plat_telemetry: {in: internal/platform/telemetry}
   # outbound adapters, one each
@@ -725,6 +726,7 @@ deps:
   in_web: {mayDependOn: [in_web]}
   mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
   mod_web_site: {mayDependOn: [mod_web_site]}
+  plat_events_nats: {mayDependOn: [plat_events_nats], canUse: [nats, rapid]}  # Only a test can use rapid.
   plat_health: {mayDependOn: [plat_health], canUse: [rapid]}  # Only a test can use rapid.
   plat_telemetry: {mayDependOn: [plat_telemetry, platform_faults], canUse: [logr, otel, otel_proto, grpc]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
