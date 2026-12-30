@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The sources include generated types and the checks each take the whole package.
+# gazelle:ignore
+# gazelle:exclude src
+# gazelle:exclude testdata
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_test", "eslint_test", "knip_test", "tsc_test", "vitest_test")
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_config", "ts_project")
+load("@design_npm//:defs.bzl", "npm_link_all_packages")
+load("@design_npm//sdk/ts:openapi-typescript/package_json.bzl", openapi_typescript_bin = "bin")
+
+repo_files()
+
+exports_files(["package.json"])
+
+npm_link_all_packages(name = "node_modules")
+
+openapi_typescript_bin.openapi_typescript_binary(name = "generator")
+
+_GROUPS = [
+    "common",
+    "system",
+    "workers",
+]
+
+[
+    js_run_binary(
+        name = group + "_types",
+        srcs = ["//api/" + group + "/v1:openapi"],
+        outs = ["src/" + group + "/gen.ts"],
+        args = [
+            "$(rootpath //api/" + group + "/v1:openapi)",
+            "--output=$(rootpath src/" + group + "/gen.ts)",
+        ],
+        tool = ":generator",
+    )
+    for group in _GROUPS
+]
+
+_TYPES = [":" + group + "_types" for group in _GROUPS]
+
+_SOURCES = [
+    "src/client.ts",
+    "src/index.ts",
+]
+
+_SHARED_CONFIGS = [
+    "tsconfig/base.json",
+    "tsconfig/browser.json",
+]
+
+# Stage the shared browser settings beside the generated project.
+genrule(
+    name = "project_config",
+    srcs = ["@afakt_rules_typescript//:launcher_data"],
+    outs = ["tsconfig.json"] + _SHARED_CONFIGS,
+    cmd = """
+        for config in $(execpaths @afakt_rules_typescript//:launcher_data); do
+            case "$$config" in
+                */tsconfig/base.json) cp "$$config" $(execpath tsconfig/base.json) ;;
+                */tsconfig/browser.json) cp "$$config" $(execpath tsconfig/browser.json) ;;
+            esac
+        done
+        printf '%%s\\n' '%s' > $(execpath tsconfig.json)
+    """ % json.encode({
+        "compilerOptions": {
+            "declaration": True,
+            "noEmit": False,
+        },
+        "extends": "./tsconfig/browser.json",
+        "include": ["src"],
+    }),
+)
+
+ts_config(
+    name = "compiler_config",
+    src = "tsconfig.json",
+    deps = _SHARED_CONFIGS,
+)
+
+_CONFIG = [
+    "package.json",
+    "tsconfig.json",
+] + _SHARED_CONFIGS
+
+_TESTS = glob(["src/*.test.ts"])
+
+ts_project(
+    name = "ts",
+    srcs = _SOURCES + _TYPES + ["package.json"],
+    declaration = True,
+    transpiler = "tsc",
+    tsconfig = ":compiler_config",
+    deps = [":node_modules/openapi-fetch"],
+)
+
+npm_package(
+    name = "pkg",
+    srcs = [
+        "package.json",
+        ":ts",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+[
+    check(
+        name = name,
+        srcs = _SOURCES + _TYPES + _CONFIG + _TESTS + extra,
+        node_modules = [":node_modules"],
+        strip_prefix = "sdk/ts",
+    )
+    for name, check, extra in [
+        (
+            "boundaries_test",
+            depcruise_test,
+            [".dependency-cruiser.cjs"],
+        ),
+        (
+            "eslint_test",
+            eslint_test,
+            ["eslint.config.mjs"],
+        ),
+        (
+            "knip_test",
+            knip_test,
+            [
+                ".dependency-cruiser.cjs",
+                "eslint.config.mjs",
+                "knip.jsonc",
+                "vitest.config.mjs",
+            ],
+        ),
+        ("tsc_test", tsc_test, []),
+        (
+            "vitest_test",
+            vitest_test,
+            ["vitest.config.mjs"],
+        ),
+    ]
+]
+
+biome_test(
+    name = "biome_test",
+    srcs = _SOURCES + _TESTS + [
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "eslint.config.mjs",
+        "knip.jsonc",
+        "package.json",
+        "vitest.config.mjs",
+    ] + glob(["testdata/invalid-path/**"]),
+    config = "biome.json",
+    strip_prefix = "sdk/ts",
+)
+
+tsc_test(
+    name = "invalid_path",
+    srcs = _SOURCES + _TYPES + _CONFIG + glob(["testdata/invalid-path/**"]),
+    config = "testdata/invalid-path/tsconfig.json",
+    node_modules = [":node_modules"],
+    strip_prefix = "sdk/ts",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "invalid_path_test",
+    pattern = "testdata/invalid-path/index.ts\\([0-9]+,[0-9]+\\): error TS2345:",
+    test = ":invalid_path",
+)

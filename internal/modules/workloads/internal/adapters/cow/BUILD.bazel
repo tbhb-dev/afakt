@@ -10,7 +10,7 @@ go_library(
     name = "cow",
     srcs = ["cow.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/cow",
-    visibility = ["//:__subpackages__"],
+    visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = ["//internal/platform/osdrivers/files"],
 )
 
@@ -20,7 +20,6 @@ go_test(
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
     embed = [":cow"],
-    visibility = ["//:__pkg__"],
     deps = [
         "//internal/platform/osdrivers/files",
         "//vendor/pgregory.net/rapid",

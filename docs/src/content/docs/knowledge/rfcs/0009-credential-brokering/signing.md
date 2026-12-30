@@ -62,7 +62,7 @@ A workload can't have two entries of this kind.
 
 1. In each container, the guest agent offers a Unix socket and sets `SSH_AUTH_SOCK` to its path. Every user in the workload can open it.
 2. Git calls `ssh-keygen`, which writes its request to the socket. Those bytes then go to the internal name `git-sign.afakt.internal`.
-3. The supervisor opens a stream to the server with the [key of this boot](security.md#the-link-to-the-server). That key tells which instance asks.
+3. The proxy opens a stream on the [proxy-server connection](security.md#connections-to-the-server), whose certificate tells which instance asks.
 4. The server checks that the instance has the entry and the right to use the secret. It records the signature, signs, and answers.
 
 Git's options come from the guest agent too, in environment variables: `gpg.format`, `user.signingKey` with the public key, `commit.gpgSign`, and the committer. An image needs Git 2.34 or later and `ssh-keygen`.
@@ -136,15 +136,21 @@ The entry covers two requests:
 
 As with reading, the name without `.git` works too. **The query keeps reading and pushing apart.** Another entry for the same repository can have a secret that only reads, and the push gets its own.
 
+### The reason for checking a push
+
+**A program in the push workload could use the token for something else than the one checked commit.** It could push to another branch or force a push. It could also delete a branch, or push a commit that nobody checked. GitHub can't limit a token to a branch or a commit, and each push goes to the same address. Only the list at the start of a push tells them apart.
+
+**The proxy doesn't need to read the files.** The commit's ID covers its content, and GitHub checks that.
+
 ### The start of a push
 
-Git's request begins with a list of the changes, and the files come after it. The server reads the list, decides, and only then connects to the forge. It accepts:
+Git's request begins with a list of the changes, and the files come after it. The proxy reads the list, decides, and only then sends the push to the forge. It accepts:
 
 - lines `shallow COMMIT`, which Git sends from a shallow clone,
 - then one change, with the entry's old commit, new commit, and branch. For a new branch, the old commit is all zeros,
 - or an empty list of four bytes, `0000`. Git sends that first when a push is large.
 
-It refuses everything else with `403`. That covers a second change, a tag, a deletion, options for the push, a signed push, a compressed body, and a list of more than 64 KiB. Then come the files, which it passes on without reading them or holding them in memory. The limit is 1 GiB, and an hour in total (proposed).
+It refuses everything else with `403`. That covers a second change, a tag, a deletion, options for the push, a signed push, a compressed body, and a list of more than 64 KiB. Then come the files, which it passes on without reading them or holding them in memory. The [limits](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) of 2 GiB and an hour (proposed) only keep a push from holding a connection forever, and people can set both. GitHub itself [refuses a push of more than 2 GiB](https://docs.github.com/en/get-started/using-git/troubleshooting-the-2-gb-push-limit).
 
 **The forge checks the old commit too.** If the branch has moved meanwhile, it refuses the push. For the same reason, nobody can use the entry a second time, unless somebody sets the branch back.
 
@@ -153,8 +159,9 @@ A `github-app` requests a token with `contents: write` for this one repository. 
 ### Gaps of the limit
 
 - **The result of the hooks can be wrong.** They run code from the commit, so a hostile commit can make them pass. It can't push itself, because that workload doesn't have a credential. CI and a review guard the main branch, as they do today.
-- **The server doesn't check the author, or the files.** The commit's ID fixes both, but the checks before the push see only what a workload shows them. A hostile one can show other files.
+- **afakt doesn't check the author, or the files.** The commit's ID fixes both, but the checks before the push see only what a workload shows them. A hostile one can show other files.
 - **The pushed files can have objects that the commit doesn't need.** No branch points to them.
+- **A token that may write contents can also move a branch without a push,** through GitHub's [REST API](https://docs.github.com/en/rest/git/refs#update-a-reference) or its [GraphQL API](https://docs.github.com/en/graphql/reference/git#mutation-updateref). The check of a push doesn't see such a request. For that reason, the push workload doesn't get an entry for the API beside `gitPush`.
 
 ## Logins with SSH
 
