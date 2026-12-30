@@ -26,7 +26,12 @@ import (
 // escapes, a valid answer fits in this buffer.
 const maxCredentials = 1 << 20
 
-var errCredentialAnswer = errors.New("the server returned an invalid credentials answer")
+var (
+	errCredentialAnswer  = errors.New("the server returned an invalid credentials answer")
+	errLinkPath          = errors.New("the claimed start needs an absolute path to link.sock")
+	errCredentialLink    = errors.New("get the claimed start's credentials from link.sock")
+	errCredentialRefused = errors.New("the server refused the claimed start's credentials")
+)
 
 func credentials(
 	ctx context.Context,
@@ -36,32 +41,10 @@ func credentials(
 	const requestLimit = 10 * time.Second
 
 	if !filepath.IsAbs(socket) {
-		return nil, errors.New("the claimed start needs an absolute path to link.sock")
+		return nil, errLinkPath
 	}
 
-	transport := new(
-		http.Transport,
-	) //nolint:forbidigo // A single Unix-socket request with explicit limits.
-	transport.Protocols = new(http.Protocols)
-	transport.Protocols.SetUnencryptedHTTP2(true)
-	transport.DisableKeepAlives = true
-	transport.DisableCompression = true
-	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var dialer net.Dialer
-
-		conn, err := dialer.DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: socket, Net: "unix"})
-		if err != nil {
-			return nil, err
-		}
-
-		if err = sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer); err != nil {
-			_ = conn.Close()
-
-			return nil, err
-		}
-
-		return conn, nil
-	}
+	transport := credentialsTransport(socket)
 	defer transport.CloseIdleConnections()
 
 	client, err := workload.NewClient(
@@ -84,19 +67,19 @@ func credentials(
 	)
 	if err != nil {
 		// The transport error can contain the address or invalid response bytes.
-		if cause := context.Cause(ctx); cause != nil {
+		cause := context.Cause(ctx)
+		if cause != nil {
 			return nil, fmt.Errorf("get the claimed start's credentials: %w", cause)
 		}
 
-		return nil, errors.New("get the claimed start's credentials from link.sock")
+		return nil, errCredentialLink
 	}
 
 	defer func() { _ = answer.Body.Close() }()
 
 	if answer.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf(
-			"the server refused the claimed start's credentials (HTTP %d)",
-			answer.StatusCode,
+			"%w (HTTP %d)", errCredentialRefused, answer.StatusCode,
 		)
 	}
 
@@ -116,18 +99,57 @@ func credentials(
 	return takeCredentials(buffer[:count])
 }
 
+//nolint:forbidigo // One Unix socket request with explicit lifecycle limits.
+func credentialsTransport(socket string) *http.Transport {
+	//nolint:forbidigo // One Unix socket request with a bounded answer.
+	transport := new(http.Transport)
+	transport.Protocols = new(http.Protocols)
+	transport.Protocols.SetUnencryptedHTTP2(true)
+	transport.DisableKeepAlives = true
+	transport.DisableCompression = true
+
+	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		//nolint:forbidigo // The supervisor returns link failure to the worker.
+		var dialer net.Dialer
+
+		conn, err := dialer.DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: socket, Net: "unix"})
+		if err != nil {
+			return nil, fmt.Errorf("connect to link.sock: %w", err)
+		}
+
+		err = sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
+		if err != nil {
+			_ = conn.Close()
+
+			return nil, err
+		}
+
+		return conn, nil
+	}
+
+	return transport
+}
+
 // socketRequest uses the generated client's request without following redirects
 // or buffering another copy of the credential answer.
 type socketRequest struct{ http.RoundTripper }
 
 func (r socketRequest) Do(request *http.Request) (*http.Response, error) {
-	return r.RoundTrip(request)
+	answer, err := r.RoundTrip(request)
+	if err != nil {
+		return nil, fmt.Errorf("send the credential request: %w", err)
+	}
+
+	return answer, nil
 }
 
 func takeCredentials(data []byte) ([]handover.Credential, error) {
 	const maxEntries = 32
+
 	var answer workload.WorkloadCredentials
-	if err := json.Unmarshal(data, &answer, json.RejectUnknownMembers(true)); err != nil ||
+
+	err := json.Unmarshal(data, &answer, json.RejectUnknownMembers(true))
+	if err != nil ||
 		answer.Credentials == nil || len(answer.Credentials) > maxEntries {
 		return nil, errCredentialAnswer
 	}

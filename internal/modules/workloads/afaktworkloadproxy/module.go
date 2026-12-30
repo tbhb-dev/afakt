@@ -140,6 +140,7 @@ func (m *Module) Run(ctx context.Context) error {
 	defer cancel()
 
 	ready := make(chan struct{})
+
 	var relay http.Handler
 
 	supervisor := serveOne(
@@ -172,6 +173,7 @@ func (m *Module) Run(ctx context.Context) error {
 	defer func() { _ = session.Close() }()
 
 	relay = session.Relay()
+
 	close(ready)
 
 	return m.serve(ctx, session)
@@ -226,9 +228,11 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 	router := connections.New(connections.Config{
 		Log: m.log, Endpoint: m.models, Brokered: m.brokeredHosts(), Outside: m.outside,
 	})
+
 	var carrying sync.WaitGroup
 
 	stopped := make(chan error, 1)
+
 	carrying.Go(func() { stopped <- router.Run(ctx, links) })
 	defer carrying.Wait()
 	defer cancel()

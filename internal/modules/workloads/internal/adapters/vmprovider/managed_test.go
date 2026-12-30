@@ -430,6 +430,7 @@ func TestRecorderClaim(t *testing.T) {
 
 	answer := aReceipt(deadline)
 	answer.Receipt.LLMProfile = "claude-code:main"
+
 	record, _ := claimedOf(rec.boot.ManagedStart, answer)
 	if err := writeRecord(provider.records, start.Dir, claimRecord, record); err != nil {
 		t.Fatal(err)

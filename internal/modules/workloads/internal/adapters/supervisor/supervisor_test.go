@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package supervisor
+package supervisor //nolint:testpackage // Tests exercise private process and session state.
 
 import (
 	"bufio"
@@ -12,7 +12,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -49,6 +48,13 @@ const (
 	testLimit    = 10 * time.Second
 )
 
+var (
+	errFixtureCA         = errors.New("missing stand-in GitHub CA")
+	errFixtureSite       = errors.New("unexpected stand-in site")
+	errFixtureConnection = errors.New("unexpected stand-in connection type")
+	errFixtureSecret     = errors.New("a workload file contained the token")
+)
+
 func TestMain(m *testing.M) {
 	var run func() error
 
@@ -61,8 +67,10 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	if err := run(); err != nil {
+	err := run()
+	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
+
 		os.Exit(1)
 	}
 
@@ -83,65 +91,87 @@ func TestSuperviseNormalUse(t *testing.T) {
 		t.Run(variant.name, func(t *testing.T) {
 			t.Parallel()
 
-			w := newWorld(t, variant.proxy)
-			start := w.start(http.StatusOK)
-			exits := make(chan int, 1)
-			start.Exited = func(code int) { exits <- code }
-
-			got, err := w.supervisor.Supervise(w.ctx, start)
-			if err != nil || got == nil {
-				t.Fatal(err)
-
-				return
-			}
-			t.Cleanup(got.Close)
-
-			s, ok := got.(*session)
-			if !ok {
-				t.Fatal("unexpected session type")
-			}
-
-			create := receive(t, w.ctx, w.guest.created)
-			verifyContainer(t, create, start.Receipt)
-			w.noSecretInProcess(s.proxy.process.Pid)
-
-			status, answer := w.request(create.CACertificate, variant.host)
-			if status != http.StatusOK || answer != "authorized\n" {
-				t.Errorf("got response status %d and %d bytes", status, len(answer))
-			}
-			if leaks([]byte(answer)) {
-				t.Fatal("the response contained the token")
-			}
-
-			health, err := s.Health(w.ctx, guestv1.HealthParams{UnderscoreMeta: nil})
-			if err != nil || health.UptimeMs != 1000 {
-				t.Errorf("health: %+v, %v", health, err)
-			}
-
-			if _, err := s.Signal(w.ctx, guestv1.SignalParams{
-				Container:      &create.Name,
-				Signal:         guestv1.SignalNameTERM,
-				TaskId:         nil,
-				UnderscoreMeta: nil,
-			}); err != nil {
-				t.Errorf("signal: %v", err)
-			}
-
-			close(w.guest.exited)
-			if code := receive(t, w.ctx, exits); code != 7 {
-				t.Errorf("exit code = %d, want 7", code)
-			}
-			if err := s.Save(w.ctx); err != nil {
-				t.Errorf("save after the command exited: %v", err)
-			}
-			receive(t, w.ctx, s.Ended())
-
-			if err := s.Err(); err != nil {
-				t.Fatalf("unexpected result: %v", err)
-			}
-
-			w.noSecretInFiles()
+			verifySupervision(t, variant.host, variant.proxy)
 		})
+	}
+}
+
+func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string) string) {
+	t.Helper()
+
+	fixture := newWorld(t, proxy)
+	start := fixture.start(http.StatusOK)
+	exits := make(chan int, 1)
+	start.Exited = func(code int) { exits <- code }
+
+	got, err := fixture.supervisor.Supervise(fixture.ctx, start)
+	if err != nil || got == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(got.Close)
+
+	sessionState, ok := got.(*session)
+	if !ok {
+		t.Fatal("unexpected session type")
+	}
+
+	create := receive(fixture.ctx, t, fixture.guest.created)
+	verifyContainer(t, create, start.Receipt)
+	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
+
+	status, answer := fixture.request(create.CACertificate, host)
+	if status != http.StatusOK || answer != "authorized\n" {
+		t.Errorf("got response status %d and %d bytes", status, len(answer))
+	}
+
+	if leaks([]byte(answer)) {
+		t.Fatal("the response contained the token")
+	}
+
+	verifySession(t, fixture, sessionState, create.Name, exits)
+	fixture.noSecretInFiles()
+}
+
+func verifySession(
+	t *testing.T,
+	fixture *world,
+	sessionState *session,
+	container string,
+	exits <-chan int,
+) {
+	t.Helper()
+
+	health, err := sessionState.Health(fixture.ctx, guestv1.HealthParams{UnderscoreMeta: nil})
+	if err != nil || health.UptimeMs != 1000 {
+		t.Errorf("health: %+v, %v", health, err)
+	}
+
+	if _, err := sessionState.Signal(fixture.ctx, guestv1.SignalParams{
+		Container:      &container,
+		Signal:         guestv1.SignalNameTERM,
+		TaskId:         nil,
+		UnderscoreMeta: nil,
+	}); err != nil {
+		t.Errorf("signal: %v", err)
+	}
+
+	close(fixture.guest.exited)
+
+	if code := receive(fixture.ctx, t, exits); code != 7 {
+		t.Errorf("exit code = %d, want 7", code)
+	}
+
+	if err := sessionState.Save(fixture.ctx); err != nil {
+		t.Errorf("save after the command exited: %v", err)
+	}
+
+	receive(fixture.ctx, t, sessionState.Ended())
+
+	if err := sessionState.Err(); err != nil {
+		t.Fatalf("unexpected result: %v", err)
 	}
 }
 
@@ -161,16 +191,17 @@ func TestSuperviseRefusesStart(t *testing.T) {
 		t.Run(variant.name, func(t *testing.T) {
 			t.Parallel()
 
-			w := newWorld(t, realProxy)
-			start := w.start(variant.status)
+			fixture := newWorld(t, realProxy)
+			start := fixture.start(variant.status)
 			start.Receipt.Stopped = variant.stopped
 			listener := &observedListener{Listener: start.Guest, accepts: 0}
 			start.Guest = listener
 
-			s, err := w.supervisor.Supervise(w.ctx, start)
-			if s != nil || err == nil || !strings.Contains(err.Error(), variant.want) {
+			sessionState, err := fixture.supervisor.Supervise(fixture.ctx, start)
+			if sessionState != nil || err == nil || !strings.Contains(err.Error(), variant.want) {
 				t.Fatal("the supervisor did not report the credential refusal")
 			}
+
 			if listener.accepts != 0 {
 				t.Fatal("the supervisor accepted the guest after a refusal")
 			}
@@ -178,7 +209,8 @@ func TestSuperviseRefusesStart(t *testing.T) {
 			if leaks([]byte(err.Error())) {
 				t.Fatal("the error exposed the token")
 			}
-			w.noSecretInFiles()
+
+			fixture.noSecretInFiles()
 		})
 	}
 }
@@ -187,7 +219,10 @@ func TestReceiptDeadlineWithoutServer(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		receipt := workloads.Receipt{Deadline: time.Now().Add(time.Second)}
+		var receipt workloads.Receipt
+
+		receipt.Deadline = time.Now().Add(time.Second)
+
 		ctx, cancel := lifetime(t.Context(), receipt)
 		defer cancel()
 
@@ -198,6 +233,7 @@ func TestReceiptDeadlineWithoutServer(t *testing.T) {
 		}
 
 		<-ctx.Done()
+
 		if !errors.Is(ctx.Err(), context.DeadlineExceeded) || !time.Now().Equal(receipt.Deadline) {
 			t.Fatal("the workload did not end on the receipt's deadline")
 		}
@@ -206,6 +242,7 @@ func TestReceiptDeadlineWithoutServer(t *testing.T) {
 
 type observedListener struct {
 	net.Listener
+
 	accepts int
 }
 
@@ -217,7 +254,7 @@ func (l *observedListener) Accept() (net.Conn, error) {
 
 type world struct {
 	t          *testing.T
-	ctx        context.Context
+	ctx        context.Context //nolint:containedctx // All fixture requests share one test deadline.
 	dir        string
 	supervisor Supervisor
 	guest      *testGuest
@@ -235,10 +272,12 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) *world {
 	dir := t.TempDir()
 	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
 	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
+
 	log, err := os.Create(filepath.Join(dir, "proxy.log"))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = log.Close() })
 
 	return &world{
@@ -255,49 +294,22 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) *world {
 	}
 }
 
-func (w *world) start(status int) vmprovider.Boot {
-	w.t.Helper()
+func (fixture *world) start(status int) vmprovider.Boot {
+	fixture.t.Helper()
 
-	guest := localSocket(w.t, "guest")
-	server := localSocket(w.t, "link")
+	guest := localSocket(fixture.t, "guest")
+
+	server := localSocket(fixture.t, "link")
 	if guest == nil || server == nil {
-		w.t.Fatal("the test sockets are unavailable")
+		fixture.t.Fatal("the test sockets are unavailable")
 
-		return vmprovider.Boot{}
+		var absent vmprovider.Boot
+
+		return absent
 	}
 
-	var protocols http.Protocols
-	protocols.SetUnencryptedHTTP2(true)
-	link := new(http.Server)
-	link.Protocols = &protocols
-	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		switch request.URL.Path {
-		case "/v1/starts/start-1/credentials":
-			refuseOrSendCredentials(writer, request, status)
-		case "/v1/llm/requests":
-			answerModel(writer, request)
-		default:
-			writer.WriteHeader(http.StatusNotFound)
-		}
-	})
-	go func() { _ = link.Serve(server) }()
-	w.t.Cleanup(func() { _ = link.Close() })
-
-	dialer := new(net.Dialer)
-	peer, err := dialer.DialContext(w.ctx, "unix", guest.Addr().String())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	w.t.Cleanup(func() { _ = peer.Close() })
-
-	handler, err := guestapi.New(guestapi.Deps{Guest: w.guest})
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	handler.RegisterHTTP(mux)
-
-	go func() { _ = handler.Serve(w.ctx, peer, w.peer, mux) }()
+	fixture.serveLink(server, status)
+	fixture.serveGuest(guest)
 
 	create := guestclient.ContainerCreate{
 		Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
@@ -310,6 +322,7 @@ func (w *world) start(status int) vmprovider.Boot {
 		},
 		Stdin: false, Tty: false, WorkingDir: new("/workspace"),
 	}
+
 	return vmprovider.Boot{
 		ID: "wl_1",
 		Claim: workloads.Claim{
@@ -319,7 +332,7 @@ func (w *world) start(status int) vmprovider.Boot {
 			Reservation: 31,
 		},
 		Guest:        guest,
-		Identity:     w.host,
+		Identity:     fixture.host,
 		Create:       create,
 		AllowPrivate: nil,
 		Model:        nil,
@@ -342,14 +355,63 @@ func (w *world) start(status int) vmprovider.Boot {
 	}
 }
 
+func (fixture *world) serveLink(server net.Listener, status int) {
+	fixture.t.Helper()
+
+	var protocols http.Protocols
+	protocols.SetUnencryptedHTTP2(true)
+
+	link := new(http.Server)
+	link.Protocols = &protocols
+
+	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/v1/starts/start-1/credentials":
+			refuseOrSendCredentials(writer, request, status)
+		case "/v1/llm/requests":
+			answerModel(writer, request)
+		default:
+			writer.WriteHeader(http.StatusNotFound)
+		}
+	})
+	go func() { _ = link.Serve(server) }()
+
+	fixture.t.Cleanup(func() { _ = link.Close() })
+}
+
+func (fixture *world) serveGuest(listener net.Listener) {
+	fixture.t.Helper()
+
+	dialer := new(net.Dialer)
+
+	peer, err := dialer.DialContext(fixture.ctx, "unix", listener.Addr().String())
+	if err != nil {
+		fixture.t.Fatal(err)
+	}
+
+	fixture.t.Cleanup(func() { _ = peer.Close() })
+
+	handler, err := guestapi.New(guestapi.Deps{Guest: fixture.guest})
+	if err != nil {
+		fixture.t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	handler.RegisterHTTP(mux)
+
+	go func() { _ = handler.Serve(fixture.ctx, peer, fixture.peer, mux) }()
+}
+
 func localSocket(t *testing.T, name string) net.Listener {
 	t.Helper()
 
 	// Keep the Unix socket path short under Bazel's long test temporary paths.
+	//nolint:usetesting // Bazel paths can exceed the Unix socket limit.
 	dir, err := os.MkdirTemp("", "afakt-")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", filepath.Join(dir, name))
@@ -358,6 +420,7 @@ func localSocket(t *testing.T, name string) net.Listener {
 
 		return nil
 	}
+
 	t.Cleanup(func() { _ = listener.Close() })
 
 	return listener
@@ -384,6 +447,7 @@ func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, 
 
 func answerModel(writer http.ResponseWriter, request *http.Request) {
 	head := request.Header
+
 	harness, err := http.ReadRequest(bufio.NewReader(request.Body))
 	if err != nil || request.Method != http.MethodPost || head.Get("Afakt-Workload-Id") != "wl_1" ||
 		head.Get(
@@ -393,6 +457,7 @@ func answerModel(writer http.ResponseWriter, request *http.Request) {
 
 		return
 	}
+
 	defer func() { _ = harness.Body.Close() }()
 
 	if harness.URL.Path != "/private" ||
@@ -411,11 +476,19 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 	if create.TTY || create.Stdin || create.Hold || !slices.Equal(create.Args, receipt.Command) {
 		t.Fatal("the container did not get the receipt's command")
 	}
+
+	verifyTrust(t, create)
+}
+
+func verifyTrust(t *testing.T, create workloads.GuestContainer) {
+	t.Helper()
+
 	ca := x509.NewCertPool()
 	if !ca.AppendCertsFromPEM([]byte(create.CACertificate)) ||
 		!slices.Contains(create.Names, egress.ModelName) {
 		t.Fatal("the guest did not receive the model name and proxy authority")
 	}
+
 	for _, entry := range []string{
 		"ANTHROPIC_BASE_URL=https://llm.afakt.internal", "CLAUDE_CODE_OAUTH_TOKEN=placeholder",
 		"NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem", "CURL_CA_BUNDLE=/.afakt/ca/bundle.pem",
@@ -425,14 +498,15 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 			t.Errorf("the guest is missing %s", entry)
 		}
 	}
-	data, err := json.Marshal(create)
-	if err != nil || leaks(data) {
+
+	if leaks(fmt.Append(nil, create)) {
 		t.Fatal("the guest's container definition exposed a token")
 	}
 }
 
 type testGuest struct {
 	guestapi.Operations
+
 	created     chan workloads.GuestContainer
 	exited      chan struct{}
 	connections chan *testConnection
@@ -478,7 +552,10 @@ func (g *testGuest) ContainerExit(context.Context, string) (workloads.GuestExitW
 				Reason: "exited", Code: new(7), Started: time.Now(), Finished: time.Now(),
 			}, nil
 		case <-ctx.Done():
-			return workloads.GuestContainerExit{}, context.Cause(ctx)
+			return workloads.GuestContainerExit{}, fmt.Errorf(
+				"wait for test exit: %w",
+				context.Cause(ctx),
+			)
 		}
 	}, nil
 }
@@ -490,7 +567,10 @@ func (g *testGuest) NextConnection(ctx context.Context) (workloads.GuestConnecti
 
 		return workloads.GuestConnection{ID: "c1", Name: connection.host, Port: 443}, nil
 	case <-ctx.Done():
-		return workloads.GuestConnection{}, context.Cause(ctx)
+		return workloads.GuestConnection{}, fmt.Errorf(
+			"wait for test connection: %w",
+			context.Cause(ctx),
+		)
 	}
 }
 
@@ -503,7 +583,7 @@ func (g *testGuest) Connection(ctx context.Context, _ string) (workloads.GuestLi
 			Sent: connection.guest, Received: connection.guest, Done: ctx.Done(),
 		}, nil
 	case <-ctx.Done():
-		return workloads.GuestLink{}, context.Cause(ctx)
+		return workloads.GuestLink{}, fmt.Errorf("open the test connection: %w", context.Cause(ctx))
 	}
 }
 
@@ -520,33 +600,43 @@ type testConnection struct {
 	guest net.Conn
 }
 
-func (w *world) request(authority, host string) (int, string) {
-	w.t.Helper()
+func (fixture *world) request(authority, host string) (int, string) {
+	fixture.t.Helper()
 
 	program, peer := net.Pipe()
 	defer func() { _ = program.Close() }()
 	defer func() { _ = peer.Close() }()
 
 	select {
-	case w.guest.connections <- &testConnection{host: host, guest: peer}:
-	case <-w.ctx.Done():
-		w.t.Fatal(w.ctx.Err())
+	case fixture.guest.connections <- &testConnection{host: host, guest: peer}:
+	case <-fixture.ctx.Done():
+		fixture.t.Fatal(fixture.ctx.Err())
 	}
 
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM([]byte(authority)) {
-		w.t.Fatal("invalid workload authority")
+		fixture.t.Fatal("invalid workload authority")
 	}
+
 	config := new(tls.Config)
 	config.RootCAs, config.ServerName, config.MinVersion = roots, host, tls.VersionTLS13
 
 	conn := tls.Client(program, config)
-	if err := conn.HandshakeContext(w.ctx); err != nil {
-		w.t.Fatal(err)
+
+	err := conn.HandshakeContext(fixture.ctx)
+	if err != nil {
+		fixture.t.Fatal(err)
 	}
-	deadline, _ := w.ctx.Deadline()
+
+	return fixture.requestSite(conn, host)
+}
+
+func (fixture *world) requestSite(conn net.Conn, host string) (int, string) {
+	fixture.t.Helper()
+
+	deadline, _ := fixture.ctx.Deadline()
 	if err := conn.SetDeadline(deadline); err != nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 	}
 
 	_, err := fmt.Fprintf(
@@ -555,28 +645,31 @@ func (w *world) request(authority, host string) (int, string) {
 		host,
 	)
 	if err != nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 	}
+
 	request, err := http.NewRequestWithContext(
-		w.ctx,
+		fixture.ctx,
 		http.MethodGet,
 		"https://"+host+"/private",
 		nil,
 	)
 	if err != nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 	}
+
 	response, err := http.ReadResponse(bufio.NewReader(conn), request)
 	if err != nil || response == nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 
 		return 0, ""
 	}
+
 	defer func() { _ = response.Body.Close() }()
 
 	data, err := io.ReadAll(response.Body)
 	if err != nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 	}
 
 	return response.StatusCode, string(data)
@@ -622,14 +715,17 @@ func fixtureProxy(t *testing.T, dir string) string {
 	for name, data := range map[string][]byte{
 		"github.pem": ca, "github.addr": []byte(server.Listener.Addr().String()),
 	} {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+		err := os.WriteFile(filepath.Join(dir, name), data, 0o600)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	path := filepath.Join(dir, proxyFixture)
 	if err := os.Symlink(self, path); err != nil {
 		t.Fatal(err)
@@ -639,18 +735,26 @@ func fixtureProxy(t *testing.T, dir string) string {
 }
 
 func githubProxy() error {
-	dir := filepath.Dir(os.Args[0])
-	address, err := os.ReadFile(filepath.Join(dir, "github.addr"))
+	dir, err := os.OpenRoot(filepath.Dir(os.Args[0]))
+	if err != nil {
+		return fmt.Errorf("open the proxy fixture directory: %w", err)
+	}
+
+	defer func() { _ = dir.Close() }()
+
+	address, err := dir.ReadFile("github.addr")
 	if err != nil {
 		return err
 	}
-	ca, err := os.ReadFile(filepath.Join(dir, "github.pem"))
+
+	ca, err := dir.ReadFile("github.pem")
 	if err != nil {
 		return err
 	}
+
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(ca) {
-		return errors.New("missing stand-in GitHub CA")
+		return errFixtureCA
 	}
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
@@ -660,11 +764,14 @@ func githubProxy() error {
 	if err != nil {
 		return err
 	}
+
 	id, profile, socket := proxy.Workload()
+
 	endpoint, err := modelproxy.New(id, profile, socket, proxy.Hosts())
 	if err != nil {
 		return err
 	}
+
 	proxy.RegisterModels(endpoint)
 
 	return proxy.Run(context.Background())
@@ -672,24 +779,28 @@ func githubProxy() error {
 
 type fixtureDialer struct{ address string }
 
+//nolint:ireturn // Implements the proxy connections router dialer contract.
 func (d fixtureDialer) Dial(
 	ctx context.Context,
 	name string,
 	port uint16,
 ) (connections.Conn, error) {
 	if name != "api.github.com" || port != 443 {
-		return nil, errors.New("unexpected stand-in site")
+		return nil, errFixtureSite
 	}
+
 	conn, err := new(net.Dialer).DialContext(ctx, "tcp", d.address)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("dial the test site: %w", err)
 	}
+
 	if tcp, ok := conn.(*net.TCPConn); ok {
 		return tcp, nil
 	}
+
 	_ = conn.Close()
 
-	return nil, errors.New("unexpected stand-in connection type")
+	return nil, errFixtureConnection
 }
 
 func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certificate {
@@ -699,6 +810,7 @@ func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certific
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	cert := new(x509.Certificate)
 	cert.SerialNumber = big.NewInt(1)
 	cert.NotBefore, cert.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
@@ -714,45 +826,63 @@ func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certific
 	}
 
 	var identity tls.Certificate
+
 	identity.Certificate, identity.PrivateKey = [][]byte{der}, key
 
 	return identity
 }
 
-func (w *world) noSecretInProcess(pid int) {
-	w.t.Helper()
+func (fixture *world) noSecretInProcess(pid int) {
+	fixture.t.Helper()
 
-	if _, err := os.Stat("/proc/self/cmdline"); errors.Is(err, fs.ErrNotExist) {
+	processes, err := os.OpenRoot("/proc")
+	if errors.Is(err, fs.ErrNotExist) {
 		return // This system does not expose process arguments through procfs.
 	}
 
+	if err != nil {
+		fixture.t.Fatal(err)
+	}
+
+	defer func() { _ = processes.Close() }()
+
 	for _, process := range []int{pid, os.Getpid()} {
 		for _, name := range []string{"cmdline", "environ"} {
-			data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(process), name))
+			data, err := processes.ReadFile(filepath.Join(strconv.Itoa(process), name))
 			if err != nil || leaks(data) {
-				w.t.Fatalf("could not verify token absence from %s of a running process", name)
+				fixture.t.Fatalf(
+					"could not verify token absence from %s of a running process",
+					name,
+				)
 			}
 		}
 	}
 }
 
-func (w *world) noSecretInFiles() {
-	w.t.Helper()
+func (fixture *world) noSecretInFiles() {
+	fixture.t.Helper()
 
-	err := filepath.WalkDir(w.dir, func(path string, entry fs.DirEntry, err error) error {
+	files, err := os.OpenRoot(fixture.dir)
+	if err != nil {
+		fixture.t.Fatal(err)
+	}
+
+	defer func() { _ = files.Close() }()
+
+	err = fs.WalkDir(files.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || !entry.Type().IsRegular() {
 			return err
 		}
 
-		data, err := os.ReadFile(filepath.Clean(path))
+		data, err := files.ReadFile(path)
 		if leaks(data) {
-			return errors.New("a workload file contained the token")
+			return errFixtureSecret
 		}
 
 		return err
 	})
 	if err != nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 	}
 }
 
@@ -761,7 +891,7 @@ func leaks(data []byte) bool {
 		bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(testToken))))
 }
 
-func receive[T any](t *testing.T, ctx context.Context, receive <-chan T) T {
+func receive[T any](ctx context.Context, t *testing.T, receive <-chan T) T {
 	t.Helper()
 
 	select {

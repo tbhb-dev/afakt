@@ -18,7 +18,12 @@ import (
 
 // DisableCoreDumps prevents the supervisor and its children from dumping secrets.
 func DisableCoreDumps() error {
-	return unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{Cur: 0, Max: 0})
+	err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{Cur: 0, Max: 0})
+	if err != nil {
+		return fmt.Errorf("set the core dump limit: %w", err)
+	}
+
+	return nil
 }
 
 // SocketPair returns the supervisor's connection and the descriptor for the proxy.
@@ -41,6 +46,7 @@ func SocketPair() (net.Conn, *os.File, error) {
 
 	parent := os.NewFile(uintptr(fds[0]), "supervisor")
 	child := os.NewFile(uintptr(fds[1]), "proxy")
+
 	defer func() { _ = parent.Close() }()
 
 	conn, err := net.FileConn(parent)

@@ -22,6 +22,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
+var (
+	errStopped       = errors.New("the claimed start has a stop")
+	errNoCommand     = errors.New("the claimed start has no command")
+	errGuestIdentity = errors.New("the boot has an incomplete guest identity")
+	errGuestKey      = errors.New("encode the boot's private key")
+)
+
 // Supervisor starts the sibling proxy and manages its guest session.
 type Supervisor struct {
 	Proxy  string
@@ -30,6 +37,8 @@ type Supervisor struct {
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
 // when the returned session ends or Supervise fails.
+//
+//nolint:ireturn // The VM provider owns the boot session contract.
 func (s Supervisor) Supervise(
 	ctx context.Context,
 	start vmprovider.Boot,
@@ -37,6 +46,7 @@ func (s Supervisor) Supervise(
 	defer func() { _ = start.Guest.Close() }()
 
 	ctx, cancel := lifetime(ctx, start.Receipt)
+
 	proxy, guest, certificate, github, err := s.connect(ctx, start)
 	if err != nil {
 		cancel()
@@ -51,7 +61,9 @@ func (s Supervisor) Supervise(
 	err = createAndStart(ctx, guest, start, certificate, github)
 	if err != nil {
 		cancel()
+
 		_ = guest.Close()
+
 		<-proxy.done
 
 		return nil, err
@@ -102,7 +114,7 @@ func (s Supervisor) connect(
 
 	defer func() { _ = conn.Close() }()
 
-	proxy, ca, err := startProxy(ctx, s.Proxy, s.Stderr, conn, document)
+	proxy, certificate, err := startProxy(ctx, s.Proxy, s.Stderr, conn, document)
 	if err != nil {
 		return nil, nil, "", false, err
 	}
@@ -114,25 +126,27 @@ func (s Supervisor) connect(
 		return proxy, nil, "", false, fmt.Errorf("open the guest control session: %w", err)
 	}
 
-	return proxy, guest, ca, len(document.Credentials) != 0, nil
+	return proxy, guest, certificate, len(document.Credentials) != 0, nil
 }
 
 func prepare(ctx context.Context, start vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
 	if start.Receipt.Stopped {
-		return none, errors.New("the claimed start has a stop")
+		return none, errStopped
 	}
 
-	if err := ctx.Err(); err != nil {
+	err := ctx.Err()
+	if err != nil {
 		return none, fmt.Errorf("the claimed start has ended: %w", err)
 	}
 
 	if len(start.Receipt.Command) == 0 {
-		return none, errors.New("the claimed start has no command")
+		return none, errNoCommand
 	}
 
-	if err := proxyproc.DisableCoreDumps(); err != nil {
+	err = proxyproc.DisableCoreDumps()
+	if err != nil {
 		return none, fmt.Errorf("disable core dumps before reading credentials: %w", err)
 	}
 
@@ -154,12 +168,12 @@ func describe(start vmprovider.Boot) (handover.Document, error) {
 
 	cert := start.Identity.Certificate
 	if len(cert.Certificate) == 0 || len(start.Identity.Guest) == 0 {
-		return none, errors.New("the boot has an incomplete guest identity")
+		return none, errGuestIdentity
 	}
 
 	key, err := x509.MarshalPKCS8PrivateKey(cert.PrivateKey)
 	if err != nil {
-		return none, errors.New("encode the boot's private key")
+		return none, errGuestKey
 	}
 
 	defer clear(key)
@@ -219,7 +233,8 @@ func createAndStart(
 	}
 
 	if start.Created != nil {
-		if err := start.Created(); err != nil {
+		err := start.Created()
+		if err != nil {
 			return fmt.Errorf("record that the container was created: %w", err)
 		}
 	}

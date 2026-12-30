@@ -62,7 +62,7 @@ The workload proxy passes the site's answer to the program unchanged, and doesn'
 
 ### What to do
 
-When a workload's GitHub request gets `401`, check that the named secret still contains a valid GitHub token.
+When a workload's GitHub request gets `401`, check that the secret selected in the start contains a valid GitHub token.
 
 ### Not built yet
 

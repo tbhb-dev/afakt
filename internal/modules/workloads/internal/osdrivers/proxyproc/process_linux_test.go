@@ -44,12 +44,15 @@ func TestKillWithParent(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// #nosec G204 -- The subprocess is this compiled test.
 	parent := exec.CommandContext(ctx, self, "-test.run=^TestKillWithParent$")
 	parent.Env, parent.Stdin = []string{fixture + "=parent"}, reader
+
 	output, err := parent.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer func() { _ = output.Close() }()
 
 	if err := parent.Start(); err != nil {
@@ -60,6 +63,12 @@ func TestKillWithParent(t *testing.T) {
 		_ = parent.Wait()
 	}()
 
+	verifyChildEnds(ctx, t, output, parent.Process)
+}
+
+func verifyChildEnds(ctx context.Context, t *testing.T, output io.ReadCloser, parent *os.Process) {
+	t.Helper()
+
 	stop := context.AfterFunc(ctx, func() { _ = output.Close() })
 	defer stop()
 
@@ -68,7 +77,8 @@ func TestKillWithParent(t *testing.T) {
 		t.Fatal("the child did not start")
 	}
 
-	if err := parent.Process.Kill(); err != nil {
+	err := parent.Kill()
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -82,13 +92,15 @@ func TestKillWithParent(t *testing.T) {
 func runParent(t *testing.T) {
 	t.Helper()
 	runtime.LockOSThread()
+
 	defer runtime.UnlockOSThread()
 
 	child := exec.CommandContext(t.Context(), "/bin/cat")
 	child.Stdin, child.Stdout = os.Stdin, os.Stdout
 	proxyproc.KillWithParent(child)
 
-	if err := child.Start(); err != nil {
+	err := child.Start()
+	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = child.Wait() }()

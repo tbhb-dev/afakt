@@ -11,7 +11,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
-var version = "dev" //nolint:gochecknoglobals // The release build stamps the version.
+var version = "dev"
 
 func main() {
 	os.Exit(run(context.Background(), cli.Current(version), modules()))

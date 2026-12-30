@@ -19,8 +19,11 @@ import (
 )
 
 // New builds the model and credential endpoints of a workload.
-func New(id, profile, socket string, brokered map[string]http.Handler) (*llmproxy.Endpoint, error) {
+func New(
+	workloadID, profile, socket string, brokered map[string]http.Handler,
+) (*llmproxy.Endpoint, error) {
 	modelHosts := []string{}
+
 	if profile != "" {
 		ref, err := models.ParseRef(profile)
 		if err != nil {
@@ -33,14 +36,17 @@ func New(id, profile, socket string, brokered map[string]http.Handler) (*llmprox
 		}
 	}
 
+	//nolint:forbidigo // The model stream reports link failures to the harness.
 	var dialer net.Dialer
-	link := llmproxy.NewLink(id, profile, func(ctx context.Context) (net.Conn, error) {
+
+	link := llmproxy.NewLink(workloadID, profile, func(ctx context.Context) (net.Conn, error) {
 		conn, err := dialer.DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: socket, Net: "unix"})
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("connect to the model link: %w", err)
 		}
 
-		if err := sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer); err != nil {
+		err = sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
+		if err != nil {
 			_ = conn.Close()
 
 			return nil, err

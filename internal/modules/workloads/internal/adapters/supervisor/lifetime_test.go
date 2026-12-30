@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package supervisor
+package supervisor //nolint:testpackage // Tests inspect and stop their own child process.
 
 import (
 	"bufio"
@@ -26,33 +26,40 @@ import (
 
 const supervisorFixture = "supervisor-test-parent"
 
+var (
+	errFixtureArguments = errors.New("the supervisor fixture needs the proxy and the lifetime mode")
+	errFixtureSocket    = errors.New("the supervisor fixture needs a guest socket")
+)
+
 func TestKilledProxyEndsSession(t *testing.T) {
 	t.Parallel()
 
-	w := newWorld(t, realProxy)
-	start := w.start(http.StatusOK)
+	fixture := newWorld(t, realProxy)
+	start := fixture.start(http.StatusOK)
 
-	got, err := w.supervisor.Supervise(w.ctx, start)
+	got, err := fixture.supervisor.Supervise(fixture.ctx, start)
 	if err != nil || got == nil {
 		t.Fatal(err)
 
 		return
 	}
+
 	t.Cleanup(got.Close)
 
-	s, ok := got.(*session)
+	sessionState, ok := got.(*session)
 	if !ok {
 		t.Fatal("unexpected session type")
 
 		return
 	}
 
-	if err := s.proxy.process.Kill(); err != nil {
+	if err := sessionState.proxy.process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	receive(t, w.ctx, s.Ended())
 
-	if s.Err() == nil {
+	receive(fixture.ctx, t, sessionState.Ended())
+
+	if sessionState.Err() == nil {
 		t.Fatal("the supervisor treated proxy death as a successful command")
 	}
 }
@@ -64,101 +71,130 @@ func TestProxyDiesWithSupervisor(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 
-			w := newWorld(t, realProxy)
-			parent, machine := testGuestSocket(w)
-			defer func() { _ = parent.Close() }()
-
-			boot := new(vmprovider.Boot)
-			boot.ID, boot.Identity, boot.ServerSocket = "wl_death", w.host, filepath.Join(
-				w.dir,
-				"unused.sock",
-			)
-
-			document, err := describe(*boot)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var config bytes.Buffer
-			if err := document.Encode(&config); err != nil {
-				t.Fatal(err)
-			}
-
-			cmd := exec.CommandContext(w.ctx, fixtureParent(t, w.dir), w.supervisor.Proxy, mode)
-			cmd.ExtraFiles = []*os.File{parent}
-			cmd.Stdin, cmd.Stderr = &config, w.supervisor.Stderr
-			stdout, err := cmd.StdoutPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = stdout.Close() }()
-
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			defer func() {
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-			}()
-
-			_ = parent.Close()
-			stop := context.AfterFunc(w.ctx, func() { _ = stdout.Close() })
-			defer stop()
-
-			lines := bufio.NewReader(stdout)
-			if line, err := lines.ReadString('\n'); err != nil || line != "ready\n" {
-				t.Fatal("the proxy did not get ready")
-			}
-
-			if err := cmd.Process.Kill(); err != nil {
-				t.Fatal(err)
-			}
-
-			// The proxy inherited this pipe for stderr. EOF proves that it
-			// closed its copy following the supervisor's SIGKILL.
-			if _, err := io.Copy(io.Discard, lines); err != nil || w.ctx.Err() != nil {
-				t.Fatal("the proxy kept the supervisor's pipe open after SIGKILL")
-			}
-			receive(t, w.ctx, machine)
+			verifyParentDeath(t, mode)
 		})
 	}
 }
 
-func testGuestSocket(w *world) (*os.File, <-chan struct{}) {
-	w.t.Helper()
+func verifyParentDeath(t *testing.T, mode string) {
+	t.Helper()
 
-	listener := localSocket(w.t, "death")
+	fixture := newWorld(t, realProxy)
+
+	parent, machine := testGuestSocket(fixture)
+	defer func() { _ = parent.Close() }()
+
+	boot := new(vmprovider.Boot)
+	boot.ID, boot.Identity, boot.ServerSocket = "wl_death", fixture.host, filepath.Join(
+		fixture.dir,
+		"unused.sock",
+	)
+
+	document, err := describe(*boot)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var config bytes.Buffer
+	if err := document.Encode(&config); err != nil {
+		t.Fatal(err)
+	}
+
+	// #nosec G204 -- Launches only the fixture and built proxy.
+	cmd := exec.CommandContext(
+		fixture.ctx,
+		fixtureParent(t, fixture.dir),
+		fixture.supervisor.Proxy,
+		mode,
+	)
+	cmd.ExtraFiles = []*os.File{parent}
+	cmd.Stdin, cmd.Stderr = &config, fixture.supervisor.Stderr
+
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = stdout.Close() }()
+
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+
+	_ = parent.Close()
+
+	proveProxyEnds(fixture.ctx, t, stdout, cmd.Process)
+	receive(fixture.ctx, t, machine)
+}
+
+func proveProxyEnds(ctx context.Context, t *testing.T, stdout io.ReadCloser, parent *os.Process) {
+	t.Helper()
+
+	stop := context.AfterFunc(ctx, func() { _ = stdout.Close() })
+	defer stop()
+
+	lines := bufio.NewReader(stdout)
+	if line, err := lines.ReadString('\n'); err != nil || line != "ready\n" {
+		t.Fatal("the proxy did not get ready")
+	}
+
+	err := parent.Kill()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The proxy inherited this pipe for stderr. EOF proves that it
+	// closed its copy following the supervisor's SIGKILL.
+	if _, err := io.Copy(io.Discard, lines); err != nil || ctx.Err() != nil {
+		t.Fatal("the proxy kept the supervisor's pipe open after SIGKILL")
+	}
+}
+
+func testGuestSocket(fixture *world) (*os.File, <-chan struct{}) {
+	fixture.t.Helper()
+
+	listener := localSocket(fixture.t, "death")
 	if listener == nil {
-		w.t.Fatal("no test listener")
+		fixture.t.Fatal("no test listener")
+
 		return nil, nil
 	}
-	conn, err := new(net.Dialer).DialContext(w.ctx, "unix", listener.Addr().String())
+
+	conn, err := new(net.Dialer).DialContext(fixture.ctx, "unix", listener.Addr().String())
 	if err != nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 	}
-	w.t.Cleanup(func() { _ = conn.Close() })
+
+	fixture.t.Cleanup(func() { _ = conn.Close() })
 
 	accepted, err := listener.Accept()
 	if err != nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 	}
 	defer func() { _ = accepted.Close() }()
 
 	parent, err := proxyproc.GuestFile(accepted)
 	if err != nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 	}
 
-	handler, err := guest.New(guest.Deps{Guest: w.guest})
+	handler, err := guest.New(guest.Deps{Guest: fixture.guest})
 	if err != nil {
-		w.t.Fatal(err)
+		fixture.t.Fatal(err)
 	}
+
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
 	machine := make(chan struct{})
 	go func() {
 		defer close(machine)
-		_ = handler.Serve(w.ctx, conn, w.peer, mux)
+
+		_ = handler.Serve(fixture.ctx, conn, fixture.peer, mux)
 	}()
 
 	return parent, machine
@@ -171,6 +207,7 @@ func fixtureParent(t *testing.T, dir string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	path := filepath.Join(dir, supervisorFixture)
 	if err := os.Symlink(self, path); err != nil {
 		t.Fatal(err)
@@ -181,7 +218,7 @@ func fixtureParent(t *testing.T, dir string) string {
 
 func runFixtureParent() error {
 	if len(os.Args) != 3 {
-		return errors.New("the supervisor fixture needs the proxy and the lifetime mode")
+		return errFixtureArguments
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
@@ -189,7 +226,7 @@ func runFixtureParent() error {
 
 	socket := os.NewFile(handover.GuestDescriptor, "guest")
 	if socket == nil {
-		return errors.New("the supervisor fixture needs a guest socket")
+		return errFixtureSocket
 	}
 	defer func() { _ = socket.Close() }()
 
@@ -205,7 +242,9 @@ func runFixtureParent() error {
 	defer func() { _ = control.Close() }()
 	defer func() { _ = child.Close() }()
 
+	// #nosec G204 -- Argv names the test's built proxy.
 	cmd := exec.CommandContext(ctx, os.Args[1])
+
 	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{socket, child}
 	if os.Args[2] == "with parent-death enabled" {
 		proxyproc.KillWithParent(cmd)
@@ -227,13 +266,13 @@ func runFixtureParent() error {
 func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 	t.Parallel()
 
-	w := newWorld(t, realProxy)
-	start := w.start(http.StatusOK)
+	fixture := newWorld(t, realProxy)
+	start := fixture.start(http.StatusOK)
 	start.Receipt.Deadline = time.Unix(1, 0)
 	listener := &observedListener{Listener: start.Guest, accepts: 0}
-	start.ServerSocket, start.Guest = filepath.Join(w.dir, "unreachable.sock"), listener
+	start.ServerSocket, start.Guest = filepath.Join(fixture.dir, "unreachable.sock"), listener
 
-	_, err := w.supervisor.Supervise(w.ctx, start)
+	_, err := fixture.supervisor.Supervise(fixture.ctx, start)
 	if !errors.Is(err, context.DeadlineExceeded) || listener.accepts != 0 {
 		t.Fatalf("expired boot had %d accepts, returned %v", listener.accepts, err)
 	}

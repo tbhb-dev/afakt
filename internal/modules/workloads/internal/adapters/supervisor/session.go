@@ -18,6 +18,11 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 )
 
+var (
+	errExitCode = errors.New("the guest lost the container's exit code")
+	errSave     = errors.New("the guest did not confirm the workspace save")
+)
+
 type session struct {
 	guest      *guestclient.Session
 	proxy      *proxyProcess
@@ -56,35 +61,7 @@ func (s *session) Watch(ctx context.Context, _ time.Duration, _ io.Writer) {
 	}
 }
 
-func (s *session) awaitExit(ctx context.Context, exited func(int)) {
-	defer close(s.ended)
-	defer func() { _ = s.guest.Close() }()
-
-	answer, err := s.guest.ContainerExitWithResponse(ctx, s.container)
-
-	switch {
-	case ctx.Err() != nil:
-		s.err = context.Cause(ctx)
-	case err != nil:
-		s.err = fmt.Errorf("read the container's exit: %w", err)
-	case answer.JSON200 == nil || answer.JSON200.Code == nil:
-		s.err = errors.New("the guest lost the container's exit code")
-	default:
-		if exited != nil {
-			exited(*answer.JSON200.Code)
-		}
-
-		// The provider stops the VM after recording the exit. Keep its
-		// control session available during the workspace save.
-		<-s.proxy.done
-
-		return
-	}
-
-	s.cancel()
-	<-s.proxy.done
-}
-
+//nolint:ireturn // The control backend requires its tunnel interface.
 func (*session) Exec(
 	context.Context,
 	guestv1.ExecParams,
@@ -92,6 +69,7 @@ func (*session) Exec(
 	return guestv1.ExecResult{}, nil, unavailable("exec")
 }
 
+//nolint:ireturn // The control backend requires its tunnel interface.
 func (*session) Attach(
 	context.Context,
 	guestv1.AttachParams,
@@ -150,10 +128,39 @@ func (s *session) Save(ctx context.Context) error {
 
 	if answer.JSON200 == nil ||
 		!slices.Contains(answer.JSON200.Saved, guestclient.SavedDiskWorkspace) {
-		return errors.New("the guest did not confirm the workspace save")
+		return errSave
 	}
 
 	return nil
+}
+
+func (s *session) awaitExit(ctx context.Context, exited func(int)) {
+	defer close(s.ended)
+	defer func() { _ = s.guest.Close() }()
+
+	answer, err := s.guest.ContainerExitWithResponse(ctx, s.container)
+
+	switch {
+	case ctx.Err() != nil:
+		s.err = context.Cause(ctx)
+	case err != nil:
+		s.err = fmt.Errorf("read the container's exit: %w", err)
+	case answer.JSON200 == nil || answer.JSON200.Code == nil:
+		s.err = errExitCode
+	default:
+		if exited != nil {
+			exited(*answer.JSON200.Code)
+		}
+
+		// The provider stops the VM after recording the exit. Keep its
+		// control session available during the workspace save.
+		<-s.proxy.done
+
+		return
+	}
+
+	s.cancel()
+	<-s.proxy.done
 }
 
 func controlError(err error) error {

@@ -19,7 +19,10 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
-var errReady = errors.New("the workload proxy did not send its ready line")
+var (
+	errReady    = errors.New("the workload proxy did not send its ready line")
+	errHandover = errors.New("send the workload proxy its handover")
+)
 
 type proxyProcess struct {
 	control net.Conn
@@ -80,18 +83,22 @@ func launchProxy(
 	go func() {
 		// Linux ties the parent-death signal to this thread.
 		runtime.LockOSThread()
+
 		defer runtime.UnlockOSThread()
 		defer close(proxy.done)
 
 		err := cmd.Start()
 		proxy.process = cmd.Process
+
 		started <- err
+
 		if err == nil {
 			_ = cmd.Wait()
 		}
 	}()
 
-	if err := <-started; err != nil {
+	err = <-started
+	if err != nil {
 		return nil, "", fmt.Errorf("start the workload proxy: %w", err)
 	}
 
@@ -116,10 +123,11 @@ func launchProxy(
 func handOver(input io.WriteCloser, output io.Reader, document handover.Document) (string, error) {
 	err := document.Encode(input)
 	closeErr := input.Close()
+
 	clear(document.Credentials)
 
 	if err != nil || closeErr != nil {
-		return "", errors.New("send the workload proxy its handover")
+		return "", errHandover
 	}
 
 	scanner := bufio.NewScanner(output)

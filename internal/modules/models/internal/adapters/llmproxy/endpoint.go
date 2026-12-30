@@ -74,6 +74,7 @@ func (e *Endpoint) Serve(ctx context.Context, host string, conn net.Conn) {
 
 	handshake, cancel := context.WithTimeout(ctx, headTimeout)
 	err := secured.HandshakeContext(handshake)
+
 	cancel()
 
 	if err != nil {

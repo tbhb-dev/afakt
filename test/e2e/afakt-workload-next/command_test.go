@@ -19,11 +19,13 @@ func TestSupervisorCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// #nosec G204 -- The command is the supervisor Bazel built.
 	version, err := exec.CommandContext(t.Context(), path, "--version").CombinedOutput()
 	if err != nil || strings.TrimSpace(string(version)) == "" {
 		t.Fatalf("version = %q, %v", version, err)
 	}
 
+	// #nosec G204 -- The command is the supervisor Bazel built.
 	failure, err := exec.CommandContext(t.Context(), path, "--unexpected").CombinedOutput()
 	if err == nil || !strings.Contains(string(failure), "unknown flag") {
 		t.Fatalf("invalid flag = %q, %v", failure, err)

@@ -521,6 +521,7 @@ func claimedStart(t *testing.T, deadline time.Time) (Provider, workloads.Folder)
 	t.Helper()
 
 	provider := managedProvider(t)
+
 	err := errors.Join(
 		provider.Intend(anIntent()),
 		provider.Received(onlyStart(t, provider), aReceipt(deadline)),

@@ -16,21 +16,20 @@ import (
 
 // ServerLink streams the harness's HTTP messages to the server on the private link socket.
 type ServerLink struct {
-	transport *http.Transport
-	id        string
-	profile   string
+	transport  http.RoundTripper
+	workloadID string
+	profile    string
 }
 
 // NewLink makes the HTTP/2 client for one workload and profile.
-func NewLink(id, profile string, dial func(context.Context) (net.Conn, error)) *ServerLink {
+func NewLink(workloadID, profile string, dial func(context.Context) (net.Conn, error)) *ServerLink {
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
 
 	const pingAfter, linkTimeout = 15 * time.Second, 30 * time.Second
 
-	transport := new(
-		http.Transport,
-	) //nolint:forbidigo // The server receives streaming HTTP on a Unix socket.
+	//nolint:forbidigo // The server receives streaming HTTP on a Unix socket.
+	transport := new(http.Transport)
 	transport.Protocols = protocols
 	transport.DisableCompression = true
 	transport.HTTP2 = new(http.HTTP2Config)
@@ -46,7 +45,7 @@ func NewLink(id, profile string, dial func(context.Context) (net.Conn, error)) *
 		return conn, nil
 	}
 
-	return &ServerLink{transport: transport, id: id, profile: profile}
+	return &ServerLink{transport: transport, workloadID: workloadID, profile: profile}
 }
 
 // Send forwards message and returns the server's streaming response.
@@ -67,12 +66,10 @@ func (l *ServerLink) Send(
 
 	request.Header.Set("Content-Type", "message/http")
 	request.Header.Set("X-Forwarded-Host", host)
-	request.Header.Set("Afakt-Workload-Id", l.id)
+	request.Header.Set("Afakt-Workload-Id", l.workloadID)
 	request.Header.Set("Afakt-Profile", l.profile)
 
-	response, err := l.transport.RoundTrip(
-		request,
-	) //nolint:bodyclose // The model connection closes the stream.
+	response, err := l.transport.RoundTrip(request)
 	if err != nil {
 		return none, nil, fmt.Errorf("send the model request: %w", err)
 	}

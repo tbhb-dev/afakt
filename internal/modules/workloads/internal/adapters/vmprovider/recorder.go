@@ -96,8 +96,10 @@ func readAttempt(dir string, start ManagedStart) (marked, error) {
 
 // claim reads the worker's authority and the receipt from the same start record.
 func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
-	var claim workloads.Claim
-	var receipt workloads.Receipt
+	var (
+		claim   workloads.Claim
+		receipt workloads.Receipt
+	)
 	if r == nil {
 		return claim, receipt, errNoStart
 	}
@@ -108,6 +110,7 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 	if err != nil {
 		return claim, receipt, err
 	}
+
 	if !found || received.ManagedStart != r.boot.ManagedStart || received.Ended != "" {
 		return claim, receipt, errNotDue
 	}

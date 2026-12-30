@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package supervisor
+package supervisor //nolint:testpackage // The fuzz target tests the private decoder.
 
 import "testing"
 
 func FuzzCredentialAnswer(f *testing.F) {
+	f.Add([]byte(`{"credentials":[]}`))
+	f.Add([]byte(`{"credentials":[{"name":"github","kind":"github-token","token":"a"}]}`))
+	f.Add([]byte(`{"credentials":[{"name":"github","kind":"github-token","token":""}]}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		got, err := takeCredentials(data)
 		if err != nil {
@@ -19,6 +22,7 @@ func FuzzCredentialAnswer(f *testing.F) {
 		if len(got) > 32 {
 			t.Fatal("the client accepted too many credentials")
 		}
+
 		for _, cred := range got {
 			token := cred.Token.Reveal()
 			if cred.Name == "" || token == "" {
