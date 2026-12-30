@@ -110,7 +110,10 @@ internal/platform/lintpackages/modules.go union
 internal/platform/lintpackages/modules.go checkModuleBazel
 internal/platform/lintpackages/modules.go goStatements
 internal/platform/lintpackages/modules.go versions
+<<<<<<< HEAD
 internal/platform/retry/retry.go Call
+=======
+>>>>>>> origin/main
 internal/platform/retry/telemetry.go NewTelemetry
 internal/platform/safego/safego.go Run
 internal/platform/safego/safego.go Go
@@ -207,11 +210,23 @@ internal/platform/hostresources/hostresources.go Host.TotalMemory
 internal/platform/osdrivers/diskspace/diskspace.go Free
 internal/platform/osdrivers/diskspace/diskspace_unix.go free
 internal/platform/osdrivers/files/files.go CheckOwnedDir
+<<<<<<< HEAD
 internal/platform/osdrivers/files/files.go MakePrivate
 internal/platform/osdrivers/files/files.go SocketOwner
 internal/platform/osdrivers/files/files.go Used
 internal/platform/osdrivers/files/files.go wrap
 internal/platform/osdrivers/files/private_unix.go makePrivate
+=======
+internal/platform/osdrivers/files/files.go CloneFile
+internal/platform/osdrivers/files/files.go MarkSparse
+internal/platform/osdrivers/files/files.go NextData
+internal/platform/osdrivers/files/files.go OwnedDir
+internal/platform/osdrivers/files/files.go SocketOwner
+internal/platform/osdrivers/files/files.go Used
+internal/platform/osdrivers/files/files.go wrap
+internal/platform/osdrivers/files/private_unix.go checkOwnedDir
+internal/platform/osdrivers/files/private_unix.go ownedDir
+>>>>>>> origin/main
 internal/platform/osdrivers/files/private_unix.go owner
 internal/platform/osdrivers/files/sparse_unix.go used
 internal/platform/osdrivers/folders/config_linux.go hostConfigFiles
@@ -229,25 +244,11 @@ internal/platform/osdrivers/folders/local.go workloads
 internal/platform/osdrivers/memory/memory.go Total
 internal/platform/osdrivers/memory/memory_linux.go total
 internal/platform/osdrivers/process/process.go Detach
-internal/platform/osdrivers/process/process.go Group
 internal/platform/osdrivers/process/process.go Groups
 internal/platform/osdrivers/process/process.go KillGroup
 internal/platform/osdrivers/process/process.go Terminate
-internal/platform/osdrivers/process/process_linux.go allEnded
-internal/platform/osdrivers/process/process_unix.go attributes
 internal/platform/osdrivers/process/process_unix.go detach
-internal/platform/osdrivers/process/process_unix.go group
-internal/platform/osdrivers/process/process_unix.go killGroup
 internal/platform/osdrivers/process/process_unix.go terminate
-internal/platform/osdrivers/programs/programs.go Point
-internal/platform/osdrivers/programs/programs.go Sync
-internal/platform/osdrivers/programs/programs.go isLink
-internal/platform/osdrivers/programs/programs_linux.go Linux.Executable
-internal/platform/osdrivers/programs/programs_linux.go Linux.Folders
-internal/platform/osdrivers/programs/programs_linux.go Linux.Platform
-internal/platform/osdrivers/programs/programs_linux.go Linux.Point
-internal/platform/osdrivers/programs/programs_linux.go Linux.Sync
-internal/platform/osdrivers/programs/programs_linux.go New
 internal/platform/osdrivers/service/service.go Ours
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Disable
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Enable
@@ -323,6 +324,14 @@ internal/platform/events/relay/relay.go outboxRelayWorkflow
 
 # RFC 0018 server code is waiting for its server program to call these.
 internal/platform/apiroute/answer.go On
+
+# The image download of RFC 0018's new tree will call them, as
+# internal/adapter/outbound/vmimage calls the old copies: Unreachable to judge a
+# failed request, and SignIn, with address, to keep the private image's sign-in
+# at its registry. tbhb-dev/afakt#3008.
+internal/platform/registryhttp/registry.go SignIn.RoundTrip
+internal/platform/registryhttp/registry.go Unreachable
+internal/platform/registryhttp/registry.go address
 
 # RFC 0018 server code is waiting for its server program to call these.
 internal/platform/apiroute/answer.go Find
