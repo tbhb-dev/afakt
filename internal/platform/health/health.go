@@ -46,7 +46,7 @@ func Handler(
 	// A program that stops is still alive, so these checks don't end with service.
 	mux.HandleFunc("GET /healthz", healthz(reused(context.WithoutCancel(service), checks.live)))
 	mux.HandleFunc("GET /readyz", readyz(
-		func() bool { return service.Err() != nil }, reused(service, checks.ready),
+		func() bool { return service.Err() != nil }, checks.askReady(service),
 	))
 
 	return mux, nil
