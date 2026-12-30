@@ -343,7 +343,7 @@ components:
   httpapi_guest: {in: internal/httpapi/guest}
   platform_safego: {in: internal/platform/safego}
   # RFC 0018: afakt-workload-proxy.
-  cmd_workload_proxy: {in: cmd/afakt-workload-proxy}
+  cmd_workload_proxy: {in: cmd/afakt-workload-proxy-next}
   workloads_afaktworkloadproxy: {in: internal/modules/workloads/afaktworkloadproxy}
   workloads_connections: {in: internal/modules/workloads/internal/adapters/connections}
   workloads_githubapi: {in: internal/modules/workloads/internal/adapters/githubapi}

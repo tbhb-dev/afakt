@@ -8,13 +8,13 @@ load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
 repo_files()
 
 go_library(
-    name = "afakt-workload-proxy_lib",
+    name = "afakt-workload-proxy-next_lib",
     srcs = [
         "main.go",
         "modules.go",
         "run.go",
     ],
-    importpath = "go.tbhb.dev/afakt/cmd/afakt-workload-proxy",
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-workload-proxy-next",
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/modules/workloads/afaktworkloadproxy",
@@ -23,8 +23,8 @@ go_library(
 )
 
 go_binary(
-    name = "afakt-workload-proxy",
-    embed = [":afakt-workload-proxy_lib"],
+    name = "afakt-workload-proxy-next",
+    embed = [":afakt-workload-proxy-next_lib"],
     pure = "on",
     # Lint the program as built, without cgo.
     tags = ["go-lint"],
@@ -33,9 +33,9 @@ go_binary(
 )
 
 go_test(
-    name = "afakt-workload-proxy_test",
+    name = "afakt-workload-proxy-next_test",
     srcs = ["main_test.go"],
-    embed = [":afakt-workload-proxy_lib"],
+    embed = [":afakt-workload-proxy-next_lib"],
     deps = ["//internal/platform/cli"],
 )
 
@@ -63,5 +63,5 @@ linked_test(
         "golang.org/x/term",
     ],
     allowed_prefixes = ["github.com/oapi-codegen/runtime"],
-    binary = ":afakt-workload-proxy",
+    binary = ":afakt-workload-proxy-next",
 )

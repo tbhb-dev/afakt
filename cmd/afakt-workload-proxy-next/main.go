@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command afakt-workload-proxy holds the connection of one boot of one workload's guest, and carries the connections of
-// its programs. The supervisor of the workload starts it, and hands it what it needs on standard input and on two
-// descriptors.
+// Command afakt-workload-proxy-next is afakt-workload-proxy of the new tree of RFC 0018. It holds the connection of
+// one boot of one workload's guest, and carries the connections of its programs. The supervisor of the workload starts
+// it, and hands it what it needs on standard input and on two descriptors.
 package main
 
 import (

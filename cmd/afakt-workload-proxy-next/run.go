@@ -12,7 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
-var errArguments = errors.New("afakt-workload-proxy takes no argument but --version. " +
+var errArguments = errors.New("afakt-workload-proxy-next takes no argument but --version. " +
 	"The supervisor of a workload starts it")
 
 // run reads the supervisor's handover, builds the proxy, and runs it until the workload's end.

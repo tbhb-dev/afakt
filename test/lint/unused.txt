@@ -303,7 +303,7 @@ internal/modules/workloads/internal/handover/secret.go Token.String
 internal/modules/workloads/internal/handover/handover.go DecodeReady
 internal/modules/workloads/internal/handover/handover.go Document.Encode
 
-# cmd/afakt-workload-proxy will call them when it joins the module models
+# cmd/afakt-workload-proxy-next will call them when it joins the module models
 # (tbhb-dev/afakt#2758).
 internal/modules/workloads/afaktworkloadproxy/register.go Module.Hosts
 internal/modules/workloads/afaktworkloadproxy/register.go Module.RegisterModels
