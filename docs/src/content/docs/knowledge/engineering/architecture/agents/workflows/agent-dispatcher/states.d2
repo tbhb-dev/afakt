@@ -18,7 +18,7 @@ start: "" {
 finished: finished {
   style.double-border: true
 }
-fault: "The result is incomplete\nA second launch has the same work\nA draft fails its schema" {
+fault: "The result is incomplete\nA second launch has the same work\nThe output folder fails" {
   class: fault
   link: "faults.md#faults"
 }
@@ -31,12 +31,12 @@ checking -> preparing: checks pass
 preparing -> binding: spec ready
 binding -> queued: "bound and\nreleased"
 queued -> switching: another account
-switching -> binding: "old start ended,\nnew number"
+switching -> binding: "old instance ended,\nnew number"
 switching -> queued: claimed already
 switching -> collecting: a stop
 queued -> running: the harness runs
 queued -> queued: hold until reset
-queued -> collecting: the start ends first
+queued -> collecting: the instance ends first
 running -> collecting: the workload ends
 collecting -> finished: result stored
 checking -> finished: twin or stop

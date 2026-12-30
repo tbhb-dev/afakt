@@ -27,8 +27,8 @@ These are the calls from the [design of agents](../../agents/execution.md#agents
 | Call | What it does |
 | --- | --- |
 | `CreateAgent` | Creates an agent with its first launch, and returns the agent's ID without waiting for the launch. If afakt refuses to create the agent, it returns an error with the reason |
-| `Wait` | Waits for the end of the agent's open launch, and returns its result |
-| `Send` | Gives the same agent more work, which makes a new launch. It returns the result after the end of that launch |
+| `Wait` | Waits until the agent has done its current work, and returns the result. For a conversation, that's the end of the turn, and its launch can go on |
+| `Send` | Gives the same agent more work, as a message to its conversation. It returns the result at the end of that turn. The message makes a new launch only if [none is open that can take it](../../agents/execution.md#more-work-for-an-agent) |
 | `ExecuteAgent` | `CreateAgent` and `Wait` in one call |
 
 - **These workflows use `CreateAgent` and `Wait`, and not `ExecuteAgent`.** Between the two, an activity called `RecordAgent` writes the agent's ID to the record that the work belongs to. A build and its pull have separate workflows, and the later one finds the agent only there.
@@ -62,19 +62,11 @@ After a third refusal, there's a question, whoever the maker is. Each new maker 
 
 ### What carries over
 
-Each launch after the first can choose a level with [`continuationPolicy`](../../agents/spec/later-launches.md#home-folder). Without a choice, the value from the agent's spec counts. The levels belong to the design of agents:
+[The continuation policy](../../agents/tasks-and-conversations.md#continuation-policy) says what a new launch gets of the ones before it. The workspace stays at every level.
 
-| Level | What the next launch finds |
-| --- | --- |
-| `none` | A new start from the spec |
-| `memory` | The same, and what the harness noted for itself |
-| `session` | The same as with `memory`, and the conversation |
+**Each `Send` on these pages goes on with the agent's conversation.** The maker then knows what it tried, and a reviewer doesn't have to read everything again for one missing line.
 
-Settings, hooks, and servers for the Model Context Protocol (MCP) always come from the spec. `/workspace` and `/output` stay at every level.
-
-**Each `Send` on these pages uses `session`.** The maker then knows what it tried, and a reviewer doesn't have to read everything again for one missing line.
-
-**A draft from an earlier launch can look like a new one,** because `/output` stays. For that reason, each prompt has the number of the attempt, and the agent writes it into its drafts. A draft with another number counts as missing.
+**Files of an earlier turn stay in the output folder,** so a draft there can look like a new one. To tell that a turn did something, a workflow relies on [`results.json`](../../workloads/input-output.md#output), checked against a `resultsSchema`.
 
 ### After a failed launch
 
@@ -83,7 +75,7 @@ afakt doesn't try again by itself. The workflow does, with `Send`, or with a new
 **Sometimes a worker stops reporting** while an agent works there:
 
 1. The call keeps waiting until the worker reports again. Only a person can end the launch before that. No second agent starts in the meantime.
-2. Once the launch has ended as lost, the workflow gives the same agent the work again, at the level `session`.
+2. Once the launch has ended as lost, the workflow gives the same agent the work again. Its conversation goes on.
 3. That prompt says to check first what's already there: what somebody pushed, and what the agent has written or commented.
 
 What a lost workload leaves behind isn't settled, and nobody has tested it. Without the conversation, the agent goes on from its workspace and the records.

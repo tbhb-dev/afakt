@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy0fd6bat79gf293qxc
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a suspended instance can't resume from its saved memory
+  system: server
+  shall: end the instance and continue from its disks with a new one
+x-afakt-reason: Saved memory is one file on one computer, and the conversation has to outlast it.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  damaged-memory:
+    method: test
+    level: whole
+    shows: Somebody changes the file with the saved memory. The message gets a new instance with the files from the suspension.
+  no-free-slot:
+    method: test
+    level: part
+    shows: A message arrives and the worker has no free slot. The memory goes, and a worker that fits takes the message.

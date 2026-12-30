@@ -198,4 +198,4 @@ Arguments travel as JSON, so `afakt` refuses bytes that aren't UTF-8, and the su
 - **`afakt-workload-proxy`,** a separate process without rights, reads everything that the guest sends.
 - **`afakt-guest-agent`** replaces `afakt-guest-init`, with s6 as the first process in the guest.
 - **The launcher applies Landlock** in the container before it becomes the command. [Container processes](container-init.md) describes it.
-- **`start` boots an exited workload again.** When the main process ends today, the supervisor records the status. It asks the guest to save before stopping the virtual machine.
+- **The end of the command finishes a [one-off workload](instances.md#one-off-workloads).** When the main process ends today, the supervisor records the status. It asks the guest to save before stopping the virtual machine.

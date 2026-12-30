@@ -34,10 +34,16 @@ In the sidebar, a ring marks each design page that's in progress or a draft.
 
 | Page | Covers |
 | --- | --- |
-| [Workload model](model.md) | How the containers of a workload share one virtual machine and its network. Also covers the types and the status of a workload. Defines the terms that the other workload pages use. |
-| [Workload spec](spec/index.md) | The document that says what one workload runs. Has an example and a list of the pages about the fields, rules, templates, volumes, and resources. |
-| [Workload lifecycle](lifecycle.md) | The states of a workload, the commands and events that move it between them, how the end of the command stops the virtual machine, how the lease ends a workload, how suspending stores its files, and what each step keeps or drops. |
-| [Workload scheduling](scheduling.md) | How a workload gets its worker. Covers the needs in a spec, the list of workers, the waiting list, the choice, the reservation and its claim, the end of a start, failures, and a comparison with Kubernetes. |
+| [Workload model](model.md) | How the containers of a workload share one virtual machine and its network. Also covers the status of a workload. Defines the terms that the other workload pages use. |
+| [Workloads and instances](instances.md) | The lasting workload and the instance for each boot. Covers what survives, the template, spec and status, owners, starting and stopping, idle conversations, phases, what a change of each field does, and crashes. |
+| [Storage](storage.md) | Which disk belongs to whom, how the server stores copies, and what afakt deletes by age. |
+| [Snapshots](snapshots.md) | Copies of the lasting disks of a workload, how the next step of a workflow starts from one, and how the server and workflows get at a workload's files. |
+| [Input and output](input-output.md) | How a workload gets parameters and files, how it hands back results and files, and how a workflow passes them on to the next workload. |
+| [Kept files and saved memory](kept-files.md) | What kept disks and saved memory change for security, which files each boot takes fresh, and which rights a change adds. |
+| [Trials for workloads and instances](instance-trials.md) | What nobody knows yet about resuming, disks, and restrictions, and what each unknown blocks. |
+| [Workload spec](spec/index.md) | The document that says what one workload runs. Has an example and a list of the pages about the fields, rules, volumes, and resources. |
+| [Workload lifecycle](lifecycle.md) | The commands and events that move a workload and its instances on, how the end of the command stops the virtual machine, how a lease ends an instance, how afakt deletes a workload, and what each step keeps or drops. |
+| [Workload scheduling](scheduling.md) | How a workload gets its worker. Covers the needs in a spec, the list of workers, the waiting list, the choice, the reservation and its claim, the end of an instance, failures, and a comparison with Kubernetes. |
 | [What workloads offer to launchers](launchers.md) | The operations for code that runs workloads for a purpose of its own, such as the agents layer. Covers starting and waiting from a workflow, content outside workflows, holds, and exclusive use. |
 | [Supervision](supervision.md) | The host processes behind a workload. Covers the supervisor and its proxy, their start and their end, the drivers for each hypervisor, an unresponsive guest, adoption after a restart, logs, and local workloads. |
 | [Workload identity](identity.md) | The ID and hostname of a workload, its keys, how its guest and its supervisor authenticate, which identity a request gets, who may use the workload, and the tests that cover it all. |

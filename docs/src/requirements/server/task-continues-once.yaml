@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb24ppxxfakvtk1h5xfhbvck
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: something interrupts a task whose agent had started
+  system: server
+  shall: continue it by itself, up to the limit of its spec, which is once by default
+x-afakt-reason: Nobody may be watching a task, and one that crashes each time must not run forever.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  first-crash:
+    method: test
+    level: whole
+    shows: The virtual machine of a task crashes. A new instance continues the task with a prompt to check what's done.
+  second-crash:
+    method: test
+    level: part
+    shows: A second crash ends the task as `Failed` with the reason `Interrupted`.
