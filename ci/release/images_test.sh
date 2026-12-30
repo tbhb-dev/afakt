@@ -419,6 +419,10 @@ sign key "$cert" -noattr
 publish
 grep -qx publish=true "$GITHUB_OUTPUT"
 test -s work/signed/hyperv-amd64.tar
+# The name of an image with the new guest programs ends with its architecture too.
+case_name="verify a signed image with the new guest programs"
+cp work/signed/hyperv-amd64.tar next-hyperv-amd64.tar
+python3 ci/release/verify_vm.py next-hyperv-amd64.tar "$cert"
 
 # latest moves only after the index and every platform manifest verify.
 cat >bin/cosign <<'STUB'

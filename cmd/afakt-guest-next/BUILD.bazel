@@ -26,6 +26,16 @@ go_library(
 )
 
 go_binary(
+    name = "guest_arm64",
+    embed = [":afakt-guest-next"],
+    goarch = "arm64",
+    goos = "linux",
+    pure = "on",
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_binary(
     name = "guest_amd64",
     embed = [":afakt-guest-next"],
     goarch = "amd64",

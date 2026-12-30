@@ -10,6 +10,10 @@ cp "$2" "$stage/input/guest"
 cp "$3" "$stage/input/init"
 build=$4
 out=$5
+# An image with the new guest programs also gets afakt-guest.
+if [ -n "${AFAKT_GUEST:-}" ]; then
+  cp "$AFAKT_GUEST" "$stage/input/afakt-guest"
+fi
 cp "$6" "$stage/input/launch"
 cp "$7" "$stage/input/runc"
 # The pin's URL is the one place that names runc's version.
