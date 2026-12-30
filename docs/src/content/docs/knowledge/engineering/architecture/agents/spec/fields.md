@@ -117,7 +117,7 @@ While a launch waits, its `reason` says for what, and `createdAt` since when. It
 
 ## Refused requests
 
-The server checks the whole spec before it stores anything. For a bad value, it answers `400 invalid-request` with the field in `errors[].field`, such as `harnessSettings.deniedTools`. A key that the schema doesn't know, a `null`, or a wrong JSON type also gets `400`, without the field. An unknown agent gets `404`.
+The server checks the whole spec before it stores anything. For a bad value, it answers `400 invalid-request` with the field in `errors[].field`, such as `harnessSettings.deniedTools`. A key that the schema doesn't know also gets `400`, with the key as the field. For a `null` or a wrong JSON type, the `400` has no field. An unknown agent gets `404`.
 
 On `main`, the launch route checks five settings with `ValidateExecutionSettings` in `internal/domain/agent/settings.go`: the harness, the provider of the profile, `model`, `effort`, and `allowedCommands`. A request with a bad one gets an error for the first of them in that order. The agent routes are to use the same function. A launch has no `mode`, and no other key of `harnessSettings`.
 

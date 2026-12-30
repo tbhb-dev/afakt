@@ -41,13 +41,13 @@ In the first build, an agent has one launch. This page is the plan for more of t
 
 ## Home folder
 
-**Each launch starts with a home folder that's new from the image.** Otherwise, an agent could leave a hook there for its next launch. What a new launch keeps besides the workspace and `/output` depends on `continuationPolicy`, where `session` includes `memory`:
+**Each launch starts with a home folder that's new from the image.** Otherwise, an agent could leave a hook there for its next launch. What a new launch keeps besides the workspace and `/output` depends on `continuationPolicy`, where `Session` includes `Memory`:
 
 | `continuationPolicy` | What the new launch gets |
 | --- | --- |
-| `none` | A new start from the spec |
-| `memory` | Also what the harness noted for itself |
-| `session` | Also the conversation. It becomes the default, because a long task or one that lost its machine needs it |
+| `None` | A new start from the spec |
+| `Memory` | Also what the harness noted for itself |
+| `Session` | Also the conversation. It becomes the default, because a long task or one that lost its machine needs it |
 
 - **Settings, hooks, and servers** come from the spec again at every level. Restored files never replace them.
 - **With another harness,** a launch gets nothing of the conversation or the memory.
