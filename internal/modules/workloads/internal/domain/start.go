@@ -40,7 +40,8 @@ type StartRecord struct {
 func (s StartRecord) Receipt() workloads.Receipt {
 	return workloads.Receipt{
 		Control: s.ClaimControl, Run: s.ClaimRun, ClaimedAt: s.ClaimedAt,
-		Deadline: s.Deadline, Stopped: !s.StopRequestedAt.IsZero(), Command: nil, LLMProfile: "",
+		Deadline: s.Deadline, ExpiresAt: time.Time{}, Stopped: !s.StopRequestedAt.IsZero(),
+		Command: nil, LLMProfile: "",
 	}
 }
 

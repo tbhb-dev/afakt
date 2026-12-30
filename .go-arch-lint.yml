@@ -1101,10 +1101,6 @@ deps:
                   out_workeridentity, out_hostresources, s_testkit]
 
   # The image disk and the VM sandbox of the workloads module
-  platform_atomicfile: {mayDependOn: [platform_atomicfile, platform_files]}
-  platform_files:
-    mayDependOn: [platform_files, platform_atomicfile]  # Only a test uses atomicfile.
-    canUse: [xsys, rapid]  # Only a test can use rapid.
   workloads_imagedisk:
     mayDependOn: [workloads_imagedisk, workloads_imagedisktest, api_guest, platform_atomicfile, platform_files]
     canUse: [erofs, compress, oci_registry, jsonschema_go]

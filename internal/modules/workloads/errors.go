@@ -157,3 +157,15 @@ type RefusalError struct {
 }
 
 func (r RefusalError) Error() string { return "the server refused it for good: " + r.Answer }
+
+// PreparationError says why a worker couldn't prepare a start, as one of the
+// reasons of a [Refusal].
+type PreparationError struct {
+	Reason string
+	Cause  error
+}
+
+func (e PreparationError) Error() string { return e.Reason + ": " + e.Cause.Error() }
+
+// Unwrap returns what went wrong.
+func (e PreparationError) Unwrap() error { return e.Cause }

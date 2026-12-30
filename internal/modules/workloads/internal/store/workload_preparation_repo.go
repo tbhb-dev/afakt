@@ -60,11 +60,13 @@ func (s *Store) ReadPreparation(
 		Start:  record,
 		Worker: worker.row(claim.WorkerID),
 		Needs: workloads.Preparation{
-			WorkloadID:  "",
-			Image:       "",
-			ImageDigest: "",
-			VCPUs:       0,
-			Memory:      "",
+			WorkloadID:     "",
+			Image:          "",
+			ImageDigest:    "",
+			VCPUs:          0,
+			Memory:         "",
+			WorkspaceBytes: 0,
+			ScratchBytes:   0,
 		},
 		Unreadable: nil,
 	}
