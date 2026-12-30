@@ -6,7 +6,8 @@ load("@rules_go//go:def.bzl", "go_test")
 
 repo_files()
 
-# It's run by name, on Linux only, and `manual` keeps it out of every other run.
+# It's run by name, on Linux only, because it reads /proc. `manual` keeps it out of every
+# other run.
 go_test(
     name = "webhooks_test",
     size = "large",
@@ -22,7 +23,6 @@ go_test(
         "exclusive",
         "manual",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//internal/modules/github",
         "//internal/modules/github/afaktserver",
