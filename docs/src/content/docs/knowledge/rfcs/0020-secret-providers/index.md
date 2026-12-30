@@ -9,7 +9,7 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T12:24:38Z"
 tags: [secrets, go, layout]
-sidebar: {label: "Secret providers", order: 0}
+sidebar: {label: "Overview", order: 0}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -83,11 +83,12 @@ An adapter can do two jobs for a vendor, and they stay apart:
 | The stored secret | Gets a new version | Doesn't change |
 | Who starts it | `secrets`, one at a time for each secret | `github`, when a caller needs a token |
 | Interface | `Refresher` of RFC-0010 | None in `secrets` |
-| The result | Goes into the secret store | Is only in memory: in `github`, and for a workload also in its supervisor and proxy |
+| The result | Goes into the secret store | Is only in memory: in `github`, and for a workload where [credential brokering](../0009-credential-brokering/index.md) keeps its credentials |
 
 **Only `github` ever gets the key of an App.** The rest of the server gets tokens from it. Each token is for one recipient, with only the repositories and permissions that this recipient needs:
 
-- **The recipient is part of the grant and of its audit record.** It's a workload with its entry, a launch with its server for the Model Context Protocol (MCP), or `github` itself. Without that record, nobody gets a token.
+- **The recipient is part of the grant and of its audit record.** It's a workload with its entry, a launch with its server for the Model Context Protocol (MCP), the record of an MCP server, or `github` itself. Without that record, nobody gets a token.
+- **The server also lists an MCP server's tools without a launch,** such as when a person creates the MCP server, and in its daily check. `github` gives such a token to the MCP server's own record for that one listing, and revokes it right after. The audit record names that MCP server.
 - **For tools, the token goes only to GitHub's own MCP server.** `github` refuses any other, so a changed address can't get one.
 - **A token never goes to a second recipient,** even one with the same repositories and permissions. Otherwise, the audit record would be wrong, and the end of one recipient would take the other's token away.
 - **`github` revokes a token** when its recipient ends, and after a rotation or deletion of the key. Without an answer from GitHub, or after a restart of the server, which loses the tokens in memory, they end by themselves within an hour.
@@ -133,7 +134,7 @@ A registry whose passwords come from a key and end after some hours gets its own
 
 | What | When | Reason |
 | --- | --- | --- |
-| `mcp-login`, a sign-in with OAuth to any MCP server | When afakt uses a server that needs one | The only one planned is GitHub's, which takes [tokens of an App](https://github.com/github/github-mcp-server/blob/main/docs/policies-and-governance.md) according to its documentation |
+| `mcp-login`, a sign-in with OAuth to any MCP server | When afakt uses a server that needs one | The only one planned is GitHub's, which takes [tokens of an App](https://github.com/github/github-mcp-server/blob/207d8afeace9a8e764f0a54b1aeabe80be6c9b76/docs/policies-and-governance.md) according to its documentation |
 | A shared package for OAuth | With the second module that repeats the code | The first one shows what's common |
 | Connecting a service from the web UI | With the first vendor that needs a browser | No type here does, apart from model sign-ins, which run in a terminal |
 | People who sign in to afakt | Never here | That says who may call afakt, and isn't a secret for another service |
