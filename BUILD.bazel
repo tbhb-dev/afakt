@@ -462,7 +462,7 @@ go_deadcode_test(
     name = "deadcode_test",
     srcs = [":go_targets"],
     filter = "^go[.]tbhb[.]dev/afakt/",
-    known = "//test/lint:unused.txt",
+    known = "//test/lint:unused_list",
     target_compatible_with = ["@platforms//os:linux"],
     test = False,
 )
