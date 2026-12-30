@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+    title: Rate limits for the REST API
+  - resource: https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api
+    title: Best practices for using the REST API
+x-afakt-id: 01mb1wav9pedvv9f073b9cvjdr
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: allows at most 100 requests at once, and tells clients to send them one after another
+x-afakt-consequence: A client that sends requests in parallel can run into a limit, and GitHub then refuses it for a while. Writes need at least a second between them.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to GitHub's advice for the REST API
