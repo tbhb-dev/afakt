@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
 {
   "entry": ["src/index.ts", "eslint.config.mjs", ".dependency-cruiser.cjs"],
   "project": ["src/**/*.ts", "*.{cjs,mjs}"],

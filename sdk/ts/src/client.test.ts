@@ -61,6 +61,30 @@ test('gives up when the second attempt at a read also loses its answer', async (
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
+test('retries HEAD and accepts its successful response without a body', async () => {
+  const response = new Response(null, { status: 200 })
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockRejectedValueOnce(new TypeError('Connection lost'))
+    .mockResolvedValueOnce(response)
+  const server = createClient({ baseUrl, fetch })
+
+  // The current contract has no HEAD operation, so exercise the transport at runtime.
+  const read: unknown = Reflect.apply(server.HEAD, server, [healthPath])
+
+  await expect(read).resolves.toEqual({ data: undefined, response })
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(fetch.mock.calls[0]?.[0]).toMatchObject({ method: 'HEAD' })
+})
+
+test('accepts a 204 response without a body', async () => {
+  const response = new Response(null, { status: 204 })
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(response)
+  const server = createClient({ baseUrl, fetch })
+
+  await expect(server.GET(healthPath)).resolves.toEqual({ data: undefined, response })
+})
+
 test('reports an unknown outcome and sends a write only once when its answer is lost', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new TypeError('Connection lost'))
   const server = createClient({ baseUrl, fetch })

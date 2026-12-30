@@ -36,7 +36,7 @@ A read can leave the caller without the current state. A write can take effect w
 
 ## Cause
 
-A connection can close before all the bytes arrive, or the server can take too long to send them. The probability is a guess. At `185be1793`, `//sdk/ts:vitest_test` uses a stand-in to cut a reply short. Other cases lose the connection after a write or let a read run out of time.
+A connection can close before all the bytes arrive, or the server can take too long to send them. The probability is a guess. At commit `0cd0e6279`, `//sdk/ts:vitest_test` uses a stand-in to cut a reply short. Other cases lose the connection after a write or let a read run out of time.
 
 ## Prevention
 

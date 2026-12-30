@@ -95,6 +95,7 @@ async function send(request: Request, fetch: typeof globalThis.fetch): Promise<R
 /**
  * Creates the typed client for one server. Give each call its headers and signal in its options.
  * A read may retry a lost answer once within the deadline shared by both attempts.
+ * Aborting a write in flight raises a `RequestError` with kind `unknown-result` because the server may have applied it.
  */
 export function createClient({ baseUrl, fetch = globalThis.fetch }: ClientOptions): Client<SystemPaths & WorkersPaths> {
   return openapiFetch({ baseUrl, fetch: (request) => send(request, fetch) })
