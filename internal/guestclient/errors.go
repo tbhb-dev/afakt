@@ -11,9 +11,9 @@ import (
 	"strings"
 )
 
-var errConnection = errors.New("guest connection")
-
 var (
+	// ErrConnection reports a call cut off by the connection without a more specific cause.
+	ErrConnection = errors.New("guest connection")
 	// ErrViolation reports a guest that broke a limit on size or sent what doesn't fit the API. The session ends.
 	ErrViolation = errors.New("the guest broke the protocol")
 	// ErrSlow reports a guest that took too long. Only the call fails, because an honest guest can be slow.
@@ -74,5 +74,5 @@ func quoted(err error) error {
 		}
 	}
 
-	return fmt.Errorf("%w: %s", errConnection, text)
+	return fmt.Errorf("%w: %s", ErrConnection, text)
 }

@@ -92,6 +92,18 @@ func (w Writer) Record(path string, data []byte) error {
 	return err
 }
 
+// Keep syncs the folder of path, and removes path if that fails.
+func (w Writer) Keep(path string) error {
+	folder := filepath.Dir(path)
+
+	err := w.step(SyncFolder, path, func() error { return files.SyncFolder(folder) })
+	if err != nil {
+		return wrap("keep", errors.Join(fmt.Errorf("%w: %w", errFolder, err), os.Remove(path)))
+	}
+
+	return nil
+}
+
 // Replace is [Replace] with the steps of this writer.
 func (w Writer) Replace(path string, data []byte) error {
 	folder := filepath.Dir(path)

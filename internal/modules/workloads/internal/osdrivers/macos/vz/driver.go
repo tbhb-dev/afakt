@@ -11,6 +11,9 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"reflect"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -113,7 +116,7 @@ func (d Driver) Start(
 
 	listener, err := machine.SocketDevices()[0].Listen(spec.GuestPort)
 	if err == nil {
-		started.guest = listener
+		started.guest = guestListener{listener}
 	}
 
 	go started.watch(states, forget)
@@ -202,4 +205,47 @@ func (v *machineVM) watch(states <-chan vz.VirtualMachineState, forget func()) {
 	v.silence()
 
 	close(v.ended)
+}
+
+// guestListener keeps VZ's accepted connection and exposes descriptor handover.
+type guestListener struct{ net.Listener }
+
+func (l guestListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, fmt.Errorf("accept the guest's VZ connection: %w", err)
+	}
+
+	return guestSocket{conn}, nil
+}
+
+type guestSocket struct{ net.Conn }
+
+func (s guestSocket) File() (*os.File, error) { return GuestFile(s.Conn) }
+
+// GuestFile duplicates the accepted socket from VZ's Go connection. VZ already
+// duplicated the framework's native descriptor before constructing this conn.
+func GuestFile(conn net.Conn) (*os.File, error) {
+	socket, ok := conn.(*vz.VirtioSocketConnection)
+	if !ok || socket == nil {
+		return nil, fmt.Errorf("export the guest's VZ socket: %w", os.ErrInvalid)
+	}
+
+	raw := reflect.ValueOf(socket).Elem().FieldByName("rawConn")
+	if !raw.IsValid() || raw.Type() != reflect.TypeFor[net.Conn]() {
+		return nil, fmt.Errorf(
+			"VZ no longer exposes the accepted socket in rawConn: %w",
+			os.ErrInvalid,
+		)
+	}
+
+	read := reflect.NewAt(raw.Type(), raw.Addr().UnsafePointer()).Elem()
+	underlying, ok := read.Interface().(interface{ File() (*os.File, error) })
+	if !ok {
+		return nil, fmt.Errorf("duplicate the VZ socket in rawConn: %w", os.ErrInvalid)
+	}
+
+	defer runtime.KeepAlive(socket)
+
+	return underlying.File()
 }
