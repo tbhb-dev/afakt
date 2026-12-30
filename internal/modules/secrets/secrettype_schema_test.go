@@ -117,9 +117,9 @@ func TestTypeFields(t *testing.T) {
 		}
 
 		// A packages token and a sign-in of Codex need their vendor's answer, and an SSH key
-		// is checked here.
+		// and a GitHub token are checked here.
 		checked := kind == secrets.GitHubPackagesToken || kind == secrets.CodexLogin ||
-			kind == secrets.SSHKey
+			kind == secrets.SSHKey || kind == secrets.GitHubToken
 		if kind.NeedsCheck() != checked || kind.Field() == "privateKey" && kind.ForGateway() {
 			t.Errorf("%s: needs a check %t, gateway %t", kind, kind.NeedsCheck(), kind.ForGateway())
 		}
