@@ -1,9 +1,8 @@
-load("@rules_go//go:def.bzl", "go_library", "go_test")
-
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -17,10 +16,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/modules/models",
-        "//internal/modules/models/internal/adapters/llmlink",
         "//internal/modules/models/internal/adapters/llmproxy",
         "//internal/platform/egress",
-        "//internal/platform/faults",
         "//internal/platform/osdrivers/sockets",
     ],
 )
