@@ -51,6 +51,8 @@ type StartRows interface {
 	// SaveStart writes a locked start with its output streams, and raises its
 	// revision. It creates the record of a stream that has none.
 	SaveStart(ctx context.Context, start domain.StartRecord) error
+	// SaveWorkload writes a locked workload, and raises its revision.
+	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
 }
 
 // ControlNumbers hands out a worker's control numbers that reservations, claims and stops share.
@@ -67,8 +69,6 @@ type ClaimStore interface {
 	// StartWorkload returns the workload of a start, which never changes. It
 	// fails with [workloads.ErrWorkloadNotFound].
 	StartWorkload(ctx context.Context, startID string) (string, error)
-	// SaveWorkload writes a locked workload, and raises its revision.
-	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
 	// ReadPreparation reads at one moment a start, the row of the claim's worker
 	// and what the start needs. It fails with [workloads.ErrWorkloadNotFound]
 	// for a start that doesn't exist. A worker without a row reads as removed.
@@ -146,7 +146,6 @@ type SchedulingStore interface {
 	ListWorkers(ctx context.Context) ([]workloads.WorkerRecord, error)
 	ReadWorker(ctx context.Context, ref string) (workloads.WorkerRecord, error)
 	OpenStarts(ctx context.Context, workerID string) ([]domain.StartRecord, error)
-	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
 	// OldestWaitingStart returns two empty IDs when the worker has no candidate.
 	OldestWaitingStart(
 		ctx context.Context,
@@ -191,8 +190,6 @@ type RemovalStore interface {
 	// LockOpenStart locks the start of a locked workload that hasn't ended. It's
 	// false without one.
 	LockOpenStart(ctx context.Context, workloadID string) (domain.StartRecord, bool, error)
-	// SaveWorkload writes a locked workload, and raises its revision.
-	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
 	// MarkWorkerRemoved keeps the row of a locked worker and frees its name.
 	MarkWorkerRemoved(ctx context.Context, workerID string, at time.Time) error
 }

@@ -22,7 +22,7 @@ go_library(
         "images.txt",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage",
-    visibility = ["//:__subpackages__"],
+    visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//internal/modules/faults",
         "//internal/modules/workloads",

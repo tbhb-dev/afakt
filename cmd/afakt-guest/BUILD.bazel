@@ -42,6 +42,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/httpapi/guest",
         "go.tbhb.dev/afakt/internal/modules/workloads",
         "go.tbhb.dev/afakt/internal/modules/workloads/afaktguest",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint",
         "go.tbhb.dev/afakt/internal/platform/bytesize",
         "go.tbhb.dev/afakt/internal/platform/capture",
         "go.tbhb.dev/afakt/internal/platform/safego",

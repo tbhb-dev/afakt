@@ -8,7 +8,8 @@
 
 set -euo pipefail
 
-findings=$(awk '
+findings=$(awk -v excluded=@@EXCLUDE@@ '
+  BEGIN { folders = split(excluded, folder, ":") }
   { sub(/\r$/, "") }
   FILENAME == ARGV[1] {
     if (/^[[:space:]]*$/) reason = 0
@@ -25,13 +26,14 @@ findings=$(awk '
     file = name = $0
     sub(/:.*/, "", file)
     sub(/^external\/[^\/]+\//, "", file) # The path in its own repository.
+    for (i = 1; i <= folders; i++) if (index(file, folder[i] "/") == 1) next
     sub(/.*: unreachable func: /, "", name)
     found[file " " name]
     if (!((file " " name) in known)) print
   }
   END {
     if (!broken) for (entry in known) if (!(entry in found))
-      print entry ": take it off the list, it is in use or gone"
+      print entry ": take it off the list, it is in use, gone or excluded"
   }
 ' @@KNOWN@@ @@REPORT@@)
 

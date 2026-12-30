@@ -35,12 +35,12 @@ const (
 var (
 	// newTree is what RFC 0018 adds. The rest of internal and cmd is the present tree.
 	newTree = regexp.MustCompile(`^(internal/(modules|platform|httpapi|guestclient)|sdk|` +
-		`cmd/([^/]+-next|afakt-release|afakt-dev))(/|$)`)
+		`cmd/([^/]+-next|afakt-release|afakt-dev|afakt-entrypoint))(/|$)`)
 	presentTree = regexp.MustCompile(`^(internal|cmd)(/|$)`)
 
 	// programs are the packages for the programs in the table of wiring.md.
 	programs = regexp.MustCompile(`^(af|afakt(server|worker|workload|workloadproxy|watchdog|` +
-		`guest|guestinit|launch|up|release|dev)?)$`)
+		`guest|guestinit|entrypoint|up|release|dev)?)$`)
 	declared = regexp.MustCompile(`^(actions|alarms|faults|settings)$`)
 	inner    = regexp.MustCompile(
 		`^(domain|app|store|mcp|cli|workflows|activities|subscribers|adapters|guest|wiring)$`,
@@ -430,6 +430,7 @@ func TestModuleRules(t *testing.T) {
 		{"M19", modules + "workloads/internal/subscribers/a.go", other, modules + "agents/events"},
 		{platformRule, platFile, modules + shared, mineRoot},
 		{platformRule, platFile, modules + "faults", modules + "faults/sub"},
+		{platformRule, platFile, modules + "faults", modules + "faults/faultstest"},
 		{sharedRule, modules + "shared/x.go", "internal/platform/typeid", "internal/platform/config"},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},

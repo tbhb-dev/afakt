@@ -31,7 +31,7 @@ import (
 	"github.com/opencontainers/runtime-spec/specs-go"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 )
 
 // first is a made-up containerd, and the process 1 of its one container, which
@@ -155,7 +155,7 @@ func (f *first) Wait(ctx context.Context) (<-chan client.ExitStatus, error) {
 func (f *first) Exec(
 	_ context.Context, name string, described *specs.Process, create cio.Creator,
 ) (client.Process, error) {
-	var request launch.Request
+	var request entrypoint.Request
 
 	pipes, err := create(name)
 	err = errors.Join(err, json.Unmarshal([]byte(described.Args[1]), &request))
@@ -701,7 +701,7 @@ func TestContainer(t *testing.T) {
 	specHas(
 		t,
 		daemon.spec,
-		`/.afakt/bin/afakt-launch","{\"dir\":\"/src\",\"command\":[\"make\"],\"landlock\"`,
+		`/.afakt/bin/afakt-entrypoint","{\"dir\":\"/src\",\"command\":[\"make\"],\"landlock\"`,
 		`\"rules\":\"launch\",\"home\":\"/home/run\"`,
 		`"A=spec"`,
 		`"HOME=/home/run"`,

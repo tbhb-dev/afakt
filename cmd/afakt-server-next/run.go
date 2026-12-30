@@ -222,10 +222,11 @@ func startListeners(
 			Requests:      requests,
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
-			Socket:     cfg.linkSocket(),
-			Runtime:    cfg.dataDir,
-			BodyLimits: linkLimits,
-			Streams:    prog.linkStreams,
+			Socket:           cfg.linkSocket(),
+			Runtime:          cfg.dataDir,
+			UnencryptedHTTP2: true,
+			BodyLimits:       linkLimits,
+			Streams:          prog.linkStreams,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},

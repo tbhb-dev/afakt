@@ -21,14 +21,15 @@ IMAGES = [
     ]
 ]
 
-# The guest program and the afakt-guest of the images with the new guest programs.
+# The guest program, afakt-guest and entrypoint of the images with the new guest programs.
 NEXT_GUEST = {
-    "amd64": ("//cmd/afakt-guest-init-next:guest_amd64", "//cmd/afakt-guest:guest_amd64"),
-    "arm64": ("//cmd/afakt-guest-init-next", "//cmd/afakt-guest"),
+    "amd64": ("//cmd/afakt-guest-init-next:guest_amd64", "//cmd/afakt-guest:guest_amd64", "//cmd/afakt-entrypoint:entrypoint_amd64"),
+    "arm64": ("//cmd/afakt-guest-init-next", "//cmd/afakt-guest", "//cmd/afakt-entrypoint"),
 }
 
-# The images above, and next- ones, which no release publishes yet. Those differ only
-# in the guest program, and in the afakt-guest that goes beside it.
+# The images above, and next- ones, which differ in the guest program, in the
+# afakt-guest that goes beside it, and in the entrypoint. base-images.yml publishes
+# next-arm64 and next-amd64.
 ALL_IMAGES = [
     (image, arch, guest, None, launcher, runc, kernel)
     for image, arch, guest, launcher, runc, kernel in IMAGES
@@ -38,11 +39,11 @@ ALL_IMAGES = [
         arch,
         NEXT_GUEST[arch][0],
         NEXT_GUEST[arch][1],
-        launcher,
+        NEXT_GUEST[arch][2],
         runc,
         kernel,
     )
-    for image, arch, _, launcher, runc, kernel in IMAGES
+    for image, arch, _, _, runc, kernel in IMAGES
 ]
 
 CONTAINERD = "//vendor/github.com/containerd/containerd/v2"
@@ -125,6 +126,28 @@ filegroup(
     visibility = ["//ci/release:__pkg__"],
 )
 
+# The programs of this repository in the published next images, for arm64 and amd64.
+NEXT_PROGRAMS = {
+    program: None
+    for image, _, guest, agent, launcher, _, _ in ALL_IMAGES
+    if image in ("next-arm64", "next-amd64")
+    for program in (guest, agent, launcher)
+}.keys()
+
+genquery(
+    name = "next_program_packages",
+    expression = "filter('^//(?!vendor/|:)', kind('source file', deps(%s)))" % " + ".join(NEXT_PROGRAMS),
+    opts = ["--output=package"],
+    scope = NEXT_PROGRAMS,
+    visibility = ["//ci/release:__pkg__"],
+)
+
+filegroup(
+    name = "next_programs",
+    srcs = NEXT_PROGRAMS,
+    visibility = ["//ci/release:__pkg__"],
+)
+
 sh_test(
     name = "pins_test",
     srcs = ["pins_test.sh"],
@@ -173,6 +196,7 @@ exports_files(
     visibility = [
         "//ci/release:__pkg__",
         "//cmd/afakt-workload:__pkg__",
+        "//cmd/afakt-workload-next:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],
 )

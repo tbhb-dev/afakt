@@ -99,7 +99,7 @@ func (d *Directory) endOn(ctx context.Context, workerID string) error {
 }
 
 // endStarts ends the open start of a locked workload, and marks the workload as
-// lost if the worker has it.
+// lost if the worker has it. One that the worker doesn't have has exited.
 func (d *Directory) endStarts(
 	ctx context.Context, workerID string, record workloads.WorkloadRecord,
 ) error {
@@ -116,14 +116,9 @@ func (d *Directory) endStarts(
 	goes := domain.HeldOn(record, seen, workerID)
 
 	if open {
-		ending, ends := domain.RemovalEnding(start, workerID, goes)
-		if ends {
-			ended, _ := domain.End(start, ending, time.Now())
-
-			err = d.registry.SaveStart(ctx, ended)
-			if err != nil {
-				return errors.Join(err)
-			}
+		err = d.endOpen(ctx, workerID, record, start, goes)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -134,4 +129,24 @@ func (d *Directory) endStarts(
 	record.State, record.Reason, record.EndedAt = workloads.WorkloadLost, domain.Unconfirmed, time.Now()
 
 	return errors.Join(d.registry.SaveWorkload(ctx, record))
+}
+
+// endOpen ends the open start of a locked workload, if the removal does. goes
+// says that the workload goes with the worker. It's then lost, and its caller
+// writes it.
+func (d *Directory) endOpen(
+	ctx context.Context, workerID string, record workloads.WorkloadRecord,
+	start domain.StartRecord, goes bool,
+) error {
+	ending, ends := domain.RemovalEnding(start, workerID, goes)
+	if !ends {
+		return nil
+	}
+
+	ended, _ := domain.End(start, ending, time.Now())
+	if goes {
+		return errors.Join(d.registry.SaveStart(ctx, ended))
+	}
+
+	return saveStart(ctx, d.registry, record, ended)
 }

@@ -32,14 +32,3 @@ sdk/go/workload/credentials.go GetStartCredentialsResponse.Format
 sdk/go/workload/credentials.go GetStartCredentialsResponse.LogValue
 sdk/go/workload/credentials.go formatCreds
 sdk/go/workload/credentials.go goFormatCreds
-
-# RFC 0018's new programs and the server's secrets handlers will call these to send, decode,
-# and mask secret data. Remove these entries at the switch: tbhb-dev/afakt#3013.
-sdk/go/common/hidden.go HiddenJSON.Format
-sdk/go/common/hidden.go HiddenJSON.String
-sdk/go/common/hidden.go HiddenJSON.GoString
-sdk/go/common/hidden.go HiddenJSON.LogValue
-sdk/go/common/hidden.go HiddenJSON.MarshalText
-sdk/go/common/hidden.go HiddenJSON.MarshalJSON
-sdk/go/common/hidden.go HiddenJSON.UnmarshalJSON
-sdk/go/secrets/redact.go NewSecret.LogValue
