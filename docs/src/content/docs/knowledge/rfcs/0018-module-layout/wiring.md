@@ -102,7 +102,7 @@ type Deps struct {
 func New(d Deps) (*Module, error)
 
 func (m *Module) RegisterEvents(bus events.Subscriber, from Sources) error
-func (m *Module) RegisterTemporalServer(w worker.Registry)
+func (m *Module) RegisterTemporal(w worker.Registry)
 func (m *Module) RegisterHealth(h health.Registry)
 func (m *Module) Run(ctx context.Context) error
 
@@ -116,12 +116,11 @@ A method that starts with `Register` hooks running code into the program. Each p
 | `RegisterMCP` | Tools for the Model Context Protocol (MCP) |
 | `RegisterCLI` | The program's [commands](modules.md#commands) |
 | `RegisterEvents` | Subscriptions, in `afakt-server`, which alone connects to NATS |
-| `RegisterTemporalServer` | Workflows and activities that `afakt-server` runs |
-| `RegisterTemporalWorker` | Workflows and activities that `afakt-worker` runs |
+| `RegisterTemporal` | Workflows and activities, which only `afakt-server` runs |
 | `RegisterHealth` | Checks of readiness and, apart from them, of liveness |
 | `RegisterAuditLogger` | The module's [audited actions](#audit), in exchange for the logger that writes them |
 
-A module's activities are in its `internal/activities`, whichever program runs them, and these two methods pick from there. Interfaces declare what an activity needs, and the program's package passes in the adapters. Without that, an activity that only the server runs would link the database into the worker. Activities that more than one module runs are in `internal/platform/activities`. `cmd/` registers those once, because Temporal refuses a name that's already registered.
+A module's activities are in its `internal/activities`. Interfaces declare what an activity needs, and the program's package passes in the adapters. Activities that more than one module runs are in `internal/platform/activities`. `cmd/` registers those once, because Temporal refuses a name that's already registered.
 
 `cmd/` calls them by name. A list of optional interfaces would be shorter to write. It has one large fault. A module whose method name has a mistake drops out of the list, and the compiler says nothing.
 
@@ -140,7 +139,7 @@ err = workloads.RegisterAuditLogger(auditLog.Registry())
 api, err := workloadsapi.New(workloadsapi.Deps{Workloads: workloads.Facade()})
 // ...
 api.RegisterHTTP(mux)
-workloads.RegisterTemporalServer(temporalWorker)
+workloads.RegisterTemporal(temporalWorker)
 
 // after every New
 err = forge.RegisterEvents(bus, forgeserver.Sources{GitHub: github.Reader()})

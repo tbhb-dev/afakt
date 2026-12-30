@@ -190,7 +190,11 @@ func check(repository fs.FS) (map[string]breach, error) {
 		}
 
 		file.found = found
-		checkFile(file)
+
+		// RFC 0018 replaces these rules in the new tree, which modules_test.go checks.
+		if !newTree.MatchString(name) {
+			checkFile(file)
+		}
 
 		if root.MatchString(name) {
 			checkRoot(file, names)
@@ -548,6 +552,7 @@ func TestOtherLayers(t *testing.T) {
 	for _, test := range []planted{
 		{"internal/cmd/p/p/p.go", adapter, "imports internal/adapter/outbound/a"},
 		{"internal/cmd/p/p/p_test.go", adapter, ""},
+		{"cmd/p-next/main.go", adapter, ""},
 		{inner, "type i interface{ Name() string }", ""},
 		{inner, "import \"io\"\ntype i interface{ Read(io.Reader) }", declares},
 		{inner, "import s \"io\"\ntype i interface{ Read(s.Reader) }", declares},
