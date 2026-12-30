@@ -70,7 +70,7 @@ The diagram shows the way to `dropped` only from `ready`, and leaves out the way
 | `ready` | The version says `stay`, and a check fails or runs out of time | `preparing` | Starts `prepare` with the result |
 | `running` | The attempt has `succeeded` | `done` | Runs `FinishChange` |
 | `running` | The attempt is `undone` or `halfway` | `preparing` | Starts `prepare` with [the results](#after-an-attempt) |
-| Any but `running` | Somebody edits the reason, the targets, or the steps | `checking`, or `preparing` if there are no steps | The old review ends as outdated, and a question about the old version as withdrawn. With a new target, the next `prepare` gets [a new agent](../common-rules.md#agents) |
+| Any but `running` | Somebody edits the reason, the targets, or the steps | `checking`, or `preparing` if there are no steps | The old review ends as `Outdated`, and a question about the old version as `Withdrawn`. With a new target, the next `prepare` gets [a new agent](../common-rules.md#agents) |
 | Any but `running` | Somebody drops the change, or [a newer release](permission.md#newer-releases) takes its place. No attempt of it still has targets | `dropped` | Cancels its review and its agent, and waits until both have stopped. Then it runs `DropChange`. [Faults](faults.md#faults) can end the workflow here |
 
 **An edit during an attempt doesn't change that attempt.** It carries out the version that it started with. If the attempt fails, the edited version is the one that counts.

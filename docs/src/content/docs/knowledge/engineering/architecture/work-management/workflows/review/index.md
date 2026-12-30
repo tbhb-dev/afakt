@@ -16,7 +16,7 @@ sidebar: {label: Overview, order: 0}
 
 # Review workflow
 
-One run gets one version of something judged, by a reviewer who didn't make it. It ends with a [verdict](../../reviews.md#verdicts), or as outdated if the version isn't current any more. Everything here is a proposal.
+One run gets one version of something judged, by a reviewer who didn't make it. It ends with a [verdict](../../reviews.md#verdicts), or as `Outdated` if the version isn't current any more. Everything here is a proposal.
 
 | | |
 | --- | --- |

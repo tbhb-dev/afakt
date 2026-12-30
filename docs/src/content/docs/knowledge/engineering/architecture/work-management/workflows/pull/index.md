@@ -71,7 +71,7 @@ These pages have the rest:
 | `Fixing` | A check failed for a reason outside the pull | `Checking` | Has the check repeated |
 | `Fixing` | A merge failed for a reason outside the pull | `Approved` | Works out the conditions again, and switches automatic merging on. While the verdict still counts, there's no other review |
 | `Fixing` | The build ended as [`TooBig`](../build/index.md#results) | `Asking` | Shows the operator the measured size, and asks what to do |
-| Any | Somebody pushed a new head | `Checking` | Takes back afakt's check. The old review ends as outdated |
+| Any | Somebody pushed a new head | `Checking` | Takes back afakt's check. The old review ends as `Outdated` |
 | Any | The pull needs a fix for the third time, or a question from its maker holds it up | `Asking` | In the first case, asks the operator, with a recommendation |
 | `Asking` | An answer is there | `Fixing` | Starts a `Fix` with the question and the answer among its inputs. The count of fixes starts again |
 | Any | The forge has merged it, and the approval of its head counts | `Merged` | Runs `CompareMerge`, cancels a fix that runs, and ends |
