@@ -566,8 +566,12 @@ func damaged() map[string]func(*testing.T, string) {
 		"a marker without a boot record": func(t *testing.T, dir string) {
 			t.Helper()
 			remove(t, dir, bootRecord)
-			write(t, dir, markerRecord,
-				`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,"boot":"a"}`)
+			write(
+				t,
+				dir,
+				markerRecord,
+				`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,"boot":"a"}`,
+			)
 		},
 		"a folder that nobody can read": func(t *testing.T, dir string) {
 			t.Helper()
