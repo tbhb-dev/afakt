@@ -15,6 +15,10 @@ const (
 	MaxInputSize = 8 << 20
 	// MaxInputWrites is how many inputs the server stores at once.
 	MaxInputWrites = 4
+	// MaxInputTransfers is how many inputs the server sends to workers at once.
+	MaxInputTransfers = 4
+	// InputTransferTime is how long one of those transfers may take.
+	InputTransferTime = 5 * time.Minute
 	// ContentWriteTime is how long a writer has to store one piece of content.
 	ContentWriteTime = 5 * time.Minute
 	// UnreferencedContentAge is how long after it became available content stays
@@ -61,6 +65,19 @@ type Content struct {
 	WriteUntil time.Time
 }
 
+// InputRequest is a worker that asks for the input of a start that it has
+// claimed with this reservation, in its current run.
+type InputRequest struct {
+	StartID, WorkerID string
+	Run, Reservation  uint64
+}
+
+// Input is the whole input of a start, checked against its digest.
+type Input struct {
+	Data   []byte
+	Digest string
+}
+
 // ContentRef names stored content.
 type ContentRef struct {
 	ID     string
@@ -88,6 +105,11 @@ const (
 	ErrContentDamaged          Error = "content-damaged"
 	// ErrContentNotAvailable means that nothing can refer to the content.
 	ErrContentNotAvailable Error = "content-not-available"
+	// ErrInputRefused means that the sender doesn't hold the claim of a start
+	// that still runs.
+	ErrInputRefused Error = "input-not-accepted"
+	// ErrNoInput means that the start has no input.
+	ErrNoInput Error = "no-input"
 )
 
 // Stream is one of the two output streams of a start.

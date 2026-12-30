@@ -184,6 +184,13 @@ func StartStatus(t *testing.T, store records.Store, database *sql.DB, postgres b
 		got, err := store.ReadWorkload.Start(t.Context(), defaultProject, parent, identifier)
 		must(t, err)
 
+		// The worker's last report is read beside the start, at each read.
+		if got.WorkerReportedAt.IsZero() != (got.WorkerID == "") {
+			t.Errorf("%s: the worker reported at %s", row.set, got.WorkerReportedAt)
+		}
+
+		got.WorkerReportedAt = time.Time{}
+
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s:\ngot  %+v\nwant %+v", row.set, got, want)
 		}

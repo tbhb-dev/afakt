@@ -22,9 +22,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/lost.go
-    names: [loseAbsent, absentStarts, lose, breakStream]
+    names: [lose, breakStream]
   - file: internal/adapter/outbound/store/records/report_starts.go
-    names: [applyReport]
+    names: [applyReport, openStarts, applyStart]
 ---
 
 # A worker no longer has a start that it claimed
@@ -33,7 +33,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 4 | 1 | 4, critical | Reproduced | Stand in |
 
-A worker has claimed a start, and later its complete list of starts doesn't have it. No worker claims a start or sends such a list yet.
+A worker has claimed a start, and later its complete list of starts doesn't have it. No worker claims a start yet.
 
 ## Effect
 
