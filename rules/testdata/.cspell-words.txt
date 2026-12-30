@@ -292,6 +292,7 @@ hostnames
 hostvars
 hprof
 hskey
+httpapi
 hujson
 iburst
 icmpv
@@ -709,6 +710,7 @@ testdata
 testifylint
 testonly
 testpaths
+testutil
 textconv
 textsearch
 tfbackend
