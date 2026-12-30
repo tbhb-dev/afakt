@@ -204,8 +204,7 @@ func listen(t *testing.T) net.Listener {
 
 	listener, err := lc.Listen(t.Context(), "tcp4", "127.0.0.1:0")
 	if err != nil || listener == nil {
-		t.Fatal(err)
-		panic(err) // for nilaway, as above
+		panic(err) // t.Fatal doesn't end the flow for nilaway.
 	}
 
 	return listener
@@ -219,8 +218,7 @@ func dial(t *testing.T, listener net.Listener) net.Conn {
 
 	conn, err := dialer.DialContext(t.Context(), "tcp4", listener.Addr().String())
 	if err != nil || conn == nil {
-		t.Fatal(err)
-		panic(err) // for nilaway, as above
+		panic(err) // t.Fatal doesn't end the flow for nilaway.
 	}
 
 	t.Cleanup(func() { _ = conn.Close() })
@@ -282,14 +280,16 @@ func (l *holding) Accept() (net.Conn, error) {
 		<-l.release
 	}
 
-	return conn, err //nolint:wrapcheck // The server compares it.
+	return conn, err
 }
 
 // A connection that the server takes only while it ends doesn't delay the end either.
 func TestEndBesideLateConnection(t *testing.T) {
 	t.Parallel()
 
-	listener := &holding{Listener: listen(t), held: make(chan struct{}), release: make(chan struct{})}
+	listener := &holding{
+		Listener: listen(t), calls: 0, held: make(chan struct{}), release: make(chan struct{}),
+	}
 	stop, ended := running(t, listener, http.NotFoundHandler())
 	first := dial(t, listener)
 	late := dial(t, listener)
@@ -319,13 +319,15 @@ func TestEndDuringRequest(t *testing.T) {
 			<-release
 
 			_, _ = io.WriteString(writer, "done")
-		}))
+		},
+	))
 	unused := dial(t, listener)
 	answered := make(chan string, 1)
 
 	go func() {
 		request, _ := http.NewRequestWithContext(
-			t.Context(), http.MethodGet, "http://"+listener.Addr().String(), nil)
+			t.Context(), http.MethodGet, "http://"+listener.Addr().String(), nil,
+		)
 
 		response, err := http.DefaultClient.Do(request)
 		if err != nil {
@@ -367,7 +369,8 @@ func TestEndBesideStuckRequest(t *testing.T) {
 		func(http.ResponseWriter, *http.Request) {
 			close(entered)
 			<-release
-		}))
+		},
+	))
 	conn := dial(t, listener)
 
 	_, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: afakt\r\n\r\n")

@@ -302,9 +302,7 @@ func (f fixture) unused(t *testing.T) net.Conn {
 
 	conn, err := f.client.DialContext(t.Context(), "unix", "")
 	if err != nil || conn == nil {
-		t.Fatal(err)
-
-		panic(err) // for nilaway, which doesn't see that Fatal ends the test
+		panic(err) // t.Fatal doesn't end the flow for nilaway.
 	}
 
 	t.Cleanup(func() { _ = conn.Close() })
