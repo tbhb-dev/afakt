@@ -190,7 +190,8 @@ func TestFetchVMLocalFile(t *testing.T) {
 		missing := filepath.Join(t.TempDir(), "missing-vm.tar")
 
 		err := fetchVM(t.Context(), t.TempDir(), "", missing, vmimage.Fetcher{})
-		if err == nil || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), missing) {
+		if err == nil || !errors.Is(err, os.ErrNotExist) ||
+			!strings.Contains(err.Error(), missing) {
 			t.Fatalf("missing local archive: %v", err)
 		}
 	})

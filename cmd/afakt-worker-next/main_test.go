@@ -65,7 +65,15 @@ func cliCases() []cliCase {
 		{"too long link socket", "", []string{dir, tooLongLink, name}, nil, 1, "", "link-socket"},
 		{"missing worker name", "", []string{dir, link}, nil, 1, "", "AFAKT_WORKER_NAME"},
 		{"invalid worker name", "", []string{dir, link, "--name=Bad_Name"}, nil, 1, "", "name"},
-		{"relative vm image", "", []string{dir, link, name, "--vm-image=next.tar"}, nil, 1, "", "AFAKT_VM_IMAGE"},
+		{
+			"relative vm image",
+			"",
+			[]string{dir, link, name, "--vm-image=next.tar"},
+			nil,
+			1,
+			"",
+			"AFAKT_VM_IMAGE",
+		},
 		{"bad log level", "", []string{dir, link, name, badLvl}, nil, 1, "", "level"},
 		{"bad log format", "", []string{dir, link, name, badFmt}, nil, 1, "", "format"},
 		{"bad health addr", "", []string{dir, link, name, badHealth}, nil, 1, "", "health"},
@@ -164,7 +172,14 @@ func TestConfigPrecedence(t *testing.T) {
 	}
 
 	proc = newTestProcess(
-		[]string{"--name=flag-worker", "--vm-image=/tmp/flag-vm.tar"}, env, &stdout, &stderr, "test",
+		[]string{
+			"--name=flag-worker",
+			"--vm-image=/tmp/flag-vm.tar",
+		},
+		env,
+		&stdout,
+		&stderr,
+		"test",
 	)
 
 	cfg, showVersion, err = load(proc)
