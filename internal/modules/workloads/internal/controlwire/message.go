@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package guestconn
+package controlwire
 
 import (
 	"encoding/binary"
@@ -13,14 +13,10 @@ import (
 // MaxMessage is the most bytes of one control message.
 const MaxMessage = 64 << 10
 
-// CACertificatePath is where a container finds the certificate of its
-// workload's authority, if the host sent one.
-const CACertificatePath = "/.afakt/ca/afakt.pem"
-
 const messageHeader = 4
 
-// ErrMalformed reports a message or a frame that breaks the format.
-var ErrMalformed = errors.New("malformed frame")
+// ErrMalformedFrame reports a message or a frame that breaks the framing.
+var ErrMalformedFrame = errors.New("malformed frame")
 
 // ReadMessage returns the next control message: four bytes of length, then
 // that many bytes. The error matches io.EOF when the reader ends between two
@@ -36,7 +32,7 @@ func ReadMessage(reader io.Reader) ([]byte, error) {
 
 	length := binary.BigEndian.Uint32(header[:])
 	if length == 0 || length > MaxMessage {
-		return nil, fmt.Errorf("%w: message of %d bytes", ErrMalformed, length)
+		return nil, fmt.Errorf("%w: message of %d bytes", ErrMalformedFrame, length)
 	}
 
 	return readBody(reader, int(length))
@@ -45,7 +41,7 @@ func ReadMessage(reader io.Reader) ([]byte, error) {
 // WriteMessage sends one control message in a single write.
 func WriteMessage(writer io.Writer, message []byte) error {
 	if len(message) == 0 || len(message) > MaxMessage {
-		return fmt.Errorf("%w: message of %d bytes", ErrMalformed, len(message))
+		return fmt.Errorf("%w: message of %d bytes", ErrMalformedFrame, len(message))
 	}
 
 	framed := make([]byte, messageHeader, messageHeader+len(message))

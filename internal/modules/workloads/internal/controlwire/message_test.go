@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package guestconn_test
+package controlwire_test
 
 import (
 	"bytes"
@@ -10,7 +10,7 @@ import (
 	"io"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
 // checkCuts reads every proper prefix of one framed message or frame.
@@ -24,14 +24,14 @@ func checkCuts(t *testing.T, framed []byte, read func(io.Reader) error) {
 
 	for cut := 1; cut < len(framed); cut++ {
 		err = read(bytes.NewReader(framed[:cut]))
-		if !errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, guestconn.ErrMalformed) {
+		if !errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, controlwire.ErrMalformedFrame) {
 			t.Fatalf("cut after %d bytes: %v", cut, err)
 		}
 	}
 }
 
 func readMessage(reader io.Reader) error {
-	_, err := guestconn.ReadMessage(reader)
+	_, err := controlwire.ReadMessage(reader)
 	if err != nil {
 		return fmt.Errorf("read: %w", err)
 	}
@@ -42,17 +42,17 @@ func readMessage(reader io.Reader) error {
 func TestMessage(t *testing.T) {
 	t.Parallel()
 
-	for _, message := range [][]byte{[]byte("{}"), bytes.Repeat([]byte("a"), guestconn.MaxMessage)} {
+	for _, message := range [][]byte{[]byte("{}"), bytes.Repeat([]byte("a"), controlwire.MaxMessage)} {
 		var stream bytes.Buffer
 
-		err := guestconn.WriteMessage(&stream, message)
+		err := controlwire.WriteMessage(&stream, message)
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		framed := bytes.Clone(stream.Bytes())
 
-		got, err := guestconn.ReadMessage(&stream)
+		got, err := controlwire.ReadMessage(&stream)
 		if err != nil || !bytes.Equal(got, message) || stream.Len() != 0 {
 			t.Fatalf(
 				"read %d of %d bytes with %d left: %v",
@@ -74,16 +74,16 @@ func TestMessageLengthRefused(t *testing.T) {
 
 	for _, header := range []string{"\x00\x00\x00\x00", "\x00\x01\x00\x01", "\xff\xff\xff\xff"} {
 		err := readMessage(bytes.NewReader([]byte(header + "body")))
-		if !errors.Is(err, guestconn.ErrMalformed) {
+		if !errors.Is(err, controlwire.ErrMalformedFrame) {
 			t.Errorf("header %q: %v", header, err)
 		}
 	}
 
-	for _, size := range []int{0, guestconn.MaxMessage + 1} {
+	for _, size := range []int{0, controlwire.MaxMessage + 1} {
 		var stream bytes.Buffer
 
-		err := guestconn.WriteMessage(&stream, make([]byte, size))
-		if !errors.Is(err, guestconn.ErrMalformed) || stream.Len() != 0 {
+		err := controlwire.WriteMessage(&stream, make([]byte, size))
+		if !errors.Is(err, controlwire.ErrMalformedFrame) || stream.Len() != 0 {
 			t.Errorf("wrote %d of %d bytes: %v", stream.Len(), size, err)
 		}
 	}
@@ -109,8 +109,8 @@ func TestLengthAloneAllocatesLittle(t *testing.T) {
 		read   func(io.Reader) error
 	}{
 		"message": {"\x00\x01\x00\x00", readMessage},
-		"input":   {"\x00\x80\x00", discard(guestconn.ReadInput)},
-		"output":  {"\x01\x80\x00", discard(guestconn.ReadOutput)},
+		"input":   {"\x00\x80\x00", discard(controlwire.ReadInput)},
+		"output":  {"\x01\x80\x00", discard(controlwire.ReadOutput)},
 	} {
 		stream := &largestRead{reader: bytes.NewReader([]byte(test.header + "a")), size: 0}
 

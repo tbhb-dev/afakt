@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package guestconn_test
+package controlwire_test
 
 import (
 	"bytes"
@@ -11,11 +11,11 @@ import (
 	"slices"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
 // discard drops the frame that a reader returns.
-func discard(read func(io.Reader) (guestconn.Frame, error)) func(io.Reader) error {
+func discard(read func(io.Reader) (controlwire.Frame, error)) func(io.Reader) error {
 	return func(reader io.Reader) error {
 		_, err := read(reader)
 		if err != nil {
@@ -29,22 +29,22 @@ func discard(read func(io.Reader) (guestconn.Frame, error)) func(io.Reader) erro
 func TestFrame(t *testing.T) {
 	t.Parallel()
 
-	full := bytes.Repeat([]byte("a"), guestconn.MaxPayload)
+	full := bytes.Repeat([]byte("a"), controlwire.MaxPayload)
 
 	for _, test := range []struct {
-		frame guestconn.Frame
-		read  func(io.Reader) (guestconn.Frame, error)
+		frame controlwire.Frame
+		read  func(io.Reader) (controlwire.Frame, error)
 	}{
-		{guestconn.Frame{Channel: guestconn.Input, Payload: full}, guestconn.ReadInput},
-		{guestconn.Frame{Channel: guestconn.WindowSize, Payload: []byte("{}")}, guestconn.ReadInput},
-		{guestconn.Frame{Channel: guestconn.EndOfInput, Payload: []byte{0}}, guestconn.ReadInput},
-		{guestconn.Frame{Channel: guestconn.Output, Payload: full}, guestconn.ReadOutput},
-		{guestconn.Frame{Channel: guestconn.ErrorOutput, Payload: []byte{0xff}}, guestconn.ReadOutput},
-		{guestconn.Frame{Channel: guestconn.Status, Payload: []byte("{}")}, guestconn.ReadOutput},
+		{controlwire.Frame{Channel: controlwire.Input, Payload: full}, controlwire.ReadInput},
+		{controlwire.Frame{Channel: controlwire.WindowSize, Payload: []byte("{}")}, controlwire.ReadInput},
+		{controlwire.Frame{Channel: controlwire.EndOfInput, Payload: []byte{0}}, controlwire.ReadInput},
+		{controlwire.Frame{Channel: controlwire.Output, Payload: full}, controlwire.ReadOutput},
+		{controlwire.Frame{Channel: controlwire.ErrorOutput, Payload: []byte{0xff}}, controlwire.ReadOutput},
+		{controlwire.Frame{Channel: controlwire.Status, Payload: []byte("{}")}, controlwire.ReadOutput},
 	} {
 		var stream bytes.Buffer
 
-		err := guestconn.WriteFrame(&stream, test.frame)
+		err := controlwire.WriteFrame(&stream, test.frame)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,26 +66,24 @@ func TestFrame(t *testing.T) {
 func TestChannelRefused(t *testing.T) {
 	t.Parallel()
 
-	inputs := []guestconn.Channel{guestconn.Input, guestconn.WindowSize, guestconn.EndOfInput}
-	outputs := []guestconn.Channel{guestconn.Output, guestconn.ErrorOutput, guestconn.Status}
-	transfers := []guestconn.Channel{guestconn.Output, guestconn.Status}
+	inputs := []controlwire.Channel{controlwire.Input, controlwire.WindowSize, controlwire.EndOfInput}
+	outputs := []controlwire.Channel{controlwire.Output, controlwire.ErrorOutput, controlwire.Status}
 
 	for number := range 256 {
-		channel := guestconn.Channel(number)
+		channel := controlwire.Channel(number)
 		framed := []byte{byte(number), 0, 1, 0}
 
 		for name, test := range map[string]struct {
-			allowed []guestconn.Channel
+			allowed []controlwire.Channel
 			read    func(io.Reader) error
 		}{
-			"input":    {inputs, discard(guestconn.ReadInput)},
-			"output":   {outputs, discard(guestconn.ReadOutput)},
-			"transfer": {transfers, discard(guestconn.ReadTransfer)},
+			"input":    {inputs, discard(controlwire.ReadInput)},
+			"output":   {outputs, discard(controlwire.ReadOutput)},
 		} {
 			err := test.read(bytes.NewReader(framed))
 			if refused := errors.Is(
 				err,
-				guestconn.ErrMalformed,
+				controlwire.ErrMalformedFrame,
 			); refused == slices.Contains(
 				test.allowed,
 				channel,
@@ -103,29 +101,28 @@ func TestFrameRefused(t *testing.T) {
 		framed string
 		read   func(io.Reader) error
 	}{
-		"empty input":          {"\x00\x00\x00", discard(guestconn.ReadInput)},
-		"empty output":         {"\x01\x00\x00", discard(guestconn.ReadOutput)},
-		"long input":           {"\x00\x80\x01", discard(guestconn.ReadInput)},
-		"long output":          {"\x01\xff\xff", discard(guestconn.ReadOutput)},
-		"end of another":       {"\xff\x00\x01\x01", discard(guestconn.ReadInput)},
-		"long end of input":    {"\xff\x00\x02\x00\x00", discard(guestconn.ReadInput)},
-		"status that's binary": {"\x03\x00\x01\xff", discard(guestconn.ReadOutput)},
-		"binary end":           {"\x03\x00\x01\xff", discard(guestconn.ReadTransfer)},
+		"empty input":          {"\x00\x00\x00", discard(controlwire.ReadInput)},
+		"empty output":         {"\x01\x00\x00", discard(controlwire.ReadOutput)},
+		"long input":           {"\x00\x80\x01", discard(controlwire.ReadInput)},
+		"long output":          {"\x01\xff\xff", discard(controlwire.ReadOutput)},
+		"end of another":       {"\xff\x00\x01\x01", discard(controlwire.ReadInput)},
+		"long end of input":    {"\xff\x00\x02\x00\x00", discard(controlwire.ReadInput)},
+		"status that's binary": {"\x03\x00\x01\xff", discard(controlwire.ReadOutput)},
 	} {
 		err := test.read(bytes.NewReader([]byte(test.framed)))
-		if !errors.Is(err, guestconn.ErrMalformed) {
+		if !errors.Is(err, controlwire.ErrMalformedFrame) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 
-	for _, size := range []int{0, guestconn.MaxPayload + 1} {
+	for _, size := range []int{0, controlwire.MaxPayload + 1} {
 		var stream bytes.Buffer
 
-		err := guestconn.WriteFrame(
+		err := controlwire.WriteFrame(
 			&stream,
-			guestconn.Frame{Channel: guestconn.Output, Payload: make([]byte, size)},
+			controlwire.Frame{Channel: controlwire.Output, Payload: make([]byte, size)},
 		)
-		if !errors.Is(err, guestconn.ErrMalformed) || stream.Len() != 0 {
+		if !errors.Is(err, controlwire.ErrMalformedFrame) || stream.Len() != 0 {
 			t.Errorf("wrote %d of %d bytes: %v", stream.Len(), size, err)
 		}
 	}

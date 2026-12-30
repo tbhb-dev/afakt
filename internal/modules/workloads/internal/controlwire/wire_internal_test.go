@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package wire_test
+package controlwire
 
 import (
 	"errors"
@@ -11,8 +11,6 @@ import (
 	"unicode/utf8"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/support/guestconn"
-	"go.tbhb.dev/afakt/internal/support/wire"
 )
 
 // nested returns an object that is depth levels deep.
@@ -33,26 +31,26 @@ func TestScan(t *testing.T) {
 		want    error
 	}{
 		"object":                 {`{"a":{"b":[1,null,true,"é"]}} `, nil},
-		"at the size limit":      {sized(guestconn.MaxMessage), nil},
-		"over the size limit":    {sized(guestconn.MaxMessage + 1), wire.ErrMalformed},
-		"at the depth limit":     {nested(wire.MaxDepth), nil},
-		"over the depth limit":   {nested(wire.MaxDepth + 1), wire.ErrMalformed},
-		"nothing":                {"", wire.ErrMalformed},
-		"null":                   {`null`, wire.ErrMalformed},
-		"cut short":              {`{"a":1`, wire.ErrMalformed},
-		"two objects":            {`{}{}`, wire.ErrMalformed},
-		"invalid UTF-8":          {"{\"a\":\"\xff\"}", wire.ErrMalformed},
-		"duplicate":              {`{"a":1,"a":2}`, wire.ErrDuplicate},
+		"at the size limit":      {sized(MaxMessage), nil},
+		"over the size limit":    {sized(MaxMessage + 1), ErrMalformed},
+		"at the depth limit":     {nested(MaxDepth), nil},
+		"over the depth limit":   {nested(MaxDepth + 1), ErrMalformed},
+		"nothing":                {"", ErrMalformed},
+		"null":                   {`null`, ErrMalformed},
+		"cut short":              {`{"a":1`, ErrMalformed},
+		"two objects":            {`{}{}`, ErrMalformed},
+		"invalid UTF-8":          {"{\"a\":\"\xff\"}", ErrMalformed},
+		"duplicate":              {`{"a":1,"a":2}`, ErrDuplicate},
 		"case differs":           {`{"a":1,"A":2}`, nil},
-		"duplicate, then broken": {`{"a":1,"a":2`, wire.ErrMalformed},
-		"duplicate, then deep":   {`{"b":1,"b":` + nested(wire.MaxDepth) + `}`, wire.ErrMalformed},
+		"duplicate, then broken": {`{"a":1,"a":2`, ErrMalformed},
+		"duplicate, then deep":   {`{"b":1,"b":` + nested(MaxDepth) + `}`, ErrMalformed},
 	}
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			err := wire.Scan([]byte(test.message), guestconn.MaxMessage)
+			err := Scan([]byte(test.message))
 			if !errors.Is(err, test.want) {
 				t.Fatalf("Scan = %v, want %v", err, test.want)
 			}
@@ -63,7 +61,7 @@ func TestScan(t *testing.T) {
 func TestDecode(t *testing.T) {
 	t.Parallel()
 
-	params, err := wire.Decode[guestv1.HelloParams]([]byte(`{"session_seq":3}`))
+	params, err := decode[guestv1.HelloParams]([]byte(`{"session_seq":3}`))
 	if err != nil || params.SessionSeq != 3 {
 		t.Fatalf("Decode = %+v, %v", params, err)
 	}
@@ -72,24 +70,10 @@ func TestDecode(t *testing.T) {
 		`{"session_seq":3,"more":1}`,
 		`{"session_seq":"3"}`,
 	} {
-		params, err = wire.Decode[guestv1.HelloParams]([]byte(message))
-		if !errors.Is(err, wire.ErrInvalid) || params.SessionSeq != 0 {
+		params, err = decode[guestv1.HelloParams]([]byte(message))
+		if !errors.Is(err, ErrInvalid) || params.SessionSeq != 0 {
 			t.Errorf("Decode(%s) = %+v, %v", message, params, err)
 		}
-	}
-}
-
-func TestDecodeHelloResult(t *testing.T) {
-	t.Parallel()
-
-	_, err := wire.DecodeHelloResult([]byte(`{"capabilities":["later"]}`))
-	if err != nil {
-		t.Errorf("unknown member: %v", err)
-	}
-
-	_, err = wire.DecodeHelloResult([]byte(`{"a":1,"a":2}`))
-	if !errors.Is(err, wire.ErrDuplicate) {
-		t.Errorf("duplicate member: %v", err)
 	}
 }
 
@@ -99,7 +83,7 @@ func TestErrorTextStaysShort(t *testing.T) {
 	name := strings.Repeat("é", 1000)
 
 	for _, message := range []string{`{"` + name + `":1}`, `{"` + name + `":1,"` + name + `":2}`} {
-		_, err := wire.Decode[guestv1.HelloParams]([]byte(message))
+		_, err := decode[guestv1.HelloParams]([]byte(message))
 		if err == nil || len(err.Error()) > 300 {
 			t.Errorf("Decode = %v", err)
 		}
@@ -115,7 +99,7 @@ func TestLongErrorTextUnquotes(t *testing.T) {
 	t.Parallel()
 
 	for padding := range 6 { // Each puts the cut at another place in an escape.
-		err := wire.Invalid(textError(strings.Repeat("x", padding) + strings.Repeat("\u202e", 100)))
+		err := Invalid(textError(strings.Repeat("x", padding) + strings.Repeat("\u202e", 100)))
 		_, quoted, _ := strings.Cut(err.Error(), ": ")
 
 		_, unquoted := strconv.Unquote(quoted)
@@ -130,12 +114,12 @@ func TestErrorTextIsEscaped(t *testing.T) {
 	t.Parallel()
 
 	// The decoder's own error quotes the unknown member's name.
-	_, decoded := wire.Decode[guestv1.HelloParams](
+	_, decoded := decode[guestv1.HelloParams](
 		[]byte(`{"a\nlevel=ERROR\r\u001b[2J\u2028\u202e":1}`),
 	)
 
-	for _, err := range []error{decoded, wire.Invalid(textError("a\nlevel=ERROR\r\x1b[2J\u2028\u202e\xff"))} {
-		if !errors.Is(err, wire.ErrInvalid) || !utf8.ValidString(err.Error()) ||
+	for _, err := range []error{decoded, Invalid(textError("a\nlevel=ERROR\r\x1b[2J\u2028\u202e\xff"))} {
+		if !errors.Is(err, ErrInvalid) || !utf8.ValidString(err.Error()) ||
 			strings.ContainsFunc(err.Error(), func(r rune) bool { return !strconv.IsGraphic(r) }) {
 			t.Errorf("error = %+q", err)
 		}
@@ -145,13 +129,13 @@ func TestErrorTextIsEscaped(t *testing.T) {
 func FuzzScan(f *testing.F) {
 	f.Add([]byte(`{"a":{"b":[1,null,true,"é"]}}`))
 	f.Add([]byte(`{"a":1,"a":2}`))
-	f.Add([]byte(nested(wire.MaxDepth + 1)))
+	f.Add([]byte(nested(MaxDepth + 1)))
 	f.Add([]byte("{\"a\":\"\xff\"}"))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		err := wire.Scan(data, guestconn.MaxMessage)
+		err := Scan(data)
 		if err != nil {
-			if !errors.Is(err, wire.ErrMalformed) && !errors.Is(err, wire.ErrDuplicate) {
+			if !errors.Is(err, ErrMalformed) && !errors.Is(err, ErrDuplicate) {
 				t.Fatalf("Scan = %v", err)
 			}
 
@@ -159,8 +143,8 @@ func FuzzScan(f *testing.F) {
 		}
 
 		// What passes the scan is JSON that a decode can read.
-		_, err = wire.Decode[map[string]any](data)
-		if err != nil && !errors.Is(err, wire.ErrInvalid) {
+		_, err = decode[map[string]any](data)
+		if err != nil && !errors.Is(err, ErrInvalid) {
 			t.Fatalf("Decode after Scan = %v", err)
 		}
 	})

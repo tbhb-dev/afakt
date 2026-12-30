@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package guestconn_test
+package controlwire_test
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 	"io"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
 // readAndRewrite reads data to its first error. Each read stays within limit,
@@ -40,21 +40,21 @@ func readAndRewrite(t *testing.T, data []byte, limit int, next func(io.Reader, i
 }
 
 func rewriteMessage(reader io.Reader, writer io.Writer) error {
-	message, err := guestconn.ReadMessage(reader)
+	message, err := controlwire.ReadMessage(reader)
 	if err != nil {
 		return fmt.Errorf("read: %w", err)
 	}
 
-	return guestconn.WriteMessage(writer, message)
+	return controlwire.WriteMessage(writer, message)
 }
 
 func FuzzReadMessage(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
-		readAndRewrite(t, data, 4+guestconn.MaxMessage, rewriteMessage)
+		readAndRewrite(t, data, 4+controlwire.MaxMessage, rewriteMessage)
 	})
 }
 
-func fuzzFrames(f *testing.F, read func(io.Reader) (guestconn.Frame, error)) {
+func fuzzFrames(f *testing.F, read func(io.Reader) (controlwire.Frame, error)) {
 	f.Helper()
 
 	rewrite := func(reader io.Reader, writer io.Writer) error {
@@ -63,14 +63,14 @@ func fuzzFrames(f *testing.F, read func(io.Reader) (guestconn.Frame, error)) {
 			return fmt.Errorf("read: %w", err)
 		}
 
-		return guestconn.WriteFrame(writer, frame)
+		return controlwire.WriteFrame(writer, frame)
 	}
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		readAndRewrite(t, data, 3+guestconn.MaxPayload, rewrite)
+		readAndRewrite(t, data, 3+controlwire.MaxPayload, rewrite)
 	})
 }
 
-func FuzzReadInput(f *testing.F) { fuzzFrames(f, guestconn.ReadInput) }
+func FuzzReadInput(f *testing.F) { fuzzFrames(f, controlwire.ReadInput) }
 
-func FuzzReadOutput(f *testing.F) { fuzzFrames(f, guestconn.ReadOutput) }
+func FuzzReadOutput(f *testing.F) { fuzzFrames(f, controlwire.ReadOutput) }

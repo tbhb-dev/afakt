@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package wire reads the JSON of the messages on the guest connection. The
-// guest and the host both use it, so it keeps to the standard library.
-package wire
+package controlwire
 
 import (
 	"bytes"
@@ -14,16 +12,11 @@ import (
 	"io"
 	"strconv"
 	"strings"
-
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 const (
 	// MaxDepth is the most objects and arrays of a message inside each other.
 	MaxDepth = 32
-	// MaxMessage is the most bytes of a message without a limit of its own.
-	MaxMessage = guestconn.MaxMessage
 	// maxDetail bounds an error's text about a message, which can quote the
 	// sender and so must stay small in a log.
 	maxDetail = 256
@@ -46,11 +39,11 @@ var (
 	errTrailing = errors.New("data after the object")
 )
 
-// Scan checks that data is one JSON object of at most limit bytes and [MaxDepth],
+// Scan checks that data is one JSON object of at most [MaxMessage] bytes and [MaxDepth],
 // in UTF-8, and without a duplicate member. A message with a duplicate member
 // and another fault is ErrMalformed.
-func Scan(data []byte, limit int) error {
-	if len(data) > limit {
+func Scan(data []byte) error {
+	if len(data) > MaxMessage {
 		return refuse(ErrMalformed, errSize)
 	}
 
@@ -72,49 +65,30 @@ func Scan(data []byte, limit int) error {
 	return refuse(ErrDuplicate, err)
 }
 
-// Decode scans a message of up to [MaxMessage] bytes and decodes it into a T.
-// Member names match exactly, and an unknown one is refused. It checks no limit of
-// a field and no missing field.
+// decode scans a message and decodes it into a T. Member names match exactly,
+// and an unknown one is refused. It checks no limit of a field and no missing
+// field.
 //
 //nolint:ireturn // The caller's own type.
-func Decode[T any](data []byte) (T, error) {
-	return decode[T](data, MaxMessage, json.RejectUnknownMembers(true))
-}
-
-// DecodeInto is Decode for a message of up to limit bytes.
-func DecodeInto[T any](value *T, data []byte, limit int) error {
-	decoded, err := decode[T](data, limit, json.RejectUnknownMembers(true))
-	*value = decoded
-
-	return err
-}
-
-// DecodeHelloResult is Decode for the answer to hello, the one message whose
-// unknown members a guest ignores, because nothing is agreed before it.
-func DecodeHelloResult(data []byte) (guestv1.HelloResult, error) {
-	return decode[guestv1.HelloResult](data, MaxMessage)
-}
-
-// Invalid returns ErrInvalid with the text of err, cut short.
-func Invalid(err error) error {
-	return refuse(ErrInvalid, err)
-}
-
-//nolint:ireturn // The caller's own type.
-func decode[T any](data []byte, limit int, options ...json.Options) (T, error) {
+func decode[T any](data []byte) (T, error) {
 	var value, zero T
 
-	err := Scan(data, limit)
+	err := Scan(data)
 	if err != nil {
 		return zero, err
 	}
 
-	err = json.Unmarshal(data, &value, options...)
+	err = json.Unmarshal(data, &value, json.RejectUnknownMembers(true))
 	if err != nil {
 		return zero, Invalid(err)
 	}
 
 	return value, nil
+}
+
+// Invalid returns ErrInvalid with the text of err, cut short.
+func Invalid(err error) error {
+	return refuse(ErrInvalid, err)
 }
 
 func scan(data []byte, options ...jsontext.Options) error {

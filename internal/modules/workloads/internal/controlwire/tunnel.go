@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package guestconn
+package controlwire
 
 import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
-	"slices"
 	"unicode/utf8"
 )
 
@@ -47,7 +46,7 @@ func ReadInput(reader io.Reader) (Frame, error) {
 	})
 	if err == nil && frame.Channel == EndOfInput &&
 		!bytes.Equal(frame.Payload, []byte{byte(Input)}) {
-		return Frame{}, fmt.Errorf("%w: end of input closes only the input channel", ErrMalformed)
+		return Frame{}, fmt.Errorf("%w: end of input closes only the input channel", ErrMalformedFrame)
 	}
 
 	return frame, err
@@ -57,21 +56,11 @@ func ReadInput(reader io.Reader) (Frame, error) {
 // channels that only a host may send, and a status that isn't UTF-8. Its
 // errors are those of ReadMessage.
 func ReadOutput(reader io.Reader) (Frame, error) {
-	return readFromGuest(reader, Output, ErrorOutput, Status)
-}
-
-// ReadTransfer is ReadOutput for the tunnel of a transfer, where a guest sends
-// only Output and Status.
-func ReadTransfer(reader io.Reader) (Frame, error) {
-	return readFromGuest(reader, Output, Status)
-}
-
-func readFromGuest(reader io.Reader, allowed ...Channel) (Frame, error) {
 	frame, err := readFrame(reader, func(channel Channel) bool {
-		return slices.Contains(allowed, channel)
+		return channel == Output || channel == ErrorOutput || channel == Status
 	})
 	if err == nil && frame.Channel == Status && !utf8.Valid(frame.Payload) {
-		return Frame{}, fmt.Errorf("%w: status isn't UTF-8", ErrMalformed)
+		return Frame{}, fmt.Errorf("%w: status isn't UTF-8", ErrMalformedFrame)
 	}
 
 	return frame, err
@@ -82,7 +71,7 @@ func readFromGuest(reader io.Reader, allowed ...Channel) (Frame, error) {
 func WriteFrame(writer io.Writer, frame Frame) error {
 	length := len(frame.Payload)
 	if length == 0 || length > MaxPayload {
-		return fmt.Errorf("%w: payload of %d bytes", ErrMalformed, length)
+		return fmt.Errorf("%w: payload of %d bytes", ErrMalformedFrame, length)
 	}
 
 	framed := append(make([]byte, 0, frameHeader+length), byte(frame.Channel))
@@ -107,12 +96,12 @@ func readFrame(reader io.Reader, allowed func(Channel) bool) (Frame, error) {
 
 	channel := Channel(header[0])
 	if !allowed(channel) {
-		return Frame{}, fmt.Errorf("%w: channel %d", ErrMalformed, channel)
+		return Frame{}, fmt.Errorf("%w: channel %d", ErrMalformedFrame, channel)
 	}
 
 	length := int(binary.BigEndian.Uint16(header[1:]))
 	if length == 0 || length > MaxPayload {
-		return Frame{}, fmt.Errorf("%w: payload of %d bytes", ErrMalformed, length)
+		return Frame{}, fmt.Errorf("%w: payload of %d bytes", ErrMalformedFrame, length)
 	}
 
 	payload, err := readBody(reader, length)
