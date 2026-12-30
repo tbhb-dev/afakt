@@ -32,6 +32,7 @@ const (
 
 	dataDirEnv       = "AFAKT_NEXT_STORAGE_ASSETS"
 	healthAddressEnv = "AFAKT_NEXT_HEALTH_ADDRESS"
+	//nolint:gosec // Environment variable name, not a credential.
 	secretKeyFileEnv = "AFAKT_NEXT_SECRETS_KEY_FILE"
 	logLevelEnv      = "AFAKT_NEXT_LOG_LEVEL"
 	logFormatEnv     = "AFAKT_NEXT_LOG_FORMAT"

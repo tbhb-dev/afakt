@@ -237,6 +237,7 @@ func (s *Server) httpServer(requests context.Context) *http.Server {
 		protocols.SetUnencryptedHTTP2(true)
 		srv.Protocols = &protocols
 	}
+
 	srv.BaseContext = func(net.Listener) context.Context {
 		return context.WithValue(requests, stoppingKey{}, s.gate.stopping())
 	}

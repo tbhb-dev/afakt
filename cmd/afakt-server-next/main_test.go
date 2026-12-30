@@ -139,6 +139,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 
 	const textFormat = "text"
 
+	//nolint:gosec // Test fixture path for env var name, not a credential.
 	oldEnv := map[string]string{
 		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
 		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
@@ -162,6 +163,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 
 	assertDefaultConfig(t, cfg)
 
+	//nolint:gosec // Test fixture path for env var name, not a credential.
 	both := map[string]string{
 		dataDirEnv:           "/tmp/next-af",
 		healthAddressEnv:     "127.0.0.1:8081",
@@ -178,6 +180,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 		t.Fatalf("load with AFAKT_NEXT_* env: %v", err)
 	}
 
+	//nolint:gosec // Test fixture path for env var name, not a credential.
 	want := serverConfig{
 		dataDir:           "/tmp/next-af",
 		healthAddress:     "127.0.0.1:8081",
