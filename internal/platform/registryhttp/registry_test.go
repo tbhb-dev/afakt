@@ -49,8 +49,12 @@ func requested(err error) error { return &url.Error{Op: "Get", URL: signed, Err:
 
 // answered returns the error for an answer of the registry with this status.
 func answered(status int) error {
-	//nolint:exhaustruct_v5 // Only the status matters here.
-	return &errcode.ErrorResponse{StatusCode: status}
+	answer := new(errcode.ErrorResponse)
+	answer.Method, answer.StatusCode = http.MethodGet, status
+	answer.URL = new(url.URL)
+	answer.URL.Scheme, answer.URL.Host, answer.URL.RawQuery = "https", "storage.example", "token=sig"
+
+	return answer
 }
 
 // classified is an error of the client, the words of its result, and the errors that the
@@ -94,7 +98,7 @@ func classifications() []classified {
 		},
 		{requested(syscall.ECONNRESET), "unexpected EOF", []error{io.ErrUnexpectedEOF}},
 		{
-			requested(&net.DNSError{Name: "storage.example"}), //nolint:exhaustruct_v5 // A name.
+			requested(new(net.DNSError)),
 			"the host name lookup failed", nil,
 		},
 		{
@@ -179,8 +183,10 @@ type sent struct {
 func (s *sent) RoundTrip(req *http.Request) (*http.Response, error) {
 	s.to = append(s.to, req.URL.String())
 
-	//nolint:exhaustruct_v5 // The test reads only the status.
-	return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, s.err
+	response := new(http.Response)
+	response.StatusCode, response.Body = http.StatusNoContent, http.NoBody
+
+	return response, s.err
 }
 
 // A request with the sign-in goes only to the registry, over HTTPS and on its port.
