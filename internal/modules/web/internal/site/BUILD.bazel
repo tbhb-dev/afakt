@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+
+repo_files()
+
+pkg_tar(
+    name = "app",
+    srcs = ["//web:dist"],
+)
+
+# As a tool, the app gets built for the computer that builds it. A release builds the server
+# for every system on one computer, and Vite only runs with the native code for that one.
+genrule(
+    name = "page",
+    outs = ["page.tar"],
+    cmd = "cp $(execpath :app) $@",
+    tools = [":app"],
+)
+
+# The design tokens don't build on a Windows computer yet. This asks about the computer and
+# not the target, so a release still puts the app into the Windows server.
+_APP = [] if "@platforms//os:windows" in HOST_CONSTRAINTS else ["page.tar"]
+
+go_library(
+    name = "site",
+    srcs = [
+        "doc.go",
+        "files.go",
+        "web.go",
+    ],
+    embedsrcs = ["page.html"] + _APP,  # keep
+    importpath = "go.tbhb.dev/afakt/internal/modules/web/internal/site",
+    visibility = ["//internal/modules/web:__subpackages__"],
+)
+
+go_test(
+    name = "site_test",
+    srcs = [
+        "files_internal_test.go",
+        "helpers_test.go",
+        "web_test.go",
+    ],
+    # The API's routes, which the test sends to this listener.
+    data = ["//internal/adapter/inbound/httpapi:go_files"],
+    embed = [":site"],
+    visibility = ["//:__pkg__"],
+)
+
+# TestApp needs the web app, so a Windows computer doesn't build it.
+# gazelle:exclude app_test.go
+[
+    go_test(
+        name = "app_test",
+        srcs = [
+            "app_test.go",
+            "helpers_test.go",
+        ],
+        visibility = ["//:__pkg__"],
+        deps = [":site"],
+    )
+    for _ in _APP
+]
