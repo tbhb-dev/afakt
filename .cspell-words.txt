@@ -689,7 +689,6 @@ spawnvp
 spiffe
 srcs
 sshcommand
-sshkey
 stampable
 starlark
 startfile

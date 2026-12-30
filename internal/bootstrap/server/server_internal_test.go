@@ -7,16 +7,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/v2"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -37,7 +32,6 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 	"go.temporal.io/sdk/client"
-	"golang.org/x/crypto/ssh"
 
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	natsgo "github.com/nats-io/nats.go"
@@ -110,29 +104,6 @@ func socketFolder(t *testing.T) string {
 	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
 
 	return folder
-}
-
-// madeUpKeys returns an SSH key, the same with a passphrase, and the key of an App.
-func madeUpKeys(t *testing.T) (string, string, string) {
-	t.Helper()
-
-	_, private, err := ed25519.GenerateKey(rand.Reader)
-	requireOK(t, err)
-
-	plain, err := ssh.MarshalPrivateKey(private, "made-up-comment")
-	requireOK(t, err)
-
-	locked, err := ssh.MarshalPrivateKeyWithPassphrase(private, "made-up-comment",
-		[]byte("made-up"))
-	requireOK(t, err)
-
-	app, err := rsa.GenerateKey(rand.Reader, 2048)
-	requireOK(t, err)
-
-	der := pem.Block{Type: "RSA PRIVATE KEY", Headers: nil, Bytes: x509.MarshalPKCS1PrivateKey(app)}
-
-	return string(pem.EncodeToMemory(plain)), string(pem.EncodeToMemory(locked)),
-		string(pem.EncodeToMemory(&der))
 }
 
 // askForDump asks this process for a stack dump, on a system that has the signal. If the
