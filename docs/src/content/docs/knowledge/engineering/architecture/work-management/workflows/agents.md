@@ -41,7 +41,7 @@ These are the calls from the [design of agents](../../agents/execution.md#agents
 
 | Work | Agent |
 | --- | --- |
-| `build`, `fix`, `research`, and the repair of a draft | The **maker**. An item has one for each target branch, and a pull keeps the one that built it |
+| `build`, `fix`, `research`, and the repair of a draft | The **maker**. An item has one for each target branch, and a pull keeps the one that built it. A person's request without a work item gets a new one, and its pull keeps that one too |
 | `write` | First a new one, and then always the same for this item or goal |
 | `plan` | First a new one, and then whichever wrote the last version of the plan |
 | `verify`, `validate` | Each time a new one, which had no part in the work |

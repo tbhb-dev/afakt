@@ -1,0 +1,31 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb21zxgzfrnrpgsqv01y5a90
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks for a build without a work item
+  system: work service
+  shall: start the build with their request, and link its pull to that request
+x-afakt-reason: A small change shouldn't need a work item first, and a pull still has to lead back to what somebody wanted.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/say-it-and-get-it-built.yaml"
+x-afakt-verification:
+  opens-a-pull:
+    method: test
+    level: part
+    shows: The operator asks for a build without a work item, with a repository, a branch, an agent profile, and a sentence. The build opens a pull, and afakt shows who asked for it, and the sentence.
+  reviewer-gets-the-request:
+    method: test
+    level: part
+    shows: The review of that pull gets the operator's sentence word for word, and compares the change with it.
+  same-key:
+    method: test
+    level: part
+    shows: A script sends the same request twice with one key. There's one build and one pull.
+  no-second-try:
+    method: test
+    level: part
+    shows: The build fails. Its record shows the reason, and no other build starts by itself.

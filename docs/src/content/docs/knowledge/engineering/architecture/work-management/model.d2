@@ -33,6 +33,7 @@ pull: Pull {
 head: Head {
   class: forge
 }
+build: Build
 merge: Merge {
   class: forge
 }
@@ -63,6 +64,9 @@ item -> knowledge.requirement: "criteria\nrefer to"
 item -> plan: has
 item <-> pull: "any number,\nboth ways"
 repository -> pull: has
+repository -> build: has
+build -> item: "for at most one"
+build -> pull: opens or fixes
 pull -> head: "one at\na time"
 head <- merge: brings in
 repository <- check: "ran on a\ncommit of"

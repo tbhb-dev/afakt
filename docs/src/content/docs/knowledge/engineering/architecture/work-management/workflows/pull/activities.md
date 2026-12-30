@@ -22,7 +22,7 @@ This page lists what the [pull workflow](index.md) calls, what it waits for, and
 
 | Activity | What it does | If it runs twice |
 | --- | --- | --- |
-| `ReadPull` | Reads the pull with its head, maker, checks, verdicts, merges, items, and blockers. It also reads the link to an attempt, and the targets of its configuration files with their holds. Before a step on the forge, it reads the forge as well | It only reads |
+| `ReadPull` | Reads the pull with its head, maker, checks, verdicts, merges, items, and blockers. For a pull without an item, it also reads the [request](../build/index.md#the-record-of-a-build) of its build. It also reads the link to an attempt, and the targets of its configuration files with their holds. Before a step on the forge, it reads the forge as well | It only reads |
 | `MayStart`, `OpenReview`, `Ask` | The same as [for a work item](../work-item/activities.md#activities) | |
 | `SetAutomaticMerge` | Switches merging by the forge on | It's on already |
 | `ReportCheck` | Sets afakt's check on the head to what the conditions say | The check has that value already |

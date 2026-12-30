@@ -47,7 +47,7 @@ Each kind of call has one place. Work management keeps the calls that it already
 | Reads after an event or a comparison | Read, and the lists in the comparison |
 | Issues of questions and work items, comments, and edits to the title or the description of a pull | [Write](write/index.md) |
 | The repeat of a failed check on a target branch | [Write](write/index.md), once the [work service](../../work-management/workflows/index.md#a-failed-check-on-a-target-branch) has recorded it. A pull isn't necessary |
-| Commits, pushes, and new pulls for work items | [Build](../../work-management/workflows/build/activities.md#activities) |
+| Commits, pushes, and new pulls of a build | [Build](../../work-management/workflows/build/activities.md#activities) |
 | A commit and a new pull for a step of an attempt or for its way back, such as a new version number in a configuration file. Closing that pull too | The workflow of that [attempt](../../change-management/changes.md#attempts) |
 | afakt's check, automatic merging, the merge queue, repeated checks of a pull's own head, and merges of the target branch into it | [Pull](../../work-management/workflows/pull/activities.md#activities), which also reads the pull before such a step |
 | Reads and steps at the [target](../../change-management/environments.md#targets) of a change | The workflows of change management, through [integrations that aren't forges](index.md#integrations-that-arent-forges) |
