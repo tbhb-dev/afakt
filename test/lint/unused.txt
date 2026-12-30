@@ -569,3 +569,6 @@ internal/platform/events/nats/streams.go SingleServer
 internal/platform/events/nats/streams.go StreamError
 internal/platform/events/nats/streams.go createStream
 internal/platform/events/nats/streams.go enableJetStream
+
+# slog will call it when a handler of the server's secrets operations logs a request: tbhb-dev/afakt#3008.
+internal/httpapi/secrets/redact.go CreateSecretRequestObject.LogValue
