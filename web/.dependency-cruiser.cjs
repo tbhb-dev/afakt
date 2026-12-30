@@ -36,6 +36,19 @@ module.exports = {
     layer('shared/api/', [], ['openapi-fetch']),
     // A test also gets the test runner, and renders on the server.
     layer('(app|shared|modules/[^/]+)/.*\\.test\\.tsx?$', [], ['vitest', 'react-dom']),
+
+    // The folders that the code leaves. These rows go once it has moved.
+    layer(
+      'main\\.tsx$',
+      ['routes/', 'features/', 'data/', 'api/'],
+      ['react', 'react-dom', 'react-router', '@tanstack/react-query'],
+    ),
+    layer('routes/', ['routes/', 'features/', 'data/'], ['react', 'react-router', '@afakt/ui']),
+    layer('features/([^/]+)/', ['features/$1/', 'data/'], SCREEN),
+    layer('data/', ['api/'], ['@tanstack/react-query']),
+    layer('api/', ['api/'], ['openapi-fetch']),
+    layer('data/([^/]+)\\.test\\.ts$', ['data/$1\\.ts$']),
+    layer('(routes|features|data|api)/.*\\.test\\.tsx?$', [], ['vitest', 'react-dom']),
   ],
   forbidden: [
     { name: 'no-cycle', severity: 'error', from: {}, to: { circular: true } },
