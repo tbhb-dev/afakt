@@ -17,8 +17,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/postgres"
 	"go.tbhb.dev/afakt/internal/platform/events"
@@ -49,7 +47,7 @@ func Address(tb testing.TB) string {
 
 	name := "store_" + number.String()
 	// DDL takes no parameters, so the name goes in as a quoted identifier.
-	quoted := pgx.Identifier{name}.Sanitize()
+	quoted := `"` + name + `"`
 	named := func(statement string) string { return strings.ReplaceAll(statement, "$name", quoted) }
 
 	_, err = admin.ExecContext(tb.Context(),

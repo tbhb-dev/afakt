@@ -13,20 +13,16 @@ import (
 // New returns this system's driver.
 //
 //nolint:ireturn // Callers must not see which system's driver they have.
-func New(_, _ string) hypervisor.Driver {
-	var none driver
-
-	return none
-}
+func New(_, _ string) hypervisor.Driver { return None{} }
 
 // Commands returns the modes that afakt-workload offers on Windows.
 func Commands() map[string]hypervisor.Command { return nil }
 
-// driver is [hypervisor.None] that says which systems run local workloads.
-type driver struct{ hypervisor.None }
+// None is [hypervisor.None] that says which systems run local workloads.
+type None struct{ hypervisor.None }
 
 // CheckHost returns an error that matches [hypervisor.ErrNone].
-func (driver) CheckHost(context.Context) error { return systemError{} }
+func (None) CheckHost(context.Context) error { return systemError{} }
 
 // systemError is [hypervisor.ErrNone] with the text that a person reads on Windows.
 type systemError struct{}

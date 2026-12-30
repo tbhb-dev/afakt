@@ -42,7 +42,7 @@ Subsystems seldom call `Report` themselves. A Go package, `faults`, does it for 
 | `Telemetry` | Records [a span and a duration](../observability/instrumentation.md#calls-that-leave-the-process) for each `Call` and `Retry` that has it in its options |
 | `WaitFor` (proposed) | Waits for something that afakt started, up to a limit. A fault says what it means if the limit passes, and a short fixed text says what it waits for. |
 | `Activity` (proposed) | Runs a [Temporal activity](workflows.md) with its limits |
-| `Permit` (proposed) | The fault manager's permission to start new work. With `--local`, there's always one. |
+| `Permit` (proposed) | The fault manager's permission to start new work. |
 | `Runner` (proposed) | Runs the [detectors](detectors.md) |
 
 The [examples](examples.md) show each of them in use.
@@ -94,7 +94,6 @@ Only afakt's own long-running processes report. Each reports on itself and on wh
 | Workload supervisors | A message on their own connection to the server |
 | [Workflows](workflows.md) and their activities | On the worker, two wrappers, and then the worker's path |
 | [Detectors](detectors.md) | Their runner, and then the path of the process that they run in |
-| `afakt` with `--local`, and its supervisors | None. They write a line to the workload's log. Before the workload has a record, `afakt` only shows the fault. |
 
 **The rest only show a fault, or have something watching them:**
 

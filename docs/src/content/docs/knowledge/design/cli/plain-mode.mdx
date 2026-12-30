@@ -42,7 +42,7 @@ A prompt requires human mode and terminals on both `stdin` and `stderr`. Nonempt
 
 ## Stream independence
 
-Check `stdout` and `stderr` independently (`ux-cli-human-015`). When a person runs `afakt workload list --local > workloads.txt` from a terminal:
+Check `stdout` and `stderr` independently (`ux-cli-human-015`). When a person runs `afakt workload list > workloads.txt` from a terminal:
 
 - `stdout` points to a file instead of a terminal. The file receives plain, unwrapped, unstyled rows with zero escape codes.
 - `stderr` still connects to the terminal, so warnings, truncation hints, or error lines still display on screen.
