@@ -36,6 +36,7 @@ other: "Another module"
 httpapi: "internal/httpapi/<group>"
 platform: "internal/platform/"
 shared: "internal/modules/shared"
+faults: "root of internal/modules/faults"
 
 cmd -> module.program
 cmd -> httpapi
@@ -45,3 +46,4 @@ module.subscribers -> other: hears
 module -> platform
 module -> shared
 platform -> shared
+platform -> faults

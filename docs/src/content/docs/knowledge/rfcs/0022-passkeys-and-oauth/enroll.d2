@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+command: Terminal on the\nserver's machine
+server: afakt server
+page: Page in the browser
+passkey: 1Password or phone
+
+command -> server: create, over the\nadministration socket
+server -> command: address with a code
+command -> page: the person opens\nthe address
+page -> server: the code
+server -> page: challenge, for this\nbrowser alone
+page -> passkey: create a passkey
+passkey -> page: public key
+page -> server: public key
+server -> page: number 4719
+server -> command: browser, address,\nand number 4719
+command -> server: yes
+server -> server: save account, passkey,\nand audit record
+server -> page: signed in

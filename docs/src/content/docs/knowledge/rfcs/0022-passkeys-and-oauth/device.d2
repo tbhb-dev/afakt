@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+command: afakt on\nanother computer
+server: afakt server
+page: Web UI, signed in
+
+command -> server: request a sign-in
+server -> command: device code, and\nuser code WDJB-MJHT
+command -> page: the person types\nWDJB-MJHT
+page -> server: the user code
+server -> page: which computer asks,\nand a challenge
+page -> server: yes, with a passkey
+command -> server: is it approved?
+server -> command: access token and\nrefresh token
