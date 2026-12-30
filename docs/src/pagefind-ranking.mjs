@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 import { gunzipSync } from "node:zlib"
-import { fold } from "./terms/filter.ts"
+import { fold } from "./records/filter.ts"
 
 // How much a match counts, by the start of the page's address. Any other page counts 1.
 const FACTORS = {

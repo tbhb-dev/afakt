@@ -11,8 +11,7 @@ import markdown from "remark-parse"
 import { unified } from "unified"
 import { preview } from "vite"
 import { parse } from "yaml"
-import { matches, matchingRows } from "./src/records/filter.ts"
-import { fold } from "./src/terms/filter.ts"
+import { fold, matches, matchingRows } from "./src/records/filter.ts"
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
 const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)

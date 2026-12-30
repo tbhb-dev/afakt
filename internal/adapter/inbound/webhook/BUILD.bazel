@@ -15,7 +15,10 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/webhook",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/secret"],
+    deps = [
+        "//internal/domain/event",
+        "//internal/domain/secret",
+    ],
 )
 
 go_test(
@@ -27,6 +30,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":webhook",
+        "//internal/domain/event",
         "//internal/domain/secret",
     ],
 )

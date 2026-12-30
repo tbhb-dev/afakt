@@ -321,7 +321,7 @@ js_test(
 js_test(
     name = "terms_test",
     data = PAGES + RECORDS + [
-        "src/terms/filter.ts",
+        "src/records/filter.ts",
         "terms.mjs",
         ":node_modules/mdast-util-to-string",
         ":node_modules/remark-gfm",
@@ -354,16 +354,19 @@ js_test(
 playwright_js_test(
     name = "terms_page_test",
     data = glob([
+        "src/components/Catalog.astro",
+        "src/components/Prose.astro",
         "src/components/TermDrafts.astro",
         "src/components/TermEntry.astro",
         "src/content/docs/knowledge/terms/*.md",
+        "src/records/*",
         "src/terms/*",
     ]) + [
-        "src/records/markdown.ts",
         "terms.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/starlight-links",
+        ":node_modules/@afakt/starlight-theme",
         ":node_modules/astro",
         ":node_modules/axe-core",
         ":node_modules/mdast-util-to-string",
@@ -385,7 +388,6 @@ js_test(
         "src/records/*",
         "src/systems/*",
     ]) + [
-        "src/terms/filter.ts",
         ":node_modules/@afakt/starlight-links",
         ":node_modules/remark-parse",
         ":node_modules/unified",
@@ -430,7 +432,6 @@ playwright_js_test(
         "src/systems/*.yaml",
     ]) + [
         "src/records/filter.ts",
-        "src/terms/filter.ts",
         ":dist",
         ":node_modules/axe-core",
         ":node_modules/playwright",
@@ -738,7 +739,7 @@ js_test(
     data = [
         "src/pagefind-index.mjs",
         "src/pagefind-ranking.mjs",
-        "src/terms/filter.ts",
+        "src/records/filter.ts",
         ":node_modules/pagefind",
     ],
     entry_point = "pagefind-index.test.mjs",

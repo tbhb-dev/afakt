@@ -24,7 +24,7 @@ x-afakt-relations:
 
 # Event delivery
 
-This page is for people and agents who build the outbox, the relay, or a reader. It describes a proposal. Today the server only creates the stream for external events at its start, and afakt doesn't publish to it yet.
+This page is for people and agents who build the outbox, the relay, or a reader. It describes a proposal. Today the server creates the stream for external events at its start, and the webhook receiver publishes the events of pull requests to it. afakt has no reader for them yet.
 
 ## From a change to the stream
 

@@ -111,6 +111,13 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: If the code stops a process with work in it because of a fault, the page of that fault argues why going on would do more harm.
+  fault-handling-013:
+    level: must
+    rule: As soon as the server has a [fault manager](../../content/docs/knowledge/engineering/architecture/fdir/responses.md#restrictions), start new work, such as a workload or an agent launch, only with a permit from it, and let code without one fail to compile. With `--local`, there's always a permit.
+    reason: A restriction takes effect everywhere, and nobody can forget to ask.
+    verification:
+      - method: inspection
+        shows: From the first fault manager on, each function that starts new work takes a permit as an argument and refuses an empty one, and no code makes a permit apart from the fault manager and, with `--local`, what takes its place.
   fault-handling-014:
     level: must
     rule: Add a test that causes the fault, and checks the report and the state after the limit.
@@ -194,7 +201,6 @@ x-afakt-rules:
       - method: inspection
         shows: Each channel receive, lock, polling loop, and single sleep ends after a set time, and a constant string beside it, such as `guest to answer`, says what's missing.
 x-afakt-retired-rules:
-  - fault-handling-013
   - fault-handling-015
 x-afakt-exceptions:
   - "`fault-handling-003` and `fault-handling-018`: a Temporal activity that only waits has no limit on its tries or its total time, because it doesn't decide when the wait ends. Each try still has a time limit and a heartbeat."
