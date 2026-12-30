@@ -27,7 +27,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
-	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
@@ -54,7 +53,7 @@ type Deps struct {
 	// Guest and Control are the guest's connection and the supervisor's socket. Nil means the descriptor that the
 	// supervisor left.
 	Guest, Control net.Conn
-	// Outside connects to sites. Nil means the public dialer, with the handover's private targets.
+	// Outside connects to sites. Nil means a TCP dialer.
 	Outside connections.Dialer
 	// Roots are the authorities of api.github.com. Nil means the system's.
 	Roots *x509.CertPool
@@ -72,8 +71,7 @@ type Module struct {
 	// brokered has the hosts that get a credential, each with what answers its requests.
 	brokered map[string]http.Handler
 	models   connections.Models
-	// programs has the connections of the workload's programs. Without it, the proxy takes none. The calls of the
-	// guest API that carry them aren't in guestclient yet.
+	// programs supplies connection reports in tests. Run uses the guest session.
 	programs func(*guestclient.Session) connections.Programs
 }
 
@@ -107,9 +105,7 @@ func New(deps Deps) (*Module, error) {
 	}
 
 	if module.outside == nil {
-		module.outside = egress.New(egress.Config{
-			Policy: egress.NewPolicy(nil, document.AllowPrivate...), Resolver: nil, Timeout: 0,
-		})
+		module.outside = new(publicDialer)
 	}
 
 	// The first entry counts.
@@ -140,12 +136,40 @@ func (m *Module) Run(ctx context.Context) error {
 
 	defer func() { _ = m.control.Close() }()
 
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	ready := make(chan struct{})
+	var relay http.Handler
+
+	supervisor := serveOne(m.control, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		select {
+		case <-ready:
+			relay.ServeHTTP(writer, request)
+		case <-request.Context().Done():
+		case <-ctx.Done():
+		}
+	}))
+	defer supervisor.stop(context.WithoutCancel(ctx))
+
+	// In particular, the supervisor can die during the guest's TLS handshake.
+	go func() {
+		select {
+		case <-supervisor.gone:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+
 	session, err := guestclient.Connect(ctx, m.guest, m.identity)
 	if err != nil {
 		return fmt.Errorf("connect to the guest: %w", err)
 	}
 
 	defer func() { _ = session.Close() }()
+
+	relay = session.Relay()
+	close(ready)
 
 	return m.serve(ctx, session)
 }
@@ -176,33 +200,38 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	supervisor := serveOne(m.control, session.Relay())
-	defer supervisor.stop(context.WithoutCancel(ctx))
+	var links connections.Programs
+
+	if m.programs != nil {
+		links = m.programs(session)
+	} else {
+		reports, err := session.Connections(ctx)
+		if err != nil {
+			return fmt.Errorf("open the guest's connection reports: %w", err)
+		}
+
+		defer func() { _ = reports.Close() }()
+
+		links = guestPrograms{session: session, reports: reports}
+	}
 
 	err := handover.Ready{Certificate: string(m.models.Certificate())}.Encode(m.ready)
 	if err != nil {
 		return err
 	}
 
+	router := connections.New(connections.Config{
+		Log: m.log, Endpoint: m.models, Brokered: m.brokeredHosts(), Outside: m.outside,
+	})
 	var carrying sync.WaitGroup
 
+	stopped := make(chan error, 1)
+	carrying.Go(func() { stopped <- router.Run(ctx, links) })
 	defer carrying.Wait()
 	defer cancel()
 
-	stopped := make(chan error, 1)
-
-	if m.programs != nil {
-		router := connections.New(connections.Config{
-			Log: m.log, Endpoint: m.models, Brokered: m.brokeredHosts(), Outside: m.outside,
-		})
-		programs := m.programs(session)
-
-		carrying.Go(func() { stopped <- router.Run(ctx, programs) })
-	}
-
 	select {
 	case <-ctx.Done():
-	case <-supervisor.gone:
 	case <-session.Done():
 	case err = <-stopped:
 	}

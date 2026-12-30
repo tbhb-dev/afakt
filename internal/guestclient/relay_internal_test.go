@@ -16,16 +16,6 @@ func TestRelayKeepsItsOwnCalls(t *testing.T) {
 	session := new(Session)
 	session.sends = newTransport(session)
 
-	for _, pattern := range []string{"GET /v1/connections", "DELETE /v1/connections/{id}"} {
-		session.sends.mux.Handle(pattern, http.NotFoundHandler())
-		session.sends.routes[pattern] = route{
-			limit: briefLimit,
-			shape: nothing,
-			check: nil,
-			id:    nil,
-		}
-	}
-
 	for method, path := range map[string]string{
 		http.MethodGet:    "/v1/connections",
 		http.MethodDelete: "/v1/connections/c1",

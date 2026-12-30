@@ -77,7 +77,7 @@ func TestStartFails(t *testing.T) {
 
 	for stdin, want := range map[string]string{
 		"not a document": "the handover isn't a valid document",
-		handover(t):      "the module models isn't registered",
+		handover(t):      "the guest's connection",
 	} {
 		status, out, errs := started(t, stdin)
 		if status != 1 || out != "" || !strings.Contains(errs, want) ||

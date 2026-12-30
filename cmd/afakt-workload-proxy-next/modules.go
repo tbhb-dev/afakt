@@ -6,18 +6,29 @@ package main
 import (
 	"log/slog"
 
+	models "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 // build puts the proxy together from its modules.
-//
-// The module models isn't joined here yet, and the proxy doesn't run without it. Its wiring makes the workload's
-// certificate authority and the endpoint of llm.afakt.internal from workloads.Workload() and workloads.Hosts(), and
-// then workloads.RegisterModels takes it.
 func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
-	return afaktworkloadproxy.New(afaktworkloadproxy.Deps{
+	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: p.Stdin, Ready: p.Stdout, Log: log,
 		Guest: nil, Control: nil, Outside: nil, Roots: nil,
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	id, profile, socket := proxy.Workload()
+
+	endpoint, err := models.New(id, profile, socket, proxy.Hosts())
+	if err != nil {
+		return nil, err
+	}
+
+	proxy.RegisterModels(endpoint)
+
+	return proxy, nil
 }

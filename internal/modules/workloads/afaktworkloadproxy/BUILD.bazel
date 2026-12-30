@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "control.go",
         "module.go",
+        "programs.go",
         "register.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy",
@@ -21,7 +22,6 @@ go_library(
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/adapters/githubapi",
         "//internal/modules/workloads/internal/handover",
-        "//internal/platform/egress",
         "//internal/platform/osdrivers/sockets",
     ],
 )

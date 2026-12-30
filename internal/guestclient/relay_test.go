@@ -115,8 +115,8 @@ func TestRelayCarriesAnOrdinaryUse(t *testing.T) {
 
 	heardAll(t, fake)
 
-	if fake.bundle != "bundle" {
-		t.Errorf("got the bundle %q", fake.bundle)
+	if fake.container.CACertificate == "" {
+		t.Error("the guest did not receive the workload authority")
 	}
 }
 
