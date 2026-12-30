@@ -106,14 +106,9 @@ func TestToken(t *testing.T) {
 
 		return with("", 0, "", new(int))(req)
 	})
-	// The last one is the token as it prints.
-	got := fmt.Sprint(
-		string(token.Value.Reveal()),
-		token.AppSlug,
-		token.ExpiresAt.Year(),
-		token.Value,
-	)
-	if err != nil || got != "ghs_standinafakt-test2027 [secret]" {
+	// The value, then the token as it prints.
+	got := fmt.Sprintf("%s %v", token.Value.Reveal(), token)
+	if err != nil || got != "ghs_standin {[secret] 2027-01-01 00:00:00 +0000 UTC afakt-test}" {
 		t.Fatalf("token = %+v, %v", token, err)
 	}
 
