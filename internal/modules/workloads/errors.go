@@ -42,6 +42,9 @@ const ErrWorkerNoLaunches Error = "named workers on Linux report, but take no la
 // ErrNoRepository means that a launch has no repository, or none anymore.
 const ErrNoRepository Error = "the launch has no repository"
 
+// ErrNoImageToken means that no checked secret can read afakt's private image.
+const ErrNoImageToken Error = "image-token-missing"
+
 // The kinds of an ImageError.
 const (
 	ErrImageNotFound Error = "image-not-found"
