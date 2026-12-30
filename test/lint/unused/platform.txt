@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
 # The server's program under cmd/ will open and migrate its database: RFC 0018.
 internal/platform/database/database.go DB.Close
 internal/platform/database/database.go DB.Connected

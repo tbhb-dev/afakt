@@ -20,7 +20,7 @@ The [agent dispatcher](../../../../../terms/agent-dispatcher.md) takes one launc
 
 | | |
 | --- | --- |
-| Started by | The API server, or `CreateAgent` in a calling workflow, as a child with `ABANDON`. A [message for a conversation](../../execution.md#more-work-for-an-agent) without an open launch starts one too. The server also starts a missing one |
+| Started by | The server after it records a launch. A [message for a conversation](../../execution.md#more-work-for-an-agent) without an open launch can create one. The server also starts a missing dispatcher |
 | ID | `agent-launch/LAUNCH`, with the ID of the launch. At most one is open. The reuse policy is `ALLOW_DUPLICATE_FAILED_ONLY` (proposed) |
 | Task queue | The one of the server's own Temporal worker |
 | Input | The ID of the launch (proposed). The prompt and the files are [references](../../../workloads/launchers.md#content-stays-out-of-workflows) |

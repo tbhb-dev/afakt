@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
 # No program builds the new module tree yet. cmd/afakt-server-next will make the registry,
 # with the store of the audit module as its writer.
 internal/modules/audit/registry.go NewRegistry

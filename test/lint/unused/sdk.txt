@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
 # The commands of RFC 0018's new programs will call this client.
 # Remove these entries at the switch: tbhb-dev/afakt#3013.
 sdk/go/client.go New
