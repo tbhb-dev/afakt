@@ -71,6 +71,93 @@ internal/guest/dns/server.go Server.Addr
 # RFC 0018's new server will build the web UI from this module's configuration and code:
 # tbhb-dev/afakt#3008.
 internal/modules/web/config.go Config.Validate
+# The server's program under cmd/ will open and migrate its database: RFC 0018.
+internal/platform/database/database.go DB.Close
+internal/platform/database/database.go DB.Connected
+internal/platform/database/database.go DB.For
+internal/platform/database/database.go Open
+internal/platform/database/deployment.go DB.DeploymentID
+internal/platform/database/migrate.go Collect
+internal/platform/database/migrate.go Compare
+internal/platform/database/migrate.go Migrate
+internal/platform/database/migrate.go Migrations.Open
+internal/platform/database/migrate.go Migrations.ReadDir
+internal/platform/database/migrate.go Migrations.has
+internal/platform/database/migrate.go appliedVersions
+internal/platform/database/migrate.go apply
+internal/platform/database/migrate.go list
+internal/platform/database/postgres/lock.go Direct.Open
+internal/platform/database/postgres/store.go Connect
+internal/platform/database/postgres/store.go Open
+internal/platform/database/postgres/store.go migrateDatabase
+internal/platform/database/postgres/store.go openOwn
+internal/platform/database/postgres/store.go repeated
+internal/platform/database/postgres/store.go withPassword
+internal/platform/database/sqlite/lock.go lockMigrations
+internal/platform/database/sqlite/lock.go lockPath
+internal/platform/database/sqlite/store.go Folder.Open
+internal/platform/database/sqlite/store.go Open
+internal/platform/database/sqlite/store.go address
+internal/platform/database/sqlite/store.go repeated
+
+# The server's program under cmd/ will hold the server's lock: RFC 0018.
+internal/platform/database/postgres/lock.go Direct.Acquire
+internal/platform/database/postgres/lock.go lockServer
+internal/platform/database/postgres/lock.go serverLock.Held
+internal/platform/database/postgres/lock.go serverLock.Release
+internal/platform/database/postgres/lock.go takeLock
+internal/platform/database/sqlite/lock.go Folder.Acquire
+internal/platform/database/sqlite/lock.go lockServer
+internal/platform/database/sqlite/lock.go serverLock.Held
+internal/platform/database/sqlite/lock.go serverLock.Release
+internal/platform/ownership/ownership.go Hold.Watch
+internal/platform/ownership/ownership.go Hold.untilLost
+internal/platform/ownership/ownership.go Take
+internal/platform/ownership/ownership.go Unavailable.Held
+internal/platform/ownership/ownership.go Unavailable.Release
+
+# Programs other than the server will wait for its migrations: RFC 0018.
+internal/platform/database/postgres/store.go Await
+internal/platform/database/postgres/store.go await
+internal/platform/database/postgres/store.go looks
+
+# Each module's store will run its statements through its handle: RFC 0018.
+internal/platform/database/dialect.go Handle.ForUpdate
+internal/platform/database/dialect.go Handle.ID
+internal/platform/database/dialect.go Handle.Now
+internal/platform/database/dialect.go Handle.OptionalID
+internal/platform/database/dialect.go Handle.PublicID
+internal/platform/database/dialect.go Handle.TimeValue
+internal/platform/database/dialect.go Handle.UniqueViolation
+internal/platform/database/dialect.go Optional
+internal/platform/database/dialect.go Time.Scan
+internal/platform/database/dialect.go WriteOne
+internal/platform/database/transaction.go Handle.InTx
+internal/platform/database/transaction.go Handle.Querier
+internal/platform/database/transaction.go Handle.current
+internal/platform/database/transaction.go Statements.ExecContext
+internal/platform/database/transaction.go Statements.QueryContext
+internal/platform/database/transaction.go Statements.QueryRowContext
+internal/platform/database/transaction.go transaction.commit
+internal/platform/database/transaction.go transaction.fail
+internal/platform/database/transaction.go transaction.failure
+internal/platform/database/transaction.go transaction.join
+
+# internal/platform/events writes the outbox through it, for modules to come: RFC 0018.
+internal/platform/database/transaction.go Handle.Tx
+
+# The audit module's store will commit a record with its change: RFC 0018.
+internal/platform/database/transaction.go ForAudit
+
+# The server's program under cmd/ will create the outbox's tables: RFC 0018.
+internal/platform/events/migrations.go Migrations
+
+# Each module's store will record its changes through these: RFC 0018.
+internal/platform/events/record.go RecordChange
+internal/platform/events/record.go insertMessage
+internal/platform/events/record.go insertRevision
+
+# RFC 0018's new server will build the web UI from this module: tbhb-dev/afakt#3008.
 internal/modules/web/config.go DefaultConfig
 internal/modules/web/config.go browserForm
 internal/modules/web/internal/site/files.go contentType
