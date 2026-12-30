@@ -70,6 +70,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Component | Responsibility |
 | --- | --- |
 | API server | REST under `/api/v1`. The design adds attach and exec streams and the event watch. It also has the server admit each operation with Cedar. Each one states its [audit records](audit/adding-an-action.md#statement-of-an-api-operation), and the package behind it writes them (proposed). |
+| Webhook receiver | Takes GitHub's webhooks on a port of its own and checks each signature. For a signed one, it publishes an external event. See [GitHub webhooks](github-webhooks/index.md). |
 | Session owner | (Proposed) The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
 | LLM gateway | Binds each request to its workload and logs it. The design binds it to a launch and stores a record (proposed). An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger (proposed). |
 | MCP gateway | (Proposed) Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides on every call, and writes it into [a table of its own](audit/actions.md#what-gets-in-and-what-doesnt). |
@@ -96,7 +97,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 On `main`, the life of each poller is generic: it dials Temporal, polls, and stops. What it registers comes from the composition root, so `internal/adapter/inbound/temporalworker` doesn't import code for agents. Today's one registration, `AgentLauncher` with its activities, is in `temporalworker/agentlaunches`, the one exception in `.go-arch-lint.yml` until the workload runner replaces it. For `/healthz` and `/readyz`, the server's API and the worker share `internal/support/health`, which puts only the program's state into an answer.
 
-A named worker has one slot, guarded by the gate in `internal/app/workload`. Its one permit to poll goes out only when no other is out, and no supervisor of any name that the worker had still runs. Meanwhile, the health check and the reports go on, and the gate's answer goes into each report as the `Ready` condition. Only agent launches take the slot today.
+A named worker has one slot, guarded by the gate in `internal/app/workload`. Its one permit to poll goes out only when no other is out, and no supervisor of any name that the worker had still runs. Meanwhile, the health check and the reports go on, and the gate's answer goes into each report as the `Ready` condition. Agent launches take the slot. A start from the server takes it too, for as long as its virtual machine may still run, although only a test can make such a start. `internal/adapter/outbound/vmprovider` reads and writes the folders of these starts. `internal/app/workerreport` puts what they say into the reports, and sends the server the outcome and the end of each one.
 
 ## Workload supervisor components (level 2)
 

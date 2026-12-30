@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -640,5 +641,128 @@ func TestLockPastReaders(t *testing.T) {
 	err = lock.Unlock()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Safety: a virtual machine counts as gone only once nobody holds the lock, its
+// supervisor's process has ended and its boot files are deleted.
+func TestGone(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	dir := managedFolder(t, provider, profileOwner)
+	boot := filepath.Join(dir, bootDir)
+
+	err := os.MkdirAll(filepath.Join(boot, "run"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	isGone := func() bool { return onlyStart(t, provider).Gone }
+
+	release := hold(t, dir)
+
+	err = provider.Clean(dir)
+	_, stat := os.Stat(boot)
+
+	if !errors.Is(err, files.ErrLocked) || stat != nil || isGone() {
+		t.Fatalf("under a supervisor: %v, %v", err, stat)
+	}
+
+	release()
+
+	if isGone() {
+		t.Fatal("gone with its boot files still there")
+	}
+
+	err = provider.Clean(dir)
+	if err != nil || !isGone() {
+		t.Fatalf("after the cleanup: %v", err)
+	}
+}
+
+// onlyStart returns the one start of a provider whose folders are all evidence.
+func onlyStart(t *testing.T, provider Provider) worker.Folder {
+	t.Helper()
+
+	found := provider.Starts(t.Context())
+	if len(found.Unread) != 0 || len(found.Starts) != 1 {
+		t.Fatalf("starts %+v, unread %v", found.Starts, found.Unread)
+	}
+
+	return found.Starts[0]
+}
+
+// A folder whose supervisor's process still runs isn't gone, and a record of the
+// process that a crash damaged doesn't keep it for good.
+func TestGoneProcess(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	dir := managedFolder(t, provider, profileOwner)
+	isGone := func() bool { return onlyStart(t, provider).Gone }
+
+	err := recordProcess(dir, os.Getpid()) // A process that still runs.
+	if err != nil || isGone() {
+		t.Fatalf("with its supervisor's process: %v", err)
+	}
+
+	for _, ended := range []string{"", "?", "999999999 1 boot", "1 1 boot"} {
+		write(t, dir, processRecord, ended)
+
+		if !isGone() {
+			t.Errorf("not gone with the process record %q", ended)
+		}
+	}
+}
+
+// Safety: the server's last word goes only into the folder of its start.
+func TestAnswered(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	managedFolder(t, provider, profileOwner)
+
+	start := provider.Starts(t.Context()).Starts[0]
+	other := start
+	other.Reservation++
+
+	var nowhere worker.Folder
+
+	nowhere.Dir = provider.State
+	wrong := provider.Answered(other, worker.EndedAnswer)
+	missing := provider.Answered(nowhere, worker.EndedAnswer)
+	before := provider.Starts(t.Context()).Starts[0].Answer
+
+	err := provider.Answered(start, worker.EndedAnswer)
+	after := provider.Starts(t.Context()).Starts[0].Answer
+
+	if !errors.Is(wrong, errOtherStart) || !errors.Is(missing, errOtherStart) || before != "" ||
+		err != nil || after != worker.EndedAnswer {
+		t.Errorf("%v, %v, %q, then %v, %q", wrong, missing, before, err, after)
+	}
+}
+
+// Safety: what works on local workloads refuses a folder of one from the server,
+// and leaves its files.
+func TestLocalRefusesContradiction(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	dir := managedFolder(t, provider, profileOwner)
+	before := contents(t, dir)
+	provider.Managed = false
+
+	_, lost := provider.Lost(profileOwner)
+	discarded := provider.DiscardLost(profileOwner)
+	found, skipped, listed := provider.List()
+
+	provider.Managed = true
+	mine := provider.DiscardLost(profileOwner)
+
+	if !errors.Is(lost, errKind) || !errors.Is(discarded, errKind) || listed != nil ||
+		len(found) != 0 || len(skipped) != 1 || !errors.Is(mine, workload.ErrManaged) ||
+		!maps.Equal(contents(t, dir), before) {
+		t.Errorf("%v, %v, %v, %v, %v, %v", lost, discarded, found, skipped, listed, mine)
 	}
 }

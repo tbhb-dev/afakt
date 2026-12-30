@@ -171,6 +171,8 @@ components:
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
+  out_dialect: {in: internal/adapter/outbound/store/dialect}
+  out_projects: {in: internal/adapter/outbound/store/projects}
   out_records: {in: internal/adapter/outbound/store/records}
   out_sqlite: {in: internal/adapter/outbound/store/sqlite}
   out_postgres: {in: internal/adapter/outbound/store/postgres}
@@ -537,9 +539,11 @@ deps:
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
     canUse: [pgx]
+  out_dialect: {mayDependOn: [domain_typeid]}
+  out_projects:
+    mayDependOn: [domain_history, domain_project, domain_typeid, out_dialect, s_idbytes]
   out_records:
-    mayDependOn: [domain_history, domain_llmprofile, domain_project, domain_secret, domain_typeid, domain_worker,
-                  domain_workload, s_idbytes]
+    mayDependOn: [domain_llmprofile, domain_secret, domain_worker, domain_workload, out_dialect, out_projects]
   out_storetest:
     mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_history,
                   domain_llmprofile, domain_ownership, domain_project, domain_secret, domain_typeid, domain_worker,
@@ -652,13 +656,13 @@ deps:
     canUse: [oci_registry, rapid]
   out_vmprovider:
     mayDependOn: [out_vmprovider, s_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
-                  supervisor, s_faults, s_faultstest, app_workload, domain_workload, drv_files,
-                  drv_hypervisor, s_errs, s_guestconn, api_guest, driver_process, s_atomicfile]
+                  supervisor, s_faults, s_faultstest, app_workload, domain_worker, domain_workload,
+                  drv_files, drv_hypervisor, s_errs, s_guestconn, api_guest, driver_process, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
   out_hostresources: {mayDependOn: [out_hostresources, driver_diskspace, driver_memory]}
   out_vmprovider_local:
-    mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_workload, drv_files,
-                  drv_folders, driver_programs_host, s_faults, s_program]
+    mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_worker, domain_workload,
+                  drv_files, drv_folders, driver_programs_host, s_faults, s_program]
   out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, app_workload, domain_workload]}
   out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_workload]}
@@ -692,7 +696,7 @@ deps:
   s_faults_around: {mayDependOn: [s_faults_around]}
   s_privatefolder: {mayDependOn: [s_privatefolder, drv_folders]}
   s_safego: {mayDependOn: [s_safego]}
-  s_atomicfile: {mayDependOn: [s_atomicfile]}
+  s_atomicfile: {mayDependOn: [s_atomicfile, drv_files]}
   s_capture: {mayDependOn: [s_capture]}
   s_telemetry: {mayDependOn: [s_faults, s_telemetry], canUse: [grpc, logr, otel, otel_proto]}
   s_guestconn: {mayDependOn: [s_guestconn]}

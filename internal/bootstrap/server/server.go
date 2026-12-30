@@ -240,6 +240,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 	api.Launches.Repositories = agent.NewRepositories(gitbundle.Repository{})
 	api.Host, api.Port = cfg.Server.API, cfg.Port
 	api.WebAddresses = cfg.Server.WebListen()
+	api.WebhookAddress = cfg.Server.WebhookListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
 	api.Requests, api.Checks, api.Files = new(httpapi.Requests), health.Checks{}, files
 

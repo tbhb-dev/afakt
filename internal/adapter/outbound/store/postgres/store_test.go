@@ -5,13 +5,15 @@ package postgres_test
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
+	"math/big"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
@@ -33,11 +35,17 @@ func emptySchema(t *testing.T) string {
 	}
 
 	admin := storetest.OpenSQL(t, "pgx", dsn)
-	name := fmt.Sprintf("store_%d", time.Now().UnixNano())
+
+	number, err := rand.Int(rand.Reader, big.NewInt(math.MaxInt64))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	name := "store_" + number.String()
 
 	create := "CREATE ROLE " + name + " LOGIN; CREATE SCHEMA AUTHORIZATION " + name // #nosec G202 -- The name is a number.
 
-	_, err := admin.ExecContext(t.Context(), create)
+	_, err = admin.ExecContext(t.Context(), create)
 	if err != nil {
 		t.Fatal(err)
 	}
