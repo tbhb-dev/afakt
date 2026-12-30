@@ -1,0 +1,42 @@
+---
+type: Rules
+title: Data flow diagrams
+description: Shapes, one-way arrows, labels, trust boundaries, and levels for data flow diagrams in D2.
+x-afakt-id: 01mb3sw622fk0sv9k861dbrt0e
+x-afakt-rules-status: draft
+x-afakt-scope: Data flow diagrams under `docs/src/content/docs/knowledge/engineering/`. State diagrams, sequence diagrams, layer diagrams, and data model diagrams follow their own rules.
+x-afakt-paths:
+  - docs/src/content/docs/knowledge/engineering/
+x-afakt-rules:
+  data-flow-diagrams-001:
+    level: must
+    rule: "Use the shared D2 classes from `docs/src/content/docs/knowledge/engineering/data-flow.d2`. An external entity uses `external-entity` (rectangle), a process uses `process` or `process-circle` (rounded rectangle or circle), a data store uses `data-store` (cylinder), and a trust boundary uses `trust-boundary` (dashed line)."
+    reason: Consistent shapes let a reader tell entities, processes, stores, and trust boundaries apart at a glance without a separate legend.
+    verification:
+      - method: inspection
+        shows: Each element in the diagram applies the matching class from `data-flow.d2` (`external-entity`, `process`, `process-circle`, `data-store`, or `trust-boundary`) and defines no hardcoded colors.
+  data-flow-diagrams-002:
+    level: must
+    rule: Draw every data flow arrow in one direction (`->`), and label it for that direction only with what flows and the protocol.
+    reason: Separate one-way arrows make the sender, receiver, payload, and protocol explicit on each side of a trust boundary.
+    verification:
+      - method: inspection
+        shows: The `.d2` file contains no bidirectional (`<->`) or undirected (`--`) edges, and each `->` edge label names both the data that flows and its protocol.
+  data-flow-diagrams-003:
+    level: must
+    rule: Label the internet `Internet`.
+    reason: One exact name avoids mixing synonyms such as `the web` or `public network` across diagrams.
+    verification:
+      - method: inspection
+        shows: Any node representing the internet has the label `Internet` and uses the `external-entity` class.
+  data-flow-diagrams-004:
+    level: should
+    rule: "Organize data flow diagrams by level. Level 0 shows the system as one process. Level 1 adds its processes, data stores, and trust boundaries. Level 2 is only for a process with high risk, such as one that reads hostile data."
+    reason: Matching detail to risk limits clutter in overview diagrams and reserves deeper breakdowns for risky processes.
+    verification:
+      - method: inspection
+        shows: A level 0 diagram has one process node, a level 1 diagram shows processes, stores, and trust boundaries, and any level 2 diagram documents a high-risk process.
+x-afakt-relations:
+  see-also:
+    - naming.yaml
+    - workflow-pages.yaml
