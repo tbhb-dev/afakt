@@ -239,6 +239,10 @@ components:
   driver_macos_vz: {in: internal/driver/macos/vz}
   driver_windows_hcs: {in: internal/driver/windows/hcs}
   out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
+  # RFC 0018: the new tree's programs and service packages
+  platform_programs: {in: internal/platform/osdrivers/programs}
+  platform_programstest: {in: internal/platform/osdrivers/programs/programstest}
+  platform_service: {in: internal/platform/osdrivers/service}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmupstreamtest: {in: internal/adapter/outbound/llmupstream/llmupstreamtest}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -631,6 +635,10 @@ deps:
   # Only a test can use s_atomicfile and rapid.
   drv_files: {mayDependOn: [drv_files, s_atomicfile], canUse: [xsys, rapid]}
   drv_folders: {mayDependOn: [drv_folders], canUse: [rapid, xsys]}  # Only a test can use rapid.
+  # RFC 0018: the new tree's programs and service packages
+  platform_programs: {mayDependOn: [platform_programs, platform_programstest], canUse: [xsys]}
+  platform_programstest: {mayDependOn: [platform_programs]}
+  platform_service: {mayDependOn: [platform_service], canUse: [rapid]}
   driver_programs: {mayDependOn: [driver_programs]}
   driver_programs_host: {mayDependOn: [driver_linux_programs, driver_macos_programs, driver_windows_programs]}
   driver_programstest: {mayDependOn: [driver_programs]}
