@@ -6,6 +6,8 @@
     "./status.mjs": "./status.mjs",
     "./theme.css": "./theme.css",
     "./PageTitle.astro": "./PageTitle.astro",
+    "./Sidebar.astro": "./Sidebar.astro",
+    "./sidebar-tree.mjs": "./sidebar-tree.mjs",
     "./TwoColumnContent.astro": "./TwoColumnContent.astro"
   },
   "dependencies": {

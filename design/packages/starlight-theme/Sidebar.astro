@@ -1,0 +1,18 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Starlight's Sidebar, with a tree that the build renders once. See sidebar-tree.mjs.
+// The imports keep the order of Starlight's own, which decides the order of the CSS.
+import MobileMenuFooter from "virtual:starlight/components/MobileMenuFooter"
+import Persister from "@astrojs/starlight/components/SidebarPersister.astro"
+import Sublist from "@astrojs/starlight/components/SidebarSublist.astro"
+import Once from "./SidebarOnce.astro"
+import { allCurrent } from "./sidebar-tree.mjs"
+
+const { sidebar } = Astro.locals.starlightRoute
+---
+
+<Persister><Once entries={sidebar}><Sublist sublist={allCurrent(sidebar)} /></Once></Persister>
+
+<div class="md:sl-hidden"><MobileMenuFooter /></div>
