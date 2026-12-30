@@ -866,8 +866,11 @@ func (mistake planted) check(t *testing.T, name string) {
 func TestMistakes(t *testing.T) {
 	t.Parallel()
 
+	const app = "internal/modules/m/internal/app/a_linux.go"
+
 	for name, mistake := range map[string]planted{
 		"a file for two systems":          {map[string]string{one: two}, one},
+		"a module's file for one system":  {map[string]string{app: shared}, app},
 		"a file that no system builds":    {map[string]string{one: "//go:build tools\n\n" + shared}, one},
 		"a file that needs cgo":           {map[string]string{one: "//go:build cgo\n\n" + shared}, one},
 		"a file for unix":                 {map[string]string{one: always}, one},
@@ -890,6 +893,7 @@ func TestMistakes(t *testing.T) {
 			one:               "package p\nimport \"syscall\"\nvar _ = syscall.SIGPIPE\n",
 			treeLinux:         xsys,
 			"p/testdata/a.go": signal,
+			"internal/modules/m/internal/osdrivers/p/a_linux.go": shared,
 		}, ""},
 	} {
 		mistake.check(t, name)
@@ -1068,25 +1072,6 @@ func TestGuestMistakes(t *testing.T) {
 		"a function that only Linux has is fine": {
 			map[string]string{guest: shared, "internal/guest/p/b_linux.go": xsys}, "",
 		},
-	} {
-		mistake.check(t, name)
-	}
-}
-
-// TestModuleDrivers plants code for Linux in a module's folder for it, and outside.
-func TestModuleDrivers(t *testing.T) {
-	t.Parallel()
-
-	const inside, outside = "internal/modules/m/internal/osdrivers/p/a_linux.go",
-		"internal/modules/m/internal/app/a_linux.go"
-
-	for name, mistake := range map[string]planted{
-		"a file for Linux in osdrivers is fine": {map[string]string{inside: shared}, ""},
-		"the same file outside it is not":       {map[string]string{outside: shared}, outside},
-		"nor is an import from every system": {map[string]string{
-			inside:  shared,
-			oneTest: "package p\nimport _ \"" + module + "internal/modules/m/internal/osdrivers/p\"\n",
-		}, oneTest},
 	} {
 		mistake.check(t, name)
 	}

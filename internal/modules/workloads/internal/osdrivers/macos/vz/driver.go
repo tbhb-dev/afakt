@@ -66,7 +66,9 @@ func (Driver) CheckHost(context.Context) error {
 //
 //nolint:ireturn // Start has to match hypervisor.Driver, also on macOS.
 //coverage:ignore Only a real hypervisor runs a VM.
-func (d Driver) Start(ctx context.Context, spec workloads.Machine) (_ hypervisor.VM, failure error) {
+func (d Driver) Start(
+	ctx context.Context, spec workloads.Machine,
+) (_ hypervisor.VM, failure error) {
 	config, err := configuration(spec)
 	if err != nil {
 		return nil, err
