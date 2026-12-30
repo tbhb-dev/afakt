@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package claudecode cleans and checks a Claude Code OAuth token.
+// Package claudecode completes and checks a Claude Code OAuth token.
 package claudecode
 
 import (
@@ -47,7 +47,7 @@ func Claude(personHome string) vendortool.Vendor {
 	}
 }
 
-// Provider cleans and checks claude-code-oauth-token secrets.
+// Provider completes and checks claude-code-oauth-token secrets.
 type Provider struct{ claude vendortool.Vendor }
 
 var (
@@ -65,11 +65,11 @@ func (p *Provider) Prepare(ctx context.Context, home string) (string, error) {
 	return tool.Path(), err
 }
 
-// Clean refuses anything but a whole Claude Code OAuth token.
-func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+// Complete refuses anything but a whole Claude Code OAuth token.
+func (*Provider) Complete(data secret.Data) (secret.Result, error) {
 	var result secret.Result
 
-	raw := value.Reveal()
+	raw := []byte(data.Text(secret.ClaudeCodeOAuthToken.Field()))
 	trimmed := bytes.TrimSpace(raw)
 
 	err := validateToken(trimmed)
@@ -77,7 +77,7 @@ func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
 		return result, err
 	}
 
-	result.Value = secret.NewBytes(trimmed)
+	result.Data = secret.TextData(secret.ClaudeCodeOAuthToken.Field(), string(trimmed))
 	result.Expires = time.Now().UTC().Add(tokenLifetime)
 
 	return result, nil

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -63,10 +64,11 @@ func TestDecodeStarts(t *testing.T) {
 	checker := checkerOf(t)
 	want := worker.StartReport{
 		ID: partStart, Reservation: 2, Phase: worker.Preparing, StartedAt: time.Time{},
+		Progress: new(int64(7)),
 	}
 
 	full, valid := decodeReport(checker, []byte(entries(bound)))
-	if !valid || len(full.Starts) != bound || full.Starts[0] != want {
+	if !valid || len(full.Starts) != bound || !reflect.DeepEqual(full.Starts[0], want) {
 		t.Errorf("a full list: %t %d starts", valid, len(full.Starts))
 	}
 

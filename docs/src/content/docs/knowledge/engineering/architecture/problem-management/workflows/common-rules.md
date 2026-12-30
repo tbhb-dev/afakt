@@ -32,8 +32,8 @@ A workflow never creates a launch. It uses the [calls for agents](../../work-man
 | Work | Subject | Agent |
 | --- | --- | --- |
 | `investigate` | The problem | A new one for each investigation. After a refused version, the one that wrote it |
-| `review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review). It never took part in the investigation, and never wrote the proposal |
-| `verify` | The explanation | A new one. It had no part in the investigation, its reviews, or the fixes |
+| `Review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review). It never took part in the investigation, and never wrote the proposal |
+| `Verify` | The explanation | A new one. It had no part in the investigation, its reviews, or the fixes |
 
 **In the first build, an agent has one launch,** and its answer is the result. That's enough for all three. Until `Send` exists, a new agent corrects a refused version, with all the records.
 

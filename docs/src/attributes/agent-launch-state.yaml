@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: State
+x-afakt-id: 01mb286xs6e1f989m3adkr27ew
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as `state` of `GET /api/v1/agent-launches`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/spec/states.md#the-list-of-launches). `main`
+    doesn't have it yet
+  values:
+    Queued:
+      words: Queued
+      means: The harness doesn't run yet.
+    Running:
+      words: Running
+      means: The harness runs.
+    Stopping:
+      words: Stopping
+      means: Somebody asked to stop it, and its end isn't known yet.
+    Ended:
+      words: Ended
+      means: It has an outcome, which never changes.

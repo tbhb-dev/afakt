@@ -71,4 +71,4 @@ The worker returns the result and deletes the workload with its files. It doesn'
 
 ### Not built yet
 
-The plan is a record for each workload in the server's database. It [changes to `lost`](../architecture/workloads/lifecycle.md#lost) when the workload ends by itself, and the files stay until somebody deletes the workload.
+The plan is a record for each instance in the server's database. It [becomes `Lost`](../architecture/workloads/instances.md#crashes) when the machine ends by itself, and the disks stay for the next instance. A task then continues by itself, and a conversation waits for a message.

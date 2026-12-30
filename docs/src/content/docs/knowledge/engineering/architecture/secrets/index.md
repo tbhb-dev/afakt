@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 These pages describe how the first version of afakt creates, keeps, uses, and replaces credentials for model vendors and GitHub. [Later](#later) lists what it leaves out.
 
-The server keeps secret records and audit entries in the database, and values in the macOS keychain. It [creates secrets](access.md#creating-a-secret) through its Unix socket. When a workload uses an `agy` or Codex sign-in close to expiry, the server [renews it](rotation.md) and saves a new version.
+The server keeps secret records and audit entries in the database, and values in the macOS keychain, or encrypted in the database with a [key file](stores.md#linux-server). It [creates secrets](access.md#creating-a-secret) through its Unix socket. When a workload uses an `agy` or Codex sign-in close to expiry, the server [renews it](rotation.md) and saves a new version.
 
 ## The whole in five minutes
 
@@ -24,7 +24,7 @@ The server keeps secret records and audit entries in the database, and values in
 - **A secret has a [type](types.md) and a name,** such as `codex-login` and `codex-primary`.
 - **A person gets the value from the vendor,** with the vendor's own sign-in in their terminal, or as a key. Then they give it to afakt.
 - **A [secret provider](providers.md) cleans and checks it.** That's Go code in the server, one package for each type. It never talks to the person.
-- **The value goes into a [store](stores.md),** the system's keychain or encrypted files on a Linux server. The database has everything else.
+- **The value goes into a [store](stores.md),** the system's keychain, or the database itself, encrypted under a key from a file. The database has everything else.
 - **The LLM gateway uses it.** For each launch, it gets a [grant](access.md#grants), and adds the credential to requests that have already left the workload. An agent never sees a secret.
 - **The server [renews](rotation.md) a used `agy` or Codex sign-in** and saves the new version before the gateway uses it.
 - **Private images use a [token](access.md#tokens-for-private-images) that stays in the server.** On a Mac, the server downloads afakt's private image on `POST /api/v1/image-pulls` and checks its signature each time. No command or worker receives the token.
@@ -67,7 +67,7 @@ The first version is complete without these.
 - **1Password Connect** as a store, for more than one server. Locks then need an end time.
 - **Image tokens for a worker,** over its link to the server. The first agent run has no worker.
 - **Apps for the forge.** GitHub doesn't let an account approve its own pull request, so authors and reviewers need one each.
-- **Other types,** such as webhook secrets, telemetry headers, signing keys, and keys for usage reports.
+- **Other types,** such as telemetry headers, signing keys, and keys for usage reports.
 - **Large values on Windows,** split into parts, so that a Codex sign-in fits there.
 - **`reveal` on remote servers and on Windows.** That needs a passkey or Windows Hello.
 - **Sign-in to the API.** After that, `afakt secret` works from another machine without SSH, and the web UI can manage secrets.

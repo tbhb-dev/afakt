@@ -16,7 +16,7 @@ x-afakt-verification:
   older-base:
     method: test
     level: part
-    shows: Version 3 is the newest. An upload on version 2 fails with `version-outdated`, and the answer has the number 3 and its maker.
+    shows: Version 3 is the newest. An upload on version 2 fails with `VersionOutdated`, and the answer has the number 3 and its maker.
   at-once:
     method: test
     level: part

@@ -30,11 +30,10 @@ x-afakt-relations:
 Most software for a workload belongs in a container image, but some of it doesn't work there. The Docker daemon needs root in the virtual machine, and also kernel modules. An **add-on** packages software like that. It has a name, and a workload lists that name in its spec.
 
 ```yaml
-type: empty
 addons: [docker]
 ```
 
-On the command line, that's `--addon docker`, for `create`, `run`, and the creation of an agent.
+On the command line, that's `--addon docker`, for `create`, `run`, and a new task or conversation.
 
 Without add-ons, there would be a special switch for Docker, and another one for the next case. With them, one mechanism covers the disk, the services, the rights, and the check that it all works.
 
@@ -66,7 +65,7 @@ Each add-on has a manifest, a JSON file in the afakt repository beside the build
   "schema": "afakt.addon/v1",
   "name": "docker",
   "description": "Docker Engine, buildx and Compose, run by the guest.",
-  "level": "privileged",
+  "level": "Privileged",
   "disk": {"mount": "base-overlay"},
   "requires": [],
   "conflicts": [],
@@ -129,13 +128,13 @@ Kernel modules are never on this disk. They come with the kernel of the VM image
 | 3 | Boot | The supervisor attaches the disks, and the guest mounts them |
 | 4 | Boot | s6 starts the services, after those of the base system and in the order of `after` |
 | 5 | Boot | The proxy waits until each check for readiness passes |
-| 6 | `create`, or a later `start` | The guest agent creates the containers, with their [grants](#grants) |
+| 6 | Boot | The guest agent creates the containers, with their [grants](#grants) |
 
-If a check doesn't pass within its timeout, the workload fails with `addon-not-ready` and the name of the add-on. A workload gets every add-on in its list or doesn't start. afakt never leaves one out with a warning.
+If a check doesn't pass within its timeout, the start fails with `addon-not-ready` and the name of the add-on. A workload gets every add-on in its list or doesn't start. afakt never leaves one out with a warning.
 
 **A service that crashes later** starts again through s6. The condition `AddonsReady` is false until its check passes.
 
-**Add-ons end with the virtual machine,** at a `stop` and when the workload's command has ended. Containers that somebody started through Docker end then too. Their files and Docker's images are on the scratch disk, so they're still there after a `start`. Docker starts a container again by itself if it has a restart policy of its own.
+**Add-ons end with the virtual machine,** when the [instance](instances.md) ends. Containers that somebody started through Docker end then too. Their files and Docker's images are add-on data, so the [next instance](instances.md#what-survives) has them, after [a trial](instance-trials.md). Docker starts a container again by itself if it has a restart policy of its own.
 
 A workload with add-ons can't use a virtual machine from the general warm pool if the disk has to be there at boot. A worker can keep warm ones with a common set, such as Docker alone (proposed).
 
@@ -146,10 +145,10 @@ A grant is what a container gets from an add-on. These are all the types, and ad
 | Type | The container gets | Needs at least |
 | --- | --- | --- |
 | `socket` | A socket of the virtual machine, with its group, and the permission to connect. On kernels with [Landlock](https://docs.kernel.org/userspace-api/landlock.html) version 9 or later, that includes a rule for the socket | The `level` of the add-on |
-| `mount` | A folder from the add-on's disk, to read and run programs from | `strict` |
-| `scratch` | A folder on the scratch disk, for a cache of the add-on | `strict` |
-| `device` | One device | `privileged` |
-| `procfs` | Rights for nested sandboxes, as one fixed set | `privileged`, until somebody has measured what's enough |
+| `mount` | A folder from the add-on's disk, to read and run programs from | `Strict` |
+| `scratch` | A folder on the scratch disk, for a cache of the add-on | `Strict` |
+| `device` | One device | `Privileged` |
+| `procfs` | Rights for nested sandboxes, as one fixed set | `Privileged`, until somebody has measured what's enough |
 
 **The default container gets the grants,** unless a container lists the add-on. Then only the containers that list it get them (proposed):
 
@@ -168,11 +167,12 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 
 ## Trust
 
-- **An add-on's services run as root in the virtual machine.** Publishing one takes as much trust as publishing the VM image. For that reason, only afakt publishes add-ons (proposed). They're part of the same signed set, and the host checks the signature before it attaches a disk. A project puts its own needs into an image, a sidecar, or a template.
+- **An add-on's services run as root in the virtual machine.** Publishing one takes as much trust as publishing the VM image. For that reason, only afakt publishes add-ons (proposed). They're part of the same signed set, and the host checks the signature before it attaches a disk. A project puts its own needs into an image or a sidecar.
 - **Each worker reports which add-ons it has for its architecture and hypervisor.** The server only places a workload where every one of them exists, and otherwise refuses it before anything boots.
-- **The set has one version.** The disk, the services, and the kernel belong together, and the tests boot them together. An add-on has no version of its own, and a spec can't ask for one. The workload records what it got in `resolved_addons`, with the digest of the disk and the version of the software in it, such as `docker 29.10.2`. `view` shows that.
-- **A resumed workspace can get a newer add-on,** because its new workload boots from the current VM images (proposed). That's safe because a suspend never saves the add-on's own data, which is on scratch.
-- **Policy decides who may use one.** A grant raises the security level of its container. The check for `workloads.create` sees that level and also the names. A policy can allow `privileged` and still refuse `docker`. For an agent, the `max` in its profile has to cover the add-on.
+- **The set has one version.** The disk, the services, and the kernel belong together, and the tests boot them together. An add-on has no version of its own, and a spec can't ask for one. The [`status` of each instance](instances.md#spec-and-status) records what it got, with the digest of the disk and the version of the software in it, such as `docker 29.10.2`. `view` shows that.
+- **A later instance can get a newer add-on,** because it boots from the current VM images (proposed).
+- **A new version of an add-on has to read the data of the older one.** If it can't, its release says so, and the next instance starts with empty data for it. afakt never goes back to an older version on the same data.
+- **Policy decides who may use one.** A grant raises the security level of its container. The check for `workloads.create` sees that level and also the names. A policy can allow `Privileged` and still refuse `docker`. For an agent, the `max` in its profile has to cover the add-on.
 - **The host is no less safe with an add-on.** Root in the guest was always possible, and the virtual machine is still the boundary. Inside, there's a difference: a container with Docker's socket controls the whole guest, and with it all other containers of that workload.
 - **Network access doesn't change.** `egress` in a manifest opens nothing. The images that Docker pulls go through the same checks as other traffic. If policy blocks a destination from `at_start`, `create` prints a warning, because the add-on can't become ready.
 - **An update of the VM images can change an add-on.** The release notes show the difference between the manifests. A new grant, a higher level, or a new destination needs an explicit approval in the review.
@@ -184,9 +184,9 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 | Contents | Docker Engine with `buildx` and Compose, and a client for Testcontainers |
 | Disk | 93.7 MB on arm64 and 100.7 MB on amd64, in a test build |
 | Service | `dockerd`, after containerd |
-| Data | `/var/lib/docker` on the scratch disk. A suspend doesn't save it |
+| Data | `/var/lib/docker` on the scratch disk. The [next instance](instances.md#what-survives) has it too, after [a trial](instance-trials.md) |
 | Grant | `/var/run/docker.sock`, with mode 0660, for the group of the run user |
-| Level | `privileged`, because the socket gives root in the virtual machine |
+| Level | `Privileged`, because the socket gives root in the virtual machine |
 
 - **Containers that Docker starts aren't containers of the workload.** `view` doesn't list them, restart policies and security presets don't apply to them, and they end with the virtual machine.
 - **Their traffic counts like any other of the workload.** While a launch runs, it's the launch's, because a connection doesn't show the host which program in the guest made it. The process information that the guest reports shows Docker's program, and not the launch.
@@ -208,8 +208,8 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 
 - `dockerd` starts from the manifest alone. Nothing in the guest agent knows the name Docker.
 - The socket works in the container that asked for it, and doesn't exist in the others.
-- A check that runs out of time fails the workload with `addon-not-ready` and the right name.
-- After a `stop` and a `start`, Docker still has its images and its stopped containers.
+- A check that runs out of time fails the start with `addon-not-ready` and the right name.
+- In the next instance, Docker still has its images and its stopped containers.
 - On a kernel with Landlock version 9 or later, a launch can connect to the socket only with the grant.
 - The build fails for an unknown field, an unknown grant type, a missing name in `requires`, a circle, and a missing kernel module.
 
@@ -223,5 +223,5 @@ Add-ons come after network access and after s6, which runs their services.
 
 - **May anyone else publish add-ons?** Recommendation: only afakt, for now. Another publisher needs a second signature in the trust policy of the VM images.
 - **Do add-ons need versions of their own?** Recommendation: no. The VM image's version covers them, and other combinations have no tests.
-- **What does Bazel's sandbox need at least?** With the one change that works so far, root in the container can write to the network settings of the guest's kernel, and sees the whole `/proc`. Recommendation: `privileged` until a narrower change passes the tests. Workloads that can't have that use `--spawn_strategy=processwrapper-sandbox`, which works without the add-on.
+- **What does Bazel's sandbox need at least?** With the one change that works so far, root in the container can write to the network settings of the guest's kernel, and sees the whole `/proc`. Recommendation: `Privileged` until a narrower change passes the tests. Workloads that can't have that use `--spawn_strategy=processwrapper-sandbox`, which works without the add-on.
 - **How long does Docker take to start?** Nobody has measured it under s6. Recommendation: keep the timeout of 30 seconds until then.

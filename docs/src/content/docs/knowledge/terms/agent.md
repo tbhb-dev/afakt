@@ -2,7 +2,7 @@
 type: Term
 title: agent
 x-afakt-id: 01majw4zvtfffr5g4t34jtwhsr
-description: A lasting identity with its own configuration, history, and entitlements.
+description: The ID, rights, and state that tasks and conversations have in common, inside the server.
 x-afakt-term-status: approved
 tags: [agents]
 x-afakt-relations:
@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-A caller creates an agent with an [agent spec](agent-spec.md), and afakt runs it in one or more [launches](agent-launch.md), one after another. It's an identity for an AI model that reasons and acts, while the [harness](agent-harness.md) is the program that runs it. afakt plans to fix an agent's rights when it creates the agent. They can only shrink after that. In the plan, a workload also serves at most one agent, from its creation to its end. One agent may use more than one provider, with one for each workload. afakt can't create an agent yet, and [agent identity](../engineering/architecture/agents/identity.md) describes the design.
+It's an identity for an AI model that reasons and acts, while the [harness](agent-harness.md) is the program that runs it. Callers don't create one. They create an [agent task](agent-task.md) or an [agent conversation](agent-conversation.md), and the server creates the agent in the same step. An agent has neither a route nor a spec of its own. afakt runs it in one or more [launches](agent-launch.md), one after another. In the plan, a task's rights can only shrink after its creation, while a change of a conversation's profile can add some. A workload that the server creates for one agent never serves another, and each [instance](workload-instance.md) has one provider. afakt hasn't built tasks or conversations yet. See [the agent behind both](../engineering/architecture/agents/tasks-and-conversations.md#the-agent-behind-both) and [agent identity](../engineering/architecture/agents/identity.md).

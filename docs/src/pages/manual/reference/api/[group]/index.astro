@@ -1,0 +1,20 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import type { InferGetStaticPropsType } from "astro"
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import ApiGroup from "../../../../../components/ApiGroup.astro"
+import { apiGroups } from "../../../../../records/api"
+
+export async function getStaticPaths() {
+  return (await apiGroups()).map(group => ({ params: { group: group.name }, props: { group } }))
+}
+
+const { title, description, folder } = (Astro.props as InferGetStaticPropsType<typeof getStaticPaths>).group
+---
+<StarlightPage frontmatter={{ type: "API Group", title: `${title} API`, description, tableOfContents: false, header: { note: folder, lead: description } }}>
+  <ApiGroup>
+    <p><a href={`https://github.com/tbhb-dev/afakt/tree/main/${folder}`}>Files at main</a></p>
+  </ApiGroup>
+</StarlightPage>

@@ -39,13 +39,13 @@ These fields join the [agent spec](../agents/spec/fields.md). `mcpServers` moves
 | `afaktTools` | [Groups](../mcp/index.md#groups) of afakt's own tools | The profile's list, or none |
 | `mcpProfiles` | A list of [MCP profiles](#mcp-profiles), at most 8. Each entry has a `name`, and `limits` for its servers if they need some | The agent profile's list, or none |
 
-- **The server checks both fields at the agent's creation.** For an unknown server or group, or a tool that nobody accepted, the answer is `400` with the field, and afakt doesn't create the agent.
+- **The server checks both fields when a caller creates a [task or conversation](../agents/tasks-and-conversations.md),** which creates its agent. For an unknown server or group, or a tool that nobody accepted, the answer is `400` with the field, and afakt doesn't create the task or conversation.
 - **An entry `afakt` in `mcpServers` replaces the profile's groups.** With `artifacts_list` alone there, the agent gets that one tool. The groups come along only if `afaktTools` names them too.
 - **Each server has at most one entry.** For a second one with the same name, the answer is `400`.
 - **afakt writes groups out into tools** and stores the result with the agent's [rights](../agents/identity.md#rights-fixed-at-creation). A tool that joins the group later isn't among them. For each server, the rights have its ID, so another one under the same name later gives nobody a right.
 - **A tool of afakt's own also gives the permission that it needs in the API,** from a group or by its name under `afakt`. Tools of other servers never do.
 - **An agent profile has the same fields,** once [profiles](../agents/execution.md#the-agent-profile) exist. They're the default for its agents, and also the limit. A spec with more gets `400`.
-- **A launch gets the tools of the profile in force,** also with another harness. A task's profile never changes. A conversation's can, and may add tools for later launches.
+- **A launch gets the tools of the profile in force,** also with another harness. A task's profile never changes. A conversation's can, and may add tools for later launches. Each of those gets a new [instance](../workloads/instances.md#effect-of-a-change) of the workload.
 
 ## MCP profiles
 

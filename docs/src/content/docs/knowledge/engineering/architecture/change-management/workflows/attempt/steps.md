@@ -52,7 +52,7 @@ The first step that's [up to the operator](../change/permission.md#how-long-a-pe
 
 Each step has a time limit in its version. An answer or a merge after that doesn't count as success. The attempt has turned around by then, and its way back begins by [looking at what happened](going-back.md#going-back).
 
-**A pull of a step never gets a `fix`** (proposed). If its reviewer asks for changes, a check fails again after [one repeat](../../../work-management/workflows/pull/index.md#pulls-of-an-attempt), it has a conflict, or its merge fails, the step has failed. This workflow learns of it through a wake, and closes the pull. The next version of the steps can then bring a better one.
+**A pull of a step never gets a `Fix`** (proposed). If its reviewer asks for changes, a check fails again after [one repeat](../../../work-management/workflows/pull/index.md#pulls-of-an-attempt), it has a conflict, or its merge fails, the step has failed. This workflow learns of it through a wake, and closes the pull. The next version of the steps can then bring a better one.
 
 ### One key for each action
 

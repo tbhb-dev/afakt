@@ -110,7 +110,7 @@ func TestRefresh(t *testing.T) {
 					leave(test, home, left)
 
 					result, err := provider.Refresh(
-						test.Context(), home, secret.NewBytes([]byte(old)),
+						test.Context(), home, secret.TextData("signIn", old),
 					)
 					verify(test, left, result, err)
 					noLeak(test, logs, err, result)
@@ -134,10 +134,12 @@ func TestRefresh(t *testing.T) {
 		{kindNew, signIn(newToken, end, limit+1), 0, false, time.Time{}},
 		{kindNew, signIn(newToken, oldExpiry(), 0), 0, false, time.Time{}},
 		{kindNew, signIn(oldToken, end, 0), 0, false, time.Time{}},
+		// Not UTF-8, so it can't be a field of data.
+		{kindNew, strings.Replace(signIn(newToken, end, 0), "Pro", "\xff", 1), 0, false, time.Time{}},
 	} {
 		home := t.TempDir()
 		leave(t, home, left)
-		result, err := provider.Refresh(t.Context(), home, secret.NewBytes([]byte(old)))
+		result, err := provider.Refresh(t.Context(), home, secret.TextData("signIn", old))
 		verify(t, left, result, err)
 		noLeak(t, logs, err, result)
 	}
@@ -169,7 +171,7 @@ func leave(test fataler, home string, left after) {
 func verify(test fataler, left after, result secret.Result, err error) {
 	test.Helper()
 
-	got := string(result.Value.Reveal())
+	got := result.Data.Text("signIn")
 
 	if left.renewed.IsZero() {
 		requireCode(test, err, secret.ToolFailed)
@@ -191,7 +193,7 @@ func TestRefreshRun(t *testing.T) {
 	t.Setenv("AFAKT_PRIVATE", "private")
 
 	home, old := t.TempDir(), signIn(oldToken, oldExpiry(), 0)
-	_, err := fakeProvider(t).Refresh(t.Context(), home, secret.NewBytes([]byte(old)))
+	_, err := fakeProvider(t).Refresh(t.Context(), home, secret.TextData("signIn", old))
 	requireCode(t, err, secret.ToolFailed)
 
 	var names []string
@@ -239,7 +241,7 @@ func TestRefreshRefuses(t *testing.T) {
 		home := t.TempDir()
 		write(t, home, tc.file, tc.content)
 
-		result, err := provider.Refresh(t.Context(), home, secret.NewBytes([]byte(tc.value)))
+		result, err := provider.Refresh(t.Context(), home, secret.TextData("signIn", tc.value))
 		requireCode(t, err, tc.code)
 		noLeak(t, logs, err, result)
 
@@ -267,7 +269,7 @@ func TestRefreshEnds(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 
-		result, err := provider.Refresh(ctx, home, secret.NewBytes([]byte(old)))
+		result, err := provider.Refresh(ctx, home, secret.TextData("signIn", old))
 
 		if ctx.Err() != nil || read(home, "args") == "" {
 			t.Fatalf("%s: agy didn't run, or Refresh took all the time", left.kind)

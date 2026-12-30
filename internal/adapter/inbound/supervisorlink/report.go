@@ -233,8 +233,7 @@ func decodeReport(checker *wirecheck.Checker, raw []byte) (worker.Report, bool) 
 		(ready.Status == serverv1.WorkerReportConditionStatusTrue) == (ready.Reason == "")
 }
 
-// decodeStarts reads the entries of a report. The server keeps neither the phase
-// nor the progress of a preparation yet.
+// decodeStarts reads the entries of a report. The server doesn't keep the phase.
 func decodeStarts(entries *[]serverv1.WorkerReportStart) ([]worker.StartReport, error) {
 	if entries == nil {
 		return nil, nil
@@ -245,13 +244,18 @@ func decodeStarts(entries *[]serverv1.WorkerReportStart) ([]worker.StartReport, 
 	var failed error
 
 	for _, entry := range *entries {
-		id, idErr := typeid.Parse("workload_start", entry.Id)
+		identifier, idErr := typeid.Parse("workload_start", entry.Id)
 		started, timeErr := decodeTime(entry.StartedAt)
 		failed = errors.Join(failed, idErr, timeErr)
 
+		var progress *int64
+		if entry.Progress != nil {
+			progress = new(int64(*entry.Progress))
+		}
+
 		starts = append(starts, worker.StartReport{
-			ID: id, Reservation: uint64(max(entry.Reservation, 0)),
-			Phase: worker.Phase(entry.Phase), StartedAt: started,
+			ID: identifier, Reservation: uint64(max(entry.Reservation, 0)),
+			Phase: worker.Phase(entry.Phase), StartedAt: started, Progress: progress,
 		})
 	}
 

@@ -21,6 +21,12 @@ type Records interface {
 // Starts is the database's side of the starts that workers have claimed. Each
 // call is one transaction.
 type Starts interface {
+	// Claim gives a reserved start to a worker, or says what stands.
+	Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswer, error)
+	// Preparation returns what a worker needs to prepare a start that it holds.
+	Preparation(ctx context.Context, claim worker.Claim) (worker.Preparation, error)
+	// Refuse takes a worker's word that it doesn't take a reserved start.
+	Refuse(ctx context.Context, refusal worker.Refusal) error
 	// ReportAnswer returns what the answer to a saved report says.
 	ReportAnswer(ctx context.Context, report worker.Report) (worker.Answer, error)
 	// RecordOutcome stores how a main process ended. The start keeps its room.
@@ -36,10 +42,12 @@ type Starts interface {
 // Service takes reports on the server that holds the database lock.
 type Service struct {
 	// Starts is nil for a service that only takes reports.
-	Starts  Starts
-	records Records
-	mu      sync.Mutex
-	latest  map[string]saved
+	Starts Starts
+	// Reservations is what [Watch] looks at.
+	Reservations Reservations
+	records      Records
+	mu           sync.Mutex
+	latest       map[string]saved
 	// stops has the number of each worker's newest stop since the server started.
 	stops map[string]int64
 	// told has the newest number in an answer to a report without one.
@@ -57,8 +65,13 @@ type saved struct {
 // New remembers the highest saved pair for each worker until the server stops.
 func New(records Records) *Service {
 	return &Service{
-		Starts: nil, records: records, mu: sync.Mutex{}, latest: make(map[string]saved),
-		stops: make(map[string]int64), told: make(map[string]int64),
+		Starts:       nil,
+		Reservations: nil,
+		records:      records,
+		mu:           sync.Mutex{},
+		latest:       make(map[string]saved),
+		stops:        make(map[string]int64),
+		told:         make(map[string]int64),
 	}
 }
 

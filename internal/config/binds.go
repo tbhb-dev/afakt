@@ -23,6 +23,8 @@ type Server struct {
 	WebOrigin            string   `toml:"web_origin"` // Without it, there's no web UI.
 	WebAddresses         []string `toml:"web_addresses"`
 	WebPort              uint16   `toml:"web_port"`
+	WebhookAddress       string   `toml:"webhook_address"` // Without it, no webhook arrives.
+	WebhookPort          uint16   `toml:"webhook_port"`
 }
 
 // ErrBind identifies a listener outside the unauthenticated allowlist.
@@ -67,12 +69,15 @@ func (s Server) Validate() error {
 		return fmt.Errorf("%w: socket %q", ErrBind, s.Socket)
 	}
 
-	api, err := netip.ParseAddr(s.API)
-	if err != nil || !s.allowed(api) {
+	if !s.permits(s.API) {
 		return fmt.Errorf("%w: API %q", ErrBind, s.API)
 	}
 
-	err = s.validateWeb()
+	if s.WebhookAddress != "" && !s.permits(s.WebhookAddress) {
+		return fmt.Errorf("%w: server.webhook_address %q", ErrBind, s.WebhookAddress)
+	}
+
+	err := s.validateWeb()
 	if err != nil {
 		return err
 	}
@@ -99,6 +104,15 @@ func (s Server) WebListen() []string {
 	return listen
 }
 
+// WebhookListen returns where the webhook route listens, or "" without webhook_address.
+func (s Server) WebhookListen() string {
+	if s.WebhookAddress == "" {
+		return ""
+	}
+
+	return net.JoinHostPort(s.WebhookAddress, strconv.Itoa(int(s.WebhookPort)))
+}
+
 // validateWeb checks the web UI's settings. Its listener compares Host and Origin with
 // web_origin byte for byte, so only the form that browsers send can work.
 func (s Server) validateWeb() error {
@@ -116,8 +130,7 @@ func (s Server) validateWeb() error {
 	}
 
 	for _, address := range s.WebAddresses {
-		host, err := netip.ParseAddr(address)
-		if err != nil || !s.allowed(host) {
+		if !s.permits(address) {
 			return fmt.Errorf("%w: server.web_addresses %q", ErrBind, address)
 		}
 	}
@@ -134,6 +147,13 @@ func browserForm(origin *url.URL, raw string) bool {
 	return usual != "" && origin.Hostname() != "" &&
 		raw == strings.ToLower(origin.Scheme+"://"+origin.Host) &&
 		(kept || port == "" && !strings.HasSuffix(origin.Host, ":"))
+}
+
+// permits says whether address is an IP address that the server may listen on.
+func (s Server) permits(address string) bool {
+	host, err := netip.ParseAddr(address)
+
+	return err == nil && s.allowed(host)
 }
 
 func (s Server) allowed(host netip.Addr) bool {

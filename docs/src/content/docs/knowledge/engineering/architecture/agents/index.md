@@ -13,7 +13,7 @@ sidebar: {label: Overview, order: 0}
 
 # Agent architecture
 
-The agents layer runs coding agents in workloads. Callers create an agent, and the agent has launches, one after another. For each launch, the layer writes the spec of a workload. The harness runs as the workload's main process. Afterwards, the layer keeps the result, and it attributes each request from the workload to the launch.
+The agents layer runs coding agents in workloads. Callers create an [agent task or conversation](tasks-and-conversations.md), and its agent has launches, one after another. For each launch, the layer writes the spec of a workload. The harness runs as the workload's main process. Afterwards, the layer keeps the result, and it attributes each request from the workload to the launch.
 
 [One workflow](workflows/index.md) takes each launch from its start to its result (planned).
 
@@ -21,35 +21,36 @@ Workloads below it run any program. They never know that a program is an agent.
 
 | Page | Covers |
 | --- | --- |
+| [Tasks and conversations](tasks-and-conversations.md) | `AgentTask` and `AgentConversation`, the agent behind them, their routes, crashes, profiles, and the continuation policy |
 | [Agent execution](execution.md) | The agent spec, and one launch from its start to its result, on `main` and as planned. It includes the failure of each part |
 | [Agent identity](identity.md) | Which identities agents and launches have, what a request from a workload counts as, and what `main` lacks |
 | [The agent spec](spec/index.md) | The fields of an agent's spec, how afakt renders them for each harness, and the states of a launch, as planned |
 
 ## Layers
 
-![Three layers. Agents, with launches, agents, sessions, agent profiles, harness adapters, and the attribution of requests, use workspaces and workloads. Workspaces use workloads. A dashed line shows that the attribution reads the workload's proof of the workload and its boot. No arrow points up.](./layers.d2)
+![Two layers. Agents, with launches, agents, sessions, agent profiles, harness adapters, and the attribution of requests, use workloads. A dashed line shows that the attribution reads the workload's proof of the workload and its boot. No arrow points up.](./layers.d2)
 
-**Calls only go down.** The agents layer uses the APIs of workspaces and workloads, and they never call it.
+**Calls only go down.** The agents layer uses the API of workloads, which never calls it. A [workspace](../workspaces/volume.md) is a volume of a workload.
 
 The agents layer uses these parts of workloads:
 
-- **A workload from a spec,** with an image, a command, a user, variables, ports, a security level, an LLM profile, and a workspace.
+- **A workload from a template,** with an image, a command, a user, variables, ports, a security level, and a workspace. Each instance of it gets an LLM profile.
 - **Its main process,** which the layer starts and waits for. On `main`, that's `Service.RunMain` in `internal/app/workload/start.go`.
-- **Its files,** to write `/input` and `/context` with `writeRunFiles`.
+- **Its [input and output](../workloads/input-output.md),** and its snapshots.
 - **Its view and its deletion.**
-- **Access to models,** through the LLM profile that the workload gets at its creation. A raw `afakt workload run --llm-profile` has the same access, without a launch, as long as no agent has used the workload. After that, a request without a [bound launch](execution.md#the-binding) gets `403 launch-not-running`. For a launch, the profile has to be on the agent's list, as [Providers](identity.md#providers) says.
+- **Access to models,** through the LLM profile of the running instance. A raw `afakt workload run --llm-profile` has the same access, without a launch, as long as no agent has used the workload. After that, a request without a [bound launch](execution.md#the-binding) gets `403 launch-not-running`. For a launch, the server [picks the profile](execution.md#an-account-at-its-limit) from the agent's list.
 - **The proof of each stream to the server.** It proves the workload and its boot.
 - **A place on a worker.** The [scheduler](../workloads/scheduling.md) of the workloads layer chooses it. The agents layer passes on what the workload needs, and never names a worker.
 - **A hold,** so that no workload runs before the agents layer has recorded [its agent](execution.md#from-the-agent-to-the-result).
 
-From workspaces, it uses a workspace, which starts from one commit of a repository or has [no repository](../workspaces/contents.md#a-workspace-without-a-repository). At the end of a workload, it gets the archive of `/output`, and the workspace's patch or the archive of its files. What becomes of them belongs to the agents layer.
+A workspace starts from a repository or [without one](../workspaces/volume.md#sources). At the end of an instance, the layer gets the stored output, and the workspace's [patch](../workspaces/volume.md#the-patch) or the archive of its files. What becomes of them belongs to the agents layer.
 
 | Access to models | Why |
 | --- | --- |
 | A capability of the workload, fixed at its creation (this design) | A raw workload with an LLM profile has access without a launch, until an agent uses it. When a launch runs, the agent's rights can only narrow it |
 | A capability of the launch (the alternative) | A raw workload would need a launch for each model request. Otherwise it couldn't use a model |
 
-Rulings settle the choice. A local workload specifies its LLM profile. An agent's rights contain its providers, and each workload has one of them.
+Rulings settle the choice. A local workload specifies its LLM profile. An agent's rights contain its providers, and each instance has one of them.
 
 **A workload never knows launches, harnesses, prompts, agents, their identities, sessions, or agent profiles** (proposed). The workload's record and spec have no field for any of them. [The boundary](#the-boundary) lists where `main` and the pages still mix them.
 
@@ -65,13 +66,13 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | Agents and their launches in the server's database | Planned | [Launches in the database](execution.md#launches-in-the-servers-database) |
 | Agents that a workflow starts | Planned | [Agents in a workflow](execution.md#agents-in-a-workflow) |
 | A commit of a repository on the server's computer, in the workspace | On `main` | [A launch on main](execution.md#a-launch-on-main) |
-| A workspace that lasts longer than its workload | Planned | [A repository](execution.md#a-repository) |
-| The run's folders | Planned | [The run's folders](execution.md#the-runs-folders) |
+| A workspace that lasts as long as its workload, across instances | Planned | [The workspace volume](../workspaces/volume.md) |
+| The input and output folders | Planned | [The run's folders](execution.md#the-runs-folders) |
 | Every harness over the Agent Client Protocol (ACP) | Planned | [Codex and agy](execution.md#codex-and-agy) |
 | Workers on Linux | Planned | [Workers on Linux](execution.md#workers-on-linux) |
 | Sessions and `afakt agent start` | Planned, with a design of its own later | [Sessions](execution.md#sessions-and-agent-start) |
 | IDs for agents and launches, and the attribution of requests | Planned | [Agent identity](identity.md) |
-| More than one provider for an agent, one for each workload | Planned | [Providers](identity.md#providers) |
+| More than one provider for an agent, one for each instance | Planned | [Providers](identity.md#providers) |
 | The launch token | Planned, partly open | [The launch token](identity.md#the-launch-token) |
 
 ## The boundary
@@ -114,7 +115,7 @@ The design describes these records. This change brings the drafts for the agent 
 - **Requirements of the server.** They're [accepted launch](../../../../../../requirements/server/accepted-launch.yaml), [launch without a result](../../../../../../requirements/server/launch-without-result.yaml), [result without a worker](../../../../../../requirements/server/result-without-worker.yaml), [cause of a failed start](../../../../../../requirements/server/cause-of-failed-start.yaml), [records after a restart](../../../../../../requirements/server/records-after-restart.yaml), [retried launch](../../../../../../requirements/server/retried-launch.yaml), [silent worker](../../../../../../requirements/server/silent-worker.yaml), [no worker fits](../../../../../../requirements/server/no-worker-fits.yaml), and [worker that fits](../../../../../../requirements/server/worker-that-fits.yaml).
 - **Requirements of the server for the run's folders.** They're [drafts in the result](../../../../../../requirements/server/drafts-in-result.yaml), [invalid draft](../../../../../../requirements/server/invalid-draft.yaml), and [limit for the run's files](../../../../../../requirements/server/run-files-limit.yaml).
 - **Requirements of the server for a boot and the token.** They're [launch of a stream](../../../../../../requirements/server/launch-of-a-stream.yaml), [request without a launch](../../../../../../requirements/server/request-without-launch.yaml), [new workload for another agent](../../../../../../requirements/server/other-agent-new-workload.yaml), and [token after its launch](../../../../../../requirements/server/token-after-launch.yaml).
-- **Requirement of the worker.** It's [files of this launch](../../../../../../requirements/worker/files-of-this-launch.yaml).
+- **Requirements of the worker.** They're [files of this launch](../../../../../../requirements/worker/files-of-this-launch.yaml) and [fresh input](../../../../../../requirements/worker/fresh-input.yaml).
 - **Requirement of the workload.** It's [read-only run files](../../../../../../requirements/workload/run-files-read-only.yaml).
 - **Requirement of the supervisor.** It's [launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml).
 - **Rules.** The rule `go-boundaries-016` in [Go boundaries](../../../../../../rules/engineering/go/boundaries.yaml) keeps agent packages out of workload packages.
@@ -131,10 +132,10 @@ It doesn't need these kinds of new records:
 
 The design departs from these readings of the ruling that fixes an agent's rights when afakt creates it. The readings aren't the operator's own words.
 
-- **A new launch always gets a new boot.** The reading lets the same agent launch again in the same boot. Here, the launch is the workload's main process, and the virtual machine ends with its one session. A later launch of the same agent, with the same LLM profile, user, and security level, starts the same workload again in a new boot, until the workspace becomes `suspended`. The ruling's own words allow a new launch in the same workload, and that still holds. See [One principal for each boot](identity.md#one-principal-for-each-boot).
-- **The server fixes the principal of a boot, and not the host.** The reading has the host fix it at the boot. Here, the host starts a virtual machine without knowing the agent, and only numbers its boots. The server's records bind the launch to the workload before the boot, and the boot's first stream ties the boot to that launch. See [One principal for each boot](identity.md#one-principal-for-each-boot).
+- **A new launch always gets a new boot.** The reading lets the same agent launch again in the same boot. Here, the launch is the main process of an instance, and the virtual machine ends with it. A later launch of the same agent runs in a new instance of the same workload. The ruling's own words allow a new launch in the same workload, and that still holds. See [One principal for each boot](identity.md#one-principal-for-each-boot).
+- **The server fixes the principal of a boot, and not the host.** The reading has the host fix it at the boot. Here, the host starts a virtual machine without knowing the agent, and only knows the instance's number. The server's records bind the launch to the workload before the boot, and the boot's first stream ties the boot to that launch. See [One principal for each boot](identity.md#one-principal-for-each-boot).
 
-The run's folders keep the names and the number of the ruling on `/output` and `/input`, which is open again for this design. See [The run's folders](execution.md#the-runs-folders).
+The run's folders also differ from the ruling on `/output` and `/input`. They're below `/mnt/workload`, each only if the workload enables it, and there's no folder for context. See [The run's folders](execution.md#the-runs-folders).
 
 ## Open questions
 

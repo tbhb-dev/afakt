@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -46,7 +47,7 @@ var signIns = map[llmprofile.Provider]signInText{
 		got: "Got the token, so don't paste it again. Checking it with one very short request " +
 			"to Claude, which can take 2 minutes.",
 		noun: "token",
-		done: "✓ Claude accepts the token.\n✓ Saved in your keychain as %q.",
+		done: "✓ Claude accepts the token.\n✓ Saved as %q.",
 		unlisted: "If you made a token, Claude may still list it in your account's settings. " +
 			"Once this command has ended, don't paste it here.",
 		copied: "A copied token is still in your clipboard, and in the window where claude " +
@@ -67,7 +68,7 @@ var signIns = map[llmprofile.Provider]signInText{
 			"press Enter after pasting, or Ctrl+D when done): ",
 		got:  "Got the sign-in, so don't paste it again.",
 		noun: "sign-in",
-		done: "✓ Saved in your keychain as %q.\nNothing has checked the sign-in yet.",
+		done: "✓ Saved as %q.\nNothing has checked the sign-in yet.",
 		unlisted: "If you signed in, Google may still list that sign-in in your account's " +
 			"settings. Once this command has ended, don't paste it here.",
 		copied: "A copied sign-in is still in your clipboard, and in the window where the " +
@@ -98,7 +99,10 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 		"LLM providers: " + providers() + "\n\n" +
 		"Exit status: 0 if the profile is ready or on help, 1 on failure, 2 on an interrupt."
 	cmd.Example = "  afakt llm profile create claude-code primary"
-	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(2)) //nolint:mnd // The provider and the name.
+
+	const positional = 2 // The provider and the name.
+
+	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(positional))
 	given := cmd.Flags().String("secret", "", "Use the saved secret with this name or ID")
 
 	cmd.RunE = func(command *cobra.Command, args []string) error {
@@ -308,8 +312,15 @@ func notReady(ref llmprofile.Ref, profile factory.LLMProfile) error {
 			"and choose Always Allow"
 	case llmprofile.ReasonSecretNeedsRotation, llmprofile.ReasonSecretMissing,
 		llmprofile.ReasonSecretDeleted:
-		advice = "Its secret no longer works. Use another name and a new secret" +
-			line(llmprofile.Ref{Provider: ref.Provider, Name: ref.Name + "-2"}, "NEW-SECRET")
+		next := llmprofile.Ref{Provider: ref.Provider, Name: ref.Name + "-2"}
+		again := line(next, "NEW-SECRET")
+		// Without --secret, the command asks for the sign-in that it can take itself.
+		if _, known := signIns[ref.Provider]; known {
+			again = strings.TrimSuffix(line(next, ""), " --secret SECRET")
+		}
+
+		advice = "Its secret no longer works, so sign in again. Use another name and a new " +
+			"secret" + again
 	}
 
 	return failure(code, "The LLM profile %s exists now, but it isn't ready. %s", ref, advice)
@@ -377,8 +388,15 @@ func (s *signIn) save(
 ) (factory.Secret, error) {
 	s.say(s.text.got)
 
-	kind, token := string(s.Ref.Provider.SecretType()), typed.Without(s.text.drops)
-	saved, err := s.server.CreateSecret(ctx, name, kind, token, s.text.skipCheck)
+	kind, token := s.Ref.Provider.SecretType(), typed.Without(s.text.drops).Reveal()
+	// An encoder could replace a byte that isn't UTF-8, and the file has to stay as it is.
+	if !utf8.Valid(token) {
+		return factory.Secret{}, failure("value-invalid", "The %s isn't UTF-8 text, so afakt "+
+			"didn't save it", s.text.noun)
+	}
+
+	data := secret.TextData(kind.Field(), string(token))
+	saved, err := s.server.CreateSecret(ctx, name, string(kind), data, s.text.skipCheck)
 
 	code, coded := cmdutil.ErrorCode(err)
 	unsure := []string{"server-stopped", "server-timeout", "server-error", "version-mismatch"}

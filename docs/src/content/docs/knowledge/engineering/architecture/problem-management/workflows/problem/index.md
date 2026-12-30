@@ -23,7 +23,7 @@ This workflow takes one [problem](../../problems.md) from `open` to its end. It 
 | Started by | The [work service](../index.md#who-starts-what), when a problem opens for the first time or again |
 | ID | `problem/PROBLEM`, with the ID of the problem's record |
 | Ends | With the problem `solved`, `accepted`, or `dropped`. Each of these can [open again](../index.md#the-first-case), and the next wake then starts a new run |
-| Starts | Agents for `investigate` and `verify`, and reviews of explanations and of proposals to accept the problem |
+| Starts | Agents for `investigate` and `Verify`, and reviews of explanations and of proposals to accept the problem |
 
 These pages have the rest:
 
@@ -68,17 +68,17 @@ The diagram leaves out:
 | `investigating` | The launch failed, or left nothing that's valid | `investigating` | Has the draft completed once, and otherwise starts the next launch |
 | `investigating` | The agent has requested a [change in a test environment](investigation.md#trials) | `waiting` | Gives the turn back. The end of the change is the next reason |
 | `investigating` | The agent can't go on without an answer | `asking` | Waits for the answer to the agent's question |
-| `checking` | `changes-requested` | `investigating` | Gives the findings to the agent that wrote the version. If a person wrote it, the workflow gives the turn back and waits for them instead |
+| `checking` | `ChangesRequested` | `investigating` | Gives the findings to the agent that wrote the version. If a person wrote it, the workflow gives the turn back and waits for them instead |
 | `checking` | Somebody shows that a case [doesn't fit](investigation.md#new-cases) | `investigating` | Withdraws the review, and waits until its agent has ended. Then it starts the next launch |
-| `checking` | `approved`, with causes that have to go and no proposal to accept the problem | `fixing` | Runs [`OpenFixes`](fixes.md#from-the-explanation-to-the-fixes) |
-| `checking` | `approved`, with a proposal to accept the problem | `accepting` | Has the proposal judged. If the operator decides, it gives the turn back first |
-| `checking` | `approved`, but the cause is still unknown, and there's no proposal either | `waiting` | Runs `OpenFixes` for the data that was missing |
-| `checking` | `approved`, and an older problem has the same cause | `dropped` | Moves the cases to the older one |
-| `checking` | `approved`, a suspicion can't happen, and the problem has no case | `dropped` | Links the explanation as the reason |
+| `checking` | `Approved`, with causes that have to go and no proposal to accept the problem | `fixing` | Runs [`OpenFixes`](fixes.md#from-the-explanation-to-the-fixes) |
+| `checking` | `Approved`, with a proposal to accept the problem | `accepting` | Has the proposal judged. If the operator decides, it gives the turn back first |
+| `checking` | `Approved`, but the cause is still unknown, and there's no proposal either | `waiting` | Runs `OpenFixes` for the data that was missing |
+| `checking` | `Approved`, and an older problem has the same cause | `dropped` | Moves the cases to the older one |
+| `checking` | `Approved`, a suspicion can't happen, and the problem has no case | `dropped` | Links the explanation as the reason |
 | `waiting`, `investigating`, `checking` | An investigation is due, but [three have run](investigation.md#the-third-investigation) since the operator's last answer | `asking` | Gives the operator the choice between another investigation and acceptance |
 | `fixing` | There's room for the next fix | `fixing` | Runs `OpenFixes` for it |
-| `fixing` | Each cause that has to go has a work item that's `done`, and [each place](fixes.md#places) has the results | `watching` | Runs `StartWatch` |
-| `fixing` | All these items are over, but one is `dropped` | `asking` | Gives the operator the choice between a new item, another investigation, and acceptance |
+| `fixing` | Each cause that has to go has a work item that's `Done`, and [each place](fixes.md#places) has the results | `watching` | Runs `StartWatch` |
+| `fixing` | All these items are over, but one is `Dropped` | `asking` | Gives the operator the choice between a new item, another investigation, and acceptance |
 | `fixing` | The explanation is [out of date](investigation.md#new-cases) | `waiting` | Keeps the open fixes. The new case is the reason for the next investigation |
 | `watching` | The [watch](fixes.md#the-watch-or-a-test) is over without a new case, or the test has passed | `solved` | Runs `EndProblem` |
 | `watching` | A case comes from a place without a fix, a place has lost one, or an item has opened again | `fixing` | Reads the places again. A new watch starts after that |

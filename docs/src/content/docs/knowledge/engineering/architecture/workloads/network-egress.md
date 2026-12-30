@@ -113,7 +113,7 @@ A wider range would make each start of a task slower: with Linux's usual range o
 
 | Question | Answer |
 | --- | --- |
-| Where do virtual IP addresses come from? | From blocks that nobody routes: `100.127.0.0/16`, and a `/64` of private IPv6 addresses (proposed). Each name gets its own, until the virtual machine stops. The supervisor picks them, and never the server. After a `start`, names get new ones (proposed) |
+| Where do virtual IP addresses come from? | From blocks that nobody routes: `100.127.0.0/16`, and a `/64` of private IPv6 addresses (proposed). Each name gets its own, until the virtual machine stops. The supervisor picks them, and never the server. In the next instance, names get new ones (proposed) |
 | Can a guest use them up? | A workload can look up 16,384 different names in each boot (proposed). After that, new names get `SERVFAIL`, and known ones go on working. Without a limit, a hostile guest could fill the supervisor's memory |
 | What does a refused name return? | `NXDOMAIN`, as if the name didn't exist |
 | What if a program connects to a virtual IP address without a name? | It fails, because the block is on the built-in deny list |

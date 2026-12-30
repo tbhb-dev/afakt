@@ -20,6 +20,7 @@ load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_typescript//:defs.bzl", "depcruise_rules_test", "depcruise_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
+load("//docs:d2-images.bzl", "d2_images")
 load("//docs:sidebar.bzl", "sidebar_configs")
 
 # testdata holds imports that //docs:boundaries_rules_test wants refused.
@@ -185,15 +186,23 @@ SITE = TYPED + glob(
 ) + [
     "public/_headers",
     "public/favicon.svg",
+    "//api:readmes",
     "//api:schemas",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
 
+# The images of each `.d2` file have their own action, so a change to a page draws
+# none of them again. A `.d2` file that imports others lists them all in `imports`.
+d2_images(
+    name = "d2-images",
+    srcs = SITE,
+)
+
 astro_build(
     name = "dist",
-    srcs = SITE,
+    srcs = SITE + [":d2-images"],
     # Bazel would send all files of the site, about 3,500, to the remote cache after
     # each build, also those that the cache has. Tests that end meanwhile wait to
     # send their results. The disk cache still keeps the site. As a tag, this would
@@ -409,6 +418,7 @@ js_test(
     data = [
         "src/records/once.ts",
         "src/records/schemas.ts",
+        ":node_modules/vite",
         "//api:schemas",
     ],
     entry_point = "schemas.test.ts",
@@ -536,7 +546,7 @@ js_test(
     entry_point = "sidebar.test.mjs",
 )
 
-# The code and tests that the control pages name.
+# The code and tests that the security pages name.
 CONTROL_CODE = [
     "//.github:workflows/vz.yml",
     "//images/vm-base:repo_files",
@@ -545,11 +555,13 @@ CONTROL_CODE = [
     "//internal/adapter/inbound/httpapi:repo_files",
     "//internal/adapter/inbound/llmproxy:repo_files",
     "//internal/adapter/inbound/supervisorlink:repo_files",
+    "//internal/adapter/inbound/webhook:repo_files",
     "//internal/adapter/outbound/egress:repo_files",
     "//internal/adapter/outbound/gitbundle:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/llmlink:repo_files",
     "//internal/adapter/outbound/llmupstream:repo_files",
+    "//internal/adapter/outbound/nats:repo_files",
     "//internal/adapter/outbound/registryhttp:repo_files",
     "//internal/adapter/outbound/releasebundle:repo_files",
     "//internal/adapter/outbound/secretprovider/githubpackages:repo_files",
@@ -576,6 +588,7 @@ CONTROL_CODE = [
     "//internal/domain/workload:repo_files",
     "//internal/support/faults:repo_files",
     "//internal/support/guestconn:repo_files",
+    "//internal/support/health:repo_files",
     "//internal/support/telemetry:repo_files",
 ]
 
@@ -585,6 +598,17 @@ js_test(
     data = PAGES + [":node_modules/yaml"] + CONTROL_CODE,
     entry_point = "security.test.mjs",
     no_copy_to_bin = CONTROL_CODE,
+)
+
+js_test(
+    name = "d2_images_test",
+    data = PAGES + glob(["src/content/docs/**/*.d2"]) + [
+        ":d2-images",
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@astrojs/markdown-satteri",
+        ":node_modules/yaml",
+    ],
+    entry_point = "d2-images.test.mjs",
 )
 
 js_test(
@@ -667,6 +691,7 @@ js_test(
         "src/records/*",
         "src/terms/*",
     ]) + [
+        ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/starlight-d2",
         ":node_modules/@afakt/starlight-links",
         ":node_modules/@afakt/starlight-theme",

@@ -93,7 +93,8 @@ func (f *resolving) set(secretID string, version uint64, state secret.State) {
 	f.store.secrets[secretID] = record
 
 	value := fmt.Sprint(valuePrefix, secretID, version)
-	_, _ = f.Put(context.Background(), secret.Key("d1", secretID, version), []byte(value))
+	item, _ := secret.TextData("token", value).Encode()
+	_, _ = f.Put(context.Background(), secret.Key("d1", secretID, version), item)
 }
 
 func (f *resolving) update(t *testing.T, revision uint64, secretID string, want llmprofile.State) {

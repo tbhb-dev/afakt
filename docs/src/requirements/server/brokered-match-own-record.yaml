@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bayves3r1p30x9mkt3b5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a brokered request arrives"
+  system: server
+  shall: "add a credential only if the host, path, and method match an entry in the server's own record of the instance"
+x-afakt-reason: "A hostile guest may control the proxy that chose the request, so only the server's record can limit what gets a secret."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  forged-choice:
+    method: test
+    level: part
+    shows: "A test sends the server a request with a path outside each entry, as if the proxy had matched it. The server doesn't add a credential."
+  matching:
+    method: test
+    level: whole
+    shows: "A program in a workload sends a request that an entry covers, and the site receives the credential."

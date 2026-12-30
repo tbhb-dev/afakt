@@ -184,7 +184,7 @@ try {
   }
   // Paging from a wide diagram back to a tall one shows its top, too.
   const paged = await browser.newPage({ viewport: { width: 1440, height: 844 }, reducedMotion: "reduce" })
-  await paged.goto(new URL("knowledge/engineering/architecture/workloads/vm-disks/", server.resolvedUrls.local[0]).href)
+  await paged.goto(new URL("knowledge/engineering/architecture/workloads/scheduling/", server.resolvedUrls.local[0]).href)
   await paged.locator("a[data-lightbox]").first().click()
   const picture = paged.locator(".afakt-lightbox img")
   for (const key of ["PageDown", "PageUp"]) {

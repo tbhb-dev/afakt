@@ -22,7 +22,7 @@ This page says what stops the [question workflow](index.md) and what can go wron
 
 - **A pause doesn't stop a question.** The person can answer, and the work goes on [after the pause](../common-rules.md#pauses-stops-and-cancellation).
 - **A stop of everything doesn't either.** This workflow never starts an agent, and the operator may need to see its questions right then.
-- **If somebody drops the waiting work,** the question ends as `withdrawn`. Nobody cancels this workflow.
+- **If somebody drops the waiting work,** the question ends as `Withdrawn`. Nobody cancels this workflow.
 - **After a failure,** the next run finds the answer in the database, if there is one. A reminder may come twice.
 
 ## Faults

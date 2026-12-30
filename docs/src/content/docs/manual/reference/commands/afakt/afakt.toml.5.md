@@ -110,7 +110,7 @@ Committed files under `.afakt/` can't set this table. For any other value, the e
 
 ## The server table
 
-The `[server]` table sets where the server listens. With `web_origin`, the server also has a [web UI](#the-web-ui) on a listener of its own. The variables [`AFAKT_SERVER_API_ADDRESS` and `AFAKT_SERVER_UNAUTHENTICATED_BINDS`](afakt-server-start.1.md#environment) replace `api_address` and `unauthenticated_binds`.
+The `[server]` table sets where the server listens. With `web_origin`, the server also has a [web UI](#the-web-ui) on a listener of its own, and with `webhook_address`, one for [GitHub's webhooks](afakt-server-start.1.md#description). The variables [`AFAKT_SERVER_API_ADDRESS` and `AFAKT_SERVER_UNAUTHENTICATED_BINDS`](afakt-server-start.1.md#environment) replace `api_address` and `unauthenticated_binds`.
 
 `api_address`
 : An IP address for the API, `127.0.0.1` by default.
@@ -119,7 +119,7 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 : An absolute path to a Unix socket that serves the same API, and the [routes for secrets and the server's status](afakt-server-start.1.md#description). On a Mac, the default is `~/Library/Application Support/dev.afakt/run/server.sock`, and [afakt-server-start(1)](afakt-server-start.1.md#files) says when there's none. On Linux and Windows, there's no socket without this key. The path can take at most 107 bytes on Linux and Windows, and 103 on a Mac. On Linux and a Mac, only your user can open the socket.
 
 `unauthenticated_binds`
-: The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Without `unix`, the server has no default socket and none for model requests, and it refuses to start if `socket` has a path. Whatever the list says, the server refuses a public address. The list covers `web_addresses` too.
+: The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Without `unix`, the server has no default socket and none for model requests, and it refuses to start if `socket` has a path. Whatever the list says, the server refuses a public address. The list covers `web_addresses` and `webhook_address` too.
 
 `web_origin`
 : The address that people open for the web UI, such as `https://afakt.example.com` or `http://afakt.localhost:8082`. It has `http` or `https`, a host, and an optional port. A path, even only `/`, is an error. Write it as a browser does: in lowercase, and without port 80 for `http` or 443 for `https`. With `http`, use a name that ends in `localhost`. For any other name, browsers only send the header that the [web UI](#the-web-ui) needs over `https`. Without this key, which is the default, the server doesn't listen for a web UI.
@@ -129,6 +129,12 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 
 `web_port`
 : The port of those addresses, 8082 by default. It can differ from the port in `web_origin`, for example behind an ingress gateway.
+
+`webhook_address`
+: An IP address where the server listens for [GitHub's webhooks](afakt-server-start.1.md#description), such as `127.0.0.1` for a tunnel on the same computer. The key is unset by default, and the server then has no listener for webhooks. `unauthenticated_binds` has to allow the address.
+
+`webhook_port`
+: The port of that address, 8084 by default. With 0, the system picks a free port.
 
 ## The web UI
 

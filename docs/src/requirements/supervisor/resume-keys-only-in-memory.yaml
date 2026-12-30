@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb277j5bejh92v8kf6mzxysf
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server suspends an instance
+  system: supervisor
+  shall: write the keys of the boot's certificate authority and of the boot into the encrypted file with the saved memory, and nowhere else
+x-afakt-reason: After a resume, the guest still accepts only the authority of its boot, and the new supervisor has to use both keys. A second copy could still be there after the worker deletes the memory.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  files:
+    method: test
+    level: part
+    shows: After a suspension, neither key is in any file of the worker outside the encrypted one.
+  resume:
+    method: test
+    level: whole
+    shows: After a resume, the new supervisor's connections to the guest work, and the worker has deleted the file.

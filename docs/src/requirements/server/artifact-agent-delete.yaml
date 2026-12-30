@@ -16,7 +16,7 @@ x-afakt-verification:
   no-choice:
     method: test
     level: part
-    shows: The deletion of an agent with two artifacts fails with `agent-has-artifacts` and both titles. The agent and the artifacts are still there.
+    shows: The deletion of an agent with two artifacts fails with `AgentHasArtifacts` and both titles. The agent and the artifacts are still there.
   promote-all:
     method: test
     level: part

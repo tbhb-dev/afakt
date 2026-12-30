@@ -20,6 +20,8 @@ assert.ok(files.length)
 vet(files)
 vet(["yaml:", "-"], "label: Example\norder: 1.5\nflatten: true\nhidden: false\n")
 vet(["yaml:", "-"], "link: true\npages: {drafts: Rule drafts}\n")
+vet(["yaml:", "-"], "link: true\ngroup: true\npages: {core: Core}\n")
+assert.throws(() => vet(["yaml:", "-"], "group: true\n"), /link/)
 for (const settings of ["pages: {drafts: Drafts}\n", "link: false\npages: {drafts: Drafts}\n"]) {
   assert.throws(() => vet(["yaml:", "-"], settings), /link/, settings)
 }

@@ -352,6 +352,7 @@ Landlock
 launchoperator
 ldconfig
 leapsectz
+libatomic
 libc
 libexec
 libfontconfig
@@ -689,6 +690,7 @@ spawnvp
 spiffe
 srcs
 sshcommand
+sshkey
 stampable
 starlark
 startfile

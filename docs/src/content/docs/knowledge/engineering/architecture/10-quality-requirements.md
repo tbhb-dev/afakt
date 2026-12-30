@@ -50,11 +50,11 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 
 | Stimulus | Response | Measure |
 | --- | --- | --- |
-| A superseded supervisor writes. | The lease generation check aborts the write. | Database tests. |
+| A superseded supervisor writes. | The instance number check refuses the write. | Database tests. |
 | A stale session owner appends. | The append fails on the owner epoch and the expected last sequence. | Transcript tests. |
-| Resumes race for one workspace. | The second fails with `workload-busy`. One live workload per workspace. | A unique index and a test. |
+| A workload with an instance gets a request for another. | The database allows at most one instance of a workload that hasn't ended, and one workload for each disk. | A unique index and a test. |
 | A client retries a request with its idempotency key. | It gets the first response. The same key with a different body gets 422. | API tests. |
-| A client writes with a stale revision. | `412 revision-mismatch`, and the command-line tool exits 75. | API and command-line tool tests. |
+| A client writes with a stale `metadata.generation`. | `412 revision-mismatch`, and the command-line tool exits 75. | API and command-line tool tests. |
 | 50 requests meet an expired model token at once. | One refresh, and all 50 succeed. | Gateway tests. |
 
 ### Record
@@ -63,7 +63,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | --- | --- | --- |
 | The gateway can't write a model request record or a tool call intent. | The gateway doesn't send the request upstream. | Gateway tests. A spike measured the intent record 3.8 to 12.2 ms ahead of a remote upstream's call. |
 | A transaction commits late. | The relay publishes it on its next pass and never skips it. | Relay tests. Proposed: a row pending over 5 minutes raises `event-relay-stalled`. |
-| The object store is down when somebody creates an agent. | A retryable 503, and the server commits nothing. | API tests. |
+| The object store is down when somebody creates a task or a conversation. | A retryable 503, and the server commits nothing. | API tests. |
 
 ### End
 
@@ -92,7 +92,7 @@ Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux
 | --- | --- | --- |
 | A launch starts on a warm guest. | The harness produces its first output. | Target: first output under 10 s, warm, on vz. |
 | A workload runs a command. | It starts in a guest. | Spike medians over 15 runs: cold 1.65 s on vz, 10.91 s on Firecracker, 2.00 s on HCS. Warm 162, 290, and 101 ms. No tail yet. |
-| A workspace resumes. | The disks attach and the harness loads its session. | Spike figures: hot-attach 1.33 s on vz, 62 ms on Firecracker, 53 ms on HCS. From agent start to the session loading, 2.4, 4.3 and 1.0 s, Before that, Firecracker spent 17.6 to 20.4 s booting to the guest agent, which a warm pool hides. |
+| A conversation goes on in a new instance. | The disks attach and the harness loads its session. | Spike figures: hot-attach 1.33 s on vz, 62 ms on Firecracker, 53 ms on HCS. From agent start to the session loading, 2.4, 4.3 and 1.0 s, Before that, Firecracker spent 17.6 to 20.4 s booting to the guest agent, which a warm pool hides. |
 
 Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux VM provider. The Linux figures here are Firecracker's until `cloud-hypervisor` gets its own.
 

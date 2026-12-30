@@ -97,4 +97,4 @@ Don't mount the image on a computer that you need. Programs in the workload wrot
 
 ### Not built yet
 
-The plan has a second start for a workload, also without its command. People can then read its files. The plan also has a folder for results, which the host keeps after the end.
+The plan is that a command that has ended [doesn't run again](../architecture/workloads/instances.md#one-off-workloads). People can read the files from a workload on a [snapshot](../architecture/workloads/snapshots.md#reading-files-from-outside) of it. The plan also has a [folder for output](../architecture/workloads/input-output.md#output), which the server keeps after the end.

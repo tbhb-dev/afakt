@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person with the right to do so stops all work at once
   system: server
-  shall: end each launch and workload within 15 seconds on every reachable computer, and hold back new launches, merges, attempts, and publications until the operator ends the stop, except withdrawals that the operator asks for meanwhile
+  shall: end each launch and workload instance within 15 seconds on every reachable computer, and hold back new launches, merges, attempts, and publications until the operator ends the stop, except withdrawals that the operator asks for meanwhile
 x-afakt-reason: Someone who sees agents do the wrong thing can't look for each part of it first.
 x-afakt-relations:
   derived-from:
@@ -40,7 +40,7 @@ x-afakt-verification:
   in-time:
     method: test
     level: part
-    shows: With launches and workloads on two computers, the operator stops all work. They have ended 15 seconds later.
+    shows: With launches and workload instances on two computers, some of them `Suspended`, the operator stops all work. All have ended 15 seconds later.
   earlier-withdrawal:
     method: test
     level: part

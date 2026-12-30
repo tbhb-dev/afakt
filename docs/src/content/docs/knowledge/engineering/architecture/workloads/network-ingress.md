@@ -85,7 +85,7 @@ The guest agent finds the owner in the same way as [Process identity](process-id
 
 ### Ports that a program can use
 
-A program that runs under Landlock can only listen on the ports in its list. [Container hardening](container-hardening.md#ports) has them. It includes the usual ports of development servers, such as 3000, 5173, and 8080. On any other port, the program gets `EACCES`, unless `sandbox.ports` adds it.
+A program that runs under Landlock can only listen on the ports in its list. [Container hardening](container-hardening.md#ports) has them. It includes the usual ports of development servers, such as 3000, 5173, and 8080. On any other port, the program gets `EACCES`, unless a container declares it in `ports`.
 
 - **Landlock doesn't hide a port.** The guest agent finds each of them.
 - **Other tasks of the workload can connect** to a port on that list, because they have the same list for connecting.
@@ -134,12 +134,13 @@ A **published port** makes one port of one workload available, and says for whom
 | Somebody confirms the other program | `disabled` | Deleted. A new published port with a new address takes its place |
 | The workload goes into quarantine | Any | `disabled` |
 | Somebody confirms it after an operator lifted the quarantine | `disabled` | `live`, or `waiting` |
-| The workload is `exited` (proposed) | `live` | `waiting`. After a `start`, the first two rows apply again |
+| The quarantine ends with a destroy | `disabled` | `waiting` |
+| The workload has no running instance (proposed) | `live` | `waiting`. In the next instance, the first two rows apply again |
 | Somebody unpublishes it, the workload terminates, or the `port forward` command ends | Any | Deleted |
 
 A deleted preview answers `410`, forever.
 
-**A port is only there while its program runs.** When an agent starts a development server and its launch ends, the server ends too, because the virtual machine stops. To look at the page afterwards, somebody has to start the workload and the server again. While the agent waits for the next message, an open preview keeps the launch running (proposed). [Agent execution](../agents/execution.md#launches-that-follow-each-other) has that rule.
+**A port is only there while its program runs.** When an agent starts a development server and its launch ends, the server ends too, because the virtual machine stops. To look at the page afterwards, the workload needs another instance, and somebody has to start the server again in it. While the agent waits for the next message, an open preview keeps the launch running (proposed). [Agent execution](../agents/execution.md#launches-that-follow-each-other) has that rule.
 
 ### A new program on the port
 
@@ -322,7 +323,7 @@ When there's nothing to show from the program, the server returns a page of its 
 
 | Page | When | Behavior |
 | --- | --- | --- |
-| Not listening | The state is `waiting` | Tries again every 2 seconds. If the workload is `exited`, the page says so and doesn't try again |
+| Not listening | The state is `waiting` | Tries again every 2 seconds. If the workload has no running instance, the page says so and doesn't try again |
 | Reconnecting | The supervisor connection is down | Tries again |
 | Disabled | Another program has the port | Asks the owner to confirm it |
 | Quarantined | The workload is in quarantine | `503`, and doesn't try again |
@@ -351,8 +352,8 @@ The editor runs in a container of its own, named `editor`. afakt adds it on requ
 | Language servers, such as for Go | Run in the editor's container, without the tools of the workload | Have the workload's tools |
 
 - **Image.** afakt builds it on its own [Ubuntu base image](container-images.md#base-images), with a fixed version of code-server, 4.151.0 at first. Builds verify the package's SHA-256 before the host attaches the image as a disk. code-server's own image isn't usable, because it contains a `setuid` program and listens on all addresses.
-- **User.** The editor runs as user 1000, so saved files have the same owner as the agent's.
-- **Files.** `/workspace` and `/output` are writable, and `/input` and `/context` are read-only. Home sits at `/home/editor` on the scratch disk, staying across editor stops until the workload terminates. The root filesystem is read-only. The container has no access to task logs or Docker's socket.
+- **User.** The editor runs as the [user of the workspace](../workspaces/volume.md), which is never root, so saved files have the same owner as the agent's.
+- **Files.** `/workspace` and `/mnt/workload/output` are writable, and `/mnt/workload/input` is read-only. The last two exist only if the spec enables them. Home sits at `/home/editor` on the scratch disk, staying across editor stops until the instance ends. The root filesystem is read-only. The container has no access to task logs or Docker's socket.
 - **Network.** Sharing the workload's network ensures extension downloads follow [network policies](network-policies.md).
 - **Socket.** Rather than opening a port, code-server listens on a Unix socket, `/.afakt/editor/code-server.sock`, with mode 0600. No other container mounts that folder (`/run/afakt/editor/ID/` in the guest). Read-only [`/.afakt`](container-filesystem.md#paths) includes an empty `editor` folder for this mount. In step 5 of the [path](#path-of-a-connection), the guest agent connects to this socket. `openPort` supports port numbers only so far, and needs a way to name a socket.
 - **Options.** `--auth none`, `--disable-proxy`, `--disable-telemetry`, and `--disable-update-check`. Without `--disable-proxy`, code-server's path `/proxy/PORT` would expose every port in the workload past the published ports. In a test, it returned `403` with the option. afakt's image also leaves out the Copilot runtime that code-server starts by itself.
@@ -390,7 +391,7 @@ On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 1
 ### End of the editor
 
 - **After 30 minutes without an open stream,** afakt stops the container (a setting). The server counts the streams, and doesn't ask code-server. The next `afakt workload editor` starts it again at the same address.
-- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](../workspaces/suspend-and-resume.md#auto-suspend-delay) the workload because of the time (proposed).
+- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't stop the instance because of the time (proposed).
 - **During workload termination,** the server first deletes the published port and closes its sessions. The container goes next, before the others. A quarantine disables the port like any other.
 - **A launch doesn't stop it.** The editor isn't the main process, so a launch can end while it's open. If an agent waits for its next message, an open editor only [extends that wait](../agents/execution.md#launches-that-follow-each-other). During a launch, its traffic counts as the launch's, like that of every program in the workload.
 
@@ -531,7 +532,7 @@ These numbers are a proposal:
 | The server restarts | Close | The browser connects again. Published ports, shares, and sessions are in the database, so cookies remain valid |
 | The supervisor connection breaks | Close. New ones fail at once | A page that tries again |
 | The guest connection breaks | Close | The same page. When the guest agent is back, the proxy starts a new watch. A published port stays `live` if its program is still there. Otherwise, it's `waiting` or `disabled` |
-| The supervisor or the proxy crashes | Close | The workload is `lost`, and the preview returns `410` |
+| The supervisor or the proxy crashes | Close | The instance is `Lost`, and the published port is `waiting` (proposed) |
 | The workload terminates | Close | `410`, forever. A new workload has new published ports |
 | Over the connection limit | Continue | `429` for new ones |
 
@@ -547,7 +548,9 @@ These numbers are a proposal:
 
 Viewers get the page with `503`. A page with live reload that tries to connect again gets the same answer, and stops. [Containment](containment.md#quarantine) has the steps on the host.
 
-**No port opens again by itself.** If the workload ends, the next one has new published ports with new addresses. If an operator [lifts the quarantine](containment.md#lift-a-quarantine), the owner has to confirm each published port, and share it again.
+**No port opens again by itself.** A workload that replaces this one has new published ports with new addresses. If an operator [lifts the quarantine](containment.md#lift-a-quarantine), the owner has to confirm each published port, and share it again.
+
+**A [destroy](containment.md#afterwards) moves the published ports from `disabled` to `waiting`,** and shares stay off. The server waits for an operator to allow the next instance.
 
 ### Egress block
 

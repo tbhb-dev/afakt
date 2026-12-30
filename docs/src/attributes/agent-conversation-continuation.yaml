@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: After a change that restarts the harness
+x-afakt-id: 01mb287hpqeatt0kgn0ma57d34
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-attribute:
+  kind: core
+  from: >-
+    Planned as `spec` of `GET /api/v1/agent-conversations/{id}`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet
+  values:
+    Session:
+      words: Keep everything
+      means: The new launch gets what the harnesses left behind, and the conversation so far.
+    Memory:
+      words: Keep notes
+      means: The new launch gets what the harnesses noted for themselves, in a new conversation.
+    "None":
+      words: Start fresh
+      means: >-
+        The new launch gets a new conversation. After a crash or a break, the harness loads its old one all the same.

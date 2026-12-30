@@ -148,7 +148,7 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 
 The supervisor starts the virtual machine and connects to the network. It has the keys as well. Those rights belong to the supervisor alone. For its protection, the supervisor never interprets anything from the guest.
 
-- **From the proxy, it takes a small, fixed set of messages,** each with a size limit. It checks every name, address, and size as if the guest had written it, because the guest might have. A message that isn't in the set ends the workload.
+- **From the proxy, it takes a small, fixed set of messages,** each with a size limit. It checks every name, address, and size as if the guest had written it, because the guest might have. A message that isn't in the set ends the instance.
 - **It picks the file names.** For logs and saved state, the proxy sends contents, and never a path. Each file has a limit.
 - **It decides about time.** The lease, the limits, and the quarantine flag are in its memory and on its disk. A compromised proxy can't extend its workload's life.
 - **It starts only the proxy,** and on Linux the hypervisor process. The worker, or `afakt` with `--local`, downloads the images and checks their signatures before the supervisor starts.
@@ -176,7 +176,7 @@ The orders only come through the control socket. They never come through the con
 
 - **It reads a small, fixed format** from the supervisor, with a limit on each message, and a fuzz test covers the code. It never sees the guest connection.
 - **It replaces control characters** in the output of `exec` and `logs` when that goes to a terminal, and always in names and error messages (proposed). A terminal runs commands in the text that it shows, such as those that change its title or its clipboard. `shell` and `attach` pass everything through, because programs with a full screen need it.
-- **On Windows, it refuses to run from an administrator's shell.** Only `create` and `start` accept `AFAKT_ALLOW_ELEVATED=1` to allow it, for throwaway machines (proposed for `start`). `run`, `exec`, `shell`, `logs`, and `start -a` always refuse.
+- **On Windows, it refuses to run from an administrator's shell.** Only `create` accepts `AFAKT_ALLOW_ELEVATED=1` to allow it, for throwaway machines. `run`, `exec`, `shell`, and `logs` always refuse.
 
 ## Operating systems
 
@@ -217,7 +217,7 @@ Isolation between two workloads differs by system. afakt reports the level:
 
 - **A level never drops without notice.** If a part is missing, the workload can't start and the message identifies the part.
 - **A worker needs `full` on macOS and Windows,** and `shared user` on Linux.
-- **`--local` prints the level at each start,** and the workload's record has it. `view` shows it.
+- **`--local` prints the level at each start,** and the instance's record has it. `view` shows it.
 - **There's one exception for `--local` on Linux.** Without a systemd manager for the user, the workload runs without limits on memory and tasks. `afakt` prints that exception.
 
 **A person's own machine is a special case.** A worker's account runs nothing but afakt. The account of a person also has their browser, their mail, and their keys. If a guest breaks out of everything there, it has access to each of those. More depends on the same layers, which still have to hold.

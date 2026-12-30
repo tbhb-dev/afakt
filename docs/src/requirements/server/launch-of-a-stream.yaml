@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a stream from a workload opens
   system: server
-  shall: look up the open launch of the stream's boot in the database, and count the stream as part of that launch
+  shall: look up the open launch of the stream's instance in the database, and count the stream as part of that launch
 x-afakt-reason: A hostile guest could claim to serve any launch. The server's records say which one it runs.
 x-afakt-relations:
   derived-from:
@@ -17,10 +17,10 @@ x-afakt-verification:
     method: test
     level: whole
     shows: A stream that opens while a launch runs gets that launch's access, and its records have the launch and its agent.
-  late-boot:
+  older-instance:
     method: test
     level: part
-    shows: The first stream of an older boot, which arrives after the server bound a new launch, doesn't get that launch.
+    shows: The first stream of an older instance, which arrives after the server bound a new launch, doesn't get that launch.
   guest-header:
     method: test
     level: part

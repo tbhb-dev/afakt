@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy0e8ys7yvyqt3zheys
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: worker
+  shall: use saved memory for one resume at most, and only with the disks as they were at the save
+x-afakt-reason: Memory that doesn't match its disks damages the file systems.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  used:
+    method: test
+    level: whole
+    shows: After a resume, the file with the saved memory is gone.
+  changed-disk:
+    method: test
+    level: part
+    shows: A disk changes after the save. The worker doesn't resume from the memory.

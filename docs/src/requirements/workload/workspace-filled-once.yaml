@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy3e4xbqmf2e819xdnv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a later instance of a workload starts with a complete workspace
+  system: workload
+  shall: keep its files unchanged and not clone or check out again
+x-afakt-reason: Another clone would wipe out the work of the instances before.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  later-instance:
+    method: test
+    level: whole
+    shows: An agent changes and doesn't commit a file. In the next instance, the file still has the change, and the branch hasn't moved.

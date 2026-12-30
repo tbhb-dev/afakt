@@ -41,7 +41,7 @@ This page is for people and agents who build the outbox, the relay, or a reader.
 
 A webhook has no change in afakt's database yet, so it doesn't use the outbox. The receiver checks the signature and publishes the external event. As soon as NATS has confirmed it, the receiver answers. It never asks the database. GitHub gives up on a delivery after ten seconds, so a slow database would cost deliveries.
 
-**The integration service finds the project,** because it has the table that says which repository belongs to which project. If no project has the repository, it only confirms and counts the event. That's normal, because an organization can install a GitHub App for all its repositories.
+**The integration service finds the project,** because it has the table that says which repository belongs to which project. If no project has the repository, it only confirms and counts the event. That's normal, because an organization's webhook delivers the events of all its repositories.
 
 ## Streams
 

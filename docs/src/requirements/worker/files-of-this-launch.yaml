@@ -21,4 +21,4 @@ x-afakt-verification:
   places:
     method: test
     level: whole
-    shows: Files of the new launch replace the old ones in `/input` and in `/context`, and the log of the setup script is still in `/context/setup.log`.
+    shows: Files of the new launch replace the old ones in `/context`, and the log of the setup script is still in `/context/setup.log`.

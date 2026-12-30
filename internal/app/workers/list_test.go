@@ -27,6 +27,12 @@ func (r registry) ListWorkers(context.Context) ([]worker.Record, error) {
 	return slices.Clone(r.records), r.err
 }
 
+func (r registry) HeldWorkloads(context.Context, string) (worker.Held, error) {
+	var none worker.Held
+
+	return none, nil
+}
+
 func (r registry) ReadWorker(_ context.Context, ref string) (worker.Record, error) {
 	for _, found := range r.records {
 		if found.Name == ref || found.ID == ref {
@@ -37,7 +43,11 @@ func (r registry) ReadWorker(_ context.Context, ref string) (worker.Record, erro
 	return worker.Record{}, errors.Join(worker.ErrNotFound, r.err)
 }
 
-func (r registry) RemoveWorker(context.Context, string, uint64) error { return r.err }
+func (r registry) RemoveWorker(context.Context, string, uint64, bool) (worker.Held, error) {
+	var none worker.Held
+
+	return none, r.err
+}
 
 func (r registry) SetWorkerLabels(
 	context.Context, string, uint64, map[string]string,

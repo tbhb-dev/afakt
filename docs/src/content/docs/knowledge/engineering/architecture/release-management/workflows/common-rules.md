@@ -36,7 +36,7 @@ Only one kind of work needs an agent that these workflows start themselves. The 
 | Work | Subject | Agent |
 | --- | --- | --- |
 | `notes` | The release | First a new one, and then whichever wrote the last version |
-| `review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never one that wrote the notes |
+| `Review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never one that wrote the notes |
 
 - **A workflow never creates a launch.** It calls `CreateAgent`, writes the agent's ID to the release, and then calls `Wait`, as [work management](../../work-management/workflows/agents.md#agents-and-their-launches) does.
 - **In the first build, an agent has one launch,** and its answer is the result. That's enough for both kinds. Until `Send` exists, each `notes` gets a new agent. That one finds the last version and all findings in the records.

@@ -2,7 +2,12 @@ import tseslint from 'typescript-eslint'
 
 const STORE = 'Keep data out of the browser’s storage.'
 const refuse = (message, names) => names.map((name) => ({ name, message }))
-const NETWORK = refuse('Call the server from src/api/ only.', ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'])
+const NETWORK = refuse('Call the server from src/shared/api/ only.', [
+  'fetch',
+  'XMLHttpRequest',
+  'WebSocket',
+  'EventSource',
+])
 const STORAGE = refuse(STORE, ['localStorage', 'sessionStorage', 'indexedDB'])
 // Also refuses window.fetch, globalThis.localStorage, and the like.
 const globals = (names) => ['error', { globals: names, checkGlobalObject: true }]
@@ -49,6 +54,6 @@ export default tseslint.config(
       'no-restricted-properties': ['error', { object: 'document', property: 'cookie', message: STORE }],
     },
   },
-  { files: ['src/api/**'], rules: { 'no-restricted-globals': globals(STORAGE) } },
-  { files: ['src/main.tsx'], rules: { 'no-restricted-syntax': ['error', ...WIRING] } },
+  { files: ['src/shared/api/**'], rules: { 'no-restricted-globals': globals(STORAGE) } },
+  { files: ['src/app/main.tsx'], rules: { 'no-restricted-syntax': ['error', ...WIRING] } },
 )

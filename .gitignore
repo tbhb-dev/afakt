@@ -16,6 +16,7 @@ bazel-*
 .vale/write-good/
 
 /node_modules/
+/api/openapi-typescript/node_modules/
 /design/node_modules/
 /design/agent-use/answers/
 /design/agent-use/node_modules/

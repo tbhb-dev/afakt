@@ -73,4 +73,4 @@ Check the selected local folders, their permissions, and available space. Check 
 
 ### Not built yet
 
-Nobody has decided what afakt should do on a file system that can't lock files. Today, the new folder stays with an empty `owner` file, because afakt can't tell whether another process uses it. `list` warns about it, and a person has to remove it by hand.
+Nobody has decided what afakt should do on a file system that can't lock files. Today, the start fails, and afakt removes the new folder with its empty `owner` file.

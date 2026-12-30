@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: LLM profile
+x-afakt-id: 01mb286wyqfkgae1qkdgn3vc93
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/llm-profile.md
+  count: one
+  says: The account that it uses.

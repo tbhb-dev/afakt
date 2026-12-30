@@ -29,9 +29,9 @@ The workflows need more than the model has today. Each is a proposal, with its r
 | How does it know [which changes a plan leads to](work-item/plans.md#changes-of-a-plan)? | The plan lists them too. Each pull and each change has an ID that later versions keep |
 | Who says whether [a person has to do something](work-item/verification.md#a-persons-action) in place of a build? | The item says it, and its reviewer agrees or not |
 | Who answers for a [failed check on a target branch](index.md#a-failed-check-on-a-target-branch)? | The work service, with one repeat for each commit and check |
-| Which kind of work completes an item [without an intent or criteria](work-item/index.md#states)? | `write`, as after a review that asked for changes |
+| Which kind of work completes an item [without an intent or criteria](work-item/index.md#states)? | `Write`, as after a review that asked for changes |
 | Where are the [number and the end of an attempt](common-rules.md#numbers-for-attempts)? | In the link between the launch and its record |
-| Where does the next workflow find [the maker](agents.md#who-gets-the-work)? | The item has a field for the agent of each kind of work, and for `build` one for each target branch. The pull has one for its maker. Next to the agent is the version of the plan that it started with |
+| Where does the next workflow find [the maker](agents.md#who-gets-the-work)? | The item has a field for the agent of each kind of work, and for `Build` one for each target branch. The pull has one for its maker. Next to the agent is the version of the plan that it started with |
 | Who asks for a merge if [the forge merges by itself](pull/merges.md#merges-by-the-forge)? | Nobody. afakt's check on the head says that the pull may merge, and covers blockers and pauses too |
 | Does a stop of everything reach [an approved pull outside the queue](pull/faults.md#pauses-and-stops)? | Yes. afakt takes back its check on every open pull |
 | When does the [clock of a verdict](pull/index.md#states) start? | When the checks have passed, because the review waits for them |

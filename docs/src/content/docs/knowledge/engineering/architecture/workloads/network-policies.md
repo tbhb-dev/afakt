@@ -275,7 +275,7 @@ Encryption hides the contents of a connection from the rules. That leaves a gap:
 **For a destination with `inspect`,** the proxy decrypts the traffic. To do that, it gets a certificate for the name from the supervisor, and [Network credentials](network-credentials.md) describes why the guest trusts it. Now the circuit breaker can see HTTP errors, and the proxy checks that each request is for the name that the rule allows.
 
 - **It's off by default,** and each destination needs its own rule.
-- **A running workload can't get a new name** (proposed). The guest only trusts afakt's certificates for the names from its boot. If a revision adds `inspect` for another name, the supervisor refuses connections to it. It works from the next boot on, after a `start` or in a new workload.
+- **A running instance can't get a new name** (proposed). The guest only trusts afakt's certificates for the names from its boot. If a revision adds `inspect` for another name, the supervisor refuses connections to it. It works from the next instance on.
 - **Some programs fail with it.** They accept only the real certificate of their site.
 - **HTTP/3 to such a destination fails,** so that programs go back to TCP.
 

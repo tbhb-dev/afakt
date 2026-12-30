@@ -6,11 +6,11 @@ description: A new launch that continues an earlier agent session from its saved
 x-afakt-term-status: draft
 tags: [agents, sessions]
 x-afakt-relations:
-  distinct-from: [workspace-resume.md]
+  distinct-from: [saved-memory.md]
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T14:40:00Z"
-updated: "2026-12-28"
+updated: "2026-12-29"
 ---
 
-The new [agent launch](agent-launch.md) loads the conversation of the [agent session](agent-session.md) from the home folder. You continue an agent launch, but you resume a workspace: a [workspace resume](workspace-resume.md) attaches a suspended workspace to a new workload. A continuation doesn't need one if afakt never suspended the workspace. afakt plans both, and neither works yet. See [launches that follow each other](../engineering/architecture/agents/execution.md#launches-that-follow-each-other).
+The new [agent launch](agent-launch.md) loads the conversation of the [agent session](agent-session.md) from the home folder. A resume from [saved memory](saved-memory.md) isn't a continuation, because the same launch goes on there. What a new launch keeps follows from the [continuation policy](continuation-policy.md). afakt plans this, and it doesn't work yet. See [after a crash](../engineering/architecture/agents/tasks-and-conversations.md#after-a-crash).

@@ -117,7 +117,7 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
        ~/Library/Application\ Support/dev.afakt/run/server.sock "$@"
    }
    id=$(pbpaste | tr -d '[:space:]' |
-     jq -Rs '{name: "claude-2", value: @base64,
+     jq -Rs '{name: "claude-2", data: {token: .},
        type: "claude-code-oauth-token"}' |
      api --json @- http://localhost/api/v1/secrets | jq -r .id)
    ```

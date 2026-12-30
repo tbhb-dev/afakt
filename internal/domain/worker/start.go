@@ -23,4 +23,6 @@ type StartReport struct {
 	Phase       Phase
 	// StartedAt is when the main process started. It's zero until that's known.
 	StartedAt time.Time
+	// Progress grows while the preparation gets further. It's nil without one.
+	Progress *int64
 }

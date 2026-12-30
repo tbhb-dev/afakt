@@ -25,14 +25,14 @@ The agents layer has one Temporal workflow of its own. It runs on the server, an
 
 | Start | Only starter | When |
 | --- | --- | --- |
-| Agent dispatcher | The API server, or `CreateAgent` in a calling workflow. The server also starts a missing one | A launch is `queued`, or has no open workflow |
+| Agent dispatcher | The API server, or `CreateAgent` in a calling workflow. The server also starts a missing one | A launch is `Queued`, or has no open workflow |
 | [Workload dispatcher](../../workloads/workflows/workload-dispatcher/index.md) | The agent dispatcher, through `StartWorkload` | The launch has a spec |
 
 ## How they work
 
 - **Calls only go down.** The agent dispatcher uses the same [operations for launchers](../../workloads/launchers.md#operations) as any other code on top of workloads, which don't know about agents.
 - **The records decide.** A new run first reads the launch's row, with its state, binding, and stop mark.
-- **Content stays out.** Prompts and drafts go through workflows only as references.
+- **Content stays out.** Prompts and outputs go through workflows only as references.
 - **It runs in the server.** An `afakt-worker` never serves it.
 
 ## Pauses, stops, and cancellation
@@ -45,7 +45,7 @@ To stop an agent, afakt marks the row of its launch. If somebody cancels a calli
 | --- | --- | --- |
 | An activity that uses only the server's database | 10 seconds | 1 minute |
 | A wait for the workload or an account | 24 hours, with a heartbeat | None |
-| The harness | The launch's `timeLimit`, from the claim | None |
+| The harness | The launch's time limit, from the claim | None |
 
 The numbers are proposals.
 
@@ -68,7 +68,7 @@ An earlier design of this factory had more workflows, and so did the first desig
 
 | Part of the earlier workflows | Until then |
 | --- | --- |
-| A turn to repair an invalid final message | The caller gives the agent more work, if it wants another try |
+| A turn to repair an invalid final message | The caller sends a conversation a message, or creates another task, if it wants another try |
 | Room on a model account that each run reserves, bands before the limit, and an alarm for a meter that stops reporting | afakt reacts to the limit that the provider reports. With launches in parallel, this can be too late |
 | `CapacityProbe`, a scheduled workflow that asks each provider how close an account is to its limit | The same |
 | The archive of a session's transcript, on a schedule and at the end of the session | The transcript stays in its stream, up to the stream's limit. [Archives belong to the session](../execution.md#sessions-and-agent-start) |

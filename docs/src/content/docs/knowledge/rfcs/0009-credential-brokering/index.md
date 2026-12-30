@@ -4,7 +4,7 @@ title: One proxy that brokers credentials
 description: Proposes a list of brokered credentials in the workload spec, and one proxy that adds them to matching requests outside the virtual machine.
 x-afakt-id: 01mb1eqp07eby9kytc1m695f39
 x-afakt-label: RFC-0009
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T17:55:00Z"

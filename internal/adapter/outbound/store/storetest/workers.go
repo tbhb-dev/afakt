@@ -49,6 +49,7 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 		"revision": count, "name": text, "is_unschedulable": flag, "user_labels": labels,
 		"os": text, "architecture": text, "hypervisor": text, "version": text,
 		"worker_not_ready_reason": text, "reported_at": instant, "removed_at": instant,
+		"not_polling_since": instant,
 	}
 
 	for column := range strings.FieldsSeq(workerCounts) {
@@ -67,7 +68,7 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 			kind += "=" + value
 		}
 
-		if kind != want[name] || nullable != (name == "removed_at") {
+		if kind != want[name] || nullable != (name == "removed_at" || name == "not_polling_since") {
 			t.Errorf("%s: got %s (nullable %t), want %s", name, kind, nullable, want[name])
 		}
 
@@ -362,7 +363,8 @@ func reportSequences(
 				removed[identifier] = true
 			}
 
-			expect(run, "remove", store.RemoveWorker(run.Context(), identifier, 1), refused)
+			_, err := store.RemoveWorker(run.Context(), identifier, 1, false)
+			expect(run, "remove", err, refused)
 			got := readReports(run, database, driver)
 			expectSame(run, "workers", maps.Equal(got, want), got, want)
 		}, "report": func(run *rapid.T) {

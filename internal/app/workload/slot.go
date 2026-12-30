@@ -25,6 +25,31 @@ type Slot interface {
 	Held(ctx context.Context) (workload.Locks, error)
 }
 
+// Slots is the slot of a worker whose room more than one kind of workload takes.
+type Slots []Slot
+
+// Held returns what each kind holds, and why one of them couldn't be looked at.
+func (s Slots) Held(ctx context.Context) (workload.Locks, error) {
+	var (
+		all    workload.Locks
+		unread []error
+	)
+
+	for _, slot := range s {
+		locks, err := slot.Held(ctx)
+		if err != nil {
+			return all, errors.Join(err)
+		}
+
+		all.Held = append(all.Held, locks.Held...)
+		unread = append(unread, locks.Unread)
+	}
+
+	all.Unread = errors.Join(unread...)
+
+	return all, nil
+}
+
 // Gate guards the one slot of a named worker. A launch gets in with a permit, once no
 // other has one and no supervisor holds a lock.
 type Gate struct {

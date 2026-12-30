@@ -51,21 +51,22 @@ CUE validates the names and target formats. The following registry identifies th
 | `part-of` | is part of | Contains | Guide | Process | Yes |
 | `part-of` | is part of | Contains | System | System | Yes |
 | `part-of` | is part of | Contains | Requirement | Requirement | No |
-| `part-of` | is part of | Contains | RFC Page | RFC | Yes |
+| `part-of` | is part of | Contains | RFC Page | RFC, Web UI RFC | Yes |
 | `part-of` | is part of | Contains | Relationship | Object | Yes |
 | `part-of` | is part of | Contains | Call to Action | Object | Yes |
 | `part-of` | is part of | Contains | Attribute | Object | Yes |
-| `depends-on` | needs | Needed by | RFC | RFC, URL | No |
+| `depends-on` | needs | Needed by | RFC | RFC, Web UI RFC, URL | No |
+| `depends-on` | needs | Needed by | Web UI RFC | RFC, Web UI RFC, URL | No |
 | `depends-on` | needs | Needed by | Requirement | Requirement, Security Assumption, URL | No |
 | `explained-by` | is explained by | Explains | Rules | Guide, URL | No |
 | `see-also` | is related to | Related to | Rules | Rules, URL | No |
-| `derived-from` | comes from | Led to | Requirement | Need, Constraint, Requirement, Threat, Host Guarantee, RFC, URL | No |
-| `derived-from` | comes from | Led to | Architecture | RFC, URL | No |
-| `derived-from` | comes from | Led to | Term | RFC, URL | No |
-| `derived-from` | comes from | Led to | Process | RFC, URL | No |
-| `derived-from` | comes from | Led to | Procedure | RFC, URL | No |
-| `derived-from` | comes from | Led to | Rules | RFC, URL | No |
-| `derived-from` | comes from | Led to | Guide | RFC, URL | No |
+| `derived-from` | comes from | Led to | Requirement | Need, Constraint, Requirement, Threat, Host Guarantee, RFC, Web UI RFC, URL | No |
+| `derived-from` | comes from | Led to | Architecture | RFC, Web UI RFC, URL | No |
+| `derived-from` | comes from | Led to | Term | RFC, Web UI RFC, URL | No |
+| `derived-from` | comes from | Led to | Process | RFC, Web UI RFC, URL | No |
+| `derived-from` | comes from | Led to | Procedure | RFC, Web UI RFC, URL | No |
+| `derived-from` | comes from | Led to | Rules | RFC, Web UI RFC, URL | No |
+| `derived-from` | comes from | Led to | Guide | RFC, Web UI RFC, URL | No |
 | `superseded-by` | is replaced by | Replaces | Any | Same type | No |
 | `will-replace` | will replace | To be replaced by | Architecture | Architecture | Yes |
 | `describes` | describes | Described by | Architecture | System, Requirement, Constraint, Security Control, Threat | No |

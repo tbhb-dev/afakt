@@ -87,16 +87,21 @@ func TestWorkers(t *testing.T) {
 func TestWorkerAndDelete(t *testing.T) {
 	t.Parallel()
 
-	stand := &standIn{[]response{{200, workerTag, attic}, {204, "", ""}}, nil}
+	gone := `{"id":"` + workerID + `","name":"attic","workloads":{"total":0,"items":[]}}`
+	stand := &standIn{[]response{{200, workerTag, attic}, {200, "", gone}, {200, "", gone}}, nil}
 	client := stand.serve(t)
 
 	found, tag, err := client.Worker(t.Context(), "attic")
 	requireOK(t, err)
-	requireOK(t, client.DeleteWorker(t.Context(), found.Id, tag))
+	_, err = client.DeleteWorker(t.Context(), found.Id, tag, false)
+	requireOK(t, err)
+	_, err = client.DeleteWorker(t.Context(), found.Id, tag, true)
+	requireOK(t, err)
 
 	want := []string{
 		"GET /api/v1/workers/attic",
 		"DELETE /api/v1/workers/" + workerID + " " + workerTag,
+		"DELETE /api/v1/workers/" + workerID + "?force=true " + workerTag,
 	}
 	if !slices.Equal(stand.asked, want) {
 		t.Errorf("asked %q, want %q", stand.asked, want)
@@ -120,8 +125,8 @@ func TestWorkerTag(t *testing.T) {
 	}
 }
 
-// The errors of the server reach the caller with their codes. Only a 204 without a body
-// counts for a removal, and no other call takes one.
+// The errors of the server reach the caller with their codes. Only an answer about the
+// same worker counts for a removal, and no other call takes a 204.
 func TestWorkerAnswers(t *testing.T) {
 	t.Parallel()
 
@@ -139,12 +144,8 @@ func TestWorkerAnswers(t *testing.T) {
 
 		_, _, err := client.Worker(t.Context(), workerID)
 		requireCode(t, err, test.code+": Said.", "")
-		requireCode(
-			t,
-			client.DeleteWorker(t.Context(), workerID, workerTag),
-			test.code+": Said.",
-			"",
-		)
+		_, err = client.DeleteWorker(t.Context(), workerID, workerTag, false)
+		requireCode(t, err, test.code+": Said.", "")
 	}
 
 	for _, answer := range []response{{200, "", "{}"}, {204, "", ""}} {
@@ -154,7 +155,7 @@ func TestWorkerAnswers(t *testing.T) {
 		if answer.status == 204 {
 			_, err = stand.serve(t).Workers(t.Context())
 		} else {
-			err = stand.serve(t).DeleteWorker(t.Context(), workerID, workerTag)
+			_, err = stand.serve(t).DeleteWorker(t.Context(), workerID, workerTag, false)
 		}
 
 		requireCode(t, err, "server-error: ", "")
@@ -172,11 +173,31 @@ func TestReportRemoved(t *testing.T) {
 
 		var report worker.Report
 
-		err := stand.serve(t).Report(t.Context(), report)
+		_, err := stand.serve(t).Report(t.Context(), report)
 		if !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", body, err, want)
 		}
 	}
+}
+
+// A removal that the server refuses carries the workloads that it has there.
+func TestDeleteWorkerWithWorkloads(t *testing.T) {
+	t.Parallel()
+
+	body := `{"code":"worker-has-workloads","detail":"Said.","workloads":{"total":2,` +
+		`"items":[{"id":"workload_1","name":"build","state":"exited"},` +
+		`{"id":"workload_2","state":"running"}]}}`
+	stand := &standIn{[]response{{409, "", body}}, nil}
+
+	_, err := stand.serve(t).DeleteWorker(t.Context(), workerID, workerTag, false)
+
+	held, is := errors.AsType[*worker.HasWorkloadsError](err)
+	if !is || held.Held.Total != 2 || len(held.Held.Workloads) != 2 ||
+		held.Held.Workloads[0].Name != "build" || held.Held.Workloads[1].Name != "" {
+		t.Fatalf("got %v", err)
+	}
+
+	requireCode(t, err, "worker-has-workloads: Said.", "")
 }
 
 // A change of labels goes out with the tag, as a patch that keeps an empty value and

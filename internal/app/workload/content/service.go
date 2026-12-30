@@ -31,6 +31,8 @@ type Records interface {
 
 	// DeploymentID tells the database from every other one.
 	DeploymentID(ctx context.Context) (string, error)
+	// ClaimedInput returns where the input of a claimed start is.
+	ClaimedInput(ctx context.Context, request workload.InputRequest) (workload.StoredPart, error)
 	BeginContent(ctx context.Context, content workload.Content) error
 	CompleteContent(ctx context.Context, id, nuid string, now time.Time) error
 	DiscardContent(ctx context.Context, id string, now time.Time) error

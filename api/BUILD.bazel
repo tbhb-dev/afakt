@@ -22,13 +22,29 @@ exports_files(
     visibility = ["//:__subpackages__"],
 )
 
+# The README of each group, which the docs site shows. A group with a BUILD file has a target for its own.
+copy_to_bin(
+    name = "readmes",
+    srcs = glob([
+        "core/v1/README.md",
+        "server/*/v1/README.md",
+    ]) + ["//api/%s:readme" % folder for folder in subpackages(include = ["server/*/v1"])],
+    visibility = ["//docs:__pkg__"],
+)
+
 # Every schema file, which the docs site shows. A new folder needs no line here.
 copy_to_bin(
     name = "schemas",
     srcs = glob(
-        ["*/v*/*.json"],
+        [
+            "*/v*/*.json",
+            "*/*/v*/*.json",
+        ],
         allow_empty = True,
-    ) + ["//api/%s:schemas" % folder for folder in subpackages(include = ["*/v*"])],
+    ) + ["//api/%s:schemas" % folder for folder in subpackages(include = [
+        "*/v*",
+        "*/*/v*",
+    ])],
     visibility = ["//docs:__pkg__"],
 )
 

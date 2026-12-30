@@ -23,10 +23,18 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	app "go.tbhb.dev/afakt/internal/app/workload"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
+
+// noFolders stands in for the folders of the workloads from the server.
+func noFolders(context.Context) (folders.Folders, error) {
+	var none folders.Folders
+
+	return none, nil
+}
 
 // newHost returns a host with folders of its own, and the folder of the workload with
 // this ID. The folder of a test is too long for a socket's address under Bazel.
@@ -53,6 +61,7 @@ func newHost(t *testing.T, workloadID string) (local.Host, string) {
 
 	paths.State, provider.State = state, state
 	here.Folders = func(context.Context) (folders.Folders, error) { return paths, nil }
+	here.Managed = noFolders
 
 	return here, provider.Folder(workloadID)
 }
@@ -549,4 +558,115 @@ func acceptKill(listener net.Listener, end func()) {
 	_ = conn.Close()
 
 	end()
+}
+
+// Safety: each command for one workload refuses the ID of a workload from the
+// server, says why, and leaves its folder alone.
+func TestManagedWorkload(t *testing.T) {
+	t.Parallel()
+
+	here, _ := newHost(t, "one")
+	managed := t.TempDir()
+
+	var provider vmprovider.Provider
+
+	provider.State = managed
+	dir := provider.Folder("one")
+
+	err := errors.Join(os.Mkdir(dir, 0o700), os.WriteFile(filepath.Join(dir, "spec"), nil, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	here.Managed = managedOnly(managed, nil).Folders
+
+	_, viewed := here.View(t.Context(), "one")
+	_, entered := here.Enter(t.Context(), "one", time.Minute)
+	_, _, exited := here.Exited(t.Context(), "one")
+
+	for call, err := range map[string]error{
+		"viewing": viewed, "entering": entered, "exiting": exited,
+		"deletion": here.Delete(t.Context(), "one"),
+	} {
+		if !errors.Is(err, workload.ErrManaged) || !strings.Contains(err.Error(), `"one"`) {
+			t.Errorf("%s: %v", call, err)
+		}
+	}
+
+	left, err := os.ReadDir(dir)
+	if err != nil || len(left) != 1 {
+		t.Errorf("folder: %v, %v", left, err)
+	}
+}
+
+// managedOnly is the worker's view of the folders below state.
+func managedOnly(state string, failure error) local.Server {
+	var server local.Server
+
+	server.Folders = func(context.Context) (folders.Folders, error) {
+		var paths folders.Folders
+
+		paths.State = state
+
+		return paths, failure
+	}
+
+	return server
+}
+
+// The worker's view of the folders says which starts still take room, and why a
+// list may lack one.
+func TestServer(t *testing.T) {
+	t.Parallel()
+
+	state := t.TempDir()
+	server := managedOnly(state, nil)
+	empty := filepath.Join(state, "empty")
+	old := time.Now().Add(-time.Minute)
+
+	err := errors.Join(os.Mkdir(empty, 0o700), os.Chtimes(empty, old, old))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found := server.Scan(t.Context())
+	locks, held := server.Held(t.Context())
+
+	if len(found.Starts) != 0 || len(found.Unread) != 1 || held != nil || locks.Unread == nil {
+		t.Errorf("scan %+v, held %+v, %v", found, locks, held)
+	}
+
+	refuses(t, server, empty)
+}
+
+// Without its folders, the view is never an empty list.
+func TestServerWithoutFolders(t *testing.T) {
+	t.Parallel()
+
+	for name, server := range map[string]local.Server{
+		"no folders":        managedOnly(t.TempDir(), os.ErrInvalid),
+		"no managed folder": managedOnly("", nil),
+	} {
+		found := server.Scan(t.Context())
+		if len(found.Unread) != 1 {
+			t.Errorf("%s: %+v", name, found)
+		}
+
+		refuses(t, server, t.TempDir())
+	}
+}
+
+// refuses wants an error from each change of the folder dir.
+func refuses(t *testing.T, server local.Server, dir string) {
+	t.Helper()
+
+	var start worker.Folder
+
+	start.Dir = dir
+	cleaned := server.Clean(t.Context(), start)
+	answered := server.Answered(t.Context(), start, worker.EndedAnswer)
+
+	if cleaned == nil || answered == nil {
+		t.Errorf("clean %v, answered %v", cleaned, answered)
+	}
 }

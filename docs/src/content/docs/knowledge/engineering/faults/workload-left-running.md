@@ -64,4 +64,4 @@ Nothing.
 
 ### Not built yet
 
-The plan has `prune`, a limit on how long a workload lives, and a timeout for an idle one.
+The plan has `prune` and a [lease](../architecture/workloads/instances.md#starting-and-stopping) that ends an instance. Only a conversation stops when nobody uses it.

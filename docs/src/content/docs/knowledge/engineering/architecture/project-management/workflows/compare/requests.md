@@ -27,8 +27,8 @@ This page says what the [comparison workflow](index.md) gets from the forge, and
 | Pulls and issues that are over | Those that changed since the cursor | Edits, and those that opened and closed between two comparisons |
 | Comments | Those that changed since the cursor | New ones and edits |
 | Branches | The newest commit of each | Pushes, new branches, and deleted ones |
-| Checks without a pull | Those on the newest commit of each target branch, and on each commit where one is `expected` or `running` | Results |
-| [Rules of the target branches](#rules-of-the-target-branches) | Once a day | A missing rule |
+| Checks without a pull | Those on the newest commit of each target branch, and on each commit where one is `Expected` or `Running` | Results |
+| [Rules of the target branches](#rules-of-the-target-branches) | Once a day, and each time for every target branch with an open pull | A missing rule, and the checks that a branch requires |
 | [All comments](#deleted-comments) | All in the repository, once a day | Deleted ones |
 
 **The lists are cheap.** GitHub returns up to 100 records in one call. A repository with fewer than 100 open pulls and 100 open issues needs about 7 calls (a guess), so 42 in an hour. For 20 repositories, that's 840 of the [5,000 calls](../../../../../../../../constraints/github-call-limit.yaml) in an hour. Only what differs needs a read of its own.
@@ -49,7 +49,7 @@ After the last repository, `NoteOwnChanges` looks at afakt's own records, withou
 
 **Without a repository, there's nothing to compare yet.** Before an integration gets its first repository, both the comparison and this look wait (proposed), because an issue needs a repository too. The first one starts a comparison at once, and the look then finds everything from before.
 
-**It leaves out a `refused` version.** That one is due again after a change to the record, or when a person sends it again.
+**It leaves out a `Refused` version.** That one is due again after a change to the record, or when a person sends it again.
 
 ## The cursor
 
@@ -64,6 +64,6 @@ The cursor is the time up to which afakt knows a repository's changes. Each repo
 
 ## Rules of the target branches
 
-The [pull workflow](../../../work-management/workflows/pull/faults.md#faults) relies on branch rules that require afakt's check. When a repository joins the project, and then once a day, the comparison reads them. For each target branch, it writes to the repository's record whether the rules require the check. A rule also has to accept the check only from afakt's own app.
+The [pull workflow](../../../work-management/workflows/pull/faults.md#faults) relies on branch rules that require afakt's check. When a repository joins the project, and then once a day, the comparison reads them. Each comparison also reads them again if a target branch has an open pull. It writes to the repository's record, for each target branch, whether the rules require the check. To count, a rule also has to accept the check only from afakt's own app. Beside that, the record of the branch keeps [the checks that the rules require](../../integration-service/calls.md#facts-about-github) (proposed).
 
 Is a rule missing? Then the operator gets a [question](../../../work-management/questions.md) with the setting to correct. The work service also wakes the open pulls of that repository, and their workflows leave automatic merging off until the record says otherwise.

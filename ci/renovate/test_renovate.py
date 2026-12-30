@@ -331,15 +331,22 @@ def test_security_updates_skip_cooldown() -> None:
 
 
 def test_holds() -> None:
-    for name, limit in [("typescript", "<7"), ("@storybook-astro/framework", "<2")]:
-        (rule,) = [r for r in RULES if r.get("matchPackageNames") == [name]]
+    for name, files, limit in [
+        (
+            "typescript",
+            ["rules/astro/package.json", "rules/typescript/package.json"],
+            "<7",
+        ),
+        ("typescript", ["api/openapi-typescript/package.json"], "<6"),
+        ("@storybook-astro/framework", None, "<2"),
+    ]:
+        (rule,) = [
+            r
+            for r in RULES
+            if r.get("matchPackageNames") == [name] and r.get("matchFileNames") == files
+        ]
         assert rule["matchManagers"] == ["npm"]
         assert rule["allowedVersions"] == limit
-        if name == "typescript":
-            assert rule["matchFileNames"] == [
-                "rules/astro/package.json",
-                "rules/typescript/package.json",
-            ]
 
 
 def test_validator_pin() -> None:

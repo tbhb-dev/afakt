@@ -4,10 +4,10 @@ title: "Threats"
 sidebar:
   label: Overview
   order: 0
-description: "The threats to local workloads, with their ratings and the controls that mitigate them."
+description: "The threats to local workloads and the webhook route, with their ratings and the controls that mitigate them."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 ---
 
 # Threats
@@ -31,6 +31,14 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R11](packages-token-misuse.md) | GitHub packages token misused | Medium | `Unlikely` | Low | [C16](../controls/packages-token-stays-with-github.md) |
 | [R12](repository-code-on-the-host.md) | Code from a repository run on the computer | Critical | `Unlikely` | High | [C17](../controls/no-programs-from-a-repository.md) |
 | [R13](web-ui-used-by-others.md) | Web UI used by others | Low | `Possible` | Low | None |
+| [R14](forged-webhook.md) | Forged webhook | Low | `Unlikely` | Low | [C19](../controls/webhook-signature.md) |
+| [R15](repeated-webhook.md) | Repeated webhook | Low | `Unlikely` | Low | None |
+| [R16](webhook-flood.md) | Flood of webhooks | Low | `Likely` | Medium | [C19](../controls/webhook-signature.md) |
+| [R17](strangers-text-in-a-webhook.md) | Stranger's text in a webhook | Medium | `Unlikely` | Low | [C19](../controls/webhook-signature.md) |
+| [R18](proxy-past-the-receiver.md) | Proxy that leads past the receiver | Critical | `Unlikely` | High | None |
+| [R19](receiver-takeover.md) | Server taken over through the webhook receiver | Critical | `Unlikely` | High | [C19](../controls/webhook-signature.md) |
+
+**The ratings of the webhook threats assume that the operator has opened the route to the internet** with a proxy or tunnel. Without one, strangers can't reach it. [Don't open it yet](../../architecture/github-webhooks/index.md#today).
 
 ## Not registered
 

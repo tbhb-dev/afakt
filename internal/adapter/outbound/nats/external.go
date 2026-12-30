@@ -25,14 +25,9 @@ func (b Bus) PublishExternal(ctx context.Context, changed event.External) error 
 		Time:   changed.Time.UTC().Format(time.RFC3339),
 		Data: eventsv1.ExternalPullData{
 			Kind: eventsv1.ExternalPullDataKind(changed.Kind), Id: changed.Record,
-			RepositoryID: changed.RepositoryID, InstallationID: nil,
-			Version: changed.Version, ChangedAt: nil,
+			RepositoryID: changed.RepositoryID, Version: changed.Version, ChangedAt: nil,
 		},
 	}
-	if changed.InstallationID != "" {
-		message.Data.InstallationID = &changed.InstallationID
-	}
-
 	if !changed.ChangedAt.IsZero() {
 		message.Data.ChangedAt = new(changed.ChangedAt.UTC().Format(time.RFC3339))
 	}

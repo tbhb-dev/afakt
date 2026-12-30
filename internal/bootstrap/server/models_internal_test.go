@@ -9,6 +9,8 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
@@ -37,6 +40,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -177,7 +181,7 @@ func saveProfile(
 
 	record.ProjectID, record.Name = defaultProject, "model"
 	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
-	record, err = service.Create(ctx, "tester", record, []byte(routeValue))
+	record, err = service.Create(ctx, "tester", record, secret.TextData("token", routeValue))
 	requireOK(t, err)
 
 	view, err := llmprofiles.New(store, store, service).Create(ctx, defaultProject,
@@ -228,8 +232,7 @@ func TestModelRequests(t *testing.T) {
 
 	waitGone(t, link, values, 1)
 	close(values.end)
-
-	<-stopped //nolint:errcheck // TestStopWaitsForSave checks it.
+	requireOK(t, <-stopped)
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))
@@ -340,13 +343,13 @@ func TestFailureDuringSave(t *testing.T) {
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]secrets.Provider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
 	homes, err := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store)
-	refusal := secrets.Refusal(cfg.PostgresURL != "", err)
+	refusal := secrets.Refusal(cfg.PostgresURL != "", cfg.SecretKeyFile != "", err)
 	creator := secrets.NewCreator(service, claude, homes, refusal)
 	gateway := newGateway(log, llmprofiles.New(store, store, service), provider(), nil)
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
-	request.Value = secret.NewBytes([]byte(routeValue))
+	request.Data = secret.TextData("token", routeValue)
 	saved, done, files := make(chan error, 1), make(chan error, 1), serverfiles.New(nil)
 
 	go func() { _, err := creator.Create(ctx, request); saved <- err }()
@@ -624,18 +627,18 @@ type fakeAgyRefresher struct {
 	release chan struct{}
 }
 
-func (*fakeAgyRefresher) Clean(secret.Bytes) (secret.Result, error) {
+func (*fakeAgyRefresher) Complete(secret.Data) (secret.Result, error) {
 	return secret.Result{}, secret.ErrSecretStoreUnavailable
 }
 
 func (*fakeAgyRefresher) Check(
-	context.Context, string, secret.Bytes,
+	context.Context, string, secret.Data,
 ) (secret.Account, error) {
 	return secret.Account{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f *fakeAgyRefresher) Refresh(
-	ctx context.Context, _ string, _ secret.Bytes,
+	ctx context.Context, _ string, _ secret.Data,
 ) (secret.Result, error) {
 	f.calls.Add(1)
 	f.once.Do(func() { close(f.started) })
@@ -648,7 +651,7 @@ func (f *fakeAgyRefresher) Refresh(
 
 	var result secret.Result
 
-	result.Value = secret.NewBytes([]byte(f.next))
+	result.Data = secret.TextData("signIn", f.next)
 
 	return result, nil
 }
@@ -676,7 +679,7 @@ func createUnifiedAgy(
 
 	rec.ProjectID, rec.Type = defaultProject, secret.AgyLogin
 	rec.Name, rec.Expiry = "agy", secret.ExpiryUnknown
-	created, err := svc.Create(t.Context(), "tester", rec, []byte(value))
+	created, err := svc.Create(t.Context(), "tester", rec, secret.TextData("signIn", value))
 	requireOK(t, err)
 
 	_, err = llmprofiles.New(store, store, svc).Create(
@@ -697,7 +700,7 @@ func startAgyServer(
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 
 	addresses, done := make(chan string, 2), make(chan error, 1)
-	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
+	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses, apiListens})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	providers := secretProviders("")
 	providers[secret.AgyLogin] = agy
@@ -900,9 +903,11 @@ func checkAgyRenewalState(
 		t.Errorf("refreshes=%d upstream=%d, want 1 and 2", refreshes, upstream)
 	}
 
-	saved, err := values.Get(t.Context(), secret.Key(deployment, secretID, 2))
-	if err != nil || string(saved) != wantFile {
-		t.Errorf("saved version 2 = %q, %v", saved, err)
+	item, err := values.Get(t.Context(), secret.Key(deployment, secretID, 2))
+	saved, unread := secret.DecodeData(item)
+
+	if errors.Join(err, unread) != nil || saved.Text("signIn") != wantFile {
+		t.Errorf("saved version 2 = %q, %v, %v", item, err, unread)
 	}
 
 	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
@@ -913,6 +918,51 @@ func checkAgyRenewalState(
 
 	if rec.Version != 2 {
 		t.Errorf("secret version = %d, want 2", rec.Version)
+	}
+}
+
+// A server with a key file keeps a sign-in in its database, and after a restart gives
+// the gateway the same value. It uses the system's store on no system, and on Linux
+// that one has nothing to give.
+func TestSecretInDatabaseAfterRestart(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	key := strings.Repeat("made-up?", 4)
+	encoded := base64.StdEncoding.EncodeToString([]byte(key))
+	state, path := stateFolder(t), filepath.Join(t.TempDir(), "key")
+	requireOK(t, os.WriteFile(path, []byte(encoded+"\n"), 0o600))
+
+	withKey := func(cfg *config.Config) { cfg.SecretKeyFile = path }
+	next, upstream := standIn(t)
+	send, stop := startSignIns(t, &logs, state, secretstore.New(), func(string) {},
+		upstream, withKey)
+
+	_, created := send(createRoute, signIn())
+
+	var record struct {
+		ID string `json:"id"`
+	}
+
+	requireOK(t, json.Unmarshal([]byte(created), &record))
+
+	_, profile := send("POST /api/v1/llm-profiles",
+		fmt.Sprintf(`{"provider":"claude-code","name":"try","secretID":%q}`, record.ID))
+
+	requireOK(t, stop())
+
+	_, stop = startSignIns(t, &logs, state, secretstore.New(), nil, upstream, withKey)
+
+	// The provider checks that it gets the value.
+	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))
+	requireOK(t, stop())
+
+	all := logs.String() + created + profile
+	checkNoValue(t, state, all) // The database file is in state.
+
+	if strings.Contains(all, encoded) || strings.Contains(all, key) {
+		t.Errorf("the key left its file: %s", all)
 	}
 }
 
@@ -961,7 +1011,7 @@ func TestStopDuringReport(t *testing.T) {
 		return nil
 	}))
 	addresses, done := make(chan string, 1), make(chan error, 1)
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses, apiListens})
 	ctx, stop := context.WithCancel(t.Context())
 
 	defer stop()

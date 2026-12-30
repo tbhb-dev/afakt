@@ -25,13 +25,13 @@ Each step is one or more pull requests of at most 400 added lines of code. The f
 | 1 | `model` and `effort` for headless Claude Code and Codex. The workflow on the worker [refuses a field that it doesn't know](fields.md#refused-requests), before the harness starts. A test sends an unknown field through the workflow. Every worker needs this version before a server sends the new fields | Nothing |
 | 2 | [`af agent check-command`](allowed-commands.md) | Nothing |
 | 3 | `allowedCommands` for headless Claude Code and Codex. Trials 1 and 2 are its tests | Steps 1 and 2 |
-| 4 | `POST /agents`, stop, the lists of launches, the tables for agents and launches, the states, [the result](fields.md#the-result), and the embedded `workload`. The old routes go | It's the last part of [the split](../../workloads/scheduling.md#the-split). The step after that brings `worker_selector` and drops `worker` |
+| 4 | The [routes for tasks](../tasks-and-conversations.md#routes), the lists of launches, the tables for agents and launches, the states, [the result](fields.md#the-result), and `spec.workload.template`. The old routes go | It's the last part of [the split](../../workloads/scheduling.md#the-split). The step after that brings the scheduler and `workerSelector` |
 | 5 | `files` of a workload. `instructions`, `deniedTools`, and `repositorySettings` for headless Claude Code and Codex, and the Codex allowlist for Model Context Protocol (MCP) servers. Claude Code's JSON moves into files, Codex loses `--ignore-user-config`, and the tests of step 3 run again, because that changes what Codex loads | Step 4, and trials 3 to 5 |
-| 6 | The change of the workspace in the result, as a patch against the start commit. From here on, builds can run. It's the last pull request of [the first part of workspaces](../../workspaces/index.md#the-first-part) | Step 4, and the patch in the workloads layer |
+| 6 | The change of the workspace in the result, as a patch against the start commit. From here on, builds can run. It's the last pull request of [the first part of workspaces](../../workspaces/contents.md#the-first-part) | Step 4, and the patch in the workloads layer |
 | 7 | `instructions` for headless `agy`. Its adapter with `model` and `effort` is on `main`, and [trial 6](#trials) has run | Step 5 |
-| 8 | `mode: acp` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../execution.md#sessions-and-agent-start) |
-| 9 | [More than one launch for an agent](later-launches.md) | A workspace that a new workload can take over |
-| 10 | The files of a workspace without a repository in the result, as an archive. It comes [after the first part of workspaces](../../workspaces/index.md#after-the-first-part) | Step 6, and the archive in the workloads layer |
+| 8 | `mode: ACP` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../execution.md#sessions-and-agent-start) |
+| 9 | [More than one launch for an agent](later-launches.md) | New instances of a workload |
+| 10 | The files of a workspace without a repository in the result, as an archive. It comes [after the first part of workspaces](../../workspaces/contents.md#a-workspace-without-a-repository) | Step 6, and the archive in the workloads layer |
 
 `mcpServers` with names comes with the gateway.
 
@@ -44,7 +44,7 @@ Before afakt accepts a restriction, its trials must run in a workload. [Trials 1
 | 1 | A hook that takes longer than its limit, or answers with unreadable output. For Claude Code and for Codex | Whether `allowedCommands` holds. If a command runs, the check has to end itself first |
 | 2 | `allowedCommands` with planted instructions, skills, hooks, settings, and MCP servers, headless | Step 3. It includes a hook that the agent writes into its home folder during the launch |
 | 3 | `deniedTools`, both names, headless, with settings in the repository that turn the tools on again | `deniedTools` for Claude Code and Codex |
-| 4 | `repositorySettings` with `text` and `none`, with the planted files of trial 2, headless | Both values for Claude Code and Codex, and whether Codex still loads skills |
+| 4 | `repositorySettings` with `Text` and `None`, with the planted files of trial 2, headless | Both values for Claude Code and Codex, and whether Codex still loads skills |
 | 5 | The Codex allowlist against a planted stdio server, in headless mode, and through the protocol | Whether the server process starts at all. Also whether the hook works from `requirements.toml` without the bypass |
 | 6 | Headless `agy`, with a prompt of 200 KiB on its input. Also its events for a complete turn and for a failed one. It ran on 2026-12-29 with `agy` 1.6.5 on x86-64 Linux, outside a workload. Prompts of 186,000 and 190,000 bytes came back whole, and one of 202,533 bytes lost 10,946 | The limit of `prompt`, now 184 KiB, and [how afakt reads the answer](rendering.md#the-answer) |
 | 7 | Over ACP, for each harness: `model`, `effort`, and `instructions` | The ACP columns |

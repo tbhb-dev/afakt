@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,6 +22,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -175,7 +177,7 @@ func checkDamagedProfile(trial *rapid.T, provider Provider, peerProfile string) 
 	view, err := provider.View(profileOwner)
 
 	if err != nil || view.LLMProfile != "" || len(view.Damaged) == 0 ||
-		view.Damaged[0].Record != "spec" {
+		view.Damaged[0].Record != bootRecord {
 		trial.Fatalf("damaged view: %+v, %v", view, err)
 	}
 }
@@ -383,5 +385,370 @@ func TestViewImageCommand(t *testing.T) {
 			(view.HasCommand != nil) != (test.command != nil) || len(view.Damaged) != test.damaged {
 			t.Errorf("%q: %+v, %v, %v", test.settings, view, err, viewErr)
 		}
+	}
+}
+
+// managedProvider has a folder of its own for workloads from the server.
+func managedProvider(t *testing.T) Provider {
+	t.Helper()
+
+	var provider Provider
+
+	provider.State, provider.Managed = t.TempDir(), true
+
+	return provider
+}
+
+func aStart() ManagedStart {
+	return ManagedStart{Start: aStartID, Reservation: 2, Attempt: 1}
+}
+
+// managedFolder writes the records of a start of the workload with this ID before
+// any boot, and returns the folder. Nobody holds its lock.
+func managedFolder(t *testing.T, provider Provider, workloadID string) string {
+	t.Helper()
+
+	var record boot
+
+	record.Managed = true
+	record.Spec.Labels = map[string]string{idLabel: workloadID}
+	dir := provider.Folder(workloadID)
+
+	err := errors.Join(
+		os.Mkdir(dir, privateDir),
+		atomicfile.Create(filepath.Join(dir, ownerLock)),
+		writeRecord(provider.records, dir, startRecord, aStart()),
+		writeBoot(dir, record),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return dir
+}
+
+// hold takes the place of a supervisor of dir until the test ends, or release runs.
+func hold(t *testing.T, dir string) func() {
+	t.Helper()
+
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	release := func() { _ = lock.Unlock() }
+	t.Cleanup(release)
+
+	return release
+}
+
+func write(t *testing.T, dir, name, data string) {
+	t.Helper()
+
+	err := os.WriteFile(filepath.Join(dir, name), []byte(data), privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func remove(t *testing.T, dir, name string) {
+	t.Helper()
+
+	err := os.Remove(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func age(t *testing.T, dir string) {
+	t.Helper()
+
+	old := time.Now().Add(-time.Minute)
+
+	err := os.Chtimes(dir, old, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+const aStartID = "workload_start_01kc000000e008000000000001"
+
+// damagedRecords are records whose content isn't evidence.
+func damagedRecords() map[string][2]string {
+	return map[string][2]string{
+		"a half-written start": {startRecord, `{"start":"workload_st`},
+		"two starts in one record": {
+			startRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":1,"attempt":1}{}`,
+		},
+		"an unknown field": {
+			startRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":1,"old":1}`,
+		},
+		"no reservation": {
+			startRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":0,"attempt":1}`,
+		},
+		"a damaged boot record": {bootRecord, "?"},
+		"a local workload's boot record": {
+			bootRecord, `{"Spec":{"Labels":{"afakt.workload":"one"}}}`,
+		},
+		"another workload's boot record": {
+			bootRecord, `{"Spec":{"Labels":{"afakt.workload":"two"}},"managed":true}`,
+		},
+		"the answer about another start": {
+			answerRecord,
+			`{"start":"workload_start_01kc000000e008000000000002","reservation":1,"attempt":1,"answer":"ended"}`,
+		},
+		"an empty answer": {answerRecord, ""},
+		"a start ID of another form": {
+			startRecord, `{"start":"workload_start_1","reservation":2,"attempt":1}`,
+		},
+		"a reservation too high for the server": {
+			startRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":9007199254740992,"attempt":1}`,
+		},
+		"a marker of another attempt": {
+			markerRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":2,"boot":"a"}`,
+		},
+		"a marker without a boot": {
+			markerRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1}`,
+		},
+		"a start time without a marker": {
+			startedRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,"boot":"a",` +
+				`"at":"2026-12-29T00:00:00Z"}`,
+		},
+		"an exit without a start": {
+			finishedRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,"boot":"a",` +
+				`"code":3,"at":"2026-12-29T00:00:00Z"}`,
+		},
+	}
+}
+
+// damaged are the ways in which a folder or its records aren't evidence.
+func damaged() map[string]func(*testing.T, string) {
+	ways := map[string]func(*testing.T, string){
+		"no record of its start": func(t *testing.T, dir string) {
+			t.Helper()
+			remove(t, dir, startRecord)
+			age(t, dir)
+		},
+		"a record that's a folder": func(t *testing.T, dir string) {
+			t.Helper()
+			remove(t, dir, startRecord)
+
+			err := os.Mkdir(filepath.Join(dir, startRecord), privateDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+		},
+		"no lock": func(t *testing.T, dir string) {
+			t.Helper()
+			remove(t, dir, ownerLock)
+		},
+		"no boot record": func(t *testing.T, dir string) {
+			t.Helper()
+			remove(t, dir, bootRecord)
+		},
+		"a folder that nobody can read": func(t *testing.T, dir string) {
+			t.Helper()
+
+			if os.Geteuid() == 0 {
+				t.Skip("root can read anything")
+			}
+
+			chmod(t, dir, 0)
+			t.Cleanup(func() { chmod(t, dir, privateDir) })
+		},
+	}
+
+	for name, record := range damagedRecords() {
+		ways[name] = func(t *testing.T, dir string) {
+			t.Helper()
+			write(t, dir, record[0], record[1])
+		}
+	}
+
+	return ways
+}
+
+func chmod(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+
+	err := os.Chmod(path, mode)
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// A link in place of a folder shows too.
+func TestLinkedFolder(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	link := filepath.Join(provider.State, "link")
+
+	err := os.Symlink(t.TempDir(), link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found := provider.Starts(t.Context())
+	if len(found.Unread) != 1 || !errors.Is(found.Unread[0], errNotAFolder) {
+		t.Errorf("starts %+v, unread %v", found.Starts, found.Unread)
+	}
+}
+
+// Safety: a folder or a record that's no evidence shows with its path, and never
+// leads to a list that counts as complete. The others are still listed.
+func TestDamagedFolders(t *testing.T) {
+	t.Parallel()
+
+	for name, damage := range damaged() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider := managedProvider(t)
+			dir := managedFolder(t, provider, profileOwner)
+			managedFolder(t, provider, "good")
+			damage(t, dir)
+
+			found := provider.Starts(t.Context())
+			if len(found.Unread) != 1 || !strings.Contains(found.Unread[0].Error(), dir) ||
+				len(found.Starts) != 1 {
+				t.Errorf("starts %+v, unread %v", found.Starts, found.Unread)
+			}
+		})
+	}
+}
+
+func TestUnreadableFolderOfWorkloads(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	provider.State = filepath.Join(provider.State, "file")
+
+	found := provider.Starts(t.Context())
+	if len(found.Unread) != 0 {
+		t.Errorf("without the folder: %v", found.Unread)
+	}
+
+	err := os.WriteFile(provider.State, nil, privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found = provider.Starts(t.Context())
+	if len(found.Unread) != 1 {
+		t.Errorf("with a file in its place: %v", found.Unread)
+	}
+}
+
+// Folders of all kinds stand beside each other: one that's being made and a log
+// say nothing, a running one and a dead one are listed.
+func TestStarts(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	held := managedFolder(t, provider, "held")
+	hold(t, held)
+
+	making := managedFolder(t, provider, "making")
+	remove(t, making, "spec")
+	hold(t, making)
+
+	lost := managedFolder(t, provider, "lost")
+	write(t, lost, ".new-half", `{"sta`) // A write that a crash cut off.
+	done := managedFolder(t, provider, "done")
+	record := `{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,"answer":"ended"}`
+	write(t, done, answerRecord, record)
+	write(t, provider.State, "one.failed.log", "")
+
+	err := os.Mkdir(provider.Folder("young"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found := provider.Starts(t.Context())
+	got := map[string]worker.Folder{}
+
+	for _, start := range found.Starts {
+		got[start.Dir] = start
+	}
+
+	want := func(dir, workloadID string, isHeld, gone bool, answer string) worker.Folder {
+		var folder worker.Folder
+
+		folder.Dir, folder.WorkloadID, folder.StartID = dir, workloadID, aStart().Start
+		folder.Reservation, folder.Held, folder.Gone, folder.Answer = 2, isHeld, gone, answer
+
+		return folder
+	}
+
+	expected := map[string]worker.Folder{
+		held:   want(held, "held", true, false, ""),
+		making: want(making, "", true, false, ""),
+		lost:   want(lost, "lost", false, true, ""),
+		done:   want(done, "done", false, true, worker.EndedAnswer),
+	}
+	if len(found.Unread) != 0 || !maps.Equal(got, expected) {
+		t.Errorf("starts %+v, unread %v", got, found.Unread)
+	}
+}
+
+// Safety: an exit of another boot, a status that no process can have, and a
+// marker before the boot record are no evidence.
+func TestContradictingRecords(t *testing.T) {
+	t.Parallel()
+
+	const (
+		start  = `{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,`
+		moment = `"at":"2026-12-29T00:00:00Z"}`
+	)
+
+	good := map[string]string{
+		markerRecord:   start + `"boot":"a"}`,
+		startedRecord:  start + `"boot":"a",` + moment,
+		finishedRecord: start + `"boot":"a","code":3,` + moment,
+	}
+
+	for name, test := range map[string]struct {
+		record, data string
+		want         int // Records that are no evidence.
+	}{
+		"all good":           {markerRecord, good[markerRecord], 0},
+		"another boot":       {finishedRecord, start + `"boot":"b","code":3,` + moment, 1},
+		"an impossible code": {finishedRecord, start + `"boot":"a","code":256,` + moment, 1},
+		"an exit of no time": {finishedRecord, start + `"boot":"a","code":3}`, 1},
+		"a start of no time": {startedRecord, start + `"boot":"a"}`, 1},
+		"a start of another": {startedRecord, start + `"boot":"b",` + moment, 1},
+		"no boot record":     {bootRecord, "", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider := managedProvider(t)
+			dir := managedFolder(t, provider, profileOwner)
+
+			for record, data := range good {
+				write(t, dir, record, data)
+			}
+
+			if test.record == bootRecord {
+				remove(t, dir, bootRecord)
+				hold(t, dir)
+			} else {
+				write(t, dir, test.record, test.data)
+			}
+
+			found := provider.Starts(t.Context())
+			if len(found.Unread) != test.want || len(found.Starts) != 1-test.want {
+				t.Errorf("starts %+v, unread %v", found.Starts, found.Unread)
+			}
+		})
 	}
 }

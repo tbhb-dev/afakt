@@ -30,6 +30,7 @@ func Lifecycle(t *testing.T, store records.Store, database *sql.DB, postgres boo
 	checkAnswers(t, fixture)
 	checkLost(t, fixture)
 	checkLateOutput(t, fixture)
+	checkRemoval(t, fixture)
 }
 
 // lifecycle is a database with workers and their claimed starts.
@@ -102,7 +103,7 @@ func (l *lifecycle) read(ctx context.Context, t *testing.T, start string) worklo
 // running is the entry of a start whose main process started then.
 func running(start string, phase worker.Phase, started time.Time) worker.StartReport {
 	return worker.StartReport{
-		ID: start, Reservation: claimNumber, Phase: phase, StartedAt: started,
+		ID: start, Reservation: claimNumber, Phase: phase, StartedAt: started, Progress: nil,
 	}
 }
 

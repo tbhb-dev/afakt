@@ -6,7 +6,7 @@ direction: right
 disk: Disk
 chunks: "Chunks of 4 MiB,\ncompressed and encrypted"
 blobs: "Blobs of\n16 chunks"
-manifest: "Manifest, encrypted\nwith the generation"
+manifest: "Manifest, encrypted\nwith the disks' version"
 store: "Worker's cache and\nserver's registry"
 record: Server's record
 
@@ -15,4 +15,4 @@ chunks -> blobs
 chunks -> manifest: digests
 blobs -> store
 manifest -> store
-manifest -> record: digest and generation
+manifest -> record: digest and disks' version

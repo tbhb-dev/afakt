@@ -26,11 +26,11 @@ sidebar: {label: Chart, order: 1}
 | Object | Notes |
 | --- | --- |
 | Deployment | One pod, with the strategy `Recreate`. There's no value for the number of pods |
-| Service | One port for the API and webhooks, and later one for the web UI |
+| Service | A port for the API, and later one for the web UI. Webhooks need a port of their own, which the chart doesn't have yet |
 | ConfigMap | The server's `config.toml` |
 | ServiceAccount | Without any rights, and without a token in the pod |
 | NetworkPolicy | On by default. It lets in only what the values name |
-| `HTTPRoute` | Optional. It attaches to a Gateway that already exists, and passes on only `POST /webhooks/github` |
+| `HTTPRoute` | Optional. It attaches to a Gateway that already exists, and passes on only `POST /webhooks/github`, to the port for webhooks |
 
 - **No Ingress object.** A cluster with another way in points it at the Service.
 - **No autoscaler and no disruption budget.** With one pod, a budget could only block the maintenance of a node.
@@ -62,7 +62,7 @@ A schema checks the values. If an address is missing, Helm and Argo CD refuse to
 | `postgres.passwordSecret` | Yes | The name and key of an existing Secret |
 | `temporal.address`, `temporal.namespace` | Yes | |
 | `nats.url`, `nats.credentialsSecret` | Yes | |
-| `webhooks.github.secret` | No | The name and key of an existing Secret. Without it, the server refuses webhooks |
+| `webhooks.github.secret` | No | The name and key of an existing Secret. Without it, the server refuses webhooks. A secret alone doesn't turn reception on |
 | `networkPolicy.from` | Yes, unless the policy is off | Who can reach the port |
 | `route.parentRefs`, `route.hostnames` | No | Turns the `HTTPRoute` on |
 | `config` | No | More settings for `config.toml`, as TOML text in a string. Helm reads each number in the values as a float, so a map would turn `8443` into `8443.0`, which the server refuses |
@@ -81,16 +81,16 @@ In a cluster, the server has to listen on the pod's address, which nobody knows 
 
 **Proposed: two environment variables,** `AFAKT_SERVER_API_ADDRESS` and `AFAKT_SERVER_UNAUTHENTICATED_BINDS`, which replace the two settings. The [configuration guide](../../engineering/guides/configuration.md) already plans both names. Kubernetes can [put the pod's address](https://kubernetes.io/docs/concepts/workloads/pods/downward-api/) into both. A public address still isn't allowed. If the pods of a cluster have public ones, the chart doesn't work there before the server has a sign-in.
 
-The web UI's own address needs the same. Until then, an init container can write the file with the pod's address.
+The web UI's own address needs the same, and so does the address for webhooks, `server.webhook_address`. Until then, an init container can write the file with the pod's address.
 
 `kubectl port-forward` doesn't work with this, because it connects to the loopback address in the pod.
 
 ## Who can reach it
 
-The port has no sign-in. It answers health checks and signed webhooks. The web UI comes later on a port of its own, and can only read until afakt has a sign-in. Routes that change something or handle secrets answer only on a Unix socket, and the chart turns no socket on.
+The API's port has no sign-in, and answers health checks. Signed webhooks arrive on a second port. Because the server opens it only with a `server.webhook_address`, a webhook secret alone no longer turns reception on, and the chart still has to get both. The web UI comes later on a port of its own, and can only read until afakt has a sign-in. Routes that change something or handle secrets answer only on a Unix socket, and the chart turns no socket on.
 
 - **The network policy** lets in only the sources from the values. The schema refuses an empty source, because that would let in every pod. The policy needs a network plugin that enforces it. It separates pods from each other, but another network program on the node can accept traffic before the policy sees it. The rehearsal showed that.
-- **The route** passes on only GitHub's webhooks, because its Gateway can be public. The web UI later gets a route of its own. With a shared one, one wrong value could publish a web UI without a sign-in.
+- **The route** passes on only GitHub's webhooks, because its Gateway can be public. It has to lead to the port for webhooks, since the API's port no longer has that route. The web UI later gets a route of its own. With a shared one, one wrong value could publish a web UI without a sign-in.
 - **A person who can read the Secrets or run a program in the pod** has the server's access to its database. Give those rights only to people who can administer afakt.
 
 ## Health checks

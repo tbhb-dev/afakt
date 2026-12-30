@@ -35,14 +35,14 @@ These pages have the rest:
 
 ## States
 
-![Write starts in waiting. When a change is due and afakt isn't in safe mode, comparing looks at both sides. An older version on the forge leads to writing. After that, it's waiting again, whether the forge took the change, refused it, or didn't answer, or safe mode began before the call. Comparing leads back to waiting when there's nothing to write, or when it can't go out now. A refusal of the credentials leads from comparing and writing to locked-out, and also from waiting if another workflow got it. New credentials lead from locked-out to waiting.](./states.d2)
+![Write starts in Waiting. When a change is due and afakt isn't in safe mode, Comparing looks at both sides. An older version on the forge leads to Writing. After that, it's Waiting again, whether the forge took the change, refused it, or didn't answer, or safe mode began before the call. Comparing leads back to Waiting when there's nothing to write, or when it can't go out now. A refusal of the credentials leads from Comparing and Writing to LockedOut, and also from Waiting if another workflow got it. Once the port has removed the mark of the refusal, LockedOut leads to Waiting.](./states.d2)
 
 | State | What happens |
 | --- | --- |
-| `waiting` | No entry of the list is due, afakt is in safe mode, the calls have run out, or the forge doesn't answer |
-| `comparing` | afakt reads the record outside, and works out what differs from its own |
-| `writing` | One call changes the record outside, or creates it |
-| `locked-out` | The forge has refused the credentials |
+| `Waiting` | No entry of the list is due, afakt is in safe mode, the calls have run out, or the forge doesn't answer |
+| `Comparing` | afakt reads the record outside, and works out what differs from its own |
+| `Writing` | One call changes the record outside, or creates it |
+| `LockedOut` | The forge has refused the credentials |
 
 The end isn't in the diagram, because the removal of the integration can follow any state.
 
@@ -50,25 +50,25 @@ The end isn't in the diagram, because the removal of the integration can follow 
 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
-| Start | The integration is there | `waiting` | Reads the list |
-| `waiting` | An entry is due, there's a call for it, and afakt isn't in safe mode | `comparing` | Takes the [first in the order](sending.md#order-and-limits) |
-| `waiting` | Another workflow got a refusal of the credentials | `locked-out` | Doesn't call the forge |
-| `comparing` | The forge has an older version of afakt's, or none | `writing` | Writes only the newest version, and leaves out older ones |
-| `comparing` | Both sides are the same | `waiting` | Takes the entry off the list |
-| `comparing` | Somebody changed the record outside, and afakt hasn't read that yet | `waiting` | Puts the record on the list to read. The entry waits until Read has stored it |
-| `comparing` | The text [must not go out](sending.md#before-a-text-goes-out) | `waiting` | Marks the entry as `refused`, and tells the operator |
-| `comparing` or `writing` | The forge doesn't answer, or allows no more calls | `waiting` | Stops for all entries. It goes on at the time that the forge gave, or else asks every minute whether it may. The entry keeps its place, and this doesn't count as a failure of it |
-| `comparing` or `writing` | [Only this record fails](../common-rules.md#time-limits) | `waiting` | Sets the entry aside for 10 minutes, and goes on with the next. After the third failure in a row, the integration shows it, and it's due again only after a change to the record or the next comparison |
-| `writing` | Safe mode has begun before the call | `waiting` | Leaves the entry on the list, and doesn't call the forge |
-| `writing` | The forge has taken the change | `waiting` | Stores the link and the version. The entry goes, unless afakt's record has changed again |
-| `writing` | The forge refuses this change, for example because somebody has locked the issue | `waiting` | Marks the entry as `refused`, with the reason. If the forge has the last word, Read gets its version |
-| `comparing` or `writing` | The forge refuses the credentials | `locked-out` | Writes the time to the integration |
-| `locked-out` | The operator has set new credentials | `waiting` | Goes on with the list |
+| Start | The integration is there | `Waiting` | Reads the list |
+| `Waiting` | An entry is due, there's a call for it, and afakt isn't in safe mode | `Comparing` | Takes the [first in the order](sending.md#order-and-limits) |
+| `Waiting` | Another workflow got a refusal of the credentials | `LockedOut` | Doesn't call the forge |
+| `Comparing` | The forge has an older version of afakt's, or none | `Writing` | Writes only the newest version, and leaves out older ones |
+| `Comparing` | Both sides are the same | `Waiting` | Takes the entry off the list |
+| `Comparing` | Somebody changed the record outside, and afakt hasn't read that yet | `Waiting` | Puts the record on the list to read. The entry waits until Read has stored it |
+| `Comparing` | The text [must not go out](sending.md#before-a-text-goes-out) | `Waiting` | Marks the entry as `Refused`, and tells the operator |
+| `Comparing` or `Writing` | The forge doesn't answer, or allows no more calls | `Waiting` | Stops for all entries. It goes on at the time that the forge gave, or else asks every minute whether it may. The entry keeps its place, and this doesn't count as a failure of it |
+| `Comparing` or `Writing` | [Only this record fails](../common-rules.md#time-limits) | `Waiting` | Sets the entry aside for 10 minutes, and goes on with the next. After the third failure in a row, the integration shows it, and it's due again only after a change to the record or the next comparison |
+| `Writing` | Safe mode has begun before the call | `Waiting` | Leaves the entry on the list, and doesn't call the forge |
+| `Writing` | The forge has taken the change | `Waiting` | Stores the link and the version. The entry goes, unless afakt's record has changed again |
+| `Writing` | The forge refuses this change, for example because somebody has locked the issue | `Waiting` | Marks the entry as `Refused`, with the reason. If the forge has the last word, Read gets its version |
+| `Comparing` or `Writing` | The forge refuses the credentials | `LockedOut` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the connection or the installation |
+| `LockedOut` | The port has removed the mark, with or without new credentials, and the integration service has woken the workflow | `Waiting` | Goes on with the list |
 | Any | Somebody removed the integration | The end | Finishes the call that's under way |
 
-**After an outage, each entry begins with `comparing` again.** That finds a change that did arrive, although its answer never came.
+**After an outage, each entry begins with `Comparing` again.** That finds a change that did arrive, although its answer never came.
 
-**A `refused` entry doesn't come up again by itself.** It's due once the record changes, or when a person sends it again. The comparison leaves it alone. Until then, the integration shows it with its reason.
+**A `Refused` entry doesn't come up again by itself.** It's due once the record changes, or when a person sends it again. The comparison leaves it alone. Until then, the integration shows it with its reason.
 
 ## Open questions
 

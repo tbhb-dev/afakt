@@ -16,7 +16,8 @@
           "description": "The current state. Only terminated and lost are final.",
           "type": "string",
           "enum": ["waiting", "provisioning", "created", "running", "exited", "terminating", "terminated", "quarantined", "lost"]
-        }
+        },
+        "reason": {"description": "Why the server ended the workload without a plan, such as unconfirmed.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"}
       }
     },
     "WorkloadSpec": {
@@ -83,9 +84,9 @@
         "activeDeadline": {"description": "How long the command may run from the worker's claim, for example 1h30m.", "type": "string", "maxLength": 32},
         "exclusive": {"description": "Whether one launcher uses the workload alone.", "type": "boolean"},
         "state": {
-          "description": "Where the start is. Only ended is final.",
+          "description": "Where the start is. Only ended is final. A start whose reservation the server took back is waiting.",
           "type": "string",
-          "enum": ["held", "waiting", "reserved", "withdrawn", "claimed", "ended"]
+          "enum": ["held", "waiting", "reserved", "claimed", "ended"]
         },
         "workerID": {"description": "The worker of the reservation, once there is one.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "reservation": {"description": "The number of the reservation, once there is one.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
@@ -102,7 +103,22 @@
         "stdout": {"description": "What became of the output that the main process wrote to standard output.", "type": "string", "enum": ["open", "complete", "empty", "missing"]},
         "stderr": {"description": "What became of the output that the main process wrote to standard error.", "type": "string", "enum": ["open", "complete", "empty", "missing"]},
         "outputMissing": {"description": "Whether some output of the start is gone for good.", "type": "boolean"},
-        "exclusiveText": {"description": "Why the launcher needs the workload to itself.", "type": "string", "maxLength": 1024}
+        "exclusiveText": {"description": "Why the launcher needs the workload to itself.", "type": "string", "maxLength": 1024},
+        "refusal": {"$ref": "#/$defs/WorkloadStartRefusal", "description": "The last time that a worker didn't take the start."},
+        "unreachable": {"description": "The worker has claimed the start and hasn't reported for a minute. Nothing else changes: the start keeps its room.", "type": "boolean"},
+        "retryAfter": {"description": "When the next try is due, in RFC 3339, while a start waits after a failed one.", "type": "string", "maxLength": 35}
+      }
+    },
+    "WorkloadStartRefusal": {
+      "description": "Why a worker didn't take a start.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workerName", "reason", "count"],
+      "properties": {
+        "workerName": {"description": "The name that the worker had then.", "type": "string", "maxLength": 63},
+        "reason": {"description": "The worker's reason, or no-progress from the server.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "message": {"description": "The worker's own text.", "type": "string", "maxLength": 200},
+        "count": {"description": "How many tries have failed, which sets the delay.", "type": "integer", "minimum": 0, "maximum": 9007199254740991}
       }
     }
   }

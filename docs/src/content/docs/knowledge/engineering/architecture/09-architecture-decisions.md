@@ -25,9 +25,9 @@ afakt records each decision as its own file, as the [guide on decision records](
 - The supervisor splits into `afakt-workload` and a confined child, `afakt-workload-proxy`, that reads everything the guest sends. macOS confines the child with a custom sandbox profile.
 - Only Windows worker hosts get a privileged helper. Linux workers run without root.
 - s6 is the guest's `PID 1`.
-- A workload is one microVM with one or more containers in it. The containers share its network and workspace, and they start and end with it.
+- A workload is one microVM with one or more containers in it. The containers share its network, and start and end with each instance. Those in `containers` mount the [workspace](workspaces/volume.md#the-volume), while init containers and sidecars mount it only if they ask.
 - A worker is always the program `afakt-worker`. The server never starts one. On the server's own machine, a worker joins with a grant and gets its identity like any other.
-- afakt suspends a workspace once nobody has used its workload for the auto-suspend delay. A suspend ends the workload, and resuming the workspace makes a new one.
+- Only a conversation stops when nobody uses it. afakt suspends its instance [between turns](workloads/instances.md#idle-conversations) and keeps its disks.
 
 ## Network and credentials
 
@@ -48,6 +48,6 @@ afakt records each decision as its own file, as the [guide on decision records](
 
 ## Changes and releases
 
-- A guest doesn't push. Agents may make checkpoint commits in the workspace, and afakt makes the one signed commit outside the guest.
+- An agent commits in its workspace and never pushes. A one-off workload on a snapshot of the agent's workload [pushes](workloads/snapshots.md#the-build-workflow).
 - `afakt`, `afakt-server`, and `afakt-worker` are three programs, so the command that people use contains no server code. `afakt-workload` is a program of its own too. It runs the VMs and the egress floor, and starts `afakt-workload-proxy` beside each one.
 - afakt builds its own guest kernel.

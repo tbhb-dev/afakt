@@ -76,4 +76,4 @@ Run fewer agents at once after that.
 
 ### Not built yet
 
-The plan is that the gateway remembers when the limit starts over. Until then, a new agent with that account wouldn't start. After that, the server would continue the agents that the limit stopped.
+The plan is that the gateway remembers when the limit starts over. For each instance, the server picks an account from the profile's [`llmProfiles`](../architecture/agents/tasks-and-conversations.md#llm-profiles), or takes the one that `spec.agent.llmProfile` sets in the task or conversation. After a turn that the limit stopped, a new launch would continue the work on another account of the list. Is none free, or did the spec set the account? Then the work would wait until the provider answers again.

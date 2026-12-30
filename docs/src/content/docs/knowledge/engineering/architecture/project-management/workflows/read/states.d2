@@ -9,11 +9,11 @@ start: "" {
   height: 20
 }
 
-start -> waiting: "an integration\nis there"
-waiting -> reading: due
-reading -> storing: "the forge\nanswered"
-reading -> waiting: "no answer, or\nset aside"
-storing -> waiting: "stored, or\nset aside"
-reading -> locked-out: "credentials\nrefused"
-waiting -> locked-out: "refused\nelsewhere"
-locked-out -> waiting: new credentials
+start -> Waiting: "an integration\nis there"
+Waiting -> Reading: due
+Reading -> Storing: "the forge\nanswered"
+Reading -> Waiting: "no answer, or\nset aside"
+Storing -> Waiting: "stored, or\nset aside"
+Reading -> LockedOut: "credentials\nrefused"
+Waiting -> LockedOut: "refused\nelsewhere"
+LockedOut -> Waiting: "mark removed"

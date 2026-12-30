@@ -24,7 +24,18 @@ generated:
 | What the person decides | Whether to leave the server alone, and if not, where to look |
 | How soon | Within minutes of a fault, because agent launches can stop |
 | [Display level](../../design/foundations/display-levels.mdx) | 1: the health of the whole server |
-| Alarms | None until afakt has alarms. Failed checks come first and stand out |
+| Alarms | None until afakt has alarms. [What to notice](#what-to-notice) has the draft ones. Failed checks come first and stand out |
+
+## What to notice
+
+| What the person notices | What it means | What comes next | What they do |
+| --- | --- | --- | --- |
+| The checks pass | afakt knows of no fault that it checks for | Nothing | Leave the server alone |
+| A check fails | The server answers, but [can't do its job](../../../../../alarms/server-not-working.yaml) | New work fails or waits | Follow the help of the failed check |
+| No answer | The [server is down](../../../../../alarms/server-down.yaml), or the browser gets nothing from it | No agent can use a model, and nobody can start one | Start it, or find out what's between it and the browser |
+| The answer is old | Nothing about now | Unknown | Refresh |
+
+Some faults that have a draft alarm don't show here. The keychain has no check, which means that the screen can report passed checks while the server can't [read a secret](../../../../../alarms/keychain-closed.yaml).
 
 ## Objects
 
@@ -71,6 +82,10 @@ Failed checks come first, and the others follow in the order of the catalog.
 - **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure. A service inside the server has no check because it stops with the server.
 - **A name that isn't in the catalog** still shows up, as the server wrote it.
 - **Passed checks don't prove that the server works,** and the screen doesn't claim that. Some faults have no check, such as [a failed service inside the server](../../engineering/faults/built-in-service-fails.md#detection).
+
+## How old the answer may be
+
+A request goes out when the screen opens, on Refresh, and when the window gets the focus again. There's no timer, which means that a window left open can show an old answer. The time of the answer says how old.
 
 ## States of the screen
 

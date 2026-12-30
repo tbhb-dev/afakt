@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy5fnnax2qra3nahgpa
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a workload's spec enables output
+  when: a new turn begins
+  system: workload
+  shall: delete the results file and the failure file of the output before the turn starts
+x-afakt-reason: A turn that does nothing would otherwise pass with the results of the one before.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  idle-turn:
+    method: test
+    level: whole
+    shows: After a turn that wrote `results.json`, a turn without any new file has an output without those results.
+  other-files:
+    method: test
+    level: part
+    shows: The other files in the output stay.

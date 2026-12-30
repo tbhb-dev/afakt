@@ -41,4 +41,4 @@ All numbers in this table are proposals. The design's only limit for a preparati
 
 **A claim without an answer for a minute becomes a fault.** The runner reports it as `unresolved`, and then tries once every 30 seconds (proposed). It ends with the server's answer. If the server has withdrawn the reservation meanwhile, that answer is a refusal, and nothing boots.
 
-**The room comes back only with a confirmed cleanup.** When the program knows the outcome but can't confirm the end of the virtual machine, it sends the outcome alone, and the start stays `claimed` until the second message. It goes on trying at a slow, fixed interval, and reports the fault as `unresolved`, as for [work that has to finish](../../../fdir/workflows.md#after-the-last-try) (proposed).
+**The room comes back only with a confirmed cleanup.** When the program knows the outcome but can't confirm the end of the virtual machine, it sends the outcome alone, and the instance stays `claimed` until the second message. It goes on trying at a slow, fixed interval, and reports the fault as `unresolved`, as for [work that has to finish](../../../fdir/workflows.md#after-the-last-try) (proposed).

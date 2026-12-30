@@ -8,7 +8,7 @@ tags: [connections, sessions]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T01:55:16Z"
-updated: "2026-12-28"
+updated: "2026-12-29"
 ---
 
-Each new holder gets a higher value. Every write that the token guards includes it. A holder that lost its authority still presents the old value, and its write fails. afakt plans lease generations, owner epochs, writer epochs, disk generations, and [link generations](link-generation.md) as tokens. See what each one guards under [leases and fencing](../engineering/architecture/08-crosscutting-concepts.md).
+Each new holder gets a higher value. Every write that the token guards includes it. A holder that lost its authority still presents the old value, and its write fails. afakt plans instance numbers, owner epochs, writer epochs, and [link generations](link-generation.md) as tokens. The number of a [workload instance](workload-instance.md) stops a host that returns with an old virtual machine. See what each one guards under [leases and fencing](../engineering/architecture/08-crosscutting-concepts.md).

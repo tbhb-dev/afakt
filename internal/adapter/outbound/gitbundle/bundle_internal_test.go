@@ -5,6 +5,7 @@ package gitbundle
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -73,17 +74,16 @@ func TestBundle(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 			commitAs(t, src, "a", "a@b.invalid", "@0 +0000", "zero")
 			do(t, src, "config", "uploadpack.allowAnySHA1InWant", "true")
 
-			shallow, shared := filepath.Join(dir, "shallow"), filepath.Join(dir, "shared")
+			shared := filepath.Join(dir, "shared")
 			linked, replaced := filepath.Join(dir, "linked"), filepath.Join(dir, "replaced")
 
-			do(t, src, "clone", "-q", "--depth", "1", "file://"+src, shallow)
 			do(t, src, "clone", "-q", "-s", src, shared)
 			do(t, src, "worktree", "add", "-q", "-b", "other", linked)
 			do(t, src, "clone", "-q", "file://"+src, replaced)
 			do(t, replaced, "replace", "HEAD", do(t, replaced, "rev-parse", "HEAD~1"))
 
 			for name, folder := range map[string]string{
-				"normal": src, "shallow": shallow, "shared": shared,
+				"normal": src, "shared": shared,
 				"linked": linked, "replaced": replaced,
 			} {
 				commit := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD")
@@ -97,11 +97,20 @@ func TestBundle(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 	}
 }
 
+// history is what a repository has of a commit, without replacement objects.
+func history(t *testing.T, folder, commit string) string {
+	t.Helper()
+
+	const fields = "--format=%T|%P|%an <%ae>|%at|%ct"
+
+	return do(t, folder, "--no-replace-objects", "rev-list", commit) + "\n" +
+		do(t, folder, "--no-replace-objects", "show", "-s", fields, commit)
+}
+
 func checkBundleFolder(t *testing.T, format, folder, commit string) {
 	t.Helper()
 
-	wantC := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD")
-	wantT := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD^{tree}")
+	head := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD")
 
 	bundle, err := makeBundle(t.Context(), folder, commit)
 	if err != nil || bundle == nil {
@@ -115,14 +124,44 @@ func checkBundleFolder(t *testing.T, format, folder, commit string) {
 		t.Fatal("close failed")
 	}
 
-	meta := do(t, dest, "show", "-s", "--format=%P|%an <%ae>|%at|%ct", bundle.Commit)
-	if bundle.Source != wantC || bundle.Format != format ||
-		do(t, dest, "rev-parse", bundle.Commit+"^{tree}") != wantT ||
-		meta != "|"+author+" <"+email+">|0|0" ||
-		!strings.Contains(hdr, bundle.Commit+" refs/heads/"+Branch) ||
+	if bundle.Source != head || bundle.Commit != head || bundle.Format != format ||
+		history(t, dest, bundle.Commit) != history(t, folder, head) ||
+		!strings.Contains(hdr, head+" "+ref) ||
 		!slices.Equal(bundle.Submodules, []string{"third_party/lib"}) {
-		t.Errorf("%+v meta=%q hdr=%q", bundle, meta, hdr)
+		t.Errorf("%+v hdr=%q", bundle, hdr)
 	}
+}
+
+// Safety: a repository without its whole history gives no part of it, and Git asks no
+// remote for the rest.
+func TestShallowRepository(t *testing.T) {
+	src, dir := repository(t, "sha1"), t.TempDir()
+	commitFile(t, src, "a", "hello\n")
+
+	repo, ran, mark := filepath.Join(dir, "s"), filepath.Join(dir, "r"), filepath.Join(dir, "m")
+	do(t, dir, "clone", "-q", "--depth", "1", "file://"+src, repo)
+	write(t, mark, "#!/bin/sh\necho ran >>'"+ran+"'\n")
+	do(t, repo, "config", "protocol.ext.allow", "always")
+	do(t, repo, "config", "remote.origin.url", "ext::"+mark)
+
+	before, temp := repositoryFiles(t, repo), t.TempDir()
+	t.Setenv("TMPDIR", temp)
+
+	bundle, err := makeBundle(t.Context(), repo, "")
+	left, readErr := os.ReadDir(temp)
+
+	if bundle != nil || !errors.Is(err, errIncomplete) || read(ran) != "" || readErr != nil ||
+		len(left) != 0 {
+		t.Fatalf("bundle=%v err=%v ran=%q left=%v %v", bundle, err, read(ran), left, readErr)
+	}
+
+	for _, want := range []string{"shallow or incomplete", "git fetch --unshallow"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error lacks %q: %v", want, err)
+		}
+	}
+
+	checkRepositoryFiles(t, repo, before)
 }
 
 func plantSecret(t *testing.T, root, place string) string {
@@ -167,36 +206,20 @@ func TestSecretsStay(t *testing.T) { //nolint:paralleltest // repository sets HO
 	do(t, planted, "add", "ok")
 	commitAs(t, planted, testAuthor, testEmail, "@1000 +0000", "ok")
 
-	secs := []string{testAuthor, testEmail, testBranch} //nolint:prealloc // Small test slice.
-	// The history comes first, because a later commit would take what's staged.
+	secs := []string{testBranch} //nolint:prealloc // Small test slice.
+	// The history comes first, because a later commit would take what's staged. The file
+	// and the message of "older" stay in an earlier commit.
+	older := plantSecret(t, planted, "older")
 	for _, place := range []string{
-		"ignored", "branch", "reset", "older", "untracked", "staged", "config", "stash",
+		"ignored", "branch", "reset", "untracked", "staged", "config", "stash",
 	} {
 		secs = append(secs, plantSecret(t, planted, place))
 	}
 
-	checkSecretsBundle(t, planted, secs)
-
-	root, dir := repository(t, "sha1"), t.TempDir()
-	write(t, filepath.Join(root, "old"), "OLD_HISTORY_SECRET")
-	do(t, root, "add", "old")
-	commitAs(t, root, testAuthor, testEmail, "@1000 +0000", "old")
-	do(t, root, "rm", "-q", "old")
-	do(t, root, "commit", "-q", "-m", "clean")
-
-	hist, dest := filepath.Join(dir, "h.bundle"), filepath.Join(dir, "d")
-	do(t, root, "bundle", "create", "-q", hist, "HEAD")
-	do(t, root, "init", "-q", "--bare", dest)
-	do(t, dest, "bundle", "unbundle", hist)
-
-	if all := do(t, dest, "cat-file", "--batch-all-objects", "--batch"); !strings.Contains(
-		all, "OLD_HISTORY_SECRET",
-	) || !strings.Contains(all, testAuthor) {
-		t.Fatal("control bundle missing secret or author")
-	}
+	checkSecretsBundle(t, planted, secs, []string{testAuthor, testEmail, older})
 }
 
-func checkSecretsBundle(t *testing.T, root string, secs []string) {
+func checkSecretsBundle(t *testing.T, root string, secs, along []string) {
 	t.Helper()
 
 	before := repositoryFiles(t, root)
@@ -214,10 +237,12 @@ func checkSecretsBundle(t *testing.T, root string, secs []string) {
 	checkRepositoryFiles(t, root, before)
 
 	all := hdr + "\n" + do(t, dest, "cat-file", "--batch-all-objects", "--batch")
+	has := func(sec string) bool { return strings.Contains(all, sec) }
+	lacks := func(sec string) bool { return !has(sec) }
 
-	if do(t, dest, "rev-list", "--count", bundle.Commit) != "1" ||
-		slices.ContainsFunc(secs, func(sec string) bool { return strings.Contains(all, sec) }) {
-		t.Fatalf("bundle leaked secret or wrong commit count in %q", hdr)
+	if strings.Count(hdr, " refs/") != 1 || slices.ContainsFunc(secs, has) ||
+		slices.ContainsFunc(along, lacks) {
+		t.Fatalf("bundle leaked a secret or lost the history in %q", hdr)
 	}
 }
 
@@ -247,7 +272,10 @@ func TestMissingObject(t *testing.T) { //nolint:paralleltest // repository sets 
 	before := repositoryFiles(t, repo)
 
 	// The last one isn't in the repository at all.
-	for _, commit := range []string{"", do(t, repo, "rev-parse", "HEAD"), strings.Repeat("a", 40)} {
+	for commit, want := range map[string]error{
+		"": errIncomplete, do(t, repo, "rev-parse", "HEAD"): errIncomplete,
+		strings.Repeat("a", 40): errNotCommit,
+	} {
 		bundle, err := makeBundle(t.Context(), repo, commit)
 		if bundle != nil {
 			_ = bundle.file.Close()
@@ -255,7 +283,7 @@ func TestMissingObject(t *testing.T) { //nolint:paralleltest // repository sets 
 
 		checkRepositoryFiles(t, repo, before)
 
-		if err == nil || read(ran) != "" {
+		if !errors.Is(err, want) || read(ran) != "" {
 			t.Fatalf("makeBundle of %q: err=%v ran=%q", commit, err, read(ran))
 		}
 	}

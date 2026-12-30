@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01make6jvqe2nrvccqvntx1a3z
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  if: the first or second try to start a new workload fails and nobody has asked to end the workload
+  if: the first or second try to start an instance fails before the main process ran, and nobody has asked to end the workload
   system: worker
-  shall: try again with a new virtual machine and empty disks
-x-afakt-reason: A busy computer can make one start fail, and nobody has files in the workload yet.
+  shall: try again with a new virtual machine, and give it empty disks only where no earlier instance left anything
+x-afakt-reason: A busy computer can make one start fail, and emptying a disk with earlier files would lose them.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
@@ -16,11 +16,19 @@ x-afakt-verification:
   one-failure:
     method: test
     level: part
-    shows: After the supervisor ends during the first try, the second try starts the same workload. Its disks have nothing from the first one.
+    shows: After the supervisor ends during the first try of a new workload, the second try starts it. Its disks have nothing from the first one.
+  earlier-files:
+    method: test
+    level: part
+    shows: A later instance of a conversation fails to start. The next try has all files that the earlier instances left.
+  from-a-snapshot:
+    method: test
+    level: part
+    shows: A workload from a snapshot gets a fresh copy of it after a failed start.
   each-try-fails:
     method: test
     level: part
-    shows: When each try fails, the worker stops after the third one, and the error of the `create` gives the reason of the last failure.
+    shows: When each try fails, the worker stops after the third one, and the error gives the reason of the last failure.
   deleted-meanwhile:
     method: test
     level: part

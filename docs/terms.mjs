@@ -57,8 +57,8 @@ export function check(pages) {
   const retired = data => data[`x-afakt-${data.type.toLowerCase().replaceAll(" ", "-")}-status`] === "retired"
   const target = (file, relation, path, type) => {
     const found = byFile.get(targetPath(file, path))
-    if (found?.data.type !== type) {
-      fail(file, `${relation} names ${path}, which is ${found?.data.type ?? "missing"}. Name a ${type}.`)
+    if (![type].flat().includes(found?.data.type)) {
+      fail(file, `${relation} names ${path}, which is ${found?.data.type ?? "missing"}. Name a ${[type].flat().join(" or a ")}.`)
       return
     }
     if (found.file === file) fail(file, `${relation} names this page itself`)
@@ -102,7 +102,7 @@ export function check(pages) {
         if (!bodyLinks.includes(other.file)) fail(file, `link ${path} in the body and explain the distinction`)
       }
       for (const path of relations["derived-from"] ?? []) {
-        if (!path.startsWith("https://")) target(file, "derived-from", path, "RFC")
+        if (!path.startsWith("https://")) target(file, "derived-from", path, ["RFC", "Web UI RFC"])
       }
       if (text.includes(data.description)) fail(file, "the body repeats the definition")
     } else {

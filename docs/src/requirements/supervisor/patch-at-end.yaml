@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mb11e0hye0gry838kv4zt7r8
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a workload that started in a commit ends
+  when: an instance whose workspace started from a commit ends or suspends
   system: supervisor
-  shall: keep one patch from that commit to the files in `/workspace`
-x-afakt-reason: Without it, the work goes with the workload's disks.
+  shall: make one patch from that commit to the files in `/workspace`
+x-afakt-reason: Without it, nobody sees the change without starting another workload, and the disks go after their time.
 x-afakt-relations:
   derived-from:
     - "../../needs/trust-finished-work.yaml"
@@ -21,4 +21,8 @@ x-afakt-verification:
   every-end:
     method: test
     level: part
-    shows: The patch is there after a command that succeeds, after one that fails, after a `stop`, and after the deadline.
+    shows: The patch is there after a command that succeeds, after one that fails, after a `stop`, after the deadline, and after a suspension.
+  after-a-resume:
+    method: test
+    level: part
+    shows: A file changes after a resume. The patch at the next end replaces the earlier one and has that change.

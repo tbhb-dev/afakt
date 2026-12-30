@@ -196,6 +196,13 @@
       allowedVersions: "<7",
     },
     {
+      description: "openapi-typescript needs TypeScript 5",
+      matchManagers: ["npm"],
+      matchPackageNames: ["typescript"],
+      matchFileNames: ["api/openapi-typescript/package.json"],
+      allowedVersions: "<6",
+    },
+    {
       description: "Hosted runner images: runs-on and matrix entries together",
       matchDatasources: ["github-runners"],
       groupName: "{{{depName}}} runner",

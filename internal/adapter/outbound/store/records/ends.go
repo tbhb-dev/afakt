@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -29,60 +30,84 @@ func (s Store) claimant(
 	ctx context.Context, claim worker.Claim,
 	work func(transaction *sql.Tx, start claimedStart) error,
 ) error {
-	startKey, startErr := s.databaseID("workload_start", claim.StartID)
-	workerKey, workerErr := s.databaseID("worker", claim.WorkerID)
+	startKey, startErr := s.database.ID("workload_start", claim.StartID)
+	workerKey, workerErr := s.database.ID("worker", claim.WorkerID)
 
 	err := errors.Join(startErr, workerErr)
 	if err != nil {
 		return err
 	}
 
-	return s.transaction(ctx, func(transaction *sql.Tx) error {
-		err := s.lockRun(ctx, transaction, workerKey, claim.Run)
+	return s.database.Transaction(ctx, func(transaction *sql.Tx) error {
+		found, err := s.lockHeld(ctx, transaction, workerKey, startKey, claim)
 		if err != nil {
 			return err
 		}
 
-		parent, err := startWorkload(ctx, transaction, startKey)
-		if err == nil {
-			err = s.lockWorkload(ctx, transaction, parent)
-		}
-
-		if err != nil {
-			return err
-		}
-
-		start, holder, reservation, err := s.lockStart(ctx, transaction, startKey)
-		if err != nil {
-			return err
-		}
-
-		if holder != workerKey || reservation != claim.Reservation ||
-			start.state != workload.StartClaimed && start.state != workload.StartEnded {
+		// A removed worker only learns what stands.
+		open := found.start.state == workload.StartClaimed && !found.removed
+		if !found.holds || !open && found.start.state != workload.StartEnded {
 			return worker.ErrClaimRefused
 		}
 
-		return work(transaction, start)
+		return work(transaction, found.start)
 	})
 }
 
-// lockRun holds the row of a worker that isn't removed and whose current run is
-// this one.
-func (s Store) lockRun(ctx context.Context, transaction *sql.Tx, key string, run uint64) error {
-	last, err := s.lockWorker(ctx, transaction, key)
-	if errors.Is(err, sql.ErrNoRows) ||
-		err == nil && (last.removed || uint64(max(last.run, 0)) != run) {
-		return worker.ErrClaimRefused
+// lockedStart is a start that a worker says something about, under the locks.
+type lockedStart struct {
+	start claimedStart
+	// holds says that the start names the worker with the message's
+	// reservation, and removed that somebody has removed the worker.
+	holds, removed bool
+}
+
+// lockHeld locks the worker with the message's run, then the workload of the
+// start, then the start.
+func (s Store) lockHeld(
+	ctx context.Context, transaction *sql.Tx, workerKey, startKey string, claim worker.Claim,
+) (lockedStart, error) {
+	var found lockedStart
+
+	removed, err := s.lockRun(ctx, transaction, workerKey, claim.Run)
+	if err != nil {
+		return found, err
 	}
 
-	return err
+	parent, err := startWorkload(ctx, transaction, startKey)
+	if err == nil {
+		err = s.lockWorkload(ctx, transaction, parent)
+	}
+
+	if err != nil {
+		return found, err
+	}
+
+	start, holder, reservation, err := s.lockStart(ctx, transaction, startKey)
+	found.start, found.removed = start, removed
+	found.holds = holder == workerKey && reservation == claim.Reservation
+
+	return found, err
+}
+
+// lockRun holds the row of a worker whose last run is this one, and says whether
+// somebody removed the worker.
+func (s Store) lockRun(
+	ctx context.Context, transaction *sql.Tx, key string, run uint64,
+) (bool, error) {
+	last, err := s.lockWorker(ctx, transaction, key)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && uint64(max(last.run, 0)) != run {
+		return false, worker.ErrClaimRefused
+	}
+
+	return last.removed, err
 }
 
 // startWorkload returns the workload of a start, which never changes.
-func startWorkload(ctx context.Context, transaction *sql.Tx, start string) (string, error) {
+func startWorkload(ctx context.Context, from querier, start string) (string, error) {
 	var parent string
 
-	err := transaction.QueryRowContext(ctx,
+	err := from.QueryRowContext(ctx,
 		"SELECT workload_id FROM workload_starts WHERE id=$1", start).Scan(&parent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", workload.ErrNotFound
@@ -107,7 +132,7 @@ func (s Store) lockStart(
 	)
 
 	err := transaction.QueryRowContext(ctx, `SELECT state, worker_id, reservation_no, outcome
-		FROM workload_starts WHERE id=$1`+s.forUpdate(), key).
+		FROM workload_starts WHERE id=$1`+s.database.ForUpdate(), key).
 		Scan(&start.state, &holder, &reservation, &outcome)
 	if err != nil {
 		return start, "", 0, fmt.Errorf("lock workload start: %w", err)
@@ -158,11 +183,19 @@ func (s Store) ConfirmEnd(ctx context.Context, report worker.EndReport) error {
 			return err
 		}
 
-		_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
+		_, err = transaction.ExecContext(
+			ctx,
+			`UPDATE workload_starts SET state='ended',
 			ended_at=$2, had_creation_marker=$3, started_at=coalesce(started_at, $4),
 			finished_at=coalesce(finished_at, $5), revision=revision+1 WHERE id=$1`,
-			start.key, s.timeValue(time.Now()), report.CreationMarker,
-			s.timeValue(report.Result.StartedAt), s.timeValue(report.Result.FinishedAt))
+			start.key,
+			s.database.TimeValue(time.Now()),
+			report.CreationMarker,
+			s.database.TimeValue(
+				report.Result.StartedAt,
+			),
+			s.database.TimeValue(report.Result.FinishedAt),
+		)
 		if err != nil {
 			return fmt.Errorf("end the start: %w", err)
 		}
@@ -214,7 +247,7 @@ func (s Store) sealStream(
 		VALUES ($1, $2, 0, $3, $4, $5) ON CONFLICT (start_id, stream) DO UPDATE SET
 		expected_size=excluded.expected_size, is_missing=excluded.is_missing,
 		sealed_at=excluded.sealed_at`,
-		start, string(stream), expected, missing, s.timeValue(time.Now()))
+		start, string(stream), expected, missing, s.database.TimeValue(time.Now()))
 	if err != nil {
 		return fmt.Errorf("seal output stream: %w", err)
 	}
@@ -236,8 +269,8 @@ func (s Store) writeResult(
 	_, err := transaction.ExecContext(ctx, `UPDATE workload_starts SET outcome=$2, reason=$3,
 		exit_code=$4, started_at=coalesce(started_at, $5), finished_at=coalesce(finished_at, $6),
 		revision=revision+1 WHERE id=$1`,
-		start, outcome, optional(result.Reason), exitCode,
-		s.timeValue(result.StartedAt), s.timeValue(result.FinishedAt))
+		start, outcome, dialect.Optional(result.Reason), exitCode,
+		s.database.TimeValue(result.StartedAt), s.database.TimeValue(result.FinishedAt))
 	if err != nil {
 		return fmt.Errorf("record the outcome: %w", err)
 	}

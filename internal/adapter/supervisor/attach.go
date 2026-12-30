@@ -152,6 +152,7 @@ func (g *Guest) startMain(ctx context.Context, tunnel guestv1.ExecTunnel, size *
 		Name: g.config.Create.Name, TaskId: new(mainTask), TtySize: size, Tunnel: &tunnel,
 	}, nil)
 	if err == nil {
+		g.ran()
 		g.main.settle(started, nil)
 
 		return

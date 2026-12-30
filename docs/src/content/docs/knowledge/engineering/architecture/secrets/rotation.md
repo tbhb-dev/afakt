@@ -38,7 +38,7 @@ To give a secret a new value, a person **rotates** it. The server also does it a
 
 ## Versions
 
-Each value is one immutable item in the [store](stores.md). The database record says which version is current. To renew version 7, the server takes these steps:
+Each value is the encoded [`data`](types.md#data), in one immutable item in the [store](stores.md). The database record says which version is current. To renew version 7, the server takes these steps:
 
 1. Check that it holds the database lock. Share the renewal with other callers for the same secret.
 2. Read the current value through an audited profile grant. Have `agy` or Codex renew it in a private temporary home.
@@ -49,6 +49,8 @@ Each value is one immutable item in the [store](stores.md). The database record 
 ## Sign-ins that change in use
 
 Through an `agy` or `codex` profile, a request starts renewal when its access token has less than four minutes left, or has ended. [`agy`](providers.md#renewing-agys-sign-in) gets 45 seconds to renew it, and [Codex](providers.md#renewing-codexs-sign-in) five minutes. Workloads receive only the placeholder credential.
+
+**A renewal doesn't lose a sign-in,** because the vendor accepts a refresh token only once. Before the tool runs, the saved `data` has to fit its schema, and the store has to take the longest item that a renewal can make, about 192 KiB. Afterward, the limit for new secrets doesn't apply: the server saves the file byte for byte, also if the encoded `data` is over 32 KiB.
 
 The end of an access token isn't the end of the sign-in. After two weeks without the server, the next request renews it.
 
@@ -77,7 +79,7 @@ At its start, the server looks at each item in the store that has no record. A `
 
 Before renewing a used sign-in, the server looks for saved items newer than its record. It promotes the newest saved version and deletes the older items. A database error that leaves the result of the move uncertain leaves both items in the store until the server can read the record again.
 
-If the server stops after Google or OpenAI accepted the old refresh token but before it saves the replacement in the keychain, [a person may have to sign in again](../../faults/sign-in-not-renewed.md).
+If the server stops after Google or OpenAI accepted the old refresh token but before it saves the replacement in the store, [a person may have to sign in again](../../faults/sign-in-not-renewed.md).
 
 ## Rotation by a person
 

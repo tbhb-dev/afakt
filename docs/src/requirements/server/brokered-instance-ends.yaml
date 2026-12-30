@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb28bbcaej18431jtjr3p63n
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "an instance ends"
+  system: server
+  shall: "end its brokered requests within one second"
+x-afakt-reason: "Nothing may go on acting with a person's secret for a workload that's gone."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  running:
+    method: test
+    level: part
+    shows: "A person ends a workload during a long clone, and the request to the site ends within one second."
