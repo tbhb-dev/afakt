@@ -11,7 +11,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 
+	"go.tbhb.dev/afakt/internal/httpapi/system"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
@@ -116,7 +118,7 @@ func serve(
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopReady()
 
-	srv, err := start(ctx, readyCtx, log, cfg, conn, prog)
+	srv, err := start(ctx, readyCtx, log, cfg, version, conn, prog)
 	if err != nil {
 		conn.workflows.worker.Stop() // Its activities use the bus.
 		prog.bus.Stop()
@@ -133,6 +135,7 @@ func start(
 	ctx, readyCtx context.Context,
 	log *slog.Logger,
 	cfg serverConfig,
+	version string,
 	conn connections,
 	prog *program,
 ) (listeners, error) {
@@ -155,19 +158,36 @@ func start(
 		return listeners{}, err
 	}
 
-	return startListeners(ctx, readyCtx, log, cfg, prog)
+	return startListeners(ctx, readyCtx, log, cfg, version, prog)
 }
 
 func startListeners(
 	ctx, readyCtx context.Context,
 	log *slog.Logger,
 	cfg serverConfig,
+	version string,
 	prog *program,
 ) (listeners, error) {
 	healthHandler, err := health.Handler(readyCtx, http.NotFoundHandler(), prog.checks)
 	if err != nil {
 		return listeners{}, fmt.Errorf("build health handler: %w", err)
 	}
+
+	readiness, err := prog.checks.Readiness(readyCtx)
+	if err != nil {
+		return listeners{}, fmt.Errorf("build readiness check: %w", err)
+	}
+
+	requests := new(httpserver.Requests)
+	systemHandler, err := system.New(system.Deps{
+		Log: log.With("api", "system"), Ready: readiness, Version: version,
+		PID: os.Getpid(), Requests: requests,
+	})
+	if err != nil {
+		return listeners{}, fmt.Errorf("build system routes: %w", err)
+	}
+
+	systemHandler.RegisterHTTP(prog.apiMux)
 
 	healthMux := http.NewServeMux()
 	healthMux.Handle("GET /healthz", healthHandler)
@@ -180,8 +200,11 @@ func startListeners(
 
 	srv := listeners{
 		api: httpserver.New(log.With("listener", "api"), prog.apiMux, httpserver.Options{
-			Socket:  cfg.apiSocket(),
-			Runtime: cfg.dataDir,
+			Socket:    cfg.apiSocket(),
+			Runtime:   cfg.dataDir,
+			Open:      []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
+			Uncounted: []string{"GET /api/v1/system/status"},
+			Requests:  requests,
 		}),
 		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
 			Socket:           cfg.linkSocket(),

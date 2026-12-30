@@ -5,11 +5,9 @@ package main
 
 import (
 	"context"
-	"crypto/x509"
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,7 +15,8 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
-	"go.tbhb.dev/afakt/internal/modules/audit"
+	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
+	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/projects"
@@ -37,13 +36,6 @@ const (
 
 type runnerFunc func(context.Context) error
 
-// secretAuditLog matches what secretsserver.Deps.Audit requires without importing
-// another module's internal package.
-type secretAuditLog interface {
-	AppendSecretAudit(ctx context.Context, entry audit.Entry) error
-	HasSecretCreation(ctx context.Context, secretID string) (bool, error)
-}
-
 // moduleDeps is what modules receive when wired into the server.
 type moduleDeps struct {
 	log           *slog.Logger
@@ -55,12 +47,9 @@ type moduleDeps struct {
 	apiMux        *http.ServeMux
 	linkMux       *http.ServeMux
 	health        health.Registry
-	audit         secretAuditLog
 	secretKeyFile string
 	folder        string
 	home          string
-	modelsDial    func(ctx context.Context, network, address string) (net.Conn, error)
-	modelsRoots   *x509.CertPool
 }
 
 // moduleHooks returns work that runs before listeners open, streaming link routes,
@@ -74,7 +63,6 @@ type moduleHooks struct {
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
 type moduleSet struct {
 	migrations []fs.FS
-	audit      secretAuditLog
 	register   func(moduleDeps) (moduleHooks, error)
 }
 
@@ -86,37 +74,23 @@ func defaultModules() moduleSet {
 			secretsserver.Migrations(),
 			modelsserver.Migrations(),
 		},
-		audit:    nil,
 		register: registerModules,
 	}
 }
 
 // registerModules builds and registers every module of afakt-server.
 func registerModules(deps moduleDeps) (moduleHooks, error) {
-	_, _, hooks, err := wireModules(deps)
-
-	return hooks, err
-}
-
-func wireModules(
-	deps moduleDeps,
-) (*secretsserver.Module, *modelsserver.Module, moduleHooks, error) {
 	projectsMod, err := projectsserver.New(deps.db.For("projects"))
 	if err != nil {
-		return nil, nil, moduleHooks{}, fmt.Errorf("build projects module: %w", err)
+		return moduleHooks{}, fmt.Errorf("build projects module: %w", err)
 	}
 
-	auditLog := deps.audit
-	if auditLog == nil {
-		auditMod, auditErr := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
-			Created: secretsactions.Created(),
-			Granted: secretsactions.Granted(),
-		})
-		if auditErr != nil {
-			return nil, nil, moduleHooks{}, fmt.Errorf("build audit module: %w", auditErr)
-		}
-
-		auditLog = auditMod
+	auditLog, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
+		Created: secretsactions.Created(),
+		Granted: secretsactions.Granted(),
+	})
+	if err != nil {
+		return moduleHooks{}, fmt.Errorf("build audit module: %w", err)
 	}
 
 	secretsMod, err := secretsserver.New(secretsserver.Deps{
@@ -130,7 +104,7 @@ func wireModules(
 		Log:          deps.log.With("module", "secrets"),
 	})
 	if err != nil {
-		return nil, nil, moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
+		return moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
 	}
 
 	modelsMod, err := modelsserver.New(modelsserver.Deps{
@@ -138,16 +112,30 @@ func wireModules(
 		Secrets:   secretsMod.ForGateway(),
 		ProjectID: projects.DefaultID,
 		Log:       deps.log.With("module", "models"),
-		Dial:      deps.modelsDial,
-		Roots:     deps.modelsRoots,
 	})
 	if err != nil {
-		return nil, nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
+		return moduleHooks{}, fmt.Errorf("build models module: %w", err)
 	}
 
+	secretsHandler, err := secretsapi.New(secretsapi.Deps{
+		Log: deps.log.With("api", "secrets"), Secrets: secretsMod.Facade(), ProjectID: projects.DefaultID,
+	})
+	if err != nil {
+		return moduleHooks{}, fmt.Errorf("build secrets routes: %w", err)
+	}
+
+	modelsHandler, err := modelsapi.New(modelsapi.Deps{
+		Log: deps.log.With("api", "models"), Profiles: modelsMod.Facade(), ProjectID: projects.DefaultID,
+	})
+	if err != nil {
+		return moduleHooks{}, fmt.Errorf("build models routes: %w", err)
+	}
+
+	secretsHandler.RegisterHTTP(deps.apiMux)
+	modelsHandler.RegisterHTTP(deps.apiMux)
 	modelsMod.RegisterHTTP(deps.linkMux)
 
-	return secretsMod, modelsMod, moduleHooks{
+	return moduleHooks{
 		starts:      []runnerFunc{projectsMod.EnsureDefault, secretsMod.Start},
 		runners:     []runnerFunc{secretsMod.Run},
 		linkStreams: []string{modelsLinkRoute},
@@ -202,12 +190,9 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 			apiMux:        apiMux,
 			linkMux:       linkMux,
 			health:        checks,
-			audit:         mods.audit,
 			secretKeyFile: cfg.secretKeyFile,
 			folder:        cfg.dataDir,
 			home:          home,
-			modelsDial:    nil,
-			modelsRoots:   nil,
 		})
 		if err != nil {
 			bus.Stop()

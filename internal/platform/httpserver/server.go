@@ -289,7 +289,7 @@ func (s *Server) route(response *answer, writer http.ResponseWriter, request *ht
 	open := slices.Contains(s.opts.Open, pattern)
 
 	if !known && !open {
-		s.refuse(response, request, problemdetails.New(http.StatusForbidden, "not-allowed",
+		s.refuse(response, request, problemdetails.New(http.StatusForbidden, "NotAllowed",
 			"this is served only on the server's Unix socket, to its own user"))
 
 		return
@@ -359,7 +359,7 @@ func (s *Server) count(pattern string) (func(), bool) {
 }
 
 func errStopping() error {
-	return problemdetails.New(http.StatusServiceUnavailable, "server-stopping",
+	return problemdetails.New(http.StatusServiceUnavailable, "ServerStopping",
 		"the server is about to stop, so try again shortly")
 }
 
@@ -383,11 +383,11 @@ func (s *Server) unmatched(
 
 	switch tried.status {
 	case http.StatusNotFound:
-		problem = problemdetails.New(tried.status, "not-found", "no such route")
+		problem = problemdetails.New(tried.status, "NotFound", "no such route")
 	case http.StatusMethodNotAllowed:
 		writer.Header().Set("Allow", tried.header.Get("Allow"))
 
-		problem = problemdetails.New(tried.status, "method-not-allowed",
+		problem = problemdetails.New(tried.status, "MethodNotAllowed",
 			"this path takes another method")
 	default:
 		return false

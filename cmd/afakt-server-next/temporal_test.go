@@ -24,7 +24,6 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/history"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/temporalserver"
-	"go.tbhb.dev/afakt/internal/platform/temporalworker"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
@@ -111,7 +110,7 @@ func runModuleWorkflow(t *testing.T, deps moduleDeps) {
 		result  string
 	)
 
-	options.TaskQueue = temporalworker.Queue
+	options.TaskQueue = serverQueue
 
 	run, err := deps.temporal.ExecuteWorkflow(t.Context(), options, moduleWorkflow)
 	if err != nil || run == nil {

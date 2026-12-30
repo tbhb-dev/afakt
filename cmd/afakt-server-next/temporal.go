@@ -20,7 +20,6 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/events/relay"
 	"go.tbhb.dev/afakt/internal/platform/privatefolder"
 	"go.tbhb.dev/afakt/internal/platform/temporalserver"
-	"go.tbhb.dev/afakt/internal/platform/temporalworker"
 )
 
 const (
@@ -63,7 +62,7 @@ func temporalSettings(
 // workflows is the server's Temporal and its worker.
 type workflows struct {
 	temporal temporalserver.Running
-	worker   *temporalworker.Worker
+	worker   *serverWorker
 }
 
 // openWorkflows opens the embedded Temporal, or dials the outside one, and makes the
@@ -89,7 +88,7 @@ func openWorkflows(
 
 	return workflows{
 		temporal: temporal,
-		worker:   temporalworker.New(temporal.Client, version),
+		worker:   newServerWorker(ctx, temporal.Client, version),
 	}, nil
 }
 
@@ -124,14 +123,14 @@ func (w workflows) start(ctx context.Context, log *slog.Logger) error {
 		return fmt.Errorf("start the server's worker: %w", err)
 	}
 
-	err = relay.Start(ctx, w.temporal.Client, temporalworker.Queue)
+	err = relay.Start(ctx, w.temporal.Client, serverQueue)
 	if err != nil {
 		return fmt.Errorf("start the server's workflows: %w", err)
 	}
 
 	log.InfoContext(ctx, "the server's worker runs",
 		"temporal", w.temporal.Address(), "namespace", w.temporal.Namespace(),
-		"task_queue", temporalworker.Queue)
+		"task_queue", serverQueue)
 
 	return nil
 }
