@@ -21,6 +21,30 @@ IMAGES = [
     ]
 ]
 
+# The guest program and the afakt-guest of the images with the new guest programs.
+NEXT_GUEST = {
+    "amd64": ("//cmd/afakt-guest-init-next:guest_amd64", "//cmd/afakt-guest:guest_amd64"),
+    "arm64": ("//cmd/afakt-guest-init-next", "//cmd/afakt-guest"),
+}
+
+# The images above, and next- ones, which no release publishes yet. Those differ only
+# in the guest program, and in the afakt-guest that goes beside it.
+ALL_IMAGES = [
+    (image, arch, guest, None, launcher, runc, kernel)
+    for image, arch, guest, launcher, runc, kernel in IMAGES
+] + [
+    (
+        "next-" + image,
+        arch,
+        NEXT_GUEST[arch][0],
+        NEXT_GUEST[arch][1],
+        launcher,
+        runc,
+        kernel,
+    )
+    for image, arch, _, launcher, runc, kernel in IMAGES
+]
+
 CONTAINERD = "//vendor/github.com/containerd/containerd/v2"
 
 # containerd's daemon and its shim, for each architecture.
@@ -57,9 +81,10 @@ CONTAINERD_PROGRAMS = {
             CONTAINERD + ":NOTICE",
             "//:MODULE.bazel",
             "//:go.mod",
-        ],
+        ] + ([agent] if agent else []),
         outs = [image + ".tar"],
-        cmd = "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@ " +
+        cmd = ("AFAKT_GUEST=$(location %s) " % agent if agent else "") +
+              "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@ " +
               "$(location " + launcher + ") $(location " + runc + ") " +
               "$(location //:MODULE.bazel) " +
               "$(location containerd-version.sh) $(location //:go.mod) " +
@@ -72,10 +97,10 @@ CONTAINERD_PROGRAMS = {
             "requires-network",
         ],
     )
-    for image, arch, guest, launcher, runc, kernel in IMAGES
+    for image, arch, guest, agent, launcher, runc, kernel in ALL_IMAGES
 ]
 
-# The programs of this repository in the images, for every architecture.
+# The programs of this repository in the released images, for every architecture.
 PROGRAMS = {
     program: None
     for _, _, guest, launcher, _, _ in IMAGES

@@ -141,7 +141,7 @@ func startWorker(ctx context.Context, t *testing.T, address string) workerConnec
 
 	var opts client.Options
 
-	opts.HostPort, opts.Namespace = address, "afakt"
+	opts.HostPort, opts.Namespace = address, "afakt-next"
 	opts.Logger = sdklog.NewStructuredLogger(slog.New(slog.DiscardHandler))
 
 	conn, err := client.DialContext(ctx, opts)

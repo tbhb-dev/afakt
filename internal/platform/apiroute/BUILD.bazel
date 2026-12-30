@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "apiroute",
+    srcs = [
+        "answer.go",
+        "apiroute.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/apiroute",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/httpserver",
+        "//internal/platform/problemdetails",
+    ],
+)

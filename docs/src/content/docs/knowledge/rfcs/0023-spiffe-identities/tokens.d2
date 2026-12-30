@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+direction: right
+
+host: Worker's computer {
+  class: trust-boundary
+  label.near: bottom-center
+
+  guest: Guest {
+    class: trust-boundary
+    program: "af, harness" {class: process}
+  }
+
+  sandbox: Proxy's sandbox {
+    class: trust-boundary
+    proxy: "afakt-workload-proxy" {class: process}
+  }
+
+  supervisor: "afakt-workload" {class: process}
+
+  guest.program -> sandbox.proxy: "API and model requests\nwith a placeholder,\nHTTPS"
+  supervisor -> sandbox.proxy: "X.509-SVID with key,\ntokens for api and llm,\npipe"
+}
+
+server: afakt-server {
+  class: trust-boundary
+
+  rest: "REST API" {class: process}
+  workload: "Workload API" {class: process}
+  db: "Server's database" {class: data-store}
+
+  rest -> db: "reads instance, launch,\nand policies, SQL"
+  workload -> db: "reads instance\nand launch, SQL"
+}
+
+host.sandbox.proxy -> server.rest: "API requests, token for api,\nHTTPS"
+host.sandbox.proxy -> server.workload: "model requests, token for llm,\nHTTPS"
+host.supervisor -> server.workload: "renewals, token for\nworkload-api, HTTPS"
