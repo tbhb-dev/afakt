@@ -83,7 +83,7 @@ A **verification** is one attempt to show that the product meets a requirement o
 | Part | Meaning |
 | --- | --- |
 | Subject | A criterion, one of the verifications that a requirement expects, the [end condition](../incident-management/incidents.md#end-condition) of an incident, or the [explanation](../problem-management/causes.md#explanations) of a problem. It's always one version |
-| Object | What it looked at, such as a commit, a release, what runs in an [environment](../change-management/environments.md#deployments), the [target of a change](../change-management/changes.md#work-items-of-a-change), a [person's answer](workflows/work-item/verification.md#a-persons-action), or the product in use over some time |
+| Object | What it looked at, such as a commit, a release, what runs in an [environment](../change-management/environments.md#deployments), the [target of a change](../change-management/changes.md#work-items-of-a-change), the ending of a request for [a person's action](workflows/work-item/verification.md#a-persons-action), or the product in use over some time |
 | Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
 | Result | `Passed` or `Failed` |
 | Evidence | The check, the measurement, or the text that shows it |

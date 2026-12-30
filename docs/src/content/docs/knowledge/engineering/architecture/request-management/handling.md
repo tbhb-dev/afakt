@@ -45,7 +45,7 @@ A person with access reads it and does one of these:
 
 **A person accepts the version that they saw.** If the stranger has edited the issue since, afakt refuses the acceptance and shows the new text. Otherwise, somebody could put orders for an agent into it right before the click.
 
-**Before acceptance, the stranger can edit and close the issue,** and afakt follows. Closing it closes the request as `Withdrawn`. When a person with access closes it on the forge, that declines the request. After acceptance, an edit goes back, as for [other edits from outside](../project-management/integrations.md#edits-from-outside), but closing it still withdraws. Records that the request led to stay, and follow their own rules.
+**Before acceptance, the stranger can edit and close the issue,** and afakt follows. Closing it closes the request as `Withdrawn`. After acceptance, an edit goes back, as for [other edits from outside](../project-management/integrations.md#edits-from-outside), but closing it still withdraws. A close by a person with access declines the request, before or after acceptance. When that person or the stranger opens the issue again, the request opens again. Records that the request led to stay, and follow their own rules.
 
 **Accepting a request doesn't accept its comments.** A person has to accept each comment from a stranger separately before an agent may read it, also for comments that arrive after the request has a handler.
 

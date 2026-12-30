@@ -81,7 +81,7 @@ An item without an intent or criteria goes to `Writing` at once (proposed). An a
 | Any | The intent, the description, or a criterion changed | `Checking` | Opens a review of the new version. Builds that run already can finish |
 | Any | The same kind of launch failed three times, whichever agents had them, or a review asked for changes a third time | `Asking` | Asks the operator, with a recommendation |
 | `Asking` | The request for [a person's action](verification.md#a-persons-action) closes as `Fulfilled` | `Verifying` | Has the criteria verified, with that ending as the evidence |
-| `Asking` | That request closes with any other ending | `Writing` | Starts `Write` with the reason |
+| `Asking` | That request closes as `Declined`, `Withdrawn`, or `Expired` | `Writing` | Starts `Write` with the reason |
 | `Asking` | An answer to a question is there | The state before | Goes on with the question and the answer among the inputs. An agent that asked gets them itself, with `Send` |
 | Any | Somebody drops the item | `Dropped` | Cancels its builds and reviews, and waits until their agents have stopped |
 

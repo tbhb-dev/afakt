@@ -30,8 +30,8 @@ This page lists what the [work item workflow](index.md) calls, what it waits for
 | `RecordAgent` | Writes the ID of the agent for `Write` or `Plan` to the item, as soon as `CreateAgent` returns. For each kind of work, it writes the [link to the launch](../../agents.md#parts-of-the-link) | It finds the ID and the link |
 | `StoreDraft` | Checks what a launch wrote, and stores it as a version of the item, of the plan, or as children | It finds the records of that launch |
 | `OpenChanges` | Writes each [change of the approved plan](plans.md#changes-of-a-plan) that can begin, with the item as its work item. Its cause is the plan and the entry there, so two changes of one plan have different causes | It finds the change with that ID in the plan. After a `dropped` one, it writes another only if the operator has chosen that |
-| `StoreVerification` | Stores the result for one version of a criterion. It's about one commit, a release, what runs in an environment, the targets after the last change, a person's answer, or the comment with a short report | It finds the result of that launch |
-| `Ask` | Writes a question, or files a request for a person's action, with the work that waits for it | It finds the question or request of that step |
+| `StoreVerification` | Stores the result for one version of a criterion. It's about one commit, a release, what runs in an environment, the targets after the last change, the ending of an `Action` request, or the comment with a short report | It finds the result of that launch |
+| `Ask` | Writes a question, or files or reopens the request for a person's action, with the work that waits for it | It finds the question or request of that step |
 | `FinishItem` | Checks all conditions again and sets `Done`, in one transaction | The item is `Done` already |
 
 ## Signals and waits
