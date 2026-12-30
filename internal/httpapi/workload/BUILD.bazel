@@ -19,6 +19,7 @@ go_library(
     name = "workload",
     srcs = [
         "credentials.go",
+        "doc.go",
         "gen.go",
         "handler.go",
     ],

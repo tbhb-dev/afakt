@@ -68,6 +68,12 @@ internal/adapter/outbound/store/postgres/store.go await
 internal/adapter/outbound/store/postgres/store.go checkVersion
 internal/guest/dns/server.go Server.Addr
 
+# These methods redact credential responses when the RFC 0018 server serves the supervisor API.
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.Format
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.GoString
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.LogValue
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.String
+
 # The server program of the workloads module will call them, from the switch on: tbhb-dev/afakt#2758.
 internal/modules/workloads/internal/store/content_repo.go Store.BeginContent
 internal/modules/workloads/internal/store/content_repo.go Store.CompleteContent
