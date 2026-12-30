@@ -139,7 +139,7 @@ func checkFields(t *testing.T, kind secret.Type, fields map[string]schemaField) 
 
 func dataOf(kind secret.Type, value string) secret.Data {
 	if kind == secret.GitHubApp {
-		return secret.NewData(map[string]any{"appID": 1.0, kind.Field(): value})
+		return secret.NewData(map[string]any{appIDField: 1.0, kind.Field(): value})
 	}
 
 	return secret.TextData(kind.Field(), value)
