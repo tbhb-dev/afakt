@@ -5,6 +5,7 @@
     ".": "./index.mjs",
     "./Content.astro": "./Content.astro",
     "./png": "./png.mjs",
+    "./images": "./images.mjs",
     "./assemble": "./assemble.mjs",
     "./loader": "./loader.mjs"
   },

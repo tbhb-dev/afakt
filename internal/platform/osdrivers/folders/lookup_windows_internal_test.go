@@ -77,7 +77,8 @@ func TestStoreLookup(t *testing.T) {
 		return "", os.ErrNotExist
 	}
 
-	if err := paths.windowsFolders(missing, false); err != nil || paths.Store != "" {
+	err := paths.windowsFolders(missing, false)
+	if err != nil || paths.Store != "" {
 		t.Fatalf("no user profile: store %q, error %v", paths.Store, err)
 	}
 

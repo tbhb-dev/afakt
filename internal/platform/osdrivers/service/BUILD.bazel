@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "service",
+    srcs = [
+        "launchd_darwin.go",
+        "service.go",
+        "service_windows.go",
+        "systemd_linux.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/service",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/platform/atomicfile",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//internal/platform/atomicfile",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/platform/atomicfile",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/platform/atomicfile",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "service_test",
+    srcs = [
+        "launchd_darwin_test.go",
+        "service_test.go",
+        "service_windows_test.go",
+        "systemd_linux_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    # A failure then prints its seed, and no file that ends with the test's folder. Only the
+    # tests for macOS and Linux have rapid's flag.
+    env = {"RAPID_NOFAILFILE": "1"},
+    # launchd takes no job from a sandbox.
+    tags = ["local"],
+    deps = [
+        ":service",
+    ] + select({
+        "@rules_go//go/platform:android": [
+            "//vendor/pgregory.net/rapid",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/pgregory.net/rapid",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/pgregory.net/rapid",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/pgregory.net/rapid",
+        ],
+        "//conditions:default": [],
+    }),
+)

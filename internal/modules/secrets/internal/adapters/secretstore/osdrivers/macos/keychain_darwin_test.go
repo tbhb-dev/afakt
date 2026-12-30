@@ -3,7 +3,7 @@
 
 //go:build cgo
 
-//nolint:testpackage // One test reads statuses, and one turns prompts off.
+//nolint:testpackage // The test reads statuses.
 package macos
 
 import (
