@@ -7,11 +7,20 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -23,11 +32,22 @@ import (
 	"testing/fstest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/audit"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
-const testDataDirFlag = "--data-dir=/tmp/af"
+const (
+	testDataDirFlag = "--data-dir=/tmp/af"
+	testHealthFlag  = "--health-address=127.0.0.1:0"
+	healthListener  = "health"
+)
 
 var errUnexpectedResponse = errors.New("unexpected response")
 
@@ -214,6 +234,7 @@ func testModule(slowGate <-chan struct{}, events func(string)) moduleSet {
 
 					return nil
 				}},
+				linkStreams: nil,
 			}, nil
 		},
 	}
@@ -270,7 +291,7 @@ func startServer(
 	go func() {
 		defer func() { _ = writer.Close() }()
 
-		args := []string{"--data-dir=" + dataDir, "--health-address=127.0.0.1:0"}
+		args := []string{"--data-dir=" + dataDir, testHealthFlag}
 		done <- run(ctx, newTestProcess(args, io.Discard, writer, "test"), mods)
 	}()
 
@@ -293,7 +314,7 @@ func awaitHealthAddress(t *testing.T, reader io.Reader) string {
 			continue
 		}
 
-		if entry.Listener == "health" && entry.Msg == "listening" && entry.Address != "" {
+		if entry.Listener == healthListener && entry.Msg == "listening" && entry.Address != "" {
 			// Drain remaining logs so the pipe writer never blocks.
 			go func() { _, _ = io.Copy(io.Discard, reader) }()
 
@@ -447,7 +468,7 @@ func TestServerLifecycle(t *testing.T) {
 
 	var secondStderr bytes.Buffer
 
-	args := []string{"--data-dir=" + dir, "--health-address=127.0.0.1:0"}
+	args := []string{"--data-dir=" + dir, testHealthFlag}
 	secondStatus := run(
 		t.Context(), newTestProcess(args, io.Discard, &secondStderr, "test"),
 		testModule(nil, nil),
@@ -597,4 +618,459 @@ func TestShutdownOrder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("shutdown order = %v, want %v", got, want)
 	}
+}
+
+type fakeAuditLog struct {
+	mu      sync.Mutex
+	entries []audit.Entry
+}
+
+func (l *fakeAuditLog) AppendSecretAudit(_ context.Context, entry audit.Entry) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.entries = append(l.entries, entry)
+
+	return nil
+}
+
+func (*fakeAuditLog) HasSecretCreation(context.Context, string) (bool, error) { return false, nil }
+
+func selfSignedCert(t *testing.T, host string) ([]byte, *ecdsa.PrivateKey, *x509.CertPool) {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil || key == nil {
+		t.Fatal(err)
+
+		return nil, nil, nil
+	}
+
+	var (
+		subject pkix.Name
+		tmpl    x509.Certificate
+	)
+
+	subject.CommonName = host
+	tmpl.SerialNumber = big.NewInt(1)
+	tmpl.Subject = subject
+	tmpl.DNSNames = []string{host}
+	tmpl.NotBefore = time.Now().Add(-time.Hour)
+	tmpl.NotAfter = time.Now().Add(time.Hour)
+	tmpl.KeyUsage = x509.KeyUsageDigitalSignature
+	tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	roots := x509.NewCertPool()
+	roots.AddCert(cert)
+
+	return der, key, roots
+}
+
+func startTLSStandIn(
+	t *testing.T, host string, handler http.HandlerFunc,
+) (func(context.Context, string, string) (net.Conn, error), *x509.CertPool) {
+	t.Helper()
+
+	der, key, roots := selfSignedCert(t, host)
+
+	var (
+		leaf   tls.Certificate
+		tlsCfg tls.Config
+		srv    http.Server
+	)
+
+	leaf.Certificate = [][]byte{der}
+	leaf.PrivateKey = key
+	tlsCfg.MinVersion = tls.VersionTLS13
+	tlsCfg.Certificates = []tls.Certificate{leaf}
+
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tlsCfg)
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return nil, nil
+	}
+
+	srv.Handler = handler
+	srv.ReadHeaderTimeout = time.Minute
+
+	go func() { _ = srv.Serve(listener) }()
+
+	t.Cleanup(func() { _ = srv.Close() })
+
+	addr := listener.Addr().String()
+	dialer := new(net.Dialer)
+
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return dialer.DialContext(ctx, "tcp", addr)
+	}
+
+	return dial, roots
+}
+
+func startServerWithLogs(
+	ctx context.Context,
+	t *testing.T,
+	args []string,
+	mods moduleSet,
+) (func() string, <-chan int) {
+	t.Helper()
+
+	reader, writer := io.Pipe()
+	done := make(chan int, 1)
+
+	go func() {
+		defer func() { _ = writer.Close() }()
+
+		done <- run(ctx, newTestProcess(args, io.Discard, writer, "test"), mods)
+	}()
+
+	return captureLogsUntilReady(t, reader), done
+}
+
+func captureLogsUntilReady(t *testing.T, reader io.Reader) func() string {
+	t.Helper()
+
+	var (
+		logMu  sync.Mutex
+		logBuf bytes.Buffer
+	)
+
+	record := func(line []byte) {
+		logMu.Lock()
+		_, _ = logBuf.Write(line)
+		_ = logBuf.WriteByte('\n')
+		logMu.Unlock()
+	}
+
+	scanner := bufio.NewScanner(reader)
+	ready := false
+
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		record(line)
+
+		if isHealthListening(line) {
+			ready = true
+
+			break
+		}
+	}
+
+	if !ready {
+		t.Fatalf("health listener did not start (err=%v, log=%s)", scanner.Err(), logBuf.String())
+	}
+
+	logDone := make(chan struct{})
+
+	go func() {
+		defer close(logDone)
+
+		for scanner.Scan() {
+			record(scanner.Bytes())
+		}
+	}()
+
+	return func() string {
+		<-logDone
+
+		logMu.Lock()
+		defer logMu.Unlock()
+
+		return logBuf.String()
+	}
+}
+
+func isHealthListening(line []byte) bool {
+	var entry struct {
+		Listener string `json:"listener"`
+		Msg      string `json:"msg"`
+		Address  string `json:"address"`
+	}
+
+	err := json.Unmarshal(line, &entry)
+	if err != nil {
+		return false
+	}
+
+	return entry.Listener == healthListener && entry.Msg == "listening" && entry.Address != ""
+}
+
+func workloadHTTPClient(t *testing.T, proxy *afaktworkloadproxy.Module) *http.Client {
+	t.Helper()
+
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(proxy.CertificatePEM()) {
+		t.Fatal("failed to parse proxy certificate")
+	}
+
+	var transport http.Transport
+
+	transport.DialTLSContext = func(ctx context.Context, _, address string) (net.Conn, error) {
+		host, _, splitErr := net.SplitHostPort(address)
+		if splitErr != nil {
+			return nil, fmt.Errorf("split %q: %w", address, splitErr)
+		}
+
+		conn, dialErr := proxy.Dial(ctx, host, 443)
+		if dialErr != nil {
+			return nil, dialErr
+		}
+
+		var tlsCfg tls.Config
+
+		tlsCfg.MinVersion = tls.VersionTLS13
+		tlsCfg.RootCAs = roots
+		tlsCfg.ServerName = host
+
+		return tls.Client(conn, &tlsCfg), nil
+	}
+	t.Cleanup(transport.CloseIdleConnections)
+
+	var client http.Client
+
+	client.Transport = &transport
+	client.Timeout = 30 * time.Second
+
+	return &client
+}
+
+func sendWorkloadModelRequest(t *testing.T, linkSocket, profile string) (int, string) {
+	t.Helper()
+
+	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
+		Log:        slog.New(slog.DiscardHandler),
+		WorkloadID: "workload-1",
+		Profile:    profile,
+		Server: func(ctx context.Context) (net.Conn, error) {
+			return new(net.Dialer).DialContext(ctx, "unix", linkSocket)
+		},
+		Hosts: nil,
+	})
+	if err != nil || proxy == nil {
+		t.Fatal(err)
+
+		return 0, ""
+	}
+
+	proxyCtx, cancelProxy := context.WithCancel(t.Context())
+	proxyDone := make(chan error, 1)
+
+	go func() { proxyDone <- proxy.Run(proxyCtx) }()
+
+	defer func() {
+		cancelProxy()
+
+		runErr := <-proxyDone
+		if runErr != nil {
+			t.Errorf("workload proxy: %v", runErr)
+		}
+	}()
+
+	client := workloadHTTPClient(t, proxy)
+
+	req, err := http.NewRequestWithContext(
+		t.Context(), http.MethodPost,
+		"https://"+egress.ModelName+"/v1/messages",
+		strings.NewReader(`{"stream":false}`),
+	)
+	if err != nil || req == nil {
+		t.Fatal(err)
+
+		return 0, ""
+	}
+
+	req.Header.Set("Authorization", "Bearer "+models.ModelPlaceholder)
+
+	resp, err := client.Do(req)
+	if err != nil || resp == nil {
+		t.Fatal(err)
+
+		return 0, ""
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return resp.StatusCode, string(body)
+}
+
+func TestRefusesStartWithoutAudit(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	dir := t.TempDir()
+
+	var stderr bytes.Buffer
+
+	args := []string{"--data-dir=" + dir, testHealthFlag}
+	status := run(t.Context(), newTestProcess(args, io.Discard, &stderr, "test"), defaultModules())
+
+	if status == 0 || !strings.Contains(stderr.String(), errAuditUnavailable.Error()) {
+		t.Fatalf("status=%d stderr=%q, want non-zero with %q",
+			status, stderr.String(), errAuditUnavailable.Error())
+	}
+}
+
+func runAndCheckModelRequest(
+	t *testing.T,
+	args []string,
+	linkSocket string,
+	mods moduleSet,
+	arrived <-chan string,
+	signIn string,
+	label string,
+	setup func(),
+) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	readLog, done := startServerWithLogs(ctx, t, args, mods)
+
+	if setup != nil {
+		setup()
+	}
+
+	status, body := sendWorkloadModelRequest(t, linkSocket, string(models.ClaudeCode)+":try")
+	if status != http.StatusOK || body != "data: OK" {
+		t.Fatalf("%s request: %d %q", label, status, body)
+	}
+
+	if got := <-arrived; got != "Bearer "+signIn {
+		t.Errorf("%s provider got Authorization %q, want %q", label, got, "Bearer "+signIn)
+	}
+
+	cancel()
+
+	code := <-done
+	logs := readLog()
+
+	if code != 0 {
+		t.Fatalf("%s server exit = %d (log=%s)", label, code, logs)
+	}
+
+	if strings.Contains(logs, signIn) {
+		t.Errorf("%s server log contains secret value", label)
+	}
+}
+
+func writeTestKeyFile(t *testing.T, dir string) string {
+	t.Helper()
+
+	keyFile := filepath.Join(dir, "secrets.key")
+	key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32))
+
+	err := os.WriteFile(keyFile, []byte(key+"\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return keyFile
+}
+
+func wiredModuleSet(
+	auditLog secretAuditLog,
+	dial func(context.Context, string, string) (net.Conn, error),
+	roots *x509.CertPool,
+	onWired func(*secretsserver.Module, *modelsserver.Module),
+) moduleSet {
+	return moduleSet{
+		migrations: defaultModules().migrations,
+		audit:      auditLog,
+		register: func(deps moduleDeps) (moduleHooks, error) {
+			deps.modelsDial = dial
+			deps.modelsRoots = roots
+
+			secretsMod, modelsMod, hooks, wireErr := wireModules(deps)
+			if wireErr != nil {
+				return moduleHooks{}, wireErr
+			}
+
+			if onWired != nil {
+				onWired(secretsMod, modelsMod)
+			}
+
+			return hooks, nil
+		},
+	}
+}
+
+func seedSecretAndProfile(
+	t *testing.T,
+	secretsMod *secretsserver.Module,
+	modelsMod *modelsserver.Module,
+	signIn string,
+) {
+	t.Helper()
+
+	if secretsMod == nil || modelsMod == nil {
+		t.Fatal("modules were not wired")
+
+		return
+	}
+
+	record, err := secretsMod.CreateSecret(
+		t.Context(), defaultProject, "claude", secrets.ClaudeCodeOAuthToken,
+		secrets.TextData(secrets.ClaudeCodeOAuthToken.Field(), signIn), "uid:1000", true,
+	)
+	if err != nil {
+		t.Fatalf("create secret: %v", err)
+	}
+
+	_, err = modelsMod.CreateProfile(
+		t.Context(), defaultProject, string(models.ClaudeCode), "try", record.ID,
+	)
+	if err != nil {
+		t.Fatalf("create profile: %v", err)
+	}
+}
+
+func TestSecretsAndModelsWholeProgram(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	const signIn = "sk-ant-oat01-MADEUPmadeupMADEUPmadeupMADEUPmadeupMADEUP"
+
+	dir := t.TempDir()
+	keyFile := writeTestKeyFile(t, dir)
+	arrived := make(chan string, 2)
+
+	dial, roots := startTLSStandIn(t, "api.anthropic.com",
+		func(writer http.ResponseWriter, req *http.Request) {
+			arrived <- req.Header.Get("Authorization")
+
+			_, _ = io.WriteString(writer, "data: OK")
+		})
+
+	auditLog := new(fakeAuditLog)
+	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + keyFile, testHealthFlag}
+	linkSocket := filepath.Join(dir, linkSocketFile)
+
+	var (
+		firstSecrets *secretsserver.Module
+		firstModels  *modelsserver.Module
+	)
+
+	firstMods := wiredModuleSet(auditLog, dial, roots,
+		func(s *secretsserver.Module, m *modelsserver.Module) { firstSecrets, firstModels = s, m })
+
+	runAndCheckModelRequest(t, args, linkSocket, firstMods, arrived, signIn, "first", func() {
+		seedSecretAndProfile(t, firstSecrets, firstModels, signIn)
+	})
+
+	restartMods := wiredModuleSet(auditLog, dial, roots, nil)
+	runAndCheckModelRequest(t, args, linkSocket, restartMods, arrived, signIn, "restarted", nil)
 }

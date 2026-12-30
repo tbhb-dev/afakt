@@ -51,7 +51,14 @@ go_test(
     srcs = ["main_test.go"],
     embed = [":afakt-server-next_lib"],
     deps = [
+        "//internal/modules/audit",
+        "//internal/modules/models",
+        "//internal/modules/models/afaktserver",
+        "//internal/modules/models/afaktworkloadproxy",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/afaktserver",
         "//internal/platform/cli",
         "//internal/platform/database",
+        "//internal/platform/egress",
     ],
 )

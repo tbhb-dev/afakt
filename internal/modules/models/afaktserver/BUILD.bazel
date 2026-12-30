@@ -16,6 +16,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/models/afaktserver",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/models",
         "//internal/modules/models/internal/adapters/llmlink",
         "//internal/modules/models/internal/adapters/llmupstream",
         "//internal/modules/models/internal/app",
