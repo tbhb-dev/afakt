@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
+	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
@@ -72,21 +74,31 @@ func newServer(t *testing.T) server {
 	}
 }
 
-// deps opens the server's database, as cmd/ does, and returns what the module gets.
-func (s server) deps(t *testing.T) afaktserver.Deps {
+// open opens the server's database with the tables of these modules.
+func (s server) open(t *testing.T, migrations ...fs.FS) *database.DB {
 	t.Helper()
 
-	var none afaktserver.Deps
-
-	opened, err := sqlite.Open(t.Context(), s.database, afaktserver.Migrations())
+	opened, err := sqlite.Open(t.Context(), s.database, migrations...)
 	if err != nil || opened == nil {
 		t.Fatal(err)
 
-		return none // For the nil analyzer.
+		return new(database.DB) // For the nil analyzer.
 	}
 
 	t.Cleanup(func() { _ = opened.Close() })
 
+	return opened
+}
+
+// deps opens the server's database, as cmd/ does, and returns what the module gets.
+func (s server) deps(t *testing.T) afaktserver.Deps {
+	t.Helper()
+
+	return s.depsOn(s.open(t, afaktserver.Migrations()))
+}
+
+// depsOn is what the module gets on an open database.
+func (s server) depsOn(opened *database.DB) afaktserver.Deps {
 	return afaktserver.Deps{
 		DB: opened.For("secrets"), DeploymentID: opened.DeploymentID,
 		Audit:   &auditLog{nil},
@@ -99,7 +111,13 @@ func (s server) deps(t *testing.T) afaktserver.Deps {
 func (s server) start(t *testing.T) *afaktserver.Module {
 	t.Helper()
 
-	module, err := afaktserver.New(s.deps(t))
+	return startModule(t, s.deps(t))
+}
+
+func startModule(t *testing.T, deps afaktserver.Deps) *afaktserver.Module {
+	t.Helper()
+
+	module, err := afaktserver.New(deps)
 	if err != nil || module == nil {
 		t.Fatal(err)
 
