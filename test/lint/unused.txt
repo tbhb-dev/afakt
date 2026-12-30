@@ -83,16 +83,6 @@ internal/guest/dns/server.go Server.Addr
 
 # The types and rules of the workloads module. Its store, its adapters and its
 # programs will call them: tbhb-dev/afakt#2758.
-internal/modules/workloads/claim.go Result.Verdict
-internal/modules/workloads/config.go Config.Validate
-internal/modules/workloads/config.go DefaultConfig
-internal/modules/workloads/disk.go DefaultDiskSizes
-internal/modules/workloads/errors.go Error.Error
-internal/modules/workloads/errors.go HasWorkloadsError.Error
-internal/modules/workloads/errors.go HasWorkloadsError.Unwrap
-internal/modules/workloads/errors.go ImageError.Error
-internal/modules/workloads/errors.go ImageError.Unwrap
-internal/modules/workloads/errors.go RefusalError.Error
 internal/modules/workloads/internal/domain/claim.go ClaimStart
 internal/modules/workloads/internal/domain/claim.go Claimable
 internal/modules/workloads/internal/domain/content.go Digest
@@ -147,21 +137,6 @@ internal/modules/workloads/internal/domain/workload_refusal.go Permanent
 internal/modules/workloads/internal/domain/workload_refusal.go RetryDelay
 internal/modules/workloads/internal/domain/workload_route.go RouteTo
 internal/modules/workloads/internal/domain/workload_worker.go CheckWorkerPlatform
-internal/modules/workloads/output.go Output.State
-internal/modules/workloads/start.go Answer.NewSince
-internal/modules/workloads/start.go Folder.Entry
-internal/modules/workloads/start.go Folder.Listed
-internal/modules/workloads/start.go Folder.Result
-internal/modules/workloads/start.go Reservation.Judge
-internal/modules/workloads/worker.go LabelChange.Check
-internal/modules/workloads/worker.go Newer
-internal/modules/workloads/worker.go OwnLabel
-internal/modules/workloads/worker.go ValidWorkerName
-internal/modules/workloads/worker.go VersionMatches
-internal/modules/workloads/worker.go WorkerRecord.ConditionAt
-internal/modules/workloads/worker.go WorkerRecord.Labels
-internal/modules/workloads/worker.go WorkerResources.Less
-internal/modules/workloads/workload.go CommitFormat
 
 # Use cases of the workloads module that its afaktserver package will call, with
 # its store: tbhb-dev/afakt#2758.

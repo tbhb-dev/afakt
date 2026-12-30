@@ -31,6 +31,7 @@ func TestGuestErrorPreservesCause(t *testing.T) {
 		t.Errorf("guest error %q should wrap %q", err, cause)
 	}
 }
+
 type sentinel struct {
 	err  error
 	text string
