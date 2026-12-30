@@ -202,9 +202,10 @@ func copyFixture(t *testing.T) (copyGuest, string) {
 		t.Fatal(err)
 	}
 
-	copyGit(t, src, "add", "file")
 	copyGit(t, src, "config", "user.name", "Bundle fixture")
 	copyGit(t, src, "config", "user.email", "fixture@example.invalid")
+	copyGit(t, src, "commit", "-qm", "earlier", "--allow-empty")
+	copyGit(t, src, "add", "file")
 	copyGit(t, src, "commit", "-qm", "fixture")
 
 	return copyGuest{Guest: nil, folder: "", killed: false, shell: nil}, src
@@ -265,10 +266,14 @@ func checkCopiedRepository(t *testing.T, guest copyGuest, source, commit string)
 		t.Fatal(err)
 	}
 
-	if copyGit(t, dest, "symbolic-ref", "--short", "HEAD") != gitbundle.Branch ||
+	history := copyGit(t, source, "log", "--format=%H %an <%ae> %s")
+	if commit != copyGit(t, source, "rev-parse", "HEAD") ||
+		copyGit(t, dest, "rev-parse", "--symbolic-full-name", "HEAD") != "HEAD" ||
 		copyGit(t, dest, "rev-parse", "HEAD") != commit ||
-		copyGit(t, dest, "status", "--porcelain") != "" || copyGit(t, dest, "remote") != "" {
-		t.Fatal("the copied repository differs from the bundle")
+		copyGit(t, dest, "log", "--format=%H %an <%ae> %s") != history ||
+		copyGit(t, dest, "status", "--porcelain") != "" ||
+		copyGit(t, dest, "for-each-ref") != "" || copyGit(t, dest, "remote") != "" {
+		t.Fatal("the copied repository differs from the source's commit and history")
 	}
 
 	body, err := fs.ReadFile(os.DirFS(dest), "file")
@@ -284,7 +289,10 @@ func checkCopiedRepository(t *testing.T, guest copyGuest, source, commit string)
 	}
 
 	copyGit(t, dest, "commit", "-qm", "work", "--allow-empty")
-	t.Log(copyGit(t, dest, "log", "-2", "--format=%s"))
+
+	if copyGit(t, dest, "rev-parse", "HEAD~1") != commit {
+		t.Fatal("a commit in the copy isn't on top of the source's commit")
+	}
 }
 
 func checkInterruptedCopy(
@@ -312,11 +320,20 @@ func checkInterruptedCopy(
 		t.Fatalf("%s at %d: copy must fail before the test deadline, got %v", mode, cut, err)
 	}
 
-	ref := filepath.Join(guest.folder, ".git", "refs", "heads", gitbundle.Branch)
+	//nolint:gosec // The test's own folder.
+	head, err := exec.CommandContext(t.Context(), "git",
+		"--git-dir", filepath.Join(guest.folder, ".git"), "rev-parse", "--verify", "-q",
+		"HEAD^{commit}").Output()
+	if err == nil {
+		t.Fatalf("%s at %d: HEAD of an unfinished copy resolves to %s", mode, cut, head)
+	}
 
-	_, err = os.Stat(ref)
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("%s at %d: copy ref must be absent, stat returned %v", mode, cut, err)
+	// The kill came after the checkout, so only the last line of the script was left.
+	if mode == shellKilled {
+		_, err = os.Stat(filepath.Join(guest.folder, "file"))
+		if err != nil {
+			t.Fatalf("the shell ended before the checkout: %v", err)
+		}
 	}
 }
 

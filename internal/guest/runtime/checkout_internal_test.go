@@ -78,6 +78,11 @@ func sameFiles(t *testing.T, workspace, commit string) {
 		t.Error("HEAD is", head)
 	}
 
+	name := git(t, workspace, "rev-parse", "--symbolic-full-name", "HEAD")
+	if refs := git(t, workspace, "for-each-ref"); name != "HEAD" || refs != "" {
+		t.Error("HEAD isn't detached, or there are refs:", name, refs)
+	}
+
 	if status := git(t, workspace, "status", "--porcelain"); status != "" {
 		t.Error("status:", status)
 	}
