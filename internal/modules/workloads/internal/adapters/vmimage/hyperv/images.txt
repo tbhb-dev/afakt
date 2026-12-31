@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 #
-# The VM image for Hyper-V that this build of afakt pins, by digest. It has its
+# The VM image that this build of afakt boots on Windows, by digest. It has its
 # own version, apart from the pair in ../images.txt, and a person changes it.
 #
-# Take the digest of the image with the tag latest, and its version tag. CI
-# checks the signature with ci/release/vm-images.sh check-hyperv.
-# version: v0.1.0-dev.5605_fc00318
-ghcr.io/tbhb-dev/afakt-vm-base-hyperv-amd64@sha256:bd276d859c1ad0f7ab1302c0a90796fd0b5da141f5a7addbbc51a2049aacd8e9
+# The image has the guest programs of this module tree. The version line and the
+# digest come from ci/release/vm-images.sh newest-next-hyperv, which takes the
+# newest next-VERSION build up to the tag next and verifies its signature. CI
+# checks the pin with ci/release/vm-images.sh check-hyperv.
+# version: next-v0.1.0-dev.10115_0ad280d
+ghcr.io/tbhb-dev/afakt-vm-base-hyperv-amd64@sha256:45495f6182088c443ab81bd7fb02e8e5c8f10e4a18815911763e92abd26d548e

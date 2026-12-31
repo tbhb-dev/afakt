@@ -101,6 +101,49 @@ func TestReservationWakesReport(t *testing.T) {
 	})
 }
 
+// Safety: a cordoned worker gets no new reservation, and can still claim the one
+// that it got before.
+func TestReservationOfCordonedWorker(t *testing.T) {
+	t.Parallel()
+
+	store := &candidate{memory: oneInstance(), stale: false}
+	instance := store.instances["s"]
+	instance.State, instance.WorkerID, instance.Reservation = workloads.InstanceWaiting, "", 0
+	instance.ReservedAt = time.Time{}
+	store.instances["s"] = instance
+
+	record := store.records["w"]
+	record.ReportedAt, record.Version, record.Allocatable.Workloads = time.Now(), "test", 1
+	record.Unschedulable = true
+	store.records["w"] = record
+
+	service := reportService(store)
+
+	took, err := service.ReserveNext(t.Context(), "w")
+	if err != nil || took {
+		t.Fatalf("a cordoned worker: reserved %t, %v", took, err)
+	}
+
+	record.Unschedulable = false
+	store.records["w"] = record
+
+	took, err = service.ReserveNext(t.Context(), "w")
+	if err != nil || !took {
+		t.Fatalf("an open worker: reserved %t, %v", took, err)
+	}
+
+	record.Unschedulable = true
+	store.records["w"] = record
+
+	claim := holder()
+	claim.Reservation = store.instances["s"].Reservation
+
+	_, err = claims(store.memory).Claim(t.Context(), claim)
+	if err != nil {
+		t.Fatalf("claim by a worker that was cordoned after the reservation: %v", err)
+	}
+}
+
 func waitForReport(
 	ctx context.Context, t *testing.T, service *app.ReportService, report workloads.Report,
 ) <-chan bool {
