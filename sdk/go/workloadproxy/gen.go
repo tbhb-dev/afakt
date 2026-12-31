@@ -229,6 +229,45 @@ type Health struct {
 	UptimeMs int `json:"uptimeMs"`
 }
 
+// Hydrate What the workspace gets from a repository, and whose it is.
+type Hydrate struct {
+	// Gid The group of the main process.
+	Gid int `json:"gid"`
+
+	// Git A repository to clone over HTTPS.
+	Git HydrateGit `json:"git"`
+
+	// Names The names of the container's order. Git needs the network before the first container.
+	Names *[]string `json:"names,omitempty"`
+
+	// Uid The user of the main process.
+	Uid int `json:"uid"`
+}
+
+// HydrateGit A repository to clone over HTTPS.
+type HydrateGit struct {
+	// Branch The branch to work on.
+	Branch *string `json:"branch,omitempty"`
+
+	// CreateBranch Whether to create the branch at ref, if the repository doesn't have it.
+	CreateBranch bool `json:"createBranch"`
+
+	// Ref A branch, a tag, or a whole commit ID. Missing is the default branch.
+	Ref *string `json:"ref,omitempty"`
+
+	// Repository Its address.
+	Repository string `json:"repository"`
+}
+
+// Hydrated What the workspace started with. Both are the guest's words.
+type Hydrated struct {
+	// Branch The branch that the workspace is on. It's missing with a detached HEAD.
+	Branch *string `json:"branch,omitempty"`
+
+	// Commit The ID of the commit in the workspace.
+	Commit string `json:"commit"`
+}
+
 // Message One message of the proxy. Each type has its own fields, and no other ones: signedIn has certificate, output has stream and data, outputGap has none, outputEnd may have problem, exited may have code or problem, and disconnected may have problem.
 type Message struct {
 	// Certificate The certificate of the workload's own authority in PEM, which the main container has to trust.
@@ -291,6 +330,9 @@ type CreateContainerJSONRequestBody = Container
 
 // SignalContainerJSONRequestBody defines body for SignalContainer for application/json ContentType.
 type SignalContainerJSONRequestBody = Signal
+
+// HydrateWorkspaceJSONRequestBody defines body for HydrateWorkspace for application/json ContentType.
+type HydrateWorkspaceJSONRequestBody = Hydrate
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -438,6 +480,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/save (the `SaveWorkspace` operationId).
 	SaveWorkspace(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HydrateWorkspaceWithBody Set the guest's clock, and put a repository's files into the workspace.
+	//
+	// The guest clones the repository into the workspace, before the first container. The answer says what the workspace started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
+	HydrateWorkspaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HydrateWorkspace Set the guest's clock, and put a repository's files into the workspace.
+	//
+	// The guest clones the repository into the workspace, before the first container. The answer says what the workspace started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
+	HydrateWorkspace(ctx context.Context, body HydrateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // CreateContainerWithBody Set the guest's clock, and create the main container.
@@ -593,6 +653,44 @@ func (c *Client) GetMessages(ctx context.Context, reqEditors ...RequestEditorFn)
 // Corresponds with POST /v1/save (the `SaveWorkspace` operationId).
 func (c *Client) SaveWorkspace(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSaveWorkspaceRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HydrateWorkspaceWithBody Set the guest's clock, and put a repository's files into the workspace.
+//
+// The guest clones the repository into the workspace, before the first container. The answer says what the workspace started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
+func (c *Client) HydrateWorkspaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHydrateWorkspaceRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HydrateWorkspace Set the guest's clock, and put a repository's files into the workspace.
+//
+// The guest clones the repository into the workspace, before the first container. The answer says what the workspace started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
+func (c *Client) HydrateWorkspace(ctx context.Context, body HydrateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHydrateWorkspaceRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -820,6 +918,46 @@ func NewSaveWorkspaceRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewHydrateWorkspaceRequest calls the generic HydrateWorkspace builder with application/json body
+func NewHydrateWorkspaceRequest(server string, body HydrateWorkspaceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewHydrateWorkspaceRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewHydrateWorkspaceRequestWithBody constructs an http.Request for the HydrateWorkspace method, with any body, and a specified content type
+func NewHydrateWorkspaceRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/workspace/hydrate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -944,6 +1082,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/save (the `SaveWorkspace` operationId).
 	SaveWorkspaceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SaveWorkspaceResponse, error)
+
+	// HydrateWorkspaceWithBodyWithResponse Set the guest's clock, and put a repository's files into the workspace.
+	//
+	// The guest clones the repository into the workspace, before the first container. The answer says what the workspace started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
+	HydrateWorkspaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HydrateWorkspaceResponse, error)
+
+	// HydrateWorkspaceWithResponse Set the guest's clock, and put a repository's files into the workspace.
+	//
+	// The guest clones the repository into the workspace, before the first container. The answer says what the workspace started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
+	HydrateWorkspaceWithResponse(ctx context.Context, body HydrateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*HydrateWorkspaceResponse, error)
 }
 
 type CreateContainerResponse struct {
@@ -1240,6 +1396,54 @@ func (r SaveWorkspaceResponse) ContentType() string {
 	return ""
 }
 
+type HydrateWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Hydrated
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Refusal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r HydrateWorkspaceResponse) GetJSON200() *Hydrated {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r HydrateWorkspaceResponse) GetJSONDefault() *Refusal {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r HydrateWorkspaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r HydrateWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r HydrateWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r HydrateWorkspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // CreateContainerWithBodyWithResponse Set the guest's clock, and create the main container.
 //
 // The proxy sets the guest's clock and creates the container. It starts nothing. The answer comes once the container is there.
@@ -1373,6 +1577,36 @@ func (c *ClientWithResponses) SaveWorkspaceWithResponse(ctx context.Context, req
 		return nil, err
 	}
 	return ParseSaveWorkspaceResponse(rsp)
+}
+
+// HydrateWorkspaceWithBodyWithResponse Set the guest's clock, and put a repository's files into the workspace.
+//
+// The guest clones the repository into the workspace, before the first container. The answer says what the workspace started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
+func (c *ClientWithResponses) HydrateWorkspaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HydrateWorkspaceResponse, error) {
+	rsp, err := c.HydrateWorkspaceWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHydrateWorkspaceResponse(rsp)
+}
+
+// HydrateWorkspaceWithResponse Set the guest's clock, and put a repository's files into the workspace.
+//
+// The guest clones the repository into the workspace, before the first container. The answer says what the workspace started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workspace/hydrate (the `HydrateWorkspace` operationId).
+func (c *ClientWithResponses) HydrateWorkspaceWithResponse(ctx context.Context, body HydrateWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*HydrateWorkspaceResponse, error) {
+	rsp, err := c.HydrateWorkspace(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHydrateWorkspaceResponse(rsp)
 }
 
 // ParseCreateContainerResponse parses an HTTP response from a CreateContainerWithResponse call
@@ -1556,6 +1790,39 @@ func ParseSaveWorkspaceResponse(rsp *http.Response) (*SaveWorkspaceResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Saved
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Refusal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseHydrateWorkspaceResponse parses an HTTP response from a HydrateWorkspaceWithResponse call
+func ParseHydrateWorkspaceResponse(rsp *http.Response) (*HydrateWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &HydrateWorkspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Hydrated
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

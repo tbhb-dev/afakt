@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A repository to clone over HTTPS.
+type: object
+additionalProperties: false
+required: [repository, createBranch]
+properties:
+  repository: {description: Its address., type: string, maxLength: 2048}
+  ref:
+    description: A branch, a tag, or a whole commit ID. Missing is the default branch.
+    type: string
+    maxLength: 255
+  branch: {description: The branch to work on., type: string, maxLength: 255}
+  createBranch:
+    description: Whether to create the branch at ref, if the repository doesn't have it.
+    type: boolean

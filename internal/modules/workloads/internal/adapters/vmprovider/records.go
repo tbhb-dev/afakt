@@ -123,6 +123,8 @@ type claimed struct {
 	ExpiresAt  time.Time `json:"expiresAt,omitzero"`
 	Command    []string  `json:"command,omitempty"`
 	LLMProfile string    `json:"llmProfile,omitempty"`
+	// Workspace is where the workspace's files come from. Nil starts empty.
+	Workspace *workloads.JobWorkspace `json:"workspace,omitempty"`
 	// StdinContent is the stored input that the input file has to have.
 	StdinContent *workloads.ContentRef `json:"stdinContent,omitempty"`
 	Stopped      bool                  `json:"stopped,omitempty"`

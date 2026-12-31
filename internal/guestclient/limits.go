@@ -21,6 +21,8 @@ const (
 	startLimit = time.Minute
 	// createLimit is long, so that the call waits for a paused guest.
 	createLimit = time.Hour
+	// hydrateLimit is a clone of 10 minutes, which the guest ends, and a moment for its answer.
+	hydrateLimit = 11 * time.Minute
 	// shutdownLimit is the save of 10 s and the longest grace period of 60 s.
 	shutdownLimit = 71 * time.Second
 	// handshakeLimit bounds the TLS handshake.
