@@ -201,6 +201,7 @@ func LocksHoldFolders(t *testing.T, driver programs.Driver, folder string) {
 	}
 
 	err = os.Rename(folder, folder+".away")
+
 	want(t, open.Close(), nil) // Before a failure, so that the folder can go.
 	want(t, err, refusal)
 }

@@ -233,17 +233,22 @@ func TestHoldThroughLink(t *testing.T) {
 		t.Errorf("after the move, it finds %q, want %q: %v", line, want, errors.Join(err, readErr))
 	}
 
-	// The second one looks for itself only now. It keeps to its version, as on
-	// Linux, or refuses to start.
-	_, err = io.WriteString(late, "\n")
-	line, readErr = lateSaid.ReadString('\n')
+	checkLate(t, late, lateSaid)
+	checkFree(t, nextLock)
+}
+
+// checkLate lets a waiting program look for itself after its link moved. It
+// keeps to its version, as on Linux, or refuses to start.
+func checkLate(t *testing.T, input io.Writer, said *bufio.Reader) {
+	t.Helper()
+
+	_, err := io.WriteString(input, "\n")
+	line, readErr := said.ReadString('\n')
 	refused := strings.HasPrefix(line, errChanging.Error())
 
 	if err != nil || !refused && strings.TrimSpace(line) != "held" {
 		t.Errorf("it looked after the move: %q, %v", line, errors.Join(err, readErr))
 	}
-
-	checkFree(t, nextLock)
 }
 
 // A program that a link led to becomes the one beside it, and not beside the link.
