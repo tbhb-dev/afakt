@@ -19,11 +19,11 @@ import (
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// SubmitAgentLaunch Launch an agent on a named worker.
-	// (POST /api/v1/agents/launches)
+	// SubmitAgentLaunch Launch an agent in a workload.
+	// (POST /api/v1/agent-launch-requests)
 	SubmitAgentLaunch(w http.ResponseWriter, r *http.Request)
 	// GetAgentLaunchResult Read the result of an agent launch.
-	// (GET /api/v1/agents/launches/{id}/result)
+	// (GET /api/v1/agent-launches/{id}/result)
 	GetAgentLaunchResult(w http.ResponseWriter, r *http.Request, id string)
 }
 
@@ -191,8 +191,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agents/launches", wrapper.SubmitAgentLaunch)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/launches/{id}/result", wrapper.GetAgentLaunchResult)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent-launch-requests", wrapper.SubmitAgentLaunch)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agent-launches/{id}/result", wrapper.GetAgentLaunchResult)
 
 	return m
 }
@@ -515,11 +515,11 @@ func (response GetAgentLaunchResultdefaultApplicationProblemPlusJSONResponse) Vi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// SubmitAgentLaunch Launch an agent on a named worker.
-	// (POST /api/v1/agents/launches)
+	// SubmitAgentLaunch Launch an agent in a workload.
+	// (POST /api/v1/agent-launch-requests)
 	SubmitAgentLaunch(ctx context.Context, request SubmitAgentLaunchRequestObject) (SubmitAgentLaunchResponseObject, error)
 	// GetAgentLaunchResult Read the result of an agent launch.
-	// (GET /api/v1/agents/launches/{id}/result)
+	// (GET /api/v1/agent-launches/{id}/result)
 	GetAgentLaunchResult(ctx context.Context, request GetAgentLaunchResultRequestObject) (GetAgentLaunchResultResponseObject, error)
 }
 
