@@ -218,23 +218,9 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 // Run creates the workload, streams its output, stops it if interrupted or disconnected,
 // and returns the command's exit status.
 func Run(ctx context.Context, server Server, request Request) error {
-	if request.Input != nil {
-		ref, err := storeInput(ctx, server, request.Input)
-		if err != nil {
-			return tool(err)
-		}
-
-		request.Spec.StdinContent = ref
-	}
-
-	created, err := request.Ops.Create(ctx, server, request.Spec)
+	created, err := create(ctx, server, request)
 	if err != nil {
-		// Without an answer, there's no ID to stop the workload with.
-		if ctx.Err() != nil && errors.Is(err, sdk.ErrUnknownResult) {
-			return &unansweredCreateError{interrupt: interruptError(ctx)}
-		}
-
-		return tool(err)
+		return err
 	}
 
 	if ctx.Err() != nil {
@@ -273,17 +259,52 @@ func Run(ctx context.Context, server Server, request Request) error {
 	return startResult(start, followErr)
 }
 
+// create stores the input, if there is one, and then creates the workload.
+func create(ctx context.Context, server Server, request Request) (*workloads.Workload, error) {
+	spec, err := withInput(ctx, server, request)
+	if err != nil {
+		return nil, tool(err)
+	}
+
+	created, err := request.Ops.Create(ctx, server, spec)
+	if err != nil {
+		// Without an answer, there's no ID to stop the workload with.
+		if ctx.Err() != nil && errors.Is(err, sdk.ErrUnknownResult) {
+			return nil, &unansweredCreateError{interrupt: interruptError(ctx)}
+		}
+
+		return nil, tool(err)
+	}
+
+	return created, nil
+}
+
 // maxInput is the most bytes that the server stores as one input.
 const maxInput = 8 << 20
 
 var errInputTooLarge = cli.NewCodeError("content-too-large",
 	"standard input is over 8 MiB, the most that a command can get")
 
-// storeInput reads in to its end, and stores it on the server.
+// withInput is the spec of the request, with a reference to its input once the
+// server has all of it.
+func withInput(ctx context.Context, server Server, request Request) (Spec, error) {
+	spec := request.Spec
+	if request.Input == nil {
+		return spec, nil
+	}
+
+	var err error
+
+	spec.StdinContent, err = storeInput(ctx, server, request.Input)
+
+	return spec, err
+}
+
+// storeInput reads source to its end, and stores it on the server.
 func storeInput(
-	ctx context.Context, server Server, in io.Reader,
+	ctx context.Context, server Server, source io.Reader,
 ) (*workloads.WorkloadContentRef, error) {
-	data, err := readInput(ctx, in)
+	data, err := readInput(ctx, source)
 	if err != nil {
 		return nil, err
 	}
@@ -307,9 +328,9 @@ func storeInput(
 	return response.JSON201, nil
 }
 
-// readInput reads all of in, unless ctx ends first. A read of a terminal or a
+// readInput reads all of source, unless ctx ends first. A read of a terminal or a
 // pipe can't be canceled, so it goes on until the program ends.
-func readInput(ctx context.Context, in io.Reader) ([]byte, error) {
+func readInput(ctx context.Context, source io.Reader) ([]byte, error) {
 	type result struct {
 		data []byte
 		err  error
@@ -318,7 +339,7 @@ func readInput(ctx context.Context, in io.Reader) ([]byte, error) {
 	read := make(chan result, 1)
 
 	go func() {
-		data, err := io.ReadAll(io.LimitReader(in, maxInput+1))
+		data, err := io.ReadAll(io.LimitReader(source, maxInput+1))
 		read <- result{data, err}
 	}()
 

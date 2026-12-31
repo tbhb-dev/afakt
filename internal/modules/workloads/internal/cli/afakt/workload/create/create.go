@@ -80,7 +80,7 @@ type Request struct {
 	// StdinContent is the stored input of the command. Nil gives it none.
 	StdinContent *workloads.WorkloadContentRef
 	Format       string // Of the output.
-	Out         io.Writer
+	Out          io.Writer
 }
 
 // Runner creates a workload and writes its ID.

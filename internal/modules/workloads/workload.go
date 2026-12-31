@@ -13,8 +13,8 @@ import (
 type WorkloadRecord struct {
 	ID, ProjectID, Name string
 	// FirstStartID is the start that was recorded with the workload.
-	FirstStartID    string
-	Spec            StoredSpec
+	FirstStartID string
+	Spec         StoredSpec
 	// StdinContent is the input that a new workload refers to. Only a creation
 	// sets it, and a read leaves it nil.
 	StdinContent    *ContentRef

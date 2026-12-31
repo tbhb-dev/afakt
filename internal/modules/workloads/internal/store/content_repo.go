@@ -103,13 +103,13 @@ func (s *Store) DiscardContent(ctx context.Context, id string, now time.Time) er
 
 // StoredInput returns the record of an available input. It fails with
 // [workloads.ErrContentDamaged] without one.
-func (s *Store) StoredInput(ctx context.Context, id string) (workloads.Content, error) {
+func (s *Store) StoredInput(ctx context.Context, contentID string) (workloads.Content, error) {
 	const query = `SELECT object_name, object_nuid, size, digest FROM workload_content
 		WHERE id=$1 AND state='available' AND start_id IS NULL`
 
 	var content workloads.Content
 
-	key, err := s.db.ID("workload_content", id)
+	key, err := s.db.ID("workload_content", contentID)
 	if err != nil {
 		return content, err
 	}
@@ -125,7 +125,7 @@ func (s *Store) StoredInput(ctx context.Context, id string) (workloads.Content, 
 		return content, fmt.Errorf("read the input's record: %w", err)
 	}
 
-	content.ID = id
+	content.ID = contentID
 
 	return content, nil
 }

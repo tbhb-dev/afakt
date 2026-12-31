@@ -26,7 +26,10 @@ func TestInput(t *testing.T) {
 	} {
 		client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
 			checkRoute(t, req, http.MethodGet, "/v1/workload-instances/one/input")
-			checkQuery(t, req, map[string]string{"id": "worker", "run": "2", "reservation": "5"})
+
+			if req.URL.RawQuery != "id=worker&reservation=5&run=2" {
+				t.Errorf("query = %s", req.URL.RawQuery)
+			}
 
 			media := test.media
 			if media == "" {

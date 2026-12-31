@@ -15,17 +15,17 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
-// withInput runs with in as standard input, and returns the reference that the
+// withInput runs with source as standard input, and returns the reference that the
 // workload was created with, the exit status and what went to standard error.
 func withInput(
-	ctx context.Context, fake *fakeServer, in io.Reader,
+	ctx context.Context, fake *fakeServer, source io.Reader,
 ) (*workloads.WorkloadContentRef, int, string) {
 	var stdout, stderr, errs strings.Builder
 
 	var created *workloads.WorkloadContentRef
 
 	request := baseRequest(fake, &stdout, &stderr, &errs)
-	request.Input = in
+	request.Input = source
 	create := request.Ops.Create
 	request.Ops.Create = func(
 		ctx context.Context, server run.Server, spec run.Spec,
@@ -49,7 +49,11 @@ func TestRunStoresAllOfStandardInputBeforeItCreates(t *testing.T) {
 		"abc": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
 	} {
 		fake := newFakeServer()
-		ref, code, errs := withInput(t.Context(), fake, iotest.OneByteReader(strings.NewReader(input)))
+		ref, code, errs := withInput(
+			t.Context(),
+			fake,
+			iotest.OneByteReader(strings.NewReader(input)),
+		)
 
 		if code != 0 || fake.input != input || fake.inputDigest != digest ||
 			ref == nil || ref.Digest != digest || ref.Size != len(input) {
@@ -64,7 +68,7 @@ func TestRunCreatesNothingWithoutTheWholeInput(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
-		in    io.Reader
+		input io.Reader
 		setup func(*fakeServer)
 		want  string
 	}{
@@ -90,7 +94,7 @@ func TestRunCreatesNothingWithoutTheWholeInput(t *testing.T) {
 		fake.onCreate = func() { created = true }
 		test.setup(fake)
 
-		_, code, errs := withInput(t.Context(), fake, test.in)
+		_, code, errs := withInput(t.Context(), fake, test.input)
 
 		if code != 125 || created || !strings.Contains(errs, test.want) {
 			t.Errorf("%s: code %d, created %t, %q", name, code, created, errs)
@@ -102,7 +106,7 @@ func TestRunGivesUpAnInputThatNeverEnds(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
-	in, out := io.Pipe()
+	source, out := io.Pipe()
 
 	defer func() { _ = out.Close() }()
 
@@ -111,7 +115,7 @@ func TestRunGivesUpAnInputThatNeverEnds(t *testing.T) {
 	fake := newFakeServer()
 	fake.onCreate = func() { t.Error("created a workload") }
 
-	_, code, errs := withInput(ctx, fake, in)
+	_, code, errs := withInput(ctx, fake, source)
 	if code == 0 || fake.input != "" {
 		t.Errorf("code %d, stored %q, %q", code, fake.input, errs)
 	}

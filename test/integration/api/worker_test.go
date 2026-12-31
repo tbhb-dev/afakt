@@ -155,6 +155,8 @@ func (s *workerServer) claimStart(req workerhttp.ClaimStartRequestObject) (any, 
 	return workerhttp.ClaimStart200JSONResponse{
 		Ended: nil,
 		Receipt: &worker.StartClaimReceipt{
+			StdinContent: nil,
+
 			Control:    6,
 			Run:        3,
 			ClaimedAt:  "2026-12-30T14:00:00Z",

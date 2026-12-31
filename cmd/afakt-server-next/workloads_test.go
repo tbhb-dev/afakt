@@ -185,10 +185,8 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 		return
 	}
 
-	input := storeTestInput(t, people)
-	record := createTestWorkload(t, people, input)
+	record := createTestWorkload(t, people)
 	claim := claimTestStart(t, work, record.FirstStartID)
-	checkStartInput(t, work, record.FirstStartID, claim, input)
 	checkStartToken(t, supervisor, record.FirstStartID, claim)
 	finishTestStart(t, work, record.FirstStartID, claim)
 	checkFinishedWorkload(t, people, record)
@@ -283,7 +281,7 @@ func assertLinkHTTP2(t *testing.T, socket string) {
 
 // fixtureInput is the largest input that there is, far over the usual limit of a
 // request's body.
-var fixtureInput = bytes.Repeat([]byte("prompt!\n"), 1<<20)
+func fixtureInput() []byte { return bytes.Repeat([]byte("prompt!\n"), 1<<20) }
 
 func storeTestInput(
 	t *testing.T, client *workloads.ClientWithResponses,
@@ -292,13 +290,14 @@ func storeTestInput(
 
 	var missing workloads.WorkloadContentRef
 
+	input := fixtureInput()
 	params := &workloads.CreateWorkloadInputParams{
-		Size:   strconv.Itoa(len(fixtureInput)),
-		Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(fixtureInput)),
+		Size:   strconv.Itoa(len(input)),
+		Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(input)),
 	}
 
 	stored, err := client.CreateWorkloadInputWithBodyWithResponse(
-		t.Context(), params, "application/octet-stream", bytes.NewReader(fixtureInput),
+		t.Context(), params, "application/octet-stream", bytes.NewReader(input),
 	)
 	if err != nil {
 		t.Fatal(workloadError(err))
@@ -320,7 +319,7 @@ func storeTestInput(
 // The worker that holds the claim gets all of the input, and nobody else does.
 func checkStartInput(
 	t *testing.T, client *worker.ClientWithResponses, startID string,
-	claim worker.StartClaimRequest, ref workloads.WorkloadContentRef,
+	claim worker.StartClaimRequest,
 ) {
 	t.Helper()
 
@@ -335,24 +334,26 @@ func checkStartInput(
 		return
 	}
 
-	if answer == nil || !bytes.Equal(answer.Body, fixtureInput) || ref.Size != len(fixtureInput) {
+	if answer == nil || !bytes.Equal(answer.Body, fixtureInput()) {
 		t.Fatal("the worker didn't get the whole input")
 	}
 
 	params.Reservation++
 
 	_, err = client.ReadWorkloadInstanceInputWithResponse(t.Context(), startID, params)
-	if refused, ok := errors.AsType[*sdk.Error](err); !ok || refused.Status != http.StatusConflict {
+
+	refused, ok := errors.AsType[*sdk.Error](err)
+	if !ok || refused.Status != http.StatusConflict {
 		t.Fatalf("another reservation got %v", err)
 	}
 }
 
-func createTestWorkload(
-	t *testing.T, client *workloads.ClientWithResponses, input workloads.WorkloadContentRef,
-) workloads.Workload {
+func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) workloads.Workload {
 	t.Helper()
 
 	var missing workloads.Workload
+
+	input := storeTestInput(t, client)
 
 	spec := workloads.WorkloadSpec{
 		Type:      workloads.WorkloadSpecTypeJob,
@@ -485,6 +486,8 @@ func claimTestStart(
 		receipt.LlmProfile == nil || *receipt.LlmProfile != fixtureProfile {
 		t.Fatal("claim did not preserve the command and model profile")
 	}
+
+	checkStartInput(t, client, startID, claim)
 
 	return claim
 }

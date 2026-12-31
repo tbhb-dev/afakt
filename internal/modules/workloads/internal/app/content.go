@@ -41,7 +41,7 @@ type ContentService struct {
 func NewContentService(d Deps, project string, now func() time.Time) *ContentService {
 	return &ContentService{
 		records: d.Store, objects: d.Content, project: project,
-		now: now,
+		now:       now,
 		log:       slog.New(slog.DiscardHandler),
 		writes:    make(chan struct{}, domain.MaxInputWrites),
 		transfers: make(chan struct{}, domain.MaxInputTransfers),

@@ -116,9 +116,9 @@ type claimed struct {
 	LLMProfile string    `json:"llmProfile,omitempty"`
 	// StdinContent is the stored input that the input file has to have.
 	StdinContent *workloads.ContentRef `json:"stdinContent,omitempty"`
-	Stopped    bool      `json:"stopped,omitempty"`
-	Ended      string    `json:"ended,omitempty"` // The outcome of a start that has ended.
-	Reason     string    `json:"reason,omitempty"`
+	Stopped      bool                  `json:"stopped,omitempty"`
+	Ended        string                `json:"ended,omitempty"` // The outcome of a start that has ended.
+	Reason       string                `json:"reason,omitempty"`
 }
 
 // answered is what the server said last about a start.

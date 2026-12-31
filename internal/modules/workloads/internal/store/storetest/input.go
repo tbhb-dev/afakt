@@ -28,6 +28,7 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 
 	request := createRequest("with-input")
 	request.Spec.Containers[0].StdinContent = &ref
+
 	created, err := fixture.records.reports.CreateWorkload(ctx, request)
 	if created.WorkloadID == "" {
 		// The offer to a worker can fail on rows of other checks, after the creation.

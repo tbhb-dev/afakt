@@ -82,25 +82,9 @@ func readInput(size int64, digest string, body io.Reader) ([]byte, error) {
 // once the bytes in the store have the recorded size and digest. An input that's
 // gone or damaged is [workloads.ErrContentDamaged], never a shorter answer.
 func (s *ContentService) ReadInput(ctx context.Context, claim workloads.Claim) ([]byte, error) {
-	row, err := s.records.ReadCredentials(ctx, claim)
+	ref, err := s.claimedInput(ctx, claim)
 	if err != nil {
 		return nil, err
-	}
-
-	if domain.Hold(domain.InputMessage, row.Start, row.Worker, claim) != domain.Holds {
-		return nil, workloads.ErrClaimRefused
-	}
-
-	var spec workloads.JobSpec
-
-	// A decoder's error can quote the spec.
-	if json.Unmarshal([]byte(row.Spec), &spec) != nil {
-		return nil, errClaimSpec
-	}
-
-	ref := stdinContent(spec)
-	if ref == nil {
-		return nil, workloads.ErrNoInput
 	}
 
 	select {
@@ -125,4 +109,33 @@ func (s *ContentService) ReadInput(ctx context.Context, claim workloads.Claim) (
 	}
 
 	return data, nil
+}
+
+// claimedInput returns the reference to the input of a start whose claim the
+// sender holds.
+func (s *ContentService) claimedInput(
+	ctx context.Context, claim workloads.Claim,
+) (*workloads.ContentRef, error) {
+	row, err := s.records.ReadCredentials(ctx, claim)
+	if err != nil {
+		return nil, err
+	}
+
+	if domain.Hold(domain.InputMessage, row.Start, row.Worker, claim) != domain.Holds {
+		return nil, workloads.ErrClaimRefused
+	}
+
+	var spec workloads.JobSpec
+
+	// A decoder's error can quote the spec.
+	if json.Unmarshal([]byte(row.Spec), &spec) != nil {
+		return nil, errClaimSpec
+	}
+
+	ref := stdinContent(spec)
+	if ref == nil {
+		return nil, workloads.ErrNoInput
+	}
+
+	return ref, nil
 }

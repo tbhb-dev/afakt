@@ -224,7 +224,10 @@ func fakeCreate(
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: spec.VCPUs, Memory: spec.Memory},
 		Containers: []workloads.WorkloadContainer{
-			{Name: "main", Image: spec.Image, Command: spec.Command},
+			{
+				Name: "main", Image: spec.Image, Command: spec.Command,
+				StdinContent: spec.StdinContent,
+			},
 		},
 		LlmProfile:  nil,
 		Credentials: nil,
@@ -323,7 +326,10 @@ func baseRequest(fake *fakeServer, out, errOut, errs io.Writer) run.Request {
 			LLMProfile:  testProfile,
 			GitHubToken: testSecretName,
 			Command:     []string{"/bin/agent"},
+
+			StdinContent: nil,
 		},
+		Input:        nil,
 		Ops:          fakeOps(fake),
 		PollInterval: time.Millisecond,
 		Out:          out,

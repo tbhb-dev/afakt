@@ -83,7 +83,8 @@ func TestCreateWorkloadInput(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			mux.ServeHTTP(recorder, request)
 
-			if recorder.Code != test.status || !strings.Contains(recorder.Body.String(), test.want) {
+			if recorder.Code != test.status ||
+				!strings.Contains(recorder.Body.String(), test.want) {
 				t.Errorf("status %d, body %q", recorder.Code, recorder.Body.String())
 			}
 		})

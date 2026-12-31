@@ -376,6 +376,7 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
+		Input:        nil,
 		AllowPrivate: nil,
 		Model:        nil,
 		SignedIn:     nil,
@@ -392,6 +393,8 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
+
+			StdinContent: nil,
 		},
 		ServerSocket: server.Addr().String(),
 	}

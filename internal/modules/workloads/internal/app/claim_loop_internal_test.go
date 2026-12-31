@@ -446,7 +446,10 @@ func TestWorkerSaysWhyItRefusesAnImage(t *testing.T) {
 	disk.dir = t.TempDir()
 	disk.prepareError = workloads.PreparationError{
 		Reason: domain.ImageInvalid,
-		Cause:  &workloads.ImageError{Kind: workloads.ErrUnsupported, Reason: "the image's USER is 101"},
+		Cause: &workloads.ImageError{
+			Kind:   workloads.ErrUnsupported,
+			Reason: "the image's USER is 101",
+		},
 	}
 	claim := loopClaim()
 	server.offer.Reserved = []workloads.Offer{

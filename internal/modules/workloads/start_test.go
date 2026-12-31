@@ -481,7 +481,9 @@ func TestFolderEndPrecedesLateStop(t *testing.T) {
 func TestFolderNeedsInput(t *testing.T) {
 	t.Parallel()
 
-	needs := workloads.Folder{Unbooted: true, StdinContent: new(workloads.ContentRef)}
+	var needs workloads.Folder
+
+	needs.Unbooted, needs.StdinContent = true, new(workloads.ContentRef)
 
 	for name, test := range map[string]struct {
 		change func(*workloads.Folder)

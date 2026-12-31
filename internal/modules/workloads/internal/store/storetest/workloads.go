@@ -212,6 +212,7 @@ func finishWorkload(t *testing.T, store *Server, database *sql.DB, first string)
 		FirstStartID:           startPrefix + "1",
 		Name:                   "build",
 		Spec:                   "{}",
+		StdinContent:           nil,
 		CreatedAt:              start,
 		FirstClaimedAt:         start.Add(time.Hour),
 		TTL:                    time.Hour,
