@@ -57,6 +57,9 @@ type Station struct {
 
 	// turn has one join, leave, removal or start of a session at a time.
 	turn sync.Mutex
+	// gone is the ID that the server removed, until the worker has forgotten that
+	// server. turn guards it.
+	gone string
 	// ready says that the server has taken a report of the present session.
 	ready atomic.Bool
 
@@ -80,8 +83,8 @@ func NewStation(
 ) *Station {
 	return &Station{
 		member: member, joiner: NewJoiner(member), about: about, dial: dial, relay: relay,
-		folders: folders, log: log, turn: sync.Mutex{}, ready: atomic.Bool{}, mu: sync.Mutex{},
-		changed: make(chan struct{}), present: nil,
+		folders: folders, log: log, turn: sync.Mutex{}, gone: "", ready: atomic.Bool{},
+		mu: sync.Mutex{}, changed: make(chan struct{}), present: nil,
 	}
 }
 
@@ -237,7 +240,7 @@ func (s *Station) Serve(ctx context.Context, report func(context.Context, Attach
 		changed := s.changed
 		s.mu.Unlock()
 
-		session, server, err := s.open()
+		session, server, err := s.open(ctx)
 		if err == nil {
 			said = ""
 
@@ -273,10 +276,21 @@ func (s *Station) Serve(ctx context.Context, report func(context.Context, Attach
 }
 
 // open returns a session of the worker's server, and its client. It fails with
-// [ErrNoServer] without a server.
-func (s *Station) open() (*Session, WorkerServer, error) {
+// [ErrNoServer] without a server. A server that has removed the worker is forgotten
+// first.
+func (s *Station) open(ctx context.Context) (*Session, WorkerServer, error) {
 	s.turn.Lock()
 	defer s.turn.Unlock()
+
+	if s.gone != "" {
+		err := s.forget(ctx, s.gone)
+		if err != nil {
+			return nil, nil, fmt.Errorf("the removed worker couldn't end each virtual "+
+				"machine: %w", err)
+		}
+
+		s.gone = ""
+	}
 
 	session, err := NewSession(s.member, s.log)
 	if err != nil {
@@ -336,34 +350,23 @@ func (s *Station) serve(
 	}
 }
 
-// removed ends the virtual machines of a removed worker, keeps their disks, and
-// forgets the server. It keeps the lasting key. Until every machine has its order to
-// end, it keeps the server, and tries again.
+// removed notes that the server has removed the worker. [Station.open] then ends its
+// virtual machines, keeps their disks, and forgets the server, but keeps the lasting
+// key. Until every machine has its order to end, it keeps the server, and tries again.
 func (s *Station) removed(ctx context.Context, workerID string) {
 	s.log.WarnContext(ctx, "somebody removed this worker on the server: it stops its "+
 		"virtual machines, keeps their disks, and then waits for afakt worker join",
 		"id", workerID)
 
-	for ctx.Err() == nil {
-		err := s.forget(ctx, workerID)
-		if err == nil {
-			return
-		}
-
-		s.log.WarnContext(ctx, "the removed worker couldn't end each virtual machine, and "+
-			"tries again", "error", err)
-
-		select {
-		case <-ctx.Done():
-		case <-time.After(interval):
-		}
-	}
-}
-
-func (s *Station) forget(ctx context.Context, workerID string) error {
 	s.turn.Lock()
 	defer s.turn.Unlock()
 
+	s.gone = workerID
+}
+
+// forget ends the virtual machines of the removed worker with this ID, and forgets
+// its server. The caller holds turn.
+func (s *Station) forget(ctx context.Context, workerID string) error {
 	// A leave and another join may have come first.
 	record, err := s.member.Records.Read()
 	if errors.Is(err, ErrNoServer) || err == nil && record.WorkerID != workerID {

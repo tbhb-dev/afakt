@@ -10,6 +10,7 @@ package main
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -288,6 +289,9 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 	// A renewal, a leave, a join with a used key, and a removal.
 	renewals := server.asked("POST /v1/token")
 	worker.clock.set(30 * time.Minute)
+	// A request has the certificate renewed. Without one, the session looks at the
+	// clock only once a minute, and a report that waits for news sends nothing.
+	server.createWorkload()
 	eventually(t, "a renewal", func() bool { return server.asked("POST /v1/token") > renewals })
 	worker.clock.set(0)
 	worker.leave()
@@ -314,12 +318,42 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 
 	server.secrets = append(server.secrets,
 		base64.StdEncoding.EncodeToString(key)[:64], hex.EncodeToString(key)[:64])
-	searchSecrets(t, server, worker.log.String())
+	searchSecrets(t, server, worker.log.String(), kept(t, worker.dir))
+}
+
+// kept is each record that the worker's folder has, apart from its lasting key.
+func kept(t *testing.T, dir string) string {
+	t.Helper()
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	var all strings.Builder
+
+	err = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() || path == "lasting.key" {
+			return err
+		}
+
+		data, err := root.ReadFile(path)
+		all.Write(data)
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return all.String()
 }
 
 // searchSecrets looks for each proof that went over the wire, and for what any
 // token, certificate request or key looks like, in all that both programs wrote.
-func searchSecrets(t *testing.T, server *testServer, workerLog string) {
+func searchSecrets(t *testing.T, server *testServer, workerLog, workerFolder string) {
 	t.Helper()
 
 	proofs := server.proofs()
@@ -331,7 +365,7 @@ func searchSecrets(t *testing.T, server *testServer, workerLog string) {
 
 	for place, text := range map[string]string{
 		"the worker's log": workerLog, "the server's log": server.log.String(),
-		"an answer": strings.Join(server.answers, "\n"),
+		"an answer": strings.Join(server.answers, "\n"), "the worker's folder": workerFolder,
 	} {
 		for _, shape := range []string{
 			"afakt_wt_", "eyJ", "CERTIFICATE REQUEST", "PRIVATE KEY",

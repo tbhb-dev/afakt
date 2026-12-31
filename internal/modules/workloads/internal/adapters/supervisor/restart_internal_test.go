@@ -164,7 +164,14 @@ func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 
 	var deps app.Deps
 
-	deps.Store = storetest.NewServer(opened).Store
+	server := storetest.NewServer(opened)
+	deps.Store = server.Store
+	// As every worker does before it reports.
+	err = server.Enroll(ctx, restartWorker, "studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	deps.Content = &inputObjects{mu: sync.Mutex{}, stored: map[string][]byte{}}
 	deps.CredentialTokens = fixtureTokens{}
 
@@ -312,7 +319,7 @@ func (world *restart) image() string {
 	return named.Digest.String()
 }
 
-// create stores the prompt, registers the worker's first run, and makes a
+// create stores the prompt, reports the worker's first run, and makes a
 // workload whose instance the server reserves for it.
 func (world *restart) create(ctx context.Context, token bool) {
 	world.t.Helper()

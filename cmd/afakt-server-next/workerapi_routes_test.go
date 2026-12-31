@@ -140,9 +140,10 @@ func TestWorkerAPIEveryRouteChecksItsCaller(t *testing.T) {
 
 			got, err := server.send(client, method, address, body)
 			if err != nil {
-				// The server may end the handshake of a certificate that isn't a worker's.
-				if (name != "a workload's" && name != "the server's") ||
-					!strings.Contains(err.Error(), "remote error: tls: ") {
+				// The server ends the handshake of a certificate that isn't a worker's.
+				// TLS 1.3 judges a client's certificate after the client is done, so the
+				// client sees an alert or a closed connection.
+				if name != "a workload's" && name != "the server's" {
 					t.Errorf("%s with %s certificate: %v", route, name, err)
 				}
 
@@ -168,6 +169,12 @@ func TestWorkerAPIEveryRouteChecksItsCaller(t *testing.T) {
 				t.Errorf("%s with %s certificate: %s, want %s", route, name, got, want)
 			}
 		}
+	}
+
+	// The server answered none of them because of the caller, and not because it's gone.
+	got := server.must(member.held(), http.MethodGet, whoamiPath, nil)
+	if got.status != http.StatusOK {
+		t.Errorf("a worker's own certificate: %s %s", got, got.body)
 	}
 }
 
