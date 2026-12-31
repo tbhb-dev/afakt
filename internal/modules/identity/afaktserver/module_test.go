@@ -6,6 +6,7 @@ package afaktserver_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
@@ -48,6 +49,7 @@ func deps(t *testing.T) afaktserver.Deps {
 		Config: identity.DefaultConfig(), DB: opened.For("identity"),
 		DeploymentID: opened.DeploymentID, Keys: noKeys{ServerKeys: nil},
 		Hold: ownership.Hold{Lock: held{}, Path: "", Sole: true},
+		Log:  slog.New(slog.DiscardHandler),
 	}
 }
 
@@ -80,6 +82,14 @@ func TestNewRefuses(t *testing.T) {
 	_, err := afaktserver.New(none)
 	if err == nil {
 		t.Error("New took nothing")
+	}
+
+	silent := deps(t)
+	silent.Log = nil
+
+	_, err = afaktserver.New(silent)
+	if err == nil {
+		t.Error("New took no log")
 	}
 
 	invalid := deps(t)

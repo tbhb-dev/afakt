@@ -5,6 +5,8 @@ package storetest
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
@@ -55,4 +57,11 @@ func (k *serverKeys) DeleteServerKey(_ context.Context, name string) error {
 	delete(k.items, name)
 
 	return nil
+}
+
+func (k *serverKeys) ListServerKeys(context.Context) ([]string, error) {
+	k.mutex.Lock()
+	defer k.mutex.Unlock()
+
+	return slices.Collect(maps.Keys(k.items)), nil
 }

@@ -40,6 +40,9 @@ func (MacOS) Point(link, target string) error {
 	return Point(link, target)
 }
 
+// Explain returns err, because this system follows each symbolic link.
+func (MacOS) Explain(err error) error { return err }
+
 // Sync flushes a folder.
 func (MacOS) Sync(folder string) error {
 	return Sync(folder)

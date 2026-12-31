@@ -110,7 +110,7 @@ func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, instance w
 	}
 
 	d.work.start(ctx, "boot "+instance.Dir,
-		func() error { return d.Folders.Boot(ctx, instance, d.free) },
+		func() error { return d.Folders.Boot(ctx, instance, sender.Run, d.free) },
 		func(err error) {
 			d.log.WarnContext(
 				ctx,
@@ -125,6 +125,7 @@ func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, instance w
 
 func dueToBoot(instance workloads.Folder, now time.Time) bool {
 	return instance.Claimed && instance.Unbooted && !instance.Held && instance.Cause == nil &&
+		!instance.NeedsInput() &&
 		instance.Answer == "" && !instance.RecordedEnd() && instance.Overdue(now) == ""
 }
 

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The worker tokens.
+type: object
+additionalProperties: false
+required: [tokens]
+properties:
+  tokens: {description: The tokens., type: array, maxItems: 10000, items: {$ref: ./WorkerToken.yaml}}
