@@ -6,7 +6,9 @@ package supervisor
 // What the tests ask of the built proxy and of its stand-in, about the sandbox.
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"os"
@@ -57,4 +59,34 @@ func inherited() (net.Conn, net.Conn, error) {
 	control, controlErr := sockets.Inherited(handover.ControlDescriptor, "supervisor")
 
 	return guest, control, errors.Join(guestErr, controlErr)
+}
+
+type fixtureDialer struct{ address string }
+
+// Dial is as [connections.Dialer] says.
+func (d fixtureDialer) Dial(
+	ctx context.Context,
+	name string,
+	port uint16,
+) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
+	if name != "api.github.com" || port != 443 {
+		return nil, errFixtureSite
+	}
+
+	conn, err := new(net.Dialer).DialContext(ctx, "tcp", d.address)
+	if err != nil {
+		return nil, fmt.Errorf("dial the test site: %w", err)
+	}
+
+	if tcp, ok := conn.(*net.TCPConn); ok {
+		return tcp, nil
+	}
+
+	_ = conn.Close()
+
+	return nil, errFixtureConnection
 }

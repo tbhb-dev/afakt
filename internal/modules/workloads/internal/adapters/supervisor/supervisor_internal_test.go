@@ -39,9 +39,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -892,36 +890,6 @@ func githubProxy() error {
 	proxy.RegisterSupervisor(mux)
 
 	return proxy.Run(context.Background())
-}
-
-type fixtureDialer struct{ address string }
-
-// Dial is as [connections.Dialer] says.
-func (d fixtureDialer) Dial(
-	ctx context.Context,
-	name string,
-	port uint16,
-) (interface {
-	net.Conn
-	CloseWrite() error
-}, error,
-) {
-	if name != "api.github.com" || port != 443 {
-		return nil, errFixtureSite
-	}
-
-	conn, err := new(net.Dialer).DialContext(ctx, "tcp", d.address)
-	if err != nil {
-		return nil, fmt.Errorf("dial the test site: %w", err)
-	}
-
-	if tcp, ok := conn.(*net.TCPConn); ok {
-		return tcp, nil
-	}
-
-	_ = conn.Close()
-
-	return nil, errFixtureConnection
 }
 
 func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certificate {
