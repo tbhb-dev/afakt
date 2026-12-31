@@ -109,16 +109,15 @@ type guest struct {
 }
 
 // RunInstance boots the instance from the server in the folder of instance, once, if it's
-// due and the worker has the room. run is the current one of the worker's program,
-// which the boot names to the server. reissue gets what its supervisor needs for the
+// due and the worker has the room. reissue gets what its supervisor needs for the
 // workload API, once the images are there.
 func (p Provider) RunInstance(
-	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
 	reissue Reissue,
 ) error {
 	p.reissue = reissue
 
-	return p.bootOnce(ctx, instance, run, room, p.launchInstance)
+	return p.bootOnce(ctx, instance, room, p.launchInstance)
 }
 
 func (p Provider) controlSocket(dir string) string {
@@ -197,9 +196,11 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
+	var given handover.Access
+
 	err := handle.stageBoot(ctx, dir, plan, p.imageSource())
 	if err == nil && p.vouch != nil {
-		_, err = p.vouch(ctx)
+		given, err = p.vouch(ctx)
 	}
 
 	if err != nil {
@@ -240,6 +241,10 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	handle.child = cmd.Process
 	go handle.reap(cmd, dir, lock, output)
+
+	if p.vouch != nil {
+		p.give(handle, given)
+	}
 
 	return nil
 }

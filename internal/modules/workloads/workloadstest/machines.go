@@ -235,7 +235,7 @@ func (m *Machines) Tokens() []string {
 // Boot starts the virtual machine of a claimed instance, once. As the folders of a
 // worker do before they start a supervisor, it asks for the supervisor's token first.
 func (m *Machines) Boot(
-	ctx context.Context, instance workloads.Folder, _ int64, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
 	reissue func(context.Context) (handover.Access, error),
 ) error {
 	if !room(ctx) {

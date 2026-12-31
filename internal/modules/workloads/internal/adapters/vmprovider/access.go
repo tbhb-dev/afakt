@@ -4,16 +4,20 @@
 package vmprovider
 
 // The worker gets what a supervisor needs for the workload API right before it starts
-// it.
+// it, and gives it to the supervisor over the pipe whose end says that the worker is
+// gone.
 
 import (
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"os"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
@@ -21,6 +25,8 @@ const (
 	// The first wait after a try for a token that failed. Each one that follows is
 	// twice as long, up to the longest.
 	firstPause, longestPause = time.Second, 8 * time.Second
+	// accessLimit is how long the worker's document may take to reach a supervisor.
+	accessLimit = 10 * time.Second
 )
 
 var errNoAccess = errors.New("the server gave no token for the supervisor in the time of the boot")
@@ -79,4 +85,40 @@ func mustNotBoot(err error) bool {
 
 	return refused || errors.Is(err, workloads.ErrInstanceEnded) ||
 		errors.Is(err, workloads.ErrRunSuperseded) || errors.Is(err, workloads.ErrRemoved)
+}
+
+// give writes the document into the pipe of the supervisor that has started. A
+// supervisor that gets none ends without a boot, and its log says why.
+func (p Provider) give(handle *guest, given handover.Access) {
+	// The supervisor has the only end that reads from now on, so that a write fails
+	// once it's gone.
+	_ = p.life.Close()
+
+	err := given.Encode(handle.life)
+	if err != nil {
+		slog.Warn("the supervisor didn't get its token", "folder", handle.dir, "reason", err)
+
+		_ = handle.life.Close()
+	}
+}
+
+// fromWorker takes what the worker that started the supervisor gives over their pipe:
+// first the document for the workload API, and then the pipe's end, which says that the
+// worker is gone. Without the whole document in time, nothing boots.
+func fromWorker(client Client, stopping *halt) (attachment, error) {
+	life := osdrivers.InheritedPipe(client.Pipe)
+
+	return fromPipe(life, client, stopping)
+}
+
+func fromPipe(life *os.File, client Client, stopping *halt) (attachment, error) {
+	given, err := handover.ReceiveAccess(life, accessLimit)
+	if err != nil {
+		return attachment{}, err
+	}
+
+	attached := attachClient(life, client, stopping)
+	attached.access = given
+
+	return attached, nil
 }
