@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mb4yp7w9e4gs7dpjzmqtsy2z
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: "the supervisor connects to a name for a workload"
+  when: "the workload proxy connects to a name for a workload"
   system: supervisor
   shall: "connect only to an address that it checked against the built-in deny list, without looking the name up again"
 x-afakt-reason: "A name server can give a public address for the check and a private one right after."
