@@ -27,17 +27,8 @@ func NewDirectory(d Deps, version string, reports *ReportService) *Directory {
 	return &Directory{registry: d.Store, version: version, reports: reports}
 }
 
-// Worker is a record and whether the worker is ready now.
-type Worker struct {
-	workloads.WorkerRecord
-
-	Ready workloads.Condition // No column has it. Each read works it out.
-	// Held is what the server has on the worker. Only [Directory.Get] reads it.
-	Held workloads.Held
-}
-
 // List returns the workers by name.
-func (d *Directory) List(ctx context.Context) ([]Worker, error) {
+func (d *Directory) List(ctx context.Context) ([]workloads.Worker, error) {
 	records, err := d.registry.ListWorkers(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list workers: %w", err)
@@ -50,10 +41,10 @@ func (d *Directory) List(ctx context.Context) ([]Worker, error) {
 	)
 
 	now := time.Now()
-	found := make([]Worker, 0, len(records))
+	found := make([]workloads.Worker, 0, len(records))
 
 	for _, record := range records {
-		found = append(found, Worker{
+		found = append(found, workloads.Worker{
 			WorkerRecord: record,
 			Ready:        record.ConditionAt(now, d.version),
 			Held:         workloads.Held{Workloads: nil, Total: 0},
@@ -64,18 +55,18 @@ func (d *Directory) List(ctx context.Context) ([]Worker, error) {
 }
 
 // Get returns the worker with this name or ID.
-func (d *Directory) Get(ctx context.Context, ref string) (Worker, error) {
+func (d *Directory) Get(ctx context.Context, ref string) (workloads.Worker, error) {
 	record, err := d.registry.ReadWorker(ctx, ref)
 	if err != nil {
-		return Worker{}, fmt.Errorf("get worker: %w", err)
+		return workloads.Worker{}, fmt.Errorf("get worker: %w", err)
 	}
 
 	held, err := d.registry.HeldWorkloads(ctx, record.ID)
 	if err != nil {
-		return Worker{}, fmt.Errorf("get worker: %w", err)
+		return workloads.Worker{}, fmt.Errorf("get worker: %w", err)
 	}
 
-	return Worker{
+	return workloads.Worker{
 		WorkerRecord: record, Ready: record.ConditionAt(time.Now(), d.version), Held: held,
 	}, nil
 }
