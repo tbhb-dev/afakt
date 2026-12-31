@@ -34,7 +34,7 @@ const (
 	// sandboxed is the name of the copy of this program that stands in for the proxy in its sandbox. A sandboxed
 	// program gets no variable of this process, so its name says what it is.
 	sandboxed = "sandboxed-proxy.exe"
-	limited        = 30 * time.Second
+	limited   = 30 * time.Second
 )
 
 // The helper stands in for the proxy, or for its supervisor.

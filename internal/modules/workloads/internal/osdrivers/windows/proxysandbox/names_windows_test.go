@@ -71,7 +71,8 @@ func asksAndHears(network, address string) bool {
 
 	length, err := io.ReadAtLeast(conn, got, before+dnsHeader)
 
-	return err == nil && length >= before+dnsHeader && binary.BigEndian.Uint16(got[before:]) == questionID
+	return err == nil && length >= before+dnsHeader &&
+		binary.BigEndian.Uint16(got[before:]) == questionID
 }
 
 // answeredBy asks each server over UDP and TCP, and returns what answered.
@@ -98,7 +99,11 @@ func nameServers(t *testing.T) []string {
 	length := uint32(len(buffer))
 	first := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buffer[0]))
 	check(t, windows.GetAdaptersAddresses(
-		windows.AF_UNSPEC, windows.GAA_FLAG_SKIP_ANYCAST|windows.GAA_FLAG_SKIP_MULTICAST, 0, first, &length,
+		windows.AF_UNSPEC,
+		windows.GAA_FLAG_SKIP_ANYCAST|windows.GAA_FLAG_SKIP_MULTICAST,
+		0,
+		first,
+		&length,
 	))
 
 	own := map[netip.Addr]bool{}
@@ -128,7 +133,8 @@ func nameServers(t *testing.T) []string {
 
 	for _, address := range listed {
 		at := netip.AddrPortFrom(address, 53).String()
-		if !own[address] && !address.IsLoopback() && !placeholders.Contains(address) && !slices.Contains(servers, at) {
+		if !own[address] && !address.IsLoopback() && !placeholders.Contains(address) &&
+			!slices.Contains(servers, at) {
 			servers = append(servers, at)
 		}
 	}

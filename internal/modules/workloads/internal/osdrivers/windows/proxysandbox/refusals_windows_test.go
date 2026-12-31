@@ -197,7 +197,14 @@ func TestSandboxRefusesTheSupervisor(t *testing.T) {
 	t.Cleanup(func() { _ = output.Close() })
 
 	handle := windows.Handle(input.Fd())
-	check(t, windows.SetHandleInformation(handle, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT))
+	check(
+		t,
+		windows.SetHandleInformation(
+			handle,
+			windows.HANDLE_FLAG_INHERIT,
+			windows.HANDLE_FLAG_INHERIT,
+		),
+	)
 
 	memory := []byte(secret)
 
@@ -255,7 +262,11 @@ func TestSandboxRefusesTheSupervisor(t *testing.T) {
 	check(t, sandbox.Delete())
 	check(t, input.Close())
 
-	t.Logf("the Host Compute Service answered %s without the sandbox, and %s in it", free.Compute, got.Compute)
+	t.Logf(
+		"the Host Compute Service answered %s without the sandbox, and %s in it",
+		free.Compute,
+		got.Compute,
+	)
 
 	if len(got.Connected) != 0 {
 		t.Errorf("in the sandbox, the helper connected to %q", got.Connected)

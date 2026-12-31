@@ -168,10 +168,10 @@ func files(t *testing.T) tries {
 	var none supervisorsOwn
 
 	return tries{
-		Home:     secret.Name(),
-		Instance: instance,
-		Shared:   shared(t),
-		Program:  filepath.Join(system, "cmd.exe"),
+		Home:        secret.Name(),
+		Instance:    instance,
+		Shared:      shared(t),
+		Program:     filepath.Join(system, "cmd.exe"),
 		Of:          none,
 		NameServers: nil,
 	}
