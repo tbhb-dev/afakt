@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,7 +187,7 @@ func TestPartyIDs(t *testing.T) {
 
 	for _, bad := range []string{
 		"", ".", "..", "a/b", "../server", "a?b", "a#b", "a%2fb", "ü", "a b",
-		string(make([]byte, 129)),
+		string(make([]byte, 129)), strings.Repeat("w", 129),
 	} {
 		_, workerErr := issuer.WorkerCertificate(t.Context(), bad, plainRequest(t))
 		_, workloadErr := issuer.WorkloadCertificate(bad, plainRequest(t))
@@ -198,6 +199,40 @@ func TestPartyIDs(t *testing.T) {
 				t.Errorf("ID %q: %v", bad, err)
 			}
 		}
+	}
+}
+
+// Each certificate has the ID of its kind, and the authority's has the trust domain's.
+func TestIDs(t *testing.T) {
+	t.Parallel()
+
+	server := newServer(t)
+	issuer := server.start(t)
+
+	own, err := issuer.ServerCertificate()
+	own = must(t, own, err)
+	worker, err := issuer.WorkerCertificate(t.Context(), "w_1", plainRequest(t))
+	worker = must(t, worker, err)
+	workload, err := issuer.WorkloadCertificate("W-2.x", plainRequest(t))
+	workload = must(t, workload, err)
+
+	base := "spiffe://" + trustDomain
+
+	for want, got := range map[string]*x509.Certificate{
+		base:                     server.authority(t),
+		base + "/server":         must(t, own.Leaf, nil),
+		base + "/worker/w_1":     worker,
+		base + "/workload/W-2.x": workload,
+	} {
+		if !slices.Equal(uris(got), []string{want}) {
+			t.Errorf("got %q, want %s", uris(got), want)
+		}
+	}
+
+	// An ID of the longest length still gets one.
+	_, err = issuer.WorkloadCertificate(strings.Repeat("w", 128), plainRequest(t))
+	if err != nil {
+		t.Error(err)
 	}
 }
 

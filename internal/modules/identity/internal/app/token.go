@@ -12,6 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
@@ -53,20 +54,46 @@ func (i *Issuer) TokenKeys() (map[string]crypto.PublicKey, error) {
 
 // JoinToken signs the join token of the worker token that the caller names.
 func (i *Issuer) JoinToken(workerTokenID string) (identity.Token, error) {
-	return i.sign(func(trustDomain, tokenID string, now time.Time) (domain.Claims, error) {
-		return domain.JoinClaims(trustDomain, workerTokenID, tokenID, now)
+	return i.sign(func(
+		trustDomain spiffe.TrustDomain, tokenID string, now time.Time,
+	) (domain.Claims, error) {
+		subject, err := partyName(spiffe.WorkerTokenID, trustDomain, workerTokenID)
+		if err != nil {
+			return domain.Claims{}, err
+		}
+
+		audience, err := audienceName(trustDomain, spiffe.ServiceWorkerAPI)
+		if err != nil {
+			return domain.Claims{}, err
+		}
+
+		return domain.JoinClaims(subject.String(), audience.String(), tokenID, now), nil
 	})
 }
 
 // WorkloadToken signs one token of a workload's instance, for one service.
 func (i *Issuer) WorkloadToken(wanted identity.WorkloadToken) (identity.Token, error) {
-	return i.sign(func(trustDomain, tokenID string, now time.Time) (domain.Claims, error) {
-		return domain.WorkloadClaims(trustDomain, wanted, tokenID, now)
+	return i.sign(func(
+		trustDomain spiffe.TrustDomain, tokenID string, now time.Time,
+	) (domain.Claims, error) {
+		subject, err := partyName(spiffe.WorkloadID, trustDomain, wanted.WorkloadID)
+		if err != nil {
+			return domain.Claims{}, err
+		}
+
+		audience, err := audienceName(trustDomain, spiffe.Service(wanted.Audience))
+		if err != nil {
+			return domain.Claims{}, err
+		}
+
+		return domain.WorkloadClaims(
+			subject.String(), audience.String(), wanted, tokenID, now,
+		)
 	})
 }
 
 func (i *Issuer) sign(
-	claim func(trustDomain, tokenID string, now time.Time) (domain.Claims, error),
+	claim func(spiffe.TrustDomain, string, time.Time) (domain.Claims, error),
 ) (identity.Token, error) {
 	i.mutex.Lock()
 	defer i.mutex.Unlock()
