@@ -104,10 +104,10 @@ func newSigning(t *testing.T) signing {
 }
 
 // connect puts a new connection into the port, and returns the other end.
-func (s signing) connect() net.Conn {
+func (s signing) connect(ctx context.Context) net.Conn {
 	s.t.Helper()
 
-	host, far := socketPair(s.t.Context(), s.t)
+	host, far := socketPair(ctx, s.t)
 	if host == nil || far == nil {
 		panic("no connection") // nilaway doesn't know that socketPair never returns nil.
 	}
@@ -134,8 +134,8 @@ func (s signing) guest(routes *http.ServeMux) {
 		handler.RegisterHTTP(routes)
 	}
 
-	far := s.connect()
 	ctx, cancel := context.WithCancel(context.Background())
+	far := s.connect(ctx)
 	served := make(chan struct{})
 
 	go func() {
@@ -147,7 +147,7 @@ func (s signing) guest(routes *http.ServeMux) {
 				return
 			}
 
-			far = s.connect()
+			far = s.connect(ctx)
 		}
 	}()
 
@@ -191,9 +191,9 @@ func TestAStrayConnectionDoesNotCostTheBoot(t *testing.T) {
 	t.Parallel()
 
 	around := newSigning(t)
-	_ = around.connect().Close()
+	_ = around.connect(t.Context()).Close()
 
-	silent := around.connect()
+	silent := around.connect(t.Context())
 
 	around.guest(nil)
 
@@ -222,7 +222,44 @@ func (c *countedConn) Read(data []byte) (int, error) {
 	n, err := c.Conn.Read(data)
 	c.read.Add(int64(n))
 
-	return n, err //nolint:wrapcheck // TLS wants the connection's own error.
+	return n, errors.Join(err)
+}
+
+// held is a connection of the guest whose handshake runs: it has the host's answer, and holds back its own end.
+type held struct {
+	finish chan struct{} // Close it to complete the handshake.
+	done   chan error    // how it ended
+}
+
+// hold starts such a handshake on conn, and closes conn once it has completed, so that no session comes of it.
+func (s signing) hold(ctx context.Context, conn net.Conn) held {
+	s.t.Helper()
+
+	made := held{finish: make(chan struct{}), done: make(chan error, 1)}
+	config := s.peer.ClientConfig()
+	check := config.VerifyConnection
+	running := make(chan struct{})
+	config.VerifyConnection = func(state tls.ConnectionState) error {
+		close(running)
+		<-made.finish
+
+		return check(state)
+	}
+
+	go func() {
+		err := tls.Client(conn, config).HandshakeContext(ctx)
+		_ = conn.Close()
+
+		made.done <- err
+	}()
+
+	select {
+	case <-running:
+	case <-ctx.Done():
+		s.t.Error("the handshake didn't start")
+	}
+
+	return made
 }
 
 // Safety: the guest shows no certificate, so the first connection whose handshake completes is the only one of the
@@ -231,37 +268,12 @@ func TestASecondConnectionGetsNothing(t *testing.T) {
 	t.Parallel()
 
 	around := newSigning(t)
-	first, second := around.connect(), &countedConn{Conn: around.connect(), read: atomic.Int64{}}
 
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	// The first one has the host's answer, and holds back its own end of the handshake.
-	running, finish := make(chan struct{}), make(chan struct{})
-	config := around.peer.ClientConfig()
-	check := config.VerifyConnection
-	config.VerifyConnection = func(state tls.ConnectionState) error {
-		close(running)
-		<-finish
-
-		return check(state)
-	}
-
-	firstDone := make(chan error, 1)
-
-	go func() {
-		secured := tls.Client(first, config)
-		err := secured.HandshakeContext(ctx)
-		// It completes the handshake, and then has no session.
-		_ = first.Close()
-		firstDone <- err
-	}()
-
-	secondDone := make(chan error, 1)
-
-	go func() {
-		secondDone <- tls.Client(second, around.peer.ClientConfig()).HandshakeContext(ctx)
-	}()
+	first := around.connect(ctx)
+	second := &countedConn{Conn: around.connect(ctx), read: atomic.Int64{}}
 
 	signedIn := make(chan error, 1)
 
@@ -274,31 +286,31 @@ func TestASecondConnectionGetsNothing(t *testing.T) {
 		signedIn <- err
 	}()
 
-	<-running
+	running := around.hold(ctx, first)
+	secondDone := make(chan error, 1)
+
+	go func() {
+		secondDone <- tls.Client(second, around.peer.ClientConfig()).HandshakeContext(ctx)
+	}()
+
 	// A host that took both would have answered the second one by now.
 	time.Sleep(200 * time.Millisecond)
 
-	if got := second.read.Load(); got != 0 {
-		t.Errorf("during the first handshake, the second connection got %d bytes", got)
-	}
+	during := second.read.Load()
 
-	close(finish)
+	close(running.finish)
 
-	err := <-firstDone
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = <-signedIn
-	if err == nil || errors.Is(err, guestclient.ErrHandshake) {
-		t.Errorf("the sign-in ended with %v, not with the failed session", err)
+	completed, ended := <-running.done, <-signedIn
+	if completed != nil || ended == nil || errors.Is(ended, guestclient.ErrHandshake) {
+		t.Errorf("the first handshake: %v, and the sign-in: %v", completed, ended)
 	}
 
 	cancel()
-	<-secondDone
 
-	if got := second.read.Load(); got != 0 || !around.port.isClosed() {
-		t.Errorf("the second connection got %d bytes, closed port: %t", got, around.port.isClosed())
+	refused := <-secondDone
+	if got := second.read.Load(); refused == nil || during != 0 || got != 0 ||
+		!around.port.isClosed() {
+		t.Errorf("the second connection got %d bytes, then %d in all: %v", during, got, refused)
 	}
 }
 

@@ -3,7 +3,7 @@ type: Security Control
 title: "One connection for each boot (C5)"
 sidebar:
   order: 5
-description: "A boot has one connection to its guest. After the guest has signed in, no other one gets in."
+description: "A boot has one session with its guest. Once the guest has signed in, the port is closed."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-31"
@@ -117,7 +117,7 @@ x-afakt-requirements:
 
 For each boot, the supervisor listens on a port of the virtual machine. Both sides use Transport Layer Security (TLS) 1.3. As soon as the guest has signed in, the supervisor closes the port. After that, the session goes on, and it's the only one for this boot.
 
-In `afakt-next`, the supervisor passes each connection unread to the workload proxy, which does one handshake at a time. The first connection whose handshake completes is the only one of the boot, also if its session then fails. While a handshake runs, no other connection gets a byte. A connection whose handshake fails, or takes longer than 4 seconds, doesn't cost the boot, because the guest dials again.
+In `afakt-next`, the supervisor passes each connection unread to the workload proxy, which does one handshake at a time. The first connection whose handshake completes is the only one of the boot, also if its session then fails. While a handshake runs, every other connection waits for its turn. A connection whose handshake fails, or takes longer than 4 seconds, doesn't cost the boot, because the guest dials again.
 
 Until the [new programs replace the present ones](../../../rfcs/0018-module-layout/index.md), the two differ in their proofs.
 
