@@ -28,7 +28,7 @@ x-afakt-relations:
 
 An audit log with holes that nobody notices answers no question. This page says how a missing or changed record shows, and which changes nobody would notice. It's for people who review the design, and for people and agents who build it. The whole page is a proposal.
 
-**The log guards against faults, and against guests.** A bug, a damaged disk, or a restored backup has to show, and a guest can't write to the log. It doesn't guard against the server's own user, because the threat model counts the user's computers and every account on them as [trusted](../../security/assumptions/trusted-computers.md).
+**The log guards against faults, and against guests.** A bug, a damaged disk, or a restored backup has to show, and a guest can't change what's written. It doesn't guard against the server's own user, because the threat model counts the user's computers and every account on them as [trusted](../../security/assumptions/trusted-computers.md).
 
 ## The chain
 

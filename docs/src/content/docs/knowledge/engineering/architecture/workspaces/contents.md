@@ -96,7 +96,7 @@ When the server creates a workload, it [saves whether the workspace has a reposi
 | [Hydration](#hydration) | The first instance starts with an empty folder. It doesn't clone or check out anything, and no image or commit goes to the guest |
 | [Workspace images](#workspace-images) | Nothing. afakt doesn't pick one, and never builds one from the files or from a clone in them |
 | [The setup script](#the-setup-script) | Nothing. afakt doesn't run a script that turned up in the files, also when a clone has an `.afakt/setup.sh`. The agent can run it, like any other program |
-| [Reading from the forge](trust.md#reading-from-the-forge) | Nothing to fetch for the workspace. The agent can clone public repositories over the [workload's own network](../workloads/network-egress.md). For a private one, the workload needs an entry of [`credentials`](../workloads/network-credentials.md#git) |
+| [Reading from the forge](trust.md#reading-from-the-forge) | Nothing to fetch for the workspace. The agent can clone public repositories over the [workload's own network](../workloads/network-egress.md). For a private one, the workload needs an entry of [`credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-volumes) |
 | [`git.run`](../workloads/vm-control-api.md#files-and-repository-operations) | [An error](../../../../../../requirements/server/no-git-without-repository.yaml), `no-repository`. It comes from the host, after a look at the record, and the guest doesn't see the call. Git in the container works as always |
 | [The patch](#the-patch) from a start commit, and commits as patches | Nothing. The [archive of the files](#the-archive-of-the-files) takes their place, and afakt doesn't make a commit from it |
 

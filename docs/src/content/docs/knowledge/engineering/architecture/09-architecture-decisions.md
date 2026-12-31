@@ -33,7 +33,7 @@ afakt records each decision as its own file, as the [guide on decision records](
 
 - A guest has no network device. Everything it sends leaves over the guest-proxy connection.
 - Each workload's proxy applies its own mediator behind a fixed egress floor that no policy can lift. It applies the network rules and adds credentials, and it connects to sites directly.
-- afakt never puts a credential into a guest. The LLM gateway and the Model Context Protocol (MCP) gateway hold model and tool credentials and bind each request to its running launch. For the other entries of [`credentials`](../../rfcs/0009-credential-brokering/index.md), the supervisor receives the authorized values and passes them to the proxy, without keeping a copy.
+- afakt never puts a credential into a guest. The LLM gateway and the Model Context Protocol (MCP) gateway hold model and tool credentials and bind each request to its running launch. For the entries of [`credentials`](../../rfcs/0009-credential-brokering/index.md), the supervisor receives the authorized values and passes them to the proxy, without keeping a copy.
 - Interactive sessions use each harness's Agent Client Protocol (ACP) adapter. The server's session owner is the one process that runs the ACP client.
 
 ## Records and interfaces

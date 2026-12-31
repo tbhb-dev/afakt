@@ -253,7 +253,7 @@ On `main`, `RunHarness` and `Runner.Launch` do both sides on the worker. Each pa
 | Check of the launch | Agent dispatcher |
 | Check that the launch is for this worker | The server checks the worker and reservation number at the [claim](../workloads/scheduling.md#from-the-reservation-to-the-start) |
 | Command of the harness, and image | The agents layer writes them into the spec. Both harnesses of `main` stay |
-| LLM profile | The server [picks one](#an-account-at-its-limit) for the instance and returns its name in the claim receipt. The supervisor requests credentials from the server |
+| LLM profile | The server [picks one](#an-account-at-its-limit) for the instance and returns its name in the claim receipt. The secret of the profile stays in the server |
 | Prompt | The agents layer stores it, and the worker's program passes it on as the input |
 | Repository | `workspace.folder` in the workload spec has the folder and the commit. The worker gets the commit with the ID of the instance, and the route `/v1/agent-launches/{launch}/repository` goes |
 | Boot, and removal with its check | The worker starts the supervisor after it stores the claim receipt. The worker also confirms cleanup |
@@ -386,7 +386,7 @@ Rulings settle these points, and the rest waits for its own design:
 
 The planned steps of a session:
 
-1. `afakt agent start` creates a conversation, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the guest-proxy connection, `afakt-workload-proxy`, and the [proxy-server connection](../../../terms/proxy-server-connection.md) (over the supervisor-server connection).
+1. `afakt agent start` creates a conversation, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the guest-proxy connection, `afakt-workload-proxy`, and the [proxy-server connection](../../../terms/proxy-server-connection.md).
 2. The session owner is the one ACP client, and it appends each accepted update to the session's capped JetStream stream, fenced by its owner epoch and the stream's expected last sequence.
 3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
 4. `afakt agent send` stores a [message](#more-work-for-an-agent), and the session owner passes the stored ones on in order.

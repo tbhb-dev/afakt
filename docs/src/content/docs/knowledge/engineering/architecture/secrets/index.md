@@ -69,7 +69,7 @@ The first version is complete without these.
 - **1Password Connect** as a store, for more than one server. Locks then need an end time.
 - **Image tokens for a worker,** over its link to the server. The first agent run has no worker.
 - **Apps for the forge.** GitHub doesn't let an account approve its own pull request, so authors and reviewers need one each.
-- **Other types,** such as telemetry headers, signing keys, and keys for usage reports.
+- **Other types,** such as telemetry headers and keys for usage reports.
 - **Large values on Windows,** split into parts, so that a Codex sign-in fits there.
 - **`reveal` on remote servers and on Windows.** That needs a passkey or Windows Hello.
 - **Sign-in to the API.** After that, `afakt secret` works from another machine without SSH, and the web UI can manage secrets.
