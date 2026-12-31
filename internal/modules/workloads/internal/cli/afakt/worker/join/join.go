@@ -6,7 +6,9 @@
 package join
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -14,8 +16,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -34,6 +39,11 @@ const (
 	joinLimit = 7 * time.Minute
 	// nameLength is the most that a worker's name can have.
 	nameLength = 63
+
+	// The byte order marks, which say how the text after them is encoded.
+	markUTF8   = "\xef\xbb\xbf"
+	markLittle = "\xff\xfe" // UTF-16.
+	markBig    = "\xfe\xff" // UTF-16.
 )
 
 var (
@@ -217,7 +227,7 @@ func read(opts Options, request Request) (string, error) {
 			return "", cli.NewCodeError("stdin-unreadable", "Can't read standard input.")
 		}
 
-		return strings.TrimSpace(string(data)), nil
+		return unmarked(data)
 	case request.TokenFile != "":
 		data, err := readFile(request.TokenFile)
 		if err != nil {
@@ -231,10 +241,42 @@ func read(opts Options, request Request) (string, error) {
 				"Can't read the file of --token-file: "+reason+".")
 		}
 
-		return strings.TrimSpace(string(data)), nil
+		return unmarked(data)
 	default:
 		return strings.TrimSpace(request.Token), nil
 	}
+}
+
+// unmarked returns the text of data, without the white space around it. Windows
+// PowerShell 5.1 writes files with a byte order mark, and with > in UTF-16. The mark goes,
+// and UTF-16 becomes UTF-8. Text without a mark stays as it is.
+func unmarked(data []byte) (string, error) {
+	var order binary.ByteOrder
+
+	switch {
+	case bytes.HasPrefix(data, []byte(markLittle)):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(data, []byte(markBig)):
+		order = binary.BigEndian
+	default:
+		return strings.TrimSpace(strings.TrimPrefix(string(data), markUTF8)), nil
+	}
+
+	data = data[len(markLittle):]
+	units := make([]uint16, len(data)/2)
+
+	for i := range units {
+		units[i] = order.Uint16(data[2*i:])
+	}
+
+	// Decode puts [utf8.RuneError] for half of a pair, and no string has that.
+	chars := utf16.Decode(units)
+	if len(data)%2 != 0 || slices.Contains(chars, utf8.RuneError) {
+		return "", cli.NewCodeError("invalid-join-string", "The string starts as UTF-16 "+
+			"and isn't. Copy the whole command that the server printed.")
+	}
+
+	return strings.TrimSpace(string(chars)), nil
 }
 
 func readFile(path string) ([]byte, error) {

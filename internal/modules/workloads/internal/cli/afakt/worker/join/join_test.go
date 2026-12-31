@@ -6,6 +6,7 @@ package join_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json/jsontext"
 	"errors"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/join"
@@ -386,6 +388,81 @@ func noSecret(t *testing.T, said, text string) {
 	for _, secret := range []string{text, strings.TrimPrefix(text, "afakt_wt_"), planted} {
 		if strings.Contains(said, secret) {
 			t.Errorf("a secret is in %q", said)
+		}
+	}
+}
+
+// wide returns text in UTF-16 after its byte order mark, as Windows PowerShell 5.1 writes a
+// file.
+func wide(order binary.AppendByteOrder, text string) string {
+	data := order.AppendUint16(nil, 0xFEFF)
+	for _, unit := range utf16.Encode([]rune(text)) {
+		data = order.AppendUint16(data, unit)
+	}
+
+	return string(data)
+}
+
+// A byte order mark says how a file or standard input is encoded. Text without one stays
+// as it is, and UTF-16 that's broken is refused without a part of it.
+func TestJoinByteOrderMarks(t *testing.T) {
+	t.Parallel()
+
+	text := pasted(t)
+	line := text + "\r\n"
+	little, big := wide(binary.LittleEndian, line), wide(binary.BigEndian, line)
+
+	for name, test := range map[string]struct {
+		content string
+		joins   bool
+	}{
+		"no mark":                       {line, true},
+		"a mark of UTF-8":               {"\xef\xbb\xbf" + line, true},
+		"UTF-16, little end first":      {little, true},
+		"UTF-16, big end first":         {big, true},
+		"UTF-16 without a mark":         {little[2:], false},
+		"half of a unit":                {little + "x", false},
+		"half of a pair":                {little + "\x00\xd8", false},
+		"half of a pair, big end first": {big + "\xdc\x00", false},
+	} {
+		for _, way := range []string{"-", byFile} {
+			t.Run(name+" "+way, func(t *testing.T) {
+				t.Parallel()
+
+				args, stdin := []string{way}, test.content
+				if way == byFile {
+					file := filepath.Join(t.TempDir(), "string")
+
+					err := os.WriteFile(file, []byte(test.content), 0o600)
+					if err != nil {
+						t.Fatal(err)
+					}
+
+					args, stdin = []string{way, file}, ""
+				}
+
+				attempt := newTrial(stdin)
+				err := attempt.run(t, args...)
+
+				if !test.joins {
+					if code(err) != "invalid-join-string" || attempt.worker.got != nil {
+						t.Fatalf("sent %d, %q: %v", len(attempt.worker.got), code(err), err)
+					}
+
+					if broken := strings.HasPrefix(name, "half"); broken !=
+						strings.Contains(err.Error(), "UTF-16") {
+						t.Errorf("said %v", err)
+					}
+
+					noSecret(t, attempt.said(err), text)
+
+					return
+				}
+
+				if err != nil || len(attempt.worker.got) != 2 || attempt.worker.got[0] != text {
+					t.Fatalf("the worker got %d values: %v", len(attempt.worker.got), err)
+				}
+			})
 		}
 	}
 }
