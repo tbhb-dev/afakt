@@ -11,12 +11,14 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// CredentialTokens reads a named GitHub access token in a project.
+// CredentialTokens reads a named GitHub access token and supplies placeholders.
 type CredentialTokens interface {
 	GitHubToken(
 		ctx context.Context,
 		projectID, secretName string,
 	) (workloads.CredentialToken, error)
+	CheckGitHubPlaceholder(ctx context.Context, projectID, secretName string) error
+	GitHubPlaceholder() string
 }
 
 // Credentials returns the stored spec's credentials to the run that claimed
@@ -48,19 +50,12 @@ func (c Claims) Credentials(
 	}
 
 	for _, ref := range spec.Credentials {
-		token, err := c.tokens.GitHubToken(
-			ctx,
-			row.Instance.ProjectID,
-			ref.GitHubPersonalAccessToken.SecretName,
-		)
-		if err != nil || token.Reveal() == "" {
-			// A provider's error can contain the secret.
-			return nil, workloads.ErrCredentialsUnavailable
+		credential, err := c.credential(ctx, row.Instance.ProjectID, ref)
+		if err != nil {
+			return nil, err
 		}
 
-		credentials = append(credentials, workloads.Credential{
-			Name: ref.Name, Kind: workloads.GitHubTokenKind, Token: token,
-		})
+		credentials = append(credentials, credential)
 	}
 
 	// The secrets store is outside our transaction. Recheck in case a stop,
@@ -71,6 +66,33 @@ func (c Claims) Credentials(
 	}
 
 	return credentials, nil
+}
+
+func (c Claims) credential(
+	ctx context.Context, projectID string, ref workloads.CredentialReference,
+) (workloads.Credential, error) {
+	var credential workloads.Credential
+
+	token, err := c.tokens.GitHubToken(ctx, projectID, ref.GitHubPersonalAccessToken.SecretName)
+	if err != nil || token.Reveal() == "" {
+		// A provider's error can contain the secret.
+		return credential, workloads.ErrCredentialsUnavailable
+	}
+
+	if ref.Placeholder != nil {
+		value := c.tokens.GitHubPlaceholder()
+		if value == "" {
+			return credential, workloads.ErrCredentialsUnavailable
+		}
+
+		credential.Placeholder = &workloads.IssuedPlaceholder{
+			EnvNames: ref.Placeholder.EnvNames, Value: value,
+		}
+	}
+
+	credential.Name, credential.Kind, credential.Token = ref.Name, workloads.GitHubTokenKind, token
+
+	return credential, nil
 }
 
 func (c Claims) credentialRow(

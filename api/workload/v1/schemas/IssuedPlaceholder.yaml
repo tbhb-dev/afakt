@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The generated substitute and the names that the supervisor sets in the main container.
+type: object
+additionalProperties: false
+required: [envNames, value]
+properties:
+  envNames:
+    $ref: ../../../common/v1/schemas/PlaceholderEnvNames.yaml
+  value:
+    description: The substitute to put in each variable.
+    type: string
+    minLength: 1
+    maxLength: 128
+    pattern: '^[A-Za-z0-9_]+$'

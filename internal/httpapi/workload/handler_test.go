@@ -85,7 +85,8 @@ func TestCredentials(t *testing.T) {
 		"one": {
 			[]workloads.Credential{{
 				Name: "forge", Kind: workloads.GitHubTokenKind,
-				Token: workloads.NewCredentialToken(madeUp),
+				Token:       workloads.NewCredentialToken(madeUp),
+				Placeholder: nil,
 			}},
 			`{"credentials":[{"kind":"github-token","name":"forge","token":"` + madeUp + `"}]}`,
 		},

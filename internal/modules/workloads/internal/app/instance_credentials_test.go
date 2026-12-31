@@ -42,6 +42,10 @@ func (reader tokenReader) GitHubToken(
 	return reader(ctx, project, name)
 }
 
+func (tokenReader) CheckGitHubPlaceholder(context.Context, string, string) error { return nil }
+
+func (tokenReader) GitHubPlaceholder() string { return "ghp_fixture" }
+
 func TestInstanceCredentials(t *testing.T) {
 	t.Parallel()
 
@@ -93,6 +97,107 @@ func TestInstanceCredentials(t *testing.T) {
 
 	if reads != 1 {
 		t.Fatalf("the secrets port was called %d times", reads)
+	}
+}
+
+// placeholderTokens is a tokenReader whose answers about placeholders a test sets.
+type placeholderTokens struct {
+	tokenReader
+
+	check error
+	value string
+}
+
+func (p placeholderTokens) CheckGitHubPlaceholder(context.Context, string, string) error {
+	return p.check
+}
+
+func (p placeholderTokens) GitHubPlaceholder() string { return p.value }
+
+func readFixtureToken(context.Context, string, string) (workloads.CredentialToken, error) {
+	return workloads.NewCredentialToken("fixture token"), nil
+}
+
+// Liveness: a claimed instance gets the placeholder that its spec asks for.
+// Safety: without a text for it, the instance gets no credentials.
+func TestInstanceCredentialsPlaceholder(t *testing.T) {
+	t.Parallel()
+
+	store, claim := oneInstance(), holder()
+	setCredentialSpec(store, `{"credentials":[{"name":"forge",`+
+		`"githubPersonalAccessToken":{"secretName":"saved-token"},`+
+		`"placeholder":{"envNames":["GH_TOKEN"],"generate":true}}]}`)
+
+	_, err := claims(store).Claim(t.Context(), claim)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ask := func(value string) ([]workloads.Credential, error) {
+		return app.NewClaims(app.Deps{
+			Store:            credentialRecords{store},
+			CredentialTokens: placeholderTokens{readFixtureToken, nil, value},
+		}).Credentials(t.Context(), claim)
+	}
+
+	list, err := ask("ghp_fixture")
+	if err != nil || len(list) != 1 || list[0].Placeholder == nil ||
+		list[0].Placeholder.Value != "ghp_fixture" ||
+		list[0].Placeholder.EnvNames[0] != "GH_TOKEN" {
+		t.Errorf("got %v, %v", list, err)
+	}
+
+	list, err = ask("")
+	if list != nil || !errors.Is(err, workloads.ErrCredentialsUnavailable) {
+		t.Errorf("no placeholder text: %v, %v", list, err)
+	}
+}
+
+// Safety: a placeholder that no provider can make is refused before anything is saved.
+func TestCreateChecksThePlaceholderProvider(t *testing.T) {
+	t.Parallel()
+
+	request := workloads.CreateWorkloadRequest{
+		ProjectID: projectID, Name: "job", RequestKey: "key", TTL: time.Hour,
+		Spec: workloads.JobSpec{
+			Type:      "job",
+			Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
+			Containers: []workloads.JobContainer{{
+				Name: "main", Image: "tools@sha256:" + strings.Repeat("a", 64), Command: nil,
+			}},
+			LLMProfile: "",
+			Credentials: []workloads.CredentialReference{{
+				Name: "forge",
+				GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
+					SecretName: "saved-token",
+				},
+				Placeholder: &workloads.CredentialPlaceholder{
+					EnvNames: []string{"GH_TOKEN"}, Generate: true,
+				},
+			}},
+		},
+	}
+
+	for name, test := range map[string]struct {
+		tokens app.CredentialTokens
+		want   error
+	}{
+		"no secrets": {nil, workloads.ErrCredentialsUnavailable},
+		"wrong type": {
+			placeholderTokens{nil, workloads.ErrInvalidWorkload, ""},
+			workloads.ErrInvalidWorkload,
+		},
+		"no answer": {placeholderTokens{nil, errTokenProvider, ""}, errTokenProvider},
+	} {
+		store := oneInstance()
+		saved := len(store.workloads)
+		deps := app.Deps{Store: store, CredentialTokens: test.tokens}
+		reports := app.NewReportService(deps, "test")
+
+		_, err := reports.CreateWorkload(t.Context(), request)
+		if !errors.Is(err, test.want) || len(store.workloads) != saved {
+			t.Errorf("%s: got %v, want %v", name, err, test.want)
+		}
 	}
 }
 
