@@ -289,6 +289,8 @@ func sampleReport() worker.WorkerReport {
 		Version:  "dev",
 		Complete: nil,
 		Control:  nil,
+
+		IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
 			Os:           "linux",
 			Architecture: "amd64",

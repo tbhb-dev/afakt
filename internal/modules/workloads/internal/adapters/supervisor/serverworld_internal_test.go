@@ -585,6 +585,7 @@ func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, ne
 		Servers: passed,
 		Outside: echoDialer{address: options.outside},
 		Roots:   nil,
+		Shield:  nil,
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)

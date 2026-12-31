@@ -10,6 +10,7 @@ go_library(
     name = "hcs",
     srcs = [
         "computecore_windows.go",
+        "console_file_windows.go",
         "console_windows.go",
         "doc_windows.go",
         "document_windows.go",
@@ -23,6 +24,7 @@ go_library(
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads",
             "//internal/modules/workloads/internal/osdrivers/hypervisor",
+            "//internal/platform/capture",
             "//vendor/github.com/Microsoft/go-winio",
             "//vendor/github.com/Microsoft/go-winio/pkg/guid",
             "//vendor/golang.org/x/sys/windows",

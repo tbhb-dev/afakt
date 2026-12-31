@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
@@ -87,8 +88,9 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	var attached attachment
 
+	//coverage:ignore Only a supervisor that a worker started has the pipe.
 	if plan.Client != nil {
-		attached = attachClient(os.NewFile(clientLifeFD, "life"), *plan.Client, stopping)
+		attached = attachClient(osdrivers.Life(), *plan.Client, stopping)
 	}
 
 	err = openRecords(&plan, ".")
@@ -377,8 +379,9 @@ func decide(
 	case ended:
 		// The proxy gets a moment to send the last that it has.
 		awaitLast(stopping.forced, guest.Ended())
-	case errors.Is(why, ErrDisconnected):
+	case errors.Is(why, ErrDisconnected) && !errors.Is(why, ErrProxyMemory):
 		// The proxy can see the end of the hypervisor before the supervisor does.
+		// A proxy that the supervisor ended for its memory needs no other explanation.
 		exit, ended = awaitEnd(stopping.forced, exited, lastLimit)
 
 		switch {
