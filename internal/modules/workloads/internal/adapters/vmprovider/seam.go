@@ -43,6 +43,9 @@ type Boot struct {
 	Guest        net.Listener
 	Identity     guestclient.Identity
 	Create       guestclient.ContainerCreate
+	// Input is the whole standard input of the main process, checked against
+	// Receipt.StdinContent. Without one there, the process has no input.
+	Input        []byte
 	AllowPrivate []netip.AddrPort
 	Model        *Model
 	SignedIn     func()

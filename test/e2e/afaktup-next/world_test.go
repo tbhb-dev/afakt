@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktdistribtest"
 	hostprograms "go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 // world is a computer that gets its releases from a site.
@@ -29,30 +31,52 @@ type world struct {
 
 	site       *afaktdistribtest.Site
 	standin    string // The program that plays afaktup.
+	played     string // The program that plays each other one.
 	home, root string // The user's home folder, and afaktup-next's own.
-	bin        string // afaktup-next's command links folder.
+	bin        string // afaktup-next's folder for commands.
+	inPlace    bool   // That folder is the link to the current version.
 	present    hostprograms.Folders
 	folder     string // What the stand-in reads, and where it counts its starts.
 	env        []string
+}
+
+// built reads the program that Bazel names in variable.
+func built(t *testing.T, variable string) string {
+	t.Helper()
+
+	path := testutil.Binary(t, os.Getenv(variable))
+
+	content, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(content)
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
 
 	site, home, folder := afaktdistribtest.New(t), t.TempDir(), t.TempDir()
-	//nolint:gosec // Bazel names it.
-	standin, err := os.ReadFile(os.Getenv("STANDIN"))
+	standin, played := built(t, "STANDIN"), built(t, "PROGRAM")
 
 	env := map[string]string{
-		"HOME": home, "XDG_DATA_HOME": "", "STANDIN_FOLDER": folder, "STANDIN_LIST": site.List,
+		"HOME": home, "XDG_DATA_HOME": "", "LOCALAPPDATA": home,
+		"STANDIN_FOLDER": folder, "STANDIN_LIST": site.List,
 	}
-	folders, foldersErr := hostprograms.New().Folders(func(name string) (string, bool) {
+	folders, err := hostprograms.New().Folders(func(name string) (string, bool) {
 		return env[name], env[name] != ""
 	})
 	nextRoot := filepath.Join(filepath.Dir(folders.Root), filepath.Base(folders.Root)+"-next")
 	nextBin := filepath.Join(nextRoot, "bin")
 
-	err = errors.Join(err, foldersErr, os.Mkdir(filepath.Join(folder, "starts"), 0o700),
+	// Windows has the programs in the link to the current version.
+	inPlace := filepath.Dir(folders.Commands) == folders.Root
+	if inPlace {
+		nextBin = filepath.Join(nextRoot, filepath.Base(folders.Commands))
+	}
+
+	err = errors.Join(err, os.Mkdir(filepath.Join(folder, "starts"), 0o700),
 		os.WriteFile(filepath.Join(folder, "root.json"), site.Root, 0o600),
 		os.WriteFile(filepath.Join(folder, "ca.pem"), site.Authority, 0o600))
 	if err != nil {
@@ -60,7 +84,8 @@ func newWorld(t *testing.T) *world {
 	}
 
 	here := &world{
-		T: t, site: site, standin: string(standin), home: home, root: nextRoot, bin: nextBin,
+		T: t, site: site, standin: standin, played: played,
+		home: home, root: nextRoot, bin: nextBin, inPlace: inPlace,
 		present: folders, folder: folder, env: os.Environ(),
 	}
 	for name, value := range env {
@@ -75,15 +100,28 @@ const (
 	updaterName = "updater"
 )
 
-// programs are the shell scripts of each bundle, beside the stand-in as afaktup.
+// exe is the file name of a program.
+func exe(name string) string { return hostprograms.New().Executable(name) }
+
+// programs are the programs of each bundle, beside the stand-in as afaktup.
 func programs() []string {
 	return []string{afaktName, "afakt-server", "afakt-worker", "afakt-workload"}
 }
 
-// firstStarts are what a first install starts: itself, each script, and the new
-// afaktup on trial.
-func firstStarts() []string {
-	return append(programs(), "afaktup-check---json", "afaktup-install")
+// firstStarts are what a first install starts: itself, each program, the new
+// afaktup on trial, and what an install starts.
+func (w *world) firstStarts() []string {
+	return append(append(programs(), "afaktup-check---json"), w.installStarts()...)
+}
+
+// installStarts are what an install starts without anything on trial. Where the
+// commands are the current version, it starts afakt through that link.
+func (w *world) installStarts() []string {
+	if w.inPlace {
+		return []string{"afaktup-install", afaktName}
+	}
+
+	return []string{"afaktup-install"}
 }
 
 // updateStarts are what one update to a new release starts: the run itself,
@@ -101,32 +139,28 @@ func (w *world) publish(faults ...string) string {
 	w.Helper()
 
 	version := w.site.Next()
-	files := map[string]string{"LICENSE": "license", "afaktup": w.standin, "version": version}
+	bundle := map[string]string{"LICENSE": "license", exe("afaktup"): w.standin, "version": version}
 
 	for _, name := range programs() {
-		end := "echo " + version
-
-		switch {
-		case slices.Contains(faults, name+" broken"):
-			end = "exit 1"
-		case slices.Contains(faults, name+" kill"):
-			// Only a stand-in that tries this script, and never another parent. An
-			// answer before its end could still send it on to the next step.
-			end = `[ "$PPID" = "$STANDIN_PID" ] && kill -9 "$PPID" &&
-while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done
-exit 1`
-		}
-
-		files[name] = "#!/bin/sh\n: >\"$STANDIN_FOLDER/starts/" + name + ".$$\"\n" + end + "\n"
+		bundle[exe(name)] = w.played
 	}
 
 	for _, fault := range faults {
-		if does, found := strings.CutPrefix(fault, "afaktup "); found {
-			files["version"] += " " + does
+		name, does, found := strings.Cut(fault, " ")
+
+		switch {
+		case !found:
+		case name == "afaktup":
+			bundle["version"] += " " + does
+		default:
+			err := os.WriteFile(filepath.Join(w.folder, version+"."+name), []byte(does), 0o600)
+			if err != nil {
+				w.Fatal(err)
+			}
 		}
 	}
 
-	return w.site.Publish(w, files, slices.Contains(faults, "forged")).Version
+	return w.site.Publish(w, bundle, slices.Contains(faults, "forged")).Version
 }
 
 func (w *world) program(path string, args ...string) *exec.Cmd {
@@ -144,7 +178,7 @@ func (w *world) first() *exec.Cmd {
 	w.Helper()
 
 	folder := w.TempDir()
-	path := filepath.Join(folder, "afaktup")
+	path := filepath.Join(folder, exe("afaktup"))
 
 	// A program that another test starts meanwhile would keep this file open for
 	// writing, and then Linux can refuse to run it: "text file busy".
@@ -199,7 +233,9 @@ func (w *world) finish(command *exec.Cmd, out *bytes.Buffer, code int, want stri
 }
 
 // installed is the afaktup that the timer runs.
-func (w *world) installed() string { return filepath.Join(w.root, "updater", "afaktup") }
+func (w *world) installed() string {
+	return filepath.Join(w.root, updaterName, exe("afaktup"))
+}
 
 // update runs the installed afaktup, as the timer does.
 func (w *world) update(code int, want string) string {

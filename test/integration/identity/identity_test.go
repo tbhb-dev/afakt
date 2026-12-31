@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/go-jose/go-jose/v4"
+
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	identityserver "go.tbhb.dev/afakt/internal/modules/identity/afaktserver"
@@ -104,6 +106,25 @@ func secretsModule(
 func start(t *testing.T, path, key string, log *bytes.Buffer) (*x509.Certificate, error) {
 	t.Helper()
 
+	authority, err := started(t, path, key, log)
+	if err != nil {
+		return nil, err
+	}
+
+	bundle, err := authority.Issuer().Bundle()
+	if err != nil || len(bundle.Authorities) != 1 {
+		t.Fatal(err)
+	}
+
+	return bundle.Authorities[0], nil
+}
+
+// started is the module of identity after one start of the two.
+func started(
+	t *testing.T, path, key string, log *bytes.Buffer,
+) (*identityserver.Module, error) {
+	t.Helper()
+
 	pool := server(t, path)
 
 	authority, err := identityserver.New(identityserver.Deps{
@@ -111,6 +132,7 @@ func start(t *testing.T, path, key string, log *bytes.Buffer) (*x509.Certificate
 		DeploymentID: pool.DeploymentID,
 		Keys:         secretsModule(t, pool, key, log).ForIdentity(),
 		Hold:         ownership.Hold{Lock: held{}, Path: "", Sole: true},
+		Log:          slog.New(slog.NewTextHandler(log, nil)),
 	})
 	if err != nil || authority == nil {
 		t.Fatal(err)
@@ -123,12 +145,7 @@ func start(t *testing.T, path, key string, log *bytes.Buffer) (*x509.Certificate
 		return nil, errors.Join(err)
 	}
 
-	bundle, err := authority.Issuer().Bundle()
-	if err != nil || len(bundle.Authorities) != 1 {
-		t.Fatal(err)
-	}
-
-	return bundle.Authorities[0], nil
+	return authority, nil
 }
 
 // kept checks that a start has the authority of the first one.
@@ -167,5 +184,62 @@ func TestAuthorityOverRestarts(t *testing.T) {
 	if bytes.Contains(log.Bytes(), []byte("recovery incomplete")) ||
 		bytes.Contains(log.Bytes(), []byte("PRIVATE KEY")) {
 		t.Error("the log:", log)
+	}
+}
+
+// A token from before a restart passes after it, because its key is in the store.
+func TestTokenOverARestart(t *testing.T) {
+	t.Parallel()
+
+	path, key, log := sqlitetest.Path(t), keyFile(t, "k"), &bytes.Buffer{}
+
+	first, err := started(t, path, key, log)
+	if err != nil || first == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	token, err := first.Issuer().JoinToken(t.Context(), "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := started(t, path, key, log)
+	if err != nil || again == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	checkSignature(t, again, token)
+
+	if bytes.Contains(log.Bytes(), []byte("level=WARN")) ||
+		bytes.Contains(log.Bytes(), []byte("PRIVATE KEY")) {
+		t.Error("the log:", log)
+	}
+}
+
+// checkSignature verifies a token against the keys that the authority gives out.
+func checkSignature(t *testing.T, module *identityserver.Module, token identity.Token) {
+	t.Helper()
+
+	parsed, err := jose.ParseSignedCompact(
+		string(token.Value.Reveal()), []jose.SignatureAlgorithm{jose.ES256},
+	)
+	if err != nil || parsed == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	keys, err := module.Issuer().TokenKeys(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = parsed.Verify(keys[parsed.Signatures[0].Protected.KeyID])
+	if err != nil {
+		t.Error("a token from before the restart:", err)
 	}
 }

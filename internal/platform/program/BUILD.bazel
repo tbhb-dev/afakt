@@ -22,5 +22,6 @@ go_test(
     deps = [
         "//internal/platform/atomicfile",
         "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/programs",
     ],
 )
