@@ -175,8 +175,9 @@ func deleteLocked(
 		return none, errors.Join(store.SaveWorkload(ctx, domain.Abandon(requested, now)))
 	}
 
-	released, notice, err := release(
-		ctx, store, requested, requested.WorkerID, found.instance.WorkerID, now)
+	holder, reserver := requested.WorkerID, found.instance.WorkerID
+
+	released, notice, err := release(ctx, store, requested, holder, reserver, now)
 	if err != nil {
 		return none, err
 	}

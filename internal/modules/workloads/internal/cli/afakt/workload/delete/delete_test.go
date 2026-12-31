@@ -89,24 +89,25 @@ func (f *fakeServer) GetWorkloadWithResponse(
 	return response, nil
 }
 
-func TestRun(t *testing.T) {
-	t.Parallel()
+// waitCase is what one deletion looks like to the command.
+type waitCase struct {
+	name string
+	fake fakeServer
+	//exhaustruct:optional
+	out string
+	//exhaustruct:optional
+	want string
+	//exhaustruct:optional
+	hint string
+}
 
+func waitCases() []waitCase {
 	going := workloadIn(workloads.WorkloadStateTerminating, nil)
 	gone := workloadIn(workloads.WorkloadStateTerminated, nil)
 	left := workloadIn(workloads.WorkloadStateTerminating,
 		&workloads.WorkloadFilesLeft{Path: "/w/.deleted-1", Reason: "permission denied"})
 
-	for _, test := range []struct {
-		name string
-		fake fakeServer
-		//exhaustruct:optional
-		out string
-		//exhaustruct:optional
-		want string
-		//exhaustruct:optional
-		hint string
-	}{
+	return []waitCase{
 		{
 			name: "deleted after a look that failed",
 			fake: fakeServer{looks: []*workloads.Workload{going, nil, gone}},
@@ -131,7 +132,13 @@ func TestRun(t *testing.T) {
 		},
 		{name: "no server", fake: fakeServer{terminateErr: errDown}, want: errDown.Error()},
 		{name: "no answer", fake: fakeServer{terminateEmpty: true}, want: "answer"},
-	} {
+	}
+}
+
+func TestRun(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range waitCases() {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 

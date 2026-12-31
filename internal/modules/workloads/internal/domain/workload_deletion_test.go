@@ -117,22 +117,30 @@ func (m *deletionModel) confirm(run *rapid.T) {
 	before := m.workload
 	after, counts := domain.ConfirmDeletion(before, report, m.now())
 
-	current := report.WorkerID == before.DeletionWorkerID && report.Number == before.DeletionControl
-	if counts != current {
-		run.Fatalf("a confirmation counts: %v, and %v is out", counts, before.DeletionControl)
-	}
-
-	// Files left are never a deletion.
-	if report.Left != nil && before.State != workloads.WorkloadTerminated &&
-		after.State == workloads.WorkloadTerminated {
-		run.Fatalf("terminated with files left")
-	}
+	checkWord(run, report, before, after, counts)
 
 	if counts && report.WorkerID == holdingWorker && report.Left == nil {
 		m.confirmed = true
 	}
 
 	m.workload = after
+}
+
+// checkWord holds after each confirmation: only the current one counts, and files
+// left are never a deletion.
+func checkWord(
+	run *rapid.T, report workloads.DeletionReport, before, after workloads.WorkloadRecord,
+	counts bool,
+) {
+	current := report.WorkerID == before.DeletionWorkerID && report.Number == before.DeletionControl
+	if counts != current {
+		run.Fatalf("a confirmation counts: %v, and %v is out", counts, before.DeletionControl)
+	}
+
+	if report.Left != nil && before.State != workloads.WorkloadTerminated &&
+		after.State == workloads.WorkloadTerminated {
+		run.Fatalf("terminated with files left")
+	}
 }
 
 // check holds after each step: a workload that a worker holds is terminated only
@@ -158,10 +166,14 @@ func (m *deletionModel) check(run *rapid.T, before workloads.WorkloadRecord) {
 		run.Fatalf("terminated at %v, ended at %v", after.TerminatedAt, after.EndedAt)
 	}
 
-	// A terminated workload names its holder exactly if nobody said that its
-	// files are gone.
-	want := ""
-	if terminated && m.claimed && !m.confirmed {
+	m.checkAbandoned(run)
+}
+
+// checkAbandoned holds after each step: a terminated workload names its holder
+// exactly if nobody said that its files are gone.
+func (m *deletionModel) checkAbandoned(run *rapid.T) {
+	after, want := m.workload, ""
+	if after.State == workloads.WorkloadTerminated && m.claimed && !m.confirmed {
 		want = holdingWorker
 	}
 
@@ -299,8 +311,8 @@ func TestUnwanted(t *testing.T) {
 	}
 }
 
-// A lost workload keeps its state until it's released. One that's abandoned with
-// its worker has no deletion out, and names a worker that had claimed it.
+// A lost workload keeps its state until it's released, and one that's abandoned
+// with its worker has no deletion out.
 func TestLostAndAbandoned(t *testing.T) {
 	t.Parallel()
 
@@ -329,8 +341,14 @@ func TestLostAndAbandoned(t *testing.T) {
 	if _, changed := domain.Release(gone, "w", "", time.Unix(4, 0)); changed {
 		t.Error("a deleted workload got another deletion")
 	}
+}
 
-	asked.WorkerID = "w"
+// One that's abandoned by the worker that had claimed it names that worker.
+func TestAbandonedByHolder(t *testing.T) {
+	t.Parallel()
+
+	asked := askedWorkload()
+	asked.WorkerID, asked.DeletionWorkerID, asked.DeletionControl = "w", "w", 3
 
 	held := domain.Abandon(asked, time.Unix(3, 0))
 	if held.DeletionWorkerID != "w" || held.DeletionControl != 0 || held.AbandonedBy() != "w" {

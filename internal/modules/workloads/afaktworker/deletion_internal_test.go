@@ -425,8 +425,6 @@ func (here *site) startServer(t *testing.T) {
 		panic(err)
 	}
 
-	here.module = module
-
 	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: here.log})
 	if err != nil {
 		panic(err)
@@ -443,6 +441,7 @@ func (here *site) startServer(t *testing.T) {
 
 	running, cancel := context.WithCancel(context.Background())
 	ran := make(chan error, 1)
+	here.module = module
 
 	go func() { ran <- module.Run(running) }()
 

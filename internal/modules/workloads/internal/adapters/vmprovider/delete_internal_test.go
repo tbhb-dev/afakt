@@ -186,6 +186,19 @@ func checkUnlisted(t *testing.T, provider Provider) {
 	}
 }
 
+// holdSocket puts a folder that isn't empty in the socket's place, which stays,
+// also for root.
+func holdSocket(t *testing.T, socket string) {
+	t.Helper()
+
+	err := errors.Join(os.Remove(socket), os.Mkdir(socket, privateDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, socket, "kept", "")
+}
+
 // A control socket that can't be removed is named, and the files aren't taken
 // for gone. The next try removes them.
 func TestDeleteLeavesSocket(t *testing.T) {
@@ -194,14 +207,7 @@ func TestDeleteLeavesSocket(t *testing.T) {
 	provider := deletingProvider(t)
 	dir := filledFolder(t, provider)
 	socket := provider.controlSocket(dir)
-
-	// A folder that isn't empty stays, also for root.
-	err := errors.Join(os.Remove(socket), os.Mkdir(socket, privateDir))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	write(t, socket, "kept", "")
+	holdSocket(t, socket)
 
 	left, err := provider.Delete(t.Context(), profileOwner)
 	if err != nil || left == nil || left.Path != socket || left.Reason == "" {

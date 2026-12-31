@@ -107,6 +107,8 @@ func (workloadCreationServer) createWorkload(
 			Name:            nil,
 			Reason:          nil,
 			FilesLeft:       nil,
+
+			UnconfirmedWorkerID: nil,
 		},
 		Headers: server.CreateWorkload201ResponseHeaders{Location: workloadLocation},
 	}, nil
