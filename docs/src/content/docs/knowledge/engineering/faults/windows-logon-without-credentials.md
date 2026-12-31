@@ -59,7 +59,7 @@ The server starts anyway, and refuses each use of a value. It skips the cleanup 
 
 ### What to do
 
-Stop the server, which breaks off open requests. Then start it from a logon at the computer. Without one, give it a key file with `--secrets-key-file`. A key file starts an empty store of its own, so save the secrets again. The message names `AFAKT_SECRET_KEY_FILE`, but `afakt-server-next` reads `AFAKT_NEXT_SECRETS_KEY_FILE`.
+Stop the server, which breaks off open requests. Then start it from a logon at the computer. Without one, give it a key file with `--secrets-key-file`. A key file starts an empty store of its own, so save the secrets again.
 
 ### Not built yet
 
