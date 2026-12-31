@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 import { afterEach, expect, test, vi } from 'vitest'
-import type { Common, System } from './index.js'
+import type { Common, System, Workflows } from './index.js'
 import { createClient, RequestError, ResponseError } from './index.js'
 
 const baseUrl = 'https://afakt.example'
@@ -10,6 +10,17 @@ const healthPath = '/api/v1/system/health'
 const versionPath = '/api/v1/system/version'
 
 afterEach(() => vi.restoreAllMocks())
+
+test('lists workflows and decodes the empty collection', async () => {
+  const list = { workflows: [] } satisfies Workflows.components['schemas']['WorkflowList']
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(list))
+  const server = createClient({ baseUrl, fetch })
+
+  const { data } = await server.GET('/api/v1/workflows')
+
+  expect(data).toEqual(list)
+  expect(fetch.mock.calls[0]?.[0]).toMatchObject({ method: 'GET', url: `${baseUrl}/api/v1/workflows` })
+})
 
 test('reads health and version through the same client and sends per-call headers', async () => {
   const health = { status: 'Ok' } satisfies System.components['schemas']['Health']

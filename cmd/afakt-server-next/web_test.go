@@ -387,6 +387,7 @@ func checkOtherRoutes(t *testing.T, address, apiSocket string) {
 
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/system/status"},
+		{http.MethodGet, "/api/v1/workflows"},
 		{http.MethodGet, list},
 		{http.MethodPost, list},
 		{http.MethodGet, list + "/x"},
