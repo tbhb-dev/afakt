@@ -210,6 +210,10 @@ func serveBroken(how string) error {
 		return err
 	}
 
+	if how == handed {
+		return sayHanded(document)
+	}
+
 	// The guest's connections stay unread, so no guest of this proxy signs in by itself.
 	_, _, conn, err := proxyinherit.Inherit(document.Inherited)
 	if err != nil {

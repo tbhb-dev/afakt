@@ -282,8 +282,8 @@ func TestSuperviseRefusesStart(t *testing.T) {
 			ctx, fixture := newWorld(t, realProxy)
 			instance := fixture.instance(ctx, variant.status)
 			instance.Receipt.Stopped = variant.stopped
-			listener := &observedListener{Listener: instance.Guest, accepts: 0}
-			instance.Guest = listener
+			listener := &observedListener{Listener: guestOf(t, instance), accepts: 0}
+			instance.PowerOn = on(listener)
 
 			sessionState, err := fixture.supervisor.Supervise(ctx, instance)
 			if sessionState != nil {
@@ -356,6 +356,23 @@ type world struct {
 	stray, silent bool
 }
 
+// on is a machine whose guest connects at listener as soon as it boots.
+func on(listener net.Listener) func() (net.Listener, error) {
+	return func() (net.Listener, error) { return listener, nil }
+}
+
+// guestOf is where the guest of a test's boot connects.
+func guestOf(t *testing.T, instance vmprovider.Boot) net.Listener {
+	t.Helper()
+
+	listener, err := instance.PowerOn()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return listener
+}
+
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
 	t.Helper()
 
@@ -415,7 +432,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Run:         13,
 			Reservation: 31,
 		},
-		Guest:        guest,
+		PowerOn:      on(guest),
 		Identity:     fixture.host,
 		Create:       containerCreate(),
 		Input:        nil,

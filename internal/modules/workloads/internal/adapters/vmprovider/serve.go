@@ -269,23 +269,37 @@ func (plan boot) run(
 		return err
 	}
 
-	machine, err := driver(bootDir).Start(ctx, spec)
-	if err != nil {
-		return errors.Join(err)
+	var machine hypervisor.VM // Nil until the supervisor powers it on.
+
+	defer func() {
+		if machine != nil {
+			_ = machine.Destroy(context.WithoutCancel(ctx))
+		}
+	}()
+
+	powerOn := func() (net.Listener, error) {
+		started, err := driver(bootDir).Start(ctx, spec)
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+
+		machine = started
+
+		return started.Guest(), nil
 	}
-	defer func() { _ = machine.Destroy(context.WithoutCancel(ctx)) }()
 
 	return recordMain(plan.records, func(exit mainExit, over <-chan struct{}) error {
 		return plan.runGuest(
-			ctx, machine, identity, room, attached, superviseFn, exit, over, finish,
+			ctx, powerOn, func() hypervisor.VM { return machine }, identity, room, attached,
+			superviseFn, exit, over, finish,
 		)
 	})
 }
 
 //coverage:ignore Only a signed supervisor opens a live guest session.
 func (plan boot) runGuest(
-	ctx context.Context, machine hypervisor.VM, identity bootfiles.Identity,
-	room *reception, attached attachment, superviseFn Supervise,
+	ctx context.Context, powerOn func() (net.Listener, error), booted func() hypervisor.VM,
+	identity bootfiles.Identity, room *reception, attached attachment, superviseFn Supervise,
 	exit mainExit, over <-chan struct{}, finish finishGuest,
 ) error {
 	create, err := containerCreate(plan.Image, plan.Spec)
@@ -308,7 +322,7 @@ func (plan boot) runGuest(
 		Claim:        claim,
 		Receipt:      receipt,
 		ServerSocket: plan.Link,
-		Guest:        machine.Guest(),
+		PowerOn:      powerOn,
 		Identity:     identity,
 		Create:       create,
 		Input:        input,
@@ -328,6 +342,17 @@ func (plan boot) runGuest(
 	}
 
 	guest, err := superviseFn(ctx, bootCfg)
+	machine := booted()
+
+	if machine == nil {
+		// The start failed before the machine booted.
+		if guest != nil {
+			guest.Close()
+		}
+
+		return errors.Join(err)
+	}
+
 	if err != nil {
 		ended, _ := awaitEnd(ctx, machine.Exited(), powerLimit)
 		if ended.Reason != workloads.VMFailed {

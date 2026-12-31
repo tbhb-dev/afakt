@@ -107,6 +107,21 @@ func (p *proxyProcess) run(
 	p.overMemory, _ = limit.Close()
 }
 
+// startFunc is [startProxy].
+type startFunc func(
+	ctx context.Context, path string, log io.Writer, instance string, document handover.Document,
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error)
+
+func (s Supervisor) start(
+	ctx context.Context, path string, log io.Writer, instance string, document handover.Document,
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
+	if s.startWith != nil {
+		return s.startWith(ctx, path, log, instance, document)
+	}
+
+	return startProxy(ctx, path, log, instance, document)
+}
+
 // startProxy starts the proxy of instance, and hands it the document. It returns where the guest's connections go to
 // it, and where those to the server go.
 func startProxy(

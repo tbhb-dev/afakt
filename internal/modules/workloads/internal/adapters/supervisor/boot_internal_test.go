@@ -115,7 +115,7 @@ func dialBoot(ctx context.Context, t *testing.T) (net.Listener, net.Conn) {
 }
 
 // A boot whose proxy can't take the guest fails with the reason, and leaves
-// nobody holding the guest's connection.
+// nobody holding the guest's connection. Without a proxy, no machine boots.
 func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 	t.Parallel()
 
@@ -126,13 +126,17 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 		proxy  func(*testing.T, string) string
 		listen func(net.Listener) net.Listener
 		want   string
+		boots  bool
 	}{
-		{"no proxy program", absent, whole, "start the workload proxy"},
-		{"a proxy that says nothing", standIn(silentFixture), whole, "did not report the guest's sign-in"},
+		{"no proxy program", absent, whole, "start the workload proxy", false},
+		{
+			"a proxy that says nothing", standIn(silentFixture), whole,
+			"did not report the guest's sign-in", true,
+		},
 		{
 			"a guest's connection without a socket", realProxy,
 			func(l net.Listener) net.Listener { return opaque{l} },
-			"pass the guest's socket to the workload proxy",
+			"pass the guest's socket to the workload proxy", true,
 		},
 	} {
 		t.Run(variant.name, func(t *testing.T) {
@@ -142,7 +146,12 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 			instance := fixture.instance(ctx, http.StatusOK)
 			listener, guest := dialBoot(ctx, t)
 			held := &holder{Listener: listener, accepted: nil}
-			instance.Guest = variant.listen(held)
+			booted, listening := false, variant.listen(held)
+			instance.PowerOn = func() (net.Listener, error) {
+				booted = true
+
+				return listening, nil
+			}
 
 			got, err := fixture.supervisor.Supervise(ctx, instance)
 			if got != nil {
@@ -157,9 +166,16 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 				t.Error("the error exposed the token")
 			}
 
-			_, err = io.Copy(io.Discard, guest)
-			if errors.Is(err, os.ErrDeadlineExceeded) {
-				t.Error("the guest's connection stayed open")
+			if booted != variant.boots {
+				t.Fatalf("the machine booted: %v", booted)
+			}
+
+			// A machine that never booted has no guest's connection.
+			if variant.boots {
+				_, err = io.Copy(io.Discard, guest)
+				if errors.Is(err, os.ErrDeadlineExceeded) {
+					t.Error("the guest's connection stayed open")
+				}
 			}
 
 			runtime.KeepAlive(held)

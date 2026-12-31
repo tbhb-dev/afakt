@@ -39,14 +39,16 @@ type Session interface {
 	Close()
 }
 
-// Boot is what a supervisor hands to [Supervise] once the machine has booted.
+// Boot is what a supervisor hands to [Supervise] before the machine boots.
 type Boot struct {
 	ID           string
 	Claim        workloads.Claim
 	Receipt      workloads.Receipt
 	ServerSocket string
-	Guest        net.Listener
-	Identity     bootfiles.Identity
+	// PowerOn boots the machine, and returns where its guest connects. [Supervise] calls it once, after the workload
+	// proxy is shut in and has its handover, so that no guest runs before.
+	PowerOn  func() (net.Listener, error)
+	Identity bootfiles.Identity
 	Create       workloads.GuestContainer
 	// Input is the whole standard input of the main process, checked against
 	// Receipt.StdinContent. Without one there, the process has no input.
@@ -60,5 +62,5 @@ type Boot struct {
 	Exited       func(code int)
 }
 
-// Supervise starts the workload of a booted machine.
+// Supervise starts the workload of a boot, whose machine it powers on.
 type Supervise func(ctx context.Context, boot Boot) (Session, error)

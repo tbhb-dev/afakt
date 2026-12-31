@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -203,6 +204,19 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 	return plan
 }
 
+// countedDriver counts the machines that it boots.
+type countedDriver struct {
+	hypervisor.Driver
+
+	boots *atomic.Int32
+}
+
+func (d countedDriver) Start(ctx context.Context, spec workloads.Machine) (hypervisor.VM, error) {
+	d.boots.Add(1)
+
+	return d.Driver.Start(ctx, spec)
+}
+
 func serveFixture(
 	t *testing.T,
 	dir string,
@@ -221,10 +235,22 @@ func serveFixture(
 		return nil, nil, nil
 	}
 
+	var boots atomic.Int32
+
 	supervise := func(_ context.Context, instance Boot) (Session, error) {
+		// The machine waits for the supervisor, which shuts its proxy in first.
+		if boots.Load() != 0 {
+			t.Error("the machine booted before the supervisor powered it on")
+		}
+
+		_, err := instance.PowerOn()
+		if err != nil || boots.Load() != 1 {
+			t.Error("powering on didn't boot the machine", err)
+		}
+
 		instance.SignedIn()
 
-		err := instance.Created()
+		err = instance.Created()
 		if err != nil {
 			return nil, err
 		}
@@ -247,7 +273,10 @@ func serveFixture(
 		defer func() { _ = lock.Unlock() }()
 
 		stopped <- serve(stopping, supervise, func(string) hypervisor.Driver {
-			return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
+			return countedDriver{
+				Driver: hypervisortest.Driver{None: hypervisor.None{}, Machine: machine},
+				boots:  &boots,
+			}
 		})
 	}()
 

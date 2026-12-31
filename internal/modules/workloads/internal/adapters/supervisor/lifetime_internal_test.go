@@ -360,8 +360,8 @@ func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Receipt.Deadline = time.Unix(1, 0)
-	listener := &observedListener{Listener: instance.Guest, accepts: 0}
-	instance.ServerSocket, instance.Guest = filepath.Join(fixture.dir, "unreachable.sock"), listener
+	listener := &observedListener{Listener: guestOf(t, instance), accepts: 0}
+	instance.ServerSocket, instance.PowerOn = filepath.Join(fixture.dir, "unreachable.sock"), on(listener)
 
 	_, err := fixture.supervisor.Supervise(ctx, instance)
 	if !errors.Is(err, context.DeadlineExceeded) || listener.accepts != 0 {
