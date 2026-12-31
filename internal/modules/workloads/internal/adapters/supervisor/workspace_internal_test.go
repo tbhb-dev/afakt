@@ -35,6 +35,7 @@ type testGuest struct {
 	guestapi.Operations
 
 	created     chan workloads.GuestContainer
+	started     chan struct{} // has one value for each start
 	exited      chan struct{}
 	output      *testOutput
 	input       *testInput
