@@ -576,6 +576,7 @@ jobs:
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/platform/spiffe:spiffe_test
           //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
+          //internal/modules/agents/internal/cli/...
           ${{ runner.os == 'Windows' && '//cmd/afakt-next:afakt-next_test' || '' }}
           ${{ runner.os == 'Windows' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
