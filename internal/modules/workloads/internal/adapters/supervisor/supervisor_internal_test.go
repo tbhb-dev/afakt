@@ -135,6 +135,8 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	instance := fixture.instance(ctx, http.StatusOK)
 	exits := make(chan int, 1)
 	instance.Exited = func(code int) { exits <- code }
+	// A list of its own, so that a write into the boot's shared one would show.
+	instance.Create.Env = new([]string{"FIXTURE=1"})
 
 	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
