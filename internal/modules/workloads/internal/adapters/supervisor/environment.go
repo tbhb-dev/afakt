@@ -13,12 +13,18 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
-func setEnvironment(create *guestclient.ContainerCreate, profile, certificate string, github bool) {
-	if profile == "" && !github {
+type containerEnvironment struct {
+	certificate  string
+	github       bool
+	placeholders []string
+}
+
+func (settings containerEnvironment) apply(create *guestclient.ContainerCreate, profile string) {
+	if profile == "" && !settings.github {
 		return
 	}
 
-	create.CaCertificate = &certificate
+	create.CaCertificate = &settings.certificate
 
 	var env []string
 	if profile != "" {
@@ -31,7 +37,7 @@ func setEnvironment(create *guestclient.ContainerCreate, profile, certificate st
 		env = append(env, *create.Env...)
 	}
 
-	if github {
+	if settings.github {
 		env = append(
 			env,
 			"CURL_CA_BUNDLE="+workloads.GuestCABundlePath,
@@ -39,6 +45,8 @@ func setEnvironment(create *guestclient.ContainerCreate, profile, certificate st
 			"GIT_SSL_CAINFO="+workloads.GuestCABundlePath,
 		)
 	}
+
+	env = append(env, settings.placeholders...)
 
 	if len(env) > 0 {
 		create.Env = &env

@@ -78,7 +78,7 @@ func New(deps Deps) (*Handler, error) {
 		"POST /api/v1/workloads": {
 			Schema:  schemas + "WorkloadSpec.yaml",
 			Limit:   0,
-			Refusal: unpinned,
+			Refusal: specRefusal,
 		},
 		"POST /api/v1/workloads/{id}/instances/{instance}/stop": {
 			Schema: schemas + "WorkloadStopRequest.yaml", Limit: 0, Refusal: nil,

@@ -124,6 +124,7 @@ func sampleFake() *fakeServer {
 	creds := []workloads.WorkloadCredential{{
 		Name:                      "github",
 		GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "work"},
+		Placeholder:               nil,
 	}}
 
 	container := new(workloads.WorkloadContainer)
