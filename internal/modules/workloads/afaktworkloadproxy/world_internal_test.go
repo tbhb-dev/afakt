@@ -932,11 +932,13 @@ type single struct{ conn chan net.Conn }
 // only is a port with the one connection conn, after which no more come.
 func only(conn net.Conn) net.Listener {
 	if conn == nil {
-		panic("no connection") // nilaway doesn't know that the caller's socketPair never returns nil.
+		panic("no connection") // nilaway doesn't know that socketPair never returns nil.
 	}
 
 	port := single{conn: make(chan net.Conn, 1)}
+
 	port.conn <- conn
+
 	close(port.conn)
 
 	return port

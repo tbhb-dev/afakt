@@ -176,7 +176,7 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 
 // noSignIn says that the port's time is why no guest signed in, if it is.
 func noSignIn(port *guestPort, err error) error {
-	if errors.Is(port.open.Err(), context.DeadlineExceeded) {
+	if errors.Is(port.why(), errNoSignIn) && !errors.Is(err, errNoSignIn) {
 		return fmt.Errorf("%w: %w", errNoSignIn, err)
 	}
 

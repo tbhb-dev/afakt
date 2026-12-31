@@ -29,7 +29,8 @@ type fakePort struct {
 
 func newFakePort() *fakePort {
 	return &fakePort{
-		conns: make(chan net.Conn, 16), closed: make(chan struct{}), once: sync.Once{}, taken: atomic.Int32{},
+		conns: make(chan net.Conn, 16), closed: make(chan struct{}),
+		once: sync.Once{}, taken: atomic.Int32{},
 	}
 }
 
@@ -245,7 +246,8 @@ func TestFewTriesRunAtOnce(t *testing.T) {
 
 	cancel()
 
-	if err := <-done; err == nil {
+	err := <-done
+	if err == nil {
 		t.Error("signed in without a guest")
 	}
 

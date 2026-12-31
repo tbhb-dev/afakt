@@ -48,7 +48,7 @@ func Passed(from net.Conn) (net.Listener, error) {
 
 type passed struct{ socket *net.UnixConn }
 
-func (p passed) Close() error   { return p.socket.Close() }
+func (p passed) Close() error   { return errors.Join(p.socket.Close()) }
 func (p passed) Addr() net.Addr { return p.socket.LocalAddr() }
 
 // Accept receives the next connection. It returns [io.EOF] once no more come.
@@ -91,7 +91,7 @@ func (p passed) Accept() (net.Conn, error) {
 func rights(control []byte) ([]int, error) {
 	messages, err := unix.ParseSocketControlMessage(control)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the control messages: %w", err)
 	}
 
 	var descriptors []int
@@ -99,7 +99,7 @@ func rights(control []byte) ([]int, error) {
 	for _, message := range messages {
 		passed, err := unix.ParseUnixRights(&message)
 		if err != nil {
-			return descriptors, err
+			return descriptors, fmt.Errorf("read the passed descriptors: %w", err)
 		}
 
 		descriptors = append(descriptors, passed...)

@@ -36,26 +36,28 @@ var errNoSignIn = errors.New(
 // doesn't cost the boot. The supervisor reads none of them.
 type guestPort struct {
 	listener net.Listener
-	open     context.Context // ends when the port has to close
+	over     <-chan struct{} // closes when the port has to close
+	why      func() error    // why it had to
 	shut     context.CancelFunc
 	passing  sync.WaitGroup
 }
 
 // openPort keeps listener open until close, ctx's end, or limit.
 func openPort(ctx context.Context, listener net.Listener, limit time.Duration) *guestPort {
-	open, shut := context.WithTimeout(ctx, limit)
+	open, shut := context.WithTimeoutCause(ctx, limit, errNoSignIn)
 	context.AfterFunc(open, func() { _ = listener.Close() })
 
-	return &guestPort{listener: listener, open: open, shut: shut, passing: sync.WaitGroup{}}
+	return &guestPort{
+		listener: listener, over: open.Done(), why: func() error { return context.Cause(open) },
+		shut: shut, passing: sync.WaitGroup{},
+	}
 }
 
 // accept takes one connection of the guest, and returns a descriptor of it.
 func (p *guestPort) accept() (*os.File, error) {
 	guest, err := p.listener.Accept()
 	if err != nil {
-		return nil, fmt.Errorf(
-			"accept the boot's guest: %w", errors.Join(context.Cause(p.open), err),
-		)
+		return nil, fmt.Errorf("accept the boot's guest: %w", errors.Join(p.why(), err))
 	}
 
 	defer func() { _ = guest.Close() }()
@@ -83,7 +85,7 @@ func (p *guestPort) pass(first *os.File, to net.Conn) {
 			}
 
 			select {
-			case <-p.open.Done():
+			case <-p.over:
 				return
 			case <-time.After(guestEvery):
 			}

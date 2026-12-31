@@ -27,6 +27,7 @@ func socketPair(t *testing.T) (*os.File, *os.File) {
 	}
 
 	near, far := os.NewFile(uintptr(pair[0]), "near"), os.NewFile(uintptr(pair[1]), "far")
+
 	t.Cleanup(func() {
 		_ = near.Close()
 		_ = far.Close()
@@ -54,7 +55,7 @@ func TestPass(t *testing.T) {
 	t.Parallel()
 
 	sender, receiver := socketPair(t)
-	to := connection(t, sender)
+	out := connection(t, sender)
 	_ = sender.Close()
 
 	passed, err := sockets.Passed(connection(t, receiver))
@@ -66,7 +67,7 @@ func TestPass(t *testing.T) {
 
 	near, far := socketPair(t)
 
-	err = sockets.Pass(to, near)
+	err = sockets.Pass(out, near)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestPass(t *testing.T) {
 		t.Fatalf("read %q, %v over the passed socket", read, err)
 	}
 
-	_ = to.Close()
+	_ = out.Close()
 
 	_, err = passed.Accept()
 	if !errors.Is(err, io.EOF) {
@@ -103,14 +104,14 @@ func TestPassRefuses(t *testing.T) {
 	t.Parallel()
 
 	sender, receiver := socketPair(t)
-	to := connection(t, sender)
+	out := connection(t, sender)
 
 	passed, err := sockets.Passed(connection(t, receiver))
 	if err != nil || passed == nil || passed.Addr() == nil {
 		panic(err)
 	}
 
-	_, err = to.Write([]byte("x"))
+	_, err = out.Write([]byte("x"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +128,7 @@ func TestPassRefuses(t *testing.T) {
 
 	defer func() { _ = file.Close() }()
 
-	err = sockets.Pass(to, file)
+	err = sockets.Pass(out, file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,6 +137,21 @@ func TestPassRefuses(t *testing.T) {
 	if err == nil {
 		t.Errorf("took a file for a connection: %v", got)
 	}
+}
+
+// Nothing arrives after Close, nothing can be passed to a closed end, and a pipe in memory carries no descriptors.
+func TestPassNeedsAnOpenUnixSocket(t *testing.T) {
+	t.Parallel()
+
+	sender, receiver := socketPair(t)
+	out := connection(t, sender)
+
+	passed, err := sockets.Passed(connection(t, receiver))
+	if err != nil || passed == nil {
+		panic(err) // nilaway doesn't know that t.Fatal ends the test.
+	}
+
+	file, _ := socketPair(t)
 
 	_ = passed.Close()
 	_ = receiver.Close() // the other copy of that end
@@ -145,7 +161,7 @@ func TestPassRefuses(t *testing.T) {
 		t.Error("accepted after Close")
 	}
 
-	err = sockets.Pass(to, file)
+	err = sockets.Pass(out, file)
 	if err == nil {
 		t.Error("passed to a closed end")
 	}

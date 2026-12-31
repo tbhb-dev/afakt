@@ -245,6 +245,25 @@ func fixtureParent(t *testing.T, dir, proxy string) {
 	}
 }
 
+// signInThrough passes the guest's socket to the fixture proxy, and waits for the proxy to report the sign-in.
+func signInThrough(
+	ctx context.Context, guests net.Conn, socket *os.File, control net.Conn,
+) error {
+	err := sockets.Pass(guests, socket)
+	if err != nil {
+		return err
+	}
+
+	orders, err := openOrders(ctx, control)
+	if err != nil {
+		return err
+	}
+
+	_, _, err = signedIn(ctx, orders, time.After(testLimit))
+
+	return err
+}
+
 func runFixtureParent() error {
 	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
 	defer cancel()
@@ -286,17 +305,7 @@ func runFixtureParent() error {
 		return err
 	}
 
-	err = sockets.Pass(guests, socket)
-	if err != nil {
-		return err
-	}
-
-	orders, err := openOrders(ctx, control)
-	if err != nil {
-		return err
-	}
-
-	_, _, err = signedIn(ctx, orders, time.After(testLimit))
+	err = signInThrough(ctx, guests, socket, control)
 	if err != nil {
 		return err
 	}

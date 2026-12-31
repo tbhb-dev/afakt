@@ -16,7 +16,9 @@ import (
 )
 
 func dialPort(ctx context.Context, port net.Listener) (net.Conn, error) {
-	return new(net.Dialer).DialContext(ctx, "unix", port.Addr().String())
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", port.Addr().String())
+
+	return conn, errors.Join(err)
 }
 
 // mustDial connects to port, and says text there.
@@ -49,24 +51,7 @@ func TestThePortPassesEachConnectionUnread(t *testing.T) {
 		panic("no socket") // nilaway doesn't know that localSocket never returns nil.
 	}
 
-	to, child, err := proxyproc.SocketPair()
-	if err != nil || child == nil {
-		t.Fatal(err)
-	}
-
-	from, err := net.FileConn(child)
-	_ = child.Close()
-
-	if err != nil || from == nil {
-		panic(err)
-	}
-
-	passed, err := sockets.Passed(from)
-	if err != nil || passed == nil {
-		panic(err)
-	}
-
-	defer func() { _ = passed.Close() }()
+	sender, passed := passedPair(t)
 
 	for _, text := range []string{"one", "two", "six"} {
 		mustDial(ctx, t, listener, text)
@@ -82,7 +67,7 @@ func TestThePortPassesEachConnectionUnread(t *testing.T) {
 
 	began := time.Now()
 
-	port.pass(first, to)
+	port.pass(first, sender)
 
 	for _, want := range []string{"one", "two", "six"} {
 		received(t, passed, want)
@@ -92,9 +77,15 @@ func TestThePortPassesEachConnectionUnread(t *testing.T) {
 		t.Errorf("three connections went to the proxy within %s", took)
 	}
 
+	closed(ctx, t, port, passed, listener)
+}
+
+// closed fails the test unless the closed port takes no connection, and the proxy is told that no more come.
+func closed(ctx context.Context, t *testing.T, port *guestPort, passed, listener net.Listener) {
+	t.Helper()
 	port.close()
 
-	_, err = passed.Accept()
+	_, err := passed.Accept()
 	if !errors.Is(err, io.EOF) {
 		t.Errorf("after the port closed, the proxy got %v", err)
 	}
@@ -175,4 +166,30 @@ func TestThePortClosesAtTheSignIn(t *testing.T) {
 	if !asked || open == nil {
 		t.Error("the port still takes connections after the sign-in")
 	}
+}
+
+// passedPair is the supervisor's end of the proxy's socket for the guest's connections, and what arrives at the other.
+func passedPair(t *testing.T) (net.Conn, net.Listener) {
+	t.Helper()
+
+	sender, child, err := proxyproc.SocketPair()
+	if err != nil || sender == nil || child == nil {
+		panic(err) // nilaway doesn't know that t.Fatal ends the test.
+	}
+
+	from, err := net.FileConn(child)
+	_ = child.Close()
+
+	if err != nil || from == nil {
+		panic(err)
+	}
+
+	passed, err := sockets.Passed(from)
+	if err != nil || passed == nil {
+		panic(err)
+	}
+
+	t.Cleanup(func() { _ = passed.Close() })
+
+	return sender, passed
 }
