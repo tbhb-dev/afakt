@@ -104,7 +104,7 @@ func (s *server) checkAuthorityKept(t *testing.T, key []byte) {
 }
 
 // The start uses the newest key that's less than a day old, and after a day another. The
-// old private key goes, and the old row an hour later.
+// old private key goes, and the old row after [identity.TokenKeyGrace].
 func TestTokenKeyChange(t *testing.T) {
 	t.Parallel()
 
@@ -129,11 +129,24 @@ func TestTokenKeyChange(t *testing.T) {
 		t.Errorf("after a day: keys %q and %q, rows %q", first, second, server.rows(t))
 	}
 
-	server.advance(time.Hour)
+	server.advance(identity.TokenKeyGrace - time.Second)
 	server.signs(t, issuer)
 
-	if !slices.Equal(server.rows(t), []string{second}) {
-		t.Errorf("after the hour: rows %q", server.rows(t))
+	if !slices.Contains(server.rows(t), first) {
+		t.Errorf("before the grace ends: rows %q", server.rows(t))
+	}
+
+	server.advance(time.Second)
+
+	after := server.signs(t, issuer)
+
+	want := []string{after}
+	if after != second {
+		want = []string{after, second}
+	}
+
+	if !slices.Equal(server.rows(t), want) {
+		t.Errorf("after the grace: rows %q, want %q", server.rows(t), want)
 	}
 
 	server.checkAuthorityKept(t, authority)
@@ -187,8 +200,10 @@ func (s *sequence) issue(draw *rapid.T) {
 }
 
 func (s *sequence) wait(draw *rapid.T) {
-	// Minutes within a token's life, around the old key's hour, and past one key's day.
-	spans := rapid.SampledFrom([]int{4, 20, 70, 26 * 60})
+	// Minutes within a token's life, around the old key's grace, and past one key's day.
+	spans := rapid.SampledFrom([]int{
+		4, 20, 70, int((identity.TokenKeyGrace + time.Hour) / time.Minute),
+	})
 	minutes := rapid.IntRange(1, spans.Draw(draw, "span")).Draw(draw, "minutes")
 	s.server.advance(time.Duration(minutes) * time.Minute)
 }
@@ -208,7 +223,7 @@ func (s *sequence) lose(draw *rapid.T) {
 }
 
 // check holds after each step. A token works until its end, however many restarts came in
-// between, and no key works an hour after the next one replaced it.
+// between, and no key works past [identity.TokenKeyGrace] after the next one replaced it.
 func (s *sequence) check(draw *rapid.T) {
 	current := s.server.signs(s.t, s.issuer)
 	if s.current != "" && current != s.current {
@@ -320,11 +335,21 @@ func TestStoppedChange(t *testing.T) {
 
 			// The row that signs is the newest, and no row stays for good.
 			current := server.signs(t, next)
-			server.advance(time.Hour)
-			server.signs(t, next)
+			if rows := server.rows(t); len(rows) == 0 || rows[0] != current {
+				t.Errorf("rows %q, and %q signs", rows, current)
+			}
 
-			if !slices.Equal(server.rows(t), []string{current}) {
-				t.Errorf("rows %q, and %q signs", server.rows(t), current)
+			server.advance(identity.TokenKeyGrace)
+
+			after := server.signs(t, next)
+
+			want := []string{after}
+			if after != current {
+				want = []string{after, current}
+			}
+
+			if !slices.Equal(server.rows(t), want) {
+				t.Errorf("rows %q, want %q", server.rows(t), want)
 			}
 		})
 	}
@@ -543,8 +568,8 @@ func checkSecondDay(t *testing.T, server *server, issuer *app.Issuer, first stri
 	}
 }
 
-// A row whose write got no answer goes at the next try. It would otherwise end the hour of
-// the key that went on to sign, before that key was replaced.
+// A row whose write got no answer goes at the next try. It would otherwise end the grace
+// of the key that went on to sign, before that key was replaced.
 func TestRowWithoutReply(t *testing.T) {
 	t.Parallel()
 
@@ -559,7 +584,8 @@ func TestRowWithoutReply(t *testing.T) {
 
 	// The next tries stop before they get to a new row.
 	server.records.keyCommit, server.keys.refused = nil, errCrash
-	server.advance(59 * time.Minute)
+	wait := min(identity.TokenKeyGrace, day) - time.Minute
+	server.advance(wait)
 
 	token, err := issuer.WorkloadToken(t.Context(),
 		wanted(workload, 1, identity.AudienceWorkloadAPI, server.now.Unix()))
@@ -570,7 +596,7 @@ func TestRowWithoutReply(t *testing.T) {
 	server.repair()
 	server.advance(time.Minute)
 	server.signs(t, issuer)
-	server.advance(2 * time.Minute)
+	server.advance(identity.TokenKeyGrace - wait + time.Minute)
 
 	if !signedByOneOf(t, tokenKeys(t, server.start(t)), token) {
 		t.Error("a token fails before its end")
