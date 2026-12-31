@@ -24,7 +24,7 @@ post:
           schema: {$ref: ../schemas/JoinAnswer.yaml}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'InvalidRequest: the request is malformed or exceeds 64 KiB.'
+      description: 'InvalidRequest: the request is malformed.'
     '401':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-
@@ -36,6 +36,9 @@ post:
     '409':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'NameInUse: another worker has this name. The token still works.'
+    '413':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'RequestTooLarge: the request exceeds 64 KiB.'
     '503':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'SigningFailed: the server has no certificate for now. Send the same request again.'

@@ -23,13 +23,16 @@ post:
           schema: {$ref: ../schemas/RenewalAnswer.yaml}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'InvalidRequest: the request is malformed or exceeds 64 KiB.'
+      description: 'InvalidRequest: the request is malformed.'
     '401':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InvalidStatement, InvalidCertificate or TooManyProofs: the proof isn''t accepted.'
     '403':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'WorkerRemoved: somebody removed this worker.'
+    '413':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'RequestTooLarge: the request exceeds 64 KiB.'
     '503':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'SigningFailed: the server has no certificate for now. Send the same request again.'

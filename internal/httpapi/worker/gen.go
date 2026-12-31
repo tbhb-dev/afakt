@@ -710,6 +710,20 @@ func (response JoinWorker409ApplicationProblemPlusJSONResponse) VisitJoinWorkerR
 	return err
 }
 
+type JoinWorker413ApplicationProblemPlusJSONResponse Error
+
+func (response JoinWorker413ApplicationProblemPlusJSONResponse) VisitJoinWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type JoinWorker503ApplicationProblemPlusJSONResponse Error
 
 func (response JoinWorker503ApplicationProblemPlusJSONResponse) VisitJoinWorkerResponse(w http.ResponseWriter) error {
@@ -803,6 +817,20 @@ func (response RenewWorkerCertificate403ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenewWorkerCertificate413ApplicationProblemPlusJSONResponse Error
+
+func (response RenewWorkerCertificate413ApplicationProblemPlusJSONResponse) VisitRenewWorkerCertificateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1903,6 +1931,20 @@ func (response ReissueWorkloadInstanceToken409ApplicationProblemPlusJSONResponse
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueWorkloadInstanceToken413ApplicationProblemPlusJSONResponse Error
+
+func (response ReissueWorkloadInstanceToken413ApplicationProblemPlusJSONResponse) VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
