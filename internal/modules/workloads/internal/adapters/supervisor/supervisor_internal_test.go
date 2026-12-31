@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -34,6 +35,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
+	workloadsdk "go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 const (
@@ -421,12 +424,22 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
-	api := workloadapitest.Serve(fixture.t, fixture.workloadAPI(status))
+	authority := spiffetest.NewAuthority(fixture.t, workloadapitest.Domain)
+
+	bundle, err := authority.Bundle(fixture.t).Marshal()
+	if err != nil {
+		fixture.t.Fatal(err)
+	}
+
+	origin := workloadapitest.Listen(
+		fixture.t, loopback, authority.Server(fixture.t), fixture.workloadAPI(status, bundle),
+	)
+	access := workloadapitest.AccessTo(fixture.t, authority, origin)
 
 	return vmprovider.Boot{
 		ID:           "wl_1",
 		InstanceID:   "instance-1",
-		Access:       api.Access,
+		Access:       access,
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
@@ -473,11 +486,13 @@ func containerCreate() workloads.GuestContainer {
 	}
 }
 
-// workloadAPI is the workload API's routes for credentials and the workspace, which
-// answer only the supervisor's own token.
-func (fixture *world) workloadAPI(status int) http.Handler {
+// workloadAPI is the workload API's routes for tokens, credentials, and the workspace,
+// which answer only the supervisor's own token.
+func (fixture *world) workloadAPI(status int, bundle []byte) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
+		case "/v1/token":
+			answerFixtureToken(writer, request, bundle, tokenOf(1), 300)
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
 		case "/v1/workload-instances/instance-1/workspace":
@@ -486,6 +501,39 @@ func (fixture *world) workloadAPI(status int) http.Handler {
 			writer.WriteHeader(http.StatusNotFound)
 		}
 	})
+}
+
+func answerFixtureToken(
+	writer http.ResponseWriter, request *http.Request, bundle []byte, value string, seconds int,
+) {
+	if request.Method != http.MethodPost ||
+		request.Header.Get("Authorization") != "Bearer "+workloadapitest.Token {
+		writer.WriteHeader(http.StatusUnauthorized)
+
+		return
+	}
+
+	var asked workloadsdk.TokenRequest
+
+	err := json.UnmarshalRead(request.Body, &asked)
+	if err != nil || asked.Audiences == nil || len(*asked.Audiences) != 1 {
+		writer.WriteHeader(http.StatusBadRequest)
+
+		return
+	}
+
+	answer := workloadsdk.TokenAnswer{
+		Certificate: nil,
+		Tokens: []workloadsdk.IssuedToken{{
+			Audience:         (*asked.Audiences)[0],
+			Token:            workloadsdk.SignedToken(value),
+			ExpiresInSeconds: seconds,
+		}},
+		TrustBundle: bundle,
+	}
+	writer.Header().Set("Content-Type", "application/json")
+	writer.Header().Set("Cache-Control", "no-store")
+	_ = json.MarshalWrite(writer, answer)
 }
 
 // serveLink serves link.sock, which has the route for models.

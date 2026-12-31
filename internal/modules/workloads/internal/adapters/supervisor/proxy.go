@@ -52,6 +52,22 @@ type proxyProcess struct {
 	control net.Conn
 	done    chan struct{}
 	process *os.Process
+	// stop ends an in-process proxy in tests. Nil for a child process.
+	stop func()
+}
+
+func (p *proxyProcess) kill() {
+	if p == nil {
+		return
+	}
+
+	if p.process != nil {
+		_ = p.process.Kill()
+	}
+
+	if p.stop != nil {
+		p.stop()
+	}
 }
 
 // startProxy starts the proxy with its two sockets for passed connections, guests and servers, which it closes.
@@ -108,7 +124,7 @@ func launchProxy(
 
 	defer func() { _ = toChild.Close() }()
 
-	proxy := &proxyProcess{control: control, done: make(chan struct{}), process: nil}
+	proxy := &proxyProcess{control: control, done: make(chan struct{}), process: nil, stop: nil}
 	started := make(chan error, 1)
 
 	go func() {

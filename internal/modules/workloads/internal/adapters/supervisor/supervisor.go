@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
 var (
@@ -41,9 +42,32 @@ type Supervisor struct {
 	// SignInLimit bounds how long the guest has to sign in. Zero uses one minute.
 	//exhaustruct:optional
 	SignInLimit time.Duration
-	// Server gives the proxy the server. Without it, the proxy reaches the server over the server's Unix socket.
+	// Dial connects to the server. Zero uses [net.Dialer.DialContext].
 	//exhaustruct:optional
-	Server *Server
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+	// Connect starts HTTP/2 on the supervisor's connection to the server. Zero uses [serverlink.StartHTTP2].
+	//exhaustruct:optional
+	Connect serverlink.Connector
+	// Clock is the computer's, unless a test sets its own.
+	//exhaustruct:optional
+	Clock serverlink.Clock
+	// startProxyFn starts an in-process proxy in tests. Zero starts [Supervisor.Proxy].
+	//exhaustruct:optional
+	startProxyFn func(
+		ctx context.Context, document handover.Document,
+	) (*proxyProcess, net.Conn, net.Conn, error)
+}
+
+func (s Supervisor) dialer() func(ctx context.Context, network, address string) (net.Conn, error) {
+	if s.Dial != nil {
+		return s.Dial
+	}
+
+	return new(net.Dialer).DialContext
+}
+
+func (s Supervisor) clock() serverlink.Clock {
+	return cmp.Or[serverlink.Clock](s.Clock, serverlink.SystemClock{})
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
@@ -59,23 +83,17 @@ func (s Supervisor) Supervise(
 
 	ctx, cancel := lifetime(ctx, instance.Receipt)
 
-	booted, err := s.connect(ctx, instance)
-	if err == nil {
-		s.serve(ctx, booted)
-		err = createAndStart(ctx, booted, instance)
-	}
-
+	running, err := runIdentity(ctx, s, instance)
 	if err != nil {
 		cancel()
 
-		if booted.orders != nil {
-			booted.orders.close()
-		}
+		return nil, err
+	}
 
-		if booted.proxy != nil {
-			<-booted.proxy.done
-			_ = booted.servers.Close()
-		}
+	booted, err := s.boot(ctx, cancel, running, instance)
+	if err != nil {
+		cancel()
+		running.wait()
 
 		return nil, err
 	}
@@ -83,7 +101,7 @@ func (s Supervisor) Supervise(
 	session := &session{
 		orders: booted.orders, proxy: booted.proxy, container: instance.Create.Name, cancel: cancel,
 		ended: make(chan struct{}), outputDone: make(chan struct{}), err: nil,
-		exited: make(chan struct{}),
+		exited: make(chan struct{}), identity: running, cause: instance.Cause,
 	}
 
 	go session.follow(ctx, booted.messages, cmp.Or(s.OutputDir, "."), follower{
@@ -97,6 +115,57 @@ func (s Supervisor) Supervise(
 	}
 
 	return session, nil
+}
+
+// boot starts the proxy, gives it the server, and starts the main container. If the
+// identity ends before that finishes, boot kills the proxy, records the reason, and
+// returns the identity's error.
+func (s Supervisor) boot(
+	ctx context.Context, cancel context.CancelFunc, running *runningIdentity, instance vmprovider.Boot,
+) (booted, error) {
+	bootDone := make(chan struct{})
+
+	go func() {
+		select {
+		case <-running.ended():
+			cancel()
+		case <-bootDone:
+		}
+	}()
+
+	booted, err := s.connect(ctx, instance)
+	if err == nil {
+		s.serve(ctx, booted, running.identity)
+		err = createAndStart(ctx, booted, instance)
+	}
+
+	close(bootDone)
+
+	if err == nil {
+		return booted, nil
+	}
+
+	cancel()
+
+	if booted.orders != nil {
+		booted.orders.close()
+	}
+
+	if booted.proxy != nil {
+		booted.proxy.kill()
+		<-booted.proxy.done
+		_ = booted.servers.Close()
+	}
+
+	select {
+	case <-running.ended():
+		reason, why := running.reason()
+		recordEndCause(instance.Cause, reason, s.Stderr)
+
+		return booted, why
+	default:
+		return booted, err
+	}
 }
 
 func lifetime(
@@ -128,9 +197,9 @@ type booted struct {
 }
 
 // serve gives the proxy of a boot the server, until the boot or the proxy ends.
-func (s Supervisor) serve(ctx context.Context, proxy booted) {
-	if s.Server == nil {
-		_ = proxy.servers.Close() // The proxy gets no socket.
+func (s Supervisor) serve(ctx context.Context, proxy booted, renewal Renewal) {
+	if !proxyproc.PassesServerSockets() {
+		_ = proxy.servers.Close() // Windows can't pass connected server sockets yet.
 
 		return
 	}
@@ -142,7 +211,8 @@ func (s Supervisor) serve(ctx context.Context, proxy booted) {
 		cancel()
 	}()
 
-	s.Server.serve(ctx, proxy.orders, proxy.messages, proxy.servers, s.Stderr)
+	server := Server{Renewal: renewal, Dial: s.dialer(), Clock: s.clock()}
+	server.serve(ctx, proxy.orders, proxy.messages, proxy.servers, s.Stderr)
 }
 
 func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (booted, error) {
@@ -200,7 +270,7 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 	made.messages, made.environment.certificate, err = signedIn(ctx, made.orders, late)
 	if err != nil {
 		// A proxy that says nothing anymore doesn't end with its socket.
-		_ = made.proxy.process.Kill()
+		made.proxy.kill()
 
 		return made, noSignIn(port, err)
 	}
@@ -213,6 +283,9 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 func (s Supervisor) start(
 	ctx context.Context, document handover.Document,
 ) (*proxyProcess, net.Conn, net.Conn, error) {
+	if s.startProxyFn != nil {
+		return s.startProxyFn(ctx, document)
+	}
 	guests, child, err := proxyproc.SocketPair()
 	if err != nil {
 		return nil, nil, nil, err

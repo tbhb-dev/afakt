@@ -103,26 +103,42 @@ func TestTheProgramsKeepNoToken(t *testing.T) {
 
 	ctx, fixture := newWorld(t, realProxy)
 	authority := spiffetest.NewAuthority(t, serverDomain)
+
+	bundle, err := authority.Bundle(t).Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var issued, connected atomic.Int64
+
 	server := serverlinktest.NewServer(t, authority.Server(t))
-	renewal := newRenewal(serverlink.SystemClock{}, func(number int) serverlink.Access {
-		return serverlink.Access{
-			Origin: "https://" + server.Address,
-			Bundle: authority.Bundle(t),
-			LLM: &serverlink.Token{
-				Value: spiffe.NewSecret(tokenOf(number)),
-				Left:  time.Minute,
-			},
-			API: nil,
+	server.Answer(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/v1/token":
+			n := int(issued.Add(1))
+			answerFixtureToken(writer, request, bundle, tokenOf(n), 60)
+		case "/v1/workload-instances/instance-1/credentials":
+			refuseOrSendCredentials(writer, request, http.StatusOK)
+		default:
+			writer.WriteHeader(http.StatusNotFound)
 		}
 	})
-	fixture.supervisor.Server = &Server{
-		Renewal: renewal,
-		Dial:    new(net.Dialer).DialContext,
-		Clock:   nil,
+
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Access.TrustDomain = serverDomain
+	instance.Access.TrustBundle = bundle
+	instance.Access.Origin = "https://" + server.Address
+
+	fixture.supervisor.Dial = func(
+		ctx context.Context, network, address string,
+	) (net.Conn, error) {
+		connected.Add(1)
+
+		return new(net.Dialer).DialContext(ctx, network, address)
 	}
 	fixture.supervisor.OutputDir = fixture.dir
 
-	got, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
+	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
 		t.Fatal(err)
 
@@ -132,7 +148,9 @@ func TestTheProgramsKeepNoToken(t *testing.T) {
 	t.Cleanup(got.Close)
 
 	// The token has less than 90 seconds left, so more sets follow, and the proxy checks the server with them.
-	eventually(t, 0, func() bool { return server.Connected() > 0 && len(renewal.asked()) > 1 })
+	eventually(t, 0, func() bool {
+		return server.Connected() > 0 && connected.Load() > 1 && issued.Load() > 1
+	})
 
 	state, ok := got.(*session)
 	if !ok {
@@ -991,38 +1009,64 @@ func TestAStopOfTheWorkloadEndsTheProxyAtOnce(t *testing.T) {
 
 	ctx, fixture := newWorld(t, realProxy)
 	authority := spiffetest.NewAuthority(t, serverDomain)
-	renewal := newRenewal(serverlink.SystemClock{}, func(number int) serverlink.Access {
-		// With less than 90 s left, the next request for tokens follows at once, and hangs.
-		return serverlink.Access{
-			Origin: "https://127.0.0.1:1",
-			Bundle: authority.Bundle(t),
-			LLM: &serverlink.Token{
-				Value: spiffe.NewSecret(tokenOf(number)),
-				Left:  time.Minute,
-			},
-			API: nil,
+
+	bundle, err := authority.Bundle(t).Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+
+	var issued, dialing atomic.Int64
+
+	server := serverlinktest.NewServer(t, authority.Server(t))
+	server.Answer(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/v1/token":
+			n := int(issued.Add(1))
+			if n > 1 {
+				select {
+				case <-release:
+				case <-request.Context().Done():
+				}
+
+				return
+			}
+
+			// With less than 90 s left, the next request for tokens follows at once, and hangs.
+			answerFixtureToken(writer, request, bundle, tokenOf(n), 60)
+		case "/v1/workload-instances/instance-1/credentials":
+			refuseOrSendCredentials(writer, request, http.StatusOK)
+		default:
+			writer.WriteHeader(http.StatusNotFound)
 		}
 	})
 
-	var dialing atomic.Bool
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Access.TrustDomain = serverDomain
+	instance.Access.TrustBundle = bundle
+	instance.Access.Origin = "https://" + server.Address
 
-	fixture.supervisor.Server = &Server{Renewal: renewal, Clock: nil, Dial: func(
+	fixture.supervisor.Dial = func(
 		ctx context.Context, network, address string,
 	) (net.Conn, error) {
-		renewal.hangs.Store(true)
-		dialing.Store(true)
+		// The identity's first dial connects; the proxy's dial hangs.
+		if dialing.Add(1) > 1 {
+			return hang(ctx, network, address)
+		}
 
-		return hang(ctx, network, address)
-	}}
+		return new(net.Dialer).DialContext(ctx, network, address)
+	}
 
-	got, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
+	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
 		t.Fatal(err)
 
 		return
 	}
 
-	eventually(t, 0, func() bool { return dialing.Load() && len(renewal.asked()) > 1 })
+	eventually(t, 0, func() bool { return dialing.Load() > 1 && issued.Load() > 1 })
 
 	state, ok := got.(*session)
 	if !ok {

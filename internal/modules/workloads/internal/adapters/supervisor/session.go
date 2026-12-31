@@ -36,6 +36,8 @@ type session struct {
 	outputDone chan struct{}
 	err        error         // published by closing ended
 	exited     chan struct{} // closes once the container has ended
+	identity   *runningIdentity
+	cause      func(reason string) error
 }
 
 var _ vmprovider.Session = (*session)(nil)
@@ -58,6 +60,11 @@ func (s *session) Close() {
 	<-s.ended
 	<-s.outputDone
 	<-s.proxy.done
+
+	if s.identity != nil {
+		s.identity.wait()
+	}
+
 	s.orders.close()
 }
 
@@ -317,11 +324,23 @@ func (s *session) follow(
 
 // run takes each message until no more come, and returns why the session failed, or nil.
 func (f *follower) run(ctx context.Context, received *inbox) error {
+	var identityEnded <-chan struct{}
+	if f.session.identity != nil {
+		identityEnded = f.session.identity.ended()
+	}
+
 	for {
 		select {
+		case <-identityEnded:
+			return f.identityOver()
 		case said, open := <-received.messages:
 			if !open {
-				return f.lost(ctx, received.err)
+				select {
+				case <-identityEnded:
+					return f.identityOver()
+				default:
+					return f.lost(ctx, received.err)
+				}
 			}
 
 			if said.Kind == workloads.ProxyDisconnected {
@@ -333,7 +352,12 @@ func (f *follower) run(ctx context.Context, received *inbox) error {
 				return err
 			}
 		case err := <-f.session.orders.broken:
-			return err
+			select {
+			case <-identityEnded:
+				return f.identityOver()
+			default:
+				return err
+			}
 		case <-f.drain:
 			f.closeOutput()
 			logLine(
@@ -346,6 +370,30 @@ func (f *follower) run(ctx context.Context, received *inbox) error {
 		case <-ctx.Done():
 			return f.lost(ctx, nil)
 		}
+	}
+}
+
+// identityOver ends the proxy at once so its credentials are gone, records the reason
+// where the worker looks for it, and returns the error that ends the VM without grace.
+func (f *follower) identityOver() error {
+	reason, err := f.session.identity.reason()
+	f.session.proxy.kill()
+	f.session.cancel()
+	<-f.session.proxy.done
+
+	recordEndCause(f.session.cause, reason, f.log)
+
+	return err
+}
+
+func recordEndCause(record func(string) error, reason string, log io.Writer) {
+	if record == nil {
+		return
+	}
+
+	err := record(reason)
+	if err != nil {
+		logLine(log, "record the reason of the end:", err)
 	}
 }
 

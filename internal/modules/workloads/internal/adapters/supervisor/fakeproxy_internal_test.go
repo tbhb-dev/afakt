@@ -225,6 +225,9 @@ func serveBroken(how string) error {
 
 	routes := http.NewServeMux()
 	routes.HandleFunc("/v1/messages", api.messages)
+	routes.HandleFunc("/v1/access", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
 	routes.HandleFunc("/v1/container", api.create)
 	routes.HandleFunc("/v1/container/start", api.start)
 	routes.HandleFunc("/v1/health", api.health)
