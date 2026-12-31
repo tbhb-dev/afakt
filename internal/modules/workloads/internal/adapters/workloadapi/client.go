@@ -95,7 +95,7 @@ func (c *Client) Close() { c.transport.CloseIdleConnections() }
 // again, it asks again until ctx ends.
 func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Response, error) {
 	for pause := firstPause; ; pause = min(pause+pause, longestPause) {
-		answer, err := c.wire.GetInstanceCredentials(ctx, instanceID, nil)
+		answer, err := c.wire.GetInstanceCredentials(ctx, instanceID)
 		if err == nil {
 			return answer, nil
 		}

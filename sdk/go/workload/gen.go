@@ -101,29 +101,8 @@ type TrustBundle = common.HiddenJSON
 // InstanceID defines model for InstanceID.
 type InstanceID = string
 
-// Reservation defines model for Reservation.
-type Reservation = int
-
-// Run defines model for Run.
-type Run = int
-
-// WorkerID defines model for WorkerID.
-type WorkerID = string
-
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
-
-// GetInstanceCredentialsParams defines parameters for GetInstanceCredentials.
-type GetInstanceCredentialsParams struct {
-	// Id The worker's ID.
-	Id WorkerID `form:"id,omitempty" json:"id,omitempty"`
-
-	// Run The current run of the worker's program.
-	Run Run `form:"run,omitempty" json:"run,omitempty"`
-
-	// Reservation The number of the reservation.
-	Reservation Reservation `form:"reservation,omitempty" json:"reservation,omitempty"`
-}
 
 // IssueWorkloadTokensJSONRequestBody defines body for IssueWorkloadTokens for application/json ContentType.
 type IssueWorkloadTokensJSONRequestBody = TokenRequest
@@ -222,10 +201,10 @@ type ClientInterface interface {
 
 	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 	//
-	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 	//
 	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
-	GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetInstanceCredentials(ctx context.Context, id InstanceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // IssueWorkloadTokensWithBody Get new tokens, a new certificate, or both.
@@ -268,11 +247,11 @@ func (c *Client) IssueWorkloadTokens(ctx context.Context, body IssueWorkloadToke
 
 // GetInstanceCredentials Get the credentials for a claimed instance's workload.
 //
-// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 //
 // Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
-func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetInstanceCredentialsRequest(c.Server, id, params)
+func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetInstanceCredentialsRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +303,7 @@ func NewIssueWorkloadTokensRequestWithBody(server string, contentType string, bo
 }
 
 // NewGetInstanceCredentialsRequest constructs an http.Request for the GetInstanceCredentials method
-func NewGetInstanceCredentialsRequest(server string, id InstanceID, params *GetInstanceCredentialsParams) (*http.Request, error) {
+func NewGetInstanceCredentialsRequest(server string, id InstanceID) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -347,45 +326,6 @@ func NewGetInstanceCredentialsRequest(server string, id InstanceID, params *GetI
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "reservation", params.Reservation, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -460,12 +400,12 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 	//
-	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
-	GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error)
+	GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error)
 }
 
 // IssueWorkloadTokensResponse200Headers the declared response headers of an HTTP 200 response for IssueWorkloadTokens
@@ -673,13 +613,13 @@ func (c *ClientWithResponses) IssueWorkloadTokensWithResponse(ctx context.Contex
 
 // GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 //
-// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
-func (c *ClientWithResponses) GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error) {
-	rsp, err := c.GetInstanceCredentials(ctx, id, params, reqEditors...)
+func (c *ClientWithResponses) GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error) {
+	rsp, err := c.GetInstanceCredentials(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

@@ -195,8 +195,8 @@ func checkNoResumption(t *testing.T, member *joiner, address string) {
 	}
 }
 
-// Each caller has one way at any time: a worker the worker API, and supervisors and
-// proxies link.sock, which has no route of a worker anymore.
+// Each caller has one way at any time: a worker the worker API, and proxies link.sock
+// for model requests, which has no route of a worker anymore.
 func checkRoutesApart(t *testing.T, member *joiner) {
 	t.Helper()
 

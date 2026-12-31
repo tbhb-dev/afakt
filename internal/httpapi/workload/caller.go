@@ -109,7 +109,6 @@ type instance struct {
 // request, because an instance can end while a connection stays open. It checks the
 // token, and then the server's record of the instance that the token names. The ID
 // that it returns is the workload's. Nothing else in the request says who calls.
-// Only a handler with an [API] has it.
 func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 	var caller httpserver.Caller
 

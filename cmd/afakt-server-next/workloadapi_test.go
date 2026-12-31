@@ -241,8 +241,8 @@ func leafOf(t *testing.T, text string) *x509.Certificate {
 	return leaf
 }
 
-// The route for credentials is on the workload API. The one on link.sock stays until a
-// supervisor has its token.
+// Each caller has one way at any time: the route for credentials is on the workload API
+// alone, and no route of a supervisor is on link.sock.
 func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token string) {
 	t.Helper()
 
@@ -269,10 +269,16 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 	}
 
 	link := unixClient(server.dir + "/" + linkSocketFile)
+	old := instancePath(mine.instance, "credentials") + "?id=" + mine.holder.id +
+		"&run=1&reservation=1"
 
-	status, body := doRequest(t, link, http.MethodPost, "http://unix"+tokenPath)
-	if status != http.StatusNotFound {
-		t.Errorf("%s on link.sock: %d %s", tokenPath, status, body)
+	for _, route := range []string{"POST " + tokenPath, "GET " + old} {
+		method, path, _ := strings.Cut(route, " ")
+
+		status, body := doRequest(t, link, method, "http://unix"+path)
+		if status != http.StatusNotFound {
+			t.Errorf("%s on link.sock: %d %s", route, status, body)
+		}
 	}
 }
 
