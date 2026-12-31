@@ -21,7 +21,11 @@ x-afakt-verification:
   workload-api:
     method: test
     level: part
-    shows: "`TestWorkloadAPIEachPair` of `cmd/afakt-server-next` shows each of them to the one route of the workload API, and a token with two audiences. Only a token for the workload API works there, and the server doesn't request a certificate. The routes for models and signatures come with later changes."
+    shows: "`TestWorkloadAPIEachPair` of `cmd/afakt-server-next` shows each of them to the route for tokens and the route for models of the workload API, and a token with two audiences. Each route takes its own kind of token and refuses the rest, without requesting a certificate. A later change adds the route for signatures."
+  models:
+    method: test
+    level: part
+    shows: "`TestWorkloadAPIModelNeverForAnotherToken` of `cmd/afakt-server-next` sends a model request with a token for the workload API, no token, two tokens, a worker's certificate alone, and tokens of an ended instance, a superseded one, one of a removed worker, and one without an LLM profile. None reaches the provider or the secret store. A later change moves the workload proxy from `link.sock` to this route."
   rest-api:
     method: test
     level: part

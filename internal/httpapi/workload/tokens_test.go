@@ -325,6 +325,7 @@ func TestNewNeedsWhatTheWorkloadAPINeeds(t *testing.T) {
 	for name, without := range map[string]func(*workload.API){
 		"proofs":    func(api *workload.API) { api.Proofs = nil },
 		"requests":  func(api *workload.API) { api.Requests = nil },
+		"models":    func(api *workload.API) { api.Models = nil },
 		"instances": func(api *workload.API) { api.Instances = nil },
 		"authority": func(api *workload.API) { api.Authority = nil },
 		"clock":     func(api *workload.API) { api.VouchClock = nil },
