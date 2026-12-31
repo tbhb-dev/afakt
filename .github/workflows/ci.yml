@@ -598,6 +598,9 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/driver/... //internal/platform/osdrivers/...
           //internal/modules/workloads/internal/osdrivers/...
+          //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
+          //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
+          //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       - name: Set up cosign
