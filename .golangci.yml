@@ -222,10 +222,22 @@ linters:
             - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,health}/**"
             - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
             - "!**/internal/platform/retry/**"
+            - "!**/internal/platform/spiffe/*.go"
             - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
           allow:
             - $gostd
             - go.tbhb.dev/afakt
+        # The libraries of the package that "outside libraries" leaves out for them.
+        "identity libraries":
+          list-mode: strict
+          files:
+            - "**/internal/platform/spiffe/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - go.tbhb.dev/afakt
+            - github.com/go-jose/go-jose/v4
+            - github.com/spiffe/go-spiffe/v2
         "database drivers":
           files:
             - "**/internal/{modules,platform,httpapi,guestclient}/**.go"
@@ -542,6 +554,22 @@ linters:
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
       - path: '(^|/)internal/modules/workloads/internal/osdrivers/windows/hcs/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows job, thread, and process APIs with struct pointers
+      - path: '(^|/)internal/platform/osdrivers/windows/jobobject/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/linux/proxysandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls the macOS sandbox functions through cgo with C strings
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/macos/proxysandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows AppContainer and process-attribute functions with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/windows/proxysandbox/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
