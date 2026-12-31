@@ -527,26 +527,6 @@ func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
 	return listener
 }
 
-func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, status int) {
-	query := request.URL.Query()
-	if request.Method != http.MethodGet || query.Get("id") != "worker-1" ||
-		query.Get("run") != "13" || query.Get("reservation") != "31" {
-		writer.WriteHeader(http.StatusBadRequest)
-
-		return
-	}
-
-	writer.Header().Set("Content-Type", "application/json")
-	writer.Header().Set("Cache-Control", "no-store")
-	writer.WriteHeader(status)
-	_, _ = fmt.Fprintf(
-		writer,
-		`{"credentials":[{"name":"github","kind":"github-token","token":%q,`+
-			`"placeholder":{"envNames":["GH_TOKEN","GITHUB_TOKEN"],"value":"ghp_fixture"}}]}`,
-		testToken,
-	)
-}
-
 func answerModel(writer http.ResponseWriter, request *http.Request) {
 	head := request.Header
 
@@ -580,31 +560,6 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 	}
 
 	verifyTrust(t, create)
-}
-
-func verifyTrust(t *testing.T, create workloads.GuestContainer) {
-	t.Helper()
-
-	ca := x509.NewCertPool()
-	if !ca.AppendCertsFromPEM([]byte(create.CACertificate)) ||
-		!slices.Contains(create.Names, egress.ModelName) {
-		t.Fatal("the guest did not receive the model name and proxy authority")
-	}
-
-	for _, entry := range []string{
-		"ANTHROPIC_BASE_URL=https://llm.afakt.internal", "CLAUDE_CODE_OAUTH_TOKEN=placeholder",
-		"NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem", "CURL_CA_BUNDLE=/.afakt/ca/bundle.pem",
-		"SSL_CERT_FILE=/.afakt/ca/bundle.pem", "GIT_SSL_CAINFO=/.afakt/ca/bundle.pem",
-		"GH_TOKEN=ghp_fixture", "GITHUB_TOKEN=ghp_fixture",
-	} {
-		if !slices.Contains(create.Env, entry) {
-			t.Errorf("the guest is missing %s", entry)
-		}
-	}
-
-	if leaks(fmt.Append(nil, create)) {
-		t.Fatal("the guest's container definition exposed a token")
-	}
 }
 
 type testGuest struct {

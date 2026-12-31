@@ -250,6 +250,7 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: request.GitHubToken,
 			},
+			Placeholder: nil,
 		}}
 		spec.Credentials = &creds
 	}
