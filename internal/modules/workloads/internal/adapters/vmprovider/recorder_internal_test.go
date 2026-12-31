@@ -40,7 +40,7 @@ func checkRecorderStep(t *testing.T, disk *faulty) {
 	}
 
 	if marked != nil {
-		if onlyStart(t, provider).Marker {
+		if onlyInstance(t, provider).Marker {
 			t.Fatal("a marker is there after its write failed")
 		}
 
@@ -56,7 +56,7 @@ func checkExitStep(t *testing.T, provider Provider, rec *recorder, disk *faulty)
 	t.Helper()
 
 	first := rec.recordExit(3)
-	broken := onlyStart(t, provider)
+	broken := onlyInstance(t, provider)
 
 	hasStart := disk.record != startedRecord
 	if !errors.Is(first, errFull) || broken.ExitCode != nil ||
@@ -67,7 +67,7 @@ func checkExitStep(t *testing.T, provider Provider, rec *recorder, disk *faulty)
 	disk.broken.Store(false)
 
 	err := rec.recordExit(3)
-	after := onlyStart(t, provider)
+	after := onlyInstance(t, provider)
 
 	if err != nil || after.ExitCode == nil || *after.ExitCode != 3 ||
 		!after.StartedAt.Equal(rec.startedAt) || !after.FinishedAt.After(after.StartedAt) {

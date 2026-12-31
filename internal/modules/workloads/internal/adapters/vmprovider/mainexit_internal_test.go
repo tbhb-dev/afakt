@@ -49,7 +49,7 @@ func TestMainExit(t *testing.T) {
 
 		err := exit.keep(over)
 
-		kept := onlyStart(t, provider).ExitCode
+		kept := onlyInstance(t, provider).ExitCode
 		if err != nil || kept == nil || *kept != code {
 			t.Fatalf("exit code %d: kept %v, %v", code, kept, err)
 		}
@@ -102,7 +102,7 @@ func TestKeepExit(t *testing.T) {
 
 				err := <-done
 
-				kept := onlyStart(t, provider).ExitCode
+				kept := onlyInstance(t, provider).ExitCode
 				if (kept != nil) != test.written || errors.Is(err, errUnrecorded) == test.written {
 					t.Errorf("written: %v, want %t, %v", kept, test.written, err)
 				}

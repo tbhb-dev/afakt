@@ -184,7 +184,7 @@ func TestKeepStart(t *testing.T) {
 				close(over)
 
 				err := <-done
-				if onlyStart(t, provider).StartedAt.IsZero() == test.written ||
+				if onlyInstance(t, provider).StartedAt.IsZero() == test.written ||
 					errors.Is(err, errFull) == test.written {
 					t.Errorf("written: %t, %v", !test.written, err)
 				}
@@ -206,7 +206,7 @@ func TestKeepNoStart(t *testing.T) {
 	close(over)
 
 	err := rec.keepStart(over)
-	if err != nil || !onlyStart(t, provider).StartedAt.IsZero() {
+	if err != nil || !onlyInstance(t, provider).StartedAt.IsZero() {
 		t.Error("a start time without a start")
 	}
 }

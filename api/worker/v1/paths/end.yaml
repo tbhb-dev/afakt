@@ -3,34 +3,34 @@
 
 ---
 post:
-  operationId: confirmStartEnd
-  summary: Confirm the end of a claimed start after its virtual machine is gone.
+  operationId: confirmInstanceEnd
+  summary: Confirm the end of a claimed instance after its virtual machine is gone.
   description: >-
-    Reports that the virtual machine for a claimed start is gone and returns its room. A repeated or late report
+    Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report
     gets the same acknowledgment as the first.
   parameters:
-    - {$ref: ../parameters/StartID.yaml}
+    - {$ref: ../parameters/InstanceID.yaml}
   requestBody:
     required: true
     description: The end report, including whether the creation marker existed.
     content:
       application/json:
-        schema: {$ref: ../schemas/StartEndReport.yaml}
+        schema: {$ref: ../schemas/InstanceEndReport.yaml}
   responses:
     '200':
       description: The end is acknowledged.
       content:
         application/json:
-          schema: {$ref: ../schemas/StartReportAnswer.yaml}
+          schema: {$ref: ../schemas/InstanceReportAnswer.yaml}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InvalidRequest: the end message is malformed or exceeds 64 KiB.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'NotFound: no such start.'
+      description: 'NotFound: no such instance.'
     '409':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'EndNotAccepted: this worker and run don''t hold this start''s claim with this reservation.'
+      description: 'EndNotAccepted: this worker and run don''t hold this instance''s claim with this reservation.'
     '503':
       description: 'WorkersUnavailable or DatabaseUnavailable.'
       content:
@@ -41,4 +41,4 @@ post:
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
     records: []
-    why: The call updates the start's end state and returns no secret value or credential.
+    why: The call updates the instance's end state and returns no secret value or credential.

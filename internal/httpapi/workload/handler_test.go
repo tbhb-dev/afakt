@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	startID    = "workload_start_01kc000000e008000000000002"
+	instanceID = "workload_instance_01kc000000e008000000000002"
 	workerID   = "worker_01kc000000e008000000000004"
 	madeUp     = "made-up-token-of-this-test"
 	secretName = "name-of-the-secret"
@@ -69,8 +69,8 @@ func ask(
 	return answer, log.String()
 }
 
-func target(start, worker, run, reservation string) string {
-	return "/v1/starts/" + start + "/credentials?id=" + worker + "&run=" + run +
+func target(instance, worker, run, reservation string) string {
+	return "/v1/workload-instances/" + instance + "/credentials?id=" + worker + "&run=" + run +
 		"&reservation=" + reservation
 }
 
@@ -94,14 +94,19 @@ func TestCredentials(t *testing.T) {
 			t.Parallel()
 
 			module := &claims{nil, row.credentials, nil}
-			answer, log := ask(t.Context(), t, module, target(startID, workerID, "3", "2"))
+			answer, log := ask(t.Context(), t, module, target(instanceID, workerID, "3", "2"))
 
 			if answer.Code != http.StatusOK || answer.Header().Get("Cache-Control") != "no-store" ||
 				strings.TrimSpace(answer.Body.String()) != row.body {
 				t.Errorf("got %d, %q, %s", answer.Code, answer.Header(), answer.Body)
 			}
 
-			want := workloads.Claim{StartID: startID, WorkerID: workerID, Run: 3, Reservation: 2}
+			want := workloads.Claim{
+				InstanceID:  instanceID,
+				WorkerID:    workerID,
+				Run:         3,
+				Reservation: 2,
+			}
 			if len(module.asked) != 1 || module.asked[0] != want || log != "" {
 				t.Errorf("asked for %+v, and logged %q", module.asked, log)
 			}
@@ -145,7 +150,7 @@ func TestRefusals(t *testing.T) {
 			t.Parallel()
 
 			module := &claims{nil, nil, row.err}
-			answer, log := ask(t.Context(), t, module, target(startID, workerID, "1", "1"))
+			answer, log := ask(t.Context(), t, module, target(instanceID, workerID, "1", "1"))
 
 			refused(t, answer, row.status, code)
 
@@ -169,7 +174,7 @@ func TestCancelled(t *testing.T) {
 	cancel()
 
 	module := &claims{nil, nil, workloads.ErrCredentialsUnavailable}
-	answer, _ := ask(ctx, t, module, target(startID, workerID, "1", "1"))
+	answer, _ := ask(ctx, t, module, target(instanceID, workerID, "1", "1"))
 
 	refused(t, answer, http.StatusServiceUnavailable, "Cancelled")
 }
@@ -180,19 +185,19 @@ func TestInvalidRequests(t *testing.T) {
 	const pasted = "pasted-by-mistake"
 
 	tooLarge := strconv.FormatInt(1<<53, 10)
-	suffix := strings.TrimPrefix(startID, "workload_start_")
+	suffix := strings.TrimPrefix(instanceID, "workload_instance_")
 
 	for _, request := range []string{
 		target(pasted, workerID, "1", "1"),
 		target(suffix, workerID, "1", "1"),
-		target(startID, pasted, "1", "1"),
-		target(startID, strings.TrimPrefix(workerID, "worker_"), "1", "1"),
-		target(startID, workerID, "0", "1"),
-		target(startID, workerID, "1", "0"),
-		target(startID, workerID, tooLarge, "1"),
-		target(startID, workerID, "1", tooLarge),
-		target(startID, workerID, pasted, "1"),
-		"/v1/starts/" + startID + "/credentials?run=1&reservation=1",
+		target(instanceID, pasted, "1", "1"),
+		target(instanceID, strings.TrimPrefix(workerID, "worker_"), "1", "1"),
+		target(instanceID, workerID, "0", "1"),
+		target(instanceID, workerID, "1", "0"),
+		target(instanceID, workerID, tooLarge, "1"),
+		target(instanceID, workerID, "1", tooLarge),
+		target(instanceID, workerID, pasted, "1"),
+		"/v1/workload-instances/" + instanceID + "/credentials?run=1&reservation=1",
 	} {
 		module := &claims{nil, nil, nil}
 		answer, log := ask(t.Context(), t, module, request)

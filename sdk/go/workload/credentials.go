@@ -157,7 +157,7 @@ func (c Credentials) LogValue() slog.Value {
 }
 
 // String formats the response without revealing the raw body or any token.
-func (r GetStartCredentialsResponse) String() string {
+func (r GetInstanceCredentialsResponse) String() string {
 	return fmt.Sprintf(
 		"{Status:%s Body:%s JSON200:%s}",
 		r.Status(),
@@ -167,9 +167,9 @@ func (r GetStartCredentialsResponse) String() string {
 }
 
 // GoString formats the response as Go syntax without revealing the raw body or any token.
-func (r GetStartCredentialsResponse) GoString() string {
+func (r GetInstanceCredentialsResponse) GoString() string {
 	return fmt.Sprintf(
-		"workload.GetStartCredentialsResponse{Status:%q, Body:%s, JSON200:%s}",
+		"workload.GetInstanceCredentialsResponse{Status:%q, Body:%s, JSON200:%s}",
 		r.Status(),
 		redactedToken,
 		goFormatCreds(r.JSON200),
@@ -177,7 +177,7 @@ func (r GetStartCredentialsResponse) GoString() string {
 }
 
 // Format writes the response without revealing the raw body or any token for every format verb.
-func (r GetStartCredentialsResponse) Format(state fmt.State, verb rune) {
+func (r GetInstanceCredentialsResponse) Format(state fmt.State, verb rune) {
 	if verb == 'v' && state.Flag('#') {
 		_, _ = io.WriteString(state, r.GoString())
 
@@ -188,7 +188,7 @@ func (r GetStartCredentialsResponse) Format(state fmt.State, verb rune) {
 }
 
 // LogValue returns a structured log value without the raw body or any token.
-func (r GetStartCredentialsResponse) LogValue() slog.Value {
+func (r GetInstanceCredentialsResponse) LogValue() slog.Value {
 	attrs := []slog.Attr{
 		slog.String("status", r.Status()),
 		slog.String("body", redactedToken),

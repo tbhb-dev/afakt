@@ -36,6 +36,10 @@ go_library(
 go_binary(
     name = "afakt-next",
     embed = [":afakt-next_lib"],
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
     visibility = ["//visibility:public"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )

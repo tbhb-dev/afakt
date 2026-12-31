@@ -15,6 +15,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afakt",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/workloads/internal/cli/afakt/worker",
         "//internal/modules/workloads/internal/cli/afakt/workload",
         "//internal/platform/cli",
         "//sdk/go",

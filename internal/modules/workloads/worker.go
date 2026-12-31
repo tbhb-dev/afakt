@@ -83,6 +83,15 @@ func (r WorkerRecord) ConditionAt(now time.Time, serverVersion string) Condition
 	}
 }
 
+// Worker is a record and whether the worker is ready now.
+type Worker struct {
+	WorkerRecord
+
+	Ready Condition // No column has it. Each read works it out.
+	// Held is what the server has on the worker. Only a view of one worker has it.
+	Held Held
+}
+
 // Report contains the worker's part of its record. An empty reason means ready.
 type Report struct {
 	ID, Name, Version            string
@@ -92,9 +101,9 @@ type Report struct {
 	Capacity, Allocatable        WorkerResources
 	OverheadMemoryBytes          int64
 	NotReadyReason               string
-	// Starts has the starts on the worker, and Complete says that it has all of them.
-	Starts   []StartReport
-	Complete bool
+	// Instances has the instances on the worker, and Complete says that it has all of them.
+	Instances []InstanceReport
+	Complete  bool
 	// Control is the last control number that the worker has stored. It's nil if
 	// the report has none.
 	Control *int64

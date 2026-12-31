@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-
----
-name: start
-in: path
-required: true
-description: The start ID, with or without workload_start_.
-schema: {type: string, maxLength: 41, pattern: '^(workload_start_)?[0-7][0-9a-hjkmnp-tv-z]{25}$'}

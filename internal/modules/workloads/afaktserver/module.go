@@ -42,7 +42,7 @@ type Deps struct {
 	DeploymentID func(context.Context) (string, error)
 	// Secrets gives out the tokens of workloads' credentials.
 	Secrets secrets.WorkloadGrants
-	// Content holds the bytes of the output of starts.
+	// Content holds the bytes of the output of instances.
 	Content ContentStore
 	// Project is the ID of the server's project.
 	Project string
@@ -59,6 +59,7 @@ type Module struct {
 	records app.WorkloadReader
 	lister  app.WorkloadLister
 	content *app.ContentService
+	workers *app.Directory
 	project string
 	log     *slog.Logger
 	// stopped closes when [Module.Run] ends, and stop closes it.
@@ -86,11 +87,13 @@ func New(server Deps) (*Module, error) {
 	deps.Content = server.Content
 
 	stopped := make(chan struct{})
+	reports := app.NewReportService(deps, server.Version)
 
 	return &Module{
 		deps:    deps,
 		claims:  app.NewClaims(deps),
-		reports: app.NewReportService(deps, server.Version),
+		reports: reports,
+		workers: app.NewDirectory(deps, server.Version, reports),
 		records: app.NewWorkloadReader(deps),
 		lister:  saved,
 		content: app.NewContentService(deps, server.Project, time.Now),
@@ -123,6 +126,10 @@ func (m *Module) Claims() app.Claims { return m.claims }
 // Reports takes the reports of workers, and creates and stops the workloads that
 // they run.
 func (m *Module) Reports() *app.ReportService { return m.reports }
+
+// Directory answers what people ask about workers. Only a server that holds the
+// lock on its database may call it.
+func (m *Module) Directory() *app.Directory { return m.workers }
 
 // Run takes back reservations of silent workers until ctx ends. It then ends the
 // wait of every open report.
