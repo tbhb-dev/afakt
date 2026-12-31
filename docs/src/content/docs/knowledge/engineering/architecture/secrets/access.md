@@ -76,7 +76,7 @@ A **grant** allows one part of the server to use one secret for one purpose:
 
 ## Tokens for private images
 
-Classic GitHub tokens of type `github-packages-token` go through the server's [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) step. Each token reads every package that its owner can read. Using that token, the server downloads afakt's private image on `POST /api/v1/image-pulls`.
+Classic GitHub tokens of type `github-packages-token` go through the server's [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) step. Each token reads every package that its owner can read. Using that token, the server downloads afakt's private image on `POST /api/v1/image-pulls`. For an instance on a named worker, `afakt-server-next` downloads it too, and [gives the worker the files](../workloads/container-images.md#a-named-worker-gets-the-image-from-its-server), never the token.
 
 Each request must come from the server's own local user on its Unix socket. Callers send only a tag or a SHA-256 digest while the server fixes the package's name and checks the publishing workflow's signature before any part of the image arrives. A caller can have any version that the workflow ever signed downloaded into its own user's cache, and gets neither the token nor a link. That signature shows who published an image, and not that it's the newest one. After each successful pull, the server cleans its cache down to the [size limit](../workloads/container-images.md#cache), unless somebody is using the cache.
 

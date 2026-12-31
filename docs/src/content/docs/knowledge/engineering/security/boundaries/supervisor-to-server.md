@@ -34,16 +34,18 @@ These entry points are on the server's Unix socket `link.sock`:
 | `GET input`, for the worker that has claimed the instance | The files that go into the workload |
 | `POST claim`, from the worker with the reservation for the instance | The worker's claim of a reserved instance |
 | `POST refusal`, from the same worker | The worker's word that it doesn't take a reserved instance |
+| `POST image`, from the worker with a reserved or claimed instance | The worker's CPU type. The server pulls the [private image](server-to-registry.md) for that instance, and answers with the pull's progress and, at its end, the digests and sizes of the image's files |
+| `GET image/files/{digest}`, from the same worker | One file of that image. The server sends only a file that the image of that instance names, from an image that it pulled and checked. An answer never has the packages token or a link to the registry |
 | `output`, from the worker that has claimed the instance | The standard output and error of the main process in parts. They come from the guest, and they're untrusted |
 | `outcome`, from the same worker | The exit status |
 | `end`, from the same worker | The end of the instance, after the virtual machine has stopped |
 
-The last seven are routes below `/v1/starts/{id}/`. That's the prefix on `main`, where `{id}` is the instance's ID, and it stays until the code changes. All seven are on `main`. But no worker claims an instance yet, so nobody uses these routes today.
+The last nine are routes for one instance, whose ID `{id}` is. `afakt-server-next` serves all but the input below `/v1/workload-instances/{id}/`, and `afakt-worker-next` uses those. The present `afakt-server` has all but the two routes of the image below `/v1/starts/{id}/`, and no worker uses them.
 
 ## What protects it
 
 Nothing that this model counts, because both sides run on computers that the user trusts ([A1](../assumptions/trusted-computers.md)). As a precaution, the socket is in a private folder, and each side checks that the other one has the same user.
 
-The server doesn't check whose ID a request has. Each program of that user can use any LLM profile, and send a report with any worker's ID. With a launch's ID, it can also take the repository before the launch's worker does. For a route about an instance, the caller names a worker, its run, and the reservation number. The server checks that these belong to the instance. It can't check that the caller is that worker. A program of the same user that knows these values can send false output or a false end. It can also read the input.
+The server doesn't check whose ID a request has. Each program of that user can use any LLM profile, and send a report with any worker's ID. With a launch's ID, it can also take the repository before the launch's worker does. For a route about an instance, the caller names a worker, its run, and the reservation number. The server checks that these belong to the instance. It can't check that the caller is that worker. A program of the same user that knows these values can send false output or a false end. It can also read the input and the files of the private image, after it has had the server pull them.
 
 When a remote worker forwards `link.sock` over OpenSSH, the Unix peer checks terminate at the SSH processes on each computer, and SSH authenticates the remote worker account. That account can do on this socket whatever the server's own user can. Workers also connect [to Temporal](server-and-workers-to-temporal.md).

@@ -198,6 +198,24 @@ For the sign-in and the download, these rules hold:
 - **Only the registry itself gets the credentials,** at its own host and port, and over HTTPS. If a response names another address for the sign-in, the fetch fails before it sends them. Storage behind a redirected download gets none.
 - **Downloads use the proxy from the environment,** such as `HTTPS_PROXY`. That proxy passes the encrypted connection on, so it sees the name of the registry and not the credentials.
 
+### A named worker gets the image from its server
+
+`afakt-server-next` and `afakt-worker-next` work this way. The present `afakt worker` still reads the image [from its own cache only](../../faults/worker-image-missing.md).
+
+A named worker doesn't get the token, the registry's address, or a link to the registry. For its reserved or claimed instance, it asks its server over [`link.sock`](../../security/boundaries/supervisor-to-server.md):
+
+1. It reads the preparation of its instance, with the image's digest.
+2. It sends its CPU type to `POST /v1/workload-instances/{id}/image`. For that CPU type, the server pulls the image as above, with the signature check. Within seconds, the answer gives the count of bytes so far. The worker then asks again. Workers that want the same image share one pull, which goes on if one of them leaves. Stopping the server ends it.
+3. Once the server has the image, the answer lists its files with their digests and sizes.
+4. From `GET /v1/workload-instances/{id}/image/files/{digest}`, the worker gets each file that its cache lacks. It checks the manifest against the digest of step 1, and then each file against the manifest, whose size is also the limit. The list alone isn't proof. A file gets its name in the cache only when it's whole.
+5. Last, it boots from its cache.
+
+Only the worker with the instance's reservation or claim gets a file. Its image has to name that file, and the server must have pulled and checked the image since it started. Any other request gets the same answer as for a file that doesn't exist.
+
+Both programs keep their cache in `cache/` in their data folder. If a worker shares the server's folder, it doesn't fetch anything.
+
+When the server or the download can't provide the image, the worker refuses the instance with a reason, which `workload run` and `workload view` show. The instance [waits for another try](../../faults/worker-image-download-fails.md), unless the registry doesn't have the image.
+
 ## A project's own image
 
 ```dockerfile
@@ -222,7 +240,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 | --- | --- | --- |
 | 1 | Server | Turns the tag into the digest of the image's index, once, when it accepts the spec. It records that digest and the CPU types. With the [reservation](scheduling.md#a-pass-of-the-scheduler), it records the digest for the worker's CPU type. The worker only attaches disks for recorded digests |
 | 2 | Worker | Looks for the finished disk in its cache |
-| 3 | Worker | Downloads each part by digest, if the disk is missing. No command or worker gets a credential for private images. On a Mac, the server pulls afakt's private image with its stored token and checks the signature on every pull. A part only gets its final name in the cache after the check |
+| 3 | Worker | Downloads each part by digest, if the disk is missing. No command or worker gets a credential for private images. For afakt's private image, the server pulls with its stored token and checks the signature each time. The worker [gets those files from the server](#a-named-worker-gets-the-image-from-its-server). A part only gets its final name in the cache after the check |
 | 4 | Worker | Has the layers unpacked into one file with the [Enhanced Read-Only File System (EROFS)](https://docs.kernel.org/filesystems/erofs.html) |
 | 5 | Supervisor | Attaches the file to the virtual machine as a disk, before it boots |
 | 6 | Guest agent | Mounts it. containerd uses it as the lower layer of the container's root |
