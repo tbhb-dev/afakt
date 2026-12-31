@@ -21,6 +21,9 @@ x-afakt-relations:
     - ../../../../../../../requirements/server/integration-service/calls-kept-for-merges.yaml
     - ../../../../../../../requirements/server/integration-service/required-checks.yaml
     - ../../../../../../../requirements/server/integration-service/refused-credentials.yaml
+    - ../../../../../../../requirements/server/integration-service/missed-events.yaml
+    - ../../../../../../../requirements/server/integration-service/link-to-origin.yaml
+    - ../../../../../../../requirements/server/integration-service/outside-system-down.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
