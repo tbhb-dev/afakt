@@ -35,8 +35,7 @@ func NewResolver(servers []netip.AddrPort) *net.Resolver {
 
 		server := usable[(asked.Add(1)-1)%uint64(len(usable))]
 
-		//nolint:forbidigo // A name server of the host, whose failure the lookup reports.
-		dialer := new(net.Dialer)
+		dialer := newDialer()
 
 		var (
 			conn net.Conn

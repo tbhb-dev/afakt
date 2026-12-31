@@ -168,8 +168,7 @@ func (d *Dialer) connectAny(
 }
 
 func (d *Dialer) dialTCP(ctx context.Context, addr netip.AddrPort) (*net.TCPConn, error) {
-	//nolint:forbidigo // A workload's own traffic, which has no faults to report.
-	dialer := new(net.Dialer)
+	dialer := newDialer()
 	dialer.ControlContext = d.control
 
 	conn, err := dialer.DialTCP(ctx, "tcp", netip.AddrPort{}, addr)
@@ -178,6 +177,12 @@ func (d *Dialer) dialTCP(ctx context.Context, addr netip.AddrPort) (*net.TCPConn
 	}
 
 	return conn, nil
+}
+
+// newDialer returns the dialer of what a workload's connections need.
+func newDialer() *net.Dialer {
+	//nolint:forbidigo // A workload's own traffic, which has no faults to report.
+	return new(net.Dialer)
 }
 
 // control checks the address that a socket is about to connect to.

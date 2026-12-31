@@ -14,7 +14,7 @@ const (
 	x32Bit = 0x40000000
 )
 
-func archCalls() []uintptr { return []uintptr{unix.SYS_EPOLL_WAIT} }
+func archCalls() []uint32 { return []uint32{unix.SYS_EPOLL_WAIT} }
 
 // secondTable ends the process on any call of the x32 table.
 func secondTable() []unix.SockFilter {

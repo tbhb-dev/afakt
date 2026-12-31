@@ -112,7 +112,7 @@ func tries() map[string]func(string) error {
 }
 
 func dial(network, address string) error {
-	dialer := net.Dialer{Timeout: time.Second} //nolint:exhaustruct_v5 // Defaults fit a try.
+	dialer := net.Dialer{Timeout: time.Second}
 
 	conn, err := dialer.DialContext(context.Background(), network, address)
 	if err != nil {

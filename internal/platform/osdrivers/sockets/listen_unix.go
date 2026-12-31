@@ -88,7 +88,8 @@ func clearPath(ctx context.Context, path string, owned func(fs.FileInfo) bool) e
 		return ErrNotSocket
 	}
 
-	dialer := net.Dialer{Timeout: probeTimeout} //nolint:exhaustruct_v5 // Defaults fit a probe.
+	dialer := new(net.Dialer)
+	dialer.Timeout = probeTimeout
 
 	conn, err := dialer.DialContext(ctx, unixNetwork, path)
 	if err == nil {

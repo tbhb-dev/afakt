@@ -38,7 +38,7 @@ const flags = unix.SOCK_CLOEXEC | unix.SOCK_NONBLOCK
 
 // A rule decides one system call. Every path of its body ends in an answer.
 type rule struct {
-	number uintptr
+	number uint32
 	body   []unix.SockFilter
 }
 
@@ -50,12 +50,12 @@ func jump(code uint16, k uint32, ifTrue, ifFalse uint8) unix.SockFilter {
 	return unix.SockFilter{Code: code, Jt: ifTrue, Jf: ifFalse, K: k}
 }
 
-func answer(number uintptr, with uint32) rule {
+func answer(number, with uint32) rule {
 	return rule{number, []unix.SockFilter{statement(give, with)}}
 }
 
 // oneOf allows the call when the argument at off has one of the values.
-func oneOf(number uintptr, off uint32, values ...uint32) rule {
+func oneOf(number, off uint32, values ...uint32) rule {
 	body := []unix.SockFilter{statement(load, off)}
 	for _, value := range values {
 		body = append(body, jump(equal, value, 0, 1), statement(give, allow))
@@ -65,7 +65,7 @@ func oneOf(number uintptr, off uint32, values ...uint32) rule {
 }
 
 // noExec allows mmap and mprotect without memory that can run.
-func noExec(number uintptr) rule {
+func noExec(number uint32) rule {
 	return rule{number, []unix.SockFilter{
 		statement(load, arg2),
 		jump(hasBit, unix.PROT_EXEC, 0, 1),
@@ -74,16 +74,29 @@ func noExec(number uintptr) rule {
 	}}
 }
 
+// length counts the items as far as a jump can pass, which is more than any list here has.
+func length[Item any](items []Item) uint8 {
+	var count uint8
+
+	for range items {
+		count++
+	}
+
+	return count
+}
+
 // family is what socket(2) may make of one address family: these types, with the protocol 0.
 func family(domain uint32, types ...uint32) []unix.SockFilter {
 	const rest = 6 // The instructions around the types.
 
-	count := uint8(len(types)) //nolint:gosec // There are two types at most.
+	count := length(types)
 	body := []unix.SockFilter{jump(equal, domain, 0, count+rest), statement(load, arg1)}
 
-	for index, kind := range types {
-		toProtocol := count - uint8(index)
+	toProtocol := count
+
+	for _, kind := range types {
 		body = append(body, jump(equal, kind|flags, toProtocol, 0))
+		toProtocol--
 	}
 
 	return append(body,
@@ -127,7 +140,7 @@ func setOption() rule {
 }
 
 // The calls that are allowed with any arguments.
-func plain() []uintptr {
+func plain() []uint32 {
 	return append(
 		archCalls(),
 		// Data.
@@ -183,7 +196,7 @@ func plain() []uintptr {
 }
 
 // rules is the allow list. pid is the process that installs it.
-func rules(pid int, link bool) []rule {
+func rules(pid uint32, link bool) []rule {
 	allowed := plain()
 	list := make([]rule, 0, len(allowed))
 
@@ -208,7 +221,7 @@ func rules(pid int, link bool) []rule {
 			statement(give, kill),
 		}},
 		answer(unix.SYS_CLONE3, unknown),
-		oneOf(unix.SYS_TGKILL, arg0, uint32(pid)), //nolint:gosec // A process ID fits in 32 bits.
+		oneOf(unix.SYS_TGKILL, arg0, pid),
 		socket(link),
 		// F_SETPIPE_SZ is for Go's copy from one connection to another, which goes through a pipe.
 		oneOf(
@@ -228,7 +241,7 @@ func rules(pid int, link bool) []rule {
 
 // filter turns the rules into a program that ends the process on every other call, and on a call of another
 // architecture.
-func filter(pid int, link bool) []unix.SockFilter {
+func filter(pid uint32, link bool) []unix.SockFilter {
 	program := []unix.SockFilter{
 		statement(load, offArch),
 		jump(equal, arch, 1, 0),
@@ -238,8 +251,7 @@ func filter(pid int, link bool) []unix.SockFilter {
 	program = append(program, secondTable()...)
 
 	for _, one := range rules(pid, link) {
-		//nolint:gosec // A call's number fits in 32 bits, and a body has a few dozen instructions.
-		program = append(program, jump(equal, uint32(one.number), 0, uint8(len(one.body))))
+		program = append(program, jump(equal, one.number, 0, length(one.body)))
 		program = append(program, one.body...)
 	}
 

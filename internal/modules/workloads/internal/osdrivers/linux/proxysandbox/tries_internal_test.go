@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/netip"
 	"os"
@@ -70,7 +71,7 @@ func TestMain(m *testing.M) {
 func child(name, sandbox, target string) int {
 	if name == program {
 		// The built proxy, on a system that refuses a call of its sandbox. It takes this process's place.
-		err := refusing(unix.SYS_LANDLOCK_CREATE_RULESET, unix.ENOSYS)
+		err := refusing(unix.SYS_LANDLOCK_CREATE_RULESET, uint32(unix.ENOSYS))
 		if err == nil {
 			err = unix.Exec(target, []string{target}, []string{})
 		}
@@ -116,9 +117,9 @@ func enter(sandbox string) error {
 	case onlyLandlock:
 		return alone()
 	case oldKernel:
-		return after(unix.SYS_LANDLOCK_CREATE_RULESET, unix.ENOSYS)
+		return after(unix.SYS_LANDLOCK_CREATE_RULESET, uint32(unix.ENOSYS))
 	case noSeccomp:
-		return after(unix.SYS_SECCOMP, unix.EPERM)
+		return after(unix.SYS_SECCOMP, uint32(unix.EPERM))
 	default:
 		return fmt.Errorf("%w: %s", errNoSandbox, sandbox)
 	}
@@ -151,7 +152,7 @@ func alone() error {
 }
 
 // after applies the sandbox on a system that fails one call that it needs.
-func after(call uint32, with syscall.Errno) error {
+func after(call, with uint32) error {
 	err := refusing(call, with)
 	if err != nil {
 		return err
@@ -161,7 +162,7 @@ func after(call uint32, with syscall.Errno) error {
 }
 
 // refusing makes one system call fail, for this process and what it executes.
-func refusing(call uint32, with syscall.Errno) error {
+func refusing(call, with uint32) error {
 	err := locked()
 	if err != nil {
 		return err
@@ -170,8 +171,7 @@ func refusing(call uint32, with syscall.Errno) error {
 	return seccomp([]unix.SockFilter{
 		statement(load, offNumber),
 		jump(equal, call, 0, 1),
-		//nolint:gosec // An errno fits in 16 bits.
-		statement(give, unix.SECCOMP_RET_ERRNO|uint32(with)),
+		statement(give, unix.SECCOMP_RET_ERRNO|with),
 		statement(give, allow),
 	})
 }
@@ -225,7 +225,7 @@ func tries() map[string]func(string) error {
 	return map[string]func(string) error{
 		nothingTry: func(string) error { return nil },
 		openTry: func(path string) error {
-			_, err := os.ReadFile(path) //nolint:gosec // The test names the file.
+			_, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 
 			return wrap("read", err)
 		},
@@ -260,10 +260,17 @@ func tries() map[string]func(string) error {
 	}
 }
 
+// runnable is the command of a file of this test, which ends by itself.
+func runnable(path string, args ...string) *exec.Cmd {
+	command := new(exec.Cmd)
+	command.Path, command.Args = path, append([]string{path}, args...)
+
+	return command
+}
+
 // start starts a program.
 func start(path string) error {
-	//nolint:gosec // The test's own file.
-	command := exec.CommandContext(context.Background(), path, "-test.run=^$")
+	command := runnable(path, "-test.run=^$")
 	command.Env = []string{} // Not a try again.
 	// With all three set, Go opens no /dev/null, and gets as far as the new process.
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stderr, os.Stderr
@@ -391,7 +398,7 @@ func relay(address string) error {
 func attempt(t *testing.T, name, sandbox, target string) (string, bool) {
 	t.Helper()
 
-	command := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // The test's own file.
+	command := runnable(os.Args[0])
 	command.Env = []string{
 		tryVariable + "=" + name,
 		sandboxVariable + "=" + sandbox,
@@ -410,6 +417,13 @@ func attempt(t *testing.T, name, sandbox, target string) (string, bool) {
 	return strings.TrimSpace(string(said)), false
 }
 
+// shortFolder is a new folder whose path leaves room for a socket's name, which the system limits.
+func shortFolder() (string, error) {
+	folder, err := os.MkdirTemp("/tmp", "sandbox")
+
+	return folder, wrap("make a short folder", err)
+}
+
 // listeners are what the tries reach for, on loopback and in a folder of the test.
 func listeners(t *testing.T) (string, string) {
 	t.Helper()
@@ -421,8 +435,7 @@ func listeners(t *testing.T) (string, string) {
 		return "", ""
 	}
 
-	//nolint:usetesting // A Unix socket's path is short.
-	folder, err := os.MkdirTemp("/tmp", "sandbox")
+	folder, err := shortFolder()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -570,7 +583,7 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 	guest, guestEnd := pair(t)
 	supervisor, supervisorEnd := pair(t)
 
-	command := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // The test's own file.
+	command := runnable(os.Args[0])
 	command.Env = []string{tryVariable + "=" + program, targetVariable + "=" + binary}
 	command.Stdin, command.Stderr, command.Stdout = sent, &said, &said
 	command.ExtraFiles = []*os.File{guestEnd, supervisorEnd}

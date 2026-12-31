@@ -61,18 +61,17 @@ func run(t *testing.T, program []unix.SockFilter, call [5]uint32) uint32 {
 	return 0
 }
 
-func ask(t *testing.T, link bool, number uintptr, args ...uint32) uint32 {
+func ask(t *testing.T, link bool, number uint32, args ...uint32) uint32 {
 	t.Helper()
 
-	//nolint:gosec // A system call's number fits in 32 bits.
-	call := [5]uint32{uint32(number), arch, 0, 0, 0}
+	call := [5]uint32{number, arch, 0, 0, 0}
 	copy(call[2:], args)
 
 	return run(t, filter(ownPID, link), call)
 }
 
 // listedCalls are the calls that go on with any arguments, written out here apart from the code that they check.
-func listedCalls() []uintptr {
+func listedCalls() []uint32 {
 	return append(
 		archCalls(),
 		unix.SYS_READ,
@@ -129,7 +128,7 @@ func TestOnlyListedCallsGoOn(t *testing.T) {
 
 	listed := listedCalls()
 
-	for number := range uintptr(1024) {
+	for number := range uint32(1024) {
 		want := kill
 
 		switch {
@@ -165,7 +164,7 @@ func TestArguments(t *testing.T) {
 
 	for name, call := range map[string]struct {
 		link   bool
-		number uintptr
+		number uint32
 		args   []uint32
 		want   uint32
 	}{
@@ -209,7 +208,7 @@ func TestAnotherArchitecture(t *testing.T) {
 	if got := run(
 		t,
 		filter(ownPID, true),
-		[5]uint32{uint32(unix.SYS_READ), other, 0, 0, 0},
+		[5]uint32{unix.SYS_READ, other, 0, 0, 0},
 	); got != kill {
 		t.Errorf("got %#x", got)
 	}

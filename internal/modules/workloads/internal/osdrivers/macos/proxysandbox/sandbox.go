@@ -25,7 +25,7 @@ var errRefused = errors.New("sandbox_init refused the workload proxy's sandbox")
 //go:cgo_import_dynamic libc_sandbox_init sandbox_init "/usr/lib/libSystem.B.dylib"
 
 // The address of the trampoline that jumps to sandbox_init, in sandbox_darwin.s.
-var sandboxInitAddress uintptr //nolint:gochecknoglobals // The assembler sets it.
+var sandboxInitAddress uintptr
 
 //go:linkname syscallSyscall syscall.syscall
 func syscallSyscall(
@@ -47,12 +47,11 @@ func Apply(link string) error {
 
 	var message *byte
 
-	//nolint:gosec // The call takes pointers to the profile and to where it puts its message.
 	result, _, errno := syscallSyscall(sandboxInitAddress, uintptr(unsafe.Pointer(terminated)), 0,
 		uintptr(unsafe.Pointer(&message)))
 	runtime.KeepAlive(terminated)
 
-	if int32(result) == 0 { //nolint:gosec // The call returns a C int.
+	if int32(result) == 0 { // The call returns a C int.
 		return nil
 	}
 

@@ -13,7 +13,7 @@ const (
 )
 
 // arm64 has no epoll_wait: Go waits with epoll_pwait.
-func archCalls() []uintptr { return nil }
+func archCalls() []uint32 { return nil }
 
 // arm64 has one table of system calls.
 func secondTable() []unix.SockFilter { return nil }
