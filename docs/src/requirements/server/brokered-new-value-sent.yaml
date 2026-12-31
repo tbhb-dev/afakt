@@ -6,7 +6,7 @@ tags:
 x-afakt-id: 01mb4yp78ze47ard0c7saahq9e
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: "somebody rotates a secret that a running instance uses for an entry"
+  when: "somebody rotates a secret whose value the workload proxy of a running instance adds to requests"
   system: server
   shall: "send the new version to the instance's supervisor at once"
 x-afakt-reason: "The proxy has no way to learn of a rotation by itself, and the old value may have leaked."
