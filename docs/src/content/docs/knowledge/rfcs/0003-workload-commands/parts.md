@@ -23,6 +23,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T03:30:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T19:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 4}
@@ -81,7 +85,7 @@ The command line and the server are two programs. Each has its own parts. The na
 | --- | --- |
 | `Enter` and `enter` | The server knows from its records whether a workload takes commands, and refuses the request if it doesn't |
 | The life pipe from the command line to the supervisor | The command line doesn't start the supervisor. The server counts the 30 s. The worker's own pipe to its supervisor is another thing |
-| `Local.Exited` and the poll of the main process's exit record in `whyKilled` | The command line can't read that record. Both ends come to the server from the supervisor, and it sends the reason with the command's end |
+| `Local.Exited` and the poll of the main process's exit record in `whyKilled` | The command line can't read that record. The main process's end comes to the server through the supervisor and worker, and a command's end comes through the workload proxy. The server sends the reason with the command's end |
 | `interruptGrace` in the command line | The guest keeps the time |
 | `killTimer` and `killed` of `mainWait` | The stop has the time, and the server records that it came from a stop |
 | `killUnreachable`, `killWait` for the shell, and the `KILL` after the leave keys | Whoever leaves a shell doesn't end it |

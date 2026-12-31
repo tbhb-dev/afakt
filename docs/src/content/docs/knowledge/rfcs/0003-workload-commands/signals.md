@@ -27,6 +27,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T16:42:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T19:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 2}
@@ -95,7 +99,7 @@ The command line says how long, and a program beside the workload keeps the time
 | `exec` without `-it` | The guest, as part of the signal | `killAfter`, `3s` |
 | A disconnect of `run` | The supervisor, after the server's 30 s | `terminationGrace` |
 
-`run` has to end within 15 seconds of the first Ctrl-C, as [the approved requirement](../../../../../requirements/command-line-tool/workload-commands/run-command/run-interrupt.yaml) says. The grace period takes 10 of them.
+`run` has to end within 15 seconds of the first Ctrl-C, as [`run-interrupt`](../../../../../requirements/command-line-tool/workload-commands/run-command/run-interrupt.yaml) says. The grace period takes 10 of them.
 
 ## Changes to the API
 

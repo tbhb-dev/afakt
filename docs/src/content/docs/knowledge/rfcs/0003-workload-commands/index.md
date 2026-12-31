@@ -33,6 +33,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T16:42:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T19:50:00Z"
 tags: [workloads, signals]
 sidebar: {label: Overview, order: 0}
 ---
@@ -57,7 +61,7 @@ Most of this isn't built. [What main has today](#what-main-has-today) says which
 
 The first version of this RFC comes from the time when the command line started the supervisor, `afakt-workload`, and talked to it on the same computer, which doesn't fit afakt anymore.
 
-- **It never mentions the server.** Now a [worker starts the supervisor](../../engineering/architecture/workloads/supervision.md), the supervisor connects to the server, and the command line only calls the server's API. A laptop can sleep or lose its network while the command goes on.
+- **It never mentions the server.** Now a [worker starts the supervisor](../../engineering/architecture/workloads/supervision.md), and the command line only calls the server's API. The supervisor connects to the server for afakt's own orders, and the workload proxy connects to the server for commands. A laptop can sleep or lose its network while the command goes on.
 - **Its leave keys end the shell.** The design says that [the command goes on](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command), and that `attach` gets back to it.
 - **Its paths are those of the old tree.** afakt's code moves to [one folder for each area](../0018-module-layout/index.md).
 - **The last two steps of its order of work don't fit.** They put the time until `KILL` into the command line, where a sleeping laptop stops it.
@@ -102,13 +106,13 @@ The new tree at `d4338b986` has these parts. Apart from the trial of `run`, this
 - **The server**, `afakt-server-next`, serves routes that create, list, read, and stop workloads and give their output, and the routes of the workers. None deletes a workload.
 - **The worker**, `afakt-worker-next`, reports to the server. It starts a supervisor for each instance that it claims, and passes stops on.
 - **The use cases of `exec`, `shell`, and `run`** moved to `internal/modules/workloads`. They still reach a workload on their own computer, and no command of the new tree calls them, `run` included.
-- **The supervisor** refuses `exec` and `attach`.
+- **The supervisor** refuses `exec` and `attach`, and **the workload proxy** has no control stream or command tunnels on its connection to the server yet.
 
 The present `afakt`, with `--local`, keeps working until the switch.
 
 ## What's settled
 
-The operator approved this RFC with each point below, and with its [order of work](steps.md). In that order, `run` comes first, because the operator has approved its requirement, and `attach` comes before the leave keys.
+The operator approved this RFC with each point below, and with its [order of work](steps.md). In that order, `run` comes first, because the operator has approved its core requirements, and `attach` comes before the leave keys.
 
 | What holds | Where it comes from |
 | --- | --- |
@@ -119,6 +123,6 @@ The operator approved this RFC with each point below, and with its [order of wor
 | In `attach` to a main process without a terminal, the writer's Ctrl-C stops the instance. `attach` says so when it starts | The writer sends signals, as in the design, and Ctrl-C does what it does in `run`. [`logs --follow`](commands.md#attach) is for somebody who only wants to look |
 | With `-i` and `-t`, a `SIGTERM` to afakt leaves `shell` and `exec`, and also `attach`. What runs there goes on, as after a closed terminal. A `SIGTERM` still stops a `run -it` | The design [doesn't change anything when somebody leaves an `attach`](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command), and `shell` is `exec -it`. [Signals](signals.md#events) has each case |
 | Without both flags, a `SIGTERM` to `exec`, or to an `attach` at a command, goes on to the command, and `KILL` follows after 3 seconds | The requirement [`exec-interrupt`](../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-interrupt.yaml) |
-| On Windows, a closing console arrives as `SIGTERM`, and afakt counts it as a terminal that's gone. The command of an `exec` then goes on | The requirement [`exec-disconnect`](../../../../../requirements/supervisor/exec-disconnect.yaml) keeps the command after a closed terminal |
+| On Windows, a closing console arrives as `SIGTERM`, and afakt counts it as a terminal that's gone. The command of an `exec` goes on, and `run` stops after 30 seconds | The requirement [`exec-disconnect`](../../../../../requirements/supervisor/exec-disconnect.yaml) keeps the command of an `exec`, and [`run-disconnect`](../../../../../requirements/supervisor/run-disconnect.yaml) stops `run` after 30 seconds |
 | The stream of a command between a client and the server is a WebSocket | One connection has the input, the window's size, and the output, and the web UI's terminal can use it too. [RFC 0018's page on the API](../0018-module-layout/api.md#streams) says so |
 | For `create --repo`, the command line makes the bundle, and the server stores it, with a limit of its own. This RFC leaves `create --repo` out until it has its own design | The design's [`folder` source](../../engineering/architecture/workspaces/volume.md#sources) is a folder on the server's computer, and the route for inputs takes 8 MiB |
