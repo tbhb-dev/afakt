@@ -21,6 +21,25 @@ const (
 	day           = 24 * time.Hour
 )
 
+// atLeast is the shortest that the wait after the failure with this number can be, from 0 up.
+func atLeast(number int) time.Duration {
+	return min(firstRetry<<min(number, 20), maxRetry) / 2
+}
+
+// spaced fails if two tries are closer than the waits allow, from the first failure on.
+func spaced(t *testing.T, what string, tries []time.Duration) {
+	t.Helper()
+
+	for index := 1; index < len(tries); index++ {
+		if gap := tries[index] - tries[index-1]; gap < atLeast(index-1) {
+			t.Errorf("%s: try %d came %s after the one before, and the waits allow %s at least: %v",
+				what, index+1, gap, atLeast(index-1), tries)
+
+			return
+		}
+	}
+}
+
 func TestIdentityRenewsAtARandomMomentOfTheMiddleFifth(t *testing.T) {
 	t.Parallel()
 
@@ -102,6 +121,40 @@ func TestIdentityGivesTheProxyOneTokenForModels(t *testing.T) {
 	}
 }
 
+func TestIdentityTriesAgainWithLongerWaits(t *testing.T) {
+	t.Parallel()
+
+	for name, set := range map[string]func(*identityWorld){
+		"a server that answers 503":    func(w *identityWorld) { w.server.how.Store(breaks) },
+		"a server that doesn't answer": func(w *identityWorld) { w.server.how.Store(holds) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			world := startIdentity(t, identityOptions{noModels: true})
+			set(world)
+			// The token lasts 15 minutes, so the tries of the next 4 minutes after the first are all of the renewal.
+			world.clock.Advance(9 * time.Minute)
+			world.elapse(4*time.Minute, time.Second)
+
+			sends := world.clock.tries()
+			spaced(t, name, sends)
+
+			// At most 1+2+4+8+16+32 seconds, then a minute each, and 10 seconds for each try without an answer.
+			if len(sends) < 5 {
+				t.Errorf("%d tries in 4 minutes: %v", len(sends), sends)
+			}
+
+			// A minute at most, and 10 seconds for a try without an answer, and then a new connection.
+			for index := 1; index < len(sends); index++ {
+				if gap := sends[index] - sends[index-1]; gap > maxRetry+requestLimit+maxDial {
+					t.Errorf("a wait of %s", gap)
+				}
+			}
+		})
+	}
+}
+
 func TestIdentityDoublesItsWaitsUpToAMinute(t *testing.T) {
 	t.Parallel()
 
@@ -134,5 +187,52 @@ func TestIdentityDoublesItsWaitsUpToAMinute(t *testing.T) {
 
 	if len(differ) < 100 {
 		t.Errorf("800 waits had only %d lengths", len(differ))
+	}
+}
+
+// Three things start the waits over.
+func TestIdentityStartsItsWaitsOver(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct{ before, happen func(*identityWorld) }{
+		"a new connection to the server": {
+			// The server was away for a while.
+			func(w *identityWorld) {
+				w.wire.cut()
+				w.until("the connection is gone", func(seen glance) bool { return !seen.connected })
+				w.elapse(30*time.Second, time.Second)
+				w.server.how.Store(answers)
+			},
+			func(w *identityWorld) { w.wire.mend() },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			world := startIdentity(t, identityOptions{noModels: true})
+			world.server.how.Store(breaks)
+			world.clock.Advance(9 * time.Minute)
+			world.elapse(3*time.Minute, time.Second)
+
+			// The next try is up to a minute away.
+			world.eventually("a try", time.Second, func() bool {
+				calls := world.server.requests()
+
+				return calls[len(calls)-1].at == world.clock.Now()
+			})
+			world.pass(time.Second)
+
+			test.before(world)
+
+			before, start := len(world.server.requests()), world.clock.Now()
+			test.happen(world)
+			world.eventually("a try at once", time.Second, func() bool {
+				return len(world.server.requests()) > before
+			})
+
+			if waited := world.server.requests()[before].at - start; waited > maxDial+time.Second {
+				t.Errorf("it waited %s\n%s", waited, world.log.String())
+			}
+		})
 	}
 }

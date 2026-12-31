@@ -24,6 +24,30 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
+// A connection that doesn't last starts nothing over.
+func TestIdentityKeepsItsWaitsWhenConnectionsDoNotLast(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+	world.server.how.Store(breaks)
+	world.clock.Advance(9 * time.Minute)
+
+	start := world.clock.Now()
+	for world.clock.Now()-start < 3*time.Minute {
+		world.pass(time.Second)
+
+		if (world.clock.Now()-start)%(3*time.Second) == 0 {
+			world.wire.cut()
+			world.until("the connection is gone", func(seen glance) bool { return !seen.connected })
+			world.wire.mend()
+		}
+	}
+
+	// The first cut ends a connection that lasted 9 minutes.
+	sends := world.clock.tries()
+	spaced(t, "requests", sends[1:])
+}
+
 // Never a token after the end.
 func TestIdentityGivesNothingAfterTheEnd(t *testing.T) {
 	t.Parallel()
@@ -108,6 +132,116 @@ func TestIdentityReadsEachWayToSayThatTheInstanceEnded(t *testing.T) {
 		ErrInstanceEnded,
 	) {
 		t.Error("a 500 ended the instance")
+	}
+}
+
+// Never an old answer that wins: a request that the identity has given up can't change anything.
+func TestIdentityDropsARequestAfterItsLimit(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+	seen, _ := world.clock.latest()
+	world.server.how.Store(holds)
+	world.clock.Advance(9 * time.Minute)
+	world.until("a request", func(now glance) bool { return now.flight })
+	world.clock.Advance(requestLimit)
+	world.until("the request is over", func(now glance) bool { return !now.flight })
+	world.server.how.Store(breaks)
+	close(world.server.release)
+	world.elapse(time.Minute, time.Second)
+
+	if now, _ := world.clock.latest(); now.token.Reveal() != seen.token.Reveal() {
+		t.Error("the answer to a request that was over counted")
+	}
+}
+
+// An answer that waited through a sleep has a lifetime that nobody knows, also if it's there before the identity has
+// looked at its clock.
+func TestIdentityCountsNoAnswerThatWaitedThroughASleep(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+	grant := world.grant()
+
+	made, err := NewIdentity(IdentityConfig{
+		Start: grant, Dial: world.wire.dial, Connect: nil,
+		Log: &world.log, Clock: world.clock.Clock,
+	})
+	if err != nil || made == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	// The test takes the place of Run, so that the answer comes first.
+	sent := world.clock.Now()
+	made.flight = &flight{sent: sent, cancel: func() {}, got: nil}
+
+	world.clock.Advance(3 * time.Hour)
+	made.answered(answer{
+		audience: "workload-api",
+		token:    serverlink.Token{Value: spiffe.NewSecret("late"), Left: apiLife},
+		bundle:   grant.Bundle, err: nil,
+	})
+
+	if made.token.Reveal() != grant.Token.Value.Reveal() || !made.needsWorker(world.clock.Now()) {
+		t.Error("an answer to a request from before a sleep counted")
+	}
+}
+
+// Never a clock that lies.
+func TestIdentityCountsATokensTimeFromItsArrival(t *testing.T) {
+	t.Parallel()
+
+	for _, skew := range []time.Duration{-3 * time.Hour, 3 * time.Hour} {
+		t.Run(skew.String(), func(t *testing.T) {
+			t.Parallel()
+
+			// The server's tokens claim times that a computer whose time jumped reads as hours off.
+			world := startIdentity(t, identityOptions{noModels: true})
+			world.server.skew.Store(int64(skew))
+
+			before, _ := world.clock.latest()
+			world.eventually("a renewal", time.Minute, func() bool {
+				now, _ := world.clock.latest()
+
+				return now.token.Reveal() != before.token.Reveal()
+			})
+
+			now, _ := world.clock.latest()
+			if end := world.server.token(now.token.Reveal()).end; now.until != end {
+				t.Errorf(
+					"the token ends at %s for the identity, and at %s by its arrival",
+					now.until,
+					end,
+				)
+			}
+		})
+	}
+}
+
+func TestIdentityCountsOnTheClockThatSleepsWithTheComputer(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+
+	made, err := NewIdentity(IdentityConfig{
+		Start:   world.grant(),
+		Dial:    world.wire.dial,
+		Connect: nil,
+		Log:     &world.log,
+	})
+	if err != nil || made == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	if _, system := made.config.Clock.(serverlink.SystemClock); !system {
+		t.Errorf(
+			"the clock is a %T, and only the system's counts the computer's sleep",
+			made.config.Clock,
+		)
 	}
 }
 
@@ -254,6 +388,11 @@ func stuckInEachWay() map[string]func(*identityWorld) {
 	dialing := func(seen glance) bool { return seen.dialing }
 
 	return map[string]func(*identityWorld){
+		"a request without an answer": func(world *identityWorld) {
+			world.server.how.Store(holds)
+			world.clock.Advance(9 * time.Minute)
+			world.until("a request", func(seen glance) bool { return seen.flight })
+		},
 		"a dial that doesn't watch its context": func(world *identityWorld) {
 			world.wire.mu.Lock()
 			world.wire.hangs = true
@@ -271,6 +410,58 @@ func stuckInEachWay() map[string]func(*identityWorld) {
 			world.clock.Advance(time.Second)
 			world.until("a dial", dialing)
 		},
+		"a wait for the next try": func(world *identityWorld) {
+			world.server.how.Store(breaks)
+			world.clock.Advance(9 * time.Minute)
+			world.eventually(
+				"a try",
+				time.Second,
+				func() bool { return len(world.server.requests()) == 3 },
+			)
+		},
+	}
+}
+
+// The identity's connection has pings, so one that broke without a word doesn't last.
+func TestIdentityNoticesAConnectionThatDiedWithoutAWord(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+	relay := newNetwork(t, world.wire.address)
+
+	world.wire.mu.Lock()
+	world.wire.address = relay.listener.Addr().String()
+	world.wire.mu.Unlock()
+
+	world.wire.cut()
+	world.until("the connection is gone", func(seen glance) bool { return !seen.connected })
+	world.wire.mend()
+	world.eventually("a connection through the relay", time.Second, func() bool {
+		seen, _ := world.clock.latest()
+
+		return seen.connected
+	})
+
+	world.wire.mu.Lock()
+	dials := len(world.wire.dials)
+	world.wire.mu.Unlock()
+	relay.cut()
+	relay.mend()
+
+	// The pings go by the computer's clock: after 5 seconds without data, with an answer due within 4.
+	for late := time.Now().Add(12 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		world.clock.Advance(time.Second)
+		world.wire.mu.Lock()
+		now := len(world.wire.dials)
+		world.wire.mu.Unlock()
+
+		if now > dials {
+			return
+		}
+
+		if time.Now().After(late) {
+			t.Fatal("nobody noticed that the connection was dead")
+		}
 	}
 }
 

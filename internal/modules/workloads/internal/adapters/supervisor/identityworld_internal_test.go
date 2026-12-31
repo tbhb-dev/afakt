@@ -76,6 +76,8 @@ type identityServer struct {
 	authority *spiffetest.Authority
 
 	how atomic.Int32 //exhaustruct:optional
+	// skew moves the times that a token claims, as a host's time that jumped would see them.
+	skew atomic.Int64 //exhaustruct:optional
 	// epoch is the server's time when the test's clock stood at nothing, so that its 24 hours pass with that clock.
 	epoch   time.Time
 	release chan struct{} // Lets one held request go.
@@ -177,7 +179,7 @@ func (s *identityServer) mint(
 	}
 
 	claims := s.authority.TokenClaims(s.tb, subject, service)
-	issued := time.Now()
+	issued := time.Now().Add(time.Duration(s.skew.Load()))
 	claims["iat"], claims["exp"] = issued.Unix(), issued.Add(lifetime).Unix()
 
 	if audience == identity.AudienceWorkloadAPI {
@@ -219,6 +221,10 @@ func (s *identityServer) misbehave(ctx context.Context, value string) error {
 
 // checkForm runs the server's own checks of a token, unless the test moved the times that the token claims.
 func (s *identityServer) checkForm(value string, audience identity.Audience) error {
+	if s.skew.Load() != 0 {
+		return nil
+	}
+
 	_, err := spiffe.CheckWorkloadToken(
 		spiffe.NewSecret("Bearer "+value), s.authority.Domain, spiffe.Service(audience),
 		s.authority.TokenKeys(),
@@ -335,6 +341,9 @@ type watched struct {
 	mu      sync.Mutex
 	seen    glance
 	changed chan struct{}
+	// sends is when each request left the identity, and asks when each call to the worker did.
+	// sends is when each request left the identity.
+	sends []time.Duration
 }
 
 // After is as [serverlink.Clock] says. The timer comes before the look, so that a test that has seen the look can't
@@ -363,9 +372,21 @@ func (w *watched) look(subject *Identity) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
+	if seen.flight && (len(w.sends) == 0 || w.sends[len(w.sends)-1] != seen.sent) {
+		w.sends = append(w.sends, seen.sent)
+	}
+
 	w.seen = seen
 	close(w.changed)
 	w.changed = make(chan struct{})
+}
+
+// tries is when each request left the identity.
+func (w *watched) tries() []time.Duration {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return slices.Clone(w.sends)
 }
 
 func (w *watched) latest() (glance, <-chan struct{}) {
@@ -473,6 +494,7 @@ func newIdentityWorld(tb testing.TB, fail failer, _ identityOptions) *identityWo
 		mu:      sync.Mutex{},
 		seen:    glance{},
 		changed: make(chan struct{}),
+		sends:   nil,
 	}
 	made := &identityWorld{
 		tb: tb, fail: fail, clock: clock, authority: spiffetest.NewAuthority(tb, serverDomain),
