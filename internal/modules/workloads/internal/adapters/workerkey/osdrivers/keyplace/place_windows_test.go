@@ -59,7 +59,9 @@ func TestCredentialManager(t *testing.T) {
 		return
 	}
 
-	public, comparable := first.Public().(interface{ Equal(other crypto.PublicKey) bool })
+	public, comparable := first.Public().(interface {
+		Equal(other crypto.PublicKey) bool
+	})
 	if !comparable || !public.Equal(again.Public()) {
 		t.Error("the key changed at a restart")
 	}

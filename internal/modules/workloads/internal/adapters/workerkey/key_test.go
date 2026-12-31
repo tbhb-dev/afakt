@@ -142,6 +142,7 @@ func onlyWithModes(t *testing.T) {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "mode")
+
 	err := os.WriteFile(path, nil, 0o600)
 	if err != nil {
 		t.Fatal(err)
