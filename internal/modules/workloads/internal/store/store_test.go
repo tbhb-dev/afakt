@@ -32,8 +32,10 @@ func TestSchedulingSQLite(t *testing.T) {
 func sqliteDatabase(t *testing.T) storetest.Database {
 	t.Helper()
 
-	// Nothing here has to survive a failure of the machine.
-	path := sqlitetest.Path(t) + "?_pragma=busy_timeout(5000)&_synchronous=off"
+	// Nothing here has to survive a failure of the machine. With the journal in
+	// memory, a commit doesn't create and delete a file, which is slow on Windows.
+	path := sqlitetest.Path(t) +
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(memory)&_synchronous=off"
 
 	return database("sqlite", path, sqlite.Open)
 }
