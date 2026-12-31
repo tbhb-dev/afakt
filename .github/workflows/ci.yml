@@ -638,9 +638,9 @@ jobs:
         run: >-
           bazel test --config=ci --test_output=all --test_arg=-test.v
           --test_filter=TestNewProgramsOfArchive //test/e2e/bundle:bundle_test
-      # The log shows that TestSchtasks ran against the real schtasks.exe.
-      - name: Test the Task Scheduler driver with its log
-        if: runner.os == 'Windows'
+      # The log shows that TestLaunchd and TestSchtasks ran against the real service managers.
+      - name: Test the service driver with its log
+        if: runner.os != 'Linux'
         timeout-minutes: 10
         run: >-
           bazel test --config=ci --nocache_test_results --test_output=all
