@@ -18,7 +18,6 @@ import (
 
 	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
-	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/github"
 	githubserver "go.tbhb.dev/afakt/internal/modules/github/afaktserver"
@@ -56,6 +55,7 @@ type moduleDeps struct {
 	github        github.Config
 	folder        string
 	home          string
+	version       string
 }
 
 // moduleStarter starts a module before listeners open. When a later start fails,
@@ -71,6 +71,7 @@ type moduleHooks struct {
 	starts      []moduleStarter
 	runners     []runnerFunc
 	linkStreams []string
+	linkWatches []string //exhaustruct:optional
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -94,14 +95,21 @@ func defaultModules() moduleSet {
 
 // registerModules builds and registers every module of afakt-server-next.
 func registerModules(deps moduleDeps) (moduleHooks, error) {
+	_, hooks, err := wireModules(deps)
+
+	return hooks, err
+}
+
+// wireModules is [registerModules] that also returns the module a test calls.
+func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 	projectsMod, err := projectsserver.New(deps.db.For("projects"))
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build projects module: %w", err)
+		return nil, moduleHooks{}, fmt.Errorf("build projects module: %w", err)
 	}
 
 	secretsMod, err := buildSecretsModule(deps)
 	if err != nil {
-		return moduleHooks{}, err
+		return nil, moduleHooks{}, err
 	}
 
 	modelsMod, err := modelsserver.New(modelsserver.Deps{
@@ -111,17 +119,12 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		Log:       deps.log.With("module", "models"),
 	})
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build models module: %w", err)
+		return nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
 	}
 
 	err = registerAPIRoutes(deps.log, deps.apiMux, secretsMod, modelsMod)
 	if err != nil {
-		return moduleHooks{}, err
-	}
-
-	err = registerWorkloadRoutes(deps.log, deps.db, deps.apiMux)
-	if err != nil {
-		return moduleHooks{}, err
+		return nil, moduleHooks{}, err
 	}
 
 	modelsMod.RegisterHTTP(deps.linkMux)
@@ -137,10 +140,15 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 
 	err = registerGitHub(&hooks, deps)
 	if err != nil {
-		return moduleHooks{}, err
+		return nil, moduleHooks{}, err
 	}
 
-	return hooks, nil
+	err = registerWorkloads(deps, secretsMod.ForWorkloads(), &hooks)
+	if err != nil {
+		return nil, moduleHooks{}, err
+	}
+
+	return secretsMod, hooks, nil
 }
 
 func buildSecretsModule(deps moduleDeps) (*secretsserver.Module, error) {
@@ -220,21 +228,6 @@ func registerAPIRoutes(
 	return nil
 }
 
-func registerWorkloadRoutes(log *slog.Logger, db *database.DB, mux *http.ServeMux) error {
-	workloads := workloadsserver.New(db, projects.DefaultID)
-
-	handler, err := workloadapi.New(
-		workloadapi.Deps{Workloads: workloads, Log: log.With("api", "workloads")},
-	)
-	if err != nil {
-		return fmt.Errorf("build workload routes: %w", err)
-	}
-
-	handler.RegisterHTTP(mux)
-
-	return nil
-}
-
 // program holds the shared bus, muxes, health checks, and background runners built
 // by modules.go. The link mux stays separate from its listener so a future TLS
 // listener for remote workers can serve the same mux.
@@ -246,9 +239,12 @@ type program struct {
 	starts      []moduleStarter
 	modules     []runnerFunc
 	linkStreams []string
+	linkWatches []string
 }
 
-func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet) (*program, error) {
+func build(
+	log *slog.Logger, cfg serverConfig, version string, conn connections, mods moduleSet,
+) (*program, error) {
 	// The data folder lock keeps a second server off this NATS store directory.
 	bus, err := nats.Start(filepath.Join(cfg.dataDir, natsDirName))
 	if err != nil {
@@ -280,6 +276,7 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 			github:        cfg.github,
 			folder:        cfg.dataDir,
 			home:          home,
+			version:       version,
 		})
 		if err != nil {
 			bus.Stop()
@@ -296,5 +293,6 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 		starts:      hooks.starts,
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
+		linkWatches: hooks.linkWatches,
 	}, nil
 }
