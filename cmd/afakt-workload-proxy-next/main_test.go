@@ -20,6 +20,21 @@ import (
 
 const madeUp = "a-made-up-value"
 
+// TestMain takes descriptor 3 before the tests run. The proxy looks there for the
+// guest's connection and closes it, and on macOS Go's runtime can hold that
+// descriptor itself.
+func TestMain(m *testing.M) {
+	reserved, err := os.Open(os.DevNull)
+	if err != nil {
+		panic(err)
+	}
+
+	status := m.Run()
+
+	runtime.KeepAlive(reserved)
+	os.Exit(status)
+}
+
 func started(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
 
@@ -73,20 +88,9 @@ func TestWrongFlag(t *testing.T) {
 	}
 }
 
-// reserved takes descriptor 3, where the proxy looks for the guest's connection and
-// which it closes. On macOS, Go's runtime can otherwise hold that descriptor.
-var reserved, errReserved = os.Open(os.DevNull)
-
 // A start fails with a reason that has no secret, and writes no ready line.
 func TestStartFails(t *testing.T) {
 	t.Parallel()
-
-	if errReserved != nil {
-		t.Fatal(errReserved)
-	}
-
-	// The file must stay open while the test runs.
-	defer runtime.KeepAlive(reserved)
 
 	for stdin, want := range map[string]string{
 		"not a document": "the handover isn't a valid document",
