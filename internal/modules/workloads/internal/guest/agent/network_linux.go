@@ -64,12 +64,7 @@ func network(
 
 	context.AfterFunc(ctx, server.Close)
 
-	// In place, because a container mounts the file itself.
-	const mode = 0o644
-
-	line := "nameserver " + strings.TrimSuffix(dns.Address, ":53") + "\n"
-
-	err = os.WriteFile(resolvConf, []byte(line), mode) //nolint:gosec // Programs read it.
+	err = setResolver("nameserver " + strings.TrimSuffix(dns.Address, ":53") + "\n")
 	if err != nil {
 		return failure(workloads.GuestInternal, "network_resolver", err)
 	}
@@ -97,4 +92,19 @@ func network(
 	}
 
 	return nil
+}
+
+// setResolver writes the resolver of the guest's programs into the file that /init made, in place, because a
+// container mounts the file itself.
+//
+//coverage:ignore Needs root in a VM: the file is the system's.
+func setResolver(line string) error {
+	file, err := os.OpenFile(resolvConf, os.O_WRONLY|os.O_TRUNC, 0) // It keeps the mode that it has.
+	if err != nil {
+		return fmt.Errorf("open the resolver's file: %w", err)
+	}
+
+	_, err = file.WriteString(line)
+
+	return errors.Join(err, file.Close())
 }
