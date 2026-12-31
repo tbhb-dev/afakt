@@ -40,6 +40,43 @@ func Claims(t *testing.T, first, second *Server, database *sql.DB, postgres bool
 	checkPreparation(t, fixture)
 	checkRefusals(t, fixture)
 	checkStale(t, fixture)
+	checkLevelRecorded(t, fixture)
+}
+
+// checkLevelRecorded expects an instance to keep the isolation level that its worker
+// had reported by the claim, whatever the worker reports and whatever is saved later.
+func checkLevelRecorded(t *testing.T, fixture reservations) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine := fixture.worker(t)
+	instance := fixture.reserved(ctx, t, mine)
+	report := func(level string) {
+		mine.report.IsolationLevel = level
+		mine.report.Sequence++
+		must(t, fixture.records.SaveWorkerReport(ctx, mine.report))
+	}
+	expect := func() {
+		var level string
+
+		must(t, fixture.database.QueryRowContext(ctx,
+			"SELECT coalesce(isolation_level, '') FROM workload_instances WHERE id=$1",
+			fixture.key("workload_instance", instance)).Scan(&level))
+
+		if level != workloads.HyperVGroup {
+			t.Errorf("the instance has the level %q", level)
+		}
+	}
+
+	report(workloads.HyperVGroup)
+	claimWith(t, fixture.records, mine.claim(instance))
+	expect()
+
+	report("")
+
+	_, err := fixture.stop(ctx, instance, time.Second)
+	must(t, err)
+	expect()
 }
 
 // reservationLimit is the active deadline of a reserved instance in these tests.
@@ -188,7 +225,7 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	}
 
 	_, err = fixture.records.Claim(ctx, claim)
-	wantError(t, err, workloads.ErrClaimRefused)
+	wantError(t, err, workloads.ErrRunSuperseded)
 
 	must(t, fixture.end(ctx, newer, exited(0)))
 
@@ -223,7 +260,7 @@ func refusedClaims() []refusedCase {
 		{"another number", change(func(c *workloads.Claim) { c.Reservation++ })},
 		{"an older run", change(func(c *workloads.Claim) { c.Run-- })},
 		{"a run without a report", change(func(c *workloads.Claim) { c.Run++ })},
-		{"another worker", func(t *testing.T, fixture reservations, _ string, c *workloads.Claim) {
+		{anotherWorker, func(t *testing.T, fixture reservations, _ string, c *workloads.Claim) {
 			t.Helper()
 
 			c.WorkerID = fixture.worker(t).id
@@ -253,7 +290,16 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 		row.before(t, fixture, instance, &claim)
 
 		answer, err := fixture.records.Claim(ctx, claim)
-		if !errors.Is(err, workloads.ErrClaimRefused) || !reflect.DeepEqual(answer, noAnswer) {
+		want := workloads.ErrClaimRefused
+
+		switch row.name {
+		case "an older run":
+			want = workloads.ErrRunSuperseded
+		case anotherWorker:
+			want = workloads.ErrWorkloadNotFound
+		}
+
+		if !errors.Is(err, want) || !reflect.DeepEqual(answer, noAnswer) {
 			t.Errorf("%s: got %+v, %v", row.name, answer, err)
 		}
 
@@ -266,9 +312,10 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 	_, err := fixture.records.Claim(ctx, mine.claim(instancePrefix+"z"))
 	wantError(t, err, workloads.ErrWorkloadNotFound)
 
+	// An instance without a worker isn't this worker's either.
 	instance := fixture.instance(ctx, t)
 	_, err = fixture.records.Claim(ctx, mine.claim(instance))
-	wantError(t, err, workloads.ErrClaimRefused)
+	wantError(t, err, workloads.ErrWorkloadNotFound)
 }
 
 // Two claims at once make one claim.

@@ -262,12 +262,7 @@ func startWorker(t *testing.T, run int64, folders Folders, server *standInServer
 	reporter.Hypervisor = hypervisorOf(onLinux)
 	reporter.Sender, reporter.Ends = server, server
 	reporter.Open = func(context.Context) (*Identity, error) {
-		return &Identity{
-			ID:    workerID,
-			Run:   run,
-			Renew: nil,
-			Close: func() error { return nil },
-		}, nil
+		return &Identity{Run: run, Close: func() error { return nil }}, nil
 	}
 
 	go func() {

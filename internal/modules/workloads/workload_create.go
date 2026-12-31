@@ -11,14 +11,16 @@ import (
 
 // CreateWorkloadRequest is a project's request to create a workload and its first
 // instance. Repeating a request key with the same values recovers the original IDs.
+// A stored input is the same value if it has the same size and digest.
 type CreateWorkloadRequest struct {
 	ProjectID, Name, RequestKey string
 	TTL                         time.Duration
 	Spec                        JobSpec
 }
 
-// CreatedWorkload identifies a workload and its first instance.
-type CreatedWorkload struct{ WorkloadID, InstanceID string }
+// CreatedWorkload identifies a workload and its first instance. WeakerIsolation is the
+// isolation level that a worker had reported before, or empty without such a worker.
+type CreatedWorkload struct{ WorkloadID, InstanceID, WeakerIsolation string }
 
 // JobSpec is the stored specification of a job.
 type JobSpec struct {
@@ -27,6 +29,8 @@ type JobSpec struct {
 	Containers  []JobContainer        `json:"containers"`
 	LLMProfile  string                `json:"llmProfile"`
 	Credentials []CredentialReference `json:"credentials"`
+	// Workspace is where the files of /workspace come from. Nil starts empty.
+	Workspace *JobWorkspace `json:"workspace,omitempty"`
 }
 
 // JobResources is the size of the workload's virtual machine.

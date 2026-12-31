@@ -8,7 +8,7 @@ x-afakt-ears:
   if: a request comes from a workload of a task or conversation, and no open launch is bound to the request's instance
   system: server
   shall: refuse it with `403 launch-not-running` unless it reports ports or telemetry
-x-afakt-reason: A program that stays after its launch would otherwise use the model for whoever created the work, and the instance would change its principal.
+x-afakt-reason: A program that stays after its launch would otherwise use the model or the API for whoever created the work, and the instance would change its principal.
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
@@ -17,6 +17,10 @@ x-afakt-verification:
     method: test
     level: whole
     shows: A program that keeps running after its launch's end gets `403 launch-not-running` for a model request.
+  api-request:
+    method: test
+    level: whole
+    shows: A request to the API from such a program gets the same refusal.
   reports:
     method: test
     level: part

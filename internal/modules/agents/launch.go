@@ -5,6 +5,7 @@ package agents
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -38,9 +39,10 @@ type Launch struct {
 	// TimeLimitSeconds is the longest that the run may take.
 	TimeLimitSeconds int `json:"timeLimitSeconds"`
 
-	// RepositoryCommit is the commit that /workspace gets. Empty means an empty workspace.
+	// Workspace is where the files of /workspace come from, as in a workload's spec.
+	// Nil starts empty.
 	//exhaustruct:optional
-	RepositoryCommit string `json:"repositoryCommit,omitzero"`
+	Workspace *workloads.JobWorkspace `json:"workspace,omitempty"`
 	// Model and Effort say which model the harness uses, and how hard it reasons. An
 	// empty one is left to the harness.
 	//exhaustruct:optional
@@ -115,7 +117,13 @@ func (l Launch) Validate() error {
 		return err
 	}
 
-	err = ValidateExecutionSettings(ExecutionSettings{
+	return l.ValidateRequest()
+}
+
+// ValidateRequest is [Launch.Validate] without the check of the ID, for a caller that
+// asks for a launch that has none yet.
+func (l Launch) ValidateRequest() error {
+	err := ValidateExecutionSettings(ExecutionSettings{
 		Harness: l.Harness, LLMProfile: l.LLMProfile, Model: l.Model, Effort: l.Effort,
 		AllowedCommands: l.HarnessSettings.AllowedCommands,
 	})
@@ -125,10 +133,6 @@ func (l Launch) Validate() error {
 
 	err = firstInvalid([]fieldCheck{
 		{imageDigest.MatchString(l.ImageDigest), "imageDigest"},
-		{
-			l.RepositoryCommit == "" || workloads.CommitFormat(l.RepositoryCommit) != "",
-			"repositoryCommit",
-		},
 		{
 			utf8.ValidString(l.Prompt) && strings.TrimSpace(l.Prompt) != "" &&
 				!strings.ContainsRune(l.Prompt, 0),
@@ -143,11 +147,29 @@ func (l Launch) Validate() error {
 		return err
 	}
 
+	err = checkWorkspace(l.Workspace)
+	if err != nil {
+		return err
+	}
+
 	if len(l.Prompt) > promptLimit(l.Harness) {
 		return ErrPromptTooLarge
 	}
 
 	return nil
+}
+
+// checkWorkspace applies the check of a workload's workspace, and returns what it
+// refuses as a [FieldError].
+func checkWorkspace(workspace *workloads.JobWorkspace) error {
+	err := workloads.CheckWorkspace(workspace)
+
+	refused, found := errors.AsType[*workloads.FieldError](err)
+	if !found {
+		return err
+	}
+
+	return &FieldError{Field: refused.Field, Detail: refused.Detail}
 }
 
 // The limits of a launch's working time, in seconds. A request that names none

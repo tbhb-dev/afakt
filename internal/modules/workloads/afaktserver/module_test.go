@@ -6,6 +6,9 @@ package afaktserver_test
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -21,7 +24,9 @@ import (
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	workloadsmodule "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
@@ -33,9 +38,11 @@ import (
 )
 
 const (
+	testVersion    = "test"
 	invalidRequest = "InvalidRequest"
 	project        = "project_01kc000000e008000000000001"
-	workerID       = "worker_01kc000000e008000000000004"
+	mainContainer  = "main"
+	testArch       = "amd64"
 	image          = "example.test/tools@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	// answerNow is less than a report's hold, so only a report that something
@@ -75,10 +82,72 @@ func (noGrants) CheckWorkloadPlaceholder(context.Context, string, string) error 
 
 func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
 
+// records answers what the handler asks of a proven worker. The test's server knows
+// its caller by itself, so nothing here joins or proves anything over HTTP.
+type records struct {
+	workerhttp.Records
+
+	joins *app.AuditedJoins
+}
+
+func (r records) Worker(ctx context.Context, id string) (workloadsmodule.WorkerRecord, error) {
+	return r.joins.Worker(ctx, id)
+}
+
+// join joins a stand-in worker of this name, and returns its ID.
+func join(t *testing.T, joins *app.AuditedJoins, name string) string {
+	t.Helper()
+
+	token, err := joins.CreateToken(t.Context(), "uid:test")
+	if err != nil {
+		panic(err)
+	}
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+
+	joined, err := joins.Join(t.Context(), workloadsmodule.Join{
+		TokenID: token.ID, LastingKey: key.Public(), Name: name, Version: testVersion,
+		OS: "linux", Architecture: testArch, Hypervisor: "cloud-hypervisor",
+	}, "127.0.0.1")
+	if err != nil {
+		panic(err)
+	}
+
+	return joined.ID
+}
+
+// workerRoutes is the worker API of a server that names its caller by itself.
+func workerRoutes(module *afaktserver.Module, log *slog.Logger) *workerhttp.Handler {
+	handler, err := workerhttp.NewHandler(workerhttp.Deps{
+		Workloads: module, Log: log,
+		Join: &workerhttp.Join{
+			Records:           records{Records: nil, joins: module.Joins()},
+			Authority:         struct{ workerhttp.Authority }{Authority: nil},
+			Proofs:            struct{ workerhttp.Proofs }{Proofs: nil},
+			Audit:             struct{ workerhttp.Audit }{Audit: nil},
+			Instances:         struct{ workerhttp.Instances }{Instances: nil},
+			WorkloadAPIOrigin: "https://server.example.test",
+			VouchClock:        time.Now,
+			Now:               time.Now,
+			Version:           testVersion,
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	return handler
+}
+
 // server is the module behind its two sockets, with a client of each.
 type server struct {
 	people *workloads.ClientWithResponses
 	worker *worker.ClientWithResponses
+	// id is the worker's, from its join.
+	id string
 	// raw sends a request on the API socket as it is.
 	raw *sdk.Client
 	// stop ends the module's Run, and waits for it.
@@ -91,27 +160,36 @@ type server struct {
 func start(t *testing.T) *server {
 	t.Helper()
 
+	if !filepath.IsAbs("/tmp") {
+		t.Skip("the server's sockets here are Unix paths under /tmp")
+	}
+
 	log := slog.New(slog.DiscardHandler)
 	module, stop := run(t, log)
 
-	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
-	if err != nil {
-		panic(err)
-	}
+	workerID := join(t, module.Joins(), "stand-in")
+	forWorkers := workerRoutes(module, log)
 
 	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
 	if err != nil {
 		panic(err)
 	}
 
-	// The worker's calls are on link.sock, and the others on the API socket.
-	linkMux, apiMux := http.NewServeMux(), http.NewServeMux()
-	forWorkers.RegisterHTTP(linkMux)
+	// The worker's calls have a socket of their own, whose server names the caller,
+	// and the others are on the API socket.
+	workerMux, apiMux := http.NewServeMux(), http.NewServeMux()
+	forWorkers.RegisterHTTP(workerMux)
 	forPeople.RegisterHTTP(apiMux)
 
-	link := serve(t, log, linkMux, "link.sock", workerhttp.ReportRoute)
-	srv := connect(t, link, serve(t, log, apiMux, "afakt.sock"))
-	srv.stop = stop
+	asWorker := func(request *http.Request) (httpserver.Caller, error) {
+		caller, err := httpserver.SocketUser(request)
+		caller.ID = workerID
+
+		return caller, err
+	}
+	link := serve(t, log, workerMux, "worker-api.sock", asWorker, workerhttp.ReportRoute)
+	srv := connect(t, link, serve(t, log, apiMux, "afakt.sock", nil))
+	srv.stop, srv.id = stop, workerID
 
 	return srv
 }
@@ -131,7 +209,8 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: objects{}, Project: project, Version: "test", Log: log,
+		Content: objects{}, Project: project, Version: testVersion, Log: log,
+		Audit: new(audittest.Logger),
 	})
 	if err != nil {
 		panic(err)
@@ -177,7 +256,13 @@ func connect(t *testing.T, link, api sdk.Config) *server {
 	}
 
 	return &server{
-		people: people, worker: workerClient, raw: raw, stop: nil, sequence: 0, control: nil,
+		people:   people,
+		worker:   workerClient,
+		id:       "",
+		raw:      raw,
+		stop:     nil,
+		sequence: 0,
+		control:  nil,
 	}
 }
 
@@ -187,7 +272,8 @@ func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "wl") }
 
 // serve serves mux on a Unix socket to this user, and returns how to reach it.
 func serve(
-	t *testing.T, log *slog.Logger, mux *http.ServeMux, name string, streams ...string,
+	t *testing.T, log *slog.Logger, mux *http.ServeMux, name string,
+	caller func(*http.Request) (httpserver.Caller, error), streams ...string,
 ) sdk.Config {
 	t.Helper()
 
@@ -200,7 +286,7 @@ func serve(
 
 	socket := filepath.Join(folder, name)
 	served := httpserver.New(log, mux, httpserver.Options{
-		Socket: socket, Runtime: folder, Streams: streams, Uncounted: streams,
+		Socket: socket, Runtime: folder, Streams: streams, Uncounted: streams, Caller: caller,
 	})
 	check(t, served.Start(t.Context()))
 
@@ -249,9 +335,10 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 	complete := true
 
 	return srv.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
-		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: "test",
+		Run: 1, Sequence: srv.sequence, Version: testVersion,
+		IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
-			Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
+			Os: "linux", Architecture: testArch, Hypervisor: "cloud-hypervisor",
 		},
 		Capacity: size, Allocatable: size,
 		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
@@ -268,7 +355,7 @@ func spec() workloads.WorkloadSpec {
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
-			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
+			Name: mainContainer, Image: image, Command: []string{"claude", "--print", "hello"},
 			StdinContent: nil,
 		}},
 		LlmProfile: new("claude-code:primary"),
@@ -277,6 +364,7 @@ func spec() workloads.WorkloadSpec {
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "demo"},
 			Placeholder:               nil,
 		}}),
+		Workspace: nil,
 	}
 }
 
@@ -345,7 +433,7 @@ func (srv *server) output(
 		ctx,
 		instanceID,
 		&worker.AppendInstanceOutputParams{
-			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+			Run: claim.Run, Reservation: claim.Reservation,
 			Stream: worker.AppendInstanceOutputParamsStreamStdout, Offset: 0,
 			Digest: "sha256:" + hex.EncodeToString(sum[:]),
 		},
@@ -415,10 +503,10 @@ func (srv *server) offered(t *testing.T, workload *workloads.Workload) worker.In
 	if offers == nil || len(*offers) != 1 || (*offers)[0].Instance != workload.FirstInstanceID {
 		t.Fatalf("reservations %+v for %s", offers, workload.FirstInstanceID)
 
-		return worker.InstanceClaimRequest{Id: "", Run: 0, Reservation: 0} // For the nil analyzer.
+		return worker.InstanceClaimRequest{Run: 0, Reservation: 0} // For the nil analyzer.
 	}
 
-	return worker.InstanceClaimRequest{Id: workerID, Run: 1, Reservation: (*offers)[0].Reservation}
+	return worker.InstanceClaimRequest{Run: 1, Reservation: (*offers)[0].Reservation}
 }
 
 func (srv *server) prepare(
@@ -429,7 +517,7 @@ func (srv *server) prepare(
 	prepared, err := srv.worker.GetInstancePreparationWithResponse(
 		t.Context(),
 		workload.FirstInstanceID,
-		&worker.GetInstancePreparationParams{Id: workerID, Run: 1, Reservation: claim.Reservation},
+		&worker.GetInstancePreparationParams{Run: 1, Reservation: claim.Reservation},
 	)
 	if err != nil {
 		panic(err)
@@ -448,8 +536,8 @@ func (srv *server) refuseOthers(
 	t.Helper()
 
 	for name, other := range map[string]worker.InstanceClaimRequest{
-		"another run":         {Id: workerID, Run: 2, Reservation: claim.Reservation},
-		"another reservation": {Id: workerID, Run: 1, Reservation: claim.Reservation + 1},
+		"another run":         {Run: 2, Reservation: claim.Reservation},
+		"another reservation": {Run: 1, Reservation: claim.Reservation + 1},
 	} {
 		_, err := srv.worker.ClaimInstanceWithResponse(t.Context(), workload.FirstInstanceID, other)
 		if code(err) != "ClaimNotAccepted" {
@@ -504,7 +592,7 @@ func (srv *server) finish(t *testing.T, instanceID string, claim worker.Instance
 	}
 
 	outcome := worker.InstanceOutcomeReport{
-		Id: workerID, Run: stale.Run, Reservation: claim.Reservation, Result: result(),
+		Run: stale.Run, Reservation: claim.Reservation, Result: result(),
 	}
 
 	_, err = srv.worker.ReportInstanceOutcomeWithResponse(ctx, instanceID, outcome)
@@ -520,7 +608,7 @@ func (srv *server) finish(t *testing.T, instanceID string, claim worker.Instance
 	}
 
 	end := worker.InstanceEndReport{
-		Id: workerID, Run: claim.Run, Reservation: claim.Reservation + 1, Result: result(),
+		Run: claim.Run, Reservation: claim.Reservation + 1, Result: result(),
 		CreationMarker: true,
 	}
 
@@ -689,7 +777,7 @@ func TestRefusal(t *testing.T) {
 		ctx,
 		workload.FirstInstanceID,
 		worker.InstanceRefusal{
-			Id: workerID, Run: 1, Reservation: reservation, Reason: "ImageInAnotherCache",
+			Run: 1, Reservation: reservation, Reason: "ImageInAnotherCache",
 			Message: new("elsewhere"),
 		},
 	)

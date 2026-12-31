@@ -8,11 +8,13 @@ import (
 
 	"github.com/spf13/cobra"
 
+	agentsafakt "go.tbhb.dev/afakt/internal/modules/agents/afakt"
 	modelsafakt "go.tbhb.dev/afakt/internal/modules/models/afakt"
 	secretsafakt "go.tbhb.dev/afakt/internal/modules/secrets/afakt"
 	workloadsafakt "go.tbhb.dev/afakt/internal/modules/workloads/afakt"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/terminal"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -50,6 +52,7 @@ func build(root *cobra.Command, with shared) error {
 
 	workloads, err := workloadsafakt.New(workloadsafakt.Deps{
 		Client: with.client, Process: with.process, Output: with.output,
+		Worker: worker, WorkerFolderVariable: workerFolderVariable, Terminal: terminal.Open,
 		ServerFlags: with.serverFlags,
 	})
 	if err != nil {
@@ -57,6 +60,16 @@ func build(root *cobra.Command, with shared) error {
 	}
 
 	workloads.RegisterCLI(root)
+
+	agents, err := agentsafakt.New(agentsafakt.Deps{
+		Client: with.client, Invocation: with.invocation, Process: with.process,
+		Output: with.output,
+	})
+	if err != nil {
+		return fmt.Errorf("build the module agents: %w", err)
+	}
+
+	agents.RegisterCLI(root)
 
 	return nil
 }

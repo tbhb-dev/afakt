@@ -28,7 +28,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-On `main`, a request to the server says which worker or workload it comes from, and the server believes it. That works because only programs of the server's own user can open its socket. It stops working with a worker on another computer, and an agent can't call afakt's API at all.
+On `main`, today's programs say which worker or workload a request comes from, and the server believes them. That works because only programs of the server's own user can open its socket. It stops working with a worker on another computer, and an agent can't call afakt's API at all.
 
 This RFC gives each part of afakt an identity that it can prove, in the [SPIFFE](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/SPIFFE-ID.md) standard. An identity is a name such as `spiffe://prod.example.com/worker/ID`, and an [SVID](../../terms/svid.md) proves it. That's either a certificate with a private key (X.509-SVID) or a signed JSON Web Token (JWT), called a JWT-SVID.
 
@@ -58,7 +58,9 @@ The operator decided these points on 2026-12-30:
 - In the first version, [one key](authority.md#one-key-and-no-intermediate) in the server signs every certificate. The offline root and the intermediate of an earlier decision go.
 - `afakt worker join` [asks before it joins](joining.md#the-question-before-a-join).
 
-**The operator also approved the rest of the design.** Parts of it are [on `main`](threat-model.md#code-on-main-phase-8). [Only step 1](changes-and-plan.md#steps) can start beside [RFC-0019's first version](../0019-workload-trust-boundary/steps.md#the-first-version).
+**The operator also approved the rest of the design.** [Only step 1](changes-and-plan.md#steps) can start beside [RFC-0019's first version](../0019-workload-trust-boundary/steps.md#the-first-version).
+
+[Parts of the design are on `main`](threat-model.md#code-on-main-phase-8). In the new programs, `afakt-worker-next` joins `afakt-server-next` and then shows its certificate, while supervisors and proxies don't use tokens yet.
 
 ## The join
 

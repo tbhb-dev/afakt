@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "serverlinktest",
+    testonly = True,
+    srcs = [
+        "clock.go",
+        "server.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/serverlink/serverlinktest",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
+    ],
+)

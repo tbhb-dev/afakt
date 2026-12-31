@@ -5,13 +5,8 @@
 description: A worker doesn't take a reserved instance, and says why.
 type: object
 additionalProperties: false
-required: [id, run, reservation, reason]
+required: [run, reservation, reason]
 properties:
-  id:
-    description: The worker's ID.
-    type: string
-    maxLength: 33
-    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'
   run:
     description: The current run of the worker's program.
     type: integer

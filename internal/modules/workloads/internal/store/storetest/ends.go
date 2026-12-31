@@ -71,7 +71,7 @@ func checkRepeatedEnd(t *testing.T, fixture *lifecycle) {
 
 	for name, claim := range notHeld(mine, other, instance, waiting) {
 		err := fixture.end(ctx, claim, exited(0))
-		if !errors.Is(err, workloads.ErrClaimRefused) {
+		if !errors.Is(err, notHeldWith(name)) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}

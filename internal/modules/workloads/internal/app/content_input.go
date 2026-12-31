@@ -117,6 +117,10 @@ func (s *ContentService) claimedInput(
 	ctx context.Context, claim workloads.Claim,
 ) (*workloads.ContentRef, error) {
 	row, err := s.records.ReadCredentials(ctx, claim)
+	if err == nil && row.Instance.WorkerID != claim.WorkerID {
+		err = workloads.ErrWorkloadNotFound
+	}
+
 	if err != nil {
 		return nil, err
 	}

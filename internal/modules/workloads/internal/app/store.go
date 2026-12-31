@@ -77,6 +77,9 @@ type ClaimStore interface {
 	ReadPreparation(ctx context.Context, claim workloads.Claim) (PreparationRow, error)
 	// ReadCredentials takes one snapshot of the instance, its spec and the sender.
 	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+	// SaveWorkspace writes what the workspace of a locked workload started with,
+	// and raises the workload's revision.
+	SaveWorkspace(ctx context.Context, workloadID string, status workloads.WorkspaceStatus) error
 	// ReadCurrentInstance reads, without a lock, the instance with this number if
 	// it's the workload's newest, it hasn't ended, and a worker that nobody has
 	// removed has claimed it. It fails with [workloads.ErrInstanceNotCurrent].
@@ -119,13 +122,10 @@ type StopStore interface {
 type ReportStore interface {
 	InstanceRows
 
-	// LockOrRegisterWorker locks the row of the report's worker. Without one, it
-	// writes one from the report, and registered is true. It fails with
-	// [workloads.ErrNameInUse].
-	LockOrRegisterWorker(ctx context.Context, report workloads.Report) (
-		row domain.WorkerRow, registered bool, err error)
-	// SaveWorker writes a newer report on a locked worker. It fails with
-	// [workloads.ErrNameInUse].
+	// LockWorker locks a worker's row, also one of a removed worker. It fails with
+	// [workloads.ErrWorkerNotFound] without a row.
+	LockWorker(ctx context.Context, workerID string) (domain.WorkerRow, error)
+	// SaveWorker writes a newer report on a locked worker. It leaves the name alone.
 	SaveWorker(ctx context.Context, report workloads.Report) error
 	// OpenInstances returns the reserved and claimed instances of a locked worker, in
 	// the order of their workloads' IDs. None of them changes its state while the

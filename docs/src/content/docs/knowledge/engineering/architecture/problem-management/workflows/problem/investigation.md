@@ -9,6 +9,9 @@ generated:
   at: "2026-12-29T08:21:00Z"
 tags: [afakt, problem-management, workflows, architecture]
 sidebar: {label: Investigations, order: 1}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/result-without-worker.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

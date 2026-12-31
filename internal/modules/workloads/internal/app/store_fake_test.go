@@ -168,6 +168,20 @@ func (m *memory) SaveWorkload(ctx context.Context, record workloads.WorkloadReco
 	return err
 }
 
+func (m *memory) SaveWorkspace(
+	ctx context.Context, workload string, status workloads.WorkspaceStatus,
+) error {
+	err := m.call(ctx, "SaveWorkspace", 0)
+	if err == nil {
+		record := m.workloads[workload]
+		record.Workspace = status
+		record.Revision++
+		m.workloads[workload] = record
+	}
+
+	return err
+}
+
 func (m *memory) NextControl(ctx context.Context, key string) (int64, error) {
 	err := m.call(ctx, "NextControl", 0)
 	row := m.rows[key]
@@ -233,28 +247,11 @@ func (m *memory) GetWorkloadsByIDs(
 	return found, nil
 }
 
-func (m *memory) LockOrRegisterWorker(
-	ctx context.Context, report workloads.Report,
-) (domain.WorkerRow, bool, error) {
-	err := m.call(ctx, "LockOrRegisterWorker", workerRank)
-
-	row, found := m.rows[report.ID]
-	if err == nil && !found {
-		row = domain.WorkerRow{
-			ID: report.ID, Name: report.Name, Run: report.Run, Sequence: int64(report.Sequence),
-			Control: 0, Removed: false, ReportedAt: time.Now(),
-		}
-		m.rows[report.ID] = row
-	}
-
-	return row, !found, err
-}
-
 func (m *memory) SaveWorker(ctx context.Context, report workloads.Report) error {
 	err := m.call(ctx, "SaveWorker", 0)
 	if err == nil {
 		row := m.rows[report.ID]
-		row.Name, row.Run, row.Sequence = report.Name, report.Run, int64(report.Sequence)
+		row.Run, row.Sequence = report.Run, int64(report.Sequence)
 		row.ReportedAt = time.Now()
 		m.rows[report.ID] = row
 	}

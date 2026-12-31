@@ -27,23 +27,26 @@ func NewClaims(d Deps) Claims { return Claims{store: d.Store, tokens: d.Credenti
 // Claim gives a reserved instance to the worker that asks with its current run,
 // which alone lets that worker boot it. A claim that the worker has already made
 // gets the same receipt again, together with a stop that has come since. An instance
-// that has ended gets its disposition. Every other claim is
+// that has ended gets its disposition. A claim of a run below the newest is
+// [workloads.ErrRunSuperseded], one of another worker's instance is
+// [workloads.ErrWorkloadNotFound], and every other claim is
 // [workloads.ErrClaimRefused]. The receipt comes only after the commit.
 func (c Claims) Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error) {
 	var answer workloads.ClaimAnswer
 
 	err := c.store.InTx(ctx, func(ctx context.Context) error {
-		// An older run gets nothing once a newer one has registered.
-		worker, err := c.sender(
-			ctx,
-			claim.WorkerID,
-			func(run int64) bool { return claim.Run >= run },
-		)
+		// In this transaction, so that of two programs of one worker only the one with
+		// the newer run gets a receipt, also when both claim at once.
+		worker, err := c.sender(ctx, claim.WorkerID)
+		if err == nil && claim.Run < worker.Run {
+			err = workloads.ErrRunSuperseded
+		}
+
 		if err != nil {
 			return err
 		}
 
-		workload, instance, err := c.lockInstance(ctx, claim.InstanceID)
+		workload, instance, err := c.lockOwnInstance(ctx, claim)
 		if err != nil {
 			return err
 		}
@@ -93,7 +96,9 @@ func standingAnswer(
 		return answer, errClaimSpec
 	}
 
-	receipt.LLMProfile, receipt.StdinContent = spec.LLMProfile, stdinContent(spec)
+	receipt.LLMProfile, receipt.Workspace = spec.LLMProfile, spec.Workspace
+	receipt.StdinContent = stdinContent(spec)
+
 	if workload.TTL > 0 {
 		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL).UTC()
 	}
@@ -112,7 +117,24 @@ func stdinContent(spec workloads.JobSpec) *workloads.ContentRef {
 	return spec.Containers[0].StdinContent
 }
 
-var errClaimSpec = errors.New("the stored workload command or LLM profile is invalid")
+var errClaimSpec = errors.New("the stored workload command or spec is invalid")
+
+// RecordWorkspace keeps what the workspace of a claimed instance's workload
+// started with. The first answer stays, so a later instance changes nothing.
+func (c Claims) RecordWorkspace(
+	ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
+) error {
+	return c.held(ctx, domain.CredentialsMessage, claim, func(
+		ctx context.Context, _ domain.WorkerRow, workload workloads.WorkloadRecord,
+		_ domain.InstanceRecord,
+	) error {
+		if workload.Workspace.Commit != "" {
+			return nil
+		}
+
+		return errors.Join(c.store.SaveWorkspace(ctx, workload.ID, status))
+	})
+}
 
 // newClaim stores a claim: the run, the control number, the time, the deadline
 // and the workload's first claim.
@@ -153,16 +175,28 @@ func (c Claims) newClaim(
 	return standingAnswer(instance, workload)
 }
 
-// sender locks the worker that sends a message, if its run may still send one.
-func (c Claims) sender(
-	ctx context.Context, workerID string, current func(run int64) bool,
-) (domain.WorkerRow, error) {
+// sender locks the worker that sends a message.
+func (c Claims) sender(ctx context.Context, workerID string) (domain.WorkerRow, error) {
 	worker, err := c.store.LockWorker(ctx, workerID)
-	if errors.Is(err, workloads.ErrWorkerNotFound) || err == nil && !current(worker.Run) {
+
+	if errors.Is(err, workloads.ErrWorkerNotFound) {
 		return worker, workloads.ErrClaimRefused
 	}
 
 	return worker, errors.Join(err)
+}
+
+// lockOwnInstance locks the instance that the sender names. Another worker's instance
+// is one that doesn't exist.
+func (c Claims) lockOwnInstance(
+	ctx context.Context, claim workloads.Claim,
+) (workloads.WorkloadRecord, domain.InstanceRecord, error) {
+	workload, instance, err := c.lockInstance(ctx, claim.InstanceID)
+	if err == nil && instance.WorkerID != claim.WorkerID {
+		err = workloads.ErrWorkloadNotFound
+	}
+
+	return workload, instance, err
 }
 
 // lockInstance locks the workload of an instance and then the instance.
@@ -199,16 +233,12 @@ func (c Claims) held(
 		instance domain.InstanceRecord) error,
 ) error {
 	return c.store.InTx(ctx, func(ctx context.Context) error {
-		worker, err := c.sender(
-			ctx,
-			claim.WorkerID,
-			func(run int64) bool { return claim.Run == run },
-		)
+		worker, err := c.sender(ctx, claim.WorkerID)
 		if err != nil {
 			return err
 		}
 
-		workload, instance, err := c.lockInstance(ctx, claim.InstanceID)
+		workload, instance, err := c.lockOwnInstance(ctx, claim)
 		if err != nil {
 			return err
 		}

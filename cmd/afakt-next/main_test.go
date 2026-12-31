@@ -321,6 +321,13 @@ func (s *standInServer) ServeHTTP(writer http.ResponseWriter, req *http.Request)
 	http.Error(writer, "unexpected request: "+req.Method+" "+req.URL.Path, http.StatusNotFound)
 }
 
+func (s *standInServer) secretCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return len(s.secrets)
+}
+
 func (s *standInServer) handleMeta(
 	writer http.ResponseWriter, req *http.Request, body []byte,
 ) bool {

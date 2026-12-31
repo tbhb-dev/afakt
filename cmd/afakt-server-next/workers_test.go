@@ -5,12 +5,10 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -26,43 +24,28 @@ const (
 )
 
 // TestProgramManagesWorkers runs the built afakt-next against the server's Unix socket.
-// A report over link.sock stands in for a worker, and needs no virtual machine.
+// A joined stand-in reports over the worker API, and needs no virtual machine.
 func TestProgramManagesWorkers(t *testing.T) {
 	skipWhileCallersAreRefused(t)
+	t.Parallel()
 
-	t.Setenv("TMPDIR", "/tmp")
-
-	dir := t.TempDir()
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	_, done := startServerWithLogs(ctx, t, []string{"--data-dir=" + dir, testHealthFlag},
-		defaultModules())
-
-	defer func() {
-		cancel()
-
-		if code := <-done; code != 0 {
-			t.Errorf("server exit %d", code)
-		}
-	}()
-
-	socket := filepath.Join(dir, apiSocketFile)
+	server := startWorkerAPI(t)
+	socket := server.apiSocket()
+	member := server.joined(standInName)
 
 	// The workload is there first, so that the report's answer comes at once, with it.
 	workload := createPlainWorkload(t, socket)
-	claimByStandIn(t, filepath.Join(dir, linkSocketFile), workload.FirstInstanceID)
+	claimByStandIn(t, member.wire(), workload.FirstInstanceID)
 
 	for _, step := range []struct {
 		args         string
 		status       int
 		output, note []string
 	}{
-		{listVerb, 0, []string{"NAME", standInName, "true", "linux", "amd64"}, nil},
+		{listVerb, 0, []string{"NAME", standInName, "true", testOS, testArch}, nil},
 		{listVerb + " --json", 0, []string{`"schema_version":"v1"`, `"name":"stand-in"`}, nil},
 		{"label stand-in network=home", 0, []string{"network=home\n"}, nil},
-		{"cordon stand-in", 0, []string{"Cordoned the worker stand-in (" + fixtureWorker}, nil},
+		{"cordon stand-in", 0, []string{"Cordoned the worker stand-in (" + member.id}, nil},
 		{listVerb, 0, []string{"cordoned", "network=home"}, nil},
 		{"uncordon stand-in", 0, []string{"Uncordoned the worker stand-in ("}, nil},
 		{"remove stand-in --dry-run", 0, []string{
@@ -119,9 +102,9 @@ func createPlainWorkload(t *testing.T, socket string) workloads.Workload {
 	var spec workloads.WorkloadSpec
 
 	spec.Type = workloads.WorkloadSpecTypeJob
-	spec.Resources = workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"}
+	spec.Resources = workloads.WorkloadResources{Vcpus: 2, Memory: guestMemory}
 	spec.Containers = []workloads.WorkloadContainer{{
-		Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
+		Name: mainContainer, Image: "alpine@sha256:" + strings.Repeat("1", 64),
 		Command: []string{"true"}, StdinContent: nil,
 	}}
 
@@ -137,17 +120,10 @@ func createPlainWorkload(t *testing.T, socket string) workloads.Workload {
 	return *created.JSON201
 }
 
-// claimByStandIn registers a ready worker, which the server reserves the instance for, and
+// claimByStandIn reports a ready worker, which the server reserves the instance for, and
 // claims it, so that the server has the workload on the worker.
-func claimByStandIn(t *testing.T, socket, instanceID string) {
+func claimByStandIn(t *testing.T, client *worker.ClientWithResponses, instanceID string) {
 	t.Helper()
-
-	client, err := worker.New(workloadSocket(socket))
-	if err != nil {
-		t.Fatal(workloadError(err))
-
-		return
-	}
 
 	claimed, err := client.ClaimInstanceWithResponse(
 		t.Context(), instanceID, offerTestInstance(t, client, instanceID),

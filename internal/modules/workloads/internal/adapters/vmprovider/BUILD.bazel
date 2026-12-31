@@ -73,7 +73,9 @@ go_test(
         "instance_internal_test.go",
         "lifecycle_internal_test.go",
         "managed_internal_test.go",
+        "slot_internal_test.go",
         "supervise_test.go",
+        "workspace_internal_test.go",
     ],
     args = [
         "-rapid.checks=30",

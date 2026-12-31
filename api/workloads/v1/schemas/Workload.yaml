@@ -14,6 +14,7 @@ properties:
     maxLength: 63
     pattern: ^[a-z][a-z0-9-]*$
   spec: {$ref: ./WorkloadSpec.yaml, description: What the workload runs.}
+  status: {$ref: ./WorkloadStatus.yaml, description: What the server has learned since it created the workload.}
   firstInstanceID:
     description: >-
       The permanent ID of the instance recorded when the workload was created. Use it to read output and the exit code.
@@ -25,6 +26,11 @@ properties:
     type: string
     enum: [Waiting, Provisioning, Created, Running, Exited, Terminating, Terminated, Quarantined, Lost]
     maxLength: 12
+  weakerIsolationLevel:
+    $ref: ./IsolationLevel.yaml
+    description: >-
+      Only in the answer to a create: the weaker isolation level that a worker has reported. Without it, no worker
+      has reported one.
   reason:
     description: Why the server ended the workload without a plan, such as Unconfirmed.
     type: string

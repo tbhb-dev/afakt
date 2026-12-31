@@ -73,11 +73,6 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 		return "", fmt.Errorf("submit: %w", err)
 	}
 
-	// A workload can't have a repository yet.
-	if launch.RepositoryCommit != "" {
-		return "", agents.ErrUnsupportedRepository
-	}
-
 	err = s.checkProfile(ctx, launch)
 	if err != nil {
 		return "", err

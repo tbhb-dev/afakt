@@ -163,9 +163,9 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 	t.Parallel()
 
 	request := workloads.CreateWorkloadRequest{
-		ProjectID: projectID, Name: "job", RequestKey: "key", TTL: time.Hour,
+		ProjectID: projectID, Name: jobType, RequestKey: "key", TTL: time.Hour,
 		Spec: workloads.JobSpec{
-			Type:      "job",
+			Type:      jobType,
 			Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "tools@sha256:" + strings.Repeat("a", 64), Command: nil,
@@ -181,6 +181,7 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 					EnvNames: []string{"GH_TOKEN"}, Generate: true,
 				},
 			}},
+			Workspace: nil,
 		},
 	}
 

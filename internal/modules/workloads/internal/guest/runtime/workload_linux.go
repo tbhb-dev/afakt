@@ -299,6 +299,11 @@ func (w *Workload) prepareContainer(params workloads.GuestContainer) error {
 		w.prepared = true
 	}
 
+	err := linkWorkspace(w.Root)
+	if err != nil {
+		return err
+	}
+
 	return writeCertificate(ownFolder, w.Root, params.CACertificate)
 }
 

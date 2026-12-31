@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb2dany9fye8ey9k93x051rv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a conversation has no project
+  system: server
+  shall: let only its creator and the person who runs the server read it and its events, or use its workload and the files there
+x-afakt-reason: The members of a project decide who else may read a conversation, and here there are none.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0016-conversations-screen/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  someone-else:
+    method: test
+    level: part
+    shows: Another person may read workloads of the default project. They request the conversation and its events. Then they try to read a file in its workload and to run a command there. The server refuses each request.

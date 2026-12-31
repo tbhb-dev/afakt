@@ -171,7 +171,7 @@ func TestTokens(t *testing.T) {
 		{join, "/worker-token/token-1", "worker-api", 5 * time.Minute, 0, 0},
 		{
 			issued(identity.AudienceWorkloadAPI, vouched), subject, "workload-api",
-			15 * time.Minute, 7, vouched,
+			24 * time.Hour, 7, vouched,
 		},
 		{issued(identity.AudienceAPI, noZeroTime), subject, "api", 5 * time.Minute, 7, 0},
 		{issued(identity.AudienceModels, noZeroTime), subject, "llm", 5 * time.Minute, 7, 0},
@@ -222,17 +222,22 @@ func TestTokenOfAnotherStart(t *testing.T) {
 	}
 }
 
-// The tokens of yesterday's key work for an hour after the next key replaced it, also over
-// restarts, and no longer.
-func TestOldKeyKeepsItsHour(t *testing.T) {
+// The tokens of yesterday's key work for [identity.TokenKeyGrace] after the next key
+// replaced it, also over restarts, and no longer.
+func TestOldKeyKeepsItsGrace(t *testing.T) {
 	t.Parallel()
 
 	server := newServer(t)
 	issuer := server.start(t)
 	first := onlyKey(t, issuer)
 
-	server.advance(24*time.Hour - time.Second)
-	old := server.join(t, issuer)
+	server.advance(identity.TokenKeyLifetime - time.Second)
+
+	old, err := issuer.WorkloadToken(t.Context(),
+		wanted(workload, 1, identity.AudienceWorkloadAPI, server.now.Unix()))
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// A day after the key was made, the next token has a new one.
 	server.advance(time.Second)
@@ -240,29 +245,33 @@ func TestOldKeyKeepsItsHour(t *testing.T) {
 	fresh := server.join(t, issuer)
 	replaced := *server.now
 
-	for range 2 {
-		server.advance(29 * time.Minute)
+	for _, after := range []time.Duration{
+		identity.WorkloadAPITokenLifetime / 2,
+		identity.WorkloadAPITokenLifetime - 2*time.Second,
+		identity.TokenKeyGrace - time.Second,
+	} {
+		*server.now = replaced.Add(after)
 		keys := tokenKeys(t, server.start(t))
 
 		if !signedByOneOf(t, keys, old) || !signedByOneOf(t, keys, fresh) {
-			t.Error("within the hour, a token's key is gone")
+			t.Errorf("at %v after replacement, a token's key is gone", after)
 		}
 	}
 
-	*server.now = replaced.Add(time.Hour)
+	*server.now = replaced.Add(identity.TokenKeyGrace)
 
 	for _, asked := range []*app.Issuer{issuer, server.start(t)} {
 		keys := tokenKeys(t, asked)
 		if _, found := keys[first]; found || signedByOneOf(t, keys, old) {
-			t.Error("yesterday's key works after its hour")
+			t.Error("yesterday's key works after its grace")
 		}
 	}
 
-	// A server that signed nothing for days keeps no old key.
-	server.advance(72 * time.Hour)
+	// A server that signed nothing past a key's signing and grace keeps no old key.
+	server.advance(2*identity.TokenKeyLifetime + identity.TokenKeyGrace)
 
 	if keys := tokenKeys(t, issuer); len(keys) != 1 {
-		t.Errorf("%d keys after three quiet days", len(keys))
+		t.Errorf("%d keys after a quiet stretch", len(keys))
 	}
 }
 

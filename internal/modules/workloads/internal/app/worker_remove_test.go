@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
@@ -151,7 +152,7 @@ func TestRemoveRefused(t *testing.T) {
 			test.change(rows)
 		}
 
-		directory := app.NewDirectory(app.Deps{Store: rows}, "dev", reportService(rows))
+		directory := app.NewDirectory(removing(rows), "dev", reportService(rows))
 		already := rows.gone
 
 		_, err := directory.Remove(t.Context(), test.ref, test.id, test.revision, false)
@@ -200,8 +201,11 @@ func TestRemoveEndsReports(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		rows := oneWorker()
+		rows.addWorker("a", 0)
+		rows.addWorker("b", 0)
+
 		service := reportService(rows)
-		directory := app.NewDirectory(app.Deps{Store: rows}, "dev", service)
+		directory := app.NewDirectory(removing(rows), "dev", service)
 		open, other := report(t, service, "a", 1), report(t, service, "b", 1)
 		late := report(t, service, "a", 2)
 		start := time.Now()
@@ -229,4 +233,13 @@ func TestRemoveEndsReports(t *testing.T) {
 
 		<-newest
 	})
+}
+
+// removing is what a directory that removes workers needs.
+func removing(rows *table) app.Deps {
+	var deps app.Deps
+
+	deps.Store, deps.Audit = rows, new(audittest.Logger)
+
+	return deps
 }

@@ -39,6 +39,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -196,6 +197,7 @@ func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
 				{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 			},
 			AllowPrivate: nil,
+			Inherited:    nil,
 		},
 		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
 }
@@ -331,7 +333,14 @@ func socketPair(ctx context.Context, t *testing.T) (net.Conn, net.Conn) {
 
 // shortFolder is a new folder. The system limits the length of a socket's path, which a test's own folder can pass.
 func shortFolder() (string, error) {
-	folder, err := os.MkdirTemp("/tmp", "proxy")
+	short := "/tmp"
+
+	_, err := os.Stat(short)
+	if err != nil {
+		short = "" // Windows has no /tmp, and its own temporary folder is short enough.
+	}
+
+	folder, err := os.MkdirTemp(short, "proxy")
 	if err != nil {
 		return "", fmt.Errorf("a short folder: %w", err)
 	}
@@ -686,9 +695,12 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	supervisorEnd, controlEnd := socketPair(t.Context(), t)
 	w.control, w.guestEnd = supervisorEnd, guestEnd
 
+	log := slog.New(slog.NewJSONHandler(w.logs, nil))
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: log})
+
 	module, err := New(Deps{
-		Handover: &sent, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
-		Guests: only(hostEnd), Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
+		Handover: &sent, Log: log, Link: link, Guests: only(hostEnd), Control: controlEnd,
+		Servers: noSockets(), Outside: w.outside, Roots: roots.pool(), Shield: nil,
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)
@@ -717,7 +729,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	module.RegisterModels(model)
 	module.programs = func(*guestclient.Session) connections.Programs { return w.programs }
 
-	err = module.RegisterSupervisor(serveOrders)
+	err = module.RegisterSupervisor(serveOrders(link))
 	if err != nil {
 		t.Fatal(err)
 
@@ -729,16 +741,20 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 }
 
 // serveOrders serves the supervisor's orders on the containers in the guest.
-func serveOrders(containers workloads.GuestContainers) (http.Handler, error) {
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers})
-	if err != nil {
-		return nil, err
+func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
+	return func(containers workloads.GuestContainers) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(
+			workloadproxyapi.Deps{Containers: containers, Server: link},
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		routes := http.NewServeMux()
+		orders.RegisterHTTP(routes)
+
+		return routes, nil
 	}
-
-	routes := http.NewServeMux()
-	orders.RegisterHTTP(routes)
-
-	return routes, nil
 }
 
 // supervise connects as the supervisor, and reads the first message.
@@ -947,6 +963,15 @@ func only(conn net.Conn) net.Listener {
 	port := single{conn: make(chan net.Conn, 1)}
 
 	port.conn <- conn
+
+	close(port.conn)
+
+	return port
+}
+
+// noSockets is a listener for a supervisor that connects nothing.
+func noSockets() net.Listener {
+	port := single{conn: make(chan net.Conn)}
 
 	close(port.conn)
 

@@ -27,6 +27,14 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T07:45:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T16:42:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T19:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 3}
@@ -39,12 +47,12 @@ sidebar: {order: 3}
 
 ## Which program does what
 
-Every command goes through the server, on one computer too. A worker starts the supervisor, `afakt-workload`. The supervisor connects to the server, and the guest opens the one connection to the workload proxy beside the supervisor. [The path of a command](../../engineering/architecture/workloads/command-execution.md#path-of-a-command) has the details. An **instance** is one boot of a workload.
+Every command goes through the server, on one computer too. A worker starts the supervisor, `afakt-workload`, which starts the workload proxy, `afakt-workload-proxy`. For afakt's own orders, the supervisor keeps a connection to the server, while the proxy keeps the [proxy-server connection](../0019-workload-trust-boundary/processes.md#connections-to-the-server) for commands and guest requests. From inside the virtual machine, the guest opens the one connection to the proxy. [The path of a command](../../engineering/architecture/workloads/command-execution.md#path-of-a-command) has the details. An **instance** is one boot of a workload.
 
-| Command | Command line | Server | Worker and supervisor | Guest |
+| Command | Command line | Server | Worker, supervisor, and proxy | Guest |
 | --- | --- | --- | --- | --- |
-| `run` | Creates the workload and prints its output. Sends each signal as a stop. Returns the exit status. With `-t`, has the terminal | Checks permissions and writes the audit record. Records the workload, its instance, and a stop. Counts 30 s for a client that's gone. Deletes with `--rm` | The worker claims the instance and passes a stop on. The supervisor signals the main process and keeps its output. It sends `KILL` after `terminationGrace` | Runs the main process. Sends its output and delivers signals |
-| `exec` | Requests a command. Sends input and signals. Prints output and returns the exit status | Checks permissions and writes the audit record. Gives the command its ID. Keeps the one stream to the guest and copies its output to the clients | The supervisor passes the calls and streams over its connection. The worker takes no part | Runs the command and logs its output. Delivers signals. Sends `KILL` when `killAfter` is over |
+| `run` | Creates the workload and prints its output. Sends each signal as a stop. Returns the exit status. With `-t`, has the terminal | Checks permissions and writes the audit record. Records the workload, its instance, and a stop. Counts 30 s for a client that's gone. Deletes with `--rm` | The worker claims the instance and passes a stop on. The supervisor signals the main process and keeps its output, and sends `KILL` after `terminationGrace`. With `-i` or `-t`, the proxy passes the stream over the proxy-server connection | Runs the main process. Sends its output and delivers signals |
+| `exec` | Requests a command. Sends input and signals. Prints output and returns the exit status | Checks permissions and writes the audit record. Gives the command its ID. Keeps the one stream to the guest and copies its output to the clients | The workload proxy passes the calls and streams over the proxy-server connection. The worker and the supervisor take no part | Runs the command and logs its output. Delivers signals. Sends `KILL` when `killAfter` is over |
 | `shell` | As `exec -it`, with raw mode, the window's size, and the leave keys | As for `exec` | As for `exec` | Gives the shell a terminal, and sets its size |
 | `attach` | Prints from a position. Types and sends signals if it's the writer. Has the leave keys | Checks the permission for the role. Writes a record. Says whether there's a terminal and an input. Allows one writer and copies output | As for `exec` | Sends the output from the position |
 | `create --repo` | Makes the bundle of the checked-out commit and sends it (not designed) | Stores the bundle and records the workload | The worker fetches it, and the supervisor passes it to the guest | Unpacks it before the first container starts |
@@ -57,10 +65,8 @@ These rules hold for each command.
 - **A second signal always returns.** The command line then waits at most 2 seconds for the server.
 - **The command line can repeat a request that creates a workload or a command.** It has an `Idempotency-Key`, as the [design has for a request that changes something](../../engineering/architecture/08-crosscutting-concepts.md#idempotency-and-concurrency). If the connection breaks before the answer, the command line sends the request again with the same key, and gets the ID of what the first one made.
 
-The design and the code on main differ from this in places:
+The code on main differs from this:
 
-- **The design's [table of detaching](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command)** says that `afakt` kills the command after 3 seconds. Here, the guest does, and `afakt` only says for how long.
-- **The design's [list of messages](../../engineering/architecture/workloads/command-execution.md#the-stream)** has `signal` as a message on the WebSocket. Its [section on signals](../../engineering/architecture/workloads/command-execution.md#signals-and-exit-codes) calls a signal a call of its own, as this page does.
 - **The use cases on main** send `KILL` from their own timer after `exec`'s 3 seconds, and after 10 seconds for a `SIGTERM` to `run`.
 
 ## `run`
@@ -136,7 +142,7 @@ A failed read of the terminal and the leave keys no longer differ, and leaving d
 
 The server's answer says whether the command or the main process has a terminal, and whether it takes input. [Changes to the API](signals.md#changes-to-the-api) has the fields. A main process with a terminal always takes input, but a command from `exec -t` without `-i` doesn't.
 
-- **With both,** Ctrl-C is a key. Raw mode starts after that answer. A `SIGTERM` leaves, for a main process as for a command, and the instance goes on, because the design [doesn't change anything when somebody leaves an `attach`](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command) (question 1).
+- **With both,** Ctrl-C is a key. Raw mode starts after that answer. A `SIGTERM` leaves, for a main process as for a command, and the instance goes on, because the design [doesn't change anything when somebody leaves an `attach`](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command).
 - **Without both,** the writer's Ctrl-C and `SIGTERM` do what they do in `exec` or `run`. At a command, a Ctrl-C sends `INT`, and `KILL` follows 3 s later. At a main process, it stops the instance.
 - **At such a main process,** `attach` says so when it starts, in one line on standard error. The line names `afakt workload logs --follow ID` for somebody who only wants to look.
 - **A reader's Ctrl-C** ends only their own view.
@@ -144,7 +150,7 @@ The server's answer says whether the command or the main process has a terminal,
 
 ## `create --repo`
 
-The command line makes the bundle and computes its size and digest. If a read fails halfway, for example because the disk has a fault, the upload doesn't complete, and the server doesn't create a workload. It also refuses data with another size or digest. Because the guest fills the workspace before the first container starts, the script beside the main process goes. This RFC leaves `create --repo` out until it has its own design, and no step here builds it (question 4 in the [overview](index.md#questions)).
+The command line makes the bundle and computes its size and digest, and the server stores it, with a limit of its own. If a read fails halfway, for example because the disk has a fault, the upload doesn't complete, and the server doesn't create a workload. It also refuses data with another size or digest. Because the guest fills the workspace before the first container starts, the script beside the main process goes. This RFC leaves `create --repo` out until it has its own design. No step here builds it.
 
 ## Packages
 
@@ -158,5 +164,6 @@ The names are those of [RFC 0018](../0018-module-layout/modules.md). Paths witho
 | The use cases of the server | `internal/app` and `internal/domain`, with their tables in `internal/store` |
 | The routes | `api/workloads/v1`, served by `internal/httpapi/workloads`, with the client in `sdk/go/workloads` |
 | The supervisor's side | `internal/adapters/supervisor` and `vmprovider` |
+| The workload proxy's side | `afaktworkloadproxy` and `internal/platform/serverlink` |
 | The guest's side | `api/guest/v1` and `internal/guest` |
-| The programs | `cmd/afakt-next`, `cmd/afakt-server-next`, `cmd/afakt-workload-next`, and `cmd/afakt-worker-next` |
+| The programs | `cmd/afakt-next`, `cmd/afakt-server-next`, `cmd/afakt-workload-next`, `cmd/afakt-workload-proxy-next`, and `cmd/afakt-worker-next` |

@@ -12,6 +12,14 @@ generated:
       harness: claude-code
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T03:39:33Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T16:42:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T20:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 2}
 x-afakt-paths:
@@ -121,7 +129,7 @@ Every command goes through the server, including when the worker runs on the sam
 | Destroying or pausing the virtual machine | The worker, the control socket | It has to work while the proxy hangs, or while the supervisor-server connection is down |
 | `view`, `list`, and for a `Finished` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
-`run` is a `create` with an `attach` (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
+`run` is a `create` that then follows the instance, and reads the output and the exit status of its main process from the server. [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
 
 In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the command: `stop`, `kill`, and `wait`. For `delete`, the verb is `terminate` (proposed), because the record stays. A container has the path `/workloads/{id}/containers/{name}`, with `/top`, `/stats`, `/changes`, and `/files` below it. [Command execution](command-execution.md#routes-and-permissions) has the routes for `attach` and `logs`.
 
@@ -174,7 +182,7 @@ The proxy then runs the reconcile loop, with the order from [Workload model](mod
 - **Containers keep their files** from one instance to the next, as [What survives](instances.md#what-survives) lists.
 - **The system disk is new for each instance** and comes from the current [set of VM images](vm-images.md), so a workload can boot from a newer set next time. A container's root filesystem keeps the digest of its image.
 
-`run` is `create` and `attach` in one command. It returns the exit code of the default container. The codes 125 to 127 stand for a program that couldn't start, or a failure of afakt itself.
+`run` creates a workload and follows its first instance. It returns the exit code of the default container. The codes 125 to 127 stand for a program that couldn't start, or a failure of afakt itself.
 
 Before the main process starts, `run` connects to it (proposed). That way, the program has its input and the size of the terminal from the beginning.
 
@@ -201,6 +209,7 @@ A workload's main process can be any program, an agent included. An agent launch
 - **`stop` refuses while a launcher [uses the workload alone](launchers.md#exclusive-use),** as the agents layer does for each launch. With `--force`, it works, and the launcher finds out how the instance ended.
 - **The grace period** is `terminationGrace` from the spec, 10 seconds by default, or `-t`. Neither can be more than 60 seconds (proposed).
 - **`kill -s` takes** `INT`, `TERM`, `KILL`, `HUP`, and `WINCH`. With `--exec ID`, the signal goes to a command and not to a container.
+- **The API's stop has a `signal`:** `INT`, `TERM`, or `HUP`, and `TERM` without one. A later stop with a shorter `terminationGrace` shortens the first one. Without a terminal, `run` sends a stop with `INT` for a [Ctrl-C](../../../rfcs/0003-workload-commands/signals.md#events), and at a second one the same with `0s`.
 - **`KILL` ends the whole container,** commands from `exec` included, because the kernel ends everything in it with its first process.
 
 These actions sound alike, and differ in what's left:
@@ -253,19 +262,20 @@ A terminal closes, a laptop with only `afakt` on it goes to sleep, or somebody k
 
 | Command | After a disconnect |
 | --- | --- |
-| `run` | The instance ends, as with `stop`. The workload is then `Finished` and keeps its files |
-| `run --rm` | afakt also deletes the workload (proposed) |
-| `run -d`, or `run` after the detach keys | The workload goes on (proposed) |
+| `run` | After 30 seconds, the instance ends, as with `stop`. The stop begins with `TERM`, or with `HUP` with `-t`. The workload is then `Finished` and keeps its files |
+| `run --rm` | afakt also deletes the workload |
+| `run` after the detach keys | The workload goes on |
+| `run -d` | The workload goes on (proposed) |
 | `exec` | The command goes on. `attach --exec` connects to it again |
 | `shell` | Like `exec` |
 | `attach`, `logs` | Only the viewer goes away |
 
 The reason for the difference is what people expect. `run` stands for one command in the foreground, and closing the terminal means that nobody waits for it anymore. `exec` starts work in a workload that exists anyway.
 
-- **The detach keys** are `ctrl-p ctrl-q`, and `--detach-keys` changes them.
+- **The detach keys** are `ctrl-p ctrl-q`, and `--detach-keys` changes them. `run` has them only with `-i` and `-t`. With `-i` alone, they're input.
 - **The server notices the disconnect** because it holds the client's stream. It records the stop for the worker, which passes it to the supervisor.
-- **Sleep of the computer that runs the workload isn't a disconnect** (proposed). After it wakes, `run` goes on. The server counts the client's 30 seconds only while it has a connection to the worker, because `afakt` and the workload may be on the same laptop.
-- **A lost connection between the host's own processes isn't a disconnect.** When a worker restarts, `run` goes on. When the server restarts, `afakt` has 30 seconds to connect again before that counts as a disconnect (proposed).
+- **Sleep of the computer that runs the workload isn't a disconnect.** After it wakes, `run` goes on. The server counts the client's 30 seconds only while it has a connection to the worker, because `afakt` and the workload may be on the same laptop.
+- **A lost connection between the host's own processes isn't a disconnect.** When a worker restarts, `run` goes on. When the server restarts, `afakt` has 30 seconds to connect again before that counts as a disconnect.
 
 ## Lease
 
@@ -363,7 +373,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 | Command | What's different in afakt |
 | --- | --- |
 | `create` | It also starts the workload (proposed), and can take a spec with more than one container |
-| `run` | A lost connection stops the program. In Docker, it goes on |
+| `run` | A lost connection stops the program after 30 seconds. In Docker, it goes on |
 | `start` | There's none. Only the server creates instances |
 | `stop` | It has an order: main containers first, then sidecars. The virtual machine stops too, and it's final |
 | `kill` | `--exec` sends a signal to one command |

@@ -61,7 +61,7 @@ func (SecretValue) MarshalText() ([]byte, error) { return []byte(mask), nil }
 func (s *Session) Secret(ctx context.Context, prompt string) (SecretValue, error) {
 	typed := newEntry()
 
-	return typed.result(s.run(ctx, prompt, typed.take))
+	return typed.result(s.run(ctx, prompt, false, typed.take))
 }
 
 // entry collects the text of a secret, up to maxSecret bytes.
