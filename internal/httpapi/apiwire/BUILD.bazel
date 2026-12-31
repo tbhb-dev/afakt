@@ -9,7 +9,10 @@ repo_files()
 
 go_library(
     name = "apiwire",
-    srcs = ["apiwire.go"],
+    srcs = [
+        "apiwire.go",
+        "routes.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/apiwire",
     visibility = ["//:__subpackages__"],
     deps = [

@@ -20,6 +20,15 @@ import (
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListWorkerTokens List the worker tokens.
+	// (GET /api/v1/worker-tokens)
+	ListWorkerTokens(w http.ResponseWriter, r *http.Request)
+	// CreateWorkerToken Create a token that joins one worker.
+	// (POST /api/v1/worker-tokens)
+	CreateWorkerToken(w http.ResponseWriter, r *http.Request)
+	// DeleteWorkerToken End a worker token that nobody has used.
+	// (DELETE /api/v1/worker-tokens/{id})
+	DeleteWorkerToken(w http.ResponseWriter, r *http.Request, id WorkerTokenID)
 	// ListWorkers List the workers that nobody has removed, by name.
 	// (GET /api/v1/workers)
 	ListWorkers(w http.ResponseWriter, r *http.Request)
@@ -48,6 +57,60 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListWorkerTokens operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkerTokens(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkerTokens(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateWorkerToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateWorkerToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWorkerToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteWorkerToken operation middleware
+func (siw *ServerInterfaceWrapper) DeleteWorkerToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkerTokenID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteWorkerToken(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListWorkers operation middleware
 func (siw *ServerInterfaceWrapper) ListWorkers(w http.ResponseWriter, r *http.Request) {
@@ -439,11 +502,153 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/workers/{ref}", wrapper.UpdateWorker)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workers/{ref}/cordon", wrapper.CordonWorker)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workers/{ref}/uncordon", wrapper.UncordonWorker)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/worker-tokens", wrapper.ListWorkerTokens)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/worker-tokens", wrapper.CreateWorkerToken)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/worker-tokens/{id}", wrapper.DeleteWorkerToken)
 
 	return m
 }
 
 type ProblemApplicationProblemPlusJSONResponse Error
+
+type ListWorkerTokensRequestObject struct {
+}
+
+type ListWorkerTokensResponseObject interface {
+	VisitListWorkerTokensResponse(w http.ResponseWriter) error
+}
+
+type ListWorkerTokens200JSONResponse WorkerTokenList
+
+func (response ListWorkerTokens200JSONResponse) VisitListWorkerTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkerTokensdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListWorkerTokensdefaultApplicationProblemPlusJSONResponse) VisitListWorkerTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkerTokenRequestObject struct {
+}
+
+type CreateWorkerTokenResponseObject interface {
+	VisitCreateWorkerTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateWorkerToken201JSONResponse NewWorkerToken
+
+func (response CreateWorkerToken201JSONResponse) VisitCreateWorkerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkerTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateWorkerTokendefaultApplicationProblemPlusJSONResponse) VisitCreateWorkerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWorkerTokenRequestObject struct {
+	Id WorkerTokenID `json:"id"`
+}
+
+type DeleteWorkerTokenResponseObject interface {
+	VisitDeleteWorkerTokenResponse(w http.ResponseWriter) error
+}
+
+type DeleteWorkerToken204Response struct {
+}
+
+func (response DeleteWorkerToken204Response) VisitDeleteWorkerTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteWorkerToken404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteWorkerToken404ApplicationProblemPlusJSONResponse) VisitDeleteWorkerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWorkerToken409ApplicationProblemPlusJSONResponse Error
+
+func (response DeleteWorkerToken409ApplicationProblemPlusJSONResponse) VisitDeleteWorkerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWorkerTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteWorkerTokendefaultApplicationProblemPlusJSONResponse) VisitDeleteWorkerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListWorkersRequestObject struct {
 }
@@ -755,6 +960,15 @@ func (response UncordonWorkerdefaultApplicationProblemPlusJSONResponse) VisitUnc
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListWorkerTokens List the worker tokens.
+	// (GET /api/v1/worker-tokens)
+	ListWorkerTokens(ctx context.Context, request ListWorkerTokensRequestObject) (ListWorkerTokensResponseObject, error)
+	// CreateWorkerToken Create a token that joins one worker.
+	// (POST /api/v1/worker-tokens)
+	CreateWorkerToken(ctx context.Context, request CreateWorkerTokenRequestObject) (CreateWorkerTokenResponseObject, error)
+	// DeleteWorkerToken End a worker token that nobody has used.
+	// (DELETE /api/v1/worker-tokens/{id})
+	DeleteWorkerToken(ctx context.Context, request DeleteWorkerTokenRequestObject) (DeleteWorkerTokenResponseObject, error)
 	// ListWorkers List the workers that nobody has removed, by name.
 	// (GET /api/v1/workers)
 	ListWorkers(ctx context.Context, request ListWorkersRequestObject) (ListWorkersResponseObject, error)
@@ -815,6 +1029,80 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListWorkerTokens operation middleware
+func (sh *strictHandler) ListWorkerTokens(w http.ResponseWriter, r *http.Request) {
+	var request ListWorkerTokensRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWorkerTokens(ctx, request.(ListWorkerTokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkerTokens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWorkerTokensResponseObject); ok {
+		if err := validResponse.VisitListWorkerTokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateWorkerToken operation middleware
+func (sh *strictHandler) CreateWorkerToken(w http.ResponseWriter, r *http.Request) {
+	var request CreateWorkerTokenRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateWorkerToken(ctx, request.(CreateWorkerTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateWorkerToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateWorkerTokenResponseObject); ok {
+		if err := validResponse.VisitCreateWorkerTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteWorkerToken operation middleware
+func (sh *strictHandler) DeleteWorkerToken(w http.ResponseWriter, r *http.Request, id WorkerTokenID) {
+	var request DeleteWorkerTokenRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteWorkerToken(ctx, request.(DeleteWorkerTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteWorkerToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteWorkerTokenResponseObject); ok {
+		if err := validResponse.VisitDeleteWorkerTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListWorkers operation middleware
