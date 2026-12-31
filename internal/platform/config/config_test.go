@@ -5,10 +5,10 @@ package config_test
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,12 +84,6 @@ func (resolver) Resolve(
 	found.Assets, found.Socket = cmp.Or(assets.Env, assets.File), defaultSocket
 
 	return found, nil
-}
-
-func (resolver) Local(
-	_ context.Context, _ folders.Lookup, assets folders.Assets,
-) (folders.Folders, error) {
-	return folders.Own(assets), nil
 }
 
 func loader(files []string, err error, relative bool) config.Loader {
@@ -506,20 +500,15 @@ func TestServerEnvironment(t *testing.T) {
 
 	for _, test := range []struct {
 		name, file, address, binds, wantAPI, wantSocket string
-		refused                                         bool
 	}{
-		{"both replace the file", file, second, second, second, "", false},
-		{"empty leaves the file", file, "", "", first, "", false},
-		{"address outside the file's list", file, second, "", second, "", true},
-		{"address outside the variable's list", file, "", second, first, "", true},
-		{"commas separate", file, second, "loopback," + second, second, "", false},
-		{"unspecified IPv4", file, anyIP, anyIP, anyIP, "", true},
-		{"unspecified IPv6", file, "::", "::", "::", "", true},
-		{"public IPv4", file, publicIP, publicIP, publicIP, "", true},
-		{"public IPv6", file, publicIPv6, publicIPv6, publicIPv6, "", true},
-		{"list without unix", "unauthenticated_binds=['unix']", first, first, first, "", false},
-		{"list with unix", file, "", first + ",unix", first, defaultSocket, false},
-		{"socket without unix", "socket='/s'", first, first, first, "/s", true},
+		{"both replace the file", file, second, second, second, ""},
+		{"empty leaves the file", file, "", "", first, ""},
+		{"address outside the file's list", file, second, "", second, ""},
+		{"address outside the variable's list", file, "", second, first, ""},
+		{"commas separate", file, second, "loopback," + second, second, ""},
+		{"list without unix", "unauthenticated_binds=['unix']", first, first, first, ""},
+		{"list with unix", file, "", first + ",unix", first, defaultSocket},
+		{"socket without unix", "socket='/s'", first, first, first, "/s"},
 	} {
 		env := map[string]string{
 			configEnv:                            path,
@@ -540,93 +529,12 @@ func TestServerEnvironment(t *testing.T) {
 			t.Errorf("%s: got %+v, %v", test.name, cfg.Server, err)
 		}
 
-		// The default socket has no volume, which Windows needs.
-		if cfg.Server.Socket == defaultSocket {
-			cfg.Server.Socket = ""
-		}
-
-		err = cfg.Server.Validate()
-		if errors.Is(err, config.ErrBind) != test.refused || (err != nil) != test.refused {
-			t.Errorf("%s: refused %t, got %v", test.name, test.refused, err)
-		}
-	}
-}
-
-func TestLocal(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "config.toml")
-	root := filepath.VolumeName(path) + string(filepath.Separator)
-
-	for _, test := range []struct{ file, override, want string }{
-		{"[storage]\nassets='" + root + "file'", "", root + "file"},
-		{"broken", "", ""},
-		// The environment needs no file, so a broken one can't stop it.
-		{"broken", root + "environment", root + "environment"},
-	} {
-		env := map[string]string{configEnv: path, assetsEnv: test.override}
-		lookup := func(name string) (string, bool) { return env[name], env[name] != "" }
-		written := os.WriteFile(path, []byte(test.file), 0o600)
-
-		got, err := loader(nil, nil, false).Local(t.Context(), lookup)
-		if written != nil || got.Assets != test.want || (err != nil) != (test.want == "") {
-			t.Errorf("%+v: got %q, %v, %v", test, got.Assets, err, written)
-		}
-	}
-}
-
-// found stands in for a driver that finds these folders for local workloads.
-type found struct {
-	resolver
-
-	paths folders.Folders
-	err   error
-}
-
-func (f found) Local(context.Context, folders.Lookup, folders.Assets) (folders.Folders, error) {
-	return f.paths, f.err
-}
-
-// Safety: the workloads from the server never share a folder with local ones.
-func TestManaged(t *testing.T) {
-	t.Parallel()
-
-	data := filepath.Join("data", "afakt")
-	lookup := func(string) (string, bool) { return "set", true }
-
-	for _, test := range []struct {
-		state, logs, wantState, wantLogs string
-		err                              error
-	}{
-		{filepath.Join(data, "local"), "", filepath.Join(data, "managed"), "", nil},
-		{
-			filepath.Join(data, "local"), "logs",
-			filepath.Join(data, "managed"), filepath.Join("logs", "managed"), nil,
-		},
-		{"", "", "", "", os.ErrInvalid},
-	} {
-		var driver found
-
-		driver.paths.State, driver.paths.Logs, driver.err = test.state, test.logs, test.err
-		driver.paths.Cache = "cache"
-
-		got, err := config.Loader{Folders: driver}.Managed(t.Context(), lookup)
-
-		want := driver.paths
-		want.State, want.Logs = test.wantState, test.wantLogs
-
-		if got != want || !errors.Is(err, test.err) {
-			t.Errorf("%+v: got %+v, %v", test, got, err)
-		}
 	}
 }
 
 func TestServerBinds(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	path := filepath.Join(root, "config.toml")
-	// Nothing opens the socket. A path in root could be too long for one.
-	socket := filepath.VolumeName(root) + string(filepath.Separator) + "api.sock"
+	path := filepath.Join(t.TempDir(), "config.toml")
 	lookup := func(key string) (string, bool) {
 		if key == configEnv {
 			return path, true
@@ -649,66 +557,20 @@ func TestServerBinds(t *testing.T) {
 
 		return cfg.Server
 	}
-	defaults := load("[server]\nsocket='" + socket + "'")
-
-	checkListeners(t, defaults)
+	checkListeners(t, load(""))
 
 	custom := load(`[server]
 api_address="fd00::1"
 unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 `)
 
-	err := custom.Validate()
-	if err != nil {
-		t.Fatal(err)
+	if !custom.Permits(netip.MustParseAddr(custom.API)) {
+		t.Error("refused a listed private address")
 	}
 
-	custom.Socket = socket
-	if !errors.Is(custom.Validate(), config.ErrBind) {
-		t.Error("accepted unlisted socket")
-	}
-
-	custom.Socket = ""
 	for _, host := range []string{publicIP, "::", "100.64.1.2"} {
-		custom.API = host
-		if !errors.Is(custom.Validate(), config.ErrBind) {
+		if custom.Permits(netip.MustParseAddr(host)) {
 			t.Errorf("accepted %s", host)
-		}
-	}
-}
-
-func TestServerLongSocket(t *testing.T) {
-	t.Parallel()
-
-	// Windows needs a volume, and 103 bytes fits on all three systems.
-	root := filepath.VolumeName(t.TempDir()) + string(filepath.Separator)
-
-	server := config.Server{
-		API:                  loopbackIP,
-		Socket:               root + strings.Repeat("s", 103-len(root)),
-		UnauthenticatedBinds: []string{"loopback", "unix"},
-	}
-
-	err := server.Validate()
-	if err != nil {
-		t.Errorf("103 bytes: %v", err)
-	}
-
-	server.Socket += "12345"
-
-	err = server.Validate()
-	if err == nil || !errors.Is(err, os.ErrInvalid) {
-		t.Fatalf("long socket: got %v, want os.ErrInvalid", err)
-
-		return
-	}
-
-	// The message quotes the path, which doubles each backslash on Windows.
-	named := fmt.Sprintf("%q has %d bytes", server.Socket, len(server.Socket))
-
-	for _, want := range []string{named, "-byte limit", "server.socket"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("long socket error %q missing %q", err, want)
 		}
 	}
 }
@@ -739,26 +601,6 @@ func TestModelSettings(t *testing.T) {
 	_, err := os.Lstat(folder)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the check made a folder: %v", err)
-	}
-
-	both := []string{"interface:lo", "unix"}
-
-	for _, test := range []struct {
-		link  string
-		binds []string
-		want  bool
-	}{
-		{fits, both, true},
-		{"", both, false},
-		{fits, both[:1], false},
-		{fits, nil, false},
-	} {
-		var cfg config.Config
-
-		cfg.Folders.Link, cfg.Server.UnauthenticatedBinds = test.link, test.binds
-		if cfg.ModelsEnabled() != test.want {
-			t.Errorf("link %q, binds %v: want %t", test.link, test.binds, test.want)
-		}
 	}
 }
 
@@ -821,12 +663,10 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		{"fd00::1", false},
 		{"localhost", false},
 	} {
-		settings := defaults
-		settings.API = test.host
-
-		err := settings.Validate()
-		if test.allowed && err != nil || !test.allowed && !errors.Is(err, config.ErrBind) {
-			t.Errorf("%s: %v", test.host, err)
+		// A name isn't an address, so the server can't listen on it without a sign-in.
+		host, err := netip.ParseAddr(test.host)
+		if got := err == nil && defaults.Permits(host); got != test.allowed {
+			t.Errorf("%s: permitted %t", test.host, got)
 		}
 	}
 }
