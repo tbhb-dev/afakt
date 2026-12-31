@@ -7,11 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -432,4 +436,352 @@ func launchImage(t *testing.T, provider *Provider) (string, string) {
 	manifest := registry.Manifest(t, registry.Put(ocispec.MediaTypeImageConfig, config), layer)
 
 	return registry.Host() + "/workload", manifest.Digest.String()
+}
+
+func spawnCat(t *testing.T) (*exec.Cmd, io.WriteCloser, <-chan string) {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "/bin/cat")
+
+	stdin, err := cmd.StdinPipe()
+	if err != nil || stdin == nil {
+		t.Fatal(err)
+
+		return cmd, stdin, nil
+	}
+
+	stdout, err := cmd.StdoutPipe()
+	if err != nil || stdout == nil {
+		t.Fatal(err)
+
+		return cmd, stdin, nil
+	}
+
+	err = cmd.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out := make(chan string, 1)
+
+	go func() {
+		data, _ := io.ReadAll(stdout)
+		out <- string(data)
+	}()
+
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		_ = cmd.Wait()
+	})
+
+	return cmd, stdin, out
+}
+
+func assertCatAlive(t *testing.T, cmd *exec.Cmd, stdin io.WriteCloser, out <-chan string) {
+	t.Helper()
+
+	if stdin == nil {
+		t.Fatal("missing stdin pipe")
+
+		return
+	}
+
+	const marker = "still alive"
+
+	_, err := io.WriteString(stdin, marker)
+	if err != nil {
+		t.Fatalf("unrelated process stopped accepting input: %v", err)
+	}
+
+	err = stdin.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = cmd.Wait()
+	if err != nil {
+		t.Fatalf("unrelated process exited abnormally: %v", err)
+	}
+
+	if got := <-out; got != marker {
+		t.Fatalf("unrelated process output = %q, want %q", got, marker)
+	}
+}
+
+func silentControlSocket(t *testing.T, path string, reply []byte, closeDone func()) {
+	t.Helper()
+
+	var lc net.ListenConfig
+
+	listener, err := lc.Listen(t.Context(), unixNet, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	go func() {
+		for {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+
+			header := make([]byte, control.KeySize+1)
+			_, _ = io.ReadFull(conn, header)
+
+			if header[control.KeySize] == graceOp {
+				var grace [1]byte
+
+				_, _ = io.ReadFull(conn, grace[:])
+			}
+
+			if len(reply) > 0 {
+				_, _ = conn.Write(reply)
+			}
+
+			if closeDone != nil {
+				closeDone()
+			}
+
+			_ = conn.Close()
+		}
+	}()
+}
+
+func TestStopStaleProcessRecord(t *testing.T) {
+	t.Parallel()
+	requireUnixFixture(t)
+
+	provider, start := claimedStart(t, time.Time{})
+	provider.Sockets = t.TempDir()
+
+	hold(t, start.Dir)
+
+	var plan boot
+
+	plan.Managed = true
+	plan.Key = make([]byte, control.KeySize)
+	plan.Socket = provider.controlSocket(start.Dir)
+	plan.Spec.Labels = map[string]string{idLabel: start.WorkloadID}
+
+	err := os.MkdirAll(filepath.Dir(plan.Socket), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = writeBoot(start.Dir, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	silentControlSocket(t, plan.Socket, nil, nil)
+
+	cmd, stdin, out := spawnCat(t)
+	write(t, start.Dir, processRecord, strconv.Itoa(cmd.Process.Pid)+" stale\n")
+
+	err = provider.Stop(t.Context(), start, time.Second)
+	if !errors.Is(err, workloads.ErrStopped) {
+		t.Fatalf("Stop() = %v, want %v", err, workloads.ErrStopped)
+	}
+
+	assertCatAlive(t, cmd, stdin, out)
+}
+
+func TestSignalKeyMismatch(t *testing.T) {
+	t.Parallel()
+	requireUnixFixture(t)
+
+	cmd, stdin, out := spawnCat(t)
+	dir := t.TempDir()
+
+	var plan boot
+
+	plan.Key = []byte("replacement-key-0123456789abcdef")
+
+	err := writeBoot(dir, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handle := new(guest)
+	handle.dir = dir
+	handle.key = []byte("old-handle-key-0123456789abcdef0")
+	handle.child = cmd.Process
+	handle.done = make(chan struct{})
+
+	err = handle.signal(t.Context(), (*os.Process).Kill)
+	if !errors.Is(err, workloads.ErrStopped) {
+		t.Fatalf("mismatched key signal = %v, want %v", err, workloads.ErrStopped)
+	}
+
+	remove(t, dir, "spec")
+
+	err = handle.signal(t.Context(), (*os.Process).Kill)
+	if !errors.Is(err, workloads.ErrStopped) {
+		t.Fatalf("missing spec signal = %v, want %v", err, workloads.ErrStopped)
+	}
+
+	assertCatAlive(t, cmd, stdin, out)
+}
+
+func TestStopControlReplies(t *testing.T) {
+	t.Parallel()
+	requireUnixFixture(t)
+
+	t.Run("refused kill does not signal", func(t *testing.T) {
+		t.Parallel()
+
+		cmd, stdin, out := spawnCat(t)
+		dir := t.TempDir()
+
+		var plan boot
+
+		plan.Key = make([]byte, control.KeySize)
+		plan.Socket = filepath.Join(dir, "control")
+
+		err := writeBoot(dir, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		silentControlSocket(t, plan.Socket, []byte{'X'}, nil)
+
+		handle := new(guest)
+		handle.dir, handle.key, handle.socket = dir, plan.Key, plan.Socket
+		handle.child, handle.done = cmd.Process, make(chan struct{})
+
+		err = handle.Kill(t.Context())
+		if !errors.Is(err, workloads.ErrStopped) {
+			t.Fatalf("Kill() = %v, want %v", err, workloads.ErrStopped)
+		}
+
+		assertCatAlive(t, cmd, stdin, out)
+	})
+
+	t.Run("unconfirmed shutdown returns ErrUnsaved", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		socket := filepath.Join(dir, "control")
+		done := make(chan struct{})
+
+		silentControlSocket(t, socket, []byte{'S', 'u'}, func() { close(done) })
+
+		handle := new(guest)
+		handle.dir, handle.key, handle.socket = dir, make([]byte, control.KeySize), socket
+		handle.done = done
+
+		err := handle.stop(t.Context(), 'S')
+		if !errors.Is(err, workloads.ErrUnsaved) {
+			t.Fatalf("stop(S) = %v, want %v", err, workloads.ErrUnsaved)
+		}
+	})
+
+	t.Run("acknowledged kill succeeds", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		socket := filepath.Join(dir, "control")
+		done := make(chan struct{})
+
+		silentControlSocket(t, socket, []byte{'K'}, func() { close(done) })
+
+		handle := new(guest)
+		handle.dir, handle.key, handle.socket = dir, make([]byte, control.KeySize), socket
+		handle.done = done
+
+		err := handle.Kill(t.Context())
+		if err != nil {
+			t.Fatalf("Kill() = %v", err)
+		}
+	})
+}
+
+func TestStopEndedGuestAndMissingKey(t *testing.T) {
+	t.Parallel()
+
+	done := make(chan struct{})
+	close(done)
+
+	handle := new(guest)
+	handle.done = done
+
+	if err := handle.stop(t.Context(), 'K'); err != nil {
+		t.Fatalf("stop on ended guest = %v", err)
+	}
+
+	open := new(guest)
+	open.done = make(chan struct{})
+
+	if _, err := open.connect(t.Context(), 'K'); !errors.Is(err, workloads.ErrStopped) {
+		t.Fatalf("connect with short key = %v, want %v", err, workloads.ErrStopped)
+	}
+}
+
+func TestStopWithoutBootOrHeldLock(t *testing.T) {
+	t.Parallel()
+
+	provider, start := claimedStart(t, time.Time{})
+	if err := provider.Stop(t.Context(), start, 0); err != nil {
+		t.Fatalf("Stop without held lock = %v", err)
+	}
+
+	hold(t, start.Dir)
+	remove(t, start.Dir, "spec")
+
+	if err := provider.Stop(t.Context(), start, 0); err != nil {
+		t.Fatalf("Stop without boot record = %v", err)
+	}
+}
+
+func TestGoneProcessRecord(t *testing.T) {
+	t.Parallel()
+	requireUnixFixture(t)
+
+	cmd, stdin, out := spawnCat(t)
+	dir := t.TempDir()
+
+	write(t, dir, processRecord, "")
+
+	isGone, err := gone(t.Context(), dir)
+	if err != nil || !isGone {
+		t.Fatalf("empty record: gone = %t, err = %v", isGone, err)
+	}
+
+	write(t, dir, processRecord, fmt.Sprintf("%d stale\n", cmd.Process.Pid))
+
+	isGone, err = gone(t.Context(), dir)
+	if err != nil || !isGone {
+		t.Fatalf("stale record: gone = %t, err = %v", isGone, err)
+	}
+
+	err = os.Mkdir(filepath.Join(dir, bootDir), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	isGone, err = gone(t.Context(), dir)
+	if err != nil || isGone {
+		t.Fatalf("boot dir present: gone = %t, err = %v", isGone, err)
+	}
+
+	assertCatAlive(t, cmd, stdin, out)
+
+	isGone, err = gone(t.Context(), dir)
+	if err != nil || isGone {
+		t.Fatalf("boot dir still present after exit: gone = %t, err = %v", isGone, err)
+	}
+
+	err = os.Remove(filepath.Join(dir, bootDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, dir, processRecord, fmt.Sprintf("%d dead\n", cmd.Process.Pid))
+
+	isGone, err = gone(t.Context(), dir)
+	if err != nil || !isGone {
+		t.Fatalf("exited pid: gone = %t, err = %v", isGone, err)
+	}
 }

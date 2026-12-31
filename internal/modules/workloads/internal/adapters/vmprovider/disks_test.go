@@ -649,6 +649,105 @@ func TestBootFailsBeforeMarker(t *testing.T) {
 	}
 }
 
+func TestBootOnceRefuses(t *testing.T) {
+	t.Parallel()
+
+	t.Run("missing receipt", func(t *testing.T) {
+		t.Parallel()
+
+		provider := managedProvider(t)
+
+		err := provider.Intend(anIntent())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var boots launches
+
+		err = provider.bootOnce(t.Context(), onlyStart(t, provider), free, boots.launch)
+		if err != nil || boots.count != 0 {
+			t.Fatalf("err = %v, boots = %d", err, boots.count)
+		}
+	})
+
+	t.Run("mismatched reservation", func(t *testing.T) {
+		t.Parallel()
+
+		provider, start := claimedStart(t, time.Time{})
+		stale := start
+		stale.Reservation++
+
+		var boots launches
+
+		err := provider.bootOnce(t.Context(), stale, free, boots.launch)
+		if !errors.Is(err, errOtherStart) || boots.count != 0 {
+			t.Fatalf("stale folder: err = %v, boots = %d", err, boots.count)
+		}
+
+		var claim claimed
+
+		_, err = readRecord(start.Dir, claimRecord, &claim)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		claim.Reservation++
+
+		err = writeRecord(provider.records, start.Dir, claimRecord, claim)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = provider.bootOnce(t.Context(), start, free, boots.launch)
+		if err != nil || boots.count != 0 {
+			t.Fatalf("mismatched claim: err = %v, boots = %d", err, boots.count)
+		}
+	})
+
+	t.Run("expired deadline", func(t *testing.T) {
+		t.Parallel()
+
+		provider, start := claimedStart(t, time.Now().Add(-time.Second))
+
+		var boots launches
+
+		err := provider.bootOnce(t.Context(), start, free, boots.launch)
+		cause := storedCause(t, start.Dir)
+
+		if err != nil || boots.count != 0 || cause != workloads.DeadlineReason {
+			t.Fatalf("err = %v, boots = %d, cause = %q", err, boots.count, cause)
+		}
+	})
+
+	t.Run("held lock", func(t *testing.T) {
+		t.Parallel()
+
+		provider, start := claimedStart(t, time.Time{})
+		hold(t, start.Dir)
+
+		var boots launches
+
+		err := provider.bootOnce(t.Context(), start, free, boots.launch)
+		if err != nil || boots.count != 0 {
+			t.Fatalf("err = %v, boots = %d", err, boots.count)
+		}
+	})
+
+	t.Run("no room", func(t *testing.T) {
+		t.Parallel()
+
+		provider, start := claimedStart(t, time.Time{})
+		noRoom := func(context.Context) bool { return false }
+
+		var boots launches
+
+		err := provider.bootOnce(t.Context(), start, noRoom, boots.launch)
+		if err != nil || boots.count != 0 {
+			t.Fatalf("err = %v, boots = %d", err, boots.count)
+		}
+	})
+}
+
 // Safety: over any order of crashes, failures, stops and a full disk, a start
 // boots at most once.
 func TestBootOrders(t *testing.T) {
