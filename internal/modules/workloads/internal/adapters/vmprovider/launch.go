@@ -234,7 +234,7 @@ func checkImageConfig(image imagedisk.Image) error {
 
 	// The person who started the workload reads this, so the image's text is cut short.
 	return &workloads.ImageError{Kind: workloads.ErrUnsupported, Reason: fmt.Sprintf(
-		"the image's USER is %.64q, and afakt runs images only as user 1000 or root so far",
+		"the image's USER is %.64s, and afakt runs images only as user 1000 or root so far",
 		image.User,
 	)}
 }

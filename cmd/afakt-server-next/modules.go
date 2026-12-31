@@ -73,6 +73,8 @@ type moduleHooks struct {
 	runners     []runnerFunc
 	linkStreams []string
 	linkWatches []string //exhaustruct:optional
+	// apiLimits has the API routes that take more than the usual body.
+	apiLimits map[string]int64 //exhaustruct:optional
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -258,6 +260,7 @@ type program struct {
 	modules     []runnerFunc
 	linkStreams []string
 	linkWatches []string
+	apiLimits   map[string]int64
 }
 
 func build(
@@ -312,5 +315,6 @@ func build(
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
 		linkWatches: hooks.linkWatches,
+		apiLimits:   hooks.apiLimits,
 	}, nil
 }

@@ -339,6 +339,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			created:     make(chan workloads.GuestContainer, 1),
 			exited:      make(chan struct{}),
 			output:      new(testOutput),
+			input:       new(testInput),
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
 		},
@@ -576,6 +577,7 @@ type testGuest struct {
 	created     chan workloads.GuestContainer
 	exited      chan struct{}
 	output      *testOutput
+	input       *testInput
 	connections chan *testConnection
 	accepted    chan *testConnection
 }
@@ -583,7 +585,7 @@ type testGuest struct {
 func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
 	var process testProcess
 
-	process.exited = g.exited
+	process.exited, process.input = g.exited, g.input
 
 	return workloads.GuestTask{Process: process, Output: g.output}, nil
 }

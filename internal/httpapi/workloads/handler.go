@@ -26,6 +26,14 @@ var (
 	errIncomplete = errors.New("the workloads API needs the module of workloads, and a log")
 )
 
+// InputRoute is the pattern of the upload of an input, and InputLimit the most
+// bytes of its body that the server of the mux has to take, one more than an
+// input has at most, so that the handler says why it refuses that one.
+const (
+	InputRoute = "POST /api/v1/workloads/inputs"
+	InputLimit = 8<<20 + 1
+)
+
 // Workloads is what the module of workloads does for people and programs, in the
 // server's project.
 type Workloads interface {

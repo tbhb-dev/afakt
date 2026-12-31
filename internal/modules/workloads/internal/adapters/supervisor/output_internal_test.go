@@ -60,6 +60,15 @@ type testProcess struct {
 	workloads.GuestProcess
 
 	exited <-chan struct{}
+	input  *testInput
+}
+
+func (p testProcess) Write(data []byte) (int, error) { return p.input.write(data) }
+
+func (p testProcess) CloseWrite() error {
+	p.input.end()
+
+	return nil
 }
 
 func (p testProcess) ExitCode(ctx context.Context) (*int, error) {
