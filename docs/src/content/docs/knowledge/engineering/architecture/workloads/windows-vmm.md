@@ -50,7 +50,7 @@ Windows runs each virtual machine in a process with an account of its own, so on
 
 This page covers what's special about Windows. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Linux](linux-vmm.md) have the same sections.
 
-![The worker talks to afakt-workload through the control socket. In the planned design, which awaits a trial on Windows, afakt-workload passes sockets and messages through a pipe to afakt-workload-proxy. The proxy runs in a sandbox and a job object, and connects to the Internet and to the server. In the first iteration, afakt-workload calls the Host Compute Service itself, through membership of the group. Later, it sends a verb and a workload ID to afakt's service, and that sends the whole configuration to the Host Compute Service. The Host Compute Service starts vmwp.exe under an account for this one virtual machine. The guest in it connects over a Hyper-V socket to afakt-workload, which is to pass the connection on to the proxy.](./windows-vmm.d2)
+![The worker talks to afakt-workload through the control socket. In the planned design, afakt-workload passes sockets and messages through a pipe to afakt-workload-proxy. The proxy runs in a sandbox and a job object, and connects to the Internet and to the server. In the first iteration, afakt-workload calls the Host Compute Service itself, through membership of the group. Later, it sends a verb and a workload ID to afakt's service, and that sends the whole configuration to the Host Compute Service. The Host Compute Service starts vmwp.exe under an account for this one virtual machine. The guest in it connects over a Hyper-V socket to afakt-workload, which is to pass the connection on to the proxy.](./windows-vmm.d2)
 
 ## Comparison
 
@@ -68,6 +68,7 @@ This page covers what's special about Windows. [Supervision](supervision.md) exp
 Its driver, `hcs`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor. As its version, the instance's status has the build of Windows.
 
 - **The short-lived program is necessary** because a service manager can end all children of a service when it stops. A supervisor whose parent has already exited isn't one of them.
+- **The supervisor also has to be outside the worker's job object.** The worker starts it with `CREATE_BREAKAWAY_FROM_JOB`. Otherwise, it ends with the worker, as a trial on Windows showed. A real service wasn't tried.
 - **The driver calls `computecore.dll` directly.** Microsoft's Go library [`hcsshim`](https://github.com/microsoft/hcsshim) has the same calls in a package that other modules can't import. [`go-winio`](https://github.com/microsoft/go-winio) provides the Hyper-V socket and the named pipe.
 - **Windows has no gentle signal** for a process. A stop always goes through the control socket.
 
@@ -86,22 +87,25 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 ### Proxy
 
-Windows gets the two processes and the proxy's sandbox together, in [a later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) than Linux and macOS. The proxy then runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
+The split into supervisor and proxy comes with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and the proxy's sandbox with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). Each step is for Linux, macOS, and Windows, and can be on `main` for Linux and macOS while its Windows part is still open. With the sandbox, the proxy runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
 
 | Part | Setting |
 | --- | --- |
-| AppContainer | A profile for this workload alone. It has the capabilities `internetClient` and `privateNetworkClientServer`. Setting [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) to opt out makes it a less privileged one |
+| AppContainer | A profile for each instance, which the supervisor deletes with it. It has the capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead`. Setting [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) to opt out makes it a less privileged one |
 | Child processes | Not allowed |
 | `win32k` system calls | Off. The graphics part of the kernel is a common target of attacks |
 | Handles | An explicit list with the pipe to the supervisor |
-| [Job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) | One process, 256 MiB of memory, and the end of the process when the job's handle closes |
+| [Job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) | One process, 256 MiB of memory, and the end of the process when the job's handle closes. At the memory limit, the job only refuses more |
 
 This has consequences for the proxy's code:
 
-- **Ordinary sockets have to work.** Without the capabilities, `WSAStartup` failed in a test. With them, nobody has tried it.
-- **The person's files and programs stay refused.** Windows also [blocks loopback](https://learn.microsoft.com/en-us/windows/uwp/communication/interprocess-communication) for such a process.
+- **Each instance has a profile of its own.** With a shared one, a proxy in a [trial on Windows](../../../rfcs/0019-workload-trust-boundary/processes.md#trials-of-this-design) got full access to the other workload's proxy.
+- **Ordinary sockets have to work.** Without any capability, `WSAStartup` failed in a test. With `internetClient` and `privateNetworkClientServer`, Windows sockets still didn't start in the trial. They did with `registryRead` added.
+- **With `registryRead`, a compromised proxy could read the person's part of the registry,** with their environment variables. Nobody found a narrower capability.
+- **The person's files and programs stay refused.** Windows also [blocks loopback](https://learn.microsoft.com/en-us/windows/uwp/communication/interprocess-communication) for the proxy's own sockets.
 - **Functions that load `ole32.dll` crash.** In Go, `windows.GUIDFromString` is one.
-- **The supervisor passes sockets on,** with [`WSADuplicateSocket`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw). In a test, a program in the strictest sandbox could point a passed socket at another address. That matters little now, because the proxy has a network. Nobody has tried the handover of a Hyper-V socket to this sandbox, so it's [open](../../../rfcs/0019-workload-trust-boundary/steps.md#trials).
+- **The supervisor passes sockets on,** with [`WSADuplicateSocket`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw). A trial handed a Hyper-V socket to this sandbox, and that works. In the trial, a hostile proxy also pointed the socket that the supervisor had passed on at a service on the host's loopback, and got through. The design accepts that, because the proxy may connect anyway.
+- **The supervisor ends the proxy at its memory limit.** In a trial, a proxy whose memory the job refused hung. The supervisor listens for the job's message on the limit, and ends the proxy. That worked in the trial.
 - **Threads have no limit,** because a job object doesn't offer one. A program with 1,000 threads didn't slow others down.
 
 **The sandbox also closes HCS to the proxy.** A test program asked HCS to list, open, and end virtual machines. HCS refused it from inside the sandbox, even though a member of the group had started it. Without the service, that refusal is all that separates a compromised proxy from every other virtual machine. CI repeats the test with the real proxy.
@@ -220,7 +224,7 @@ The guest always connects to the host. It uses vsock, which Hyper-V turns into a
 | Service | The port in a fixed pattern. Port 29173 is `000071f5-facb-11e6-bd58-64006a7986d3` |
 
 - **The supervisor listens between creating the machine and starting it.** Before, there's no address, and later, the guest could already be there.
-- **It's to pass each connection that it accepts on to the proxy,** once the trial shows that this works.
+- **It's to pass each connection that it accepts on to the proxy,** which worked in a trial.
 - **A pause cuts the connection.** The supervisor remembers that it paused, and doesn't take this for a dead guest. Once the machine ran again, the guest connected within 101 ms, in 5 of 5 tries. HCS has an option to keep the connection, but it didn't work.
 
 ## Folders
@@ -285,7 +289,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 | Failure | Result |
 | --- | --- |
 | The proxy's sandbox doesn't start | No virtual machine starts. There's no weaker mode |
-| The proxy goes over its memory limit | Its allocations fail, so it crashes. The supervisor destroys the virtual machine |
+| The proxy goes over its memory limit | The job object refuses more memory. On the job's message, the supervisor ends the proxy and destroys the virtual machine |
 | The hypervisor process crashes | HCS reports the exit. The supervisor records the reason and exits |
 | The supervisor crashes | HCS ends the virtual machine, and the job object ends the proxy |
 | The proxy crashes during a pause | A lock in the supervisor puts the two in order. [Supervision](supervision.md) has the rule |
@@ -294,7 +298,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 ## What it doesn't stop
 
 - **A member of the group,** in the first iteration. The access lists for sockets and files don't stop one, because a member can change the machine they belong to.
-- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
+- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. It can read some registry keys of the system too. With `registryRead`, a compromised one could also read [the person's part of the registry](#proxy). It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
 - **A compromised proxy's connections.** It has a network and the workload's credentials.
 
@@ -306,7 +310,8 @@ With the service, the isolation level is `full`, because the system confines eac
 - a service that's only in the group and doesn't run as LocalSystem
 - a crash of the supervisor under the service. In a prototype without the tie, the virtual machine ran on
 - a person who signs in at the desktop, and an administrator's shell that isn't elevated. The tests ran over SSH
-- the handover of the guest's connection to the proxy, and ordinary sockets and name lookups in the proxy's sandbox
+- name lookups in the proxy's sandbox
+- a supervisor that a real service of Windows started
 - any edition other than Windows 11 Pro
 - the proxy's own test, and the end of the proxy after a crash of the supervisor
 
