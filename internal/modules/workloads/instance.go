@@ -367,3 +367,15 @@ func (r Reservation) Judge(now, watching time.Time) Verdict {
 		return Keeps
 	}
 }
+
+// Vouched is what a token of an instance names.
+type Vouched struct {
+	WorkloadID string
+	// Number is the instance's place among those of its workload, from 1.
+	Number int64
+}
+
+// CurrentInstance is the instance that the workload and the number of a token name.
+type CurrentInstance struct {
+	ID, ProjectID string
+}

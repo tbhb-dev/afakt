@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
 const (
@@ -69,6 +70,12 @@ func requireOK(t *testing.T, err error) {
 
 func socketPath(t *testing.T) string {
 	t.Helper()
+
+	// Where nobody can say who is at a socket, as on Windows, the server knows no caller.
+	_, err := sockets.Peer(0)
+	if errors.Is(err, errors.ErrUnsupported) {
+		t.Skip("no caller is known over a Unix socket here")
+	}
 
 	//nolint:usetesting // A path below Bazel's own folder is too long for a socket.
 	folder, err := os.MkdirTemp("/tmp", "afakt")
@@ -306,8 +313,12 @@ func TestCallerOption(t *testing.T) {
 
 	calls := new(atomic.Int32)
 	server := start(t, routes(calls, "GET /api/closed"), Options{
-		Caller: func(request *http.Request) (Caller, bool) {
-			return Caller{UID: 7}, request.Header.Get("Known") != ""
+		Caller: func(request *http.Request) (Caller, error) {
+			if request.Header.Get("Known") == "" {
+				return Caller{}, problemdetails.New(http.StatusForbidden, "NotAllowed", "no")
+			}
+
+			return Caller{UID: 7}, nil
 		},
 	})
 

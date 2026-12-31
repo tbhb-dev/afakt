@@ -14,6 +14,9 @@ import (
 type InstanceRecord struct {
 	workloads.Instance
 
+	// Number counts the instances of the workload from 1, and never changes. Only
+	// the tokens of an instance show it.
+	Number int64
 	// ReservationControl is the worker control number assigned to the offer.
 	ReservationControl int64
 
