@@ -91,7 +91,8 @@ func (m *machine) NewTask(
 	child := exec.CommandContext(ctx, "/bin/sh", "-c", "exec >$0 2>$1 <${2:-/dev/null}; "+m.script)
 	child.Dir = m.folder
 	// As runc does. A signal to its process group then never reaches the test.
-	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true} //nolint:exhaustruct_v5 // Only this.
+	child.SysProcAttr = new(syscall.SysProcAttr)
+	child.SysProcAttr.Setsid = true
 
 	return &shell{nil, child, m, pipes, make(chan client.ExitStatus, 2)}, err
 }
