@@ -75,9 +75,13 @@ func TestWrongFlag(t *testing.T) {
 func TestStartFails(t *testing.T) {
 	t.Parallel()
 
+	// A document that passes would let the proxy take descriptors 3 and 4, which in a
+	// test process can be the Go runtime's own. So this one stops at its key.
+	unreadableKey := strings.Replace(handover(t), `"hostKey":"`, `"hostKey":"bm90`, 1)
+
 	for stdin, want := range map[string]string{
 		"not a document": "the handover isn't a valid document",
-		handover(t):      "the guest's connection",
+		unreadableKey:    "the key of the guest's link",
 	} {
 		status, out, errs := started(t, stdin)
 		if status != 1 || out != "" || !strings.Contains(errs, want) ||
