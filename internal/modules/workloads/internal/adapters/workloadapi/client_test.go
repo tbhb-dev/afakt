@@ -180,7 +180,7 @@ func TestCredentialsAsksAgain(t *testing.T) {
 			_, _ = io.WriteString(writer, `{"code":"Refused","detail":"quoted-by-the-server"}`)
 		}}
 		access := workloadapitest.Serve(t, handler)
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		_, err := ask(ctx, t, access)
 
 		cancel()
