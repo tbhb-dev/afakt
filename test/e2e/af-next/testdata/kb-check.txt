@@ -1,0 +1,313 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+af kb check --root . --plain
+stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages.$'
+! stderr .
+
+! af kb check --root= --plain
+stderr 'usage'
+! stdout .
+
+cp record-link.txt docs/src/content/docs/page.md
+! af kb check --root . --plain
+stdout '^docs/src/content/docs/page.md$'
+stdout '4:7 error link.broken: Missing document docs/src/requirements/team/lost.yaml. Point the link to an existing page.'
+stderr 'findings'
+! af kb check --root . --json
+stdout '"line":4,"column":7,"page":"docs/src/content/docs/page.md"'
+stdout '"rule":"link.broken".*"fix":"Point the link to an existing page."'
+
+cp invalid.txt docs/src/requirements/team/item.yaml
+! af kb check --root . --plain docs/src/requirements/team/item.yaml
+stdout '^docs/src/requirements/team/item.yaml$'
+stdout '1:1 error page.unreadable: .*\. Make the page readable and correct its format\.'
+stderr 'findings'
+! af kb check --root . --json docs/src/requirements/team/item.yaml
+stdout '"line":1,"column":1,"page":"docs/src/requirements/team/item.yaml","rule":"page.unreadable"'
+stdout '"fix":"Make the page readable and correct its format."'
+stderr 'findings'
+cp valid.txt docs/src/requirements/team/item.yaml
+cp clean.txt docs/src/content/docs/page.md
+af kb check --root . --plain
+stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages.$'
+! stderr .
+
+# A wrong value and a missing section have the same place in both formats.
+cp fault.txt docs/src/content/docs/fault.md
+! af kb check --root . --plain
+stdout '^2 errors and 0 advice on 1 page\. Checked 3 pages\.$'
+stdout '^  5:11 error page\.bad-value: severity has to be .*, not 3\. Correct the value\.$'
+stdout '^  8:1 error section\.missing: The section "Cause" is missing\. Put it before "Handling"\. Add the section\.$'
+stderr 'findings'
+! af kb check --root . --json
+stdout '"line":5,"column":11,"page":"docs/src/content/docs/fault.md","end":{"line":5,"column":12},"rule":"page.bad-value","level":"error","key":"severity",.*"fix":"Correct the value."'
+stdout '"line":8,"column":1,"page":"docs/src/content/docs/fault.md",.*"rule":"section.missing",.*"fix":"Add the section."'
+
+# A named page leaves out the mistakes of the others.
+af kb check --root . --plain docs/src/content/docs/page.md
+stdout '^0 errors and 0 advice on 0 pages\. Checked 3 pages\.'
+
+# What an unfinished page lacks is only advice.
+cp wip.txt docs/src/content/docs/fault.md
+af kb check --root . --plain
+stdout '^0 errors and 1 advice on 1 page\.'
+stdout '^  8:1 advice section\.missing: The section "Cause" is missing\.'
+! stderr .
+cp draft.txt docs/src/content/docs/fault.md
+! af kb check --root . --plain
+stdout '^1 error and 0 advice on 1 page\.'
+stdout '^  8:1 error section\.missing: The section "Cause" is missing\.'
+
+# A missing key and a file that isn't a mapping have no line of their own.
+rm docs/src/content/docs/fault.md
+cp untyped.txt docs/src/requirements/team/item.yaml
+! af kb check --root . --plain
+stdout '^  1:1 error page\.missing-key: The key type is missing\. .* Add the key\.$'
+! af kb check --root . --json
+stdout '"line":1,"column":1,"page":"docs/src/requirements/team/item.yaml",.*"rule":"page.missing-key",.*"key":"type"'
+cp list.txt docs/src/requirements/team/item.yaml
+! af kb check --root . --plain
+stdout '^  1:1 error page\.unreadable: Record must be a YAML mapping\. '
+cp empty.txt docs/src/requirements/team/item.yaml
+! af kb check --root . --plain
+stdout '^  1:1 error page\.unreadable: Record must be a YAML mapping\. '
+rm docs/src/requirements/team/item.yaml
+
+# Without a schema file, the check fails and names it.
+mv rules/docs/schemas/docs.cue docs.cue
+! af kb check --root . --plain
+stderr 'read schemas: read "rules/docs/schemas/docs\.cue": file does not exist$'
+! stdout .
+mv docs.cue rules/docs/schemas/docs.cue
+
+# bazelisk run starts the program outside the checkout, and names the folder
+# where somebody typed the command.
+exec git init -q checkout
+mkdir checkout/docs/src/content/docs
+cp docs/src/content/docs/broken.txt checkout/docs/src/content/docs/page.md
+mkdir checkout/docs/cue checkout/rules/docs/schemas
+cp docs/cue/schema.cue checkout/docs/cue
+cp rules/docs/schemas/docs.cue rules/docs/schemas/frontmatter.schema.json checkout/rules/docs/schemas
+! af kb check --plain
+stderr 'not a git repository'
+env BUILD_WORKSPACE_DIRECTORY=$WORK/checkout
+env BUILD_WORKING_DIRECTORY=$WORK/checkout/docs/src
+! af kb check --plain
+stdout '^docs/src/content/docs/page.md$'
+stdout '  4:10 error link.broken:'
+! af kb check --plain content/docs/page.md
+stdout '  4:10 error link.broken:'
+! af kb check --plain --root ../.. content/docs/page.md
+stdout '  4:10 error link.broken:'
+env BUILD_WORKSPACE_DIRECTORY= BUILD_WORKING_DIRECTORY=
+rm checkout
+
+exec git init -q
+exec git config user.name test
+exec git config user.email test@example.invalid
+exec git add .
+exec git commit -qm base
+
+af kb check --plain
+stdout '^0 errors and 0 advice on 0 pages. Checked 1 page.$'
+! stderr .
+
+cd docs/src/content/docs
+cp broken.txt page.md
+! af kb check --plain page.md
+stdout '^1 error and 0 advice on 1 page. Checked 1 page.$'
+stdout '^docs/src/content/docs/page.md$'
+stdout '  4:10 error link.broken:'
+cd ../..
+# Only the named page is reported.
+! af kb check --json content/docs/page.md
+stdout '"errors":1'
+
+cd ../..
+
+# A file that nobody can read fails the check, and hides no other mistake. Here,
+# the page is still in Git's index, but its folder has become a file.
+mkdir docs/src/content/docs/folder
+cp clean.txt docs/src/content/docs/folder/lost.md
+exec git add docs/src/content/docs/folder
+rm docs/src/content/docs/folder
+cp clean.txt docs/src/content/docs/folder
+[!windows] ! af kb check --plain
+[!windows] stdout '^  1:1 error page\.unreadable: read "docs/src/content/docs/folder/lost\.md": '
+[!windows] stdout '^  4:10 error link\.broken:'
+[!windows] stdout 'Checked 2 pages\.$'
+
+# If the schemas don't compile either, their mistake is the error.
+cp docs/cue/schema.cue schema.keep
+cp broken-schema.txt docs/cue/schema.cue
+[!windows] ! af kb check --plain
+[!windows] ! stdout .
+[!windows] stderr '^error: failure: .*compile schemas: .*docs/cue/schema\.cue:2:'
+[!windows] ! af kb query --plain
+[!windows] stderr 'compile schemas: .*docs/cue/schema\.cue:2:'
+cp schema.keep docs/cue/schema.cue
+exec git rm -q --cached docs/src/content/docs/folder/lost.md
+rm docs/src/content/docs/folder
+
+# Retired and unknown rule citations, including inside rule YAML text.
+mkdir docs/src/rules
+cp clean.txt docs/src/content/docs/page.md
+cp topic-mixed.txt docs/src/rules/topic.yaml
+cp citing-retired.txt docs/src/content/docs/citing.md
+! af kb check --root . --plain
+stdout '^docs/src/content/docs/citing.md$'
+stdout '^  4:6 error rule\.invalid-citation: Rule topic-002 is retired\. Cite a current rule or remove the reference\.$'
+stdout '^docs/src/rules/topic.yaml$'
+stdout '^  5:19 error rule\.invalid-citation: No readable rule file defines topic-999\. Cite a current rule or remove the reference\.$'
+! af kb check --root . --json
+stdout '"line":4,"column":6,"page":"docs/src/content/docs/citing.md","end":{"line":4,"column":15},"rule":"rule.invalid-citation","level":"error","key":"","message":"Rule topic-002 is retired.","fix":"Cite a current rule or remove the reference.","value":"topic-002","allowed_values":\[\],"related":\[{"line":7,"column":5,"page":"docs/src/rules/topic.yaml","end":{"line":7,"column":14},"note":"Retired here"}\]'
+stdout '"line":5,"column":19,"page":"docs/src/rules/topic.yaml","end":{"line":5,"column":28},"rule":"rule.invalid-citation","level":"error","key":"x-afakt-rules.topic-001.reason","message":"No readable rule file defines topic-999.","fix":"Cite a current rule or remove the reference.","value":"topic-999"'
+
+# Retiring a rule makes the pages that cite it wrong.
+cp topic-active.txt docs/src/rules/topic.yaml
+cp citing-active.txt docs/src/content/docs/citing.md
+af kb check --plain
+cp topic-retired.txt docs/src/rules/topic.yaml
+! af kb check --plain
+stdout '^  4:6 error rule\.invalid-citation: Rule topic-001 is retired\.'
+# So does a check of only the rule's file.
+! af kb check --plain docs/src/rules/topic.yaml
+stdout '^docs/src/content/docs/citing\.md$'
+stdout '^  4:6 error rule\.invalid-citation: Rule topic-001 is retired\.'
+cp citing-clean.txt docs/src/content/docs/citing.md
+af kb check --plain
+
+# A path without a page is an error, also if a page has been there.
+rm docs/src/content/docs/citing.md
+! af kb check --plain docs/src/content/docs/citing.md
+stderr 'no knowledge base page: "docs/src/content/docs/citing\.md"$'
+! stdout .
+
+-- broken-schema.txt --
+package docs
+x: {
+-- docs/cue/schema.cue --
+package docs
+
+#Common: {type!: string}
+#Record: {type!: string}
+generic: frontmatter: #Common
+pages: Index: generic
+pages: Fault: {
+	frontmatter: {#Common..., status!: "wip" | "draft", severity!: 1 | 2}
+	outline: sections: ["Effect", "Cause", "Handling"]
+	if frontmatter.type != _|_ {
+		outline: sections: [for h in outline.headings {h.title}]
+	}
+}
+records: requirements: #Record
+records: rules: {
+	#Record...
+	"x-afakt-rules-status"?: string
+	"x-afakt-rules"?: {[string]: {reason?: string}}
+	"x-afakt-retired-rules"?: [...string]
+}
+relations: {}
+-- rules/docs/schemas/docs.cue --
+package docs
+-- rules/docs/schemas/frontmatter.schema.json --
+{"properties": {"type": {"enum": ["Guide"]}}}
+-- docs/src/content/docs/page.md --
+---
+type: Guide
+---
+[Home](/) [generated](/generated/123) [static](/static)
+-- docs/src/content/docs/broken.txt --
+---
+type: Guide
+---
+[broken](missing.md)
+-- docs/src/pages/index.astro --
+<h1>Home</h1>
+-- docs/src/pages/generated/[id].astro --
+<h1>Generated</h1>
+-- docs/src/pages/static.astro --
+<h1>Static</h1>
+-- docs/src/requirements/team/item.yaml --
+type: Requirement
+-- record-link.txt --
+---
+type: Guide
+---
+[req](../../requirements/team/lost.yaml)
+-- fault.txt --
+---
+type: Fault
+status: draft
+# At most 2.
+severity: 3
+---
+## Effect
+## Handling
+-- draft.txt --
+---
+type: Fault
+status: draft
+severity: 2
+---
+
+## Effect
+## Handling
+-- wip.txt --
+---
+type: Fault
+status: wip
+severity: 2
+---
+
+## Effect
+## Handling
+-- untyped.txt --
+# No type.
+{}
+-- list.txt --
+- type: Requirement
+-- empty.txt --
+-- invalid.txt --
+type: [
+-- valid.txt --
+type: Requirement
+-- clean.txt --
+---
+type: Guide
+---
+[Home](/) [generated](/generated/123) [static](/static)
+-- topic-mixed.txt --
+type: Rules
+x-afakt-rules-status: approved
+x-afakt-rules:
+  topic-001:
+    reason: "See `topic-999`."
+x-afakt-retired-rules:
+  - topic-002
+-- topic-active.txt --
+type: Rules
+x-afakt-rules-status: approved
+x-afakt-rules:
+  topic-001: {}
+-- topic-retired.txt --
+type: Rules
+x-afakt-rules-status: retired
+x-afakt-retired-rules:
+  - topic-001
+-- citing-retired.txt --
+---
+type: Guide
+---
+See `topic-002`.
+-- citing-active.txt --
+---
+type: Guide
+---
+See `topic-001`.
+-- citing-clean.txt --
+---
+type: Guide
+---
+No rule.

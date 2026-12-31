@@ -95,6 +95,7 @@ jobs:
             //internal/support/program:program_test \
             //internal/driver/... //internal/platform/osdrivers/... \
             //internal/modules/workloads/internal/osdrivers/... \
+            //test/e2e/af-next:af-next_test \
             //cmd/af-next:af-next_test //cmd/afakt-next:afakt-next_test \
             //cmd/afakt-server-next:afakt-server-next_test \
             //cmd/afakt-watchdog-next:afakt-watchdog-next_test \
@@ -161,6 +162,7 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/driver/... //internal/platform/osdrivers/...
           //internal/modules/workloads/internal/osdrivers/...
+          //test/e2e/af-next:af-next_test
           //cmd/af-next:af-next_test //cmd/afakt-next:afakt-next_test
           //cmd/afakt-server-next:afakt-server-next_test
           //cmd/afakt-watchdog-next:afakt-watchdog-next_test

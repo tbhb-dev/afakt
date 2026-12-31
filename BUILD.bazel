@@ -353,7 +353,10 @@ exports_files(
         ".claude/settings.json",
         ".codex/hooks.json",
     ],
-    visibility = ["//test/e2e/af:__pkg__"],
+    visibility = [
+        "//test/e2e/af:__pkg__",
+        "//test/e2e/af-next:__pkg__",
+    ],
 )
 
 # The VM image build reads the version of runc from its pin.
