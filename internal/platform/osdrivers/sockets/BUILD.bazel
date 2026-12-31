@@ -14,8 +14,6 @@ go_library(
         "hangup_unix.go",
         "hangup_windows.go",
         "inherited.go",
-        "inherited_unix.go",
-        "inherited_windows.go",
         "leftover.go",
         "listen_unix.go",
         "pass_unix.go",

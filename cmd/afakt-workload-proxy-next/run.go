@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/program"
 )
 
 var errArguments = errors.New("afakt-workload-proxy-next takes no argument but --version. " +
@@ -21,6 +22,12 @@ var errArguments = errors.New("afakt-workload-proxy-next takes no argument but -
 // run reads the supervisor's handover, builds the proxy, and runs it until the workload's end.
 func run(ctx context.Context, process cli.Process) int {
 	var plain cli.OutputMode
+
+	// First, so that afaktup keeps this version for as long as the program runs.
+	err := program.Hold(process.Version)
+	if err != nil {
+		return cli.Exit(err, process.Stderr, plain)
+	}
 
 	root := NewCmdRoot(ctx, process, start)
 

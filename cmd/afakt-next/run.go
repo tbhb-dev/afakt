@@ -12,11 +12,20 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	"go.tbhb.dev/afakt/internal/platform/program"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 // run builds the command tree, runs the command line of p, and returns the exit status.
 func run(ctx context.Context, process cli.Process) int {
+	var mode cli.OutputMode
+
+	// First, so that afaktup keeps this version for as long as the program runs.
+	err := program.Hold(process.Version)
+	if err != nil {
+		return cli.Exit(err, process.Stderr, mode)
+	}
+
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 
@@ -25,14 +34,12 @@ func run(ctx context.Context, process cli.Process) int {
 		func() { cancel(new(cli.CancelError)) })
 	defer session.Close() // The last step, because it shows what someone pastes after it.
 
-	var mode cli.OutputMode
-
 	root, output := newRoot(process)
 	connect := connections(process, root.PersistentFlags())
 
 	var server *sdk.Client // The one that the command used, if it made one.
 
-	err := build(root, shared{
+	err = build(root, shared{
 		client: func() (*sdk.Client, error) {
 			client, err := connect()
 			server = client
