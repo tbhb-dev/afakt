@@ -279,6 +279,79 @@ func TestJoinStringSize(t *testing.T) {
 	}
 }
 
+// A bundle can read alone and still nest too deep in the string. No part of a
+// string comes beside that error.
+func TestJoinStringTooDeep(t *testing.T) {
+	t.Parallel()
+
+	const levels = 9999 // With the bundle's own object, the encoder's limit.
+
+	bundle := `{"keys":` + strings.Repeat("[", levels) + strings.Repeat("]", levels) + `}`
+
+	text, err := made("https://example.com", "d", bundle, madeUpJoin).Encode()
+	if text != "" || !errors.Is(err, workloads.ErrInvalidJoinString) ||
+		!strings.Contains(err.Error(), "nests too deep") {
+		t.Fatalf("%d characters beside %v", len(text), err)
+	}
+}
+
+// Whatever somebody pastes is refused without parts, or reads and makes a string
+// with the same parts.
+func FuzzParseJoinString(f *testing.F) {
+	valid := pasted(document(validMembers()))
+
+	f.Add(valid)
+	f.Add(" " + valid + "\n")
+	f.Add("afakt_wt_")
+	f.Add("afakt_wt_+/+/")
+	f.Add(pasted(`{"x":1,"x":2}`))
+	f.Add(pasted(`null`))
+
+	f.Fuzz(func(t *testing.T, text string) {
+		read, err := workloads.ParseJoinString(text)
+		if err != nil {
+			refusedWhole(t, read, err)
+
+			return
+		}
+
+		sameAgain(t, read)
+	})
+}
+
+// refusedWhole reports a refusal of another kind, or one that has parts.
+func refusedWhole(t *testing.T, read workloads.JoinString, err error) {
+	t.Helper()
+
+	if !errors.Is(err, workloads.ErrInvalidJoinString) || read.Address != "" ||
+		read.TrustDomain != "" || read.TrustBundle != nil || read.JoinToken.Reveal() != "" {
+		t.Fatalf("a refusal with parts, or of another kind: %v", err)
+	}
+}
+
+// sameAgain makes a string from what was read, and reads the same parts from it.
+func sameAgain(t *testing.T, read workloads.JoinString) {
+	t.Helper()
+
+	text, err := read.Encode()
+	if err != nil {
+		t.Fatalf("a string that reads can't be made: %v", err)
+	}
+
+	again, err := workloads.ParseJoinString(text)
+	if err != nil || again.Address != read.Address || again.TrustDomain != read.TrustDomain ||
+		again.JoinToken.Reveal() != read.JoinToken.Reveal() {
+		t.Fatalf("the made string has other parts: %v", err)
+	}
+
+	sent, got := read.TrustBundle.Clone(), again.TrustBundle.Clone()
+
+	err = errors.Join(sent.Canonicalize(), got.Canonicalize())
+	if err != nil || !bytes.Equal(sent, got) {
+		t.Fatalf("the made string has another bundle: %v", err)
+	}
+}
+
 // The string's parts print as [secret] in each form, and Encode alone gives them out.
 func TestJoinStringMasks(t *testing.T) {
 	t.Parallel()
