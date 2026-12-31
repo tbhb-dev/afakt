@@ -34,6 +34,7 @@ const (
 	e2eVersionLine  = e2eVersion + "\n"
 	versionWord     = "version"
 	workloadWord    = "workload"
+	createWord      = "create"
 	versionFlag     = "--" + versionWord
 	socketOption    = "--" + socketFlag
 	broken          = "broken"

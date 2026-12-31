@@ -160,9 +160,9 @@ func TestOtherServerVersion(t *testing.T) {
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
 	view := []string{workloadWord, "view", e2eWorkloadID}
-	create := []string{workloadWord, "create", "--image", e2eImage}
-	profile := []string{"llm", "profile", "create", "claude-code", "primary", "--secret", "work"}
-	secret := []string{"secret", "create", "github-token", "work"}
+	create := []string{workloadWord, createWord, "--image", e2eImage}
+	profile := []string{"llm", "profile", createWord, "claude-code", "primary", "--secret", "work"}
+	secret := []string{"secret", createWord, "github-token", "work"}
 	old := otherServer{oldVersion, unknownRoute}
 	updated := otherServer{newVersion, unreadable}
 	notRead := "error: version-mismatch: " + cannotRead + " " + newerAdvice
