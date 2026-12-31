@@ -4,6 +4,7 @@
 package workload_test
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -161,6 +162,10 @@ func TestRunTerminalEscaping(t *testing.T) {
 	)
 
 	terminal, user, err := pty.Open()
+	if errors.Is(err, pty.ErrUnsupported) {
+		t.Skip("no pty here:", err)
+	}
+
 	if err != nil {
 		t.Fatal(err)
 	}

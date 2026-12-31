@@ -12,6 +12,7 @@ import (
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	workloadsapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -20,7 +21,7 @@ import (
 )
 
 func registerWorkloads(
-	deps moduleDeps, grants secrets.WorkloadGrants, hooks *moduleHooks,
+	deps moduleDeps, grants secrets.WorkloadGrants, records audit.Logger, hooks *moduleHooks,
 ) (*workloadsserver.Module, error) {
 	log := deps.log.With("module", "workloads")
 
@@ -30,7 +31,7 @@ func registerWorkloads(
 	module, err := workloadsserver.NewWithContent(ctx, deps.bus, workloadsserver.Deps{
 		DB: deps.db.For("workloads"), DeploymentID: deps.db.DeploymentID,
 		Secrets: grants, Content: nil, Project: projects.DefaultID,
-		Version: deps.version, Log: log,
+		Version: deps.version, Audit: records, Now: deps.now, Log: log,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build workloads module: %w", err)
@@ -78,6 +79,10 @@ func registerPeopleRoutes(
 	var directory workersapi.Directory
 	if deps.hold.Sole {
 		directory = module.Directory()
+	}
+
+	if directory != nil {
+		directory = workerDirectory{Directory: directory, module: module}
 	}
 
 	workers, err := workersapi.New(workersapi.Deps{Workers: directory, Log: log})

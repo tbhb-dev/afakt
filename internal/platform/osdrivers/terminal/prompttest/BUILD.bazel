@@ -12,6 +12,7 @@ go_test(
     deps = select({
         "@rules_go//go/platform:windows": [
             "//internal/platform/cliprompt",
+            "//internal/platform/osdrivers/terminal",
             "//vendor/github.com/charmbracelet/x/windows",
             "//vendor/golang.org/x/sys/windows",
         ],

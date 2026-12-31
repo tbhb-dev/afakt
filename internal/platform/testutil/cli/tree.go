@@ -48,7 +48,7 @@ const (
 	noun = "(agent|config|kb|llm|pr|profile|secret|server|service|token|worker|workload)"
 	verb = "(assemble|check|check-command|show|start|healthcheck|create|run|exec|delete|shell|" +
 		"list|query|view|logs|stop|size|coverage|enable|disable|export|remove|label|cordon|uncordon|" +
-		"result)"
+		"join|result)"
 )
 
 // helpOnly says whether full is a group that runs only to print its help, so that Cobra

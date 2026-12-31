@@ -21,6 +21,9 @@ x-afakt-verification:
   second-signal:
     method: test
     level: part
+    platforms:
+      - macOS
+      - Linux
     shows: The settings are the same after a second `SIGTERM` stops the wait.
   internal-error:
     method: test

@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	installed "go.tbhb.dev/afakt/internal/platform/program" // program is a type here
 )
 
@@ -59,12 +60,14 @@ func (r *runner) wait() error {
 }
 
 type runtimeOptions struct {
+	token     process.Token // Of this process.
 	probe     probeTiming
 	stopLimit time.Duration
 }
 
 func defaultRuntimeOptions() runtimeOptions {
 	return runtimeOptions{
+		token:     process.Self(),
 		probe:     defaultProbeTiming(),
 		stopLimit: moduleStopLimit,
 	}
@@ -122,6 +125,15 @@ func serve(
 	mods moduleSet,
 	opts runtimeOptions,
 ) error {
+	// Before anything is made: the processes that the worker starts would inherit
+	// the rights. No variable or flag turns this off.
+	err := process.RefuseElevated(opts.token)
+	if err != nil {
+		return fmt.Errorf("%s doesn't run as an administrator, because the processes that it "+
+			"starts for workloads would inherit the rights. Start it from a shell that isn't "+
+			"elevated: %w", programName, err)
+	}
+
 	conn, err := connect(ctx, log, cfg, version, lookup, opts.probe)
 	if err != nil {
 		return err

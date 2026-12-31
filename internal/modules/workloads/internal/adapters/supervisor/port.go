@@ -8,12 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"sync"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -53,26 +51,24 @@ func openPort(ctx context.Context, listener net.Listener, limit time.Duration) *
 	}
 }
 
-// accept takes one connection of the guest, and returns a descriptor of it.
-func (p *guestPort) accept() (*os.File, error) {
+// accept takes one connection of the guest, unread.
+func (p *guestPort) accept() (*proxyproc.Socket, error) {
 	guest, err := p.listener.Accept()
 	if err != nil {
 		return nil, fmt.Errorf("accept the boot's guest: %w", errors.Join(p.why(), err))
 	}
 
-	defer func() { _ = guest.Close() }()
-
-	descriptor, err := proxyproc.SocketFile(guest)
+	socket, err := proxyproc.Export(guest)
 	if err != nil {
 		return nil, fmt.Errorf("pass the guest's socket to the workload proxy: %w", err)
 	}
 
-	return descriptor, nil
+	return socket, nil
 }
 
-// pass sends first to the workload proxy over its socket, and then each further connection until the port closes. It
-// closes that socket, which tells the proxy that no more come.
-func (p *guestPort) pass(first *os.File, proxy net.Conn) {
+// pass sends first to the workload proxy, and then each further connection until the port closes. It closes proxy,
+// which tells the proxy that no more come.
+func (p *guestPort) pass(first *proxyproc.Socket, proxy *proxyproc.Guests) {
 	// A wait for the workload proxy's receipt ends with the port. The proxy has what it signed the guest in on.
 	p.passing.Go(func() {
 		<-p.over
@@ -84,7 +80,7 @@ func (p *guestPort) pass(first *os.File, proxy net.Conn) {
 		defer func() { _ = proxy.Close() }()
 
 		for guest := first; guest != nil; {
-			err := sockets.Pass(proxy, guest)
+			err := proxy.Pass(guest)
 			_ = guest.Close()
 
 			if err != nil {
