@@ -28,7 +28,7 @@ afakt-next-workload-run - run a command in a new workload through the server
 ## Synopsis
 
 ```text
-afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] [--github-token SECRET] [-- COMMAND [ARG...]]
+afakt-next --socket PATH workload run [--image REF] [--vcpus N] [--memory SIZE] [--llm-profile NAME] [--github-token SECRET] [--allow-private ADDRESS:PORT]... [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -36,6 +36,10 @@ afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [-
 The command creates a workload through the server's Unix socket. It copies the workload's standard output and standard error to its own streams, then reads the exit status from the server. Each terminal shows control characters and changes to text direction as text, while allowing line breaks, tabs, and colors. A file or pipe receives the original bytes. The workload can't read input from this command.
 
 Press Ctrl-C to ask the server to stop the workload. Closing the terminal, `SIGTERM`, or an error reading or writing the output or reading the final status also makes this request once the command has the workload ID. The command gives the stop request up to 10 seconds. If the request fails, the warning gives the ID. Use `afakt-next workload view ID` to check it and `afakt-next workload stop ID` to stop it if it's still running. Both commands need the same socket.
+
+`afakt-next workload create` takes the same options as `run`, prints the workload's ID, and doesn't wait.
+
+The server keeps the image as you wrote it, and writes the default into the workload if you left it out. For an image with a tag, it asks the registry once for the tag's digest, without a sign-in, and keeps the digest. Each instance of the workload uses that digest, even if the tag has moved since. `afakt-next workload view ID` shows both. The server doesn't record a workload if the registry doesn't have the tag, doesn't show it without a sign-in, or doesn't answer. For an image by digest, the server skips this step.
 
 If the reader of standard output or standard error goes away, such as `head` in a pipeline, the next write to it fails. That failure sends the stop request, and `run` returns 125. A workload that writes nothing more to that stream keeps running until its command ends.
 
@@ -51,7 +55,7 @@ When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next wo
 ## Options
 
 `--image REF`
-: Required. Give an image reference with an `@sha256:` digest of 64 lowercase hexadecimal digits.
+: The image of the main container, as Docker names it, such as `debian:stable`, or with an `@sha256:` digest. `alpine` and `base-alpine` mean afakt's published Alpine base image, and `ubuntu` and `base-ubuntu` its Ubuntu one. Without the option, it's `ghcr.io/tbhb-dev/afakt-base-alpine:latest`. A tag of afakt's private image doesn't resolve, so give that image with its digest.
 
 `--vcpus N`
 : Give the workload 1 to 1,024 virtual CPUs. The default is 4.
@@ -59,11 +63,14 @@ When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next wo
 `--memory SIZE`
 : Set the workload's memory. Give a positive whole number with a `B`, `KiB`, `MiB`, `GiB`, or `TiB` suffix. The default is `6GiB`.
 
-`--llm-profile PROVIDER:NAME`
-: Let the workload use a stored LLM profile, such as `claude-code:primary`.
+`--llm-profile NAME`
+: Let the workload use a stored LLM profile. A bare `NAME` means `claude-code:NAME`. For another provider, give `PROVIDER:NAME`, such as `codex:primary` or `agy:primary`. The command checks the profile first. For a profile that the server doesn't have or can't use, the message says why and what to run, and the command doesn't create a workload.
 
 `--github-token SECRET`
 : Give the name of a stored `github-token` secret. Enter only its name on the command line. The workload gets a reference to the credential.
+
+`--allow-private ADDRESS:PORT`
+: Let the workload open TCP connections to one private IPv4 address (RFC 1918) and port in the worker's network. Repeat the option for each one. Each instance of the workload gets them. Other ports and private addresses stay refused, and so do the host's own addresses.
 
 `--socket PATH`
 : Give the absolute path of the server's Unix socket. You can also set `AFAKT_NEXT_SOCKET`.
@@ -92,14 +99,20 @@ When the server reports a command exit status, `run` returns it. The command can
 
 ## Examples
 
-This example uses `AFAKT_NEXT_SOCKET` and an image reference stored in `IMAGE`.
+These examples use `AFAKT_NEXT_SOCKET`. The first runs in the default image.
 
 ```sh
-afakt-next workload run --image "$IMAGE" -- sh -c 'echo hello; exit 7'
+afakt-next workload run -- sh -c 'echo hello; exit 7'
 ```
 
-The next example runs an agent from the image with a stored Claude Code profile and GitHub token secret.
+The next one runs Claude Code with the stored profile `claude-code:work`.
 
 ```sh
-afakt-next workload run --image "$IMAGE" --llm-profile claude-code:primary --github-token work -- agent
+afakt-next workload run --llm-profile work -- claude -p "Say hello."
+```
+
+The last one uses an image with a tag, and opens a connection to a database in your network.
+
+```sh
+afakt-next workload run --image debian:stable --allow-private 10.0.0.5:5432 -- bash -c 'echo > /dev/tcp/10.0.0.5/5432'
 ```

@@ -31,6 +31,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/vmimage/digest_test.go#TestDigestUnreachable"
+    shows: stand-in
+  - test: "internal/modules/workloads/afaktserver/options_test.go#TestUnresolvedImageRecordsNothing"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -44,6 +48,10 @@ x-afakt-code:
     names: [fetchVM, fetchContainer]
   - file: internal/adapter/outbound/vmimage/private.go
     names: [Fetch, failure]
+  - file: internal/modules/workloads/internal/adapters/vmimage/digest.go
+    names: [Digest]
+  - file: internal/modules/workloads/internal/app/workload_create.go
+    names: [imageDigest]
 ---
 
 # The image registry doesn't answer
@@ -57,6 +65,8 @@ Each workload needs two images. The VM image belongs to the installed afakt, whi
 ## Effect
 
 No new workload starts from an image with a tag, though that image may already be on the Mac. That includes a `create` without `--image`. Running workloads aren't affected. Severity is 2.
+
+With `afakt-next`, the server asks instead, once, when somebody creates a workload from an image with a tag or without `--image`. Without an answer, it doesn't record a workload. A workload that already exists keeps its digest, so it doesn't need the registry for that again. Its worker still needs the registry unless it has the image.
 
 ## Cause
 
@@ -83,6 +93,12 @@ These count as this fault:
 - The status 408, 429, or any from 500 on: `the registry answered`, with the status
 - 30 seconds without data, when afakt asks which image a name stands for: `no data arrived within the time limit`
 
+`afakt-next workload create` and `run` fail with this message, which has the image as written, and `run` returns 125. The server's log has the reason, after `couldn't resolve an image to a digest`.
+
+```text
+error: image-not-resolved: the server can't resolve the image registry.invalid/tools:v1 to a digest: the registry can't be asked, so try again once it answers
+```
+
 A registry that refuses the image, or doesn't have it, did answer. That's an error of the kind `failure`.
 
 For a missing VM image, the error is `the registry no longer has the VM image that this afakt boots`, with its name and `install a newer afakt`.
@@ -94,6 +110,8 @@ For a pull of the private image, the server's answer has the code `image-pull-fa
 ### What afakt does
 
 `create` and `run` make at most three tries, with a short wait between them. If a registry takes requests but doesn't answer them, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image. An agent launch on a worker fails after the same tries, as `failed` with `workload-not-started`, and the worker doesn't start it again.
+
+The server of `afakt-next` makes at most three tries too, and gives up after 20 seconds. With an image by digest, it asks nobody.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
