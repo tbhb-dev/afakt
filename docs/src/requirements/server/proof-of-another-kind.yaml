@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jw1c2fm29sq12q7sczxxn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a route of the worker API or the workload API gets a proof that's for another route
+  system: server
+  shall: give it no right
+x-afakt-reason: A check that takes one proof for another gives one party the rights of another.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  each-pair:
+    method: test
+    level: part
+    shows: "`TestWorkerAPIEachPair` of `cmd/afakt-server-next` shows each token, statement and certificate of the table in RFC-0023 on each route of the worker API, with a join that lacks one of its parts and a renewal with two proofs."
+  workload-api:
+    method: test
+    level: part
+    shows: "`TestWorkloadAPIEachPair` of `cmd/afakt-server-next` shows each of them to the one route of the workload API, and a token with two audiences. Only a token for the workload API works there, and the server doesn't request a certificate. The routes for models and signatures come with later changes."
+  rest-api:
+    method: test
+    level: part
+    shows: "The REST API has the same test for its column of the table. A later change builds its check of a workload's token."

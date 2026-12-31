@@ -11,6 +11,7 @@ components:
     FieldError: {$ref: ./schemas/FieldError.yaml}
     PlaceholderEnvNames: {$ref: ./schemas/PlaceholderEnvNames.yaml}
     ServerStopping: {$ref: ./schemas/ServerStopping.yaml}
+    SignedToken: {$ref: ./schemas/SignedToken.yaml}
   responses:
     Problem: {$ref: ./responses/Problem.yaml}
   parameters:

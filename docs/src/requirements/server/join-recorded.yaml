@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jvxkmfqg9mvc03ek65vyt
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a worker joins
+  system: server
+  shall: write the audit record in the same transaction
+x-afakt-reason: A worker that joined without a record could run workloads unnoticed.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  record-fails:
+    method: test
+    level: part
+    shows: "In `TestWorkerAPIJoinWithoutRecord` of `cmd/afakt-server-next`, the database refuses the audit record. There's no worker, and the token still works."

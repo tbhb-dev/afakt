@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
@@ -19,12 +20,24 @@ type Directory struct {
 	registry WorkerStore
 	version  string // The server's own.
 	reports  *ReportService
+	audit    audit.Logger
+	actor    string // Who asks for a change, or empty. See As.
 }
 
 // NewDirectory reads, changes and removes the workers of d.Store for a server with this
 // version, whose reports go to reports.
 func NewDirectory(d Deps, version string, reports *ReportService) *Directory {
-	return &Directory{registry: d.Store, version: version, reports: reports}
+	return &Directory{
+		registry: d.Store, version: version, reports: reports, audit: d.Audit, actor: "",
+	}
+}
+
+// As returns the directory for one caller, whom the records of its changes name.
+func (d *Directory) As(actor string) *Directory {
+	named := *d
+	named.actor = actor
+
+	return &named
 }
 
 // List returns the workers by name.
