@@ -97,11 +97,15 @@ jobs:
         # Nothing here needs Swift. When rules_swift finds the image's compiler, it
         # tries out its features first, and Bazel waits for that. GitHub starts a new
         # machine for each job, so taking the compiler away affects no other job.
-        # With `shell: bash`, a failed printf fails the step too.
+        # With `shell: bash`, a failed printf fails the step too. Without a user manager,
+        # TestSystemd in //internal/platform/osdrivers/service would skip.
         shell: bash
         run: |
           printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
           sudo rm -f /usr/local/bin/swiftc
+          sudo loginctl enable-linger "$USER"
+          uid=$(id -u)
+          timeout 30 bash -c "until [[ -S /run/user/$uid/bus ]]; do sleep 1; done"
       # //images/kernel:virtio-amd64_boot_test and the guest tests below boot VMs.
       # They fail without /dev/kvm, so they never pass by skipping.
       - name: Allow the runner user to open /dev/kvm
@@ -165,6 +169,12 @@ jobs:
         run: >-
           timeout -k 30s 80m bazel test "$GO_ACTION_ENV" --test_summary=short
           --repo_env=GOPROXY=off --jobs=32 "$OUTPUTS" -- ${{ env.OTHER_TARGETS }}
+
+      # The log shows that TestSystemd ran against the user manager, and didn't skip.
+      - name: Test the systemd driver with its log
+        run: >-
+          bazel test "$GO_ACTION_ENV" --nocache_test_results --test_output=all
+          --test_arg=-test.v //internal/platform/osdrivers/service:service_test
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
@@ -587,6 +597,9 @@ jobs:
           '//internal/modules/watchdog/internal/adapters/serverprocess:serverprocess_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vendortool:vendortool_test' || '' }}
           //internal/modules/secrets/internal/adapters/vendortool:vendortool_test
+          //internal/modules/secrets/internal/adapters/claudecode:claudecode_test
+          //internal/modules/secrets/internal/adapters/codexlogin:codexlogin_test
+          //internal/modules/secrets/internal/adapters/agylogin:agylogin_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/watchdogrecord:watchdogrecord_test' || '' }}
           ${{ runner.os == 'macOS' &&
           '//internal/modules/watchdog/internal/adapters/watchdogrecord:watchdogrecord_test' || '' }}
@@ -600,15 +613,22 @@ jobs:
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
           //internal/modules/workloads/internal/adapters/imagecache:imagecache_test
+          //internal/modules/workloads/internal/store:store_test
           //internal/adapter/outbound/vmimage:vmimage_test
+          //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
+          ${{ runner.os == 'Windows' && '//internal/platform/httpserver:httpserver_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
+          //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
+          //internal/modules/workloads/internal/store:store_test
+          ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/app:app_test' || '' }}
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //internal/httpapi/worker:worker_test //internal/httpapi/workers:workers_test
+          //internal/platform/testutil/cli:cli_test //internal/modules/workloads/internal/cli/afakt/worker/...
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # Verbose, so that the log names each test of installing and updating that
       # ran or skipped.
@@ -631,6 +651,13 @@ jobs:
         run: >-
           bazel test --config=ci --test_output=all --test_arg=-test.v
           --test_filter=TestNewProgramsOfArchive //test/e2e/bundle:bundle_test
+      # The log shows that TestLaunchd and TestSchtasks ran against the real service managers.
+      - name: Test the service driver with its log
+        if: runner.os != 'Linux'
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci --nocache_test_results --test_output=all
+          '--test_arg=-test.v' //internal/platform/osdrivers/service:service_test
       # This one test alone: nobody has run the package's other tests on Windows.
       - name: Check which VM image Windows asks for
         if: runner.os == 'Windows'

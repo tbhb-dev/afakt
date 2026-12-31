@@ -267,6 +267,12 @@ func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]sec
 	return nil, secrets.ErrNotFound
 }
 
+func (noGrants) CheckWorkloadPlaceholder(context.Context, string, string) error {
+	return secrets.ErrNotAllowed
+}
+
+func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
+
 // site is one computer with a server and a worker on it.
 type site struct {
 	folder string // Short, for the sockets.

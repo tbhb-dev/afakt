@@ -70,7 +70,13 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 		flags.Func(option, usage, func(value string) error {
 			options[option] = value
 
-			return config.CheckAddressFlag(option, value)
+			// The reason never has the value, and as a coded error, it reaches the person.
+			err := config.CheckAddressFlag(option, value)
+			if err != nil {
+				return cli.NewCodeError("usage", err.Error())
+			}
+
+			return nil
 		})
 	}
 

@@ -199,6 +199,14 @@ func checkSpecAuth(t *testing.T, spec workloads.WorkloadSpec) {
 		spec.Credentials == nil || len(*spec.Credentials) != 1 ||
 		(*spec.Credentials)[0].GithubPersonalAccessToken.SecretName != testSecretName {
 		t.Errorf("unexpected auth spec: %+v", spec)
+
+		return
+	}
+
+	placeholder := (*spec.Credentials)[0].Placeholder
+	if placeholder == nil || !placeholder.Generate ||
+		!slices.Equal(placeholder.EnvNames, []string{"GH_TOKEN"}) {
+		t.Errorf("gh gets no placeholder: %+v", placeholder)
 	}
 }
 

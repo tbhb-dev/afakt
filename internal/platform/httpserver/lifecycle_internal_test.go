@@ -144,7 +144,7 @@ func newWorld(run *rapid.T) *world {
 	mux.HandleFunc("GET /ignores", state.handle(false))
 
 	server := New(slog.New(slog.DiscardHandler), mux, Options{
-		Caller:   func(*http.Request) (Caller, bool) { return Caller{UID: 1}, true },
+		Caller:   func(*http.Request) (Caller, error) { return Caller{Actor: "one"}, nil },
 		Requests: state.requests, StopLimit: stopLimit,
 		HeaderTimeout: time.Hour, ReadTimeout: time.Hour, WriteTimeout: time.Hour,
 		IdleTimeout: time.Hour,
