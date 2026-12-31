@@ -23,11 +23,13 @@ func tryLock(path string, mode Mode) (*Lock, error) {
 		return nil, fmt.Errorf("lock: %w", err)
 	}
 
-	// Always share deletion, so that a locked workload folder can be removed.
-	access, share := uint32(windows.GENERIC_READ), uint32(windows.FILE_SHARE_DELETE)
-	if mode == Shared {
-		share |= windows.FILE_SHARE_READ
-	} else {
+	// Always share deletion, so that a locked workload folder can be removed. Sharing
+	// reads lets anybody read a locked file, as on Linux and macOS. A shared lock still
+	// excludes an exclusive one, which asks to write.
+	access := uint32(windows.GENERIC_READ)
+	share := uint32(windows.FILE_SHARE_DELETE | windows.FILE_SHARE_READ)
+
+	if mode == Exclusive {
 		access |= windows.GENERIC_WRITE
 	}
 
@@ -67,6 +69,17 @@ func (l *Lock) Unlock() error {
 	}
 
 	return nil
+}
+
+// Replace gives the file of an [Exclusive] lock the content data. It writes through
+// the lock's own handle, because Windows lets no other handle write.
+func (l *Lock) Replace(data []byte) error {
+	err := l.file.Truncate(0)
+	if err == nil {
+		_, err = l.file.WriteAt(data, 0)
+	}
+
+	return errors.Join(err)
 }
 
 // ShareWith passes the lock to command, which then holds it for as long as it

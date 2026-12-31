@@ -23,12 +23,21 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
+// absolute makes path absolute on the system that the test runs on: Windows needs a drive.
+func absolute(path string) string {
+	return filepath.VolumeName(os.TempDir()) + filepath.FromSlash(path)
+}
+
+func testDataDirFlag() string { return "--data-dir=" + absolute("/tmp/afw") }
+
+func testLinkFlag() string { return "--link-socket=" + absolute("/tmp/afw/link.sock") }
+
 const (
-	testDataDirFlag = "--data-dir=/tmp/afw"
-	testLinkFlag    = "--link-socket=/tmp/afw/link.sock"
 	testNameFlag    = "--name=worker-1"
 	testWorker2Flag = "--name=worker-2"
 	testHealthFlag  = "--health-address=127.0.0.1:0"
@@ -36,12 +45,13 @@ const (
 
 const testWorkerName = "worker-1"
 
-// The made-up settings that the tests put into the environment.
-const (
-	envDir   = "/tmp/env-dir"
-	envLink  = "/tmp/env-dir/link.sock"
-	envImage = "/tmp/env-vm.tar"
+// The made-up paths that the tests put into the environment.
+func envDir() string   { return absolute("/tmp/env-dir") }
+func envLink() string  { return absolute("/tmp/env-dir/link.sock") }
+func envImage() string { return absolute("/tmp/env-vm.tar") }
 
+// The other made-up settings.
+const (
 	envHealth = "127.0.0.1:9001"
 	envFormat = "text"
 )
@@ -59,14 +69,14 @@ type cliCase struct {
 }
 
 func cliCases() []cliCase {
-	dir := testDataDirFlag
-	link := testLinkFlag
+	dir := testDataDirFlag()
+	link := testLinkFlag()
 	name := testNameFlag
 	relLink := "--link-socket=link.sock"
 	badLvl := "--log-level=verbose"
 	badFmt := "--log-format=yaml"
 	badHealth := "--health-address=nope"
-	tooLongLink := "--link-socket=/tmp/" + strings.Repeat("a", 120) + "/link.sock"
+	tooLongLink := testLinkFlag() + strings.Repeat("a", 120)
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, nil, 0, "v1.2.3\n", ""},
@@ -116,8 +126,27 @@ func newTestProcess(
 	return proc
 }
 
+// needsUnixPaths skips a test whose data folders and sockets are Unix paths.
+func needsUnixPaths(t *testing.T) {
+	t.Helper()
+
+	if !filepath.IsAbs("/tmp") {
+		t.Skip("the test's data folders and sockets are Unix paths")
+	}
+}
+
+// needsUnelevated skips a test that runs the whole worker with this process's token.
+func needsUnelevated(t *testing.T) {
+	t.Helper()
+
+	if process.Self().IsElevated() {
+		t.Skip("this process is elevated, and the worker refuses that")
+	}
+}
+
 func TestCLI(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	for _, test := range cliCases() {
 		t.Run(test.name, func(t *testing.T) {
@@ -165,12 +194,13 @@ func loadNamed(t *testing.T, env map[string]string, more ...string) workerConfig
 
 func TestConfigPrecedence(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	env := map[string]string{
-		dataDirEnv:       envDir,
-		linkSocketEnv:    envLink,
+		dataDirEnv:       envDir(),
+		linkSocketEnv:    envLink(),
 		workerNameEnv:    "env-worker",
-		vmImageEnv:       envImage,
+		vmImageEnv:       envImage(),
 		healthAddressEnv: envHealth,
 		logLevelEnv:      "debug",
 		logFormatEnv:     envFormat,
@@ -178,7 +208,7 @@ func TestConfigPrecedence(t *testing.T) {
 
 	cfg := loadNamed(t, env)
 
-	if cfg.dataDir != envDir || cfg.linkSocket != envLink {
+	if cfg.dataDir != envDir() || cfg.linkSocket != envLink() {
 		t.Errorf("paths = (%q, %q)", cfg.dataDir, cfg.linkSocket)
 	}
 
@@ -186,8 +216,8 @@ func TestConfigPrecedence(t *testing.T) {
 		t.Errorf("name = %q, want flag-worker", cfg.name)
 	}
 
-	if cfg.vmImage != envImage {
-		t.Errorf("vmImage = %q, want /tmp/env-vm.tar", cfg.vmImage)
+	if cfg.vmImage != envImage() {
+		t.Errorf("vmImage = %q, want %q", cfg.vmImage, envImage())
 	}
 
 	if cfg.healthAddress != envHealth || cfg.logFormat != envFormat {
@@ -198,25 +228,26 @@ func TestConfigPrecedence(t *testing.T) {
 // Safety: a variable of the other afakt-worker, without NEXT, changes no setting.
 func TestIgnoresNamesWithoutNext(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	old := map[string]string{
-		"AFAKT_STORAGE_ASSETS": envDir,
-		"AFAKT_LINK_SOCKET":    envLink,
+		"AFAKT_STORAGE_ASSETS": envDir(),
+		"AFAKT_LINK_SOCKET":    envLink(),
 		"AFAKT_WORKER_NAME":    "env-worker",
-		"AFAKT_VM_IMAGE":       envImage,
+		"AFAKT_VM_IMAGE":       envImage(),
 		"AFAKT_HEALTH_ADDRESS": envHealth,
 		"AFAKT_LOG_LEVEL":      "debug",
 		"AFAKT_LOG_FORMAT":     envFormat,
 	}
 
-	cfg := loadNamed(t, old, testDataDirFlag, testLinkFlag)
+	cfg := loadNamed(t, old, testDataDirFlag(), testLinkFlag())
 	if cfg.vmImage != "" || cfg.healthAddress != defaultHealthAddress ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat {
 		t.Errorf("an old name changed an optional setting: %+v", cfg)
 	}
 
 	// Each of the three required settings, with the other two as flags.
-	required := []string{testDataDirFlag, testLinkFlag, testNameFlag}
+	required := []string{testDataDirFlag(), testLinkFlag(), testNameFlag}
 	for i, flag := range required {
 		var stdout, stderr bytes.Buffer
 
@@ -232,15 +263,16 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 // Safety: the flag for the VM image wins over the environment, also when it's empty.
 func TestVMImageFlag(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	env := map[string]string{
-		dataDirEnv:    envDir,
-		linkSocketEnv: envLink,
-		vmImageEnv:    envImage,
+		dataDirEnv:    envDir(),
+		linkSocketEnv: envLink(),
+		vmImageEnv:    envImage(),
 	}
 
 	for _, test := range []struct{ flag, want string }{
-		{"--vm-image=/tmp/flag-vm.tar", "/tmp/flag-vm.tar"},
+		{"--vm-image=" + absolute("/tmp/flag-vm.tar"), absolute("/tmp/flag-vm.tar")},
 		{"--vm-image=", ""},
 	} {
 		if cfg := loadNamed(t, env, test.flag); cfg.vmImage != test.want {
@@ -404,7 +436,8 @@ func waitReady(
 	}
 }
 
-func runSecondWorker(t *testing.T, dataDir, linkSocket, wantErr string) {
+// runSecondWorker starts another worker, which has to stop with one of the errors wanted.
+func runSecondWorker(t *testing.T, dataDir, linkSocket string, wanted ...string) {
 	t.Helper()
 
 	var stderr bytes.Buffer
@@ -420,9 +453,12 @@ func runSecondWorker(t *testing.T, dataDir, linkSocket, wantErr string) {
 		defaultModules(),
 	)
 
-	if status == 0 || !strings.Contains(stderr.String(), wantErr) {
-		t.Fatalf("second worker (%s): status=%d stderr=%q, want substring %q",
-			dataDir, status, stderr.String(), wantErr)
+	found := slices.ContainsFunc(wanted, func(want string) bool {
+		return strings.Contains(stderr.String(), want)
+	})
+	if status == 0 || !found {
+		t.Fatalf("second worker (%s): status=%d stderr=%q, want one of %q",
+			dataDir, status, stderr.String(), wanted)
 	}
 }
 
@@ -433,15 +469,25 @@ func assertDuplicateWorkersRefused(t *testing.T, dataDir, linkSocket string) {
 
 	runSecondWorker(t, dataDir, linkSocket, wantLocked)
 
-	// Symlinked data folder is refused by privatefolder.Prepare.
 	symlinkDir := filepath.Join(t.TempDir(), "link-dir")
 
 	err := os.Symlink(dataDir, symlinkDir)
 	if err != nil {
-		t.Fatal(err)
+		// Windows lets only some accounts make links. CI's account is one.
+		t.Logf("no links here, so no worker on one is tried: %v", err)
+
+		return
 	}
 
-	runSecondWorker(t, symlinkDir, linkSocket, "not a directory")
+	// Linux and macOS refuse a linked data folder, and follow a linked parent to the lock.
+	// Windows follows a link only for some sessions, and refuses the folder otherwise.
+	linked, parent := []string{"not a directory"}, []string{wantLocked}
+	if folderstest.ListDecides {
+		linked = []string{wantLocked, "prepare worker data folder"}
+		parent = linked
+	}
+
+	runSecondWorker(t, symlinkDir, linkSocket, linked...)
 
 	// Symlinked parent pointing to the same folder is refused by the lock.
 	symlinkParent := filepath.Join(t.TempDir(), "parent-link")
@@ -451,7 +497,7 @@ func assertDuplicateWorkersRefused(t *testing.T, dataDir, linkSocket string) {
 		t.Fatal(err)
 	}
 
-	runSecondWorker(t, filepath.Join(symlinkParent, filepath.Base(dataDir)), linkSocket, wantLocked)
+	runSecondWorker(t, filepath.Join(symlinkParent, filepath.Base(dataDir)), linkSocket, parent...)
 }
 
 func newLifecycleModule(t *testing.T, saveLink func(sdk.Config)) moduleSet {
@@ -548,11 +594,10 @@ func assertServerTransitions(
 }
 
 func TestWorkerLifecycle(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
-	dataDir := t.TempDir()
-	linkSocket := filepath.Join(t.TempDir(), "link.sock")
+	dataDir := filepath.Join(folderstest.ShortAbsolute(t), "d")
+	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
 
 	var gotLink sdk.Config
 
@@ -573,9 +618,9 @@ func TestWorkerLifecycle(t *testing.T) {
 		t.Errorf("expected %s=false before server starts, got %v", serverLinkCheckName, checks)
 	}
 
-	info, err := os.Stat(dataDir)
-	if err != nil || info.Mode().Perm() != 0o700 {
-		t.Errorf("data dir mode = %v, err = %v; want 700", info, err)
+	// Safety: the worker makes its data folder for this user alone.
+	if got, want := folderstest.Rules(t, dataDir), folderstest.Private(t); got != want {
+		t.Errorf("who can open the data folder: %s, want %s", got, want)
 	}
 
 	assertServerTransitions(t, httpClient, gotLink, healthAddr, dataDir, linkSocket)
@@ -645,10 +690,10 @@ func newShutdownModule(
 }
 
 func TestShutdownOrder(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dataDir := t.TempDir()
-	linkSocket := filepath.Join(t.TempDir(), "link.sock")
+	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
 	stub := startStubLinkServer(t, linkSocket)
 
 	defer stub.stop()
@@ -705,10 +750,11 @@ func TestShutdownOrder(t *testing.T) {
 }
 
 func TestModuleErrorStopsWorker(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
+	needsUnelevated(t)
 
 	dataDir := t.TempDir()
-	linkSocket := filepath.Join(t.TempDir(), "link.sock")
+	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
 	stub := startStubLinkServer(t, linkSocket)
 
 	defer stub.stop()
@@ -757,10 +803,10 @@ func TestModuleErrorStopsWorker(t *testing.T) {
 }
 
 func TestModuleStopTimeout(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
 	dataDir := t.TempDir()
-	linkSocket := filepath.Join(t.TempDir(), "link.sock")
+	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
 
 	release := make(chan struct{})
 	defer close(release)
@@ -792,6 +838,7 @@ func TestModuleStopTimeout(t *testing.T) {
 
 	log := newLogger(&logBuf, 0, "json")
 	opts := runtimeOptions{
+		token: fakeToken(false),
 		probe: probeTiming{
 			initialBackoff: 20 * time.Millisecond,
 			maxBackoff:     50 * time.Millisecond,
@@ -815,16 +862,54 @@ func TestModuleStopTimeout(t *testing.T) {
 	}
 }
 
+type fakeToken bool
+
+func (f fakeToken) IsElevated() bool { return bool(f) }
+
+// Safety: with an administrator's rights, the worker makes no folder and starts no
+// module, so nothing inherits the rights. AFAKT_ALLOW_ELEVATED doesn't change that.
+func TestElevatedRefused(t *testing.T) {
+	t.Parallel()
+
+	var cfg workerConfig
+
+	cfg.dataDir = filepath.Join(t.TempDir(), "worker")
+
+	opts := defaultRuntimeOptions()
+	opts.token = fakeToken(true)
+
+	var mods moduleSet
+
+	mods.register = func(context.Context, moduleDeps) ([]runnerFunc, error) {
+		t.Error("a module was built")
+
+		return nil, nil
+	}
+	allowed := func(string) (string, bool) { return "1", true }
+	log := slog.New(slog.DiscardHandler)
+
+	err := serve(t.Context(), log, cfg, "test", allowed, mods, opts)
+	if !errors.Is(err, process.ErrElevated) ||
+		!strings.Contains(err.Error(), "shell that isn't elevated") {
+		t.Errorf("serve() = %v; want %v and what to do", err, process.ErrElevated)
+	}
+
+	_, err = os.Lstat(cfg.dataDir)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the data folder: %v; want none", err)
+	}
+}
+
 func TestBuildPassesVMImage(t *testing.T) {
 	t.Parallel()
 
-	const vmPath = "/tmp/local-vm.tar"
+	vmPath := absolute("/tmp/local-vm.tar")
 
 	var got string
 
 	cfg := workerConfig{
-		dataDir:       "/tmp/afw",
-		linkSocket:    "/tmp/afw/link.sock",
+		dataDir:       absolute("/tmp/afw"),
+		linkSocket:    absolute("/tmp/afw/link.sock"),
 		name:          testWorkerName,
 		vmImage:       vmPath,
 		healthAddress: "127.0.0.1:0",
@@ -857,9 +942,9 @@ func TestBuildPassesVMImage(t *testing.T) {
 func emptyEnv(string) (string, bool) { return "", false }
 
 func TestLinkClientRefusesNonSocketAndSymlink(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+	t.Parallel()
 
-	dir := t.TempDir()
+	dir := folderstest.ShortAbsolute(t)
 	regularFile := filepath.Join(dir, "not-a-socket")
 
 	err := os.WriteFile(regularFile, []byte("x"), 0o600)
@@ -883,7 +968,10 @@ func TestLinkClientRefusesNonSocketAndSymlink(t *testing.T) {
 
 	err = os.Symlink(realSocket, symSocket)
 	if err != nil {
-		t.Fatal(err)
+		// Windows lets only some accounts make links. CI's account is one.
+		t.Logf("no links here, so no link to a socket is tried: %v", err)
+
+		return
 	}
 
 	symLink := newLinkConn(symSocket, defaultProbeTiming())

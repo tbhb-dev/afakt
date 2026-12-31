@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
@@ -57,7 +56,7 @@ func (s Supervisor) Supervise(
 		cancel()
 
 		if proxy != nil {
-			<-proxy.done
+			err = proxy.why(err)
 		}
 
 		return nil, err
@@ -71,9 +70,7 @@ func (s Supervisor) Supervise(
 
 		_ = guest.Close()
 
-		<-proxy.done
-
-		return nil, err
+		return nil, proxy.why(err)
 	}
 
 	drain, cutOutput := context.WithCancel(ctx)
@@ -125,7 +122,7 @@ func (s Supervisor) connect(
 	environment.github = len(document.Credentials) != 0
 	environment.placeholders = placeholders
 
-	conn, err := acceptFile(ctx, instance.Guest)
+	conn, err := accept(ctx, instance.Guest)
 	if err != nil {
 		return nil, nil, environment, err
 	}
@@ -205,10 +202,12 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		GuestCertificate: instance.Identity.Guest,
 		AllowPrivate:     nil,
 		Credentials:      nil,
+		Inherited:        nil,
 	}, nil
 }
 
-func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
+// accept takes the boot's one guest connection, which nothing reads here.
+func accept(ctx context.Context, listener net.Listener) (net.Conn, error) {
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()
 
@@ -219,14 +218,7 @@ func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
 		return nil, fmt.Errorf("accept the boot's guest: %w", errors.Join(context.Cause(ctx), err))
 	}
 
-	defer func() { _ = guest.Close() }()
-
-	descriptor, err := proxyproc.GuestFile(guest)
-	if err != nil {
-		return nil, fmt.Errorf("pass the guest's socket to the workload proxy: %w", err)
-	}
-
-	return descriptor, nil
+	return guest, nil
 }
 
 func createAndStart(
@@ -247,9 +239,9 @@ func createAndStart(
 	create.Hold, create.Tty, create.Stdin = false, false, instance.Receipt.StdinContent != nil
 	environment.apply(&create, instance.Receipt.LLMProfile)
 
-	_, err = guest.CreateContainerWithResponse(ctx, create)
+	err = createContainer(ctx, guest, instance, create)
 	if err != nil {
-		return fmt.Errorf("create the claimed instance's container: %w", err)
+		return err
 	}
 
 	if instance.SignedIn != nil {
@@ -276,6 +268,25 @@ func createAndStart(
 
 	if instance.Ran != nil {
 		instance.Ran()
+	}
+
+	return nil
+}
+
+// createContainer creates the claimed instance's container, which mounts the
+// workspace, so the workspace gets its files first.
+func createContainer(
+	ctx context.Context, guest *guestclient.Session, instance vmprovider.Boot,
+	create guestclient.ContainerCreate,
+) error {
+	err := hydrate(ctx, guest, instance, create)
+	if err != nil {
+		return err
+	}
+
+	_, err = guest.CreateContainerWithResponse(ctx, create)
+	if err != nil {
+		return fmt.Errorf("create the claimed instance's container: %w", err)
 	}
 
 	return nil

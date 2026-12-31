@@ -28,6 +28,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [An agent launch ends without a valid result](../../faults/agent-result-invalid.md)
 - [Temporal loses an agent launch's result](../../faults/agent-result-lost.md)
 - [A worker is older than the server](../../faults/worker-older-than-server.md)
+- [Someone starts a worker with an administrator's rights](../../faults/worker-run-as-administrator.md)
 - [A running command loses its connection](../../faults/client-disconnects.md)
 - [The shell hook can't read a call or write its answer](../../faults/command-hook-stream-broken.md)
 - [A command's input stops halfway](../../faults/command-input-cut.md)
@@ -126,6 +127,8 @@ When the scheduler begins to place instances, decide again which of these needs 
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
 
 [Adding a repository fails](../../faults/repository-add-fails.md): no route or command calls the add yet. Once one does, whoever asks for the repository gets the error.
+
+On Windows, whoever starts a workload gets the error of [a full disk](../../faults/windows-disk-full.md) or of [a compressed or encrypted folder](../../faults/windows-disk-folder-compressed.md).
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 

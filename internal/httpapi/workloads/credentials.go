@@ -102,7 +102,12 @@ func specRefusal(body []byte) error {
 		}
 	}
 
-	return unpinned(body)
+	err := unpinned(body)
+	if err != nil {
+		return err
+	}
+
+	return badWorkspace(body)
 }
 
 // placeholderRefusal names fields rejected by the schema without quoting their values.

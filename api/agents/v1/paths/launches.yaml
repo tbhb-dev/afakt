@@ -37,8 +37,7 @@ post:
       description: 'PromptTooLarge or RequestTooLarge: the prompt or request is over its limit.'
     '422':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'ProfileNotReady or UnsupportedRepository: the profile is unavailable, or the request has a
-        repository, which a workload can''t have yet.'
+      description: 'ProfileNotReady: the profile is unavailable.'
     '503':
       description: TemporalUnavailable, SecretStoreUnavailable, or Cancelled. If Location is present, the server has
         recorded the launch, so look up the result there before submitting again.

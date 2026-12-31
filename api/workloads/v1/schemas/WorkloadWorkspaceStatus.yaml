@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: 'What a workspace from a repository started with: the commit, and the branch if there is one.'
+type: object
+additionalProperties: false
+required: [commit]
+properties:
+  commit:
+    description: The whole ID of the commit that the workspace started with.
+    type: string
+    maxLength: 64
+    pattern: '^([0-9a-f]{40}|[0-9a-f]{64})$'
+  branch:
+    description: The branch that the workspace started on. It's missing with a detached HEAD.
+    type: string
+    maxLength: 255

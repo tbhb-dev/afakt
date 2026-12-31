@@ -18,3 +18,11 @@ func New(_, _ string) hypervisor.Driver { return vz.Driver{} }
 
 // Commands returns the modes that afakt-workload offers on macOS.
 func Commands() map[string]hypervisor.Command { return nil }
+
+// IsolationLevel is empty: macOS runs workloads with the isolation that afakt gives
+// by default.
+func IsolationLevel() string { return "" }
+
+// TakesLaunches says whether a worker here takes launches, after its check of this
+// computer returned checked.
+func TakesLaunches(checked error) bool { return checked == nil }

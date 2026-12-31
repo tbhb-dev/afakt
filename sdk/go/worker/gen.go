@@ -179,6 +179,9 @@ type InstanceClaimReceipt struct {
 
 	// Stopped Whether somebody has stopped the instance. The answer to a report says how.
 	Stopped bool `json:"stopped"`
+
+	// Workspace Where the workspace's files come from. Missing if it starts empty.
+	Workspace *WorkloadWorkspace `json:"workspace,omitempty"`
 }
 
 // InstanceClaimRequest A worker claims a reserved instance. Only the receipt lets it boot.
@@ -319,6 +322,9 @@ type InstanceStreamResult struct {
 	Size int `json:"size"`
 }
 
+// IsolationLevel An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+type IsolationLevel = workloads.IsolationLevel
+
 // JoinAnswer The worker that joined, with what it needs from then on.
 type JoinAnswer struct {
 	// Certificate The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
@@ -410,6 +416,9 @@ type WorkerReport struct {
 
 	// Instances An entry for each instance on this worker, from its preparation until the server has confirmed its end.
 	Instances *[]WorkerReportInstance `json:"instances,omitempty"`
+
+	// IsolationLevel The weaker isolation level of the worker's workloads. A worker without one sends none.
+	IsolationLevel *IsolationLevel `json:"isolationLevel,omitempty"`
 
 	// Labels The labels the worker supplies about its computer.
 	Labels WorkerReportLabels `json:"labels"`
@@ -555,6 +564,12 @@ type WorkloadOutputAnswer struct {
 
 // WorkloadResources The size of the virtual machine.
 type WorkloadResources = workloads.WorkloadResources
+
+// WorkloadWorkspace Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+type WorkloadWorkspace = workloads.WorkloadWorkspace
+
+// WorkloadWorkspaceGit A repository that the guest clones into the empty workspace, before the first container of the first instance. A later instance leaves the files alone.
+type WorkloadWorkspaceGit = workloads.WorkloadWorkspaceGit
 
 // InstanceID defines model for InstanceID.
 type InstanceID = string

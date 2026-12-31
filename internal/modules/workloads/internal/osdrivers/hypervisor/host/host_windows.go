@@ -5,28 +5,23 @@
 package host
 
 import (
-	"context"
-
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/windows/hcs"
 )
 
-// New returns this system's driver.
+// New returns this system's driver. The guest's console goes to a file in dir.
 //
 //nolint:ireturn // Callers must not see which system's driver they have.
-func New(_, _ string) hypervisor.Driver { return None{} }
+func New(_, dir string) hypervisor.Driver { return hcs.Driver{Console: hcs.ConsoleFile(dir)} }
 
 // Commands returns the modes that afakt-workload offers on Windows.
 func Commands() map[string]hypervisor.Command { return nil }
 
-// None is [hypervisor.None] that says which systems run local workloads.
-type None struct{ hypervisor.None }
+// IsolationLevel is the Hyper-V group's: without afakt's VM service, the worker's
+// account controls every virtual machine on its computer.
+func IsolationLevel() string { return workloads.HyperVGroup }
 
-// CheckHost returns an error that matches [hypervisor.ErrNone].
-func (None) CheckHost(context.Context) error { return systemError{} }
-
-// systemError is [hypervisor.ErrNone] with the text that a person reads on Windows.
-type systemError struct{}
-
-func (systemError) Error() string { return "local workloads require macOS or Linux" }
-
-func (systemError) Unwrap() error { return hypervisor.ErrNone }
+// TakesLaunches says whether a worker here takes launches, after its check of this
+// computer returned checked.
+func TakesLaunches(checked error) bool { return checked == nil }

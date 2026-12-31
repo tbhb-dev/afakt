@@ -117,6 +117,7 @@ go_test(
         "workload_exec_internal_test.go",
         "workload_exec_test.go",
         "workload_internal_test.go",
+        "workload_isolation_test.go",
         "workload_killed_internal_test.go",
         "workload_leave_internal_test.go",
         "workload_list_test.go",

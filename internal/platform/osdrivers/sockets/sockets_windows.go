@@ -62,6 +62,16 @@ func remove(path string, refused fs.FileInfo) error {
 
 func checkFolder(path string) error { return errors.Join(files.CheckPrivate(path)) }
 
+// Only an account on the folder's list can have made the socket.
+func checkOwner(path string, _ fs.FileInfo) error {
+	err := checkFolder(filepath.Dir(path))
+	if errors.Is(err, files.ErrNotPrivate) {
+		return fmt.Errorf("%w: %w", os.ErrPermission, err)
+	}
+
+	return err
+}
+
 // self names the account, not its SID, which is longer than a record's actor can be.
 func self() (string, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()

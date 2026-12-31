@@ -12,12 +12,6 @@ import (
 	"net/netip"
 )
 
-// The descriptors that the proxy inherits.
-const (
-	GuestDescriptor   = 3
-	ControlDescriptor = 4
-)
-
 // The errors have no part of the document, which holds secrets.
 var (
 	errDocument   = errors.New("the handover isn't a valid document")
@@ -48,6 +42,9 @@ type Document struct {
 	Credentials []Credential
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
+	// Inherited says where the proxy's two connections are, where their descriptors don't: on Windows. Only the
+	// package proxyinherit reads it, and it's no secret.
+	Inherited []byte
 }
 
 // wire is a Document as JSON, with its secrets as they are.
@@ -60,6 +57,7 @@ type wire struct {
 	GuestCertificate []byte           `json:"guestCertificate"`
 	Credentials      []wireCredential `json:"credentials,omitempty"`
 	AllowPrivate     []netip.AddrPort `json:"allowPrivate,omitempty"`
+	Inherited        []byte           `json:"inherited,omitempty"`
 }
 
 type wireCredential struct {
@@ -79,6 +77,7 @@ func (d Document) Encode(writer io.Writer) error {
 		GuestCertificate: d.GuestCertificate,
 		Credentials:      nil,
 		AllowPrivate:     d.AllowPrivate,
+		Inherited:        d.Inherited,
 	}
 	for _, credential := range d.Credentials {
 		out.Credentials = append(out.Credentials,
@@ -116,6 +115,7 @@ func Decode(from io.Reader) (Document, error) {
 		GuestCertificate: got.GuestCertificate,
 		Credentials:      nil,
 		AllowPrivate:     got.AllowPrivate,
+		Inherited:        got.Inherited,
 	}
 	for _, credential := range got.Credentials {
 		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {

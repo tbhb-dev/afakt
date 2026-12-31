@@ -28,8 +28,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/platform/egress"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -52,7 +52,7 @@ type Deps struct {
 	Handover io.Reader
 	Ready    io.Writer
 	Log      *slog.Logger
-	// Guest and Control are the guest's connection and the supervisor's socket. Nil means the descriptor that the
+	// Guest and Control are the guest's connection and the supervisor's socket. Nil for both means what the
 	// supervisor left.
 	Guest, Control net.Conn
 	// Outside connects to sites. Nil means the egress dialer with the policy and AllowPrivate targets.
@@ -191,23 +191,15 @@ func (m *Module) Run(ctx context.Context) error {
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.
 func (m *Module) inherit() error {
+	if m.guest != nil && m.control != nil {
+		return nil
+	}
+
 	var err error
 
-	if m.guest == nil {
-		m.guest, err = sockets.Inherited(handover.GuestDescriptor, "guest")
-		if err != nil {
-			return fmt.Errorf("the guest's connection: %w", err)
-		}
-	}
+	m.guest, m.control, err = proxyinherit.Inherit(m.document.Inherited)
 
-	if m.control == nil {
-		m.control, err = sockets.Inherited(handover.ControlDescriptor, "supervisor")
-		if err != nil {
-			return fmt.Errorf("the supervisor's socket: %w", err)
-		}
-	}
-
-	return nil
+	return err
 }
 
 // serve does the proxy's work on the guest's session until one of the two connections ends.

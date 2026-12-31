@@ -29,13 +29,17 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 )
 
 const (
-	testDataDirFlag = "--data-dir=/tmp/af"
-	testHealthFlag  = "--health-address=127.0.0.1:0"
-	healthListener  = "health"
+	testHealthFlag = "--health-address=127.0.0.1:0"
+	healthListener = "health"
 )
+
+// testDataDirFlag names a data folder that no test creates.
+func testDataDirFlag() string { return "--data-dir=" + absolute("/tmp/af") }
 
 var errUnexpectedResponse = errors.New("unexpected response")
 
@@ -49,7 +53,7 @@ type cliCase struct {
 }
 
 func cliCases() []cliCase {
-	dir := testDataDirFlag
+	dir := testDataDirFlag()
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, 0, "v1.2.3\n", ""},
@@ -124,7 +128,7 @@ func envLookup(env map[string]string) func(string) (string, bool) {
 func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 	t.Helper()
 
-	if cfg.dataDir != "/tmp/af" || cfg.healthAddress != defaultHealthAddress ||
+	if cfg.dataDir != absolute("/tmp/af") || cfg.healthAddress != defaultHealthAddress ||
 		cfg.secretKeyFile != "" ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
 		cfg.github != github.DefaultConfig() ||
@@ -175,7 +179,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 			err, errMissingDataDir)
 	}
 
-	cfg, err := loadWithEnv([]string{testDataDirFlag}, oldEnv)
+	cfg, err := loadWithEnv([]string{testDataDirFlag()}, oldEnv)
 	if err != nil {
 		t.Fatalf("load with old env: %v", err)
 	}
@@ -184,7 +188,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 
 	nextKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "next-key")
 	both := map[string]string{
-		dataDirEnv:           "/tmp/next-af",
+		dataDirEnv:           absolute("/tmp/next-af"),
 		healthAddressEnv:     "127.0.0.1:8081",
 		secretKeyFileEnv:     nextKeyPath,
 		logLevelEnv:          "warn",
@@ -200,7 +204,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 	}
 
 	want := serverConfig{
-		dataDir:           "/tmp/next-af",
+		dataDir:           absolute("/tmp/next-af"),
 		healthAddress:     "127.0.0.1:8081",
 		secretKeyFile:     nextKeyPath,
 		logLevel:          slog.LevelWarn,
@@ -496,13 +500,13 @@ func assertPrivatePaths(t *testing.T, dataDir, apiSocket, linkSocket string) {
 			return
 		}
 
-		if info.Mode().Perm() != 0o600 {
+		if !filestest.HasMode(info, 0o600) {
 			t.Errorf("%s mode = %o, want 600", socket, info.Mode().Perm())
 		}
 	}
 
 	info, err := os.Stat(dataDir)
-	if err != nil || info.Mode().Perm() != 0o700 {
+	if err != nil || !filestest.HasMode(info, 0o700) {
 		t.Errorf("data dir mode = %v, err = %v; want 700", info, err)
 	}
 
@@ -553,19 +557,9 @@ func assertRoutes(t *testing.T, apiSocket, linkSocket string) {
 	}
 }
 
-func TestServerLifecycle(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
-
-	dir := t.TempDir()
-	apiSocket := filepath.Join(dir, apiSocketFile)
-	linkSocket := filepath.Join(dir, linkSocketFile)
-
-	ctx1, cancel1 := context.WithCancel(t.Context())
-	defer cancel1()
-
-	healthAddr1, done1 := startServer(ctx1, t, dir, testModule(nil, nil))
-	assertPrivatePaths(t, dir, apiSocket, linkSocket)
+// saveNote stores a note in the database over the API's socket, and reads it back.
+func saveNote(t *testing.T, apiSocket, linkSocket string) {
+	t.Helper()
 
 	status, body := doRequest(
 		t, unixClient(apiSocket), http.MethodPost, "http://unix/probe/note?text=hello",
@@ -575,6 +569,22 @@ func TestServerLifecycle(t *testing.T) {
 	}
 
 	assertRoutes(t, apiSocket, linkSocket)
+}
+
+func TestServerLifecycle(t *testing.T) {
+	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
+	t.Setenv("TMPDIR", "/tmp")
+
+	dir := shortfoldertest.Data(t)
+	apiSocket := filepath.Join(dir, apiSocketFile)
+	linkSocket := filepath.Join(dir, linkSocketFile)
+
+	ctx1, cancel1 := context.WithCancel(t.Context())
+	defer cancel1()
+
+	healthAddr1, done1 := startServer(ctx1, t, dir, testModule(nil, nil))
+	assertPrivatePaths(t, dir, apiSocket, linkSocket)
+	saveNote(t, apiSocket, linkSocket)
 	assertReady(t, tcpClient(), healthAddr1)
 
 	var secondStderr bytes.Buffer
@@ -679,7 +689,7 @@ func TestShutdownOrder(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 	apiSocket := filepath.Join(dir, apiSocketFile)
 	slowGate := make(chan struct{})
 	entered := make(chan struct{})

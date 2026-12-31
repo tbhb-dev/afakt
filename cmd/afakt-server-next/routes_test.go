@@ -15,10 +15,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process/processtest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/models"
 	"go.tbhb.dev/afakt/sdk/go/secrets"
@@ -56,12 +59,9 @@ func writeTestKeyFile(t *testing.T, dir string) string {
 func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	binary, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -114,7 +114,7 @@ func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 func TestSecretRoutesRefuseUnknownCaller(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 	keyFile := writeTestKeyFile(t, dir)
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -223,6 +223,7 @@ func launchRouteCommand(
 	}
 	cmd.Env = []string{"HOME=" + root.Name(), configEnv + "=" + os.DevNull}
 	cmd.Stdout, cmd.Stderr = log, log
+	process.Interruptible(cmd)
 
 	err = errors.Join(cmd.Start(), log.Close())
 	if err != nil {
@@ -237,10 +238,7 @@ func stopRouteProcess(
 ) {
 	t.Helper()
 
-	err := cmd.Process.Signal(syscall.SIGTERM)
-	if err != nil {
-		t.Fatal(err)
-	}
+	processtest.Stop(t, cmd.Process)
 
 	select {
 	case <-finished:

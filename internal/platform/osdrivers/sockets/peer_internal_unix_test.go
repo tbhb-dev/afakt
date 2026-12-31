@@ -69,3 +69,22 @@ func TestOtherUser(t *testing.T) {
 		t.Errorf("same user %v, different user %v", same, different)
 	}
 }
+
+// Safety: a client trusts no socket that belongs to another user.
+func TestOtherOwner(t *testing.T) {
+	t.Parallel()
+
+	found, err := os.Stat(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	check(t, checkOwnedBy(found, os.Geteuid()))
+
+	err = checkOwnedBy(found, os.Geteuid()+1)
+	if !errors.Is(err, os.ErrPermission) {
+		t.Errorf("another user's socket: %v", err)
+	}
+}

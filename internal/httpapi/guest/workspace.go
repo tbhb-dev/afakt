@@ -168,3 +168,42 @@ func (h *Handler) TransferStatus(
 
 	_ = answer(writer, done.status, done.failed) // The host has the failure in its answer.
 }
+
+// HydrateWorkspace puts the files into the workspace.
+func (h *Handler) HydrateWorkspace(writer http.ResponseWriter, request *http.Request) {
+	var params guestclient.Hydrate
+	if !accept(writer, request, &params, checkHydrate) {
+		return
+	}
+
+	spec := ordinary(workloads.HydrateLimit)
+	spec.settles = true // Git has ended by the time of the answer.
+
+	h.serve(writer, request, spec, func(ctx context.Context) (any, error) {
+		status, err := h.guest.Hydrate(ctx, workloads.GuestHydration{
+			UID: params.Uid, GID: params.Gid, Names: texts(params.Names), Git: gitOf(params.Git),
+		})
+
+		result := guestclient.Hydrated{Commit: nil, Branch: nil}
+		if status.Commit != "" {
+			result.Commit = &status.Commit
+		}
+
+		if status.Branch != "" {
+			result.Branch = &status.Branch
+		}
+
+		return result, err
+	})
+}
+
+func gitOf(git *guestclient.HydrateGit) *workloads.JobGit {
+	if git == nil {
+		return nil
+	}
+
+	return &workloads.JobGit{
+		Repository: git.Repository, Ref: text(git.Ref), Branch: text(git.Branch),
+		CreateBranch: git.CreateBranch != nil && *git.CreateBranch,
+	}
+}
