@@ -134,11 +134,36 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		Stopped:    received.Stopped,
 		Command:    received.Command,
 		LLMProfile: received.LLMProfile,
+		Workspace:  received.Workspace,
 
 		StdinContent: received.StdinContent,
 	}
 
 	return claim, receipt, nil
+}
+
+// fail stores why the instance can't run, before any command may have run. A
+// reason that's there already stays.
+func (r *recorder) fail(reason string) error {
+	if r == nil {
+		return nil
+	}
+
+	return writeFirst(r.writer, r.dir, causeRecord, caused{
+		ManagedInstance: r.boot.ManagedInstance, Reason: reason, At: r.now().UTC().Round(0),
+		Grace: workloads.DefaultTerminationGrace,
+	})
+}
+
+// refused stores the reason of an instance whose workspace didn't get its files,
+// so that it ends with that reason.
+func (r *recorder) refused(failure error) error {
+	refused, found := errors.AsType[*workloads.WorkspaceError](failure)
+	if !found {
+		return nil
+	}
+
+	return r.fail(refused.Reason)
 }
 
 // errInput means that the folder doesn't have the whole input of its instance.

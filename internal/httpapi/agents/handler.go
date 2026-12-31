@@ -4,6 +4,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/apiroute"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	sdk "go.tbhb.dev/afakt/sdk/go/agents"
@@ -225,11 +227,31 @@ func launchOf(asked sdk.AgentLaunchRequest) (agents.Launch, error) {
 		launch.TimeLimitSeconds = *asked.TimeLimitSeconds
 	}
 
-	if asked.Repository != nil {
-		launch.RepositoryCommit = asked.Repository.Commit
-	}
+	launch.Workspace = workspaceOf(asked.Workspace)
 
 	return launch, nil
+}
+
+// workspaceOf is a request's workspace as a launch has it. The schema refuses an
+// empty ref or branch, which a launch would read as left out.
+func workspaceOf(asked *sdk.WorkloadWorkspace) *workloads.JobWorkspace {
+	if asked == nil {
+		return nil
+	}
+
+	git := &workloads.JobGit{
+		Repository: asked.Git.Repository, Ref: "", Branch: "",
+		CreateBranch: asked.Git.CreateBranch != nil && *asked.Git.CreateBranch,
+	}
+	if asked.Git.Ref != nil {
+		git.Ref = *asked.Git.Ref
+	}
+
+	if asked.Git.Branch != nil {
+		git.Branch = *asked.Git.Branch
+	}
+
+	return &workloads.JobWorkspace{Git: git}
 }
 
 func allowedCommands(settings *sdk.AgentHarnessSettings) []agents.AllowedCommand {
@@ -293,8 +315,6 @@ func known() []apiroute.Known {
 			"no such agent launch"),
 		apiroute.On(agents.ErrPromptTooLarge, http.StatusRequestEntityTooLarge, "PromptTooLarge",
 			agents.ErrPromptTooLarge.Error()),
-		apiroute.On(agents.ErrUnsupportedRepository, http.StatusUnprocessableEntity,
-			"UnsupportedRepository", "the server can't read this commit in this folder"),
 		apiroute.On(agents.ErrInvalidLaunch, http.StatusBadRequest, "InvalidRequest",
 			"the request isn't valid"),
 		apiroute.On(models.ErrNotFound, http.StatusNotFound, "ProfileNotFound",
@@ -314,7 +334,9 @@ func (h *Handler) fail(writer http.ResponseWriter, request *http.Request, err er
 	problem := apiroute.Find(known(), err)
 
 	if invalid, ok := errors.AsType[*agents.FieldError](err); ok && problem != nil {
-		problem.Fields = []problemdetails.Field{{Name: invalid.Field, Detail: problem.Message}}
+		problem.Fields = []problemdetails.Field{
+			{Name: invalid.Field, Detail: cmp.Or(invalid.Detail, problem.Message)},
+		}
 	}
 
 	if started, ok := errors.AsType[*unacknowledgedError](err); ok {

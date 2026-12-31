@@ -13,6 +13,18 @@ filegroup(
 )
 
 pytest_test(
+    name = "next_services_test",
+    srcs = glob(["next/**"]),
+    args = ["deploy/next/test_services.py"],
+    # No floor: the test reads service files, and measures no code of its own.
+    coverage = None,
+    path_tools = [
+        "//cmd/afakt-server-next",
+        "//cmd/afakt-worker-next",
+    ],
+)
+
+pytest_test(
     name = "server_update_test",
     srcs = [
         "compose/server/test_update.py",
