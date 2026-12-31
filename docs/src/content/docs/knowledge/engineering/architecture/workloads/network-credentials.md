@@ -202,7 +202,7 @@ Pending requests on a [frozen server connection](../../faults/server-hangs.md) f
 
 ### Errors
 
-An error from afakt has the format of the provider's own errors, so that the harness shows its text. The text starts with `afakt LLM gateway:`, and never contains a secret. The header `Afakt-Llm-Gateway-Error` has the code.
+Errors from afakt have the format of the provider's own, so that the harness shows their text. The text starts with `afakt LLM gateway:`, and never contains a secret. The header `Afakt-Llm-Gateway-Error` has the code.
 
 | Status and code | Reason |
 | --- | --- |
@@ -216,7 +216,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 403 `secret-not-found` | Somebody deleted the secret |
 | 403 `sign-in-not-renewed` | afakt couldn't get a usable access token when it tried to renew an `agy` or Codex sign-in |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
-| 401 `token-invalid` | No single token for models that the server accepts now |
+| 401 `token-invalid` | The request has no token for models, more than one, or one that the server doesn't accept now |
 | 403 `instance-not-current` | Its instance has ended, a newer one has its place, or no worker holds it |
 | 403 `profile-missing` | An instance that started without an LLM profile |
 | 404 `route-not-allowed` | The local token endpoint received a method or path other than `POST /token` |
@@ -235,7 +235,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 504 `upstream-timeout` | The gateway began forwarding and timed out before it had a complete provider response head |
 | 504 `server-hung` | The supervisor's connection stopped responding before the response head |
 
-`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. A `401` with the header `Afakt-Llm-Gateway-Error` comes from afakt, and every other `401` from the provider. The proxy gets new tokens after afakt's own, [without showing it to the program](../../../rfcs/0023-spiffe-identities/lifecycle.md#restarts) (planned). The answers about the instance, the LLM profile, and its secret have `X-Should-Retry: false`, which ends the agent's turn. Answers about the secret store, the database, and the audit log have `Retry-After: 5` instead, because those can come back by themselves.
+`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. A `401` with the header `Afakt-Llm-Gateway-Error` comes from afakt, and every other `401` from the provider. After one from afakt, the proxy gets new tokens [without showing it to the program](../../../rfcs/0023-spiffe-identities/lifecycle.md#restarts) (planned). The answers about the instance, the LLM profile, and its secret have `X-Should-Retry: false`, which ends the agent's turn. Answers about the secret store, the database, and the audit log have `Retry-After: 5` instead, because those can come back by themselves.
 
 When an error comes from the provider, the gateway passes it on unchanged. That includes a `401`. If the request had the secret, the log has the reason `secret-refused` for it.
 
