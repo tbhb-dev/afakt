@@ -122,7 +122,7 @@ func TestReissueRecordsTheToken(t *testing.T) {
 	must(t, json.Unmarshal(got.body, &answered))
 
 	if got.status != http.StatusOK || got.header.Get("Cache-Control") != "no-store" ||
-		answered.WorkloadAPIOrigin != supervisorsOrigin || answered.ExpiresInSeconds != 900 ||
+		answered.WorkloadAPIOrigin != supervisorsOrigin || answered.ExpiresInSeconds != 86400 ||
 		!strings.HasPrefix(string(answered.Token), "token.workload_of_the_stand.3.workload-api.") {
 		t.Errorf("got %s %s", got, got.body)
 	}

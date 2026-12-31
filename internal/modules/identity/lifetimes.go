@@ -17,8 +17,9 @@ const (
 	// CertificateBackdate is how long before its issue such a certificate starts, because
 	// a worker's clock can be behind the server's.
 	CertificateBackdate = 10 * time.Minute
-	// WorkloadAPITokenLifetime is how long a token for the workload API works.
-	WorkloadAPITokenLifetime = 15 * time.Minute
+	// WorkloadAPITokenLifetime is how long a token for the workload API works; it's
+	// 24 hours instead of 15 minutes because no supervisor renews its token yet.
+	WorkloadAPITokenLifetime = 24 * time.Hour
 	// TokenLifetime is how long a token for the API or the models works.
 	TokenLifetime = 5 * time.Minute
 	// SupervisorRenewalLimit is how long a supervisor can renew without its worker.
@@ -33,6 +34,7 @@ const (
 	// TokenKeyLifetime is how long a token key signs, also over restarts. If the server
 	// can't make another, the key signs for a second such time.
 	TokenKeyLifetime = 24 * time.Hour
-	// TokenKeyGrace is how much longer the tokens of the key before still count.
-	TokenKeyGrace = time.Hour
+	// TokenKeyGrace is how much longer the tokens of the key before still count; it's
+	// 25 hours instead of one hour because no supervisor renews its token yet.
+	TokenKeyGrace = 25 * time.Hour
 )
