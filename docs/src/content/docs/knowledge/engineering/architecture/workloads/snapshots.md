@@ -97,7 +97,7 @@ An agent never gets the conversations and settings in another one's home folder.
 - **The project's files are the new workload's own.** The source keeps its own, because this is a copy. A spec can't have both `fromSnapshot` and `workspace`.
 - **The CPU architecture has to be the same,** because programs on the disks run on no other. Another hypervisor works once [its trial](instance-trials.md) passes.
 - **The guest renews what has to be unique,** such as the machine ID and the SSH host keys. It also deletes stale locks, such as Git's `index.lock`, and files with the process IDs of services. The IDs of file systems and containers are the same as in the source, so nothing outside the machine may treat them as unique.
-- **After a failed start, the next one gets a fresh copy,** as long as no instance has run a command yet.
+- **If an instance fails before its main process runs, the next instance gets a fresh copy of the snapshot,** as long as no instance has run a command yet.
 
 **The scheduler prefers the worker that has the snapshot,** unless [other waiting work needs that one more](scheduling.md#a-pass-of-the-scheduler). If no slot is free there, that worker first suspends an idle conversation, starting with the snapshot's source. Any other worker has to fetch the disks from the server, which works only once the snapshot is `Stored`.
 
