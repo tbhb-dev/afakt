@@ -58,10 +58,16 @@ func TestInherited(t *testing.T) {
 		t.Error("took a pipe for a connection")
 	}
 
-	// Safety: the refused descriptor stays open, because it can be the runtime's own.
-	_, err = syscall.Write(ends[1], []byte("x"))
+	staysOpen(t, ends)
+}
+
+// Safety: a refused descriptor stays open, because it can be the runtime's own.
+func staysOpen(t *testing.T, pipe [2]int) {
+	t.Helper()
+
+	_, err := syscall.Write(pipe[1], []byte("x"))
 	if err == nil {
-		_, err = syscall.Read(ends[0], got)
+		_, err = syscall.Read(pipe[0], make([]byte, 1))
 	}
 
 	if err != nil {
