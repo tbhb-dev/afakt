@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -118,6 +119,8 @@ type testServer struct {
 	vouched *testClock
 	log     *serverLog
 	args    []string // Beside the data folder and the health address.
+	// models changes what the gateway for model requests gets, or is nil.
+	models func(*modelsserver.Deps)
 
 	// Set by the server's wiring before it listens.
 	keys   secrets.ServerKeys
@@ -206,6 +209,7 @@ func (s *testServer) modules() moduleSet {
 	mods := defaultModules()
 	mods.register = func(deps moduleDeps) (moduleHooks, error) {
 		deps.now, deps.vouchClock = s.clock.Now, s.vouched.Now
+		deps.models = s.models
 
 		module, hooks, err := wireModules(deps)
 		if err != nil {
