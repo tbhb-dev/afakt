@@ -19,3 +19,8 @@ x-afakt-verification:
     method: test
     level: part
     shows: "The host's certificate passes with a clock that's behind it, far behind it, or past its end."
+  three-hours-behind:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestGuestThreeHoursBehindSignsIn` sets the guest's clock three hours back, and it takes the certificate that the server has signed a moment before."

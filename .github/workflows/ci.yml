@@ -675,6 +675,7 @@ jobs:
           //internal/platform/spiffe/guestcheck:guestcheck_test //internal/guestclient:guestclient_test
           //internal/modules/workloads/internal/adapters/bootfiles:bootfiles_test
           ${{ runner.os == 'macOS' && '//internal/httpapi/guest:guest_test' || '' }}
+          //cmd/afakt-workload-next:afakt-workload-next_test
           //internal/httpapi/workload:workload_test //internal/httpapi/workloads:workloads_test
           //sdk/go/common:common_test //sdk/go/worker:worker_test //sdk/go/workload:workload_test
           //internal/modules/audit:audit_test //internal/modules/audit/afaktserver:afaktserver_test

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
 
 repo_files()
@@ -33,6 +33,25 @@ go_binary(
     }),
     visibility = ["//visibility:public"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_test(
+    name = "afakt-workload-next_test",
+    size = "small",
+    srcs = ["authority_test.go"],
+    data = [
+        ":afakt-workload-next",
+        "//cmd/afakt-worker-next",
+        "//cmd/afakt-workload-proxy-next",
+    ],
+    embed = [":afakt-workload-next_lib"],
+    env = {
+        "AFAKT_PROXY_BINARY": "$(rootpath //cmd/afakt-workload-proxy-next)",
+        "AFAKT_WORKER_BINARY": "$(rootpath //cmd/afakt-worker-next)",
+        "AFAKT_WORKLOAD_BINARY": "$(rootpath :afakt-workload-next)",
+    },
+    rundir = ".",
+    deps = ["//internal/platform/testutil"],
 )
 
 # The supervisor reads nothing from a guest (RFC 0019), so it links no code that does.

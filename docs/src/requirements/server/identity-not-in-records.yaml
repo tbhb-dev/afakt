@@ -26,6 +26,11 @@ x-afakt-verification:
     level: part
     platforms: [macOS, Linux, Windows]
     shows: "`TestWorkerAPINoSecretOfAProgramInARecord` joins a running worker to a running server, renews, removes it, and joins it again. Its search covers the logs of both, the audit records, the answers, and the records in the worker's folder. It looks there for each token, statement, and certificate request that went over the wire, and for the worker's lasting key."
+  hosts-key:
+    method: test
+    level: part
+    platforms: [macOS, Linux]
+    shows: "`TestNoHostKeyIsFound` of `internal/modules/workloads/internal/adapters/supervisor` starts and stops a workload, and fails a start. No file that the worker keeps has the key of the workload's certificate, and the supervisor has cleared its copy."
   launch:
     method: test
     level: part
