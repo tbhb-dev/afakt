@@ -70,7 +70,7 @@ The request has the step and its time limit. The workflow waits for [its ending]
 
 - **After `Fulfilled`,** the step is over, and its check follows.
 - **After `Duplicate`,** the workflow follows the linked request, whose ending counts in the same way. The step's time doesn't start again.
-- **After `Declined`, `Withdrawn`, or `Expired`,** the step has failed, with the reason, and the attempt goes back. If it was a way back, the attempt is `halfway`.
+- **After `Declined`, `Withdrawn`, or `Expired`,** the step has failed, with the reason, and the attempt goes back. For a way back, the attempt is then `halfway`.
 - **If the step's time is over first,** the step has failed too, and afakt withdraws the request, so that nobody acts on it later.
 
 ### Steps for an agent
