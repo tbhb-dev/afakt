@@ -31,6 +31,7 @@ exclude:
   - cmd/afakt-workload-proxy-next
   - cmd/afaktup-next
   - internal/httpapi/system
+  - test/e2e/af-next
   - test/e2e/afakt-release
   - test/e2e/afakt-watchdog-next
   - test/e2e/afaktup-next

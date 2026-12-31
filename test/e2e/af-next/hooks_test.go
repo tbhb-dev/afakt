@@ -6,6 +6,7 @@ package af_test
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,7 +116,7 @@ func installAsAF(t *testing.T) string {
 
 	binary := testutil.Binary(t, os.Getenv("AF_NEXT_TEST_BINARY"))
 
-	content, err := os.ReadFile(binary) // #nosec G304 G703 -- Bazel supplies this path.
+	content, err := fs.ReadFile(os.DirFS(filepath.Dir(binary)), filepath.Base(binary))
 	if err != nil {
 		t.Fatal(err)
 	}

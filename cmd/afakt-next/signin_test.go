@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -103,12 +104,11 @@ func serveWhileTyping(t *testing.T, listener net.Listener, keyboard io.Writer) {
 
 		_, _ = io.WriteString(answer, "{}")
 	}
-	//nolint:gosec,exhaustruct_v5 // Only the command connects.
-	server := &http.Server{Handler: http.HandlerFunc(handle)}
-
-	go func() { _ = server.Serve(listener) }()
-
-	t.Cleanup(func() { _ = server.Close() })
+	server := httptest.NewUnstartedServer(http.HandlerFunc(handle))
+	_ = server.Listener.Close()
+	server.Listener = listener
+	server.Start()
+	t.Cleanup(server.Close)
 }
 
 // readUntil returns what comes from a terminal, up to end.
