@@ -5,6 +5,7 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 
@@ -25,6 +26,13 @@ type Caller struct {
 	// Detail is what else Options.Caller found out about the caller, for the handlers
 	// of its routes. Nil means nothing.
 	Detail any //exhaustruct:optional
+	// Bound, if not nil, is what the server and the handler go on with, in place of the
+	// request that Options.Caller saw: its context derives from that one's, and can end
+	// sooner.
+	Bound *http.Request //exhaustruct:optional
+	// Release, if not nil, runs once the request is over. Options.Caller sets it for what it
+	// holds for a caller that it accepts.
+	Release func() //exhaustruct:optional
 }
 
 type (
@@ -38,6 +46,13 @@ func CallerFrom(ctx context.Context) (Caller, bool) {
 	caller, known := ctx.Value(callerKey{}).(Caller)
 
 	return caller, known
+}
+
+// refusal is an error of Options.Caller that writes its own answer, such as one in the
+// format that the caller's program reads.
+type refusal interface {
+	error
+	http.Handler
 }
 
 // SocketUser knows one caller: the server's own user, at the other end of a Unix socket of a
@@ -69,7 +84,12 @@ func (s *Server) check(response *answer, request *http.Request, open bool) (*Cal
 	default:
 		// Unlike refuse, this logs a failure of the server, such as an error without a status.
 		closeUnproven(response, request)
-		s.problems.Response(response, request, err)
+
+		if own, ok := errors.AsType[refusal](err); ok {
+			own.ServeHTTP(response, request)
+		} else {
+			s.problems.Response(response, request, err)
+		}
 
 		return nil, false
 	}
