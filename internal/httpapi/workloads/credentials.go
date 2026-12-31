@@ -71,16 +71,6 @@ func credentialViews(refs []workloads.CredentialReference) *[]api.WorkloadCreden
 	return &views
 }
 
-// fieldFailure answers an error about one field of a spec, or returns nil.
-func fieldFailure(err error) error {
-	answer := badField(err)
-	if answer == nil {
-		answer = credentialFailure(err)
-	}
-
-	return answer
-}
-
 // credentialFailure answers an error about the credentials of a spec, or returns nil.
 func credentialFailure(err error) error {
 	if field, ok := errors.AsType[*workloads.CredentialFieldError](err); ok {

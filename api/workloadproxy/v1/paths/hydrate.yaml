@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: hydrateWorkspace
+  summary: Set the guest's clock, and put a repository's files into the workspace.
+  description: >-
+    The guest clones the repository into the workspace, before the first container. The answer says what the workspace
+    started with. A refusal has the guest's reason, such as repository_refused or workspace_full.
+  requestBody:
+    required: true
+    description: The repository, and the user that the files belong to.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/Hydrate.yaml}
+  responses:
+    '200':
+      description: The workspace has its files.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Hydrated.yaml}
+    default:
+      description: The guest didn't do it.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The worker records with the server what the workspace started with.

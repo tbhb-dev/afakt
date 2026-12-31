@@ -175,7 +175,6 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 				StdinContent: nil,
 			}},
 			LLMProfile: "",
-			Workspace:  nil,
 			Credentials: []workloads.CredentialReference{{
 				Name: "forge",
 				GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
@@ -185,6 +184,7 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 					EnvNames: []string{"GH_TOKEN"}, Generate: true,
 				},
 			}},
+			Workspace: nil,
 		},
 	}
 

@@ -28,7 +28,7 @@ func recordWorkspace(
 	) (any, error) {
 		req, ok := request.(workloadhttp.RecordInstanceWorkspaceRequestObject)
 		if !ok || req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
-			req.Body.Branch == nil || *req.Body.Branch != "main" {
+			req.Body.Branch == nil || *req.Body.Branch != "trunk" {
 			return nil, errWrongRequest
 		}
 
@@ -74,7 +74,7 @@ func TestWorkloadWorkspaceOperation(t *testing.T) {
 		return
 	}
 
-	branch := "main"
+	branch := "trunk"
 
 	answer, err := client.RecordInstanceWorkspaceWithResponse(t.Context(), instanceID,
 		workload.InstanceWorkspace{
