@@ -86,7 +86,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	}
 
 	if showVersion {
-		_, err = fmt.Fprintf(proc.Stdout, "%s %s\n", programName, proc.Version)
+		_, err = fmt.Fprintln(proc.Stdout, proc.Version)
 
 		return cli.Exit(errors.Join(err), proc.Stderr, mode)
 	}

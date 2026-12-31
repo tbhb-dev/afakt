@@ -560,9 +560,11 @@ jobs:
           //internal/app/watchdog:watchdog_test
           //internal/modules/watchdog/internal/app:app_test
           //internal/bootstrap/localworkload:localworkload_test
+          //internal/platform/cliprompt:cliprompt_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
+          //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           //internal/adapter/outbound/installation:installation_test
@@ -598,8 +600,19 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/driver/... //internal/platform/osdrivers/...
           //internal/modules/workloads/internal/osdrivers/...
+          //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
+          //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
+          //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
+      # A passing test shows no log, so this one asks for it: the log has each new
+      # program's answer and the archive's sizes. No shell is named, so Windows keeps
+      # the one of the other steps.
+      - name: Run each new program from the packed archive
+        timeout-minutes: 20
+        run: >-
+          bazel test --config=ci --test_output=all --test_arg=-test.v
+          --test_filter=TestNewProgramsOfArchive //test/e2e/bundle:bundle_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
