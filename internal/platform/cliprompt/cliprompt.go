@@ -38,6 +38,9 @@ type Session struct {
 	stderr    io.Writer
 	interrupt func()
 	restore   func() error // It's nil while the terminal is as before.
+	// unescape ends what made the output act on escape codes. It comes after the last
+	// code, which is after restore.
+	unescape func() error
 	// pause ends the reading between questions, after which nothing reads the
 	// terminal. It reports whether a paste or an escape sequence is unfinished.
 	pause func() bool
@@ -47,7 +50,9 @@ type Session struct {
 // return [ErrInteractiveRequired] unless both are terminals. Ctrl+C outside a
 // question calls interrupt, because the terminal sends no signal for it then.
 func New(in io.Reader, stderr io.Writer, interrupt func()) *Session {
-	return &Session{in, stderr, interrupt, nil, func() bool { return false }}
+	none := func() error { return nil }
+
+	return &Session{in, stderr, interrupt, nil, none, func() bool { return false }}
 }
 
 // Close puts the terminal back as it was before the first question. Defer it where the
@@ -65,8 +70,8 @@ func (s *Session) Close() {
 		return
 	}
 
-	// The code below has only the descriptor, and a file that Go collects closes it.
-	defer runtime.KeepAlive(s.in)
+	// The code below has only the descriptors, and a file that Go collects closes its own.
+	defer runtime.KeepAlive(s)
 
 	text := marksOff
 	if s.pause() {
@@ -76,6 +81,7 @@ func (s *Session) Close() {
 	_ = s.restore()
 	s.restore = nil
 	_, _ = io.WriteString(s.stderr, text)
+	_ = s.unescape()
 }
 
 // Confirm asks a yes-or-no question. Enter takes the default, and a paste never
@@ -126,27 +132,27 @@ func confirm(pressed key, enter string) (string, error) {
 	return "", nil
 }
 
-// open returns a reader for the session's terminal.
-func (s *Session) open() (reader, error) {
+// open returns a reader for the session's terminal, and the descriptor of its output.
+func (s *Session) open() (reader, int, error) {
 	input, isFile := s.in.(*os.File)
 	output, isOutputFile := s.stderr.(*os.File)
 
 	if !isFile || !isOutputFile ||
 		!term.IsTerminal(int(input.Fd())) || !term.IsTerminal(int(output.Fd())) {
-		return reader{}, ErrInteractiveRequired
+		return reader{}, 0, ErrInteractiveRequired
 	}
 
 	terminal, err := newReader(int(input.Fd()))
 	if err != nil {
-		return reader{}, fmt.Errorf("%w: %w", ErrInteractiveRequired, err)
+		return reader{}, 0, fmt.Errorf("%w: %w", ErrInteractiveRequired, err)
 	}
 
-	return terminal, nil
+	return terminal, int(output.Fd()), nil
 }
 
 // run shows prompt and gives handle one key at a time until the prompt is done.
 func (s *Session) run(ctx context.Context, prompt string, handle handler) error {
-	terminal, err := s.open()
+	terminal, output, err := s.open()
 	if err != nil {
 		return err
 	}
@@ -155,7 +161,7 @@ func (s *Session) run(ctx context.Context, prompt string, handle handler) error 
 		return context.Cause(ctx) //nolint:wrapcheck // The caller compares it.
 	}
 
-	err = s.hide(terminal.fd)
+	err = s.hide(terminal.fd, output)
 	if err != nil {
 		return err
 	}
@@ -174,7 +180,7 @@ func (s *Session) run(ctx context.Context, prompt string, handle handler) error 
 
 // hide changes the terminal for the first question. For a later one, it ends what
 // ignore started.
-func (s *Session) hide(terminal int) error {
+func (s *Session) hide(terminal, output int) error {
 	if s.restore != nil {
 		s.pause()
 
@@ -185,6 +191,10 @@ func (s *Session) hide(terminal int) error {
 	if err == nil {
 		s.restore = func() error { return term.Restore(terminal, before) }
 		err = terminaldriver.KeepLines(terminal)
+	}
+
+	if err == nil {
+		s.unescape, err = terminaldriver.ObeyEscapes(output)
 	}
 
 	if err != nil {
