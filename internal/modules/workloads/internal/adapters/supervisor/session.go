@@ -348,41 +348,6 @@ func (f *follower) run(ctx context.Context, received *inbox) error {
 	}
 }
 
-func (f *follower) handleMessage(
-	ctx context.Context,
-	received *inbox,
-	identityEnded <-chan struct{},
-	said workloads.ProxyMessage,
-	open bool,
-) (bool, error) {
-	if !open {
-		return true, f.identityOr(identityEnded, f.lost(ctx, received.err))
-	}
-
-	if said.Kind == workloads.ProxyDisconnected {
-		return true, f.disconnected(said.Problem)
-	}
-
-	err := f.take(said)
-
-	return err != nil, err
-}
-
-func (f *follower) identityOr(identityEnded <-chan struct{}, fallback error) error {
-	select {
-	case <-identityEnded:
-		return f.identityOver()
-	default:
-		return fallback
-	}
-}
-
-func (f *follower) drainExpired() {
-	f.closeOutput()
-	logLine(f.log, "main output is incomplete: it didn't end within", f.limit, "of the exit")
-	f.report()
-}
-
 // take acts on one message.
 func (f *follower) take(said workloads.ProxyMessage) error {
 	switch said.Kind {
