@@ -634,7 +634,7 @@ jobs:
         if: runner.os == 'Windows'
         timeout-minutes: 10
         run: >-
-          bazel test --config=ci '--test_filter=TestFetchVMPinnedImage|TestInstanceFiles'
+          bazel test --config=ci --test_filter=TestInstanceFiles
           //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4

@@ -168,8 +168,8 @@ func (answer roundTrip) RoundTrip(request *http.Request) (*http.Response, error)
 }
 
 // Without a reference of its own, a workload gets the image that this system
-// boots. CI also runs this on Windows.
-func TestFetchVMPinnedImage(t *testing.T) {
+// boots. CI's Windows job picks this test by its name too.
+func TestInstanceFilesFromPinnedImage(t *testing.T) {
 	t.Parallel()
 
 	want, err := vmimage.Pinned(osdrivers.VMImageName(runtime.GOARCH))
