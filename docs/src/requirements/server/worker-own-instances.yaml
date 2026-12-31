@@ -22,7 +22,7 @@ x-afakt-verification:
   reissue:
     method: test
     level: part
-    shows: "`TestWorkloadAPIReissueOnlyOwn` of `cmd/afakt-server-next` asks the route to reissue for another worker's instance and for one that doesn't exist. The two answers are equal, apart from the ID of the request. A removed worker, an older run and an ended instance get no token either."
+    shows: "`TestWorkloadAPIReissueOnlyOwn` of `cmd/afakt-server-next` asks the route to reissue for another worker's instance and for one that doesn't exist. Apart from the ID of the request, both get the same answer. Neither does a removed worker, an older run or an ended instance get a token."
   other-routes:
     method: test
     level: part

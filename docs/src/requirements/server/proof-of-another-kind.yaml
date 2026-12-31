@@ -21,7 +21,7 @@ x-afakt-verification:
   workload-api:
     method: test
     level: part
-    shows: "`TestWorkloadAPIEachPair` of `cmd/afakt-server-next` shows each of them to the one route of the workload API, and a token with two audiences. Only a token for the workload API works there, and the server requests no certificate. The routes for models and signatures come with later changes."
+    shows: "`TestWorkloadAPIEachPair` of `cmd/afakt-server-next` shows each of them to the one route of the workload API, and a token with two audiences. Only a token for the workload API works there, and the server doesn't request a certificate. The routes for models and signatures come with later changes."
   rest-api:
     method: test
     level: part

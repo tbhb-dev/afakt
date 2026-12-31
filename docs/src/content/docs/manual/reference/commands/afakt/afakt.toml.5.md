@@ -156,10 +156,10 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 : Where supervisors and proxies reach the server, such as `https://workload-api.example.com:8444`, in the same form as `worker_api_origin`. A worker gets it from the server and passes it on. By default, the key is unset. Set it together with `worker_api_origin`: a worker without a workload API could join and never run anything. Flag: `--workload-api-origin`. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_ORIGIN`.
 
 `workload_api_addresses`
-: Which IP addresses the workload API listens on, `["127.0.0.1", "::1"]` by default. Each request needs a token there. Keep it on a private network. Flag: `--workload-api-address`, once for each. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_ADDRESSES`, with commas between them.
+: The IP addresses for supervisors and proxies, set like `worker_api_addresses`. Anybody who reaches one of them with a stolen token can use it until it ends. Flag: `--workload-api-address`. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_ADDRESSES`.
 
 `workload_api_port`
-: Which port those addresses use, 9441 by default. With 0, the system picks a free one. Flag: `--workload-api-port`. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_PORT`.
+: The port of the workload API, 9441 by default. A 0 works as it does for `worker_api_port`. Flag: `--workload-api-port`. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_PORT`.
 
 ## The web UI
 
