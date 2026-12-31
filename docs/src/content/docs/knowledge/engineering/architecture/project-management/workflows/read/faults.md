@@ -9,6 +9,9 @@ generated:
   at: "2026-12-29T07:08:38Z"
 tags: [afakt, project-management, integrations, workflows, architecture]
 sidebar: {label: Faults, order: 9}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/work-service/text-from-strangers.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

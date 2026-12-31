@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
+        "//internal/platform/cli/shellword",
         "//sdk/go",
         "//sdk/go/workers",
         "//vendor/github.com/spf13/cobra",

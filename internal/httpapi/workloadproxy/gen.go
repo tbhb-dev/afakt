@@ -35,6 +35,9 @@ type ServerInterface interface {
 	// SaveWorkspace End the containers, save the disks, and power the guest off.
 	// (POST /v1/save)
 	SaveWorkspace(w http.ResponseWriter, r *http.Request)
+	// HydrateWorkspace Set the guest's clock, and put a repository's files into the workspace.
+	// (POST /v1/workspace/hydrate)
+	HydrateWorkspace(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -135,6 +138,20 @@ func (siw *ServerInterfaceWrapper) SaveWorkspace(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SaveWorkspace(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HydrateWorkspace operation middleware
+func (siw *ServerInterfaceWrapper) HydrateWorkspace(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HydrateWorkspace(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -260,6 +277,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.GetMessages)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workspace/hydrate", wrapper.HydrateWorkspace)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container", wrapper.CreateContainer)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/start", wrapper.StartContainer)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/input", wrapper.SendInput)

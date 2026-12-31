@@ -577,11 +577,10 @@ func TestImageSignatureUnavailable(t *testing.T) {
 			fix.fetcher.Reporter = &reports
 
 			err := fix.image(t.Context(), t)
-			// Only a registry that can't answer gets more tries, and so reports.
+			// Both get more tries, and only a registry that can't answer names the error.
 			busy := test.status == http.StatusInternalServerError
-			news := map[bool]int{true: 2}[busy]
 
-			if err == nil || !strings.Contains(err.Error(), test.want) || len(reports) != news ||
+			if err == nil || !strings.Contains(err.Error(), test.want) || len(reports) != 2 ||
 				strings.Contains(err.Error(), "image-registry-unreachable: ") != busy ||
 				errors.Is(err, errdef.ErrNotFound) || len(*got) != 0 || len(fix.parts(t)) != 0 {
 				t.Errorf("%s: %v, checked %q, reports %q", test.failing, err, *got, reports)

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What the server has learned about the workload since it created it.
+type: object
+additionalProperties: false
+properties:
+  workspace: {description: What the workspace started with., $ref: ./WorkloadWorkspaceStatus.yaml}

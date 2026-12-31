@@ -93,7 +93,9 @@ func standingAnswer(
 		return answer, errClaimSpec
 	}
 
-	receipt.LLMProfile, receipt.StdinContent = spec.LLMProfile, stdinContent(spec)
+	receipt.LLMProfile, receipt.Workspace = spec.LLMProfile, spec.Workspace
+	receipt.StdinContent = stdinContent(spec)
+
 	if workload.TTL > 0 {
 		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL).UTC()
 	}
@@ -112,7 +114,24 @@ func stdinContent(spec workloads.JobSpec) *workloads.ContentRef {
 	return spec.Containers[0].StdinContent
 }
 
-var errClaimSpec = errors.New("the stored workload command or LLM profile is invalid")
+var errClaimSpec = errors.New("the stored workload command or spec is invalid")
+
+// RecordWorkspace keeps what the workspace of a claimed instance's workload
+// started with. The first answer stays, so a later instance changes nothing.
+func (c Claims) RecordWorkspace(
+	ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
+) error {
+	return c.held(ctx, domain.CredentialsMessage, claim, func(
+		ctx context.Context, _ domain.WorkerRow, workload workloads.WorkloadRecord,
+		_ domain.InstanceRecord,
+	) error {
+		if workload.Workspace.Commit != "" {
+			return nil
+		}
+
+		return errors.Join(c.store.SaveWorkspace(ctx, workload.ID, status))
+	})
+}
 
 // newClaim stores a claim: the run, the control number, the time, the deadline
 // and the workload's first claim.

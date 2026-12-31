@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package handover is the contract between the supervisor of a workload and its afakt-workload-proxy, the process that
-// the supervisor starts. The supervisor gives the proxy:
+// Package handover is the two contracts of the supervisor of a workload: with its worker, which starts it, and with its
+// afakt-workload-proxy, which it starts. Each has secrets, which go over a pipe or a socket.
+//
+// The worker writes one [Access] as JSON into a pipe that only the supervisor inherits. The supervisor reads it before
+// anything boots, with [ReceiveAccess]. The pipe then stays open and silent, and its end says that the worker is gone.
+//
+// The supervisor gives the proxy:
 //
 //   - a socket on the descriptor [GuestsDescriptor], which each connection of the guest that it accepted comes over,
 //     before TLS, until the guest has signed in,

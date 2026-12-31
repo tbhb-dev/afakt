@@ -45,8 +45,8 @@ func values() handover.Values {
 	}}
 }
 
-// written is what the supervisor writes to the proxy, one document after the other.
-func written(t *testing.T, given handover.Values) string {
+// handedOver is what the supervisor writes to the proxy, one document after the other.
+func handedOver(t *testing.T, given handover.Values) string {
 	t.Helper()
 
 	var sent bytes.Buffer
@@ -77,7 +77,7 @@ func read(text string) (handover.Document, handover.Values, error) {
 func TestTheProxyReadsWhatTheSupervisorWrote(t *testing.T) {
 	t.Parallel()
 
-	got, given, err := read(written(t, values()))
+	got, given, err := read(handedOver(t, values()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestTheProxyReadsWhatTheSupervisorWrote(t *testing.T) {
 		t.Errorf("the handover came out another one")
 	}
 
-	_, given, err = read(written(t, handover.Values{Credentials: nil}))
+	_, given, err = read(handedOver(t, handover.Values{Credentials: nil}))
 	if err != nil || len(given.Credentials) != 0 {
 		t.Errorf("without a credential: got %v", err)
 	}
@@ -149,7 +149,7 @@ func TestSecretsAreRedacted(t *testing.T) {
 func TestTheReaderRefuses(t *testing.T) {
 	t.Parallel()
 
-	good := written(t, values())
+	good := handedOver(t, values())
 	first, second, _ := strings.Cut(good, "}{")
 	first, second = first+"}", "{"+second
 

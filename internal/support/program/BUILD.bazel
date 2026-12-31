@@ -21,6 +21,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/driver/files",
+        "//internal/driver/filestest",
         "//internal/support/atomicfile",
     ],
 )
