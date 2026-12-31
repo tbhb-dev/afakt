@@ -6,6 +6,7 @@ package host_test
 import (
 	"errors"
 	"fmt"
+	"os"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -33,5 +34,21 @@ func TestNoHypervisor(t *testing.T) {
 
 	if len(host.Commands()) != 0 {
 		t.Error("Commands() isn't empty on Windows")
+	}
+}
+
+// Safety: a Windows worker without a VM driver takes a launch, so that it fails and
+// doesn't wait. One whose check failed for another reason takes none.
+func TestTakesLaunches(t *testing.T) {
+	t.Parallel()
+
+	for _, checked := range []error{nil, host.New("", "").CheckHost(t.Context())} {
+		if !host.TakesLaunches(checked) {
+			t.Errorf("TakesLaunches(%v) = false", checked)
+		}
+	}
+
+	if host.TakesLaunches(os.ErrNotExist) {
+		t.Error("TakesLaunches without a supervisor = true")
 	}
 }

@@ -97,7 +97,7 @@ func checkHypervisor(ctx context.Context) hypervisor {
 		name = ""
 	}
 
-	return hypervisor{name: name, ready: err == nil}
+	return hypervisor{name: name, ready: host.TakesLaunches(err)}
 }
 
 func (h hypervisor) Name() string        { return h.name }

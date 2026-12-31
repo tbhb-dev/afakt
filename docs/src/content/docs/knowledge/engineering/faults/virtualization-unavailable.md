@@ -82,4 +82,4 @@ Follow the error. Log out and in again after you add a user to a group. If the c
 
 ### Not built yet
 
-The plan is that a worker checks the computer when it starts, and that `afakt doctor` prints the result. Windows can't run workloads yet. A driver for Hyper-V is in the code, but nothing starts it.
+The plan is that a worker checks the computer when it starts, and that `afakt doctor` prints the result. Windows can't run workloads yet. A driver for Hyper-V is in the code, but nothing starts it. A named worker of `afakt-worker-next` on Windows still takes a launch. The launch ends as `Failed` with the reason `BootFailed`, and the worker logs `instance not booted` with the error.

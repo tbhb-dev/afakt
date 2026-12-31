@@ -27,27 +27,6 @@ func OwnedDir(folder string) error { return ownedDir(folder) }
 // changes nothing. On Windows, it always returns [errors.ErrUnsupported].
 func CheckOwnedDir(folder string) error { return checkOwnedDir(folder) }
 
-// SocketOwner returns the user ID that owns the Unix socket at path. Any other file,
-// also a symbolic link to a socket, gives [os.ErrInvalid]. An unknown owner gives
-// [errors.ErrUnsupported].
-func SocketOwner(path string) (int, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return 0, wrap("inspect socket", err)
-	}
-
-	if info.Mode().Type() != os.ModeSocket {
-		return 0, fmt.Errorf("%q isn't a socket: %w", path, os.ErrInvalid)
-	}
-
-	user, known := owner(info)
-	if !known {
-		return 0, wrap("find the owner of the socket", errors.ErrUnsupported)
-	}
-
-	return user, nil
-}
-
 // NextData returns the first offset at or after offset where file holds data, and
 // [io.EOF] when there's none. It can move the file's read and write position.
 func NextData(file *os.File, offset int64) (int64, error) { return nextData(file, offset) }

@@ -167,6 +167,28 @@ func TestOtherFolder(t *testing.T) {
 	}
 }
 
+// Safety: a client trusts no socket in a folder that another account can put one into.
+func TestOwnerOfOtherFolder(t *testing.T) {
+	t.Chdir(t.TempDir()) // The whole path can be too long for a socket.
+	check(t, folders.PrepareDirectory("d"))
+
+	listener, err := sockets.Listen(t.Context(), `d\s`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	check(t, sockets.CheckOwner(`d\s`))
+	setList(t, "d", "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA"+account(t)+
+		"(A;OICI;FA;;;WD)", windows.PROTECTED_DACL_SECURITY_INFORMATION)
+
+	err = sockets.CheckOwner(`d\s`)
+	if !errors.Is(err, os.ErrPermission) || !errors.Is(err, files.ErrNotPrivate) {
+		t.Errorf("a socket in a folder that everyone writes: %v", err)
+	}
+}
+
 // Both ends of a connection count as this user, and one that's closed or over TCP doesn't.
 func TestSockets(t *testing.T) {
 	t.Chdir(t.TempDir()) // The whole path can be too long for a socket.

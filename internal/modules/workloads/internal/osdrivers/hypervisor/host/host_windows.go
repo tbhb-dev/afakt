@@ -6,6 +6,7 @@ package host
 
 import (
 	"context"
+	"errors"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 )
@@ -17,6 +18,14 @@ func New(_, _ string) hypervisor.Driver { return None{} }
 
 // Commands returns the modes that afakt-workload offers on Windows.
 func Commands() map[string]hypervisor.Command { return nil }
+
+// TakesLaunches says whether a worker here takes launches, after its check of this
+// computer returned checked. It does also without a VM driver: the start of the VM then
+// fails, and the server shows the workload as failed rather than waiting. The run
+// build-afakt-rfc18-windows-driver-r1 replaces [None], and with it the second case.
+func TakesLaunches(checked error) bool {
+	return checked == nil || errors.Is(checked, hypervisor.ErrNone)
+}
 
 // None is [hypervisor.None] that says which systems run local workloads.
 type None struct{ hypervisor.None }
