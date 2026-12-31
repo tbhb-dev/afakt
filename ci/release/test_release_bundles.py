@@ -181,7 +181,10 @@ def test_the_build_makes_every_program(tmp_path: Path, system: str) -> None:
     assert made == {f"{name}-darwin_arm64" for name in PROGRAMS}
     calls = (stub / "calls").read_text().splitlines()
     signed = [Path(call.split()[-1]).name for call in calls if "vz.plist" in call]
-    assert signed == ["afakt-darwin_arm64", "afakt-workload-darwin_arm64"]
+    assert signed == [
+        f"{name}-darwin_arm64"
+        for name in ("afakt", "afakt-workload", "afakt-workload-next")
+    ]
 
 
 def test_the_signing_script_takes_every_program() -> None:
