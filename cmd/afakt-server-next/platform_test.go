@@ -6,7 +6,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-
 )
 
 // absolute makes a path that's absolute on Linux and macOS absolute on Windows too, which

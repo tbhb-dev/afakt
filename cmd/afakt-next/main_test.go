@@ -242,6 +242,7 @@ func TestHintsHaveTheSocket(t *testing.T) {
 // A request can hold a secret, so it goes only to a process of the same user.
 func TestSameUser(t *testing.T) {
 	t.Parallel()
+
 	folder, err := testutil.ShortFolder(shortName)
 	if err != nil {
 		t.Fatal(err)

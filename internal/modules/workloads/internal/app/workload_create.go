@@ -58,10 +58,7 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
-	// Any worker may get the start, now or after a failed try.
-	for _, worker := range workers {
-		created.WeakerIsolation = cmp.Or(created.WeakerIsolation, worker.IsolationLevel)
-	}
+	created.WeakerIsolation = weakestIsolation(workers)
 
 	for _, worker := range workers {
 		if !hasRoom(worker, time.Now(), s.version) {
@@ -75,6 +72,18 @@ func (s *ReportService) CreateWorkload(
 	}
 
 	return created, nil
+}
+
+// weakestIsolation is the weaker isolation level of any worker, or nothing. Any worker
+// may get the start, now or after a failed try.
+func weakestIsolation(workers []workloads.WorkerRecord) string {
+	var level string
+
+	for _, worker := range workers {
+		level = cmp.Or(level, worker.IsolationLevel)
+	}
+
+	return level
 }
 
 func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {

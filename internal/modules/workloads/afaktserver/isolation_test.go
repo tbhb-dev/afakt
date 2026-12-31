@@ -161,6 +161,7 @@ func afakt(
 	module, err := workloadsafakt.New(workloadsafakt.Deps{
 		Client:  func() (*sdk.Client, error) { return sdk.New(configOf(address)) },
 		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
+		ServerFlags: nil,
 	})
 	if err != nil {
 		panic(err)

@@ -68,7 +68,7 @@ func TestConsoleLimit(t *testing.T) {
 	info, err := os.Stat(path)
 	if err != nil || info.Size() != limit {
 		t.Fatalf("console: %v, %v; want %d bytes", info, err, limit)
-}
+	}
 }
 
 // Safety: a worker whose check of this computer failed takes no launch.

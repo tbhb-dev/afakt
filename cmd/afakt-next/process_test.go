@@ -103,6 +103,7 @@ func collect(t *testing.T) (*os.File, func() string) {
 // server to stop the workload.
 func TestClosedOutputStopsWorkload(t *testing.T) {
 	t.Parallel()
+
 	for name, both := range map[string]bool{"standard output": false, "both streams": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -141,6 +142,7 @@ func TestClosedOutputStopsWorkload(t *testing.T) {
 // Ctrl-C while the create request waits for its answer says that the workload may exist.
 func TestInterruptedCreate(t *testing.T) {
 	t.Parallel()
+
 	arrived := make(chan struct{})
 	hang := func(_ http.ResponseWriter, request *http.Request) {
 		// The server sees that the client has gone only after it has read the body.

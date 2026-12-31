@@ -18,6 +18,9 @@ const credentialSpec = `{"credentials":[{"name":"forge","githubPersonalAccessTok
 
 type credentialRecords struct{ *memory }
 
+// jobName names a job and its type.
+const jobName = "job"
+
 func (r credentialRecords) ReadCredentials(
 	_ context.Context,
 	claim workloads.Claim,
@@ -163,15 +166,16 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 	t.Parallel()
 
 	request := workloads.CreateWorkloadRequest{
-		ProjectID: projectID, Name: "job", RequestKey: "key", TTL: time.Hour,
+		ProjectID: projectID, Name: jobName, RequestKey: "key", TTL: time.Hour,
 		Spec: workloads.JobSpec{
-			Type:      "job",
+			Type:      jobName,
 			Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "tools@sha256:" + strings.Repeat("a", 64), Command: nil,
 				StdinContent: nil,
 			}},
 			LLMProfile: "",
+			Workspace:  nil,
 			Credentials: []workloads.CredentialReference{{
 				Name: "forge",
 				GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{

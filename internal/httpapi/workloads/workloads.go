@@ -265,11 +265,7 @@ func invalid() error {
 // failure answers an error of the module. An error without an answer here is a
 // failure of the server.
 func failure(err error) error {
-	answer := badField(err)
-	if answer == nil {
-		answer = credentialFailure(err)
-	}
-
+	answer := fieldFailure(err)
 	if answer != nil {
 		return answer
 	}

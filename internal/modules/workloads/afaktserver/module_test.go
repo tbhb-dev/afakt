@@ -23,9 +23,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -116,6 +116,9 @@ func start(t *testing.T) *server {
 
 	return srv
 }
+
+// mainName is the name of a workload's one container.
+const mainName = "main"
 
 // run starts the module on a database of its own, and returns how to stop it.
 func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
@@ -260,7 +263,7 @@ func spec() workloads.WorkloadSpec {
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
-			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
+			Name: mainName, Image: image, Command: []string{"claude", "--print", "hello"},
 			StdinContent: nil,
 		}},
 		LlmProfile: new("claude-code:primary"),

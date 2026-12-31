@@ -92,6 +92,7 @@ func TestInvocation(t *testing.T) {
 // recommends reaches the same server when a person pastes it.
 func TestRecommendedCommands(t *testing.T) {
 	t.Parallel()
+
 	const value = "made-up-value-for-this-test"
 
 	standIn := new(standInServer)
@@ -185,6 +186,7 @@ func failsWith(t *testing.T, server otherServer, stdin string, args ...string) s
 // A failed command says both versions and what to do, if the versions differ.
 func TestOtherServerVersion(t *testing.T) {
 	t.Parallel()
+
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
 	view := []string{workloadWord, "view", e2eWorkloadID}
@@ -287,6 +289,7 @@ func TestOtherVersionWorkloadRun(t *testing.T) {
 // TestWorkloadRunEndToEnd exercises workload run over a Unix socket stand-in server.
 func TestWorkloadRunEndToEnd(t *testing.T) {
 	t.Parallel()
+
 	standIn := new(standInServer)
 	socket := serve(
 		t,

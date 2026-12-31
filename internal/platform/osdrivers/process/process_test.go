@@ -32,7 +32,7 @@ const (
 	denied      = "denied"      // A job on Windows forbids a detached start.
 	catcher     = "catcher"     // Says when it waits for an interrupt, and ends when one arrives.
 	waiting     = "waiting"
-	awake       = "awake"       // Says that its main runs, and waits.
+	awake       = "awake" // Says that its main runs, and waits.
 )
 
 // TestMain is also the child.

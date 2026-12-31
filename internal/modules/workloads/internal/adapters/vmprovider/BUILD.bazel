@@ -30,6 +30,7 @@ go_library(
         "records.go",
         "seam.go",
         "serve.go",
+        "signed.go",
         "slot.go",
         "socket.go",
         "stop.go",
