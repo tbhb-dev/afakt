@@ -688,9 +688,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	w.control, w.guestEnd = supervisorEnd, guestEnd
 
 	log := slog.New(slog.NewJSONHandler(w.logs, nil))
-	link := serverlink.New(serverlink.Config{
-		Connect: modelproxy.ConnectServer, Clock: serverlink.SystemClock{}, Log: log,
-	})
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: log})
 
 	module, err := New(Deps{
 		Handover: &sent, Log: log, Link: link, Guests: only(hostEnd), Control: controlEnd,

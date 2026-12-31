@@ -570,9 +570,7 @@ func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, ne
 
 	verbose.Level = slog.LevelDebug
 	log := slog.New(slog.NewTextHandler(&l.proxyLog, &verbose))
-	l.link = serverlink.New(serverlink.Config{
-		Connect: modelproxy.ConnectServer, Clock: l.proxyClock, Log: log,
-	})
+	l.link = serverlink.New(serverlink.Config{Clock: l.proxyClock, Log: log})
 
 	guests := options.guests
 	if guests == nil {

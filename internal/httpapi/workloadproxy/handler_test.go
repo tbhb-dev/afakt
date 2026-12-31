@@ -37,7 +37,7 @@ func (i *inputs) SendInput(_ context.Context, data []byte) error {
 func routes(t *testing.T, containers workloads.GuestContainers) *http.ServeMux {
 	t.Helper()
 
-	link := serverlink.New(serverlink.Config{Connect: nil, Clock: nil, Log: nil})
+	link := serverlink.New(serverlink.Config{Clock: nil, Log: nil})
 
 	handler, err := workloadproxy.New(workloadproxy.Deps{Containers: containers, Server: link})
 	if err != nil || handler == nil {

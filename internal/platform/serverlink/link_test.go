@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -55,26 +56,6 @@ func (s sockets) Close() error {
 
 func (sockets) Addr() net.Addr { return &net.UnixAddr{Name: "test", Net: "unix"} }
 
-// connect is what the model proxy's connector does.
-func connect(ctx context.Context, conn *tls.Conn) (*http.ClientConn, error) {
-	var protocols http.Protocols
-
-	protocols.SetHTTP2(true)
-
-	transport := new(http.Transport)
-	transport.Protocols = &protocols
-	transport.DialTLSContext = func(context.Context, string, string) (net.Conn, error) {
-		return conn, nil
-	}
-
-	made, err := transport.NewClientConn(ctx, "https", "server:443")
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	return made, nil
-}
-
 type world struct {
 	t         *testing.T
 	link      *serverlink.Link
@@ -98,7 +79,7 @@ func newWorld(t *testing.T) *world {
 	made := &world{
 		t: t, clock: clock, authority: authority,
 		link: serverlink.New(serverlink.Config{
-			Connect: connect, Clock: clock, Log: slog.New(slog.DiscardHandler),
+			Clock: clock, Log: slog.New(slog.DiscardHandler),
 		}),
 		server:  serverlinktest.NewServer(t, authority.Server(t)),
 		sockets: sockets{connected: make(chan net.Conn), closed: make(chan struct{})},
@@ -627,6 +608,61 @@ func TestANewAuthorityEndsTheConnection(t *testing.T) {
 	}
 }
 
+// hushed is a socket whose network breaks without a word once cut says so: what goes out is lost, and nothing comes.
+type hushed struct {
+	net.Conn
+
+	cut *atomic.Bool
+}
+
+func (h hushed) Read(data []byte) (int, error) {
+	for {
+		count, err := h.Conn.Read(data)
+		if err != nil || !h.cut.Load() {
+			return count, err
+		}
+	}
+}
+
+func (h hushed) Write(data []byte) (int, error) {
+	if h.cut.Load() {
+		return len(data), nil
+	}
+
+	return h.Conn.Write(data)
+}
+
+// A server that goes silent gets noticed by the pings, and the link asks for the next socket within 10 s.
+func TestASilentConnectionIsDropped(t *testing.T) {
+	t.Parallel()
+
+	world := newWorld(t)
+
+	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", world.server.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cut := new(atomic.Bool)
+
+	world.replace(world.access("token"))
+	<-world.link.Wanted()
+
+	world.sockets.connected <- hushed{Conn: conn, cut: cut}
+
+	if got := world.get(); got.err != nil {
+		t.Fatal(got.err)
+	}
+
+	cut.Store(true)
+
+	select {
+	case <-world.link.Wanted():
+	case <-time.After(patience):
+		t.Error("the link kept a connection that says nothing")
+	}
+}
+
 // The end of the link ends a handshake that hangs, and every request that waits.
 func TestTheEndDoesNotWait(t *testing.T) {
 	t.Parallel()
@@ -714,7 +750,7 @@ func TestAccessCheck(t *testing.T) {
 		}
 
 		link := serverlink.New(serverlink.Config{
-			Connect: connect, Clock: serverlinktest.NewClock(), Log: slog.New(slog.DiscardHandler),
+			Clock: serverlinktest.NewClock(), Log: slog.New(slog.DiscardHandler),
 		})
 		if link.Replace(access) == nil {
 			t.Errorf("%s: the link took it", name)

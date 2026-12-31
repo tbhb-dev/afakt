@@ -17,9 +17,7 @@ import (
 
 // build puts the proxy together from its modules.
 func build(process cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
-	link := serverlink.New(serverlink.Config{
-		Connect: models.ConnectServer, Clock: serverlink.SystemClock{}, Log: log,
-	})
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: log})
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: process.Stdin, Log: log, Link: link,

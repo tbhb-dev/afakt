@@ -829,9 +829,7 @@ func githubProxy() error {
 		return errFixtureCA
 	}
 
-	link := serverlink.New(serverlink.Config{
-		Connect: modelproxy.ConnectServer, Clock: serverlink.SystemClock{}, Log: slog.Default(),
-	})
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: slog.Default()})
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: os.Stdin,

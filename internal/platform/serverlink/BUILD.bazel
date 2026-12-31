@@ -13,6 +13,7 @@ go_library(
         "access.go",
         "client.go",
         "clock.go",
+        "connect.go",
         "doc.go",
         "link.go",
     ],

@@ -25,14 +25,10 @@ const (
 	handshakeLimit = 5 * time.Second
 )
 
-// Connector starts HTTP/2 on a connection whose handshake is done and checked.
-type Connector func(ctx context.Context, conn *tls.Conn) (*http.ClientConn, error)
-
 // Config is what a [Link] needs.
 type Config struct {
-	Connect Connector
-	Clock   Clock
-	Log     *slog.Logger
+	Clock Clock
+	Log   *slog.Logger
 }
 
 // Link is a proxy's one way to the server. [Link.Replace] gives it what the supervisor sends, [Link.Serve] the sockets
@@ -318,7 +314,7 @@ func (l *Link) connect(ctx context.Context, conn net.Conn, set *held) (*http.Cli
 		return nil, fmt.Errorf("check the server: %w", err)
 	}
 
-	return l.config.Connect(ctx, secured)
+	return startHTTP2(ctx, secured)
 }
 
 // lose drops the connection once it can't be used anymore, and asks for the next socket.
