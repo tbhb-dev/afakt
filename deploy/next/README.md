@@ -1,0 +1,99 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Keep the new server and worker running
+
+These files start `afakt-server-next` and `afakt-worker-next` of one computer as services of your account, and start them again when they end. They're a step until `afaktup service` does this ([tbhb-dev/afakt#575](https://github.com/tbhb-dev/afakt/issues/575)), and then they go away.
+
+Install a release with `afaktup-next install` first, and run the commands here from `deploy/next`.
+
+## Settings
+
+Everything you write and everything the programs keep is in `~/afakt-next`. Make the folder, an empty settings file of the server, and the key of its secrets. These commands keep what's there:
+
+```sh
+mkdir -p -m 700 ~/afakt-next
+touch ~/afakt-next/server.toml
+[ -s ~/afakt-next/secrets.key ] || (umask 077 && openssl rand -base64 32 >~/afakt-next/secrets.key)
+```
+
+The server starts with an empty `server.toml`. It needs a table only for what you turn on, such as the web UI on port 8093:
+
+```toml
+[web]
+origin = "http://127.0.0.1:8093"
+```
+
+The worker needs a name and the path of the server's socket. A name is up to 63 lowercase letters, digits, and hyphens, and starts with a letter. On Linux, write both into `worker.env`. On macOS, they're in the worker's LaunchAgent, and you give the name when you install it.
+
+```sh
+printf 'AFAKT_NEXT_LINK_SOCKET=%s\nAFAKT_NEXT_WORKER_NAME=%s\n' "$HOME/afakt-next/server/link.sock" linux-1 >~/afakt-next/worker.env
+```
+
+## A restart of the worker
+
+A stop, a crash, or a restart of the worker still ends its running workloads, after about 10 seconds. No service setting prevents that, because the worker's own supervisors end them. [tbhb-dev/afakt#3242](https://github.com/tbhb-dev/afakt/pull/3242) is to change the worker. Until a release has that, restart the worker only when no workload runs that you care about.
+
+## Linux
+
+Your account needs access to `/dev/kvm`. Lingering starts the services at boot and keeps them after you sign out. Without it, they run only while you're signed in.
+
+```sh
+loginctl enable-linger "$USER"
+install -Dm644 -t ~/.config/systemd/user afakt-server-next.service afakt-worker-next.service
+systemctl --user daemon-reload
+systemctl --user enable --now afakt-server-next afakt-worker-next
+```
+
+Look at them. The worker shows up in the list within a minute.
+
+```sh
+systemctl --user status afakt-server-next afakt-worker-next
+journalctl --user -u afakt-server-next -u afakt-worker-next -f
+curl http://127.0.0.1:9450/readyz http://127.0.0.1:9451/readyz
+~/.local/share/afaktup-next/current/afakt-next worker list --socket ~/afakt-next/server/server.sock
+```
+
+Before you remove the services, stop your workloads with `afakt-next workload stop`.
+
+```sh
+systemctl --user disable --now afakt-worker-next afakt-server-next
+rm ~/.config/systemd/user/afakt-server-next.service ~/.config/systemd/user/afakt-worker-next.service
+systemctl --user daemon-reload
+```
+
+## macOS
+
+A LaunchAgent starts only once its user signs in, so nothing runs after a restart of the computer until then. Signing out ends the services and the workloads. Run these commands while signed in, with your worker's name in place of `mac-1`:
+
+```sh
+mkdir -p ~/Library/LaunchAgents
+for role in server worker; do
+  plist="$HOME/Library/LaunchAgents/dev.afakt.$role-next.plist"
+  sed -e "s|__HOME__|$HOME|g" -e "s|__WORKER_NAME__|mac-1|g" "dev.afakt.$role-next.plist" >"$plist"
+  launchctl bootstrap "gui/$(id -u)" "$plist"
+done
+```
+
+Look at them. Each program writes its log into `~/afakt-next`, and nothing rotates these files.
+
+```sh
+launchctl print "gui/$(id -u)/dev.afakt.server-next"
+launchctl print "gui/$(id -u)/dev.afakt.worker-next"
+tail -F ~/afakt-next/server.log ~/afakt-next/worker.log
+curl http://127.0.0.1:9450/readyz http://127.0.0.1:9451/readyz
+"$HOME/Library/Application Support/dev.afaktup-next/current/afakt-next" worker list --socket "$HOME/afakt-next/server/server.sock"
+```
+
+`launchctl kickstart -k "gui/$(id -u)/dev.afakt.worker-next"` restarts the worker. Before you remove the services, stop your workloads with `afakt-next workload stop`.
+
+```sh
+for role in worker server; do
+  launchctl bootout "gui/$(id -u)/dev.afakt.$role-next"
+  rm "$HOME/Library/LaunchAgents/dev.afakt.$role-next.plist"
+done
+```
+
+## Windows
+
+Windows has no service files here. Start the programs by hand.
