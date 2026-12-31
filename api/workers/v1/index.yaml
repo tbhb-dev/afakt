@@ -9,3 +9,5 @@ paths:
   /api/v1/workers/{ref}: {$ref: ./paths/worker.yaml}
   /api/v1/workers/{ref}/cordon: {$ref: ./paths/cordon.yaml}
   /api/v1/workers/{ref}/uncordon: {$ref: ./paths/uncordon.yaml}
+  /api/v1/worker-tokens: {$ref: ./paths/worker-tokens.yaml}
+  /api/v1/worker-tokens/{id}: {$ref: ./paths/worker-token.yaml}

@@ -39,6 +39,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [afakt can't delete a workload's files](../../faults/files-undeletable.md)
 - [GitHub can't check a new token](../../faults/github-token-check-unavailable.md)
 - [A workload fails to start](../../faults/guest-boot-fails.md)
+- [A Windows session refuses the link to the current version](../../faults/windows-junction-refused.md)
 - [The connection to a guest breaks](../../faults/guest-connection-breaks.md)
 - [A workload's guest stops answering](../../faults/guest-stops-answering.md)
 - [Something damages an image's disk in the cache](../../faults/image-disk-damaged.md)

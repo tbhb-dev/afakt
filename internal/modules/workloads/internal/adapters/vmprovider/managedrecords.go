@@ -44,6 +44,7 @@ func readClaim(
 
 	folder.Claimed = found && record.Ended == ""
 	folder.Deadline, folder.ExpiresAt = record.Deadline, record.ExpiresAt
+	folder.StdinContent = record.StdinContent
 
 	// The file appears only once it's whole.
 	_, noInput := os.Lstat(filepath.Join(dir, inputFile))
@@ -56,7 +57,7 @@ func readClaim(
 // begun says whether a boot of the instance has begun. An attempt agrees with the
 // marker, and follows the answer to a claim.
 func begun(dir string, instance intent, claimed bool, marker marked) (bool, error) {
-	var attempt marked
+	var attempt attempted
 
 	found, err := readRecord(dir, attemptRecord, &attempt)
 	if err != nil || !found {
@@ -66,7 +67,8 @@ func begun(dir string, instance intent, claimed bool, marker marked) (bool, erro
 	var none marked
 
 	unmarked := marker == none
-	if attempt.ManagedInstance != instance.ManagedInstance || !unmarked && attempt != marker ||
+	if attempt.ManagedInstance != instance.ManagedInstance ||
+		!unmarked && attempt.marked != marker ||
 		!claimed {
 		return true, fmt.Errorf("record %s of %s: %w", attemptRecord, dir, errContradiction)
 	}
@@ -84,7 +86,7 @@ func ranToEnd(dir string) bool {
 	attempt, attemptErr := readAttempt(dir, record.ManagedInstance)
 
 	return errors.Join(instanceErr, err, attemptErr) == nil && boot.hasEnd && !boot.finished.Lost &&
-		boot.contradiction(record.ManagedInstance) == "" && boot.marker == attempt
+		boot.contradiction(record.ManagedInstance) == "" && boot.marker == attempt.marked
 }
 
 // bootRecords are the records that a supervisor writes.

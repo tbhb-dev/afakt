@@ -38,9 +38,15 @@ go_test(
         "launch_linux_test.go",
         "terminal_linux_test.go",
     ],
-    data = ["//internal/modules/workloads/internal/entrypoint/testdata/launcher:uncovered"],
+    data = select({
+        "@platforms//cpu:x86_64": ["//cmd/afakt-entrypoint:entrypoint_amd64"],
+        "//conditions:default": ["//cmd/afakt-entrypoint"],
+    }),
     embed = [":entrypoint"],
-    env = {"AFAKT_LAUNCH": "$(rootpath //internal/modules/workloads/internal/entrypoint/testdata/launcher:uncovered)"},
+    env = select({
+        "@platforms//cpu:x86_64": {"AFAKT_LAUNCH": "$(rootpath //cmd/afakt-entrypoint:entrypoint_amd64)"},
+        "//conditions:default": {"AFAKT_LAUNCH": "$(rootpath //cmd/afakt-entrypoint)"},
+    }),
     rundir = ".",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__pkg__"],
