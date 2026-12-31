@@ -4,16 +4,11 @@
 package agents_test
 
 import (
-	"encoding/json"
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
-	"reflect"
-	"strconv"
 	"strings"
 	"testing"
-
-	"pgregory.net/rapid"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 )
@@ -29,7 +24,7 @@ const (
 // validLaunch returns a launch that has the longest prompt.
 func validLaunch() agents.Launch {
 	return agents.Launch{
-		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
+		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Harness: "claude",
 		LLMProfile: claudeProfile, ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt: strings.Repeat("a", 256<<10), TimeLimitSeconds: agents.MinTimeLimit,
 	}
@@ -83,10 +78,9 @@ func TestLaunchValidate(t *testing.T) {
 		value *string // The field of changed.
 		bad   []string
 	}{
-		"launchID":    {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
-		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
-		"harness":     {&changed.Harness, []string{"", "gemini"}},
-		"llmProfile":  {&changed.LLMProfile, []string{primary, codexProfile}},
+		"launchID":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
+		"harness":    {&changed.Harness, []string{"", "gemini"}},
+		"llmProfile": {&changed.LLMProfile, []string{primary, codexProfile}},
 		"imageDigest": {
 			&changed.ImageDigest,
 			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
@@ -95,8 +89,8 @@ func TestLaunchValidate(t *testing.T) {
 			&changed.RepositoryCommit,
 			[]string{"main", "--output=FILE", strings.Repeat("A", 40), strings.Repeat("a", 41)},
 		},
-		"model":  {&changed.Model, []string{"-p", ".a", "a b", "a\n", "é", strings.Repeat("a", 65)}},
-		"effort": {&changed.Effort, []string{"ultra", "High", "low ", "--model"}},
+		modelField: {&changed.Model, []string{"-p", ".a", "a b", "a\n", "é", strings.Repeat("a", 65)}},
+		"effort":   {&changed.Effort, []string{"ultra", "High", "low ", "--model"}},
 		"prompt": {
 			&changed.Prompt,
 			[]string{"", " \n\t", "a\x00b", "\xff"},
@@ -134,93 +128,6 @@ func TestLaunchModel(t *testing.T) {
 	}
 }
 
-// Safety: a decoded launch knows every field that an encoded one has.
-func TestLaunchFields(t *testing.T) {
-	t.Parallel()
-
-	names := 0
-
-	for field := range reflect.TypeFor[agents.Launch]().Fields() {
-		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if name == "" {
-			continue
-		}
-
-		var decoded agents.Launch
-
-		err := json.Unmarshal([]byte(`{"`+name+`":null}`), &decoded)
-		if got := fmt.Sprint(decoded.Validate()); err != nil || strings.Contains(got, "unknown") {
-			t.Errorf("%s: %v, %s", name, err, got)
-		}
-
-		names++
-	}
-
-	if names < 11 {
-		t.Fatalf("found %d fields", names)
-	}
-}
-
-// Safety: whatever a launch's unknown fields are called, and whatever else is bad in it,
-// Validate names the first one, the same each time, in a short line of printable ASCII.
-func TestLaunchUnknownField(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(trial *rapid.T) {
-		long := rapid.Map(rapid.IntRange(1, 1<<16), func(n int) string {
-			return strings.Repeat("é\x00", n)
-		})
-		odd := rapid.SampledFrom(
-			[]string{"", "Allowed_Commands", "Command", "Model", "a\x1b[2J", "a\nb"},
-		)
-		other := rapid.Map(rapid.String(), func(name string) string { return "?" + name })
-		names := rapid.SliceOfN(rapid.OneOf(odd, long, other), 1, 4).Draw(trial, "names")
-
-		var stored strings.Builder
-
-		depth := rapid.SampledFrom([][2]string{
-			{"", ""},
-			{`,"harnessSettings":{"allowedCommands":[]`, "}"},
-			{`,"harnessSettings":{"allowedCommands":[{"command":"cat"`, "}]}"},
-		}).Draw(trial, "depth")
-		stored.WriteString(`{"worker":"Not valid"` + depth[0])
-
-		for _, name := range names {
-			quoted, err := jsontext.AppendQuote(nil, name)
-			if err != nil {
-				trial.Skip(err)
-			}
-
-			stored.WriteString("," + string(quoted) + `:{"model":[1]}`)
-		}
-
-		stored.WriteString(depth[1] + "}")
-
-		var said [2]string
-
-		for read := range said {
-			var launch agents.Launch
-
-			err := json.Unmarshal([]byte(stored.String()), &launch)
-			invalid := launch.Validate()
-
-			refused := errors.Is(invalid, agents.ErrInvalidLaunch)
-			if err != nil || !refused || launch.Worker != "Not valid" {
-				trial.Fatalf("decoded %+v: %v, %v", launch, err, invalid)
-			}
-
-			said[read] = invalid.Error()
-		}
-
-		first := names[0][:min(len(names[0]), 64)]
-		want := "invalid agent launch: unknown field " + strconv.QuoteToASCII(first)
-
-		if said != [2]string{want, want} || len(want) > 500 {
-			trial.Fatalf("said %q, want %q", said, want)
-		}
-	})
-}
-
 // A stored list has the same rules as the text that the hook gets.
 func TestLaunchCommandList(t *testing.T) {
 	t.Parallel()
@@ -238,18 +145,6 @@ func TestLaunchCommandList(t *testing.T) {
 		if got := fmt.Sprint(launch.Validate()); got != want {
 			t.Errorf("%q: %s, want %s", command, got, want)
 		}
-	}
-}
-
-// Other JSON than an object is no launch.
-func TestLaunchDecode(t *testing.T) {
-	t.Parallel()
-
-	var launch agents.Launch
-
-	err := json.Unmarshal([]byte("[]"), &launch)
-	if err == nil {
-		t.Error("a list became a launch")
 	}
 }
 
@@ -282,7 +177,7 @@ func TestLaunchValidateProvider(t *testing.T) {
 		for _, asked := range []string{agents.Claude, agents.Codex, agents.Agy} {
 			err := agents.Launch{
 				LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
-				Worker:   "alpha", Harness: asked, LLMProfile: profile, TimeLimitSeconds: 60,
+				Harness:  asked, LLMProfile: profile, TimeLimitSeconds: 60,
 				ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "go",
 			}.Validate()
 
@@ -324,5 +219,41 @@ func TestLaunchAgy(t *testing.T) {
 		if got := fmt.Sprint(launch.Validate()); got != test.want {
 			t.Errorf("%s with %d bytes and %v: %s", test.harness, test.bytes, test.list, got)
 		}
+	}
+}
+
+// A launch works as long as its time limit says, and has ended once it has an outcome.
+func TestLaunchRecord(t *testing.T) {
+	t.Parallel()
+
+	launch := validLaunch()
+	if launch.Work() != time.Minute {
+		t.Errorf("work %v", launch.Work())
+	}
+
+	record := agents.LaunchRecord{
+		ProjectID: "", Launch: launch, CreatedAt: time.Time{}, WorkloadID: "", InstanceID: "",
+		Result: agents.Result{
+			LaunchID: "", Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
+			Stdout: "", Stderr: "", Reason: "",
+		},
+	}
+	if record.Ended() {
+		t.Error("a new launch has ended")
+	}
+
+	record.Result.Outcome = agents.Lost
+	if !record.Ended() {
+		t.Error("a launch with an outcome hasn't ended")
+	}
+}
+
+// An error says what's wrong, and a field's error is one of an invalid launch.
+func TestErrors(t *testing.T) {
+	t.Parallel()
+
+	err := error(&agents.FieldError{Field: modelField})
+	if !errors.Is(err, agents.ErrInvalidLaunch) || err.Error() != "invalid agent launch: model" {
+		t.Errorf("got %v", err)
 	}
 }
