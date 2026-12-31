@@ -76,7 +76,7 @@ func TestRunUsageErrorsExit125(t *testing.T) {
 		{"--image " + testImage + " --github-token " + marker, "--github-token"},
 		{"--image " + testImage + " echo hi", "put -- before the command"},
 		{"--image " + testImage + " --disk workspace", "--disk needs NAME=SIZE, such as workspace=64GiB"},
-		{"--image " + testImage + " --disk home=4GiB", "--disk home: a local workload keeps"},
+		{"--image " + testImage + " --disk home=4GiB", "--disk home: a workload keeps"},
 		{"--image " + testImage + " --disk system=4GiB", `no disk "system": use workspace or scratch`},
 		{"--image " + testImage + " --disk scratch=4GiB --disk scratch=4GiB", "--disk scratch is given twice"},
 		{"--image " + testImage + " --disk workspace=2TiB", "--disk workspace needs a size above zero"},

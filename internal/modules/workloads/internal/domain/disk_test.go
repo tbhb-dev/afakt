@@ -28,7 +28,7 @@ func TestParseDisks(t *testing.T) {
 		{[]string{"workspace"}, "--disk needs NAME=SIZE, such as workspace=64GiB"},
 		{[]string{"=2GiB"}, "--disk needs NAME=SIZE, such as workspace=64GiB"},
 		{[]string{"work=2GiB"}, `--disk has no disk "work": use workspace or scratch`},
-		{[]string{"home=2GiB"}, "--disk home: a local workload keeps its home folder on the scratch disk, so set scratch"},
+		{[]string{"home=2GiB"}, "--disk home: a workload keeps its home folder on the scratch disk, so set scratch"},
 		{[]string{"workspace=1GiB", "workspace=2GiB"}, "--disk workspace is given twice"},
 	} {
 		_, err := domain.ParseDisks(test.flags)

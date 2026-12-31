@@ -19,7 +19,7 @@ var (
 	binarySize    = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(B|KiB|MiB|GiB|TiB)$`)
 	errDiskOption = errors.New("--disk needs NAME=SIZE, such as workspace=64GiB")
 	errHomeDisk   = errors.New(
-		"--disk home: a local workload keeps its home folder on the scratch disk, so set scratch",
+		"--disk home: a workload keeps its home folder on the scratch disk, so set scratch",
 	)
 	errDiskName  = errors.New("use workspace or scratch")
 	errDiskTwice = errors.New("is given twice")
