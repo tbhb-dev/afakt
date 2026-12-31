@@ -86,7 +86,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	}
 
 	if showVersion {
-		_, err = fmt.Fprintf(proc.Stdout, "%s %s\n", programName, proc.Version)
+		_, err = fmt.Fprintln(proc.Stdout, proc.Version)
 
 		return cli.Exit(errors.Join(err), proc.Stderr, mode)
 	}
@@ -127,7 +127,7 @@ func serve(
 		return err
 	}
 
-	prog, err := build(log, cfg, conn, mods)
+	prog, err := build(log, cfg, version, conn, mods)
 	if err != nil {
 		return errors.Join(err, conn.close())
 	}
@@ -249,7 +249,8 @@ func startListeners(
 			Runtime:          cfg.dataDir,
 			UnencryptedHTTP2: true,
 			BodyLimits:       linkLimits,
-			Streams:          prog.linkStreams,
+			Streams:          slices.Concat(prog.linkStreams, prog.linkWatches),
+			Uncounted:        prog.linkWatches,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},

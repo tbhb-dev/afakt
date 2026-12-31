@@ -85,6 +85,8 @@ Step 1 can start beside [RFC-0019's first version](../0019-workload-trust-bounda
 | **4. `af` calls the API** | `afaktAPI`, the audience `api`, the launch of a request, and the kinds of caller on each route | The refusal of `api.afakt.internal` | `af` gets an answer from the API in a workload, and a refusal from every route for workers |
 | **5. The guest checks a certificate** | The guest's two files and its check | Both certificates of each boot, which sign themselves | A certificate of another workload fails on each system. The right one passes, also with a clock three hours behind |
 
+**In step 1, a worker opens a new connection after each renewal,** and opens its long requests again on it, because Transport Layer Security (TLS) checks a certificate only at the handshake.
+
 **Some checks belong to these steps although nobody would miss them in ordinary use.** They're the exact names, the check at each request, and the list of issued certificates. The server also has to leave out session tickets, and a test has to search the logs for secrets. Otherwise, somebody could get another party's rights or credentials.
 
 **The ratings also rely on the proxy's sandbox,** which the step [The sandbox](../0019-workload-trust-boundary/steps.md#the-steps) of RFC-0019 brings. Until then, a guest that compromises its proxy has the rights of the user's account, and can take every identity on that computer.

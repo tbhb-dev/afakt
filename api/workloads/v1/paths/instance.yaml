@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getWorkloadInstance
+  summary: 'Read one instance of a workload: what it runs, its state and what became of it.'
+  parameters:
+    - {$ref: ../parameters/WorkloadID.yaml}
+    - {$ref: ../parameters/InstanceID.yaml}
+  responses:
+    '200':
+      description: The instance.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/WorkloadInstance.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the workload ID or instance ID is invalid.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such instance of this workload in the project.'
+    '500':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InternalError: the server failed, such as on a read of its database.'
+    '503':
+      description: 'Cancelled: the request ended during the
+        read.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    '504': {$ref: ../../../common/v1/responses/Problem.yaml, description: 'Timeout: a read of the database took
+        too long.'}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record.
+      The server writes no audit entry for it either, also not when it refuses the caller.

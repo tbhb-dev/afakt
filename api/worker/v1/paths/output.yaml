@@ -3,16 +3,16 @@
 
 ---
 post:
-  operationId: appendStartOutput
-  summary: Send one part of an output stream for a claimed start.
+  operationId: appendInstanceOutput
+  summary: Send one part of an output stream for a claimed instance.
   description: >-
     Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the
     next expected offset and whether the server takes no more of this stream. No log line contains any byte of the
     output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB,
-    or both streams of the start above 12 MiB, the server discards the part, marks the stream as missing, and
+    or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and
     returns the unchanged next offset with stop set to true. The server takes no more of that stream.
   parameters:
-    - {$ref: ../parameters/StartID.yaml}
+    - {$ref: ../parameters/InstanceID.yaml}
     - {$ref: ../parameters/WorkerID.yaml}
     - {$ref: ../parameters/Run.yaml}
     - {$ref: ../parameters/Reservation.yaml}
@@ -50,11 +50,11 @@ post:
         ContentDigestMismatch: the part doesn't match digest.
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'NotFound: no such start.'
+      description: 'NotFound: no such instance.'
     '409':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-
-        OutputNotAccepted: this worker and run don't hold this start's claim with this reservation, or the start
+        OutputNotAccepted: this worker and run don't hold this instance's claim with this reservation, or the instance
         has ended. OutputConflict: the offset leaves a gap or has other bytes.
     '503':
       description: 'WorkersUnavailable, ContentStoreUnavailable, or DatabaseUnavailable.'
@@ -69,4 +69,4 @@ post:
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
     records: []
-    why: Output bytes belong to the start's content store and grant no credential, so this writes no ledger record.
+    why: Output bytes belong to the instance's content store and grant no credential, so this writes no ledger record.
