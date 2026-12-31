@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/local"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 )
@@ -61,7 +62,7 @@ func TestServer(t *testing.T) {
 	}
 
 	found := server.Scan(t.Context())
-	locks, held := server.Held(t.Context())
+	locks, held := app.FolderSlot{Folders: server}.Held(t.Context())
 
 	if len(found.Starts) != 0 || len(found.Unread) != 1 || held != nil || locks.Unread == nil {
 		t.Errorf("scan %+v, held %+v, %v", found, locks, held)
@@ -241,7 +242,9 @@ func TestServerRoundTrip(t *testing.T) {
 
 	mustOK(t, server.Intend(t.Context(), intent))
 
-	locks, err := server.Held(t.Context())
+	slot := app.FolderSlot{Folders: server}
+
+	locks, err := slot.Held(t.Context())
 	if err != nil || len(locks.Held) != 1 || locks.Held[0] != "one" {
 		t.Fatalf("held %+v, %v", locks, err)
 	}
@@ -270,7 +273,7 @@ func TestServerRoundTrip(t *testing.T) {
 	mustOK(t, server.Clean(t.Context(), start))
 	mustOK(t, server.Answered(t.Context(), start, domain.EndedAnswer))
 
-	locks, err = server.Held(t.Context())
+	locks, err = slot.Held(t.Context())
 	if err != nil || len(locks.Held) != 0 {
 		t.Fatalf("after answer: held %+v, %v", locks, err)
 	}
