@@ -54,11 +54,11 @@ const (
 	restartFixture = "restart-test-supervisor"
 	// restartProxy is the file beside the fixture that names the proxy's program,
 	// and restartSeen the one where its guest writes what each boot got.
-	restartProxy   = "proxy"
-	restartSeen    = "seen"
+	restartProxy = "proxy"
+	restartSeen  = "seen"
 	// restartFail is the file beside the fixture that makes the next boot fail,
 	// once its disks are there and the supervisor answers.
-	restartFail    = "fail"
+	restartFail = "fail"
 	// restartBoots is the file where each boot that gets so far adds a byte.
 	restartBoots   = "boots"
 	restartPrompt  = "a prompt"
