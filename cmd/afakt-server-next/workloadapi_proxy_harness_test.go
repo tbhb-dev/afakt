@@ -19,7 +19,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
@@ -67,6 +66,8 @@ type workloadProxy struct {
 	clock *serverlinktest.Clock
 	link  *serverlink.Link
 	model *modelsproxy.Module
+	// network is what the supervisor connects through, at an address that stays.
+	network *testNetwork
 	// orders takes the supervisor's orders, as on the pipe between the two.
 	orders *http.ServeMux
 	// programs sends requests as programs of the workload do, each on a connection of its own.
@@ -74,8 +75,6 @@ type workloadProxy struct {
 	// log is the proxy's, and seen is everything that reached the workload's programs.
 	log, seen *serverLog
 
-	// server is where the supervisor connects.
-	server atomic.Pointer[string]
 	// token is the newest token for models, and own is the supervisor's for the workload API.
 	token, own string
 }
@@ -88,7 +87,7 @@ func (r *modelRig) proxy() *workloadProxy {
 	made := new(workloadProxy)
 	made.rig, made.mine, made.clock = r, r.claims(primary), serverlinktest.NewClock()
 	made.log, made.seen = new(serverLog), new(serverLog)
-	made.lead(strings.TrimPrefix(r.workloads, "https://"))
+	made.network = newTestNetwork(t, strings.TrimPrefix(r.workloads, "https://"))
 
 	var verbose slog.HandlerOptions
 
@@ -144,9 +143,6 @@ func (p *workloadProxy) run() {
 	})
 }
 
-// lead has the supervisor connect to another address from now on.
-func (p *workloadProxy) lead(address string) { p.server.Store(&address) }
-
 // connect passes the link a socket to the server each time that the link wants one, as the supervisor does.
 func (p *workloadProxy) connect(ctx context.Context, sockets passedSockets) {
 	for {
@@ -164,7 +160,7 @@ func (p *workloadProxy) connect(ctx context.Context, sockets passedSockets) {
 			case <-time.After(10 * time.Millisecond):
 			}
 
-			conn, err := new(net.Dialer).DialContext(ctx, "tcp", *p.server.Load())
+			conn, err := new(net.Dialer).DialContext(ctx, "tcp", p.network.address())
 			if err != nil {
 				continue
 			}
@@ -207,7 +203,7 @@ func (p *workloadProxy) give(token string) {
 	}
 
 	order, err := json.Marshal(api.Access{
-		Origin:      p.rig.workloads,
+		Origin:      "https://" + p.network.address(),
 		TrustDomain: bundle.TrustDomain().String(),
 		TrustBundle: string(certificates),
 		Llm: &api.AccessToken{
@@ -377,6 +373,21 @@ func (p *workloadProxy) stream(ctx context.Context) stream {
 	running.expect(t, "data: one\n")
 
 	return running
+}
+
+// restart ends the server, with each of its connections, and starts it again.
+func (p *workloadProxy) restart() {
+	rig := p.rig
+	rig.t.Helper()
+
+	p.network.cut("")
+	rig.stop()
+
+	// The next run has a log of its own.
+	rig.answers = append(rig.answers, rig.log.String())
+
+	rig.start(rig.args...)
+	p.network.cut(rig.workloads)
 }
 
 // checkNoToken searches what reached the programs, the proxy's log, which has each of its errors, and the server's

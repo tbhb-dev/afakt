@@ -292,11 +292,11 @@ func newModelServer(t *testing.T) (*testServer, *modelProvider, *watchedSecrets)
 	return server, provider, store
 }
 
-func startModels(t *testing.T) *modelRig {
+func startModels(t *testing.T, flags ...string) *modelRig {
 	t.Helper()
 
 	server, provider, store := newModelServer(t)
-	server.start(server.workerAPIArgs()...)
+	server.start(append(server.workerAPIArgs(), flags...)...)
 	server.profile("primary", signInOne)
 	server.profile("secondary", signInTwo)
 

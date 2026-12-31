@@ -154,6 +154,7 @@ go_test(
         "workloadapi_models_harness_test.go",
         "workloadapi_models_test.go",
         "workloadapi_proxy_harness_test.go",
+        "workloadapi_proxy_network_test.go",
         "workloadapi_proxy_test.go",
         "workloadapi_test.go",
         "workloads_test.go",

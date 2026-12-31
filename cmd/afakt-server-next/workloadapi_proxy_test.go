@@ -99,3 +99,31 @@ func TestWorkloadAPIProxyOneAgentAloneEnds(t *testing.T) {
 
 	proxy.checkNoToken()
 }
+
+// Never: a request after a restart that never works again. The server restarts 20 times, between requests and during
+// one. An open answer breaks off visibly, and the next request works without a new workload.
+func TestWorkloadAPIProxyRestarts(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t, outsideTemporal(t)...)
+	proxy := rig.proxy()
+
+	for restart := range 20 {
+		if restart%2 == 0 {
+			proxy.restart()
+		} else {
+			open := proxy.stream(t.Context())
+
+			proxy.restart()
+
+			rest, err := io.ReadAll(open.body)
+			if err == nil {
+				t.Fatalf("restart %d: the open answer looks whole: %q", restart, rest)
+			}
+		}
+
+		proxy.answers()
+	}
+
+	proxy.checkNoToken()
+}
