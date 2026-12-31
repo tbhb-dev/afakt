@@ -4,9 +4,11 @@
 // The Conversations screen with invented data. Everything on it can be used, but nothing reaches a server.
 import { AppShell, AppShellContent, AppShellHeader, AppShellLeftPanel, AppShellPanelButton, AppShellRightPanel } from '@afakt/ui/AppShell'
 import { Button } from '@afakt/ui/Button'
+import { ContentSkeleton } from '@afakt/ui/ContentSkeleton'
 import { CountBadge } from '@afakt/ui/CountBadge'
 import { LogViewer } from '@afakt/ui/LogViewer'
 import { Select } from '@afakt/ui/Select'
+import { Spinner } from '@afakt/ui/Spinner'
 import { StateChip } from '@afakt/ui/StateChip'
 import { Tabs } from '@afakt/ui/Tabs'
 import { TextArea } from '@afakt/ui/TextArea'
@@ -58,11 +60,6 @@ const ASKS: Record<string, { from: string; left: number; title: string; text: st
 // The open items as they are now. An answer moves its item on, and in the calm state no wait is past its limit.
 const itemsNow = (calm: boolean, answered: boolean) => ITEMS.map((i): Item => i.you && answered ? { ...i, waits: 'The agent that plans it', min: 1, limit: 60, you: false } : calm && i.min > i.limit ? { ...i, stage: 'Planning', waits: 'The agent that plans it', min: 3, limit: 60 } : i)
 const over = (i: Item) => i.min > i.limit
-
-// It holds the place of content that hasn't arrived, and claims no result and no count.
-function Loading({ what }: { what: string }) {
-  return <div className="skeleton" role="status" aria-label={`Loading ${what}`}><span /><span /><span /></div>
-}
 
 function Said({ by, children }: { by: string; children: ReactNode }) {
   return <article className="said" data-you={by === 'You' || undefined}><strong>{by}</strong><div>{children}</div></article>
@@ -184,7 +181,7 @@ function Talk({ name, start, children, below }: { name: string; start: Reply; ch
       <div className="thread" ref={thread}>
         {children}
         {sent.filter((m) => !m.waits).map((m, i) => <Said key={i} by="You"><p>{m.text}</p></Said>)}
-        {busy && <p className="quiet bar" role="status"><span className="spinner" aria-hidden="true" />Working for 40 s</p>}
+        {busy && <p className="quiet" role="status"><Spinner label="Working for 40 s" /></p>}
         {reply === 'stopped' && <p className="quiet" role="status">You stopped this reply.</p>}
         {reply === 'interrupted' && <p><StateChip state="Watch">Interrupted</StateChip> The agent stopped in the middle of its reply. Your next message continues from here.</p>}
         {reply === 'idle' && <p className="quiet">Idle. Your next message continues with the same files and history.</p>}
@@ -261,7 +258,7 @@ function Work({ calm, open }: { calm: boolean; open: (id: string) => void }) {
 }
 
 // What needs the operator now. It has the most urgent thing, one button that opens it, and more behind a second one.
-function Attention({ state, waiting, late, open, toWork, retry }: { state: 'read' | 'reading' | 'unreadable'; waiting: string[]; late: number; open: (id: string) => void; toWork: () => void; retry: () => void }) {
+function Attention({ state, current, waiting, late, open, toWork, retry }: { state: 'read' | 'reading' | 'unreadable'; current: string; waiting: string[]; late: number; open: (id: string) => void; toWork: () => void; retry: () => void }) {
   const top = state === 'read' ? ASKS[waiting[0] ?? ''] : undefined
   if (state === 'read' && !top && !late) return null
   const past = state === 'read' && late > 0 && <button type="button" className="late" onClick={toWork}>{late} <span className="wide">item </span>past <span className="wide">its </span>limit</button>
@@ -277,7 +274,7 @@ function Attention({ state, waiting, late, open, toWork, retry }: { state: 'read
         <StateChip state="Decision">Needs you</StateChip>
         <span className="what">
           <strong>{top.title}</strong>
-          <span className="meta quiet">{top.from !== MAIN && <span className="from">{top.from}</span>}<span>{time(top.left)} left</span>{past}</span>
+          <span className="meta quiet">{top.from !== current && <span className="from">{top.from}</span>}<span>{time(top.left)} left</span>{past}</span>
         </span>
         <Button type="button" aria-label={`Open “${top.title}”`} onClick={() => open(waiting[0]!)}>Open</Button>
         {waiting.length > 1 && <Button type="button" aria-label={`${waiting.length - 1} more, show all that waits for you`} onClick={() => open('waiting')}>{waiting.length - 1} more</Button>}
@@ -332,9 +329,9 @@ function Panel({ shown, waiting, back, close, open }: { shown: string; waiting: 
 
 function Conversations({ current, loading, groups, pick }: { current: string; loading: boolean; groups: typeof LIST; pick: (name: string) => void }) {
   return (
-    <nav className="list" aria-label="Conversations">
+    <nav className="list" aria-label="Conversations" aria-busy={loading}>
       <Button primary onClick={() => pick('')}>New conversation</Button>
-      {loading ? <Loading what="the conversations" /> : groups.filter(([, items]) => items.length).map(([group, items]) => (
+      {loading ? <ContentSkeleton /> : groups.filter(([, items]) => items.length).map(([group, items]) => (
         <section key={group}><h2>{group}</h2>{items.map(([name, , note]) => (
           <button type="button" key={name} aria-current={name === current ? 'page' : undefined} onClick={() => pick(name)}><span>{name}</span><span className="quiet">{note}</span></button>
         ))}</section>
@@ -369,7 +366,7 @@ export default function ConversationsScreen() {
   const open = (id: string) => { setTrail([id]); setPanel(true) }
   // By the time left. The second conversation asks only in the state that shows two.
   const waiting = (state === 'two' ? ['question', 'passkey'] : ['question']).filter((id) => !answers[id]).sort((a, b) => ASKS[a]!.left - ASKS[b]!.left)
-  const others = waiting.filter((id) => ASKS[id]!.from !== current).length
+  const others = new Set(waiting.map((id) => ASKS[id]!.from).filter((from) => from !== current)).size
   const total = new Set(waiting.map((id) => ASKS[id]!.from)).size
   const mine = waiting.filter((id) => ASKS[id]!.from === current).length
   const late = current === MAIN ? itemsNow(calm, !!answers.question).filter((i) => over(i) && !i.you).length : 0
@@ -381,7 +378,7 @@ export default function ConversationsScreen() {
   }, [first, loading, readable, total])
   const toWork = () => [...document.querySelectorAll<HTMLElement>('.main [role="tab"]')].pop()?.focus()
   const retry = () => { setReadable(true); setNews(waiting.map((id) => `Needs you: ${ASKS[id]!.title}`).join('. ')) }
-  const line = !first && <Attention state={loading ? 'reading' : readable ? 'read' : 'unreadable'} waiting={waiting} late={late} open={open} toWork={toWork} retry={retry} />
+  const line = !first && <Attention state={loading ? 'reading' : readable ? 'read' : 'unreadable'} current={current} waiting={waiting} late={late} open={open} toWork={toWork} retry={retry} />
   const own = started.find((c) => c.name === current)
   const linked = current === MAIN && !first
   const passkeyAsks = waiting.includes('passkey')
@@ -397,7 +394,7 @@ export default function ConversationsScreen() {
   const pick = (name: string) => { setCurrent(name); setTrail([]); if (narrow('42rem')) setList(false) }
   const reply: Reply = state === 'interrupted' ? 'interrupted' : 'working'
   let middle = <Talk key={current} name={current} start="idle"><Said by="You"><p>{current}</p></Said>{OLD}</Talk>
-  if (loading) middle = <div className="chat"><div className="thread"><Loading what="the messages" /></div><div className="foot">{line}</div></div>
+  if (loading) middle = <div className="chat"><div className="thread" aria-busy="true"><ContentSkeleton /></div><div className="foot">{line}</div></div>
   else if (!current) middle = <div className="new"><h2>What do you want to do?</h2><p className="quiet">Ask something, plan work, or start a project.</p>{line}<Composer onSend={begin} /></div>
   else if (own) middle = <Talk key={current} name={current} start="working"><Said by="You"><p>{own.text}</p></Said></Talk>
   else if (first && current === MAIN) middle = <Talk key={current} name={current} start="working">{FIRST}</Talk>
@@ -426,7 +423,7 @@ export default function ConversationsScreen() {
         </AppShellContent>
         {!first && (
           <AppShellRightPanel label={linked ? 'Linked' : 'Waits for you'} open={panel && (linked || !!shown)} onOpenChange={setPanel}>
-            {loading ? <Loading what="the linked records" /> : <Panel shown={shown} waiting={waiting} close={!linked && trail.length < 2} back={() => setTrail(trail.slice(0, -1))} open={(id) => setTrail([...trail, id])} />}
+            {loading ? <div className="linked" aria-busy="true"><ContentSkeleton /></div> : <Panel shown={shown} waiting={waiting} close={!linked && trail.length < 2} back={() => setTrail(trail.slice(0, -1))} open={(id) => setTrail([...trail, id])} />}
           </AppShellRightPanel>
         )}
       </AppShell>

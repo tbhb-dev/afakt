@@ -91,17 +91,6 @@ li.item { border-block-start: var(--afakt-stroke-rule-width) solid var(--afakt-c
 .facts { display: grid; gap: var(--afakt-space-8); }
 .facts dt { color: var(--afakt-color-fg-muted); font: var(--afakt-text-label-small); }
 
-.skeleton { display: grid; gap: var(--afakt-space-16); padding: var(--afakt-space-8); }
-.skeleton span { width: 70%; height: var(--afakt-space-16); background: var(--afakt-color-surface-skeleton); animation: shimmer var(--afakt-surface-skeleton-period) ease-in-out 2; }
-.skeleton span:nth-child(2) { width: 55%; }
-.spinner { width: var(--afakt-space-16); height: var(--afakt-space-16); border: 2px solid var(--afakt-color-surface-skeleton-element); border-top-color: var(--afakt-color-fg-muted); border-radius: 50%; animation: spin 1s linear 5; }
-@keyframes spin { to { transform: rotate(1turn); } }
-@keyframes shimmer { 50% { background-color: var(--afakt-color-surface-skeleton-element); } }
-@media (prefers-reduced-motion: reduce) {
-  .skeleton span { animation: none; }
-  .spinner { display: none; }
-}
-
 @media (max-width: 42rem) {
   .conversations[data-list] { grid-template-columns: minmax(0, 1fr); }
   .conversations[data-list] .main { display: none; }

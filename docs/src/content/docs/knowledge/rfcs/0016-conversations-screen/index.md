@@ -4,7 +4,7 @@ title: The conversations screen
 description: One screen where a person talks with an agent and follows the work that comes out of it.
 x-afakt-id: 01mb2damr0e0rtc2v9j1s3kjq1
 x-afakt-label: RFC-0016
-x-afakt-web-ui-rfc-status: draft
+x-afakt-web-ui-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T02:50:00Z"
@@ -60,6 +60,8 @@ Each part has one job:
 In daily use, a person stays in one chat. There, a question scrolls away with the messages, and what's past its limit shows on the [Work tab](#the-work-of-a-conversation). To fix both, one line has a fixed place right above the composer, outside the messages. Control rooms keep the most urgent notices in one place that nobody has to scroll to, as the [factory summary](../../design/patterns/entry-and-return.mdx#factory-summary) does for alarms. See it in the [mockups](mockups.mdx#the-attention-line).
 
 - **It shows the most urgent thing that needs the person,** in any conversation, with the title of the record and the time that's left. `Open` shows the record beside the chat, or in a sheet on a phone. A second button, such as `1 more`, opens the whole list in the same place.
+- **A conversation counts only when the person may answer its questions.** That holds for the line and for each count. The person who runs the server can read every conversation, but doesn't see other people's questions there.
+- **The line and its panel name the conversation that a question comes from,** unless that's the open one. An agent writes the title of a record, so afakt's own words have to say where it comes from. On a phone, the line has no room for the name, and the panel has it.
 - **The order is [by deadline, then age](../../design/patterns/inbox-and-triage.mdx).** What has no deadline comes after what has one.
 - **What's past its limit gets a quieter part,** such as `1 item past its limit`, when the person doesn't have to decide it. This part counts the items of the open conversation and opens its Work tab, without ever taking the place of something that needs the person.
 - **Only settling removes an entry.** Someone answers or withdraws the record, or finishes it. Nobody can dismiss it, and reading isn't settling.
@@ -85,7 +87,7 @@ Tabs are for large views, and the mockup has one of them. It shows [the work of 
 
 - **The goal is at the top,** with the number of its criteria that hold.
 - **Then it says whether anything is wrong.** One sentence counts the items that need the person and those past their limit. When there are none, it says so.
-- **The stages come next, with their counts.** They're the [states of a work item](../../engineering/architecture/work-management/workflows/work-item/index.md#states), and a click shows only the items in one of them. An item in `checking` counts under Writing, and one in `checking-plan` under Planning. An item with a question stays in its stage.
+- **The stages come next, with their counts.** They're the [states of a work item](../../engineering/architecture/work-management/workflows/work-item/index.md#states), and a click shows only the items in one of them. An item in `Checking` counts under Writing, and one in `CheckingPlan` under Planning. An item with a question stays in its stage.
 - **Each open item has a row with its [leading wait](../../engineering/architecture/work-management/waiting.md).** A bar shows the wait so far as a share of its limit, because limits differ. The limit is the same line in every row. A bar ends at the edge, so the time beside it gives the real amount.
 - **What waits for another item is right below it,** without a bar. That shows what the item holds up.
 - **Rows that need the person come first,** and then those that have used the most of their limit.
@@ -111,7 +113,7 @@ These parts have to exist first, in this order:
 3. **The conversation in the database,** with the API's routes to create, list, read, send, and stop. Its transcript goes into a stream of its own in JetStream, as the [design of sessions](../../engineering/architecture/agents/execution.md#sessions-and-agent-start) says.
 4. **The owner of the agent's session in the server.** It speaks the Agent Client Protocol (ACP) with the agent, and stores each update before a viewer gets it. In trials with Claude Code and Codex, another process took over as the owner without a gap in the transcript. Nobody has restarted the whole server in such a trial.
 5. **Files that stay when a workload is idle.** The next launch needs the workspace, and the home folder with the agent's own session files. In a trial, Claude Code went on with its session in a new virtual machine that got both from a saved disk. Codex, `agy`, and afakt's own workloads still need such a trial.
-6. **A sign-in for the browser.** The web UI [can't change anything](../../engineering/architecture/web-ui/auth.md) today, and sending a message is a change.
+6. **A [sign-in for the browser](../0022-passkeys-and-oauth/index.md).** The web UI can't change anything today, and sending a message is a change.
 7. **The screen.**
 
 Each later step adds one part to the screen:
@@ -129,7 +131,7 @@ Each later step adds one part to the screen:
 | --- | --- |
 | What does the list contain? | Only conversations that a person started. The others are in the switcher of the one that started them |
 | What does the list sort by? | Needs you, then Working, then Idle. The newest comes first in each group |
-| How does the first version know that nobody has opened a reply? | The server stores, with each conversation, the last reply that its creator opened. A phone and a desktop then agree. Once there are questions, an unopened reply no longer counts as needing the person |
+| How does the first version know that nobody has opened a reply? | The server stores, with each conversation, the last reply that its creator opened. Only the creator reads and writes that. Otherwise the person who runs the server would mark another person's reply as opened by looking at it. A phone and a desktop then agree. Once there are questions, an unopened reply no longer counts as needing the person |
 | What happens to a message sent during a reply? | It waits for the end of the turn. ACP has no standard way yet to pass a message into a running turn |
 | Can a person write to a conversation that another one started? | Yes. The composer names it, so nobody writes to the wrong one |
 | How does an agent know that a message comes from the operator? | The server records the sender, and the screen shows it. The agent itself only gets text, which can imitate a sender. So the rights of its profile limit what a false message can do |
@@ -150,7 +152,6 @@ The mockup draws plain stand-ins with its own style sheet. The design system get
 - **A switcher** between chats and logs.
 - **A card for a record** inside a message.
 - **A bar for the share of a limit,** with the limit at the same place in each row. `RangeIndicator` has a fixed scale.
-- **A skeleton and a spinner,** as in the RFC for the Server screen.
 - **An attention line** above a composer. There's no `BannerSection` on `main`, and [`ActionNeeded`](../../design/components/feedback/action-needed/index.mdx) is a box with a heading for a page, too tall for one row.
 - **A count on the label of a tab.** `Tabs` takes only the name. The other counts are a [`CountBadge`](../../design/components/status/count-badge/index.mdx).
 
