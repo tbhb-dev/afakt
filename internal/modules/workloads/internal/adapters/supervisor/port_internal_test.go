@@ -8,12 +8,37 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
+
+func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
+	t.Helper()
+
+	// Keep the Unix socket path short under Bazel's long test temporary paths.
+	dir, err := os.MkdirTemp("/tmp", "afakt-")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	listener, err := new(net.ListenConfig).Listen(ctx, "unix", filepath.Join(dir, name))
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	return listener
+}
 
 func dialPort(ctx context.Context, port net.Listener) (net.Conn, error) {
 	conn, err := new(net.Dialer).DialContext(ctx, "unix", port.Addr().String())

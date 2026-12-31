@@ -481,29 +481,6 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
 }
 
-func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
-	t.Helper()
-
-	// Keep the Unix socket path short under Bazel's long test temporary paths.
-	dir, err := os.MkdirTemp("/tmp", "afakt-")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
-	listener, err := new(net.ListenConfig).Listen(ctx, "unix", filepath.Join(dir, name))
-	if err != nil || listener == nil {
-		t.Fatal(err)
-
-		return nil
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
-
-	return listener
-}
-
 func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, status int) {
 	query := request.URL.Query()
 	if request.Method != http.MethodGet || query.Get("id") != "worker-1" ||
