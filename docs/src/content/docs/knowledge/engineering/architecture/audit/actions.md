@@ -42,7 +42,7 @@ These stay out:
 
 - **Ordinary reads,** such as `list` and `view`. They show names and states, and no question needs them.
 - **What afakt does alone and nobody decided,** such as a retry, a health check, or a circuit breaker that opens. If a breaker refuses a connection, the refusal says so.
-- **Requests inside a connection.** afakt sees them only where the proxy decrypts: at a destination with an entry of [`credentials`](../../../rfcs/0009-credential-brokering/rules.md), or where a rule says [`inspect`](../workloads/network-policies.md#traffic-that-afakt-decrypts). Even there, they get no audit record. For each request that gets a credential, the proxy's [ordinary log has a line](../../../rfcs/0009-credential-brokering/requests.md#records).
+- **Requests inside a connection.** afakt sees them only where the proxy decrypts: at a destination with an entry of [`credentials`](../../../rfcs/0009-credential-brokering/rules.md), or where a rule says [`inspect`](../workloads/network-policies.md#traffic-that-afakt-decrypts). Even there, they don't get an audit record. For each request that gets a credential, the proxy's [ordinary log has a line](../../../rfcs/0009-credential-brokering/requests.md#records).
 - **Single model requests and tool calls.** Each has a row in the table of its gateway, which the gateway writes before it sends anything on. The row has the launch. It also has the [grant](record.md#the-grant-of-a-credential) and the record of the approval, if the call needed them. The gateway first checks that the grant is still valid. A row stays for [30 days](../08-crosscutting-concepts.md).
 
 ## By area
@@ -162,9 +162,9 @@ afakt writes on GitHub for an agent with its own token. Commits and pulls follow
 | `forge.withdraw-merge` | afakt takes a pull out of the merge queue | `after` | Repository, pull, and the reason |
 
 - **For something that afakt writes for an agent, the actor is the launch.** `afakt.grant_uid` leads to the credential.
-- **For a push, the actor is the workload that pushes,** because [no launch runs](record.md#the-actor) in it. `afakt.grant_uid` leads to the credential, and `cause_uid` to the `workloads.create` of this workload, which names the snapshot and where it came from.
+- **For a push, the actor is the workload that pushes,** because [no launch runs](record.md#the-actor) in it. `afakt.grant_uid` leads to the credential, and `cause_uid` to the `workloads.create` of this workload, where the record also has the snapshot and its origin.
 - **For a merge, the actor is [the server](record.md#the-actor),** which decides about it by its rules. No launch has a part in that. If the operator takes a pull out of the queue, they're the actor, and otherwise the server is.
-- **A push changes one branch once, and can carry more than one new commit.** The record has these commits as objects, so a search for one of them finds it. With more than 50, it only has the latest 50, and the number of all. Otherwise, the record would get [too large](writing.md#limits). For an older one, search for the branch, which is an object too.
+- **A push changes one branch once, even if it has more than one new commit.** The record has these commits as objects, so a search for one of them finds it. With more than 50, it only has the latest 50, and the number of all. Otherwise, the record would get [too large](writing.md#limits). For an older one, search for the branch, which is an object too.
 - **GitHub's own log, where there's one, shows afakt's app, or the owner of a stored token, as the actor.** Only afakt knows the workload behind a push, and the maker behind that one.
 
 ### Changes, releases, and incidents
@@ -239,8 +239,8 @@ These numbers are assumptions about one operator, with 100 launches a day of hal
 | --- | --- |
 | `agent-tasks.create` or `agent-conversations.message` (proposed), and `certificates.issue` for its workload | 2 |
 | The maker's workload: create with its outcome, and delete | 3 |
-| Two workloads from its snapshot, for the hooks and the push: create with its outcome, delete, and `certificates.issue`, each | 8 |
-| Grants: the model, the maker's token for reading, and the token for the push | 3 |
+| For the hooks, and for the push, a workload from its snapshot: create with its outcome, delete, and `certificates.issue`, each | 8 |
+| Grants of the secrets for the model, the maker's reading, and the push | 3 |
 | GitHub: push and pull request, with an outcome each | 4 |
 | **Sum** | **20** |
 

@@ -74,7 +74,7 @@ Until the proxy exists, the connection ends at the supervisor, as the [guest-sup
 
 - **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest-proxy connection has it, and that the host refuses a guest without it.
 - **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection.
-- **The guest accepts one identity,** that of its workload, from an authority in its boot files. It shows no certificate, and has no secret for this connection. The host knows the virtual machine from its socket, and [doesn't learn which program in the guest has connected](../../../rfcs/0023-spiffe-identities/security.md#the-guests-connection).
+- **The guest accepts one identity,** that of its workload, from an authority in its boot files. It doesn't show a certificate or need a secret for this connection. The host knows the virtual machine from its socket, and [doesn't learn which program in the guest has connected](../../../rfcs/0023-spiffe-identities/security.md#the-guests-connection).
 - **`Authorization` headers have no effect** on the guest-proxy connection.
 - **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything. This stops once a control stream has opened: that session is then the only one that the host serves, and it closes every other connection.
 - **Streams may open only after the hello.**
@@ -782,7 +782,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 | Operation | Fields | Rules |
 | --- | --- | --- |
-| `fetch` | `refspecs`: each is `refs/heads/B:refs/remotes/origin/B`, or a full commit ID | The host supplies the address on the command line instead of having the guest read or write a remote in the Git configuration. The call opens no access of its own. As for every fetch in the workload, only an [entry of `credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-over-https) gets it a token |
+| `fetch` | `refspecs`: each is `refs/heads/B:refs/remotes/origin/B`, or a full commit ID | The host supplies the address on the command line instead of having the guest read or write a remote in the Git configuration. Like every other fetch in the workload, it gets a token only from an [entry of `credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-over-https), and the call itself doesn't open any access |
 | `format-patch` | `base` (a commit that the server recorded), `head`, `squash` | It sends one patch for each commit between the two, and a merge commit fails with `merge_in_range`. With `squash`, it's one patch with the last commit's message. Only commits count, and never the files or the index |
 | `update-ref`, `reset` | | After the one-off workload made from the maker's [snapshot](snapshots.md#the-build-workflow) has pushed the branch, the worker sets `refs/remotes/origin/B` in the maker's workload to the pushed commit, and then does a `reset --soft` to it there |
 
@@ -915,7 +915,7 @@ For a workload on a server, a command or a port also has to get from the host to
 - **The server has one writer tunnel for each task** and sends the output to all clients. To a client, the same messages go over a WebSocket without the 2 bytes for the length, because a WebSocket message already has an end.
 - **Requests for models and signatures** are ordinary HTTP requests on this connection, and not calls.
 - **What comes from afakt itself,** such as the values of credentials, network rules, and audit records, travels on the [supervisor-server connection](../../../terms/supervisor-server-connection.md). A guest that fills the proxy-server connection doesn't hold it up.
-- **The proxy gives the content of an audit record,** and the [supervisor numbers, stores, and sends it](../../../rfcs/0019-workload-trust-boundary/processes.md#records-and-logs). Only the server signs, and only its own chain.
+- **The proxy gives the content of an audit record,** and the [supervisor numbers, stores, and sends it](../../../rfcs/0019-workload-trust-boundary/processes.md#records-and-logs). The server is the one party that signs, and it signs its own chain.
 
 [Command execution](command-execution.md#the-stream) has the part between the server and the person.
 
