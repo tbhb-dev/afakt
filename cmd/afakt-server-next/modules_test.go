@@ -68,6 +68,10 @@ func assertMigrated(t *testing.T, dbPath string) {
 		`SELECT count(*) FROM secrets`,
 		`SELECT count(*) FROM secret_values`,
 		`SELECT count(*) FROM llm_profiles`,
+		`SELECT count(*) FROM forge_providers`,
+		`SELECT count(*) FROM forge_connections`,
+		`SELECT count(*) FROM integrations`,
+		`SELECT count(*) FROM repositories`,
 	} {
 		var count int
 
