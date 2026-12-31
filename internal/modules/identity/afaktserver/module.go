@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
@@ -22,7 +23,7 @@ import (
 )
 
 var errIncomplete = errors.New(
-	"identity needs a database and its ID, a place for its key, and the server's lock",
+	"identity needs a database and its ID, a place for its keys, the server's lock, and a log",
 )
 
 // Deps is what the module needs from the server.
@@ -36,6 +37,8 @@ type Deps struct {
 	Keys secrets.ServerKeys
 	// Hold is what the server holds of its database.
 	Hold ownership.Hold
+	// Log gets the module's warnings.
+	Log *slog.Logger
 }
 
 // Module is the module of identity in the server.
@@ -44,7 +47,8 @@ type Module struct{ issuer *app.Issuer }
 // New returns the module. It refuses a configuration that can't be one. The server makes
 // the tables of [Migrations] before [Module.Start].
 func New(deps Deps) (*Module, error) {
-	if deps.DB == nil || deps.DeploymentID == nil || deps.Keys == nil || deps.Hold.Lock == nil {
+	if deps.DB == nil || deps.DeploymentID == nil || deps.Keys == nil ||
+		deps.Hold.Lock == nil || deps.Log == nil {
 		return nil, errIncomplete
 	}
 
@@ -56,6 +60,7 @@ func New(deps Deps) (*Module, error) {
 	return &Module{issuer: app.New(app.Deps{
 		Records: store.New(deps.DB), Keys: deps.Keys, PKI: pki.PKI{}, Lock: deps.Hold.Lock,
 		DeploymentID: deps.DeploymentID, TrustDomain: deps.Config.TrustDomain, Now: time.Now,
+		Log: deps.Log,
 	})}, nil
 }
 
