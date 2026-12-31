@@ -63,6 +63,8 @@ func TestMain(m *testing.M) {
 		run = githubProxy
 	case supervisorFixture:
 		run = runFixtureParent
+	case restartFixture:
+		run = runRestartSupervisor
 	default:
 		os.Exit(m.Run())
 	}
@@ -898,9 +900,21 @@ func (d fixtureDialer) Dial(
 func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certificate {
 	t.Helper()
 
-	public, key, err := ed25519.GenerateKey(rand.Reader)
+	identity, err := newCertificate(name, usage)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	return identity
+}
+
+// newCertificate is [certificate] for a fixture that runs as its own program.
+func newCertificate(name string, usage x509.ExtKeyUsage) (tls.Certificate, error) {
+	var identity tls.Certificate
+
+	public, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return identity, fmt.Errorf("make a key: %w", err)
 	}
 
 	cert := new(x509.Certificate)
@@ -914,14 +928,12 @@ func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certific
 
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, public, key)
 	if err != nil {
-		t.Fatal(err)
+		return identity, fmt.Errorf("sign a certificate: %w", err)
 	}
-
-	var identity tls.Certificate
 
 	identity.Certificate, identity.PrivateKey = [][]byte{der}, key
 
-	return identity
+	return identity, nil
 }
 
 func (fixture *world) noSecretInProcess(pid int) {

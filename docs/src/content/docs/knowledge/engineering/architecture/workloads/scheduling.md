@@ -244,6 +244,10 @@ An instance that doesn't fit now stays on the list with the reason. The pass goe
 4. Before starting the supervisor, the worker stores the receipt with the deadline and container `command`. If the spec uses an LLM profile, the receipt also includes `llmProfile`. After claiming, the worker fetches any standard input from `GET /v1/workload-instances/{id}/input` and checks its size and digest. It boots only with the whole input, and keeps it until the virtual machine is gone. An input that's gone or damaged ends the instance with `InputUnavailable`.
 5. The supervisor boots the virtual machine, and the command runs as PID 1 of its container. To get credentials, the supervisor sends the instance ID and claim to the server. Only the supervisor gets those credentials.
 
+**A worker that restarts before the boot keeps its reservation.** It gets the input again if it needs it, and the supervisor sends the worker's new run. The server gives the credentials to that run, and refuses an earlier one and a stopped instance.
+
+**Recovery of an input.** A worker that can't fetch, store, or delete its copy logs `input not fetched` or `input not deleted`, and tries again. Make room on its disk or restore its connection. After `InputUnavailable`, or an instance that's `Lost` because its guest didn't take the whole input, create the workload again.
+
 A reservation starts the two-minute timer. Reported progress resets it. After a withdrawal, claims with the old number fail. The instance is eligible on the next pass of the scheduler. A worker left out for it waits until its retry time.
 
 Each instance keeps the hypervisor it starts with. A later instance may use another hypervisor with the same CPU architecture.

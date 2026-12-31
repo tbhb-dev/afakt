@@ -110,7 +110,7 @@ func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, instance w
 	}
 
 	d.work.start(ctx, "boot "+instance.Dir,
-		func() error { return d.Folders.Boot(ctx, instance, d.free) },
+		func() error { return d.Folders.Boot(ctx, instance, sender.Run, d.free) },
 		func(err error) {
 			d.log.WarnContext(
 				ctx,

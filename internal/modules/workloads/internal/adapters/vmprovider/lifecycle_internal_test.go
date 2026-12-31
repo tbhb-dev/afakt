@@ -204,7 +204,7 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 		PrepareDisks(plan.Assets),
 		writeBoot(instance.Dir, plan),
 		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord,
-			marked{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture"}),
+			attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Run: 1}),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -368,7 +368,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err = provider.RunInstance(ctx, instance, free)
+	err = provider.RunInstance(ctx, instance, 1, free)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("start = %v, want %v", err, workloads.ErrStopped)
 	}

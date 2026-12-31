@@ -77,8 +77,11 @@ type Taking interface {
 	DropInput(ctx context.Context, instance workloads.Folder) error
 	// Boot checks room and rechecks the folder under its lock. It only boots
 	// from a stored receipt and records the boot attempt before launching.
-	// The supervisor's lifetime is bound to ctx.
-	Boot(ctx context.Context, instance workloads.Folder, room func(context.Context) bool) error
+	// The supervisor's lifetime is bound to ctx. run is the current one of the
+	// worker's program, which the boot names to the server.
+	Boot(
+		ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
+	) error
 }
 
 // FolderSlot accounts for the instances a worker holds on disk.

@@ -31,6 +31,7 @@ type workerDisk struct {
 	dir                  string
 	outputDir            string
 	boots, stops, causes int
+	bootRun              int64 // The run that the last boot names.
 	causeError           error
 	prepareError         error
 	keepError            error
@@ -220,6 +221,7 @@ func (d *workerDisk) DropInput(_ context.Context, instance workloads.Folder) err
 func (d *workerDisk) Boot(
 	ctx context.Context,
 	instance workloads.Folder,
+	run int64,
 	room func(context.Context) bool,
 ) error {
 	if !room(ctx) {
@@ -227,6 +229,7 @@ func (d *workerDisk) Boot(
 	}
 
 	d.boots++
+	d.bootRun = run
 
 	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {

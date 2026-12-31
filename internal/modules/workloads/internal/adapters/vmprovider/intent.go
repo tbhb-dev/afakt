@@ -328,6 +328,12 @@ func (p Provider) Input(instance workloads.Folder, data []byte) error {
 		return err
 	}
 
+	// A worker that crashed while it wrote the input has left a part of it.
+	err = removeParts(instance.Dir)
+	if err != nil {
+		return err
+	}
+
 	return errors.Join(p.records.Record(filepath.Join(instance.Dir, inputFile), data))
 }
 
