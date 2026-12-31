@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: afakt can't get a token from a GitHub App
-description: The server can't get an installation token from GitHub for a request of a workload.
+description: The server can't get an installation token from GitHub for an instance of a workload.
 x-afakt-id: 01mb28e1a6eevs56xecdz6v34e
 x-afakt-fault-status: draft
 generated:
@@ -28,11 +28,11 @@ x-afakt-relations:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Assumed | No |
 
-An entry of the kind [`githubAppInstallationToken`](../../rfcs/0009-credential-brokering/rules.md) or a `gitPush` with a `github-app` matches, and GitHub doesn't give the server a token.
+For each instance, the server [requests an installation token](../../rfcs/0009-credential-brokering/rules.md#tokens-from-a-github-app) for an entry of the kind `githubAppInstallationToken`, or for a `gitPush` with a `github-app`. GitHub doesn't give it one.
 
 ## Effect
 
-The clone or the push that needs the token can't go on with it. Severity is 2, because work stops until GitHub answers or a person fixes the App, without loss.
+The entry has [a reason in place of its value](../../rfcs/0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy). A matching request gets `403` or `503` with that reason, and the workload proxy doesn't send it on. The clone or the push that needs the token fails. Severity is 2, because work stops until GitHub answers or a person fixes the App, without loss.
 
 ## Cause
 
@@ -60,4 +60,4 @@ Nothing yet, because nobody can reach this path.
 
 ### Not built yet
 
-Nobody has decided what the request gets then, or what the server records.
+The kind `githubAppInstallationToken` comes in [a later step](../../rfcs/0019-workload-trust-boundary/steps.md#the-steps), and `gitPush` waits for snapshots. Nobody has decided which reason and status the request gets, what the server records, or whether it tries again for a running instance.
