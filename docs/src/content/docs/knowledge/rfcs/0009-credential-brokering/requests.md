@@ -52,7 +52,7 @@ A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OW
 
 ## A request that doesn't match
 
-**While egress is open, it goes on as usual, without the credential.** The proxy sends it to the site itself, with the headers as the program wrote them. Public repositories work, and a program can use a sign-in of its own. A push to a private repository doesn't get a token from afakt. An older design, with a proxy for the forge, answered `403` for everything else there. For a workload with a list of allowed destinations, [RFC-0019 proposes to refuse such a request](../0019-workload-trust-boundary/credentials.md#a-request-that-matches-no-entry).
+**It goes on as usual, without the credential, if egress is open.** The proxy sends it to the site itself, with the headers as the program wrote them. Public repositories work, and a program can use a sign-in of its own. A push to a private repository doesn't get a token from afakt. An older design, with a proxy for the forge, answered `403` for everything else there. For a workload with a list of allowed destinations, [RFC-0019 proposes to refuse such a request](../0019-workload-trust-boundary/credentials.md#a-request-that-matches-no-entry).
 
 ## A request that matches
 
@@ -62,7 +62,7 @@ A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OW
 - `Cookie`, so that the request can't act in a session of somebody else,
 - `X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-URL`, and `X-Rewrite-URL`, because some sites take another method or path from them.
 
-**With a placeholder, the proxy first looks at what the program sent,** and only in the place where the credential goes. This check comes [right after the first version](../0019-workload-trust-boundary/steps.md#the-steps):
+**With a placeholder, the proxy first looks at what the program sent,** and only in the place where the credential goes:
 
 | The entry has | The program sent | Result |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OW
 
 For `Bearer`, it compares the text after the scheme, and for GitHub's API it also takes the scheme `token`, which `gh` sends. For `Basic`, it compares the decoded password. Without a scheme, it compares the whole header.
 
-**Git's own requests for reading get the credential without this check,** whatever the entry's kind, also in an `http` entry. Git sends a password only after a `401`, so with `required: true`, a `403` would end each clone, also that of a `git` volume. The proxy decides this for each request. These two addresses are exempt, and every other request gets the check:
+**Git's own requests for reading get the credential without this check,** whatever the entry's kind, also in an `http` entry. Git sends a password only after a `401`, so with `required: true`, a `403` would end each clone, also that of a `git` volume. The proxy decides this for each request. These two addresses are exempt, and every other request gets the check, [from the step after the first version on](../0019-workload-trust-boundary/steps.md#the-steps):
 
 - `info/refs` with the query `service=git-upload-pack`,
 - `git-upload-pack`.
@@ -144,6 +144,6 @@ When somebody deletes a [secret that a model profile uses](../../engineering/arc
 
 ## Records
 
-**The audit ledger records each grant, and not each request.** A grant says that one instance may use one version of one secret for one entry. The server writes it before the value goes to the supervisor, and keeps the value if it can't. Each time that the server gives a value out again, there's a new grant. Each token that the server requests with a `github-app` counts as a refresh. For signatures, it's different: [each one gets a record](signing.md#meaning-of-a-signature). The record has the instance, entry, host name, secret, and version. The first version doesn't write grants yet. They come with [renewal and withdrawal](../0019-workload-trust-boundary/steps.md#the-steps).
+**The audit ledger records each grant, and not each request.** A grant says that one instance may use one version of one secret for one entry. The server writes it before the value goes to the supervisor, and keeps the value if it can't. Each time that the server gives a value out again, there's a new grant. Each token that the server requests with a `github-app` counts as a refresh. For signatures, it's different: [each one gets a record](signing.md#meaning-of-a-signature). The record has the instance, entry, host name, secret, and version. Writing grants starts with [renewal and withdrawal](../0019-workload-trust-boundary/steps.md#the-steps), after the first version.
 
 **The proxy's ordinary log has one line for each matching request** with these fields: time, instance, entry, grant ID, method, host name, path, status or reason, bytes in each direction, and duration. It leaves out the query, the headers, and the body, and a request that doesn't match appears only in the line for its connection. The proxy reports that connection, and [the supervisor writes the line](../0019-workload-trust-boundary/processes.md#records-and-logs) without reading or passing on its bytes.

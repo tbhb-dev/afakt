@@ -24,7 +24,7 @@ Workloads need secrets. A common one is a token that an agent's program uses to 
 1. **The workload spec gets a list, `credentials`.** Each entry has one kind. `http` works for any site. It has a host name and the paths that may get the credential, and says which header gets which secret.
 2. **GitHub gets two short kinds.** `githubPersonalAccessToken` covers GitHub's API with a stored token, and reading with Git. `githubAppInstallationToken` only reads repositories with Git.
 3. **One proxy does this for every service.** Git doesn't get a proxy of its own.
-4. **Only a matching request gets the credential,** and only if it passes the entry's [placeholder](rules.md#placeholders) check and the entry has a value. While egress is open, a request that doesn't match goes on without it, so public repositories still work.
+4. **Only a matching request gets the credential,** and only if it passes the entry's [placeholder](rules.md#placeholders) check and the entry has a value. Under open egress, a request that doesn't match goes on without it. Public repositories then still work.
 5. **A workload can have its commits signed, and can push one commit.** Its entries for that have the kinds [`gitSigning` and `gitPush`](signing.md), and the signing key stays in the server.
 6. **The proxy adds the credential and calls the site.** From the server, the value goes to the supervisor and on to the proxy, as [RFC-0019](../0019-workload-trust-boundary/credentials.md) has it. It's only in memory there, and afakt doesn't give it to the guest. If a site repeats it in an answer where the proxy [doesn't redact it](requests.md#answers), the guest does get it.
 7. **Decryption is only for the destinations in the list.** Other connections pass through unread, as today.
@@ -51,7 +51,7 @@ The operator decided these points:
 - An answer that repeats the credential still goes to the program. In a later step, the proxy [redacts the credential](requests.md#answers) in its headers and trailers, never in its body.
 - Open egress comes first and a filter for addresses second, so brokering must not need the policy language.
 
-**The operator approved the rest of these pages with this RFC.** A detail that a page marks as proposed is still open. No program in a workload gets a brokered credential yet. [RFC-0019](../0019-workload-trust-boundary/steps.md) says what gets built first, and what comes later.
+**The operator approved the rest of these pages with this RFC.** A detail that a page marks as proposed is still open. No program in a workload gets a brokered credential yet. [RFC-0019](../0019-workload-trust-boundary/steps.md) says what to build first, and what comes later.
 
 ## Path of a request
 
@@ -63,7 +63,7 @@ A program in the guest opens a connection as it always does. It doesn't need a p
 4. For a match, the proxy checks the entry's [placeholder](rules.md#placeholders), if it has one, and that the entry has a value. If a check fails, the program gets `403` or `503`, and the site hears nothing. Otherwise, the proxy adds the credential and sends the request to the site.
 5. The answer goes back to the program, also a redirect. The program then makes a new request.
 
-![Before the first request, the server gives the value to the supervisor, which passes it to the proxy. A program in the guest then sends a request to the proxy. If no entry of credentials matches, the proxy passes it on to the site unchanged. If one matches but a check fails, the proxy answers with 403 or 503 itself. Otherwise, it adds the credential first. The site's answer goes back to the program. A later step redacts the credential in its headers and trailers.](./request.d2)
+![Before the first request, the server gives the value to the supervisor, which passes it to the proxy. A program in the guest then sends a request to the proxy. If no entry of credentials matches, the proxy passes it on to the site unchanged. If one matches but a check fails, the proxy sends 403 or 503 itself. Otherwise, it adds the credential first. The site's answer goes back to the program. A later step redacts the credential in its headers and trailers.](./request.d2)
 
 ## An example
 

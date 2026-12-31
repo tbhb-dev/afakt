@@ -41,7 +41,7 @@ afakt doesn't keep an old way beside the new one. One change does the whole repl
 | The gateway believes the workload's ID in a header | Network credentials | **Replaced by** [a token for one service](security.md#connections-to-the-server), after the first version, as RFC-0023 has it |
 | [`repository-from-the-record`](../../../../../requirements/server/repository-from-the-record.yaml) | Requirements | **Replaced.** The server still decides only by its own record. Its reason and its case `clone-inside` speak of the forge's read route. They then say that a repository outside the record doesn't get a token |
 | A guest never pushes, and doesn't get a credential for it | [Architecture decisions](../../engineering/architecture/09-architecture-decisions.md), [introduction](../../engineering/architecture/01-introduction-and-goals.md), [pulls](../../engineering/architecture/work-management/pulls.md) | **Replaced by** [`gitPush`](signing.md#gitpush) for one commit, in a workload without an agent. The agent's own workload still can't push |
-| The Committer applies a patch to its own copy of the repository. It then pushes the one signed commit | [Building blocks](../../engineering/architecture/05-building-block-view.md), `workspace.dsl`, Network credentials, [agent execution](../../engineering/architecture/agents/execution.md), [the build workflow](../../engineering/architecture/work-management/workflows/build/index.md) | **Replaced by** a commit that the maker makes and [the server signs](signing.md#gitsigning). Checks and hooks run in a workload from the maker's snapshot, and another one from the same snapshot pushes this one commit, as in the [build workflow](../../engineering/architecture/workloads/snapshots.md#the-build-workflow). None of it is built yet |
+| The Committer applies a patch to its own copy of the repository. It then pushes the one signed commit | [Building blocks](../../engineering/architecture/05-building-block-view.md), `workspace.dsl`, Network credentials, [agent execution](../../engineering/architecture/agents/execution.md), [the build workflow](../../engineering/architecture/work-management/workflows/build/index.md) | **Replaced by** a commit that the maker makes and [the server signs](signing.md#gitsigning). Checks and hooks run in a workload from the maker's snapshot, and another one from the same snapshot pushes this one commit, as in the [build workflow](../../engineering/architecture/workloads/snapshots.md#the-build-workflow). Nobody has built it yet |
 
 ## Work left out
 
@@ -64,7 +64,7 @@ afakt doesn't keep an old way beside the new one. One change does the whole repl
 
 ## Checklist for the build
 
-The design is approved. Each area has to say and do what these pages have, and some pages already do.
+The operator approved the design. Each area has to say and do what these pages have, and some pages already do.
 
 | Area | To check |
 | --- | --- |

@@ -16,7 +16,7 @@ sidebar: {label: Changes, order: 9}
 
 # Each page that changes
 
-Each new way replaces the old one in one go. The operator approved this RFC, and RFC-0009 and RFC-0010 have their changes. An architecture page can describe the design now, and says what isn't built. The rest changes with the [step](steps.md#the-steps) that builds it. The first version brings the two processes and the passed sockets, and the sandbox the proxy's new rights. Renewal and withdrawal, the encrypted connections, and the network rules then bring the changes about each.
+Each new way replaces the old one in one go. With the operator's approval of this RFC, the pages of RFC-0009 and RFC-0010 got their changes, and an architecture page can describe the design now, as long as it says what nobody has built. Everything else changes with the [step](steps.md#the-steps) that builds it. The first version brings two processes and passed sockets, the sandbox brings the proxy's new rights, and each later step brings its own rows.
 
 ## RFC-0009
 

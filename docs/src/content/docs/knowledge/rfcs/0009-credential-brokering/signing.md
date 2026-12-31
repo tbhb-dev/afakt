@@ -35,12 +35,12 @@ A **snapshot** is a copy of all lasting disks of a workload at one moment. It is
 - **The push doesn't repeat the hooks.** With `--no-verify`, Git skips `pre-push`, which has run already. The agent's workload wrote these disks, including Git's settings, so its programs can still run here. The entry lets them push only one commit, and the workflow fixed that one before the hooks ran.
 - **For the hooks, afakt runs their installation again** (proposed), with a command from the project's settings. The ones in the snapshot's `.git` folder come from the agent's workload, which could have changed or removed them. In the agent's workload, afakt installs none.
 - **`pre-push` gets what a real push gives it:** the remote as arguments, and the change of the branch as input.
-- **A `pre-commit` hook reads the staged changes,** so the branch first goes back to the start commit, without a change of a file.
-- **The [checks before the push](../../engineering/architecture/work-management/workflows/build/maker.md#before-the-push) stay,** and run before any hook, in a container of their own with an image from afakt. The one for secrets reads each commit since the start, and not only the patch. Otherwise a secret that one commit adds and a later one removes would go out with the push.
+- **For `pre-commit`, the branch first goes back to the start commit,** without a change of a file. That hook reads the staged changes.
+- **Before any hook, the [checks before the push](../../engineering/architecture/work-management/workflows/build/maker.md#before-the-push) run,** in a container of their own with an image from afakt. For secrets, they read each commit since the start, and not only the patch. Otherwise a secret that one commit adds and a later one removes would go out with the push.
 
 At the end, the workflow opens the pull request with the forge's API, outside any workload.
 
-**None of this is built yet.** It needs [snapshots](../../engineering/architecture/workloads/snapshots.md), and the [build workflow](../../engineering/architecture/workloads/snapshots.md#the-build-workflow) has each step. The signed commit leaves the maker's workload in a snapshot, and no patch has to carry the signature. Neither kind is in the [first build](proxy.md#first-build).
+**Nobody has built any of this.** It needs [snapshots](../../engineering/architecture/workloads/snapshots.md), and the [build workflow](../../engineering/architecture/workloads/snapshots.md#the-build-workflow) has each step. A snapshot takes the signed commit out of the maker's workload. A patch couldn't keep the signature. Neither kind is in the [first build](proxy.md#first-build).
 
 ## `gitSigning`
 

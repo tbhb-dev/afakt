@@ -29,7 +29,7 @@ sidebar: {label: The entry, order: 1}
 | [`gitPush`](signing.md#gitpush) | One push of one commit to one branch | `github-token`, `github-app`, or `http-basic` |
 | [`afaktAPI`](../0023-spiffe-identities/tokens-and-routes.md#a-program-in-the-workload) | afakt's own API, at `api.afakt.internal` | None |
 
-**`afaktAPI` has no settings and no secret.** [RFC-0023](../0023-spiffe-identities/tokens-and-routes.md#a-program-in-the-workload) has it, with a placeholder of its own in `AFAKT_TOKEN`. The [first build](proxy.md#first-build) says which kinds get built first.
+**`afaktAPI` has no settings and no secret.** [RFC-0023](../0023-spiffe-identities/tokens-and-routes.md#a-program-in-the-workload) has it, with a placeholder of its own in `AFAKT_TOKEN`. The [first build](proxy.md#first-build) says which kinds come first.
 
 The `name` is unique in the list. It has lowercase letters, digits, and hyphens, starts with a letter, and is up to 63 characters long. Records and errors use it.
 
@@ -181,7 +181,7 @@ This adds five [types](../../engineering/architecture/secrets/types.md#types):
 - **`http-basic` and `http-token` need their host names** when a person creates them. The option [comes from the schema](../0010-secret-types/create.md#the-command), once for each name, for example `--host npm.example.com`. Nobody can change the list afterward, so the value can't go to another site later.
 - **A `github-token` doesn't say what its token may do,** and afakt doesn't ask GitHub. For Git, the entry is the limit, also for [a token that could write](security.md#a-token-with-more-rights). For the API, the token's rights are.
 - **A `github-app` doesn't have a client ID or client secret.** For the signed statement, the App's ID is enough. The client secret is for signing people in, which afakt doesn't do with the App.
-- **afakt refuses a secret of any other type.** The types for models stay with the [LLM gateway](#model-accounts-and-llmprofile), the one for the image pull stays with the pull, and the types for tools stay with their gateway. [RFC-0020](../0020-secret-providers/index.md#image-registries) later gives image pulls an `http-basic`, and [keeps a workload's secrets apart](../0020-secret-providers/index.md#secrets-that-workloads-cant-use) from those of a registry or of an MCP server.
+- **afakt refuses a secret of any other type.** The types for models stay with the [LLM gateway](#model-accounts-and-llmprofile), the one for the image pull stays with the pull, and the types for tools stay with their gateway. [RFC-0020](../0020-secret-providers/index.md#image-registries) later gives image pulls an `http-basic`, and [keeps a workload's secrets apart](../0020-secret-providers/index.md#secrets-that-workloads-cant-use) from those of a registry or of a server for the Model Context Protocol (MCP).
 
 ## Overlaps
 

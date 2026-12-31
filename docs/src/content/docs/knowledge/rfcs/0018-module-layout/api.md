@@ -52,7 +52,7 @@ Each path has its own file in `paths/`, and `index.yaml` points to it. A group a
 
 `internal/httpapi` and `sdk/go` have the same four names.
 
-- **Each caller [proves who it is](../0023-spiffe-identities/tokens-and-routes.md#the-proof-for-each-route).** The handlers of `worker` accept only a worker's certificate, and those of `workload` only a workload's token for the route's service. In the first version, both APIs are on the server's Unix socket. Neither is below `/api/v1`.
+- **Each caller [shows a proof](../0023-spiffe-identities/tokens-and-routes.md#the-proof-for-each-route).** The handlers of `worker` accept only a worker's certificate, and those of `workload` only a workload's token for the route's service. In the first version, both APIs are on the server's Unix socket. Neither is below `/api/v1`.
 - **Programs in a workload use the public API,** if the workload's spec has an `afaktAPI` entry. Until that's [built](../0023-spiffe-identities/changes-and-plan.md#steps), the proxy refuses `api.afakt.internal`. `af` calls [`api.afakt.internal`](../../engineering/architecture/workloads/network-egress.md#internal-names), which leads to the groups. The proxy sends those requests with a token for that API, and `workload/v1` doesn't repeat them. The token says only which workload such a request comes from, and never that a person sent it.
 - **The proxy never passes a guest's request to `workload/v1` or `worker/v1`.** Whatever runs in the guest counts as hostile.
 - **An object has one definition.** `worker/v1` refers to the `Worker` schema in `workers/v1`, and `workload/v1` to `Workload` in `workloads/v1`.

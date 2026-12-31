@@ -58,7 +58,7 @@ New names for the packages follow their new jobs, and the old ones go.
 | 3 | Reading with Git, and the clone of a `git` volume with an error for a missing entry |
 | 4 | The kind `githubAppInstallationToken`, with the type `github-app` |
 
-[Signing and pushing](signing.md) come after these. How a commit leaves a workload is decided, in the [build workflow](../../engineering/architecture/workloads/snapshots.md#the-build-workflow), and building them waits for snapshots.
+[Signing and pushing](signing.md) come after these. The [build workflow](../../engineering/architecture/workloads/snapshots.md#the-build-workflow) already says how a commit leaves a workload, and building them waits for snapshots.
 
 ## Alternatives
 

@@ -22,7 +22,7 @@ The guest is hostile, with root in the virtual machine. Whatever it says can tak
 
 | Attempt | Answer |
 | --- | --- |
-| Another path, such as the upload of a push, another repository, or the site's API | An `http` entry and the kinds for Git don't cover it, and the request goes without their credential. `githubPersonalAccessToken` covers every path of `api.github.com` with its [six methods](rules.md#githubs-api), also of other repositories |
+| Another path, such as the upload of a push, another repository, or the site's API | An `http` entry and the kinds for Git don't cover it, and the request goes without their credential. At `api.github.com`, `githubPersonalAccessToken` doesn't have a list of paths. With its [six methods](rules.md#githubs-api), it adds the token for other repositories too |
 | Dot segments, encoded slashes, or other capitals, against an entry with paths | [Unusual paths don't match](requests.md#matching-a-path), and afakt never cleans a path. Capitals count, except in Git's addresses on GitHub. The prefix `/` and GitHub's API cover every path anyway |
 | Another repository that a wildcard doesn't mean, such as `acme/../other/x` | An owner and a repository are one whole segment each, and the path is unusual |
 | Another action through the query or a header | An `http` entry doesn't look at the query. The kinds that read with Git and `gitPush` [compare it](requests.md#gits-two-addresses) for the first request. afakt removes the headers that override a method or path |
@@ -33,7 +33,7 @@ The guest is hostile, with root in the virtual machine. Whatever it says can tak
 | Different readings of length, chunks, spaces, or repeated headers | The HTTP parser refuses folded lines, bare line ends, spaces before a colon, two lengths, and a length with chunks. afakt removes every repeat of a header with a credential |
 | A redirect to a server of its choice | afakt never follows it, and a credential goes only to the entry's host name |
 | A name that points to a private address | The proxy checks every address against the [built-in deny list](../../engineering/architecture/workloads/network-egress.md#built-in-deny-list), with the networks of its host, before it connects |
-| An old address after a lookup expired or failed, or on an open connection | While the server is away, the proxy uses an answer for up to 5 minutes after it expires, also for a connection with a credential. It checks the site's certificate for the entry's host name before it sends the credential, so an old address can't get it. The check against private addresses applies to each connection. After 5 minutes, an open connection takes no further request (proposed). One that still runs, such as a large clone, can finish |
+| An old address after a lookup expired or failed, or on an open connection | The proxy uses an expired answer for up to 5 minutes if the server is away, also for a connection with a credential. It checks the site's certificate for the entry's host name before it sends the credential, so an old address can't get it. The check against private addresses applies to each connection. After 5 minutes, an open connection takes no further request (proposed). One that still runs, such as a large clone, can finish |
 | A request that keeps running after somebody takes the right away | The proxy ends it |
 | Requests faster than the proxy can serve them | [Limits for each workload](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) |
 | `TRACE`, to get its headers back | An entry can't allow it |

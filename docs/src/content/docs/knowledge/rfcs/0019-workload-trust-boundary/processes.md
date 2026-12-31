@@ -171,7 +171,7 @@ A connection to a site ends with the old proxy. Programs have to open it again.
 
 ### Suspended instances
 
-**A suspended instance has no processes.** For its [saved memory](../../engineering/architecture/workloads/kept-files.md#saved-memory), the supervisor writes the keys of the boot into the encrypted file, as in today's design. [Later](../0023-spiffe-identities/changes-and-plan.md#steps), the guest's connection has no key there, and the key of the workload's certificate authority stays in that file. A value or a token is never in there. After the resume, the new supervisor requests each value again.
+**A suspended instance has no processes.** For its [saved memory](../../engineering/architecture/workloads/kept-files.md#saved-memory), the supervisor writes the keys of the boot into the encrypted file, as in today's design. [Later](../0023-spiffe-identities/changes-and-plan.md#steps), that's only the key of the workload's certificate authority, and none for the guest's connection. Neither a value nor a token ever goes into the file. After the resume, the new supervisor requests each value again.
 
 ## Isolating a workload
 
@@ -193,7 +193,7 @@ A connection to a site ends with the old proxy. Programs have to open it again.
 That API has a design of its own: the guest opens one connection and then serves HTTP on it, with the proxy as the client. For this RFC, it has to allow the following:
 
 1. One host process accepts the connection and gives it to another, before either reads a byte.
-2. The host shows its certificate. Until the guest [checks a workload's certificate](../0023-spiffe-identities/changes-and-plan.md#steps), both ends show one of this boot.
+2. Only the host shows a certificate, once the guest [checks a workload's certificate](../0023-spiffe-identities/changes-and-plan.md#steps). Until then, both ends show one of this boot.
 3. A connection of a program arrives as an event, with an ID, the protocol, the name or the address, and the port. The proxy then opens the streams for that ID, or answers with a refusal.
 4. The program's bytes stay in the guest until the proxy has opened them. A proxy that waits then slows the guest down, and the host doesn't have to store anything.
 5. For a name lookup, the whole DNS message goes in each direction.
