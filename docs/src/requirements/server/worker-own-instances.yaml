@@ -19,4 +19,3 @@ x-afakt-verification:
     method: test
     level: part
     shows: "`TestSQLite` and `TestPostgres` in `internal/modules/workloads/internal/store` ask whether a worker may get a token for another worker's instance: claimed, reserved, or ended. Each answer is the one for an instance that doesn't exist, in the text too. No route of the worker API calls this yet, so each route below `/v1/workload-instances/{id}/` still needs its test."
----
