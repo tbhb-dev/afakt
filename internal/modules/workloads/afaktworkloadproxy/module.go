@@ -76,7 +76,7 @@ type Module struct {
 	brokered map[string]http.Handler
 	models   connections.Models
 	// containers carries out the supervisor's orders, which supervisor serves.
-	containers *Containers
+	containers *containers
 	supervisor http.Handler
 	// programs supplies connection reports in tests. Run uses the guest session.
 	programs func(*guestclient.Session) connections.Programs

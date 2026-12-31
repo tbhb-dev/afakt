@@ -856,16 +856,25 @@ func githubProxy() error {
 
 	proxy.RegisterModels(model)
 
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: proxy.Containers()})
+	err = proxy.RegisterSupervisor(serveOrders)
 	if err != nil {
 		return err
 	}
 
+	return proxy.Run(context.Background())
+}
+
+// serveOrders serves the supervisor's orders on the containers in the guest.
+func serveOrders(containers workloads.GuestContainers) (http.Handler, error) {
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers})
+	if err != nil {
+		return nil, err
+	}
+
 	mux := http.NewServeMux()
 	orders.RegisterHTTP(mux)
-	proxy.RegisterSupervisor(mux)
 
-	return proxy.Run(context.Background())
+	return mux, nil
 }
 
 type fixtureDialer struct{ address string }

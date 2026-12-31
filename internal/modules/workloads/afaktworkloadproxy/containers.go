@@ -24,9 +24,9 @@ const (
 	lossLimit = time.Second
 )
 
-// Containers carries out the orders of the supervisor on the containers in the guest, and says what happens to the
+// containers carries out the orders of the supervisor on the containers in the guest, and says what happens to the
 // main one. The supervisor reads none of the guest's words: what it gets of them is in a [workloads.ProxyMessage].
-type Containers struct {
+type containers struct {
 	ready     chan struct{} // closes once the guest has signed in
 	over      chan struct{} // closes once the proxy takes no more orders
 	lost      chan struct{} // closes once the guest's connection has ended
@@ -42,19 +42,19 @@ type Containers struct {
 	watching sync.WaitGroup // the goroutines that send messages
 }
 
-func newContainers() *Containers {
-	containers := &Containers{
+func newContainers() *containers {
+	made := &containers{
 		ready: make(chan struct{}), over: make(chan struct{}), lost: make(chan struct{}),
 		abandoned: make(chan struct{}), abandon: nil, messages: make(chan workloads.ProxyMessage),
 		guest: nil, mu: sync.Mutex{}, name: "", quiet: false, watching: sync.WaitGroup{},
 	}
-	containers.abandon = sync.OnceFunc(func() { close(containers.abandoned) })
+	made.abandon = sync.OnceFunc(func() { close(made.abandoned) })
 
-	return containers
+	return made
 }
 
 // Messages gives each message once, and closes once no more come.
-func (c *Containers) Messages() <-chan workloads.ProxyMessage { return c.messages }
+func (c *containers) Messages() <-chan workloads.ProxyMessage { return c.messages }
 
 func message(
 	kind workloads.ProxyMessageKind, set func(*workloads.ProxyMessage),
@@ -70,7 +70,7 @@ func message(
 }
 
 // Create sets the guest's clock, and creates the main container.
-func (c *Containers) Create(ctx context.Context, container workloads.GuestContainer) error {
+func (c *containers) Create(ctx context.Context, container workloads.GuestContainer) error {
 	guest, err := c.session(ctx)
 	if err != nil {
 		return err
@@ -134,7 +134,7 @@ func named(text string) *string {
 }
 
 // Start starts the main container, and from then on sends its output and its end.
-func (c *Containers) Start(ctx context.Context) error {
+func (c *containers) Start(ctx context.Context) error {
 	guest, err := c.session(ctx)
 	if err != nil {
 		return err
@@ -164,7 +164,7 @@ func cut(text string, limit int) string {
 }
 
 // Input gives the main process its whole standard input, and then its end.
-func (c *Containers) Input(ctx context.Context, data []byte) error {
+func (c *containers) Input(ctx context.Context, data []byte) error {
 	guest, err := c.session(ctx)
 	if err != nil {
 		return err
@@ -189,7 +189,7 @@ func (c *Containers) Input(ctx context.Context, data []byte) error {
 }
 
 // Signal sends the main container a signal.
-func (c *Containers) Signal(ctx context.Context, signal workloads.GuestSignal) error {
+func (c *containers) Signal(ctx context.Context, signal workloads.GuestSignal) error {
 	guest, err := c.session(ctx)
 	if err != nil {
 		return err
@@ -203,7 +203,7 @@ func (c *Containers) Signal(ctx context.Context, signal workloads.GuestSignal) e
 }
 
 // Health asks the guest for its health.
-func (c *Containers) Health(ctx context.Context) (workloads.GuestHealth, error) {
+func (c *containers) Health(ctx context.Context) (workloads.GuestHealth, error) {
 	var none workloads.GuestHealth
 
 	guest, err := c.session(ctx)
@@ -225,7 +225,7 @@ func (c *Containers) Health(ctx context.Context) (workloads.GuestHealth, error) 
 }
 
 // Save shuts the guest down, and says whether it saved the workspace.
-func (c *Containers) Save(ctx context.Context) (bool, error) {
+func (c *containers) Save(ctx context.Context) (bool, error) {
 	guest, err := c.session(ctx)
 	if err != nil {
 		return false, err
@@ -241,7 +241,7 @@ func (c *Containers) Save(ctx context.Context) (bool, error) {
 }
 
 // open takes the guest's session, and says that the guest has signed in.
-func (c *Containers) open(guest *guestclient.Session, certificate string) {
+func (c *containers) open(guest *guestclient.Session, certificate string) {
 	c.guest = guest
 	close(c.ready)
 
@@ -253,7 +253,7 @@ func (c *Containers) open(guest *guestclient.Session, certificate string) {
 }
 
 // end waits for what still has to be said, for at most lastLimit, and then closes the messages.
-func (c *Containers) end() {
+func (c *containers) end() {
 	c.hush()
 	close(c.over)
 
@@ -266,7 +266,7 @@ func (c *Containers) end() {
 
 // disconnected says that the guest's connection has ended, after everything that was still on its way. Orders for the
 // guest are refused from here on. ctx ends the wait for a supervisor that takes nothing.
-func (c *Containers) disconnected(ctx context.Context, problem string) {
+func (c *containers) disconnected(ctx context.Context, problem string) {
 	c.hush()
 	close(c.lost)
 	c.watching.Wait()
@@ -283,7 +283,7 @@ func (c *Containers) disconnected(ctx context.Context, problem string) {
 }
 
 // hush lets nothing new send messages.
-func (c *Containers) hush() {
+func (c *containers) hush() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -291,7 +291,7 @@ func (c *Containers) hush() {
 }
 
 // watch runs send, which sends messages, unless the proxy is ending or has lost the guest.
-func (c *Containers) watch(send func()) {
+func (c *containers) watch(send func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -300,7 +300,7 @@ func (c *Containers) watch(send func()) {
 	}
 }
 
-func (c *Containers) send(said workloads.ProxyMessage) {
+func (c *containers) send(said workloads.ProxyMessage) {
 	select {
 	case c.messages <- said:
 	case <-c.abandoned:
@@ -308,7 +308,7 @@ func (c *Containers) send(said workloads.ProxyMessage) {
 }
 
 // session waits for the guest's sign-in.
-func (c *Containers) session(ctx context.Context) (*guestclient.Session, error) {
+func (c *containers) session(ctx context.Context) (*guestclient.Session, error) {
 	select {
 	case <-c.ready:
 		return c.guest, nil
@@ -321,7 +321,7 @@ func (c *Containers) session(ctx context.Context) (*guestclient.Session, error) 
 	}
 }
 
-func (c *Containers) container() string {
+func (c *containers) container() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -329,7 +329,7 @@ func (c *Containers) container() string {
 }
 
 // output sends the main process's output until its end.
-func (c *Containers) output(ctx context.Context, guest *guestclient.Session) {
+func (c *containers) output(ctx context.Context, guest *guestclient.Session) {
 	problem := ""
 
 	defer func() {
@@ -377,7 +377,7 @@ func (c *Containers) output(ctx context.Context, guest *guestclient.Session) {
 }
 
 // data sends a piece of output. The guest's client takes no event with more than [workloads.MaxProxyData] bytes.
-func (c *Containers) data(stream workloads.GuestStream, data []byte) {
+func (c *containers) data(stream workloads.GuestStream, data []byte) {
 	if len(data) == 0 {
 		return
 	}
@@ -388,12 +388,12 @@ func (c *Containers) data(stream workloads.GuestStream, data []byte) {
 }
 
 // exit sends the main container's end.
-func (c *Containers) exit(ctx context.Context, guest *guestclient.Session, name string) {
+func (c *containers) exit(ctx context.Context, guest *guestclient.Session, name string) {
 	answer, err := guest.ContainerExitWithResponse(ctx, name)
 	if err != nil {
 		select {
 		case <-guest.Done():
-			return // The connection took the answer with it, and [Containers.disconnected] says so.
+			return // The connection took the answer with it, and [containers.disconnected] says so.
 		case <-time.After(lossLimit):
 		}
 	}

@@ -148,7 +148,7 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 
 ## Supervisor
 
-The supervisor starts the virtual machine and gets the credentials from the server. It has the keys as well. It doesn't make connections for the guest. For its protection, it reads nothing from the guest, once the proxy has its sandbox.
+The supervisor starts the virtual machine and gets the credentials from the server. It has the keys as well. It doesn't make connections for the guest. For its protection, it reads nothing from the guest.
 
 - **From the proxy, it takes a small, fixed set of messages,** each with a size limit. Some have text that a guest wrote, such as a line for a log or a record. The supervisor never takes a path or a command from them. A message that isn't in the set ends the instance.
 - **It picks the file names.** For logs and saved state, the proxy sends contents, and never a path. Each file has a limit.
