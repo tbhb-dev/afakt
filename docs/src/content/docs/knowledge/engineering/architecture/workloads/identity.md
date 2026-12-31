@@ -76,7 +76,7 @@ The trust domain is one name for the whole deployment, `example.com` in this tab
 
 **A resume from memory continues the same instance** with a new supervisor and proxy, which get new tokens and a new certificate. The saved memory has no key or token of an identity. The key of the workload's certificate authority does wait in its [encrypted file](kept-files.md#saved-memory), because programs in the guest still accept that authority. **A supervisor that gets a new worker** runs on, and refuses one with a lower [run number](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#the-run-of-a-worker). The server refuses the token of an instance with a lower [number](instances.md#counters).
 
-**After a [long sleep](../../../rfcs/0023-spiffe-identities/lifecycle.md#three-hours-of-sleep), everything has expired.** The worker gets a new certificate with its lasting key, from the keychain, or on Linux without a desktop from a file of its user. Next, each supervisor requests a new token through its worker, and the server gives one only if the instance is still on this worker and hasn't ended. With it, the supervisor gets new tokens for its proxy, and keeps the workload's certificate, because the guest doesn't look at its end. Nobody signs in.
+**After a [long sleep](../../../rfcs/0023-spiffe-identities/lifecycle.md#three-hours-of-sleep), everything has expired.** The worker gets a new certificate with its lasting key, from the keychain, or on Linux from a file of its user. Next, each supervisor requests a new token through its worker, and the server gives one only if the instance is still on this worker and hasn't ended. With it, the supervisor gets new tokens for its proxy, and keeps the workload's certificate, because the guest doesn't look at its end. Nobody signs in.
 
 #### Certificate of a supervisor
 
@@ -91,7 +91,7 @@ The trust domain is one name for the whole deployment, `example.com` in this tab
 | Control key, 32 random bytes | Worker | Workload configuration | The workload | Using the control socket |
 | Authority's key | Server | Server's secret store | 10 years | Signing certificates |
 | Key of the server's certificate | Server | Its memory | 1 hour | Showing that it's the server |
-| Token key | Server | Secret store, public half in the database | 1 day. A restart keeps it, unlike in [RFC-0023](../../../rfcs/0023-spiffe-identities/authority.md#keys) | Signing tokens. Those of an old key count for 1 hour more |
+| Token key | Server | Secret store, public half in the database | 1 day. A restart keeps it | Signing tokens. Those of an old key count for 1 hour more |
 | Worker token | Server | The pasted command | 5 minutes, one use | Joining a worker |
 | Lasting key | Worker | Keychain, or a file | Until somebody removes the worker | A new certificate without a valid one |
 | Worker's signed statement | Worker | Nowhere, because it goes with one request | 10 minutes | A join, or a new certificate without a valid one |
