@@ -46,7 +46,7 @@ The contract for that connection follows these principles:
 
 [Workload model](model.md) defines the terms. The *guest-proxy connection* is what this page describes. A *call* is one request with its answer, and a *tunnel* is a stream of its own for bytes.
 
-Until the proxy exists, the connection ends at the supervisor, as the [guest-supervisor connection](../../../terms/guest-supervisor-connection.md).
+A local workload on `main` has no proxy yet. There, the connection ends at the supervisor, as the [guest-supervisor connection](../../../terms/guest-supervisor-connection.md).
 
 ![The guest agent opens one HTTP/2 connection to the workload proxy, the guest-proxy connection. It has one hello, one control stream with calls, answers, and notifications, one stream for each connection to a task, one for each port connection, one for each archive or file, and one for each connection to the network.](./vm-control-api.d2)
 
@@ -1220,7 +1220,7 @@ Most of them need a hostile guest: a program that completes the handshake and th
 
 ## In the first iteration
 
-On `main`, local workloads on a Mac use this connection. [The path of a command](command-path.md) traces it. There's no proxy yet. The supervisor reads the guest's messages itself.
+On `main`, local workloads on a Mac use this connection. [The path of a command](command-path.md) traces it. These have no proxy yet, and the supervisor reads the guest's messages itself.
 
 At the host's end are sessions, calls on the control stream, and the two streams of a task. On its side, the guest opens a session, and returns results for the host's calls, at most 16 at once. For each connection of a program, the guest opens a network tunnel with `CONNECT`. The supervisor connects it to a public address, or to the model proxy for `llm.afakt.internal` in a workload with an LLM profile. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
 
