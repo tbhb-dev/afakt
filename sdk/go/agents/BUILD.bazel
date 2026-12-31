@@ -25,6 +25,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//sdk/go/common",
+        "//sdk/go/workloads",
         "//vendor/github.com/oapi-codegen/runtime",
     ],
 )

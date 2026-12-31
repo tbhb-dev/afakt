@@ -49,8 +49,8 @@ func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
 	return view, nil
 }
 
-// fakeWorkloads stands in for the module of workloads, and takes the input that the real
-// one can't yet. It has one workload, whose worker claimed it claimedAgo ago.
+// fakeWorkloads stands in for the module of workloads. It has one workload, whose worker
+// claimed it claimedAgo ago.
 type fakeWorkloads struct {
 	refusal    error
 	claimedAgo time.Duration
@@ -292,7 +292,6 @@ func TestRefusedLaunch(t *testing.T) {
 
 	for reason, refusal := range map[string]error{
 		"workload-not-started":       workloads.ErrInvalidWorkload,
-		"workload-input-unsupported": agents.ErrWorkloadInputUnsupported,
 	} {
 		t.Run(reason, func(t *testing.T) {
 			t.Parallel()

@@ -240,6 +240,7 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 		}},
 		LlmProfile:  nil,
 		Credentials: nil,
+		Workspace:   nil,
 	}
 
 	if request.LLMProfile != "" {

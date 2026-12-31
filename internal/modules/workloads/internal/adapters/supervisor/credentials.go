@@ -45,7 +45,7 @@ func credentials(
 		return nil, errLinkPath
 	}
 
-	transport := credentialsTransport(socket)
+	transport := linkTransport(socket)
 	defer transport.CloseIdleConnections()
 
 	client, err := workload.NewClient(
@@ -105,7 +105,7 @@ func decodeCredentialResponse(answer *http.Response) ([]handover.Credential, err
 }
 
 //nolint:forbidigo // One Unix socket request with explicit lifecycle limits.
-func credentialsTransport(socket string) *http.Transport {
+func linkTransport(socket string) *http.Transport {
 	transport := new(http.Transport)
 	transport.Protocols = new(http.Protocols)
 	transport.Protocols.SetUnencryptedHTTP2(true)

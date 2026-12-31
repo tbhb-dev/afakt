@@ -25,7 +25,9 @@ type WorkloadRecord struct {
 	WorkerID        string
 	State           State
 	// Reason says why the server ended the workload without a plan.
-	Reason                 string
+	Reason string
+	// Workspace is what the workspace started with, once a supervisor has said.
+	Workspace              WorkspaceStatus
 	TerminationRequestedAt time.Time
 	TerminatedAt, EndedAt  time.Time
 	Revision               uint64

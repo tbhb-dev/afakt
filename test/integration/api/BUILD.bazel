@@ -19,6 +19,7 @@ go_test(
         "workers_test.go",
         "workload_creation_test.go",
         "workload_test.go",
+        "workload_workspace_test.go",
         "workloads_test.go",
     ],
     deps = [
