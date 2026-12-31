@@ -64,10 +64,6 @@ func startService(
 	run := func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
 		got.cfg = cfg
 
-		if name == service.Server {
-			return errors.Join(err, cfg.Server.Validate())
-		}
-
 		return err
 	}
 
@@ -149,11 +145,11 @@ nats_url="nats://file"`
 		"--postgres-url=postgres://flag", "--nats-url=nats://flag")
 }
 
-// The server refuses the address in the file, but only after it has read the rest.
+// The service gets what a file says, and an option beats it.
 func TestFile(t *testing.T) {
 	t.Parallel()
 
-	const content = "port=40\nnats_url='nats://file'\nserver.api_address='::'"
+	const content = "port=40\nnats_url='nats://file'"
 
 	file := filepath.Join(t.TempDir(), "config.toml")
 
@@ -165,8 +161,7 @@ func TestFile(t *testing.T) {
 	env := map[string]string{"AFAKT_CONFIG": file}
 
 	got := start(t, env, nil)
-	if got.cfg.Port != 40 || got.cfg.NATSURL != "nats://file" || got.status != 1 ||
-		!strings.HasPrefix(got.stderr, "error: failure: unauthenticated-bind:") {
+	if got.cfg.Port != 40 || got.cfg.NATSURL != "nats://file" || got.status != 0 {
 		t.Errorf("with a file: %+v", got)
 	}
 

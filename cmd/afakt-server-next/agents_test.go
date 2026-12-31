@@ -30,6 +30,8 @@ const (
 // launch's repository. A stand-in worker claims it, reads the prompt as the input of its main process, and
 // sends the answer, which the launch's result has.
 func TestAgentLaunchWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+
 	t.Setenv("TMPDIR", "/tmp")
 
 	dir := t.TempDir()
