@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+waiting: Waiting for a success
+waiting -> a: Accept A
+waiting -> b: Accept B
+a: A wins
+b: B wins
+a -> stopB: Request a stop for B
+b -> stopA: Request a stop for A
+stopB: Ready to send A
+stopA: Ready to send B
+stopB -> replyA: Send A
+stopA -> replyB: Send B
+replyA: "Sent A\nB may still write"
+replyB: "Sent B\nA may still write"

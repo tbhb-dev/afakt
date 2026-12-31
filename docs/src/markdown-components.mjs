@@ -79,6 +79,8 @@ export default {
     type: "link", url: "/mockups/" + name + "/index.html" + (state ? "?state=" + state : ""), children: [text("Mockup: " + title)],
   }]),
   TokenTable,
+  // The numbered example on the page already describes every point in the diagram.
+  FirstSuccess: () => [],
   DoDont: ({ rule, children }) => [line(rule), ...children],
   Fragment: props => slot(props.slot, props.children),
   Button: props => slot(props.slot, [{ type: "strong", children: props.children }]),

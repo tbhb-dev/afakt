@@ -1,0 +1,88 @@
+---
+type: Architecture
+title: Computational model
+description: What counts as a workflow definition, an instance, and an observable result.
+x-afakt-id: 01mb6k6zabewk95m54nfpgqxnk
+x-afakt-architecture-status: wip
+generated:
+  by: codex/gpt-6.3-astra
+  at: "2026-12-31T19:19:21Z"
+tags: [afakt, workflows, architecture]
+sidebar: {label: Computational model, order: 1}
+---
+
+import FirstSuccess from "../../../../../../components/FirstSuccess.astro"
+
+# Computational model
+
+A workflow starts two checks. The caller gets the first successful result. Can the other check still write a record?
+
+This proposal describes [interpreted workflows](../../../terms/interpreted-workflow.md). A [system workflow](../../../terms/system-workflow.md) can run on Temporal without using this language.
+
+## Programs and instances
+
+The [workflow definition](../../../terms/workflow-definition.md) is the program. Start it twice with identical inputs and each [instance](../../../terms/workflow-instance.md) has its own identity and state. Check A might finish first in one and check B in the other.
+
+## Computation
+
+A **computation** is a finite or infinite sequence of configurations connected by permitted transitions.
+
+To describe a **configuration**, identify the definition in use, where control stands in each branch, the values available to those branches, and any outstanding requests and waits. From that information the [rules of the language](dynamic-semantics.md) determine which moves the interpreter can make on its own and which events it can accept.
+
+Each move is a [transition](../../../terms/workflow-transition.md). One visit to a [step in the program](../../../terms/workflow-step.md) can take more than one transition. For example, the interpreter can request a check in one move and accept its result in another.
+
+This [small-step approach](../../../processes/workflow-engine/references.md#language-specification) gives a way to reason about a run in progress. A finite sequence may be a prefix of a longer computation. If the interpreter has a move ready, it can proceed even while one branch waits. Otherwise, inspect the last configuration.
+
+- **Waiting.** A matching event could let the instance proceed.
+- **Finished.** The rules give the instance a terminal outcome.
+- **Stuck.** The instance can't proceed. Its configuration falls outside the rules for waits and terminal outcomes.
+
+## The first success
+
+Suppose the first success the interpreter accepts fixes the winner. Before sending the result, the interpreter requests that the other check stop. It can send the result without waiting for confirmation.
+
+If the interpreter chooses A, a later success from B can't change the winner. If the interpreter accepts B's success first, the interpreter requests that A stop and sends B's result. Both paths leave the [cancellation design](failure-and-cancellation.md) open.
+
+![Each path starts with a success from A or B. A request to stop the other check precedes the reply to the caller.](./first-success.d2)
+
+## Traces for different observers
+
+A **trace** lists [observations](../../../terms/workflow-observation.md) in order for one observer. Some transitions are invisible to the caller. An external service can also act without the interpreter learning about it.
+
+Suppose both checks can write to the same service. Follow the path where the interpreter chooses A.
+
+1. Both checks start. While the caller waits, the service has no record from B.
+2. On accepting A's success, the interpreter chooses A. The caller still waits.
+3. After requesting that B stop, the interpreter sends A's result. When the caller receives A, the service still has no record from B.
+4. The service commits a write that B already requested, but the caller doesn't get another result. Without a report of the write, the interpreter's configuration stays the same.
+
+<FirstSuccess />
+
+Requesting a stop is a [workflow effect](../../../terms/workflow-effect.md). It proves neither that B stopped nor that the service refused B's write.
+
+Leave out the write and the caller still sees one result, A. The service can distinguish the two cases. An operator could check the service's record to find out whether B wrote.
+
+## The same computation on Temporal
+
+In the proposed [execution model](execution-model.md), the [Temporal Workflow Definition](../../../terms/temporal-workflow-definition.md) is the code that runs the interpreter. An author can change the program that the interpreter reads without changing that Temporal code.
+
+Suppose one [Temporal Workflow Execution](../../../terms/temporal-workflow-execution.md) runs this instance. The interpreter updates the instance's configuration in Workflow code and applies the rules for choosing a winner. Each check calls a service in a [Temporal Activity](../../../terms/temporal-activity.md).
+
+| Point in the example | Work on Temporal |
+| --- | --- |
+| Start | After scheduling Activities A and B, the Workflow waits while Activity workers call the service. |
+| Choice | Temporal records A's completion in the [Event History](https://docs.temporal.io/encyclopedia/event-history). The Workflow passes the result to the interpreter, which selects A. |
+| Reply | The Workflow requests cancellation of Activity B and returns A's result without waiting for B to stop. |
+| Write | After the Workflow completes, the service commits B's earlier request. |
+
+One [Workflow Task](https://docs.temporal.io/workflow-execution) can cover more than one transition. For example, the interpreter can select A and the Workflow can request cancellation of B in the same task. History can show the cancellation request without a separate event for the choice.
+
+Compare a retry with [replay](replay.md). If a lost reply causes a timeout, a [retry](https://docs.temporal.io/activity-execution) can repeat the call during one visit to the step. When a worker [replays the history](https://docs.temporal.io/workflow-definition), it uses A's recorded result without running the completed Activity again.
+
+In a [first-success experiment on Temporal](https://github.com/tbhb-dev/temporal-interpreter/blob/09c0d3ca824e0371a7102de5b8478b3701f65518/docs/experiments.md#first-success-on-a-live-temporal-queue), both implementations returned one winner and allowed a late write that the test injected. In the first, the Workflow requested cancellation of the losing Activity. Temporal rejected its late completion. In the second, a separate Activity requested that the external job stop. The job's late result remained in an external inbox. The experiment covered successful checks and left a crash during cancellation untested.
+
+## The guarantee behind the reply
+
+Does the reply mean only that the winner is final, or does it also guarantee that the other check can no longer write? The second promise would rule out the last event in the example. What evidence would let the interpreter send that reply?
+
+Use the answer to [compare implementations](conformance.md). For each observer, list the traces the contract allows, then try to produce a forbidden trace. The [execution model](execution-model.md) must explain how Temporal preserves the chosen guarantees.

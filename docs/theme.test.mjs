@@ -558,6 +558,16 @@ try {
     assert.deepEqual(taller, [], `Labels that a mark makes taller at ${width}px`)
   }
 
+  // After the reply, only the service sees the late write.
+  await reader.goto(new URL("knowledge/engineering/architecture/workflow-engine/computational-model/", base).href)
+  const example = reader.getByRole("group", { name: "Choose a point in the example" })
+  await example.getByRole("radio", { name: "3. Reply" }).check()
+  const observations = example.locator("dl:visible dd")
+  const reply = await observations.allTextContents()
+  assert.deepEqual(reply.slice(1), ["Received A", "No write from B"])
+  await reader.keyboard.press("ArrowRight")
+  assert.deepEqual(await observations.allTextContents(), [reply[0], "Received A", "B's write committed"])
+
   // Browsers keep a file for a year, so its name has to change with its contents. Expressive Code's hashes are shorter.
   assert.match(readFileSync("dist/_headers", "utf8"), /^\/_astro\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m)
   const unhashed = readdirSync("dist/_astro", { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => entry.name).filter(name => !/\.[\w-]{8}(_\w+)?\.\w+$|^ec\.\w{5}\.\w+$/.test(name))
