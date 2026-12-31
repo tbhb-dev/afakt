@@ -155,7 +155,7 @@ A boot fails if no guest signs in within one minute. In `afakt`, it also fails i
 
 - A sign-in doesn't show what runs in the guest. Whoever takes over the guest's program has its session.
 - In the new programs, the host takes whatever completes the handshake first. Who can that be? On Linux, the port is a Unix socket in the workload's private folder, and so a program of the same user could connect there before the guest does. No such program reaches the port on macOS or Windows, because it belongs to the virtual machine.
-- In the new programs, the handshakes run one at a time. A connection that starts one and doesn't finish it holds the guest up until the handshake times out.
+- In the new programs, the handshakes run one at a time. A connection that starts one and doesn't finish it delays the guest until the handshake times out.
 - In the present programs, the key works only for its own boot. Once that boot's session exists, it's useless.
 - Deleting isn't erasing: the data can stay in the computer's storage.
 
