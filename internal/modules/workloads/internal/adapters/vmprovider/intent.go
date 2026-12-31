@@ -120,7 +120,7 @@ func removeParts(state string) error {
 	return err
 }
 
-// intentOf is the record of the intent to claim start.
+// intentOf is the record of the intent to claim instance.
 func intentOf(instance workloads.Intent) intent {
 	var record intent
 
@@ -178,7 +178,7 @@ func (p Provider) Intend(instance workloads.Intent) error {
 	return errors.Join(files.SyncFolder(p.State))
 }
 
-// makeWay reports whether dir has the intent for start already. It removes a
+// makeWay reports whether dir has the intent for instance already. It removes a
 // folder whose instance certainly never booted: one without a receipt.
 func (p Provider) makeWay(dir string, instance ManagedInstance) (bool, error) {
 	var old intent
