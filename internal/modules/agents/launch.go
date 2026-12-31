@@ -117,7 +117,13 @@ func (l Launch) Validate() error {
 		return err
 	}
 
-	err = ValidateExecutionSettings(ExecutionSettings{
+	return l.ValidateRequest()
+}
+
+// ValidateRequest is [Launch.Validate] without the check of the ID, for a caller that
+// asks for a launch that has none yet.
+func (l Launch) ValidateRequest() error {
+	err := ValidateExecutionSettings(ExecutionSettings{
 		Harness: l.Harness, LLMProfile: l.LLMProfile, Model: l.Model, Effort: l.Effort,
 		AllowedCommands: l.HarnessSettings.AllowedCommands,
 	})
@@ -146,7 +152,7 @@ func (l Launch) Validate() error {
 		return err
 	}
 
-	if len(l.Prompt) > promptLimit(l.Harness) {
+	if len(l.Prompt) > PromptLimit(l.Harness) {
 		return ErrPromptTooLarge
 	}
 

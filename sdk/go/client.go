@@ -282,11 +282,11 @@ func (c *Client) exchange(
 
 	body, err := io.ReadAll(io.LimitReader(source, c.size+1))
 	if err != nil {
-		return nil, fmt.Errorf("read the answer: %w", err)
+		return nil, cut(response, fmt.Errorf("read the answer: %w", err))
 	}
 
 	if int64(len(body)) > c.size {
-		return nil, ErrAnswerTooLarge
+		return nil, cut(response, ErrAnswerTooLarge)
 	}
 
 	if !success {
@@ -321,6 +321,23 @@ func (s *streamBody) Close() error {
 	s.cancel(nil)
 
 	return s.body.Close()
+}
+
+// CutAnswerError is an answer whose status and headers arrived, and whose body didn't
+// come whole. Its headers can name what the server made, such as a launch.
+type CutAnswerError struct {
+	Status int
+	Header http.Header
+	cause  error
+}
+
+func (e *CutAnswerError) Error() string { return e.cause.Error() }
+
+// Unwrap returns why the body didn't come whole.
+func (e *CutAnswerError) Unwrap() error { return e.cause }
+
+func cut(response *http.Response, cause error) error {
+	return &CutAnswerError{Status: response.StatusCode, Header: response.Header, cause: cause}
 }
 
 // Error is an answer of the server that isn't a success.
