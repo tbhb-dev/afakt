@@ -76,7 +76,7 @@ func New(deps Deps) (*Handler, error) {
 		"POST /api/v1/workloads": {
 			Schema:  schemas + "WorkloadSpec.yaml",
 			Limit:   0,
-			Refusal: specRefusal,
+			Refusal: refusedSpec,
 		},
 		"POST /api/v1/workloads/{id}/instances/{instance}/stop": {
 			Schema: schemas + "WorkloadStopRequest.yaml", Limit: 0, Refusal: nil,
@@ -101,6 +101,16 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 		BaseURL: "", BaseRouter: mux, Middlewares: []MiddlewareFunc{h.guard},
 		ErrorHandlerFunc: h.problems.Request,
 	})
+}
+
+// refusedSpec names what's wrong with a spec that fails its schema.
+func refusedSpec(body []byte) error {
+	err := specRefusal(body)
+	if err != nil {
+		return err
+	}
+
+	return badWorkspace(body)
 }
 
 // unpinned names the image without a digest in a spec that fails its schema,

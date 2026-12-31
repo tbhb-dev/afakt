@@ -242,6 +242,7 @@ func fakeCreate(
 		},
 		LlmProfile:  nil,
 		Credentials: nil,
+		Workspace:   nil,
 	})
 	if err != nil {
 		return nil, serverfailure.ServerError(err)

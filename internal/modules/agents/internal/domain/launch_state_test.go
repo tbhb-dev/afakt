@@ -343,6 +343,14 @@ func TestConcludeClaimed(t *testing.T) {
 		{"no start", plain, workloads.NotStartedReason, agents.Failed, notStarted},
 		{"no image", plain, workloads.ImageReason, agents.Failed, notStarted},
 		{"no input", plain, workloads.InputReason, agents.Failed, notStarted},
+		{
+			"a refused repository", plain, workloads.RepositoryRefusedReason,
+			agents.Failed, "repository-refused",
+		},
+		{"no ref", plain, workloads.RefNotFoundReason, agents.Failed, "ref-not-found"},
+		{"no branch", plain, workloads.BranchNotFoundReason, agents.Failed, "branch-not-found"},
+		{"no commit", plain, workloads.CommitNotFoundReason, agents.Failed, "commit-not-found"},
+		{"a full workspace", plain, workloads.WorkspaceFullReason, agents.Failed, "workspace-full"},
 		{"a deadline", plain, workloads.DeadlineReason, agents.TimedOut, timeLimit},
 		{"a time to live", plain, workloads.ExpiredReason, agents.TimedOut, timeLimit},
 		{
@@ -376,7 +384,6 @@ func TestRefusal(t *testing.T) {
 	for err, want := range map[error]string{
 		nil:                                  "",
 		errBusy:                              "",
-		agents.ErrWorkloadInputUnsupported:   "workload-input-unsupported",
 		workloads.ErrInvalidWorkload:         notStarted,
 		workloads.ErrImageNotResolved:        notStarted,
 		workloads.ErrWorkloadNameInUse:       notStarted,

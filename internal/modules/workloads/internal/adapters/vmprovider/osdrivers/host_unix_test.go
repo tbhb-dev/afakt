@@ -27,17 +27,17 @@ const lifeReader = "AFAKT_TEST_LIFE_READER"
 
 // With the variable set, the test binary stands in for a supervisor: it copies
 // what it reads from the worker's pipe.
-func TestMain(m *testing.M) {
-	if os.Getenv(lifeReader) != "" {
-		_, err := io.Copy(os.Stdout, osdrivers.Life())
-		if err != nil {
-			os.Exit(1)
-		}
-
-		os.Exit(0)
+func runHostHelper() (bool, int) {
+	if os.Getenv(lifeReader) == "" {
+		return false, 0
 	}
 
-	os.Exit(m.Run())
+	_, err := io.Copy(os.Stdout, osdrivers.Life())
+	if err != nil {
+		return true, 1
+	}
+
+	return true, 0
 }
 
 // A supervisor reads the worker's pipe at the descriptor after the owner lock.

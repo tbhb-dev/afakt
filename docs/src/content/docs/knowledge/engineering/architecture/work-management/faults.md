@@ -9,6 +9,15 @@ generated:
   at: "2026-12-28T15:00:00Z"
 tags: [afakt, work-management, faults, architecture]
 sidebar: {label: Faults and alarms, order: 8}
+x-afakt-relations:
+  describes:
+    - ../../../../../../requirements/server/integration-service/refused-credentials.yaml
+    - ../../../../../../requirements/server/integration-service/outside-system-down.yaml
+    - ../../../../../../requirements/server/integration-service/missed-events.yaml
+    - ../../../../../../requirements/server/work-service/launches-of-a-record.yaml
+    - ../../../../../../requirements/server/work-service/keep-revisions.yaml
+    - ../../../../../../requirements/server/work-service/history-text-limit.yaml
+    - ../../../../../../requirements/server/work-service/merged-anyway.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

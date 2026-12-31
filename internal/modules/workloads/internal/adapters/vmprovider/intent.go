@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -235,6 +236,15 @@ func neverBooted(dir string) error {
 	return nil
 }
 
+// sameReceipt says whether two records have the same answer of the server, which
+// never changes for an instance.
+func sameReceipt(stored, record claimed) bool {
+	return stored.Deadline.Equal(record.Deadline) && stored.ExpiresAt.Equal(record.ExpiresAt) &&
+		stored.LLMProfile == record.LLMProfile && slices.Equal(stored.Command, record.Command) &&
+		reflect.DeepEqual(stored.Workspace, record.Workspace) &&
+		sameContent(stored.StdinContent, record.StdinContent)
+}
+
 // Received stores the answer to the claim of the instance, so that it lasts. Only
 // a stored receipt allows a boot, and its deadline never moves. A receipt with a
 // stop, and an instance that has ended, store the reason to end too.
@@ -258,9 +268,7 @@ func (p Provider) Received(instance workloads.Folder, answer workloads.ClaimAnsw
 		return err
 	}
 
-	if !stored.Deadline.Equal(record.Deadline) || !stored.ExpiresAt.Equal(record.ExpiresAt) ||
-		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) ||
-		!sameContent(stored.StdinContent, record.StdinContent) {
+	if !sameReceipt(stored, record) {
 		return fmt.Errorf("folder %s: %w", instance.Dir, errOtherReceipt)
 	}
 
@@ -299,6 +307,7 @@ func claimedOf(instance ManagedInstance, answer workloads.ClaimAnswer) (claimed,
 	record.Deadline = receipt.Deadline.UTC().Round(0)
 	record.ExpiresAt = receipt.ExpiresAt.UTC().Round(0)
 	record.Command, record.LLMProfile = receipt.Command, receipt.LLMProfile
+	record.Workspace = receipt.Workspace
 	record.StdinContent = receipt.StdinContent
 
 	if receipt.Stopped {

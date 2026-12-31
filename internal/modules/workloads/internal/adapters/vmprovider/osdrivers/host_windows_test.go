@@ -22,7 +22,7 @@ import (
 
 const helperVariable = "AFAKT_TEST_HOST_HELPER"
 
-func TestMain(m *testing.M) {
+func runHostHelper() (bool, int) {
 	switch os.Getenv(helperVariable) {
 	case "life":
 		// The supervisor's side: the pipe reads until the worker's end closes.
@@ -30,18 +30,20 @@ func TestMain(m *testing.M) {
 
 		_, err := io.Copy(io.Discard, osdrivers.Life())
 		if err != nil {
-			os.Exit(1)
+			return true, 1
 		}
 
 		_, _ = os.Stdout.WriteString("gone\n")
+
+		return true, 0
 	case "start":
 		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 		_, _ = os.Stdout.WriteString(startDetached() + "\n")
-	default:
-		os.Exit(m.Run())
-	}
 
-	os.Exit(0)
+		return true, 0
+	default:
+		return false, 0
+	}
 }
 
 // startDetached starts a program as a supervisor is started, and says what came of it.

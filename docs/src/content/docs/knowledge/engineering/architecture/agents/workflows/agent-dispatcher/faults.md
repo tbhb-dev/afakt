@@ -9,6 +9,13 @@ generated:
   at: "2026-12-29T04:59:00Z"
 tags: [afakt, agents, workflows, architecture]
 sidebar: {label: Faults, order: 9}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/records-after-restart.yaml
+    - ../../../../../../../../requirements/server/accepted-launch.yaml
+    - ../../../../../../../../requirements/server/retried-launch.yaml
+    - ../../../../../../../../requirements/server/launch-without-result.yaml
+    - ../../../../../../../../requirements/server/invalid-draft.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

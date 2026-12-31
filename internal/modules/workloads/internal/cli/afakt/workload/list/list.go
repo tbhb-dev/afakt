@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
+	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	workloadapi "go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -198,7 +199,7 @@ func writeText(request Request, rows []row, page *workloadapi.WorkloadPage) erro
 			"Showing %d of %d workloads. Use --after %s to see the rest.\n",
 			len(rows),
 			page.Total,
-			cli.Escape(cli.ShellWord(*page.NextAfter)),
+			cli.Escape(shellword.Quote(*page.NextAfter)),
 		)
 
 		return errors.Join(err)

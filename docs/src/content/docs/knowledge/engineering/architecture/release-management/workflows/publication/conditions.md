@@ -9,6 +9,10 @@ generated:
   at: "2026-12-29T08:21:49Z"
 tags: [afakt, release-management, workflows, architecture]
 sidebar: {label: Conditions, order: 1}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/work-service/release-with-evidence.yaml
+    - ../../../../../../../../requirements/server/stop-all-work.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

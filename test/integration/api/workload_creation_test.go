@@ -104,9 +104,9 @@ func (workloadCreationServer) createWorkload(
 			FirstInstanceID: instanceID,
 			Spec:            spec,
 			State:           workloads.WorkloadStateWaiting,
-			Name:            nil,
-			Reason:          nil,
-
+			Name:                 nil,
+			Reason:               nil,
+			Status:               nil,
 			WeakerIsolationLevel: nil,
 		},
 		Headers: server.CreateWorkload201ResponseHeaders{Location: workloadLocation},
@@ -290,6 +290,7 @@ func creationSpec() workloads.WorkloadSpec {
 		},
 		LlmProfile:  nil,
 		Credentials: nil,
+		Workspace:   nil,
 	}
 }
 

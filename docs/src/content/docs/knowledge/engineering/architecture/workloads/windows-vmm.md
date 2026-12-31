@@ -231,9 +231,13 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 
 [VM disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On Windows:
 
-- **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed Virtual Hard Disk (VHD)](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. When a disk moves to another system, the worker cuts the footer off. In the other direction, it adds one.
+- **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed Virtual Hard Disk (VHD)](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. The supervisor adds the footer before each boot and removes it when the virtual machine ends, so between instances the workspace disk is raw.
+- **Only the size of a file says whether it has a footer.** A raw disk's size divides by 4 KiB. Because a guest writes the last sector of its disk, it could put a footer there that Windows would read, but it can't change the size.
+- **Each virtual machine gets files that no other one gets.** Copies of the kernel, the base disk, and the image disk go into the workload's `boot` folder. The supervisor writes an `initrd` for this boot and makes a new scratch disk. When the virtual machine ends, the supervisor deletes these files. The workspace disk belongs to the workload and stays for its next instance.
 - **The guest finds a disk by its number** on the virtual disk controller, the logical unit number. Hyper-V disks have no serial number that the host could choose. The argument `afakt.luns=` on the kernel's command line lists the names in the order of their numbers.
-- **A copy shares its blocks** with the original on [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning). On other file systems, afakt copies only the parts with data.
+- **No file is sparse, compressed, or encrypted,** because Windows attaches no such virtual disk. Every copy and every writable disk takes its full size on the host, which is 96 GiB for the workspace and scratch disks in their default sizes. The supervisor refuses to boot from a folder that Windows compresses or encrypts.
+- **Block clones on [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning)** (proposed) would give a copy that shares its blocks with the original. A scratch disk that grows as the guest writes to it (proposed) would save room too. Nobody has tried either with HCS.
+- **The virtual machine's account can open its files** only while the machine runs. The driver grants each file at the start and removes each grant when the machine ends or the start fails. A supervisor that something kills leaves its grant on the workspace disk, for an account that no later machine has.
 - **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each of the disks that come later. These are the workspace, home, input, and output disks. Each machine has one more, for an image of [`debug --image`](command-execution.md#debug-containers).
 
 ## Connection to the guest
@@ -339,11 +343,7 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. Windows can't run a workload with the present `afakt`. Both new programs, `afakt-worker-next` and `afakt-workload-next`, include this driver. A worker uses it at its start to check whether the computer can run virtual machines, and a supervisor would use it to start them. Each console goes to the file `console` in the folder of its virtual machine, up to 1 MiB.
-
-No workload boots on Windows yet, because the disks and the boot files aren't ready for HCS. Disks need their footer. Each virtual machine needs copies of its own, of the kernel too, and the new programs still pass the same shared kernel to each.
-
-The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
+On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. Windows can't run a workload with the present `afakt`. Both new programs, `afakt-worker-next` and `afakt-workload-next`, include this driver, and each console goes to the file `console` in the folder of its virtual machine, up to 1 MiB. The driver's boot test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer. In the new programs, the supervisor makes such files with the package `vmfiles`. The present driver has `AddFooter`, which only its boot test calls. Nobody has booted a virtual machine from the files of `vmfiles`. As on macOS, the guest signs in with the certificates from its `initrd`.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **The proxy's sandbox is in the new module tree only.** Its programs aren't the ones in use yet.

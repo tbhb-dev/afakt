@@ -71,7 +71,7 @@ A guest can't see the host's files. It doesn't share folders with the host. All 
 | **Input** | `/mnt/workload/input`, only with `input.enabled` | ext4 | Write | At the claim | No. Each instance gets [its input anew](input-output.md#input) |
 | **Output** | `/mnt/workload/output`, only with `output.enabled` | ext4 | Write | At the claim | Yes |
 
-- **[EROFS](https://docs.kernel.org/filesystems/erofs.html)** is a compressed file system that allows only reads. Virtual machines on a host can share the same file.
+- **[EROFS](https://docs.kernel.org/filesystems/erofs.html)** is a compressed file system that allows only reads. Virtual machines on a Linux or macOS host can share the same file. On Windows, each one [gets a copy](windows-vmm.md#disks).
 - **[ext4](https://docs.kernel.org/filesystems/ext4/)** is for everything that a guest writes. It's plain ext4, with no dependency on the version of the VM image.
 - **Command output is on the system disk too,** with a limit for each command and one for their combined output (tbhb-dev/afakt#629). Containers produce it, so without the limits they could fill the guest's disk after all. [Command execution](command-execution.md) has the limits. The guest agent writes it to `/var/lib/afakt/tasks`, and deletes what's there at the next boot (proposed).
 - **Input has a disk of its own.** The guest writes it before the first container starts, so a full scratch disk can't make that fail.
@@ -161,7 +161,7 @@ Scratch needs the same measurement, because it also holds the changes to writabl
 
 ### Space on the host
 
-A size is a limit and not a cost. The host stores only the parts of a disk that have data, so a new workload with 114 GiB of disks takes almost no space. That has two consequences:
+On Linux and macOS, a size is a limit and not a cost. The host stores only the parts of a disk that have data, so a new workload with 114 GiB of disks takes almost no space. That has two consequences:
 
 - **The limits can add up to more than the host has.** `create` refuses when the host has less than 10 GiB free, and a worker takes no new workloads below that. Both look at the real free space. The number of 10 GiB is a guess until somebody measures it.
 - **Deleting a file in the guest doesn't always free space on the host.** The guest has to tell the disk which blocks are unused, with a [discard](https://man7.org/linux/man-pages/man8/fstrim.8.html). The hypervisor then has to pass that on:
@@ -173,6 +173,8 @@ A size is a limit and not a cost. The host stores only the parts of a disk that 
 | Hyper-V | Unknown |
 
 Deleting the workload deletes its files, and that frees everything.
+
+**On Windows, a size is a cost.** Hyper-V attaches [no disk with holes](windows-vmm.md#disks), so an instance's workspace and scratch disks take 96 GiB in their default sizes, and its workspace disk keeps 32 GiB afterwards. Copies of the kernel, base disk, and image disk come on top. On a [full disk](../../faults/windows-disk-full.md), an instance can't start, and a limit of 10 GiB doesn't prevent this.
 
 ## Making a disk
 
@@ -189,9 +191,10 @@ The alternative is what the first iteration does: give the guest a disk of zeros
 | Host file system | How | Time for 1 GB |
 | --- | --- | --- |
 | APFS on macOS | [`clonefile`](https://www.manpagez.com/man/2/clonefile/) | 0.2 ms |
-| ReFS on Windows | [Block cloning](https://learn.microsoft.com/en-us/windows/win32/fileio/block-cloning) | Not measured |
+| ReFS on Windows (proposed) | [Block cloning](https://learn.microsoft.com/en-us/windows/win32/fileio/block-cloning) | Not measured |
 | XFS and `btrfs` on Linux | [`FICLONE`](https://man7.org/linux/man-pages/man2/ioctl_ficlone.2.html) | Not measured |
-| ext4 on Linux, NTFS on Windows | Block sharing isn't possible. The host copies the parts that have data | 690 ms on ext4, for a full disk |
+| ext4 on Linux | Block sharing isn't possible. The host copies the parts that have data | 690 ms, for a full disk |
+| Windows | The copy takes the source's full size, because Hyper-V attaches no disk with holes | Not measured |
 
 A Linux worker keeps its images and disks on XFS or `btrfs`, and `afakt doctor` checks that (proposed). Even a plain copy is quick for an empty template, since it's nearly all holes.
 
@@ -202,7 +205,7 @@ A Linux worker keeps its images and disks on XFS or `btrfs`, and `afakt doctor` 
 | Hypervisor | Format |
 | --- | --- |
 | Apple's Virtualization framework, Cloud Hypervisor | The raw bytes of the disk. For Cloud Hypervisor, the supervisor says `image_type=raw`. Otherwise the hypervisor looks at the first bytes to guess the format, and a guest could write a header there that makes it open another file |
-| Hyper-V | A [fixed virtual hard disk](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd) has the raw bytes followed by 512 bytes with a description. The host adds them to a copy, and removes them before it saves the disk |
+| Hyper-V | A [fixed virtual hard disk](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd) has the raw bytes followed by 512 bytes with a description. The host adds them before each boot and removes them when the machine ends |
 
 After a [snapshot](snapshots.md#layers-on-linux), a disk on Linux can have `qcow2` layers above its raw file.
 
