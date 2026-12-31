@@ -112,6 +112,40 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	checkStopped(ctx, t, machine, stopped, signaled)
 }
 
+// Liveness: a supervisor that no worker calls ends its workload at the receipt's
+// deadline, with TERM first, and stores why.
+func TestSupervisorEndsItsWorkloadAtTheDeadline(t *testing.T) {
+	requireUnixFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+
+	provider, instance := claimedInstance(t, time.Now().Add(2*time.Second).UTC().Round(0))
+	provider.Sockets = "sockets"
+
+	claimedBootPlan(t, instance, provider.controlSocket(instance.Dir))
+	t.Chdir(instance.Dir)
+
+	input, err := os.Open("spec")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oldInput := os.Stdin
+	os.Stdin = input
+
+	t.Cleanup(func() { os.Stdin = oldInput; _ = input.Close() })
+
+	machine := newEndingVM()
+	_, stopped, signaled := serveFixture(t, instance.Dir, machine)
+
+	checkStopped(ctx, t, machine, stopped, signaled)
+
+	if reason := storedCause(t, instance.Dir); reason != workloads.DeadlineReason {
+		t.Errorf("cause = %q, want %q", reason, workloads.DeadlineReason)
+	}
+}
+
 func checkClaim(ctx context.Context, t *testing.T, started <-chan Boot, instanceID string) {
 	t.Helper()
 

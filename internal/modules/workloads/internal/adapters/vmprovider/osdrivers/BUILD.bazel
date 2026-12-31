@@ -25,6 +25,7 @@ go_test(
     srcs = [
         "host_unix_test.go",
         "host_windows_test.go",
+        "scope_linux_test.go",
     ],
     deps = select({
         "@rules_go//go/platform:aix": [

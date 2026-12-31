@@ -95,6 +95,7 @@ go_test(
         "//internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest",
         "//internal/platform/atomicfile",
         "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/sockets",
         "//internal/platform/testutil/vmimagetest",
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",

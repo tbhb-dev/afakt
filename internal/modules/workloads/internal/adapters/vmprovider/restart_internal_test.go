@@ -11,12 +11,14 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -25,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 // aWorker is the worker of anIntent in its run with this number.
@@ -190,22 +193,38 @@ func TestEarlierRunCannotStop(t *testing.T) {
 	}
 }
 
-// Safety: an end of the worker's run, as at a stop of the worker during a boot,
-// leaves the supervisor alone.
+// Safety: a stop of the worker during a boot sends the supervisor no kill.
 func TestStoppedWorkerLeavesTheBootAlone(t *testing.T) {
-	t.Parallel()
+	t.Chdir(t.TempDir())
 
 	handle := new(guest)
-	handle.dir, handle.done = t.TempDir(), make(chan struct{})
+	handle.dir, handle.done = ".", make(chan struct{})
+	handle.key, handle.socket = make([]byte, control.KeySize), "control"
+
+	listener, err := sockets.Listen(t.Context(), handle.socket)
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	var killed atomic.Bool
+
+	go control.Accept(t.Context(), listener, handle.key, io.Discard, func(_ net.Conn, opcode byte) {
+		if opcode == 'K' {
+			killed.Store(true)
+		}
+	})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	// A kill would be a request to the supervisor, which counts itself here.
-	err := handle.ready(ctx, time.Minute)
-	if !errors.Is(err, context.Canceled) || handle.kills.Load() != 0 || handle.stops.Load() != 0 {
-		kills, stops := handle.kills.Load(), handle.stops.Load()
-		t.Fatalf("ready() = %v with %d kills, %d stops", err, kills, stops)
+	// A kill waits for the supervisor's answer, so it has arrived by the return.
+	err = handle.ready(ctx, time.Minute)
+	if !errors.Is(err, context.Canceled) || killed.Load() {
+		t.Fatalf("ready() = %v, and a kill arrived: %v", err, killed.Load())
 	}
 }
 
