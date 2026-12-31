@@ -17,7 +17,7 @@ import (
 const (
 	launchID       = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz"
 	pendingID      = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzy"
-	launchLocation = "/api/v1/agents/launches/" + launchID + "/result"
+	launchLocation = "/api/v1/agent-launches/" + launchID + "/result"
 )
 
 type agentServer struct{}
@@ -36,7 +36,7 @@ func (s agentServer) answer(_ server.StrictHandlerFunc, _ string) server.StrictH
 }
 
 func (agentServer) submitAgentLaunch(request server.SubmitAgentLaunchRequestObject) (any, error) {
-	if request.Body == nil || request.Body.Worker != "studio" ||
+	if request.Body == nil || request.Body.Harness != "codex" ||
 		request.Body.LlmProfile != "openai:example" {
 		return nil, errWrongRequest
 	}
@@ -98,7 +98,6 @@ func TestAgentLaunchOperations(t *testing.T) {
 
 	request := agents.AgentLaunchRequest{
 		Effort: nil, HarnessSettings: nil, Model: nil, Repository: nil, TimeLimitSeconds: nil,
-		Worker:      "studio",
 		Harness:     "codex",
 		LlmProfile:  "openai:example",
 		ImageDigest: digest,
