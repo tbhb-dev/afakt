@@ -6,6 +6,7 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,6 +15,20 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
+
+// takeRecord keeps the body of a record of a workspace, as the server does.
+func (fixture *world) takeRecord(writer http.ResponseWriter, request *http.Request) {
+	body, err := io.ReadAll(request.Body)
+	if err != nil || request.Method != http.MethodPost {
+		writer.WriteHeader(http.StatusBadRequest)
+
+		return
+	}
+
+	fixture.recorded <- string(body)
+
+	writer.WriteHeader(http.StatusNoContent)
+}
 
 func (g *testGuest) Hydrate(
 	_ context.Context, request workloads.GuestHydration,

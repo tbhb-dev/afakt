@@ -448,16 +448,7 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
 		case "/v1/workload-instances/instance-1/workspace":
-			body, err := io.ReadAll(request.Body)
-			if err != nil || request.Method != http.MethodPost {
-				writer.WriteHeader(http.StatusBadRequest)
-
-				return
-			}
-
-			fixture.recorded <- string(body)
-
-			writer.WriteHeader(http.StatusNoContent)
+			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
