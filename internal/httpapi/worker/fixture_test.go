@@ -713,7 +713,7 @@ func listen(t *testing.T, mux *http.ServeMux) string {
 	logs := new(logBuffer)
 	server := httpserver.New(slog.New(slog.NewTextHandler(logs, nil)), mux, httpserver.Options{
 		Addresses: []string{"127.0.0.1:0"},
-		Caller:    func(*http.Request) (httpserver.Caller, error) { return httpserver.Caller{}, nil },
+		Caller:    func(*http.Request) (httpserver.Caller, error) { return httpserver.Caller{Actor: "one"}, nil },
 	})
 	must(t, server.Start(t.Context()))
 
