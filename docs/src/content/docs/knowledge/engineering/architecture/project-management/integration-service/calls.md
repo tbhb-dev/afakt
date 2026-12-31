@@ -67,7 +67,7 @@ It holds these:
 
 **A provider's record has the names of its secrets, and never their values.**
 
-Its address never changes. afakt also refuses a secret for it with another App ID than the first one had. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the provider's record.
+Its address and external ID never change. afakt also refuses a secret for it with an App ID other than that external ID (proposed, and nothing checks it yet). Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the provider's record.
 
 **A workload's spec can refer to the App's secret too.** [Credential brokering](../../../../rfcs/0009-credential-brokering/signing.md#gitpush) uses the type `github-app` for a push. The key stays outside the workload, and each entry says which repository it covers. A token of the port never leaves the server. Brokering requests its own for a workload, only for the repositories of an entry. Reads get less: the port requests a token with read permissions only. Opening a pull request is the first write, the [`OpenPull` step of a build](../../work-management/workflows/build/activities.md#activities). Its token can write contents and pull requests, for that one repository (proposed).
 

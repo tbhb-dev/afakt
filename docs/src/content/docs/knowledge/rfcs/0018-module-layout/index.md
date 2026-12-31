@@ -120,8 +120,8 @@ The [design of the integration service](../../engineering/architecture/project-m
 
 | Module | From the design |
 | --- | --- |
-| `github` | The receiver of webhooks, intake, the lists to read and to send, comparisons, links, the calls with their tokens and limiter, and the provider and connections of the GitHub App |
-| `forge` | Repositories, pulls, reviews, and checks |
+| `github` | The receiver of webhooks, intake, the lists to read and to send, comparisons, links, and the calls with their tokens and limiter |
+| `forge` | Providers, connections, repositories, pulls, reviews, and checks |
 
 Events go both ways:
 

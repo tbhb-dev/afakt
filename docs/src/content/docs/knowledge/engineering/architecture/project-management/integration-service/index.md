@@ -56,11 +56,15 @@ The records that say where to call, and with what, come from the model of [proje
 
 | Record | What it has | Who it belongs to |
 | --- | --- | --- |
-| Forge provider | The kind and address of the forge, and the names of two secrets: one with the GitHub App's ID and key, and one for its webhooks | The server |
+| Forge provider | The kind and address of the forge, an external ID, and the names of two secrets: one with the GitHub App's ID and key, and one for its webhooks | The server |
 | Connection | The ID of GitHub's installation, its account, and its limits for calls | A forge provider |
 | Integration | One connection, and a list of repositories | A project |
 
+**A provider is unique by the forge's address and its external ID together.** The external ID is the forge's ID for the program that afakt acts as there, such as the ID of a GitHub App. So a server can have two GitHub Apps at one address, but one address has only one kind of forge. [Parts of an integration](../integrations.md#parts-of-an-integration) says why the secret has the App's ID too.
+
 A repository belongs to one integration. An event from it then has one project, and one connection makes every call about it.
+
+**Adding a repository finds its connection by the connection's ID at the forge, among all providers at the address.** On GitHub, that's the installation's ID. GitHub gives each installation an ID of its own, but no constraint of the database says so. If two providers at the address have a connection with the same ID, the add fails.
 
 **The events come from a webhook of the organization,** not from the webhook of the App, which stays off. Its secret is the one of the forge provider. GitHub has such webhooks for organizations only. It offers [each event that afakt reads](../../github-webhooks/translation.md) [there too](https://docs.github.com/en/webhooks/webhook-events-and-payloads). The App is for the calls.
 

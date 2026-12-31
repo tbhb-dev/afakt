@@ -39,8 +39,12 @@ One GitHub App can cover the repositories of all projects, so it isn't part of a
 
 | Record | Parts |
 | --- | --- |
-| Forge provider | The forge's kind and address, and the names of two secrets. The first has the type [`github-app`](../../../rfcs/0009-credential-brokering/rules.md#secret-types), which holds the App's ID and key. The second is the [webhook secret](../github-webhooks/index.md#app-and-secret). That way, afakt stores each only once. It also has the mark of a [refused key](integration-service/calls.md#errors) |
+| Forge provider | The forge's kind and address, an external ID, and the names of two secrets. The external ID is the forge's ID for the program that afakt acts as there, such as the ID of a GitHub App. The first secret has the type [`github-app`](../../../rfcs/0009-credential-brokering/rules.md#secret-types), which holds the App's ID and key. The second is the [webhook secret](../github-webhooks/index.md#app-and-secret). That way, afakt stores the key and the webhook secret only once. It also has the mark of a [refused key](integration-service/calls.md#errors) |
 | Connection | Its provider, its ID on the forge, the account that it's for, and its limits for calls, because GitHub [counts them for each installation](../../../../../../constraints/github-call-limit.yaml). It also has the mark of a [refusal](integration-service/calls.md#errors) |
+
+**A provider is unique by its address and external ID together.** So a server can have two GitHub Apps at one address, such as one for each of two accounts. One address still has only one kind of forge.
+
+**The provider and its `github-app` secret both have the App's ID.** With it on the provider, afakt can tell two providers apart without reading a secret. The two have to agree, but nothing checks that yet.
 
 afakt starts with one provider. The integration refers to one connection, so a project with repositories in two accounts has two integrations.
 
