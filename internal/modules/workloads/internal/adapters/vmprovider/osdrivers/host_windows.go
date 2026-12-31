@@ -20,9 +20,11 @@ const lifeVariable = "AFAKT_LIFE_HANDLE"
 
 var (
 	errWorkloads = errors.New("workloads require macOS or Linux")
-	errBreakaway = errors.New("Windows refused to start the supervisor outside this program's job object, " +
-		"where it would end with the job: if a job that allows no breakaway runs this program, " +
-		"start afakt from outside it")
+	errBreakaway = errors.New(
+		"Windows refused to start the supervisor outside this program's job object, " +
+			"where it would end with the job: if a job that allows no breakaway runs this program, " +
+			"start afakt from outside it",
+	)
 )
 
 // The errortype analyzer needs this to know how syscall.Errno is used.
@@ -36,7 +38,11 @@ func vmImageName(arch string) string { return "hyperv-" + arch }
 func shareLife(command *exec.Cmd, life *os.File) {
 	handle := windows.Handle(life.Fd())
 	// A handle that can't be marked makes the start fail.
-	_ = windows.SetHandleInformation(handle, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT)
+	_ = windows.SetHandleInformation(
+		handle,
+		windows.HANDLE_FLAG_INHERIT,
+		windows.HANDLE_FLAG_INHERIT,
+	)
 
 	if command.SysProcAttr == nil {
 		command.SysProcAttr = new(syscall.SysProcAttr)

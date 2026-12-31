@@ -60,7 +60,10 @@ func NewLimited(limits Limits) (*Limited, error) {
 
 	port, err := windows.CreateIoCompletionPort(windows.InvalidHandle, 0, 0, 1)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("create a completion port: %w", err), windows.CloseHandle(job))
+		return nil, errors.Join(
+			fmt.Errorf("create a completion port: %w", err),
+			windows.CloseHandle(job),
+		)
 	}
 
 	err = configure(job, port, limits)
@@ -97,8 +100,12 @@ func configure(job, port windows.Handle, limits Limits) error {
 	// The port comes first, so that no message of a limit is lost.
 	told := association{key: jobKey, port: port}
 
-	_, err := windows.SetInformationJobObject(job, windows.JobObjectAssociateCompletionPortInformation,
-		uintptr(unsafe.Pointer(&told)), uint32(unsafe.Sizeof(told)))
+	_, err := windows.SetInformationJobObject(
+		job,
+		windows.JobObjectAssociateCompletionPortInformation,
+		uintptr(unsafe.Pointer(&told)),
+		uint32(unsafe.Sizeof(told)),
+	)
 	if err != nil {
 		return fmt.Errorf("associate the job's completion port: %w", err)
 	}

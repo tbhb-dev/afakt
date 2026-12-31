@@ -98,7 +98,8 @@ func TestOpenWithoutTheSupervisorsSocket(t *testing.T) {
 	}
 
 	guest, control, err := open(guestAt, uintptr(notASocket))
-	if guest != nil || control != nil || err == nil || !strings.Contains(err.Error(), "the supervisor's socket") {
+	if guest != nil || control != nil || err == nil ||
+		!strings.Contains(err.Error(), "the supervisor's socket") {
 		t.Fatalf("got %v, %v and %v", guest, control, err)
 	}
 

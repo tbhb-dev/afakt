@@ -28,9 +28,18 @@ func TestPipeHasNoName(t *testing.T) {
 		// FILE_NAME_INFO: the name's length in bytes, and the name.
 		info := make([]byte, 4+2*windows.MAX_PATH)
 
-		err = windows.GetFileInformationByHandleEx(end, windows.FileNameInfo, &info[0], uint32(len(info)))
+		err = windows.GetFileInformationByHandleEx(
+			end,
+			windows.FileNameInfo,
+			&info[0],
+			uint32(len(info)),
+		)
 		if err == nil && binary.LittleEndian.Uint32(info) != 0 {
-			t.Errorf("the pipe has a name of %d bytes: %q", binary.LittleEndian.Uint32(info), info[4:40])
+			t.Errorf(
+				"the pipe has a name of %d bytes: %q",
+				binary.LittleEndian.Uint32(info),
+				info[4:40],
+			)
 		}
 	}
 }

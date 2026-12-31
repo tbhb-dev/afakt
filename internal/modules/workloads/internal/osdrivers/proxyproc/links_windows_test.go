@@ -102,7 +102,12 @@ func greedy() error {
 	const step = 16 << 20
 
 	for range 2 * proxyproc.MemoryLimit / step {
-		_, err = windows.VirtualAlloc(0, step, windows.MEM_COMMIT|windows.MEM_RESERVE, windows.PAGE_READWRITE)
+		_, err = windows.VirtualAlloc(
+			0,
+			step,
+			windows.MEM_COMMIT|windows.MEM_RESERVE,
+			windows.PAGE_READWRITE,
+		)
 		if err != nil {
 			break
 		}
@@ -196,7 +201,8 @@ func loopback(t *testing.T, network string) (net.Conn, net.Conn) {
 	if network == "Hyper-V" {
 		// The guest's own kind of socket, without a VM.
 		address := &winio.HvsockAddr{
-			VMID: winio.HvsockGUIDLoopback(), ServiceID: winio.VsockServiceID(30000 + rand.Uint32N(30000)),
+			VMID:      winio.HvsockGUIDLoopback(),
+			ServiceID: winio.VsockServiceID(30000 + rand.Uint32N(30000)),
 		}
 
 		listener, err = winio.ListenHvsock(address)
