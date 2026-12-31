@@ -9,9 +9,9 @@ CREATE TABLE integrations (
     revision bigint NOT NULL DEFAULT 1 CONSTRAINT integrations_revision_check CHECK (revision >= 1),
     project_id uuid NOT NULL, -- projects' table, so no foreign key
     forge_provider_id uuid NOT NULL,
-    forge_installation_id uuid NOT NULL,
-    CONSTRAINT integrations_forge_installation_id_forge_provider_id_fkey FOREIGN KEY (forge_installation_id, forge_provider_id) REFERENCES forge_installations (id, forge_provider_id),
-    CONSTRAINT integrations_project_id_forge_installation_id_key UNIQUE (project_id, forge_installation_id),
+    forge_connection_id uuid NOT NULL,
+    CONSTRAINT integrations_forge_connection_id_forge_provider_id_fkey FOREIGN KEY (forge_connection_id, forge_provider_id) REFERENCES forge_connections (id, forge_provider_id),
+    CONSTRAINT integrations_project_id_forge_connection_id_key UNIQUE (project_id, forge_connection_id),
     CONSTRAINT integrations_id_project_id_forge_provider_id_key UNIQUE (id, project_id, forge_provider_id)
 );
-CREATE INDEX integrations_forge_installation_id_idx ON integrations (forge_installation_id);
+CREATE INDEX integrations_forge_connection_id_idx ON integrations (forge_connection_id);

@@ -39,9 +39,9 @@ func (s *Store) AddIntegration(
 	}
 
 	const insert = `INSERT INTO integrations
-		(id, created_at, updated_at, project_id, forge_installation_id, forge_provider_id)
+		(id, created_at, updated_at, project_id, forge_connection_id, forge_provider_id)
 		VALUES ($1,$2,$3,$4,$5,$6)
-		ON CONFLICT (project_id, forge_installation_id) DO NOTHING RETURNING id`
+		ON CONFLICT (project_id, forge_connection_id) DO NOTHING RETURNING id`
 
 	at := s.db.TimeValue(attribution.At)
 
@@ -59,7 +59,7 @@ func (s *Store) AddIntegration(
 	}
 
 	// A new statement sees what another transaction has just committed.
-	const read = "SELECT id FROM integrations WHERE project_id=$1 AND forge_installation_id=$2"
+	const read = "SELECT id FROM integrations WHERE project_id=$1 AND forge_connection_id=$2"
 
 	err = transaction.QueryRowContext(ctx, read, project, connectionKey).Scan(&integration.ID)
 	if err != nil {

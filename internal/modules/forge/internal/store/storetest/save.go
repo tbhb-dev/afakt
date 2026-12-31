@@ -78,7 +78,7 @@ func (s server) times(test reporter) string {
 	test.Helper()
 
 	return s.text(test, `SELECT revision || ' ' || created_at || ' ' || updated_at
-		FROM forge_installations`)
+		FROM forge_connections`)
 }
 
 func checkConnection(t *testing.T, env world) {

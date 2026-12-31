@@ -50,7 +50,7 @@ func (s *Store) saveConnection(
 		return err
 	}
 
-	const insert = `INSERT INTO forge_installations
+	const insert = `INSERT INTO forge_connections
 		(id, created_at, updated_at, forge_provider_id, external_id, account_name, state)
 		VALUES ($1,$2,$3,$4,$5,$6,$7)
 		ON CONFLICT (forge_provider_id, external_id) DO NOTHING RETURNING id`
@@ -135,7 +135,7 @@ func (s *Store) updateConnection(
 
 	number++
 
-	const update = `UPDATE forge_installations
+	const update = `UPDATE forge_connections
 		SET updated_at=$1, revision=$2, account_name=$3, state=$4 WHERE id=$5`
 
 	_, err = transaction.ExecContext(ctx, update,
@@ -155,7 +155,7 @@ func (s *Store) lockConnection(
 	ctx context.Context, transaction database.Querier, providerKey string,
 	connection *forge.Connection,
 ) (uint64, error) {
-	query := `SELECT id, revision, account_name, state FROM forge_installations
+	query := `SELECT id, revision, account_name, state FROM forge_connections
 		WHERE forge_provider_id=$1 AND external_id=$2` + s.db.ForUpdate()
 
 	var number uint64

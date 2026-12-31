@@ -18,11 +18,11 @@ go_library(
     ],
     embedsrcs = [
         "migrate/postgresql/20261230125301_create_forge_providers.sql",
-        "migrate/postgresql/20261230125302_create_forge_installations.sql",
+        "migrate/postgresql/20261230125302_create_forge_connections.sql",
         "migrate/postgresql/20261230125303_create_integrations.sql",
         "migrate/postgresql/20261230125304_create_repositories.sql",
         "migrate/sqlite/20261230125301_create_forge_providers.sql",
-        "migrate/sqlite/20261230125302_create_forge_installations.sql",
+        "migrate/sqlite/20261230125302_create_forge_connections.sql",
         "migrate/sqlite/20261230125303_create_integrations.sql",
         "migrate/sqlite/20261230125304_create_repositories.sql",
     ],

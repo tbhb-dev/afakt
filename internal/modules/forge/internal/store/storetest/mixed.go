@@ -65,7 +65,7 @@ func checkMixedRows(t *testing.T, env world) {
 	}
 	own := added.Provider.ID
 	mixedIntegration := fmt.Sprintf(`INSERT INTO integrations
-		(id, project_id, forge_provider_id, forge_installation_id) VALUES ('%s', '%s', '%s', '%s')`,
+		(id, project_id, forge_provider_id, forge_connection_id) VALUES ('%s', '%s', '%s', '%s')`,
 		env.first.fresh(t, forge.IntegrationKind), env.first.key(t, history.Project, second),
 		env.first.key(t, forge.ProviderKind, own),
 		env.first.key(t, forge.ConnectionKind, connection.ID))

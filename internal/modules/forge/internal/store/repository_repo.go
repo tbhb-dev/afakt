@@ -87,11 +87,11 @@ func (s *Store) FindRepository(
 ) (forge.Repository, error) {
 	const query = `SELECT r.id, r.project_id, r.integration_id, r.revision, r.external_id,
 		r.name, r.address, r.default_branch, r.created_at, r.updated_at,
-		i.id, i.external_id, i.account_name, i.state, c.id, c.kind, c.address
+		c.id, c.external_id, c.account_name, c.state, p.id, p.kind, p.address
 		FROM repositories AS r
-		JOIN forge_providers AS c ON c.id=r.forge_provider_id
+		JOIN forge_providers AS p ON p.id=r.forge_provider_id
 		JOIN integrations AS g ON g.id=r.integration_id
-		JOIN forge_installations AS i ON i.id=g.forge_installation_id
+		JOIN forge_connections AS c ON c.id=g.forge_connection_id
 		WHERE r.forge_address=$1 AND r.external_id=$2`
 
 	querier, err := s.db.Querier(ctx)
