@@ -73,10 +73,8 @@ func (s ownStore) mine(key string) string {
 func TestCredentialManager(t *testing.T) {
 	t.Parallel()
 
-	store := newStore()
-
 	secretstoretest.Run(t, func(*testing.T) secretstoretest.Fixture {
-		return secretstoretest.Fixture{Store: store, Lock: nil, Unlock: nil}
+		return secretstoretest.Fixture{Store: newStore(), Lock: nil, Unlock: nil}
 	})
 }
 
