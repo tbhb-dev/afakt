@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/claudecode"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 	"go.tbhb.dev/afakt/internal/platform/safego"
 	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
 )
@@ -124,11 +125,16 @@ func TestCheckStops(t *testing.T) {
 func TestCheckEnds(t *testing.T) {
 	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
 
-	for _, code := range []secrets.Code{secrets.Cancelled, secrets.Timeout} {
-		home := t.TempDir()
+	// A new program can be slow to start for the first time, as on Windows. Only the
+	// timeout waits for its whole limit.
+	for _, end := range []struct {
+		code  secrets.Code
+		limit time.Duration
+	}{{secrets.Cancelled, time.Minute}, {secrets.Timeout, 10 * time.Second}} {
+		code, home := end.code, t.TempDir()
 		write(t, home, "sleep", "1")
 
-		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), end.limit)
 
 		if code == secrets.Cancelled {
 			go func() {
@@ -157,8 +163,7 @@ func TestCheckRun(t *testing.T) {
 	write(t, home, "out", okLine)
 	requireCode(t, check(t.Context(), fakeProvider(t), home, token), "")
 
-	modes := read(home, "seen-mode")
-	if !strings.HasPrefix(modes, "drwx------") || !strings.Contains(modes, "\n-rw-------") ||
+	if read(home, "seen-mode") != privateModes(t) ||
 		read(home, "seen-settings") != `{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"`+token+`"}}` {
 		t.Fatal("bad settings")
 	}
@@ -176,7 +181,8 @@ func TestCheckRun(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"CLAUDE_CONFIG_DIR=" + home + "/config\n", "CLAUDE_CODE_TMPDIR=" + home + "/tmp\n",
+		"CLAUDE_CONFIG_DIR=" + filepath.Join(home, "config") + "\n",
+		"CLAUDE_CODE_TMPDIR=" + filepath.Join(home, "tmp") + "\n",
 		"DISABLE_UPDATES=1\n",
 	} {
 		if !strings.Contains(env, want) {
@@ -200,9 +206,11 @@ func TestPrepare(t *testing.T) {
 		t.Fatalf("missing: %q, %v", tool, err)
 	}
 
-	script, err := filepath.EvalSymlinks(copyScript(t, t.TempDir()))
+	script, err := programs.Real(copyClaude(t, t.TempDir()))
 
-	err = errors.Join(err, os.Symlink(script, filepath.Join(folder, "claude")))
+	file := programs.New().Executable(standIn)
+
+	err = errors.Join(err, os.Symlink(script, filepath.Join(folder, file)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,29 +231,44 @@ func TestPrepare(t *testing.T) {
 	}
 }
 
-// fakeProvider uses testdata/claude.sh, which reads its answers from its home
-// and records there what it got.
+// privateModes are the modes that this system gives a private folder and a private file
+// in it. Windows has no such modes.
+func privateModes(t *testing.T) string {
+	t.Helper()
+
+	folder := filepath.Join(t.TempDir(), "private")
+	err := os.Mkdir(folder, 0o700)
+	write(t, folder, "file", "")
+
+	private, folderErr := os.Stat(folder)
+	file, fileErr := os.Stat(filepath.Join(folder, "file"))
+
+	err = errors.Join(err, folderErr, fileErr)
+	if err != nil || private == nil || file == nil {
+		t.Fatal(err)
+
+		return ""
+	}
+
+	return modes(private, file)
+}
+
+// fakeProvider uses the stand-in for Claude that TestMain plays.
 func fakeProvider(t *testing.T) *claudecode.Provider {
 	t.Helper()
 
 	vendor := claudecode.Claude("")
-	vendor.Folders = []string{filepath.Dir(copyScript(t, t.TempDir()))}
+	vendor.Folders = []string{filepath.Dir(copyClaude(t, t.TempDir()))}
 
 	return claudecode.New(vendor)
 }
 
-// copyScript returns the path of the made-up claude in folder.
-func copyScript(t *testing.T, folder string) string {
+// copyClaude returns the path of the made-up claude in folder.
+func copyClaude(t *testing.T, folder string) string {
 	t.Helper()
 
-	path := filepath.Join(folder, "claude")
-
-	script, err := os.ReadFile("testdata/claude.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	testkit.WriteProgram(t, path, script)
+	path := filepath.Join(folder, programs.New().Executable(standIn))
+	testkit.CopyTestProgram(t, path)
 
 	return path
 }
