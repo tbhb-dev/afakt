@@ -13,6 +13,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -65,6 +66,7 @@ func TestAuthorityAndChecksAgree(t *testing.T) {
 		DeploymentID: pool.DeploymentID,
 		Keys:         secretsModule(t, pool, keyFile(t, "k"), &bytes.Buffer{}).ForIdentity(),
 		Hold:         ownership.Hold{Lock: held{}, Path: "", Sole: true},
+		Log:          slog.New(slog.DiscardHandler),
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)
@@ -97,7 +99,7 @@ func TestAuthorityAndChecksAgree(t *testing.T) {
 	trust := func() spiffe.Bundle { return bundle }
 
 	// The certificates.
-	own, err := issuer.ServerCertificate()
+	own, err := issuer.ServerCertificate(t.Context())
 	if err != nil || own == nil {
 		t.Fatal(err)
 
@@ -127,7 +129,7 @@ func TestAuthorityAndChecksAgree(t *testing.T) {
 	}
 
 	workload, err := issuer.WorkloadCertificate(
-		"workload_01kc000000e008000000000009", certificateRequest(t),
+		t.Context(), "workload_01kc000000e008000000000009", certificateRequest(t),
 	)
 	if err != nil || workload == nil {
 		t.Fatal(err)
@@ -156,12 +158,12 @@ func checkTokens(t *testing.T, module *identityserver.Module, domain spiffe.Trus
 
 	issuer := module.Issuer()
 
-	join, err := issuer.JoinToken("worker_token_01kc000000e008000000000007")
+	join, err := issuer.JoinToken(t.Context(), "worker_token_01kc000000e008000000000007")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	keys, err := issuer.TokenKeys()
+	keys, err := issuer.TokenKeys(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +197,7 @@ func checkTokens(t *testing.T, module *identityserver.Module, domain spiffe.Trus
 			wanted.VouchedAt = vouched
 		}
 
-		signed, err := issuer.WorkloadToken(wanted)
+		signed, err := issuer.WorkloadToken(t.Context(), wanted)
 		if err != nil {
 			t.Fatal(err)
 		}

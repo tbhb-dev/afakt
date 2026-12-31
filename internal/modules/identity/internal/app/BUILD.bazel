@@ -12,6 +12,7 @@ go_library(
         "authority.go",
         "certificate.go",
         "token.go",
+        "tokenkeys.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/app",
     visibility = ["//internal/modules/identity:__subpackages__"],
@@ -34,6 +35,7 @@ go_test(
         "race_test.go",
         "secrecy_test.go",
         "token_test.go",
+        "tokenkey_test.go",
     ],
     deps = [
         ":app",
@@ -47,5 +49,6 @@ go_test(
         "//internal/platform/ownership",
         "//internal/platform/testutil/sqlitetest",
         "//vendor/github.com/go-jose/go-jose/v4:go-jose",
+        "//vendor/pgregory.net/rapid",
     ],
 )

@@ -610,6 +610,19 @@ jobs:
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //internal/httpapi/worker:worker_test //internal/httpapi/workers:workers_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
+      # Verbose, so that the log names each test of installing and updating that
+      # ran or skipped.
+      - name: Test installing and updating
+        if: runner.os == 'Windows'
+        timeout-minutes: 20
+        shell: pwsh
+        run: >-
+          bazel test --config=ci --keep_going --test_output=all "--test_arg=-test.v"
+          //internal/platform/osdrivers/programs:programs_test
+          //internal/platform/osdrivers/files:files_test
+          //internal/platform/program:program_test
+          //internal/modules/afaktdistrib/internal/adapters/installation:installation_test
+          //test/e2e/afaktup-next:afaktup-next_test
       # A passing test shows no log, so this one asks for it: the log has each new
       # program's answer and the archive's sizes. No shell is named, so Windows keeps
       # the one of the other steps.

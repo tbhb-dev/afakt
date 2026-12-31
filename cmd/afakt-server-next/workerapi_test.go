@@ -19,7 +19,6 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -54,7 +53,8 @@ func TestWorkerAPIOrdinaryUse(t *testing.T) {
 	}
 
 	studio := server.newJoiner(token, "studio")
-	// A request that asks for the server's name gets a worker's certificate.
+	// A request that asks for the server's name, and to sign certificates, gets a
+	// worker's certificate.
 	studio.csr = server.request(studio.key, parseURL(t, spiffe.ServerID(token.domain).String()))
 	studio.join()
 	checkWorkerCertificate(t, studio, studio.certificate.Leaf)
@@ -277,7 +277,7 @@ func (p *pairs) workloadToken(audience identity.Audience) func(*joiner) string {
 			wanted.VouchedAt = time.Now()
 		}
 
-		signed, err := p.server.issuer.WorkloadToken(wanted)
+		signed, err := p.server.issuer.WorkloadToken(p.server.t.Context(), wanted)
 		if err != nil {
 			p.server.t.Fatal(err)
 		}
@@ -333,7 +333,7 @@ func (p *pairs) rows() []pairRow {
 		{
 			name: "the server's certificate", proof: nothing,
 			certificate: func(*joiner) *tls.Certificate {
-				own, err := p.server.issuer.ServerCertificate()
+				own, err := p.server.issuer.ServerCertificate(p.server.t.Context())
 				if err != nil {
 					p.server.t.Fatal(err)
 				}
@@ -346,7 +346,9 @@ func (p *pairs) rows() []pairRow {
 }
 
 func (p *pairs) workloadCertificate(of *joiner) *tls.Certificate {
-	signed, err := p.server.issuer.WorkloadCertificate(testInstance, secretBytes(of.csr))
+	signed, err := p.server.issuer.WorkloadCertificate(
+		p.server.t.Context(), testInstance, secretBytes(of.csr),
+	)
 	if err != nil || signed == nil {
 		p.server.t.Fatal(err)
 
@@ -1051,8 +1053,9 @@ func checkRoutesApart(t *testing.T, of *joiner) {
 		}
 	}
 
-	// Windows refuses every caller of the socket before it looks for a route.
-	if runtime.GOOS == "windows" {
+	// Where the server can't name a caller, it refuses each one before it looks for a
+	// route.
+	if !server.namesCallers() {
 		return
 	}
 

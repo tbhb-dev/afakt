@@ -21,11 +21,13 @@ go_test(
     # keep: the tests run them
     data = [
         "//cmd/afaktup-next",
+        "//test/e2e/afaktup-next/program",
         "//test/e2e/afaktup-next/standin",
     ],
     embedsrcs = ["testdata/afaktup.txt"],
     env = {
         "AFAKTUP_TEST_BINARY": "$(rootpath //cmd/afaktup-next)",
+        "PROGRAM": "$(rootpath //test/e2e/afaktup-next/program)",
         "STANDIN": "$(rootpath //test/e2e/afaktup-next/standin)",
     },
     rundir = ".",

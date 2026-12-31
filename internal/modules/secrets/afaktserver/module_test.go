@@ -239,6 +239,11 @@ func TestServerKeyStaysOverARestart(t *testing.T) {
 		t.Error("the second start saw the server's key:", server.log)
 	}
 
+	names, err := again.ForIdentity().ListServerKeys(ctx)
+	if err != nil || !slices.Equal(names, []string{"authority"}) {
+		t.Errorf("ListServerKeys() = %q, %v", names, err)
+	}
+
 	err = again.ForIdentity().DeleteServerKey(ctx, "authority")
 	if err != nil || len(again.Items(t, "")) != 0 {
 		t.Errorf("DeleteServerKey() = %v", err)
@@ -316,10 +321,11 @@ func TestBeforeStart(t *testing.T) {
 	_, grantErr := module.ForGateway().GrantForProfile(t.Context(), "id")
 	_, workloadErr := module.ForWorkloads().GrantWorkload(t.Context(), project, nil)
 	_, keyErr := module.ForIdentity().ReadServerKey(t.Context(), "authority")
+	_, listErr := module.ForIdentity().ListServerKeys(t.Context())
 
 	for _, err := range []error{
 		readErr, grantErr, workloadErr, module.ForGateway().Refresh(t.Context(), "id", 1),
-		module.Run(t.Context()), keyErr,
+		module.Run(t.Context()), keyErr, listErr,
 		module.ForIdentity().WriteServerKey(t.Context(), "authority", secrets.Bytes{}),
 		module.ForIdentity().DeleteServerKey(t.Context(), "authority"),
 	} {

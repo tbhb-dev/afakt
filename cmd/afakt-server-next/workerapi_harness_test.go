@@ -13,19 +13,21 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"database/sql"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +36,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
@@ -94,8 +98,12 @@ func (l *serverLog) String() string {
 // no route of the server gives out yet.
 type authorityIssuer interface {
 	issuer
-	WorkloadToken(wanted identity.WorkloadToken) (identity.Token, error)
-	WorkloadCertificate(workloadID string, request secrets.Bytes) (*x509.Certificate, error)
+	WorkloadToken(
+		ctx context.Context, wanted identity.WorkloadToken,
+	) (identity.Token, error)
+	WorkloadCertificate(
+		ctx context.Context, workloadID string, request secrets.Bytes,
+	) (*x509.Certificate, error)
 	ForgetWorkerCertificates(ctx context.Context, workerID string) error
 }
 
@@ -114,7 +122,8 @@ type testServer struct {
 	issuer authorityIssuer
 	apiMux *http.ServeMux
 
-	address string // Of the worker API, as https://host:port.
+	address  string // Of the worker API, as https://host:port.
+	operator string // Of the stand-in for the API socket, on a system that needs one.
 	cancel  context.CancelFunc
 	done    chan int
 	code    int
@@ -320,32 +329,111 @@ func newAnswer(status int, header http.Header, body []byte) answer {
 	return answer{status: status, code: problem.Code, body: body, header: header}
 }
 
-// admin sends a request of the operator, on the server's Unix socket. Windows can't
-// name the caller of a socket yet, so there the request goes to the socket's routes
-// without it.
+// namesCallers says whether this system can tell who is at the other end of a Unix
+// socket. Windows can't yet, so the server there refuses every caller of its sockets.
+func (s *testServer) namesCallers() bool {
+	s.t.Helper()
+
+	// Beside the server's own sockets, whose paths are short enough.
+	path := filepath.Join(s.dir, "probe.sock")
+
+	listener, err := new(net.ListenConfig).Listen(s.t.Context(), "unix", path)
+	if err != nil || listener == nil {
+		s.t.Fatal(err)
+
+		return false
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	dialed, err := new(net.Dialer).DialContext(s.t.Context(), "unix", path)
+	if err != nil || dialed == nil {
+		s.t.Fatal(err)
+
+		return false
+	}
+
+	defer func() { _ = dialed.Close() }()
+
+	accepted, err := listener.Accept()
+	if err != nil || accepted == nil {
+		s.t.Fatal(err)
+
+		return false
+	}
+
+	defer func() { _ = accepted.Close() }()
+
+	return sockets.SameUser(accepted)
+}
+
+// standIn serves the routes of the API socket on loopback, where every caller counts
+// as the operator, and returns its address.
+func (s *testServer) standIn() string {
+	s.t.Helper()
+
+	if s.operator != "" {
+		return s.operator
+	}
+
+	log := new(serverLog)
+	server := httpserver.New(
+		slog.New(slog.NewJSONHandler(log, nil)).With("listener", "operator"), s.apiMux,
+		httpserver.Options{
+			Addresses: []string{"127.0.0.1:0"},
+			Caller: func(*http.Request) (httpserver.Caller, error) {
+				return httpserver.Caller{UID: 0}, nil
+			},
+		},
+	)
+
+	err := server.Start(s.t.Context())
+	if err != nil {
+		s.t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+
+	go func() { done <- server.Run(s.t.Context()) }()
+
+	s.t.Cleanup(func() { <-done })
+
+	line := regexp.MustCompile(`"address":"([^"]+)"`)
+
+	for deadline := time.Now().Add(startLimit); time.Now().Before(deadline); {
+		if found := line.FindStringSubmatch(log.String()); found != nil {
+			s.operator = "http://" + found[1]
+
+			return s.operator
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	s.t.Fatal("no listener for the operator")
+
+	return ""
+}
+
+// admin sends a request of the operator, on the server's Unix socket. A system that
+// can't name a socket's caller sends it to the socket's routes on another listener.
 func (s *testServer) admin(method, path string, header ...string) answer {
 	s.t.Helper()
 
-	var got answer
-
-	if runtime.GOOS == "windows" {
-		request := httptest.NewRequestWithContext(s.t.Context(), method, path, nil)
-		setHeaders(request, header)
-
-		recorder := httptest.NewRecorder()
-		s.apiMux.ServeHTTP(recorder, request)
-		got = newAnswer(recorder.Code, recorder.Header(), recorder.Body.Bytes())
-	} else {
-		request, err := http.NewRequestWithContext(s.t.Context(), method, "http://unix"+path, nil)
-		if err != nil || request == nil {
-			s.t.Fatal(err)
-
-			return got
-		}
-
-		setHeaders(request, header)
-		got = s.do(unixClient(filepath.Join(s.dir, apiSocketFile)), request)
+	client, base := unixClient(filepath.Join(s.dir, apiSocketFile)), "http://unix"
+	if !s.namesCallers() {
+		client, base = tcpClient(), s.standIn()
 	}
+
+	request, err := http.NewRequestWithContext(s.t.Context(), method, base+path, nil)
+	if err != nil || request == nil {
+		s.t.Fatal(err)
+
+		return answer{}
+	}
+
+	setHeaders(request, header)
+	got := s.do(client, request)
 
 	if method != http.MethodPost || path != tokensPath {
 		s.answers = append(s.answers, string(got.body))
@@ -465,11 +553,19 @@ func newKey(t *testing.T) *ecdsa.PrivateKey {
 	return key
 }
 
-// request makes a certificate request for a key, which asks for these names too.
+// request makes a certificate request for a key. With names, it asks for them and for
+// the rights of an authority.
 func (s *testServer) request(key *ecdsa.PrivateKey, names ...*url.URL) string {
 	s.t.Helper()
 
 	template := &x509.CertificateRequest{URIs: names}
+	if len(names) > 0 {
+		// The extension basicConstraints with CA true.
+		template.ExtraExtensions = []pkix.Extension{{
+			Id: asn1.ObjectIdentifier{2, 5, 29, 19}, Critical: true,
+			Value: []byte{0x30, 0x03, 0x01, 0x01, 0xff},
+		}}
+	}
 
 	der, err := x509.CreateCertificateRequest(rand.Reader, template, key)
 	if err != nil {

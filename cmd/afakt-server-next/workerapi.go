@@ -63,7 +63,7 @@ func (w *workerAPI) listener(log *slog.Logger) *httpserver.Server {
 	return httpserver.New(log, w.mux, httpserver.Options{
 		Addresses:   w.addresses,
 		PortAdvice:  "choose another with --" + workerAPIPortFlag,
-		TLS:         spiffe.WorkerAPIConfig(w.trust.current, w.trust.issuer.ServerCertificate),
+		TLS:         spiffe.WorkerAPIConfig(w.trust.current, w.trust.certificate),
 		Caller:      w.caller,
 		MaxUnproven: workerAPIUnproven,
 		BodyLimits: map[string]int64{
@@ -101,6 +101,7 @@ func registerWorkerAPI(
 		DeploymentID: deps.db.DeploymentID,
 		Keys:         keys,
 		Hold:         deps.hold,
+		Log:          deps.log.With("module", "identity"),
 		Now:          deps.now,
 	})
 	if err != nil {
@@ -222,15 +223,15 @@ func newWorkerAPI(
 // issuer is what the server calls of the module of identity.
 type issuer interface {
 	Bundle() (identity.Bundle, error)
-	ServerCertificate() (*tls.Certificate, error)
+	ServerCertificate(ctx context.Context) (*tls.Certificate, error)
 	WorkerCertificate(
 		ctx context.Context, workerID string, request secrets.Bytes,
 	) (*x509.Certificate, error)
 	CheckWorkerCertificate(
 		ctx context.Context, workerID string, presented *x509.Certificate,
 	) error
-	JoinToken(workerTokenID string) (identity.Token, error)
-	TokenKeys() (map[string]crypto.PublicKey, error)
+	JoinToken(ctx context.Context, workerTokenID string) (identity.Token, error)
+	TokenKeys(ctx context.Context) (map[string]crypto.PublicKey, error)
 }
 
 // authority is the module of identity as the routes call it.
@@ -244,8 +245,8 @@ func (a authority) WorkerCertificate(
 }
 
 // JoinToken signs the join token of a worker token.
-func (a authority) JoinToken(tokenID string) (identity.Token, error) {
-	return a.issuer.JoinToken(tokenID)
+func (a authority) JoinToken(ctx context.Context, tokenID string) (identity.Token, error) {
+	return a.issuer.JoinToken(ctx, tokenID)
 }
 
 // TrustBundle returns the bundle in the SPIFFE format.
@@ -273,6 +274,14 @@ func (a authority) bundle() (spiffe.Bundle, error) {
 	}
 
 	return spiffe.NewBundle(domain, kept.Sequence, kept.Authorities...)
+}
+
+// certificate is the server's own, for a handshake.
+func (a authority) certificate() (*tls.Certificate, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), httpserver.Timeout)
+	defer cancel()
+
+	return a.issuer.ServerCertificate(ctx)
 }
 
 // current is the bundle for a handshake. The listener opens after the authority has
@@ -344,13 +353,13 @@ func (p proofs) Certificate(
 }
 
 // JoinToken checks a join token, and returns the ID of its worker token.
-func (p proofs) JoinToken(_ context.Context, token string, _ time.Time) (string, error) {
+func (p proofs) JoinToken(ctx context.Context, token string, _ time.Time) (string, error) {
 	bundle, err := p.authority.bundle()
 	if err != nil {
 		return "", err
 	}
 
-	keys, err := p.authority.issuer.TokenKeys()
+	keys, err := p.authority.issuer.TokenKeys(ctx)
 	if err != nil {
 		return "", fmt.Errorf("read the token keys: %w", err)
 	}

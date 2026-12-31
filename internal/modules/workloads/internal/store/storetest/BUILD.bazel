@@ -49,7 +49,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
-        "//internal/modules/audit/audittest",
+        "//internal/modules/audit",
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/app",
         "//internal/modules/workloads/internal/domain",
