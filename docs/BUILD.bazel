@@ -379,6 +379,28 @@ js_test(
     entry_point = "search.test.mjs",
 )
 
+js_test(
+    name = "term_cards_test",
+    size = "small",
+    data = [
+        "src/terms/match.ts",
+        ":node_modules/parse5",
+    ],
+    entry_point = "term-cards.test.mjs",
+)
+
+playwright_js_test(
+    name = "term_cards_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/parse5",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+    ],
+    entry_point = "term-cards-page.test.mjs",
+)
+
 playwright_js_test(
     name = "terms_page_test",
     data = glob([

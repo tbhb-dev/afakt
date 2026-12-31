@@ -4,6 +4,7 @@ title: tunnel
 x-afakt-id: 01majw4zxne40addaradjdsrwz
 description: A separate stream for the bytes of one task, transfer, or network connection.
 x-afakt-term-status: approved
+x-afakt-everyday-word: true
 tags: [connections]
 generated:
   by: claude-code/claude-sonnet-5-6

@@ -4,6 +4,7 @@ title: pull
 x-afakt-id: 01maxde8n6ensrz5perytatynd
 description: A proposal to merge one branch into another in one repository.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [work]
 generated:
   by: claude-code/claude-opus-5-6
