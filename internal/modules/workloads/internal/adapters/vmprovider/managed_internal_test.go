@@ -196,14 +196,14 @@ func TestContradictingRecords(t *testing.T) {
 		record, data string
 		want         int
 	}{
-		"all good":               {markerRecord, good[markerRecord], 0},
-		"another boot":           {finishedRecord, instance + `"boot":"b","code":3,` + moment, 1},
-		"an impossible code":     {finishedRecord, instance + `"boot":"a","code":256,` + moment, 1},
-		"an exit of no time":     {finishedRecord, instance + `"boot":"a","code":3}`, 1},
-		"an exit of nothing":     {finishedRecord, instance + `"boot":"a",` + moment, 1},
-		"an instance of no time": {startedRecord, instance + `"boot":"a"}`, 1},
-		"an instance of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
-		"no boot record":         {bootRecord, "", 1},
+		"all good":           {markerRecord, good[markerRecord], 0},
+		"another boot":       {finishedRecord, instance + `"boot":"b","code":3,` + moment, 1},
+		"an impossible code": {finishedRecord, instance + `"boot":"a","code":256,` + moment, 1},
+		"an exit of no time": {finishedRecord, instance + `"boot":"a","code":3}`, 1},
+		"an exit of nothing": {finishedRecord, instance + `"boot":"a",` + moment, 1},
+		"a start of no time": {startedRecord, instance + `"boot":"a"}`, 1},
+		"a start of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
+		"no boot record":     {bootRecord, "", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
