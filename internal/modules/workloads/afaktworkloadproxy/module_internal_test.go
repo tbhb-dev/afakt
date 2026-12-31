@@ -755,8 +755,10 @@ func TestDefaultDialerKeepsTheHostsNetworksOut(t *testing.T) {
 	module.document.Networks = []netip.Prefix{netip.MustParsePrefix("93.184.216.34/24")}
 
 	outside, err := sites(module.document)
-	if err != nil {
+	if err != nil || outside == nil {
 		t.Fatal(err)
+
+		return
 	}
 
 	canceled, cancel := context.WithCancel(t.Context())

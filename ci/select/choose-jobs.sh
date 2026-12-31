@@ -194,11 +194,7 @@ needs() {
     ;;
   # What goes into one guest image.
   amd64_image) feeds //images/vm-base:amd64 ;;
-  # The same job tries the workload proxy's sandbox on arm64.
-  arm_image)
-    feeds '//images/vm-base:arm64 +
-      //internal/modules/workloads/internal/osdrivers/linux/proxysandbox:proxysandbox_test'
-    ;;
+  arm_image) feeds //images/vm-base:arm64 ;;
   hostile)
     feeds '//internal/driver/linux/vmsandbox/hostile:hostile_test +
       //internal/modules/workloads/internal/osdrivers/linux/vmsandbox/hostile:hostile_test'
@@ -216,7 +212,8 @@ needs() {
   agents)
     feeds '//cmd/af:layer_amd64 + //cmd/af:layer_arm64_v8 +
       //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
-      //images/base-ubuntu:af_arm64_v8_test'
+      //images/base-ubuntu:af_arm64_v8_test +
+      //internal/modules/workloads/internal/osdrivers/linux/proxysandbox:proxysandbox_test'
     ;;
   *)
     echo "choose-jobs: unknown check $1" >&2
@@ -236,11 +233,12 @@ own() {
     own mac || touches 'internal/driver/windows/*' '*/osdrivers/windows/*' \
       '*_windows.*' '*_windows_*'
     ;;
-  arm_image)
-    touches 'images/kernel/*' 'images/vm-base/*' \
+  arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
+  # The arm64 runner of this job also tries the workload proxy's sandbox.
+  agents)
+    touches 'images/workload-agents/*' 'images/base-*' \
       'internal/modules/workloads/internal/osdrivers/linux/proxysandbox/*'
     ;;
-  agents) touches 'images/workload-agents/*' 'images/base-*' ;;
   *)
     echo "choose-jobs: $1 has no files of its own" >&2
     exit 2

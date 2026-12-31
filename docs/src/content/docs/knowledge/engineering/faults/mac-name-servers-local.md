@@ -1,7 +1,7 @@
 ---
 type: Fault
-title: The Mac's only name servers are on the Mac
-description: A Mac whose name servers all run on the Mac itself can't start a workload, because the proxy's sandbox can't reach them.
+title: A Mac lists name servers only on itself
+description: A Mac whose name servers all run on the Mac itself can't start a workload.
 x-afakt-id: 01mb5bh586fqatannz7fpktn6a
 x-afakt-fault-status: draft
 generated:
@@ -27,13 +27,13 @@ x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 ---
 
-# The Mac's only name servers are on the Mac
+# A Mac lists name servers only on itself
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
-The workload proxy asks the name servers that `/etc/resolv.conf` lists. Its sandbox on macOS keeps it from every address of the Mac, so it can't ask a name server that runs there.
+The workload proxy sends its lookups to the servers in `/etc/resolv.conf`. Its sandbox on macOS keeps it from every address of the Mac, so a server there stays out of reach.
 
 ## Effect
 
@@ -41,7 +41,7 @@ The workload doesn't start. Nobody loses work, because the container hasn't star
 
 ## Cause
 
-The Mac sends each lookup to a program on the Mac, such as a local DNS filter or cache, and lists no other name server. The probability is a guess.
+A local DNS filter or cache answers for the Mac, and `/etc/resolv.conf` doesn't list a server elsewhere. The probability is a guess.
 
 ## Prevention
 

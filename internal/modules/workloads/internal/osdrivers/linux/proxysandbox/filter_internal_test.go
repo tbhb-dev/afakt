@@ -138,6 +138,7 @@ func TestArguments(t *testing.T) {
 		"a signal to itself":        {false, unix.SYS_TGKILL, []uint32{ownPID}, allow},
 		"a signal to another":       {false, unix.SYS_TGKILL, []uint32{1}, kill},
 		"a descriptor's flags":      {false, unix.SYS_FCNTL, []uint32{3, unix.F_SETFL}, allow},
+		"a pipe's size":             {false, unix.SYS_FCNTL, []uint32{3, unix.F_SETPIPE_SZ}, allow},
 		"a descriptor's owner":      {false, unix.SYS_FCNTL, []uint32{3, unix.F_SETOWN}, kill},
 		"a socket option":           {false, unix.SYS_SETSOCKOPT, []uint32{3, unix.SOL_SOCKET, unix.SO_KEEPALIVE}, allow},
 		"a TCP option":              {false, unix.SYS_SETSOCKOPT, []uint32{3, unix.IPPROTO_TCP, unix.TCP_NODELAY}, allow},

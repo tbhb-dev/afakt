@@ -154,8 +154,9 @@ func rules(pid int, link bool) []rule {
 		answer(unix.SYS_CLONE3, unknown),
 		oneOf(unix.SYS_TGKILL, arg0, uint32(pid)), //nolint:gosec // A process ID fits in 32 bits.
 		socket(link),
+		// F_SETPIPE_SZ is for Go's copy from one connection to another, which goes through a pipe.
 		oneOf(unix.SYS_FCNTL, arg1,
-			unix.F_GETFL, unix.F_SETFL, unix.F_GETFD, unix.F_SETFD, unix.F_DUPFD_CLOEXEC),
+			unix.F_GETFL, unix.F_SETFL, unix.F_GETFD, unix.F_SETFD, unix.F_DUPFD_CLOEXEC, unix.F_SETPIPE_SZ),
 		// All of SOL_SOCKET and IPPROTO_TCP, and IPV6_V6ONLY alone.
 		{unix.SYS_SETSOCKOPT, []unix.SockFilter{
 			statement(load, arg1),

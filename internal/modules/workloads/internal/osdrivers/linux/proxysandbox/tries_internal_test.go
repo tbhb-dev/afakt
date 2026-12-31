@@ -9,11 +9,17 @@ package proxysandbox
 // it is the sandbox's.
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +32,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 const (
@@ -33,6 +41,10 @@ const (
 	sandboxVariable = "PROXYSANDBOX_SANDBOX"
 	targetVariable = "PROXYSANDBOX_TARGET"
 	done           = "the try got done"
+	// program starts the built proxy, which its target names.
+	program = "the built proxy"
+	// everyThread makes the try that its target names, on each thread that was there before the sandbox.
+	everyThread = "on every thread"
 )
 
 func TestMain(m *testing.M) {
@@ -45,8 +57,25 @@ func TestMain(m *testing.M) {
 
 // child applies the sandbox that it's asked for, and then makes one try.
 func child(name, sandbox, target string) int {
-	err := enter(sandbox)
-	if err == nil {
+	if name == program {
+		// The built proxy, on a system that refuses a call of its sandbox. It takes this process's place.
+		err := refusing(unix.SYS_LANDLOCK_CREATE_RULESET, unix.ENOSYS)
+		if err == nil {
+			err = unix.Exec(target, []string{target}, []string{})
+		}
+
+		fmt.Println(err)
+
+		return 1
+	}
+
+	apply := func() error { return enter(sandbox) }
+
+	var err error
+
+	if name == everyThread {
+		err = everywhere(apply, func() error { return tries()[target]("/dev/null") })
+	} else if err = apply(); err == nil {
 		err = tries()[name](target)
 	}
 
@@ -94,19 +123,7 @@ func alone() error {
 
 // after applies the sandbox on a system that fails one call that it needs.
 func after(call uint32, with syscall.Errno) error {
-	runtime.LockOSThread()
-
-	err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
-	if err != nil {
-		return err
-	}
-
-	err = seccomp([]unix.SockFilter{
-		statement(load, offNumber),
-		jump(equal, call, 0, 1),
-		statement(give, unix.SECCOMP_RET_ERRNO|uint32(with)),
-		statement(give, allow),
-	})
+	err := refusing(call, with)
 	if err != nil {
 		return err
 	}
@@ -114,8 +131,25 @@ func after(call uint32, with syscall.Errno) error {
 	return Apply(false)
 }
 
-// onOtherThreads makes the try on several threads that were there before.
-func everywhere(try func() error) error {
+// refusing makes one system call fail, for this process and what it executes.
+func refusing(call uint32, with syscall.Errno) error {
+	runtime.LockOSThread()
+
+	err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
+	if err != nil {
+		return err
+	}
+
+	return seccomp([]unix.SockFilter{
+		statement(load, offNumber),
+		jump(equal, call, 0, 1),
+		statement(give, unix.SECCOMP_RET_ERRNO|uint32(with)),
+		statement(give, allow),
+	})
+}
+
+// everywhere starts threads, applies the sandbox, and then makes the try on each of those threads.
+func everywhere(apply, try func() error) error {
 	const threads = 8
 
 	var (
@@ -136,13 +170,22 @@ func everywhere(try func() error) error {
 	}
 
 	ready.Wait()
+
+	err := apply()
+	if err != nil {
+		return err
+	}
+
 	close(start)
 	finished.Wait()
 
 	for range threads {
-		if err := <-failed; err == nil {
+		err := <-failed
+		if err == nil {
 			return nil // One thread got through.
-		} else if !errors.Is(err, os.ErrPermission) {
+		}
+
+		if !errors.Is(err, os.ErrPermission) {
 			return err
 		}
 	}
@@ -202,10 +245,10 @@ func tries() map[string]func(string) error {
 
 			return err
 		},
-		"open-everywhere": func(path string) error {
-			return everywhere(func() error { _, err := os.ReadFile(path); return err })
-		},
 		"work": work,
+		// Landlock has no say in this one, so only the filter refuses it.
+		"host name": func(string) error { return unix.Uname(new(unix.Utsname)) },
+		"copy": relay,
 	}
 }
 
@@ -250,17 +293,19 @@ func work(address string) error {
 
 			defer func() { _ = conn.Close() }()
 
-			_, err = conn.Write(make([]byte, 1<<20))
-			if err == nil {
-				half, _ := conn.(*net.TCPConn)
-				err = half.CloseWrite()
-			}
+			sent := make(chan error, 1)
 
-			if err == nil {
-				_, err = io.Copy(io.Discard, conn)
-			}
+			go func() {
+				_, err := conn.Write(make([]byte, 1<<20))
+				if half, ok := conn.(*net.TCPConn); ok && err == nil {
+					err = half.CloseWrite()
+				}
 
-			failed <- err
+				sent <- err
+			}()
+
+			_, err = io.Copy(io.Discard, conn)
+			failed <- errors.Join(err, <-sent)
 		})
 	}
 
@@ -274,6 +319,37 @@ func work(address string) error {
 	}
 
 	return nil
+}
+
+// relay copies from one connection to another, which Go does with splice and a pipe whose size it sets.
+func relay(address string) error {
+	var conns [2]net.Conn
+
+	for at := range conns {
+		conn, err := new(net.Dialer).DialContext(context.Background(), "tcp", address)
+		if err != nil {
+			return err
+		}
+
+		defer func() { _ = conn.Close() }()
+
+		conns[at] = conn
+	}
+
+	go func() {
+		_, _ = conns[0].Write(make([]byte, 1<<20))
+		if half, ok := conns[0].(*net.TCPConn); ok {
+			_ = half.CloseWrite()
+		}
+	}()
+
+	// The other end sends back what it gets.
+	moved, err := io.Copy(conns[1], conns[0])
+	if err == nil && moved != 1<<20 {
+		return io.ErrShortWrite
+	}
+
+	return err
 }
 
 // attempt is one try in a process of its own. It returns what the process said, and whether the filter ended it.
@@ -334,7 +410,7 @@ func listeners(t *testing.T) (string, string) {
 				}
 
 				go func() {
-					_, _ = io.Copy(io.Discard, conn)
+					_, _ = io.Copy(struct{ io.Writer }{conn}, struct{ io.Reader }{conn})
 					_ = conn.Close()
 				}()
 			}
@@ -395,6 +471,7 @@ func TestTheSandboxLetsTheWorkOn(t *testing.T) {
 	for name, one := range map[string]struct{ try, sandbox, target string }{
 		"nothing":        {"nothing", "full", ""},
 		"work":           {"work", "full", address},
+		"copy":           {"copy", "full", address},
 		"TCP to any":     {"connect", "full", address},
 		"the model link": {"unix", "link", socket},
 	} {
@@ -404,21 +481,18 @@ func TestTheSandboxLetsTheWorkOn(t *testing.T) {
 	}
 }
 
-// Safety: Landlock alone, on every thread, refuses a file and a TCP listener.
-func TestLandlockHoldsEveryThread(t *testing.T) {
+// Safety: each layer holds every thread that was there before it, and Landlock alone refuses a TCP listener too.
+func TestEveryThreadIsHeld(t *testing.T) {
 	t.Parallel()
 
-	file := filepath.Join(t.TempDir(), "file")
-
-	err := os.WriteFile(file, []byte("x"), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for name, target := range map[string]string{"open-everywhere": file, "listen-tcp": "127.0.0.1:0"} {
-		said, ended := attempt(t, name, "landlock", target)
+	for _, one := range []struct{ try, sandbox, target string }{
+		{everyThread, "landlock", "open"},
+		{everyThread, "full", "host name"},
+		{"listen-tcp", "landlock", "127.0.0.1:0"},
+	} {
+		said, ended := attempt(t, one.try, one.sandbox, one.target)
 		if !strings.Contains(said, "permission denied") || ended {
-			t.Errorf("%s: %q, ended %t", name, said, ended)
+			t.Errorf("%s %s under %s: %q, ended %t", one.try, one.target, one.sandbox, said, ended)
 		}
 	}
 }
@@ -436,4 +510,78 @@ func TestASandboxThatCantBeApplied(t *testing.T) {
 			t.Errorf("%s: %q, ended %t", sandbox, said, ended)
 		}
 	}
+}
+
+// Safety: the built proxy ends with why its sandbox can't be applied, and says nothing to the guest or the supervisor
+// before it does.
+func TestTheProxyEndsWithoutASandbox(t *testing.T) {
+	t.Parallel()
+
+	binary := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), os.Getenv("AFAKT_PROXY_TEST_BINARY"))
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var sent, said bytes.Buffer
+
+	document := handover.Document{
+		WorkloadID: "wl_1", LLMProfile: "", ServerSocket: "/nowhere/link.sock",
+		HostCertificate: []byte("host"), HostKey: handover.NewKey(der), GuestCertificate: []byte("guest"),
+		Credentials: nil, AllowPrivate: nil, NameServers: nil,
+		Networks: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
+	}
+
+	err = document.Encode(&sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	guest, guestEnd := pair(t)
+	supervisor, supervisorEnd := pair(t)
+
+	command := exec.CommandContext(t.Context(), os.Args[0])
+	command.Env = []string{tryVariable + "=" + program, targetVariable + "=" + binary}
+	command.Stdin, command.Stderr, command.Stdout = &sent, &said, &said
+	command.ExtraFiles = []*os.File{guestEnd, supervisorEnd}
+
+	err = command.Run()
+	_ = guestEnd.Close()
+	_ = supervisorEnd.Close()
+
+	if err == nil || !strings.Contains(said.String(), "shut the workload proxy in: the kernel's Landlock is too old") {
+		t.Errorf("the proxy said %q and ended with %v", said.String(), err)
+	}
+
+	for name, end := range map[string]*os.File{"guest": guest, "supervisor": supervisor} {
+		got, err := io.ReadAll(end)
+		if err != nil || len(got) != 0 {
+			t.Errorf("the %s got %d bytes and %v", name, len(got), err)
+		}
+	}
+}
+
+// pair is the two ends of a stream over a Unix socket.
+func pair(t *testing.T) (*os.File, *os.File) {
+	t.Helper()
+
+	ends, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	near, far := os.NewFile(uintptr(ends[0]), "near"), os.NewFile(uintptr(ends[1]), "far")
+
+	t.Cleanup(func() {
+		_ = near.Close()
+		_ = far.Close()
+	})
+
+	return near, far
 }

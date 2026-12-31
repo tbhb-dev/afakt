@@ -687,13 +687,6 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      # No other job runs Go tests on arm64, where the workload proxy's sandbox has other
-      # call numbers. The second test starts the built proxy in it.
-      - name: Try the workload proxy's sandbox on arm64
-        run: >-
-          timeout -k 30s 15m bazel test --config=ci --test_output=errors
-          //internal/modules/workloads/internal/osdrivers/linux/proxysandbox:proxysandbox_test
-          //internal/modules/workloads/internal/adapters/supervisor:supervisor_test
       - name: Build the Arm VM image
         run: >-
           timeout -k 30s 28m bazel build --config=ci --remote_download_outputs=toplevel //images/vm-base:arm64
@@ -749,7 +742,9 @@ jobs:
           bazel test --config=ci "$GO_ACTION_ENV" --test_output=all
           --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
           ${{ matrix.runner == 'ubuntu-26.04-arm' && '//images/base-alpine:af_arm64_v8_test
-          //images/base-alpine:user_arm64_v8_test //images/base-ubuntu:af_arm64_v8_test' || '' }} "$TEST"
+          //images/base-alpine:user_arm64_v8_test //images/base-ubuntu:af_arm64_v8_test
+          //internal/modules/workloads/internal/osdrivers/linux/proxysandbox:proxysandbox_test
+          //internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }} "$TEST"
 
   # Deletes the disk caches that newer saves replaced, those of the mac-cache
   # workflow too. Nothing waits for it, and it can't fail the run.

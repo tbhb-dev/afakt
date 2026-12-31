@@ -138,7 +138,12 @@ AGENT_JOB: dict[str, Any] = {
                 "${{ matrix.runner == 'ubuntu-26.04-arm' && "
                 "'//images/base-alpine:af_arm64_v8_test "
                 "//images/base-alpine:user_arm64_v8_test "
-                "//images/base-ubuntu:af_arm64_v8_test' || '' }} \"$TEST\""
+                "//images/base-ubuntu:af_arm64_v8_test "
+                # The workload proxy's sandbox has other system calls on arm64.
+                "//internal/modules/workloads/internal/osdrivers/linux/"
+                "proxysandbox:proxysandbox_test "
+                "//internal/modules/workloads/internal/adapters/"
+                "supervisor:supervisor_test' || '' }} \"$TEST\""
             ),
         },
     ],

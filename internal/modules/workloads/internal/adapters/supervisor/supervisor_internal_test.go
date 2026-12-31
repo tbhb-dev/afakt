@@ -134,6 +134,47 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 	if slices.Contains(create.Names, egress.ModelName) {
 		t.Error("the guest received the model name without a model profile")
 	}
+
+	shutIn, ok := booted.(*session)
+	if !ok {
+		t.Fatal("unexpected session type")
+
+		return
+	}
+
+	verifyShutIn(t, shutIn.proxy.process.Pid)
+}
+
+// verifyShutIn is the safety property that the built program applies its sandbox: it has one seccomp filter more than
+// this process. Only Linux says so in procfs.
+func verifyShutIn(t *testing.T, pid int) {
+	t.Helper()
+
+	filters := func(process string) int {
+		status, err := os.ReadFile("/proc/" + process + "/status")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, after, found := strings.Cut(string(status), "Seccomp_filters:")
+		line, _, _ := strings.Cut(after, "\n")
+
+		count, err := strconv.Atoi(strings.TrimSpace(line))
+		if !found || err != nil {
+			t.Fatal("procfs doesn't count the seccomp filters")
+		}
+
+		return count
+	}
+
+	_, err := os.Stat("/proc/self/status")
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+
+	if own, proxy := filters("self"), filters(strconv.Itoa(pid)); proxy <= own {
+		t.Errorf("the proxy has %d seccomp filters, and this process %d", proxy, own)
+	}
 }
 
 func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string) string) {
