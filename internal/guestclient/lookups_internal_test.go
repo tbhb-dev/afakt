@@ -15,11 +15,10 @@ import (
 )
 
 // framed is a message after its length, as the guest sends it.
-func framed(size int) []byte {
-	//nolint:gosec // A test's size, at most 65535.
-	made := binary.BigEndian.AppendUint16(nil, uint16(size))
+func framed(size uint16) []byte {
+	made := binary.BigEndian.AppendUint16(nil, size)
 
-	return append(made, bytes.Repeat([]byte{'q'}, size)...)
+	return append(made, bytes.Repeat([]byte{'q'}, int(size))...)
 }
 
 // lookupsOf reads the guest's lookups, which arrive in these pieces.
@@ -45,7 +44,7 @@ func TestOnlyWholeQueriesOfAnAllowedSize(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(trial *rapid.T) {
-		sizes := rapid.SliceOfN(rapid.SampledFrom([]int{
+		sizes := rapid.SliceOfN(rapid.SampledFrom([]uint16{
 			0, 1, minQuery - 1, minQuery, 100, maxQuery, maxQuery + 1, 65535,
 		}), 0, 4).Draw(trial, "sizes")
 
@@ -105,10 +104,12 @@ func takeQueries(trial *rapid.T, lookups *Lookups, session *Session) queriesTake
 }
 
 // wholeQueries is how many queries a reader of the first length bytes may take, and whether the stream ends cleanly.
-func wholeQueries(sizes []int, length int) (int, bool) {
+func wholeQueries(sizes []uint16, length int) (int, bool) {
 	count, taken := 0, 0
 
-	for _, size := range sizes {
+	for _, given := range sizes {
+		size := int(given)
+
 		switch {
 		case taken == length:
 			return count, true

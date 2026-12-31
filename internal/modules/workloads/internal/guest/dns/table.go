@@ -49,8 +49,9 @@ type Table struct {
 // NewTable gives each name its addresses, in the order of the list. It ignores
 // case, a final dot and repeats. It takes at most 255 names.
 func NewTable(names []string) (*Table, error) {
-	//nolint:exhaustruct_v5 // The mutex starts unlocked.
-	table := &Table{addresses: map[string]Addresses{}, names: map[netip.Addr]string{}}
+	table := &Table{
+		mutex: sync.RWMutex{}, addresses: map[string]Addresses{}, names: map[netip.Addr]string{},
+	}
 
 	for _, given := range names {
 		name := normalize(given)

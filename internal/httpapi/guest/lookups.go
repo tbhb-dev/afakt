@@ -81,12 +81,12 @@ func (h *Handler) answers(body io.Reader) {
 
 // sendFrame writes one message after its length, and sends it on its way.
 func sendFrame(writer http.ResponseWriter, message []byte) error {
-	if len(message) > math.MaxUint16 {
+	size := len(message)
+	if size < 0 || size > math.MaxUint16 {
 		return errQuerySize
 	}
 
-	size := uint16(len(message)) //nolint:gosec // Checked above.
-	framed := binary.BigEndian.AppendUint16(nil, size)
+	framed := binary.BigEndian.AppendUint16(nil, uint16(size))
 
 	_, err := writer.Write(append(framed, message...))
 	if err == nil {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"math"
 	"net"
 	"sync"
 
@@ -140,9 +141,13 @@ func respond(ctx context.Context, table *Table, ask Ask, query *dns.Msg) *dns.Ms
 		return packed(failed(query, dns.RcodeServerFailure))
 	}
 
+	size := len(answered)
+	if size < 0 || size > math.MaxUint16 {
+		return packed(failed(query, dns.RcodeServerFailure))
+	}
+
 	reply := new(dns.Msg)
-	size := uint16(len(answered)) //nolint:gosec // A frame's own length.
-	reply.Data = binary.BigEndian.AppendUint16(nil, size)
+	reply.Data = binary.BigEndian.AppendUint16(nil, uint16(size))
 	reply.Data = append(reply.Data, answered...)
 
 	return reply

@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/netip"
 	"strings"
@@ -157,24 +158,39 @@ func (s *nameServer) serveTCP(listener net.Listener) {
 			return
 		}
 
-		var head [2]byte
-
-		_, err = io.ReadFull(conn, head[:])
-		if err == nil {
-			query := make([]byte, binary.BigEndian.Uint16(head[:]))
-
-			_, err = io.ReadFull(conn, query)
-			if err == nil {
-				if reply := s.reply(query, true); reply != nil {
-					//nolint:gosec // A test's reply, at most 64 KiB.
-					size := binary.BigEndian.AppendUint16(nil, uint16(len(reply)))
-					_, _ = conn.Write(append(size, reply...))
-				}
-			}
-		}
-
-		_ = conn.Close()
+		s.serveConn(conn)
 	}
+}
+
+// serveConn answers the one question of a connection, and closes it.
+func (s *nameServer) serveConn(conn net.Conn) {
+	defer func() { _ = conn.Close() }()
+
+	var head [2]byte
+
+	_, err := io.ReadFull(conn, head[:])
+	if err != nil {
+		return
+	}
+
+	query := make([]byte, binary.BigEndian.Uint16(head[:]))
+
+	_, err = io.ReadFull(conn, query)
+	if err != nil {
+		return
+	}
+
+	reply := s.reply(query, true)
+	if reply == nil {
+		return
+	}
+
+	size := []byte{0, 0}
+	if length := len(reply); length >= 0 && length <= math.MaxUint16 {
+		binary.BigEndian.PutUint16(size, uint16(length))
+	}
+
+	_, _ = conn.Write(append(size, reply...))
 }
 
 // message packs a reply to a question.

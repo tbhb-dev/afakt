@@ -303,12 +303,12 @@ func (l *Lookups) Next() ([]byte, error) {
 
 // Answer passes the answer to a query to the guest. Its methods are safe for concurrent use.
 func (l *Lookups) Answer(answer []byte) error {
-	if len(answer) > math.MaxUint16 {
+	size := len(answer)
+	if size < 0 || size > math.MaxUint16 {
 		return errAnswer
 	}
 
-	size := uint16(len(answer)) //nolint:gosec // Checked above.
-	framed := binary.BigEndian.AppendUint16(nil, size)
+	framed := binary.BigEndian.AppendUint16(nil, uint16(size))
 
 	_, err := l.upload.Write(append(framed, answer...))
 

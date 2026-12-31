@@ -40,11 +40,8 @@ func hostNameServers(ctx context.Context) []netip.AddrPort {
 		return nil, errAsked
 	}
 
-	//nolint:exhaustruct_v5 // Only these two matter, and nothing leaves the host.
-	resolver := &net.Resolver{
-		PreferGo: true,
-		Dial:     note, //nolint:forbidigo // It dials nothing, so no fault can apply.
-	}
+	resolver := new(net.Resolver)
+	resolver.PreferGo, resolver.Dial = true, note // Nothing leaves the host.
 	// The name is reserved, so no hosts file has it, and it's whole, so no search domain follows.
 	_, _ = resolver.LookupNetIP(ctx, "ip4", "name-servers.invalid.")
 

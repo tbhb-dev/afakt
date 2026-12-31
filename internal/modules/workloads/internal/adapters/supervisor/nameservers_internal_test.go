@@ -6,6 +6,7 @@ package supervisor
 import (
 	"context"
 	"encoding/json/v2"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -149,4 +150,11 @@ func TestSortedKeepsTheOrderOfItsInput(t *testing.T) {
 	if sorted(given)[0] != before[1] || !slices.Equal(given, before) {
 		t.Errorf("got %v from %v", sorted(given), given)
 	}
+}
+
+// The programs of the test guest look nothing up.
+func (*testGuest) NextLookup(ctx context.Context) ([]byte, error) {
+	<-ctx.Done()
+
+	return nil, fmt.Errorf("wait for a query: %w", context.Cause(ctx))
 }

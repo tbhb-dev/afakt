@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -97,11 +98,11 @@ type flight struct {
 
 // New returns a Lookups.
 func New(config Config) *Lookups {
-	//nolint:exhaustruct_v5 // The mutex starts unlocked, and no name is known.
 	lookups := &Lookups{
 		check: config.Check, log: config.Log,
 		limit: timeLimit, maxNames: maxNames, now: time.Now,
-		names: map[string]*entry{}, flights: map[string]*flight{},
+		mu: sync.Mutex{}, servers: nil, lines: 0,
+		names: map[string]*entry{}, ordered: nil, flights: map[string]*flight{},
 	}
 	lookups.SetServers(config.Servers)
 
@@ -263,15 +264,15 @@ func (l *Lookups) keep(name string, addresses []netip.Addr, kept time.Duration) 
 
 	known := l.names[name]
 	if known == nil {
-		if len(l.ordered) >= l.maxNames {
+		number := firstNumber + len(l.ordered)
+		if len(l.ordered) >= l.maxNames || number < 0 || number > math.MaxUint16 {
 			var none found
 
 			return none, errFull
 		}
 
-		//nolint:gosec // maxNames fits.
 		known = &entry{
-			number:    uint16(firstNumber + len(l.ordered)),
+			number:    uint16(number),
 			addresses: nil,
 			expires:   time.Time{},
 		}

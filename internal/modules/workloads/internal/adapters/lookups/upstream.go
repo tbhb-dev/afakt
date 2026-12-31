@@ -220,8 +220,12 @@ func overTCP(ctx context.Context, server netip.AddrPort, query []byte) ([]byte, 
 
 	defer done()
 
-	size := uint16(len(query)) //nolint:gosec // A name's query is small.
-	framed := binary.BigEndian.AppendUint16(nil, size)
+	size := len(query)
+	if size < 0 || size > maxMessage {
+		return nil, errLarge
+	}
+
+	framed := binary.BigEndian.AppendUint16(nil, uint16(size))
 
 	_, err = conn.Write(append(framed, query...))
 	if err != nil {

@@ -640,13 +640,6 @@ func (g *testGuest) ContainerExit(context.Context, string) (workloads.GuestExitW
 	}, nil
 }
 
-// The guest's programs look nothing up.
-func (*testGuest) NextLookup(ctx context.Context) ([]byte, error) {
-	<-ctx.Done()
-
-	return nil, fmt.Errorf("wait for a query: %w", context.Cause(ctx))
-}
-
 func (g *testGuest) NextConnection(ctx context.Context) (workloads.GuestConnection, error) {
 	select {
 	case connection := <-g.connections:

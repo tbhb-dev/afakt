@@ -44,10 +44,11 @@ type Relay struct {
 
 // NewRelay returns a Relay.
 func NewRelay() *Relay {
-	//nolint:exhaustruct_v5 // The mutex starts unlocked, and the first ID is 1.
 	return &Relay{
 		limit:   askLimit,
 		queries: make(chan []byte, maxPending),
+		mu:      sync.Mutex{},
+		last:    0, // The first ID is 1.
 		pending: map[uint16]chan []byte{},
 	}
 }
