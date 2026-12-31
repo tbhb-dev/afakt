@@ -76,9 +76,8 @@ func (plan boot) machine(ctx context.Context) (workloads.Machine, error) {
 	}, nil
 }
 
-// Serve runs in a private workload directory for one worker. If that worker
-// leaves, the life pipe ends the boot. Unexpected ends carry [errEnded] and
-// their reason.
+// Serve runs in a private workload directory, and goes on when the worker that
+// started it stops. Unexpected ends carry [errEnded] and their reason.
 func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
 	stopping := newHalt()
 
@@ -119,24 +118,20 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	defer removeBoot(".")
 
-	var attached attachment
-
-	if plan.Client != nil {
-		attached = attachClient(os.NewFile(clientLifeFD, "life"), *plan.Client, stopping)
-	}
+	gate := newStartGate()
 
 	err = openRecords(&plan, ".")
 	if err != nil {
 		return err
 	}
 
-	plan.records.orphanedBy(attached.gone)
-
 	room := newReception()
 
+	newest := control.NewNewest(plan.Worker, keepRun)
+
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
-		if !otherKind(opcode, plan.Managed) {
-			take(conn, opcode, room, attached, stopping)
+		if !otherKind(opcode, plan.Managed) && (!plan.Managed || admit(conn, newest)) {
+			take(conn, opcode, room, gate, stopping)
 		}
 	})
 	if err != nil {
@@ -144,10 +139,10 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 	}
 	defer closeSocket()
 
-	finish := plan.finish(room, attached, stopping)
+	finish := plan.finish(room, stopping)
 
 	return stopping.see(room, func(ctx context.Context) error {
-		return plan.run(ctx, room, attached, superviseFn, driver, finish)
+		return plan.run(ctx, room, gate, superviseFn, driver, finish)
 	})
 }
 
@@ -246,7 +241,7 @@ func (h *halt) waitForGuest(room *reception, ended chan error) {
 //
 //coverage:ignore Only a real hypervisor runs a VM.
 func (plan boot) run(
-	ctx context.Context, room *reception, attached attachment, superviseFn Supervise,
+	ctx context.Context, room *reception, gate startGate, superviseFn Supervise,
 	driver func(dir string) hypervisor.Driver, finish finishGuest,
 ) error {
 	plan, err := plan.stageImages()
@@ -274,7 +269,7 @@ func (plan boot) run(
 
 	return recordMain(plan.records, func(exit mainExit, over <-chan struct{}) error {
 		return plan.runGuest(
-			ctx, machine, identity, room, attached, superviseFn, exit, over, finish,
+			ctx, machine, identity, room, gate, superviseFn, exit, over, finish,
 		)
 	})
 }
@@ -282,7 +277,7 @@ func (plan boot) run(
 //coverage:ignore Only a signed supervisor opens a live guest session.
 func (plan boot) runGuest(
 	ctx context.Context, machine hypervisor.VM, identity guestclient.Identity,
-	room *reception, attached attachment, superviseFn Supervise,
+	room *reception, gate startGate, superviseFn Supervise,
 	exit mainExit, over <-chan struct{}, finish finishGuest,
 ) error {
 	create, err := containerCreate(plan.Image, plan.Spec)
@@ -306,7 +301,7 @@ func (plan boot) runGuest(
 		AllowPrivate: plan.Spec.AllowPrivate,
 		Model:        plan.Model,
 		SignedIn:     func() { room.signedIn.Store(true); discardSigned() },
-		OnAttach:     nil,
+		MayStart:     gate.start,
 		Created:      nil,
 		Ran:          nil,
 		Exited:       exit.report,
@@ -314,9 +309,10 @@ func (plan boot) runGuest(
 
 	plan.records.watch(&bootCfg)
 
-	if plan.Client != nil {
-		bootCfg.OnAttach = attached.start
-	}
+	// By then, the supervisor or the worker may be the one that notices.
+	overdue := func() { plan.records.overdue(receipt, exit.ended, stopping) }
+	go plan.records.watchLimits(receipt, exit.ended, stopping)
+	defer overdue()
 
 	guest, err := superviseFn(ctx, bootCfg)
 	if err != nil {

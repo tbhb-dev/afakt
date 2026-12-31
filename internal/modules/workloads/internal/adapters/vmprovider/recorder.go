@@ -24,13 +24,10 @@ type recorder struct {
 	worker string
 	now    func() time.Time
 
-	ran chan struct{} // Closes once startedAt is set.
-	// orphaned closes when the worker of the workload has gone. The exit status of
-	// an end after that is none of the command's own, and isn't recorded.
-	orphaned  <-chan struct{}
+	ran       chan struct{} // Closes once startedAt is set.
 	once      sync.Once
 	startedAt time.Time
-	endedAt   atomic.Pointer[ending]
+	endedAt   atomic.Pointer[time.Time]
 
 	writing sync.Mutex // Guards saved, and the write of the start time.
 	saved   bool
@@ -135,19 +132,6 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 	return claim, receipt, nil
 }
 
-// ending is when the main process ended, and whether its worker had gone by then.
-type ending struct {
-	at       time.Time
-	orphaned bool
-}
-
-// orphanedBy has the recorder keep no exit status that comes after gone has closed.
-func (r *recorder) orphanedBy(gone <-chan struct{}) {
-	if r != nil {
-		r.orphaned = gone
-	}
-}
-
 // watch has the session tell the recorder what happens to the main process.
 func (r *recorder) watch(config *Boot) {
 	if r == nil {
@@ -180,14 +164,7 @@ func (r *recorder) ranNow() {
 func (r *recorder) exitedNow() {
 	r.ranNow()
 
-	end := ending{at: r.now().UTC().Round(0), orphaned: false}
-
-	select {
-	case <-r.orphaned:
-		end.orphaned = true // The instance is lost with its worker.
-	default:
-	}
-
+	end := r.now().UTC().Round(0)
 	r.endedAt.CompareAndSwap(nil, &end)
 }
 
@@ -228,10 +205,7 @@ func (r *recorder) recordExit(status int) error {
 
 	var record exitRecord
 
-	record.marked, record.At, record.Lost = r.boot, ended.at, ended.orphaned
-	if !ended.orphaned {
-		record.Code = &status
-	}
+	record.marked, record.At, record.Code = r.boot, *ended, &status
 
 	return writeRecord(r.writer, r.dir, finishedRecord, record)
 }
@@ -248,4 +222,59 @@ func (r *recorder) keepStart(over <-chan struct{}) error {
 	return keepTrying(over, r.saveStart, make(chan struct{}), func(err error) {
 		slog.Error("start time not recorded yet", "folder", r.dir, "reason", err)
 	})
+}
+
+// watchLimits ends a main process that still runs once a limit of its receipt
+// passes, so that a worker that never comes back leaves no workload running. It
+// looks at the host's clock, which goes on while the computer sleeps.
+func (r *recorder) watchLimits(
+	receipt workloads.Receipt, ended <-chan struct{}, stopping *halt,
+) {
+	for r != nil && !r.overdue(receipt, ended, stopping) {
+		select {
+		case <-ended:
+			return
+		case <-stopping.forced.Done():
+			return
+		case <-time.After(followDelay):
+		}
+	}
+}
+
+// overdue reports whether a limit of the receipt has passed for a main process
+// that hasn't ended. It then stores why, so that the outcome names the limit, and
+// ends the machine.
+func (r *recorder) overdue(
+	receipt workloads.Receipt, ended <-chan struct{}, stopping *halt,
+) bool {
+	select {
+	case <-ended:
+		return false
+	default:
+	}
+
+	now := time.Now()
+
+	reason := ""
+	if r != nil {
+		reason = workloads.Expired(now, receipt.Deadline, receipt.ExpiresAt)
+	}
+
+	if reason == "" {
+		return false
+	}
+
+	err := writeFirst(r.writer, r.dir, causeRecord, caused{
+		ManagedInstance: r.boot.ManagedInstance, Reason: reason, At: now.UTC().Round(0),
+		Grace: workloads.DefaultTerminationGrace,
+	})
+	// ast-grep-ignore: fault-handling-002 -- The workload has to end even so.
+	if err != nil {
+		slog.Error("why the instance ends wasn't recorded", "folder", r.dir, "reason", err)
+	}
+
+	stopping.force()
+	stopping.stop()
+
+	return true
 }

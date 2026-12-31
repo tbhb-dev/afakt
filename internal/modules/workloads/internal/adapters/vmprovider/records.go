@@ -82,13 +82,11 @@ type startTime struct {
 	At time.Time `json:"at"`
 }
 
-// exitRecord is how the main process ended, and the time by the host's clock. One that
-// ended because its worker had gone has no exit status of its own.
+// exitRecord is how the main process ended, and the time by the host's clock.
 type exitRecord struct {
 	marked
 
 	Code *int      `json:"code,omitempty"`
-	Lost bool      `json:"lost,omitempty"`
 	At   time.Time `json:"at"`
 }
 

@@ -378,7 +378,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		AllowPrivate: nil,
 		Model:        nil,
 		SignedIn:     nil,
-		OnAttach:     nil,
+		MayStart:     nil,
 		Created:      nil,
 		Ran:          nil,
 		Exited:       nil,

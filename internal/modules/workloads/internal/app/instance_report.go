@@ -40,6 +40,9 @@ type Folders interface {
 	Answered(ctx context.Context, instance workloads.Folder, answer string) error
 	// Cause saves the first reason to end an instance.
 	Cause(ctx context.Context, instance workloads.Folder, cause workloads.Cause) error
+	// Adopt tells a running supervisor which run of its worker is there now, so
+	// that it refuses older ones.
+	Adopt(ctx context.Context, instance workloads.Folder) error
 	// Stop ends a supervisor with the grace of the stored cause.
 	Stop(ctx context.Context, instance workloads.Folder) error
 	// OpenOutput opens the retained bytes of a stream. They only grow while the
@@ -72,7 +75,7 @@ type Taking interface {
 	Received(ctx context.Context, instance workloads.Folder, answer workloads.ClaimAnswer) error
 	// Boot checks room and rechecks the folder under its lock. It only boots
 	// from a stored receipt and records the boot attempt before launching.
-	// The supervisor's lifetime is bound to ctx.
+	// The supervisor outlives ctx.
 	Boot(ctx context.Context, instance workloads.Folder, room func(context.Context) bool) error
 }
 

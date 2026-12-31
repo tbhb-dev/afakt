@@ -46,7 +46,7 @@ type Boot struct {
 	AllowPrivate []netip.AddrPort
 	Model        *Model
 	SignedIn     func()
-	OnAttach     func() bool
+	MayStart     func() bool
 	Created      func() error
 	Ran          func()
 	Exited       func(code int)

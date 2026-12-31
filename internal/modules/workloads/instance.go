@@ -93,6 +93,15 @@ type Folder struct {
 	Deadline, ExpiresAt time.Time
 	// HasInput says that the folder has the whole input of the instance.
 	HasInput bool
+	// Worker is the run of the worker that acts on the instance. A supervisor
+	// refuses an older one. A look at the folders doesn't set it.
+	Worker WorkerRun
+}
+
+// WorkerRun is one run of a worker. Its zero value names none.
+type WorkerRun struct {
+	ID  string `json:"id"`
+	Run int64  `json:"run"`
 }
 
 // Cause is why the host ends an instance, such as a stop. The first one that the

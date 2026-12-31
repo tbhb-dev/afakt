@@ -15,19 +15,41 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
-// graceOp stops a workload from the server. A byte with the grace period in
-// seconds follows it, and the supervisor acknowledges it before anything ends.
-const graceOp byte = 'T'
+const (
+	// graceOp stops a workload from the server. A byte with the grace period in
+	// seconds follows it, and the supervisor acknowledges it before anything ends.
+	graceOp byte = 'T'
+	// adoptOp only tells a supervisor which run of its worker is there now.
+	adoptOp byte = 'A'
+	// runRecord is the highest run of its worker that a supervisor has seen.
+	runRecord = "worker-run"
+)
+
+// keepRun stores, in the supervisor's folder, a run that it's about to admit.
+func keepRun(run int64) error {
+	return errors.Join(atomicfile.Replace(runRecord, strconv.AppendInt(nil, run, 10)))
+}
+
+// admit reads which worker asks, and reports whether newest lets it in.
+func admit(conn net.Conn, newest *control.Newest) bool {
+	_ = conn.SetReadDeadline(time.Now().Add(answerLimit))
+
+	asker, err := control.ReadWorker(conn)
+
+	return err == nil && newest.Admit(asker) && conn.SetReadDeadline(time.Time{}) == nil
+}
 
 // otherKind says whether opcode ends a workload of the other kind. One from the server
 // ends only with graceOp, and a local one only without it.
@@ -338,6 +360,7 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	request := make([]byte, control.KeySize+1)
 	copy(request, handle.key)
 	request[control.KeySize] = operation
+	request = control.AppendWorker(request, handle.worker)
 
 	_, err = conn.Write(request)
 	if err != nil {

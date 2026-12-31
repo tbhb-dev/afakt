@@ -74,5 +74,15 @@ func Group(command *exec.Cmd) { group(command) }
 // first one that forbids it, and reports no error for the rest.
 func Detach(command *exec.Cmd) { detach(command) }
 
+// OwnScope makes command start outside the service of this program, so that a
+// stop of the service doesn't end it. Call it after [Detach] and before the start.
+// On Linux, the command then starts in a transient systemd scope of the user's
+// manager, named unit, with the same process ID and files. It returns why it
+// couldn't, and leaves command as it was. It does nothing on macOS, where [Detach]
+// is enough, and on Windows.
+func OwnScope(ctx context.Context, command *exec.Cmd, unit string) error {
+	return ownScope(ctx, command, unit)
+}
+
 // Groups reports whether this system can end a process with all its children.
 func Groups() bool { return groups }

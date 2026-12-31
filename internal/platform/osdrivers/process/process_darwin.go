@@ -4,6 +4,8 @@
 package process
 
 import (
+	"context"
+	"os/exec"
 	"slices"
 
 	"golang.org/x/sys/unix"
@@ -18,3 +20,6 @@ func allEnded(group int) bool {
 		return member.Proc.P_stat != zombie && member.Proc.P_flag&exiting == 0
 	})
 }
+
+// A session of its own, from [Detach], already takes command out of a launchd job.
+func ownScope(context.Context, *exec.Cmd, string) error { return nil }

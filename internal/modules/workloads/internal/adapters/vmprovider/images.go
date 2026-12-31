@@ -49,8 +49,9 @@ type boot struct {
 	Log       string `json:"log,omitempty"`
 	Spec      workloads.WorkloadSpec
 	Key       []byte
+	// Worker is the run of the worker that boots a workload from the server.
 	//exhaustruct:optional
-	Client *Client `json:"client,omitempty"`
+	Worker workloads.WorkerRun `json:"worker,omitzero"`
 	//exhaustruct:optional
 	Model *Model `json:"model,omitempty"` // Nil without an LLM profile.
 	//exhaustruct:optional
@@ -59,15 +60,6 @@ type boot struct {
 	records *recorder // The supervisor's, for a managed one.
 	//exhaustruct:optional
 	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
-}
-
-// Client says what a supervisor owes the worker that started it.
-type Client struct {
-	Remove bool
-
-	// Worker is the name used to lock the supervisor slot.
-	//exhaustruct:optional
-	Worker string `json:"-"`
 }
 
 func writeBoot(dir string, plan boot) error {
@@ -248,7 +240,7 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 
 	if reference, private := domain.PrivateReference(plan.Spec.ImageRef); private {
 		fetch := from.fetchPrivate
-		if plan.Managed || plan.Client != nil && plan.Client.Worker != "" {
+		if plan.Managed {
 			fetch = from.fetchCached
 		}
 

@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,10 +73,6 @@ type Provider struct {
 	Link string // The server's link.sock, for a workload with a profile.
 
 	//exhaustruct:optional
-	client *Client // Set for a worker that waits for the main process.
-	//exhaustruct:optional
-	life *os.File // That worker's pipe, which the supervisor reads.
-	//exhaustruct:optional
 	launch time.Duration // Set only by tests, in place of launchLimit.
 	//exhaustruct:optional
 	slack time.Duration // Set only by tests, in place of stopSlack.
@@ -99,8 +96,8 @@ type guest struct {
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder.
 	managed   bool        // It's from the server, so its folder always stays.
-	// life is the pipe of such a supervisor, which ends with this program.
-	life *os.File
+	// worker is the run that asks the supervisor of a workload from the server.
+	worker workloads.WorkerRun
 }
 
 // RunInstance boots the instance from the server in the folder of instance, once, if it's
@@ -175,10 +172,6 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 
 	handle.removeFiles(dir)
 
-	if handle.life != nil {
-		_ = handle.life.Close()
-	}
-
 	_ = lock.Unlock()
 
 	close(handle.done)
@@ -202,7 +195,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 		p.Binary,
 	)
 	cmd.Dir, cmd.Env = dir, supervisorEnv()
-	// Pass an inherited file. A pipe writer dies with the worker at Start.
+	// Pass a file, because the supervisor has to outlive whoever writes to a pipe.
 	//nolint:gosec // Private boot record just written under the owner lock.
 	spec, err := os.Open(filepath.Join(dir, "spec"))
 	if err != nil {
@@ -219,9 +212,11 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	cmd.Stdout, cmd.Stderr = output, output
 
-	process.Detach(cmd)
+	p.detach(ctx, cmd, plan)
+	// The supervisor inherits the owner lock, and holds it until it ends.
+	lock.ShareWith(cmd)
 
-	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
+	err = cmd.Start()
 	if err != nil {
 		_ = output.Close()
 
@@ -232,6 +227,18 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	go handle.reap(cmd, dir, lock, output)
 
 	return nil
+}
+
+// detach makes the supervisor of cmd outlive this program, also through a stop or a
+// restart of the service that runs it.
+func (p Provider) detach(ctx context.Context, cmd *exec.Cmd, plan boot) {
+	process.Detach(cmd)
+
+	err := process.OwnScope(ctx, cmd, "afakt-"+filepath.Base(cmd.Dir)+"-"+rand.Text())
+	if err != nil {
+		slog.WarnContext(ctx, "a stop of the worker's service will end this workload",
+			"workload", plan.Spec.Labels[idLabel], "reason", err)
+	}
 }
 
 // imageSource is where a boot gets its images, with progress and telemetry for the caller.

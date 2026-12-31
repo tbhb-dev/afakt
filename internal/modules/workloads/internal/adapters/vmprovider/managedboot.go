@@ -234,8 +234,7 @@ func (d due) spec() (workloads.WorkloadSpec, error) {
 }
 
 // launchInstance starts the supervisor of an instance that's due, and returns once it
-// has taken over. The pipe to it stays open for as long as this program runs, so
-// that the workload ends with its worker.
+// has taken over. The supervisor then runs on by itself.
 func (p Provider) launchInstance(
 	ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due,
 ) error {
@@ -252,25 +251,16 @@ func (p Provider) launchInstance(
 		}
 	}
 
-	life, lifeEnd, err := os.Pipe()
-	if err != nil {
-		return errors.Join(err, lock.Unlock())
-	}
-	// Only the supervisor may hold this end.
-	defer func() { _ = life.Close() }()
-
-	client := Client{Remove: false}
-	p.client, p.life = &client, life
 	p.lastLook = func() error { return p.lastCheck(instance, ready.claim) }
 
 	handle := new(guest)
 	handle.dir, handle.done = instance.Dir, make(chan struct{})
 	handle.logPath, handle.failedLog = p.supervisorLog(instance.Dir), p.failedLog(instance.Dir)
-	handle.managed, handle.life = true, lifeEnd
+	handle.managed, handle.worker = true, instance.Worker
 
 	err = p.startLocked(ctx, handle, lock, p.plan(handle, spec, ready.claim.LLMProfile))
 	if err != nil {
-		return errors.Join(err, lifeEnd.Close())
+		return err
 	}
 
 	return handle.ready(ctx, cmp.Or(p.launch, launchLimit))
@@ -295,7 +285,7 @@ func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec, profile strin
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
 		Socket: handle.socket, Link: p.Link, Log: handle.logPath, Spec: spec, Key: nil,
 	}
-	plan.Client, plan.Managed = p.client, p.Managed
+	plan.Worker, plan.Managed = handle.worker, p.Managed
 
 	if profile != "" {
 		plan.Model = &Model{Profile: profile, Socket: p.Link, Log: p.modelLog(dir)}

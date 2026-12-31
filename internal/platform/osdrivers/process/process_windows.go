@@ -46,3 +46,6 @@ func killGroup(pid int) error {
 
 // Windows has no state for a paused process.
 func paused(context.Context, int) bool { return false }
+
+// Detach already takes command out of the job object of a service.
+func ownScope(context.Context, *exec.Cmd, string) error { return nil }

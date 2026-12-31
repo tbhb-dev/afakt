@@ -39,6 +39,8 @@ type delivery struct {
 	told marks
 	// sent has how far the output of each stream is sent.
 	sent progresses
+	// adopted has the folders whose supervisor this run of the worker has reached.
+	adopted marks
 }
 
 // deliver does that work from the first report on, until ctx ends. It sends to
@@ -73,6 +75,11 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 	found := d.Folders.Scan(ctx)
 
 	for _, instance := range found.Instances {
+		if d.run != nil {
+			instance.Worker = *d.run.Load()
+		}
+
+		d.adopt(ctx, instance)
 		d.clean(ctx, instance)
 		d.limit(ctx, instance)
 		d.halt(ctx, instance)

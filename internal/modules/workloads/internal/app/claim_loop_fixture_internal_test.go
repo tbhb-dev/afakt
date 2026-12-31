@@ -242,6 +242,8 @@ func (d *workerDisk) Cause(
 	return writeWorkerRecords(record)
 }
 
+func (d *workerDisk) Adopt(context.Context, workloads.Folder) error { return nil }
+
 func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder) error {
 	d.stops++
 

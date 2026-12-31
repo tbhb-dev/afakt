@@ -89,25 +89,9 @@ func (p Provider) Stop(ctx context.Context, instance workloads.Folder, grace tim
 		return err
 	}
 
-	held, err := isHeld(instance.Dir)
-	if err != nil || !held {
+	handle, err := p.supervisor(instance)
+	if err != nil || handle == nil {
 		return err
-	}
-
-	record, err := readBoot(instance.Dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-
-	if err != nil {
-		return err
-	}
-
-	handle := new(guest)
-	handle.dir, handle.key, handle.done = instance.Dir, record.Key, make(chan struct{})
-
-	if record.Socket != "" {
-		handle.socket = p.controlSocket(instance.Dir)
 	}
 
 	watching, unwatch := context.WithCancel(context.WithoutCancel(ctx))
@@ -115,11 +99,66 @@ func (p Provider) Stop(ctx context.Context, instance workloads.Folder, grace tim
 
 	go watchRelease(watching, instance.Dir, handle.done)
 
-	if handle.askGraceful(ctx, grace) && handle.exited(grace+cmp.Or(p.slack, stopSlack)) {
+	accepted, err := handle.askGraceful(ctx, grace)
+	// A supervisor that refuses has a newer worker, so it's never signaled.
+	if err != nil {
+		return err
+	}
+
+	if accepted && handle.exited(grace+cmp.Or(p.slack, stopSlack)) {
 		return nil
 	}
 
 	return handle.end(ctx)
+}
+
+// supervisor is the running supervisor of the folder of instance, as the worker
+// that asks reaches it, or nil without one.
+func (p Provider) supervisor(instance workloads.Folder) (*guest, error) {
+	held, err := isHeld(instance.Dir)
+	if err != nil || !held {
+		return nil, err
+	}
+
+	record, err := readBoot(instance.Dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	handle := new(guest)
+	handle.dir, handle.key, handle.done = instance.Dir, record.Key, make(chan struct{})
+	handle.worker = instance.Worker
+
+	if record.Socket != "" {
+		handle.socket = p.controlSocket(instance.Dir)
+	}
+
+	return handle, nil
+}
+
+// Adopt tells the supervisor of an instance, if one runs, that this run of its
+// worker is there now. From then on, it refuses the calls of older runs.
+func (p Provider) Adopt(ctx context.Context, instance workloads.Folder) error {
+	_, err := instanceOf(instance)
+	if err != nil {
+		return err
+	}
+
+	handle, err := p.supervisor(instance)
+	if err != nil || handle == nil {
+		return err
+	}
+
+	conn, err := handle.ask(ctx, adoptOp, answerLimit)
+	if err != nil {
+		return fmt.Errorf("adopt the supervisor: %w", err)
+	}
+
+	return errors.Join(conn.Close())
 }
 
 // watchRelease closes done once no supervisor holds the lock of dir.
@@ -133,8 +172,9 @@ func watchRelease(ctx context.Context, dir string, done chan<- struct{}) {
 }
 
 // askGraceful asks the supervisor for a stop with grace, and reports whether it
-// acknowledged that within a second.
-func (g *guest) askGraceful(ctx context.Context, grace time.Duration) bool {
+// acknowledged that within a second. It fails if the supervisor closes the
+// connection instead, which refuses the stop.
+func (g *guest) askGraceful(ctx context.Context, grace time.Duration) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, answerLimit)
 	defer cancel()
 
@@ -144,7 +184,7 @@ func (g *guest) askGraceful(ctx context.Context, grace time.Duration) bool {
 	}
 
 	if err != nil || conn == nil {
-		return false
+		return false, nil //nolint:nilerr // Silence, so the caller ends the supervisor.
 	}
 
 	defer func() { _ = conn.Close() }()
@@ -160,5 +200,12 @@ func (g *guest) askGraceful(ctx context.Context, grace time.Duration) bool {
 		_, err = io.ReadFull(conn, ack[:])
 	}
 
-	return err == nil && ack[0] == graceOp
+	switch {
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return false, nil
+	case err != nil || ack[0] != graceOp:
+		return false, errRefused
+	}
+
+	return true, nil
 }

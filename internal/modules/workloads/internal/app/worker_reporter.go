@@ -90,6 +90,9 @@ type Reporter struct {
 
 	//exhaustruct:optional
 	taken *taken
+	// run is this run of the worker, from the time it has its identity.
+	//exhaustruct:optional
+	run *atomic.Pointer[workloads.WorkerRun]
 }
 
 // Run gets the worker's identity, reports until ctx ends, and then closes the
@@ -105,6 +108,8 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 
 	// The work on the folders waits for the first report.
 	r.taken = new(taken)
+	r.run = new(atomic.Pointer[workloads.WorkerRun])
+	r.name(identity)
 
 	var (
 		reported = make(chan struct{})
@@ -152,6 +157,11 @@ func (r Reporter) acquire(ctx context.Context, log *slog.Logger, open Open) *Ide
 	}
 
 	return identity
+}
+
+// name says which run of the worker the supervisors hear from.
+func (r Reporter) name(identity *Identity) {
+	r.run.Store(&workloads.WorkerRun{ID: identity.ID, Run: identity.Run})
 }
 
 // describe returns what every report of this run says.
@@ -211,6 +221,7 @@ func (r Reporter) send(
 				return
 			}
 
+			r.name(identity)
 			report = r.describe(identity)
 		}
 

@@ -248,7 +248,7 @@ func createAndStart(
 		}
 	}
 
-	if instance.OnAttach != nil && !instance.OnAttach() {
+	if instance.MayStart != nil && !instance.MayStart() {
 		return errStopped
 	}
 

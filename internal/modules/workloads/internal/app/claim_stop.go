@@ -86,6 +86,29 @@ func (d *delivery) limit(ctx context.Context, instance workloads.Folder) {
 	})
 }
 
+// adopt tells a supervisor that an earlier run of the worker started that this
+// run is there, once. A boot of this run has named it already.
+func (d *delivery) adopt(ctx context.Context, instance workloads.Folder) {
+	// A renewed identity is another worker, with marks of its own.
+	mark := instance.Worker.ID + " " + instance.Dir
+	if !instance.Held || instance.Answer != "" || d.adopted.has(mark) ||
+		d.work.running("boot "+instance.Dir) {
+		return
+	}
+
+	d.work.start(ctx, "adopt "+instance.Dir, func() error {
+		err := d.Folders.Adopt(ctx, instance)
+		if err == nil {
+			d.adopted.add(mark)
+		}
+
+		return err
+	}, func(err error) {
+		d.log.WarnContext(ctx, "supervisor not adopted",
+			"instance", instance.InstanceID, "error", err)
+	})
+}
+
 // halt has the machine of an instance with a stored reason stopped.
 func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
 	if instance.Cause == nil || !instance.Held || instance.Answer != "" {
