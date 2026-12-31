@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+FIXTURES = [
+    "cases.json",
+    "wait.cue",
+    "@afakt_rules//pins:cue",
+]
+
+sh_test(
+    name = "cue_test",
+    size = "small",
+    srcs = ["check.sh"],
+    args = ["$(rootpath @afakt_rules//pins:cue)"],
+    data = FIXTURES,
+)
+
+sh_test(
+    name = "redex_test",
+    size = "small",
+    srcs = ["check.sh"],
+    args = [
+        "$(rootpath @afakt_rules//pins:cue)",
+        "$(rootpath wait.rkt)",
+    ],
+    data = FIXTURES + ["wait.rkt"],
+    tags = [
+        "local",
+        "manual",
+    ],
+)
