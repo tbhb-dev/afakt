@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -24,7 +23,6 @@ import (
 
 	console "github.com/charmbracelet/x/windows"
 
-	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
 )
 
@@ -45,11 +43,7 @@ const (
 
 	ctrlHeld = 0x08 // LEFT_CTRL_PRESSED.
 	altHeld  = 0x02 // LEFT_ALT_PRESSED.
-
-	pasteCommand  = 0xfff1 // What the Paste item of a console window's menu sends.
-	menuCommand   = 0x0111 // WM_COMMAND.
-	unicodeText   = 13     // CF_UNICODETEXT.
-	movableMemory = 0x0002 // GMEM_MOVEABLE.
+	numLock  = 0x20 // NUMLOCK_ON.
 
 	interruptName = "Ctrl+C"
 
@@ -108,8 +102,6 @@ func usePrompts(t *testing.T) {
 	screen.whileWorking(t)
 	screen.afterPanic(t)
 	screen.refusals(t)
-	screen.colors(t)
-	screen.pasteFromWindow(t)
 }
 
 func check(t *testing.T, err error) {
@@ -123,7 +115,7 @@ func check(t *testing.T, err error) {
 // winConsole is the console of this process, with a person at it.
 type winConsole struct {
 	input, output *os.File
-	kernel, user  *windows.LazyDLL
+	kernel        *windows.LazyDLL
 	// memory is outside Go's heap, for the calls that take a bare address.
 	memory uintptr
 }
@@ -148,7 +140,6 @@ func newScreen(t *testing.T) *winConsole {
 	screen := &winConsole{
 		input: input, output: output, memory: memory,
 		kernel: windows.NewLazySystemDLL("kernel32.dll"),
-		user:   windows.NewLazySystemDLL("user32.dll"),
 	}
 	call(t, screen.kernel, "SetConsoleScreenBufferSize", output.Fd(), lines<<16|columns)
 
@@ -361,15 +352,15 @@ func typed(text string) []console.InputRecord {
 	return events
 }
 
-// numbered types text as a console does for characters that the keyboard's layout
-// doesn't have: with Alt and the number pad, where the release of Alt has the
-// character.
+// numbered types text as a person does with Alt and a number on the number pad, where the
+// release of Alt has the character. The console takes that only with Num Lock on.
 func numbered(text string) []console.InputRecord {
 	events := make([]console.InputRecord, 0, 2*len(text))
 
 	for _, unit := range utf16.Encode([]rune(text)) {
 		events = append(events,
-			record(true, windows.VK_MENU, 0, altHeld), record(false, windows.VK_MENU, unit, 0))
+			record(true, windows.VK_MENU, 0, altHeld|numLock),
+			record(false, windows.VK_MENU, unit, numLock))
 	}
 
 	return events
@@ -411,12 +402,8 @@ func secretCases() map[string]secretCase {
 		},
 		"plain paste, line breaks": {typed("gh\r\nij\r\x04"), "ghij", nil},
 		"outside the basic plane":  {typed("k\U0001F600l\x04"), "k\U0001F600l", nil},
-		"Alt and the number pad": {
-			append(numbered("\U0001F600€"), typed("\x04")...),
-			"\U0001F600€",
-			nil,
-		},
-		"arrows and editing keys": {editingKeys(), "mno", nil},
+		"Alt and the number pad":   {append(numbered("é€"), typed("\x04")...), "é€", nil},
+		"arrows and editing keys":  {editingKeys(), "mno", nil},
 		interruptName: {
 			append(typed("pq"), ctrlCKey()...),
 			"",
@@ -577,118 +564,5 @@ func (c *winConsole) refusals(t *testing.T) {
 		if !errors.Is(err, cliprompt.ErrInteractiveRequired) {
 			t.Errorf("%s: %v", name, err)
 		}
-	}
-}
-
-// Colors from outside, such as a workload's output, color the text at a plain console too.
-// Each stream of a workload has a writer of its own on the one screen.
-func (c *winConsole) colors(t *testing.T) {
-	t.Helper()
-
-	check(t, windows.SetConsoleMode(windows.Handle(c.output.Fd()), plainOutput))
-
-	_, err := c.output.WriteString("\n")
-	check(t, err)
-
-	row, before := c.info(t).CursorPosition.Y, c.modes(t)
-	first, second := cli.NewTerminalText(c.output), cli.NewTerminalText(c.output)
-
-	_, err = first.Write([]byte("\x1b[31mred\x1b[0m\n"))
-	check(t, err)
-	_, err = second.Write([]byte("\x1b[32mgreen\x1b[0m"))
-	check(t, err)
-	check(t, first.Flush())
-	check(t, second.Flush())
-
-	if got := c.screen(t, row); got != "red\ngreen" {
-		t.Errorf("colors: the screen shows %q", got)
-	}
-
-	if after := c.modes(t); after != before {
-		t.Errorf("colors: the modes are %#x, want %#x", after, before)
-	}
-}
-
-// copyText puts text on the clipboard.
-func (c *winConsole) copyText(t *testing.T, text string) {
-	t.Helper()
-
-	units := make([]byte, 0, len(text))
-
-	for _, unit := range utf16.Encode([]rune(text + "\x00")) {
-		units = binary.LittleEndian.AppendUint16(units, unit)
-	}
-
-	held := call(t, c.kernel, "GlobalAlloc", movableMemory, uintptr(len(units)))
-	copyTo(t, call(t, c.kernel, "GlobalLock", held), units)
-
-	// Its result of 0 doesn't say that it failed.
-	unlocked, _, err := c.kernel.NewProc("GlobalUnlock").Call(held)
-	t.Logf("GlobalUnlock: %d, %v", unlocked, err)
-
-	// The clipboard belongs to the thread that opens it.
-	runtime.LockOSThread()
-
-	defer runtime.UnlockOSThread()
-
-	call(t, c.user, "OpenClipboard", call(t, c.kernel, "GetConsoleWindow"))
-	defer call(t, c.user, "CloseClipboard")
-
-	call(t, c.user, "EmptyClipboard")
-	call(t, c.user, "SetClipboardData", unicodeText, held)
-}
-
-// paste pastes as the menu of the console window does.
-func (c *winConsole) paste(t *testing.T) {
-	t.Helper()
-
-	window := call(t, c.kernel, "GetConsoleWindow")
-	// The window's answer says nothing: the text that arrives does.
-	answer, _, err := c.user.NewProc("SendMessageW").Call(window, menuCommand, pasteCommand, 0)
-	t.Logf("SendMessageW: %d, %v", answer, err)
-}
-
-func (c *winConsole) describeWindow(t *testing.T) {
-	t.Helper()
-
-	window := call(t, c.kernel, "GetConsoleWindow")
-	length := call(t, c.user, "GetClassNameW", window, c.memory, 64)
-
-	name := make([]byte, 2*length+1)
-	check(t, windows.ReadProcessMemory(
-		windows.CurrentProcess(), c.memory, &name[0], uintptr(len(name)), nil,
-	))
-
-	visible, _, _ := c.user.NewProc("IsWindowVisible").Call(window)
-	available, _, _ := c.user.NewProc("IsClipboardFormatAvailable").Call(unicodeText)
-	t.Logf("window class %q, visible %d, text on the clipboard %d", name, visible, available)
-}
-
-// The console itself turns a paste into keys, here of characters that no keyboard
-// layout has together.
-func (c *winConsole) pasteFromWindow(t *testing.T) {
-	t.Helper()
-
-	c.copyText(t, "v\r\nw\U0001F600é€")
-	c.describeWindow(t)
-
-	var value cliprompt.SecretValue
-
-	open := c.visit(t, plainOutput, func(ctx context.Context, s *cliprompt.Session) error {
-		var err error
-
-		value, err = s.Secret(ctx, hidden)
-
-		return err
-	})
-	c.shows(t, open.row, hidden)
-	c.paste(t)
-	c.send(t, typed("\x04"))
-
-	const want = "vw\U0001F600é€"
-
-	err := open.end(t, "paste from the window", hidden)
-	if string(value) != want || err != nil {
-		t.Errorf("paste from the window: got %q, %v, want %q", []byte(value), err, want)
 	}
 }

@@ -40,29 +40,26 @@ func read(terminal int, wait time.Duration, buf []byte) (int, error) {
 
 func keepLines(int) error { return nil }
 
-// The mode is the screen's, so all that write to it share it. Only the call that turned
-// it on turns it off again, so the order of the calls to the functions doesn't matter.
 func obeyEscapes(terminal int) (func() error, error) {
 	const wanted = windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING
 
 	var before uint32
 
 	handle := windows.Handle(terminal)
-	unchanged := func() error { return nil }
 
 	err := windows.GetConsoleMode(handle, &before)
-	if err == nil && before&wanted != wanted {
+	if err == nil {
 		err = windows.SetConsoleMode(handle, before|wanted)
-		if err == nil {
-			return func() error { return windows.SetConsoleMode(handle, before) }, nil
-		}
 	}
 
 	if err != nil {
-		return unchanged, fmt.Errorf("turn on the console's escape codes: %w", err)
+		return func() error { return nil }, fmt.Errorf(
+			"turn on the console's escape codes: %w",
+			err,
+		)
 	}
 
-	return unchanged, nil
+	return func() error { return windows.SetConsoleMode(handle, before) }, nil
 }
 
 func childSignal() os.Signal { return nil }
@@ -105,7 +102,7 @@ func (i input) drop() error {
 }
 
 // first gets the first event with call, and returns the UTF-16 unit and the repeat count
-// of a key press or a release of Alt, or zeros for any other event.
+// of a key press, or zeros for any other event.
 func (i input) first(
 	call func(console.Handle, *console.InputRecord, uint32, *uint32) error,
 ) (rune, uint16, error) {
@@ -124,10 +121,7 @@ func (i input) first(
 	}
 
 	key := record.KeyEvent()
-	// A character that no key of the layout has, such as one of a paste, can come with
-	// the release of Alt, as after Alt and its number on the number pad.
-	released := !key.KeyDown && key.VirtualKeyCode != windows.VK_MENU
-	if record.EventType != console.KEY_EVENT || released {
+	if record.EventType != console.KEY_EVENT || !key.KeyDown {
 		return 0, 0, nil
 	}
 
