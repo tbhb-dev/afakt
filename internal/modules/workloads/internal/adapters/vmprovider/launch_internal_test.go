@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
@@ -30,26 +29,18 @@ func startedAsSupervisor() bool {
 // superviseWithoutAMachine is the supervisor's program with no hypervisor. It
 // returns the program's exit status.
 func superviseWithoutAMachine() int {
-	err := Serve(nil, func(string) hypervisor.Driver { return lateDriver{None: hypervisor.None{}} })
+	err := Serve(nil, func(string) hypervisor.Driver {
+		// Time to find the worker gone. That stops the boot, and Serve then drops
+		// the answer of the driver.
+		time.Sleep(time.Second)
+
+		return hypervisor.None{}
+	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
 
 	return Status(err)
-}
-
-// lateDriver has no VM. It first gives the supervisor time to find its worker
-// gone, which ends the start's context.
-type lateDriver struct{ hypervisor.None }
-
-//nolint:ireturn // The stand-in has the same method as every real Driver.
-func (d lateDriver) Start(ctx context.Context, machine workloads.Machine) (hypervisor.VM, error) {
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-time.After(time.Second):
-		return d.None.Start(ctx, machine)
-	}
 }
 
 // A managed launch gives the supervisor its boot record, its log, the folder's
