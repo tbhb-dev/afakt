@@ -4,6 +4,7 @@
 package workloads
 
 import (
+	"net/netip"
 	"time"
 )
 
@@ -25,6 +26,8 @@ type Receipt struct {
 	// Command is the argument vector of the start's main process.
 	Command    []string
 	LLMProfile string
+	// AllowPrivate lists private IPv4 targets that the start may reach.
+	AllowPrivate []netip.AddrPort
 }
 
 // Disposition is what stands for a start that has ended.

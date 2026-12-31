@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -113,6 +114,8 @@ type claimed struct {
 	ExpiresAt  time.Time `json:"expiresAt,omitzero"`
 	Command    []string  `json:"command,omitempty"`
 	LLMProfile string    `json:"llmProfile,omitempty"`
+	// AllowPrivate lists the private targets that the start may reach.
+	AllowPrivate []netip.AddrPort `json:"allowPrivate,omitempty"`
 	Stopped    bool      `json:"stopped,omitempty"`
 	Ended      string    `json:"ended,omitempty"` // The outcome of a start that has ended.
 	Reason     string    `json:"reason,omitempty"`

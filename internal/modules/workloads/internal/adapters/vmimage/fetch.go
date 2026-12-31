@@ -82,7 +82,9 @@ type pull struct {
 	layer string // The digest of its layer.
 }
 
-func (f Fetcher) open(reference string) (*pull, error) {
+// repository returns the repository of reference, with a client that signs in
+// with f.Credential, or nowhere.
+func (f Fetcher) repository(reference string) (*remote.Repository, error) {
 	repo, err := remote.NewRepository(reference)
 	// The parser's error repeats the reference, which may hold a password.
 	if err != nil || repo.Reference.Reference == "" {
@@ -114,6 +116,15 @@ func (f Fetcher) open(reference string) (*pull, error) {
 
 	client.Header = http.Header{"User-Agent": {"afakt"}}
 	repo.Client = &client
+
+	return repo, nil
+}
+
+func (f Fetcher) open(reference string) (*pull, error) {
+	repo, err := f.repository(reference)
+	if err != nil {
+		return nil, err
+	}
 
 	// An empty folder would put the cache in the working directory.
 	if f.Cache == "" {

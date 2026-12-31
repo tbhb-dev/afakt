@@ -24,6 +24,7 @@ type reportStore interface {
 // starts to prepare or stop, on the server that holds the database lock.
 type ReportService struct {
 	store   reportStore
+	digests ImageDigests
 	version string
 	mu      sync.Mutex
 	// latest has the highest saved pair of each worker.
@@ -47,6 +48,7 @@ type saved struct {
 func NewReportService(d Deps, version string) *ReportService {
 	return &ReportService{
 		store:    d.Store,
+		digests:  d.Digests,
 		version:  version,
 		mu:       sync.Mutex{},
 		latest:   make(map[string]saved),

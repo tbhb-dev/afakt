@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What the server picked or computed for the workload.
+type: object
+additionalProperties: false
+required: [images]
+properties:
+  images:
+    description: The digest of each container's image.
+    type: array
+    maxItems: 1
+    items: {$ref: ./WorkloadImage.yaml}

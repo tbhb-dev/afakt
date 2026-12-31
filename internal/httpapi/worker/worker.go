@@ -106,6 +106,15 @@ func (h *Handler) ClaimStart(
 		Command: receipt.Command, LlmProfile: optional(receipt.LLMProfile),
 	}
 
+	if len(receipt.AllowPrivate) > 0 {
+		targets := make([]string, 0, len(receipt.AllowPrivate))
+		for _, target := range receipt.AllowPrivate {
+			targets = append(targets, target.String())
+		}
+
+		answer.Receipt.AllowPrivate = &targets
+	}
+
 	return answer, nil
 }
 

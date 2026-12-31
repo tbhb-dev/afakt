@@ -23,6 +23,9 @@ type JobSpec struct {
 	Containers  []JobContainer        `json:"containers"`
 	LLMProfile  string                `json:"llmProfile"`
 	Credentials []CredentialReference `json:"credentials"`
+	// AllowPrivate lists private IPv4 targets, each as ADDRESS:PORT, that every
+	// start of the workload may reach.
+	AllowPrivate []string `json:"allowPrivate,omitempty"`
 }
 
 // JobResources is the size of the workload's virtual machine.

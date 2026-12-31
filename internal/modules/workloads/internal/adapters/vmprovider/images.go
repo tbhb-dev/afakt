@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/distribution/reference"
 	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -80,9 +79,12 @@ func writeBoot(dir string, plan boot) error {
 	return errors.Join(atomicfile.Replace(filepath.Join(dir, "spec"), data))
 }
 
-// Digest fixtures supply their own complete offline assets.
+// Digest fixtures supply their own complete offline assets. No registry has a
+// name that ends in .invalid, so no caller's image reads as one of these.
+const fixturePrefix = "fixtures.invalid/alpine@sha256:"
+
 func (plan boot) offline() bool {
-	return strings.HasPrefix(plan.Spec.ImageRef, "alpine@sha256:")
+	return strings.HasPrefix(plan.Spec.ImageRef, fixturePrefix)
 }
 
 // prepareAssets fetches and verifies the images for the workload directory dir.
@@ -184,7 +186,7 @@ type source struct {
 // fetchImages fills dir, a private folder, and returns the image that the
 // guest runs.
 func (plan boot) fetchImages(ctx context.Context, dir string, from source) (string, error) {
-	from.prefix = cmp.Or(from.prefix, publicImages)
+	from.prefix = cmp.Or(from.prefix, domain.PublicImages)
 	from.fetcher.Cache = plan.Cache
 
 	defer from.fetcher.Progress.Finish()
@@ -238,8 +240,8 @@ func together(ctx context.Context, tasks ...func(context.Context) error) error {
 // image's name.
 func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (string, error) {
 	layout := filepath.Join(dir, "oci")
-	base, builtIn := builtInBase(plan.Spec.ImageRef)
-	name, target := base, baseReference(from.prefix, base)
+	base, builtIn := domain.BuiltInBase(plan.Spec.ImageRef)
+	name, target := base, domain.BaseReference(from.prefix, base)
 
 	if !builtIn {
 		name, _, _ = strings.Cut(plan.Spec.ImageRef, "@")
@@ -379,36 +381,4 @@ func unpackLocalVM(dir, path string) error {
 
 	// Kept with the workload, for inspection.
 	return errors.Join(os.WriteFile(filepath.Join(dir, vmImageFile), []byte(path), privateFile))
-}
-
-const publicImages = "ghcr.io/tbhb-dev/afakt"
-
-var errImageRef = errors.New("invalid image reference")
-
-// NormalizeImage turns a Docker-style image reference into a canonical registry
-// reference with a tag or digest. The error never repeats raw.
-func NormalizeImage(raw string) (string, error) {
-	ref, err := reference.ParseDockerRef(raw)
-	if err != nil {
-		return "", fmt.Errorf("%w; e.g. debian:stable: %w", errImageRef, os.ErrInvalid)
-	}
-
-	return ref.String(), nil
-}
-
-// baseReference names the newest published base image of a distribution. Unlike
-// the VM image, it's an ordinary container image that fits every afakt.
-func baseReference(prefix, base string) string { return prefix + "-base-" + base + ":latest" }
-
-// builtInBase says which published base image a workload's image name asks for,
-// if it asks for one.
-func builtInBase(image string) (string, bool) {
-	switch image {
-	case "", "alpine", "base-alpine", publicImages + "-base-alpine:latest":
-		return "alpine", true
-	case "ubuntu", "base-ubuntu", publicImages + "-base-ubuntu:latest":
-		return "ubuntu", true
-	}
-
-	return "", false
 }

@@ -130,6 +130,8 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		Stopped:    received.Stopped,
 		Command:    received.Command,
 		LLMProfile: received.LLMProfile,
+
+		AllowPrivate: received.AllowPrivate,
 	}
 
 	return claim, receipt, nil

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The digest that the server recorded for the image of one container.
+type: object
+additionalProperties: false
+required: [name, digest]
+properties:
+  name: {description: The container's name., type: string, maxLength: 63, pattern: '^[a-z0-9-]+$'}
+  digest:
+    description: The digest of the image's index, or the one in the reference. Every start of the workload uses it.
+    type: string
+    maxLength: 71
+    pattern: '^sha256:[0-9a-f]{64}$'

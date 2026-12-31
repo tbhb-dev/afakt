@@ -156,6 +156,9 @@ type StartClaimAnswer struct {
 
 // StartClaimReceipt The claim that the server has stored. A repeated claim gets the same one, also after a restart of the server. Only stopped can change.
 type StartClaimReceipt struct {
+	// AllowPrivate Private IPv4 targets, each as ADDRESS:PORT, that the start may reach. Missing if it has none.
+	AllowPrivate *[]string `json:"allowPrivate,omitempty"`
+
 	// ClaimedAt When the server stored the claim, in RFC 3339.
 	ClaimedAt string `json:"claimedAt"`
 

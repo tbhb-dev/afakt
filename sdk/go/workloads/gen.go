@@ -219,6 +219,9 @@ type Workload struct {
 
 	// State The current state. Only Terminated and Lost are final.
 	State WorkloadState `json:"state"`
+
+	// Status What the server picked for the workload.
+	Status WorkloadStatus `json:"status"`
 }
 
 // WorkloadState The current state. Only Terminated and Lost are final.
@@ -232,8 +235,8 @@ type WorkloadContainer struct {
 	// Command The main process and its arguments.
 	Command WorkloadCommand `json:"command"`
 
-	// Image An image reference with its digest.
-	Image string `json:"image"`
+	// Image An image reference, as Docker reads it, such as debian:stable, or with its digest. alpine, base-alpine, ubuntu and base-ubuntu mean afakt's published base images. Left out, it's ghcr.io/tbhb-dev/afakt-base-alpine:latest. The server turns a tag into a digest, which status.images has.
+	Image *string `json:"image,omitempty"`
 
 	// Name The container's name.
 	Name string `json:"name"`
@@ -257,6 +260,15 @@ type WorkloadCredential struct {
 	GithubPersonalAccessToken GitHubPersonalAccessToken `json:"githubPersonalAccessToken"`
 
 	// Name The name of this credential within the workload.
+	Name string `json:"name"`
+}
+
+// WorkloadImage The digest that the server recorded for the image of one container.
+type WorkloadImage struct {
+	// Digest The digest of the image's index, or the one in the reference. Every start of the workload uses it.
+	Digest string `json:"digest"`
+
+	// Name The container's name.
 	Name string `json:"name"`
 }
 
@@ -289,6 +301,9 @@ type WorkloadResources struct {
 
 // WorkloadSpec What the workload runs.
 type WorkloadSpec struct {
+	// AllowPrivate Private IPv4 targets, each as ADDRESS:PORT, that the workload may reach, beside public addresses. Every start of the workload gets them. The host's own addresses stay refused.
+	AllowPrivate *[]string `json:"allowPrivate,omitempty"`
+
 	// Containers The one main container.
 	Containers []WorkloadContainer `json:"containers"`
 
@@ -408,6 +423,12 @@ type WorkloadStartRefusal struct {
 
 	// WorkerName The name that the worker had then.
 	WorkerName string `json:"workerName"`
+}
+
+// WorkloadStatus What the server picked or computed for the workload.
+type WorkloadStatus struct {
+	// Images The digest of each container's image.
+	Images []WorkloadImage `json:"images"`
 }
 
 // WorkloadStopRequest How a start stops.

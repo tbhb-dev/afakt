@@ -38,8 +38,13 @@ func (p Provider) Prepare(
 ) error {
 	var plan boot
 
+	ref, err := pinned(needs.Image, needs.ImageDigest)
+	if err != nil {
+		return err
+	}
+
 	plan.Assets, plan.Cache, plan.Managed = p.Assets, p.Cache, p.Managed
-	plan.Spec.ImageRef = pinned(needs.Image, needs.ImageDigest)
+	plan.Spec.ImageRef = ref
 
 	for _, folder := range []string{p.State, p.Cache} {
 		if folder == "" {
@@ -115,14 +120,10 @@ func removeParts(state string) error {
 	return err
 }
 
-// pinned returns the image reference by exactly its digest.
-func pinned(image, digest string) string {
-	name, _, _ := strings.Cut(image, "@")
-	if digest == "" {
-		return name
-	}
-
-	return name + "@" + digest
+// pinned returns the reference of the image that the caller wrote, by exactly
+// the digest that the server recorded.
+func pinned(image, digest string) (string, error) {
+	return domain.PinnedImage(image, digest)
 }
 
 // intentOf is the record of the intent to claim start.
@@ -258,7 +259,8 @@ func (p Provider) Received(start workloads.Folder, answer workloads.ClaimAnswer)
 	}
 
 	if !stored.Deadline.Equal(record.Deadline) || !stored.ExpiresAt.Equal(record.ExpiresAt) ||
-		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) {
+		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) ||
+		!slices.Equal(stored.AllowPrivate, record.AllowPrivate) {
 		return fmt.Errorf("folder %s: %w", start.Dir, errOtherReceipt)
 	}
 
@@ -285,12 +287,12 @@ func claimedOf(start ManagedStart, answer workloads.ClaimAnswer) (claimed, strin
 	}
 
 	receipt := answer.Receipt
-	record.LLMProfile = receipt.LLMProfile
 	record.Control, record.Run, record.Stopped = receipt.Control, receipt.Run, receipt.Stopped
 	record.ClaimedAt = receipt.ClaimedAt.UTC().Round(0)
 	record.Deadline = receipt.Deadline.UTC().Round(0)
 	record.ExpiresAt = receipt.ExpiresAt.UTC().Round(0)
 	record.Command, record.LLMProfile = receipt.Command, receipt.LLMProfile
+	record.AllowPrivate = receipt.AllowPrivate
 
 	if receipt.Stopped {
 		return record, workloads.StoppedReason

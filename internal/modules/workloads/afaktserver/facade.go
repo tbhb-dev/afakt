@@ -7,6 +7,7 @@ package afaktserver
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 
@@ -27,12 +28,26 @@ func (m *Module) CreateWorkload(
 
 	created, err := m.reports.CreateWorkload(ctx, request)
 	if created.WorkloadID == "" {
+		m.noteUnresolved(ctx, err)
+
 		return workloads.WorkloadRecord{}, err
 	}
 
 	m.noteUnreserved(ctx, created.WorkloadID, err)
 
 	return m.GetWorkload(ctx, created.WorkloadID)
+}
+
+// noteUnresolved logs what a registry said about an image that a create named.
+// The caller gets afakt's words alone.
+func (m *Module) noteUnresolved(ctx context.Context, err error) {
+	unresolved, ok := errors.AsType[*workloads.ImageUnresolvedError](err)
+	if !ok {
+		return
+	}
+
+	m.log.WarnContext(ctx, "couldn't resolve an image to a digest",
+		"image", unresolved.Image, "error", unresolved.Cause)
 }
 
 // noteUnreserved logs why a new workload has no worker yet. The workload exists,

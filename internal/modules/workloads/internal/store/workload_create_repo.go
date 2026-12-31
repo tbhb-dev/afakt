@@ -62,6 +62,32 @@ func (s *Store) CreateWorkload(
 	}
 }
 
+var errNoRequest = errors.New("no earlier request with this key")
+
+// CreatedBefore returns the IDs that an earlier request with the key of start
+// got, and false without one.
+func (s *Store) CreatedBefore(
+	ctx context.Context, start workloads.Start,
+) (workloads.CreatedWorkload, bool, error) {
+	var none workloads.CreatedWorkload
+
+	project, err := s.db.ID("project", start.ProjectID)
+	if err != nil {
+		return none, false, err
+	}
+
+	created, err := s.createdWorkload(ctx, project, start, errNoRequest)
+
+	switch {
+	case errors.Is(err, errNoRequest):
+		return none, false, nil
+	case err != nil:
+		return none, false, err
+	default:
+		return created, true, nil
+	}
+}
+
 func (s *Store) createdWorkload(
 	ctx context.Context, project string, start workloads.Start, conflict error,
 ) (workloads.CreatedWorkload, error) {

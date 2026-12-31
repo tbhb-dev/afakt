@@ -15,6 +15,9 @@ type WorkloadRecord struct {
 	// FirstStartID is the start that was recorded with the workload.
 	FirstStartID    string
 	Spec            StoredSpec
+	// ImageDigest is what the server recorded for the image of the main container.
+	// Every start of the workload uses it.
+	ImageDigest     string
 	CreatedAt       time.Time
 	FirstClaimedAt  time.Time
 	TTL             time.Duration

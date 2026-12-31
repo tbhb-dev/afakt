@@ -30,7 +30,7 @@ import (
 const (
 	aStartID     = "workload_start_01kc000000e008000000000001"
 	profileOwner = "one"
-	fixtureImage = "alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+	fixtureImage = "fixtures.invalid/alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 )
 
 func aStart() ManagedStart {
