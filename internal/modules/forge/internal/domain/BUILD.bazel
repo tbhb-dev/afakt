@@ -11,9 +11,9 @@ go_library(
     name = "domain",
     srcs = [
         "address.go",
-        "connection.go",
         "doc.go",
         "fields.go",
+        "installation.go",
         "provider.go",
         "repository.go",
     ],
@@ -29,7 +29,7 @@ go_test(
     name = "domain_test",
     srcs = [
         "address_test.go",
-        "connection_test.go",
+        "installation_test.go",
         "provider_test.go",
         "repository_test.go",
     ],

@@ -19,17 +19,14 @@ import (
 // is in one project only: if a project has it already, it returns a
 // [forge.TakenError].
 func (s *Store) AddRepository(
-	ctx context.Context,
-	integration forge.Integration,
-	wanted forge.NewRepository,
-	attribution app.Attribution,
+	ctx context.Context, integration forge.Integration, wanted forge.NewRepository, stamp app.Stamp,
 ) error {
 	transaction, err := s.db.Tx(ctx)
 	if err != nil {
 		return fmt.Errorf("reach the database: %w", err)
 	}
 
-	identifier, key, idErr := s.newID(forge.RepositoryKind, attribution)
+	identifier, key, idErr := s.newID(forge.RepositoryKind, stamp)
 	project, projectErr := s.db.ID(history.Project.IDPrefix(), integration.ProjectID)
 	integrated, integrationErr := s.db.ID(forge.IntegrationKind.IDPrefix(), integration.ID)
 	provider, providerErr := s.db.ID(forge.ProviderKind.IDPrefix(), integration.ProviderID)
@@ -44,7 +41,7 @@ func (s *Store) AddRepository(
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		ON CONFLICT (forge_address, external_id) DO NOTHING RETURNING id`
 
-	at := s.db.TimeValue(attribution.At)
+	at := s.db.TimeValue(stamp.At)
 
 	isNew, err := inserted(ctx, transaction, insert, key, at, at, wanted.ForgeAddress,
 		wanted.ExternalID, project, integrated, provider, wanted.Name, wanted.Address)
@@ -60,7 +57,7 @@ func (s *Store) AddRepository(
 		history.Field{Name: "integrationID", Value: integration.ID},
 		history.Field{Name: "externalID", Value: wanted.ExternalID},
 		history.Field{Name: "name", Value: wanted.Name},
-		history.Field{Name: "address", Value: wanted.Address}), attribution)
+		history.Field{Name: "address", Value: wanted.Address}), stamp)
 }
 
 // taken is the refusal of a repository that a project has already. It reads in a
@@ -87,11 +84,11 @@ func (s *Store) FindRepository(
 ) (forge.Repository, error) {
 	const query = `SELECT r.id, r.project_id, r.integration_id, r.revision, r.external_id,
 		r.name, r.address, r.default_branch, r.created_at, r.updated_at,
-		c.id, c.external_id, c.account_name, c.state, p.id, p.kind, p.address
+		i.id, i.external_id, i.account_name, i.state, c.id, c.kind, c.address
 		FROM repositories AS r
-		JOIN forge_providers AS p ON p.id=r.forge_provider_id
+		JOIN forge_providers AS c ON c.id=r.forge_provider_id
 		JOIN integrations AS g ON g.id=r.integration_id
-		JOIN forge_connections AS c ON c.id=g.forge_connection_id
+		JOIN forge_installations AS i ON i.id=g.forge_installation_id
 		WHERE r.forge_address=$1 AND r.external_id=$2`
 
 	querier, err := s.db.Querier(ctx)
@@ -105,12 +102,12 @@ func (s *Store) FindRepository(
 		created, updated database.Time
 	)
 
-	connection, provider := &record.Connection, &record.Provider
+	installation, provider := &record.Installation, &record.Provider
 
 	err = querier.QueryRowContext(ctx, query, forgeAddress, externalID).Scan(
 		&record.ID, &record.ProjectID, &record.IntegrationID, &record.Revision, &record.ExternalID,
 		&record.Name, &record.Address, &branch, &created, &updated,
-		&connection.ID, &connection.ExternalID, &connection.Account, &connection.State,
+		&installation.ID, &installation.ExternalID, &installation.Account, &installation.State,
 		&provider.ID, &provider.Kind, &provider.Address,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -123,14 +120,14 @@ func (s *Store) FindRepository(
 
 	record.DefaultBranch = branch.String
 	record.CreatedAt, record.UpdatedAt = created.Time, updated.Time
-	connection.ProviderID = provider.ID
+	installation.ProviderID = provider.ID
 
 	err = errors.Join(
 		s.publicID(forge.RepositoryKind, &record.ID),
 		s.publicID(history.Project, &record.ProjectID),
 		s.publicID(forge.IntegrationKind, &record.IntegrationID),
-		s.publicID(forge.ConnectionKind, &connection.ID),
-		s.publicID(forge.ProviderKind, &connection.ProviderID),
+		s.publicID(forge.InstallationKind, &installation.ID),
+		s.publicID(forge.ProviderKind, &installation.ProviderID),
 		s.publicID(forge.ProviderKind, &provider.ID),
 	)
 	if err != nil {

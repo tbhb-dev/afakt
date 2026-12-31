@@ -10,9 +10,9 @@ repo_files()
 go_library(
     name = "forge",
     srcs = [
-        "connection.go",
         "doc.go",
         "errors.go",
+        "installation.go",
         "integration.go",
         "provider.go",
         "repository.go",

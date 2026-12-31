@@ -17,7 +17,7 @@ type ProviderStore interface {
 	// SaveProvider inserts a provider unless one has its address, and returns
 	// the one that's there. It refuses another kind of forge at that address.
 	SaveProvider(
-		ctx context.Context, provider forge.Provider, attribution Attribution,
+		ctx context.Context, provider forge.Provider, stamp Stamp,
 	) (forge.Provider, error)
 }
 

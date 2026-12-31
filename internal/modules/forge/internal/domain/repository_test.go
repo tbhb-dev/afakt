@@ -4,6 +4,7 @@
 package domain_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,11 +12,27 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/domain"
 )
 
+func TestProjectID(t *testing.T) {
+	t.Parallel()
+
+	for _, spelled := range []string{suffix, "project_" + suffix} {
+		got, err := domain.ProjectID(spelled)
+		if err != nil || got != "project_"+suffix {
+			t.Errorf("ProjectID(%q) = %q, %v", spelled, got, err)
+		}
+	}
+
+	_, err := domain.ProjectID("project_missing")
+	if !errors.Is(err, forge.ErrProjectNotFound) {
+		t.Errorf("got %v, want %v", err, forge.ErrProjectNotFound)
+	}
+}
+
 func TestNormalizeRepository(t *testing.T) {
 	t.Parallel()
 
 	valid := forge.NewRepository{
-		ForgeAddress: "https://Forge.test:443/", ConnectionExternalID: "0a",
+		ForgeAddress: "https://Forge.test:443/", InstallationExternalID: "0a",
 		ExternalID: "1296269", Name: "repo", Address: "https://FORGE.test/Owner/repo",
 	}
 
@@ -28,7 +45,7 @@ func TestNormalizeRepository(t *testing.T) {
 	type change = func(n *forge.NewRepository, value string)
 
 	forgeAddressOf := func(n *forge.NewRepository, v string) { n.ForgeAddress = v }
-	connection := func(n *forge.NewRepository, v string) { n.ConnectionExternalID = v }
+	installation := func(n *forge.NewRepository, v string) { n.InstallationExternalID = v }
 	external := func(n *forge.NewRepository, v string) { n.ExternalID = v }
 	name := func(n *forge.NewRepository, v string) { n.Name = v }
 	address := func(n *forge.NewRepository, v string) { n.Address = v }
@@ -38,7 +55,7 @@ func TestNormalizeRepository(t *testing.T) {
 		set          change
 	}{
 		{"forge address", plainAddress, forgeAddressOf},
-		{fieldConnection, "", connection},
+		{fieldInstallation, "", installation},
 		{"external ID", "01296269", external},
 		{"name", "", name},
 		{fieldAddress, "https://other.test/owner/repo", address},

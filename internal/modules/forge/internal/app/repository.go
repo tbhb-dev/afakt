@@ -5,20 +5,18 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/forge"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/domain"
-	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/platform/history"
 )
 
 // Projects is what forge asks of the module projects.
 type Projects interface {
-	// Project reads a project by name or ID.
-	Project(ctx context.Context, ref string) (projects.Project, error)
+	// Exists says whether there's a project with this ID.
+	Exists(ctx context.Context, projectID string) (bool, error)
 }
 
 // RepositoryStore keeps the repositories and the integrations that they come
@@ -26,21 +24,21 @@ type Projects interface {
 type RepositoryStore interface {
 	// InTx runs work in one transaction, which the other writes need.
 	InTx(ctx context.Context, work func(context.Context) error) error
-	// LockConnection reads the connection that the forge at this address knows
+	// LockInstallation reads the installation that the forge at this address knows
 	// by this ID. No save changes it until the transaction ends. Without one, it
-	// returns forge.ErrConnectionUnknown.
-	LockConnection(
+	// returns forge.ErrInstallationUnknown.
+	LockInstallation(
 		ctx context.Context, forgeAddress, externalID string,
-	) (forge.Connection, error)
-	// AddIntegration returns the integration of a project and a connection,
+	) (forge.Installation, error)
+	// AddIntegration returns the integration of a project and an installation,
 	// which it inserts if there's none.
 	AddIntegration(
-		ctx context.Context, projectID string, connection forge.Connection, attribution Attribution,
+		ctx context.Context, projectID string, installation forge.Installation, stamp Stamp,
 	) (forge.Integration, error)
 	// AddRepository inserts a repository of an integration. If a project has it
 	// already, it returns a forge.TakenError.
 	AddRepository(
-		ctx context.Context, integration forge.Integration, wanted forge.NewRepository, attribution Attribution,
+		ctx context.Context, integration forge.Integration, wanted forge.NewRepository, stamp Stamp,
 	) error
 	// FindRepository reads by the forge's address, in its one spelling.
 	FindRepository(ctx context.Context, forgeAddress, externalID string) (forge.Repository, error)
@@ -61,31 +59,27 @@ func NewRepositories(
 }
 
 // Add adds a repository to a project, with the project's integration with the
-// connection if it isn't there yet. A refused add leaves nothing.
+// installation if it isn't there yet. A refused add leaves nothing.
 func (r *Repositories) Add(
-	ctx context.Context, projectRef string, newRepository forge.NewRepository,
+	ctx context.Context, projectID string, newRepository forge.NewRepository,
 ) (forge.Repository, error) {
 	wanted, err := domain.NormalizeRepository(newRepository)
 	if err != nil {
 		return forge.Repository{}, fmt.Errorf("add repository: %w", err)
 	}
 
-	// Ask before opening the transaction, which only covers forge.
-	project, err := r.projects.Project(ctx, projectRef)
-	switch {
-	case errors.Is(err, projects.ErrNotFound):
-		return forge.Repository{}, fmt.Errorf("add repository: %w", forge.ErrProjectNotFound)
-	case err != nil:
-		return forge.Repository{}, fmt.Errorf("add repository: find project: %w", err)
+	projectID, err = r.project(ctx, projectID)
+	if err != nil {
+		return forge.Repository{}, fmt.Errorf("add repository: %w", err)
 	}
 
 	var repository forge.Repository
 
 	// The history has the operator, who is the only one to add a repository.
-	change := newAttribution(r.now, history.Operator)
+	change := stamp(r.now, history.Operator)
 
 	err = r.store.InTx(ctx, func(ctx context.Context) error {
-		repository, err = r.add(ctx, project.ID, wanted, change)
+		repository, err = r.add(ctx, projectID, wanted, change)
 
 		return err
 	})
@@ -114,24 +108,44 @@ func (r *Repositories) Find(
 	return repository, nil
 }
 
+// project checks that there's such a project, and returns its ID. It asks before
+// the transaction, because no transaction covers two modules.
+func (r *Repositories) project(ctx context.Context, projectID string) (string, error) {
+	identifier, err := domain.ProjectID(projectID)
+	if err != nil {
+		return "", err
+	}
+
+	exists, err := r.projects.Exists(ctx, identifier)
+
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("find project: %w", err)
+	case !exists:
+		return "", forge.ErrProjectNotFound
+	default:
+		return identifier, nil
+	}
+}
+
 // add runs inside the transaction. The integration comes before the repository
 // in every add, so that two adds don't wait for each other.
 func (r *Repositories) add(
-	ctx context.Context, projectID string, wanted forge.NewRepository, change Attribution,
+	ctx context.Context, projectID string, wanted forge.NewRepository, change Stamp,
 ) (forge.Repository, error) {
-	connection, err := r.store.LockConnection(
-		ctx, wanted.ForgeAddress, wanted.ConnectionExternalID,
+	installation, err := r.store.LockInstallation(
+		ctx, wanted.ForgeAddress, wanted.InstallationExternalID,
 	)
 	if err != nil {
 		return forge.Repository{}, err
 	}
 
-	err = domain.CheckConnection(connection)
+	err = domain.CheckInstallation(installation)
 	if err != nil {
 		return forge.Repository{}, err
 	}
 
-	integration, err := r.store.AddIntegration(ctx, projectID, connection, change)
+	integration, err := r.store.AddIntegration(ctx, projectID, installation, change)
 	if err != nil {
 		return forge.Repository{}, err
 	}

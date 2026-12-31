@@ -15,10 +15,10 @@ import (
 // SaveProvider inserts a provider unless one has its address, and returns
 // the one that's there. It refuses another kind of forge at that address.
 func (s *Store) SaveProvider(
-	ctx context.Context, provider forge.Provider, attribution app.Attribution,
+	ctx context.Context, provider forge.Provider, stamp app.Stamp,
 ) (forge.Provider, error) {
 	err := s.InTx(ctx, func(ctx context.Context) error {
-		return s.saveProvider(ctx, &provider, attribution)
+		return s.saveProvider(ctx, &provider, stamp)
 	})
 	if err != nil {
 		return forge.Provider{}, fmt.Errorf("write provider: %w", err)
@@ -29,14 +29,14 @@ func (s *Store) SaveProvider(
 
 // saveProvider sets the provider's ID.
 func (s *Store) saveProvider(
-	ctx context.Context, provider *forge.Provider, attribution app.Attribution,
+	ctx context.Context, provider *forge.Provider, stamp app.Stamp,
 ) error {
 	transaction, err := s.db.Tx(ctx)
 	if err != nil {
 		return fmt.Errorf("reach the database: %w", err)
 	}
 
-	identifier, key, err := s.newID(forge.ProviderKind, attribution)
+	identifier, key, err := s.newID(forge.ProviderKind, stamp)
 	if err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ func (s *Store) saveProvider(
 	const insert = `INSERT INTO forge_providers (id, created_at, updated_at, address, kind)
 		VALUES ($1,$2,$3,$4,$5) ON CONFLICT (address) DO NOTHING RETURNING id`
 
-	created := s.db.TimeValue(attribution.At)
+	created := s.db.TimeValue(stamp.At)
 
 	isNew, err := inserted(
 		ctx,
@@ -65,7 +65,7 @@ func (s *Store) saveProvider(
 
 		return s.record(ctx, revision(forge.ProviderKind, identifier, "", 1,
 			history.Field{Name: "kind", Value: provider.Kind},
-			history.Field{Name: "address", Value: provider.Address}), attribution)
+			history.Field{Name: "address", Value: provider.Address}), stamp)
 	}
 
 	// A new statement sees what another transaction has just committed.

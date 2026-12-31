@@ -23,9 +23,9 @@ import (
 )
 
 var (
-	_ app.ProviderStore   = (*Store)(nil)
-	_ app.ConnectionStore = (*Store)(nil)
-	_ app.RepositoryStore = (*Store)(nil)
+	_ app.ProviderStore     = (*Store)(nil)
+	_ app.InstallationStore = (*Store)(nil)
+	_ app.RepositoryStore   = (*Store)(nil)
 )
 
 // Store is the module's records.
@@ -51,8 +51,8 @@ func (s *Store) InTx(ctx context.Context, work func(context.Context) error) erro
 
 // newID makes the ID of a new record, and returns also the form that the
 // database keeps.
-func (s *Store) newID(kind history.Kind, attribution app.Attribution) (string, string, error) {
-	identifier := typeid.New(kind.IDPrefix(), attribution.At, idbytes.New())
+func (s *Store) newID(kind history.Kind, stamp app.Stamp) (string, string, error) {
+	identifier := typeid.New(kind.IDPrefix(), stamp.At, idbytes.New())
 
 	key, err := s.db.ID(kind.IDPrefix(), identifier)
 	if err != nil {
@@ -76,12 +76,8 @@ func (s *Store) publicID(kind history.Kind, value *string) error {
 
 // record writes the history and the event of a change, in the transaction that
 // made it.
-func (s *Store) record(
-	ctx context.Context,
-	change history.Change,
-	attribution app.Attribution,
-) error {
-	change.HappenedAt, change.Actor = attribution.At, attribution.Actor
+func (s *Store) record(ctx context.Context, change history.Change, stamp app.Stamp) error {
+	change.HappenedAt, change.Actor = stamp.At, stamp.Actor
 
 	err := events.RecordChange(ctx, s.db, change)
 	if err != nil {

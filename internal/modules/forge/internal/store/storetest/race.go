@@ -16,23 +16,23 @@ import (
 const adds, firstExternal = 3, 100
 
 // checkAddsAtOnce has two servers add one repository at the same time, to one
-// project and to two, through one connection and through two. Only the unique
+// project and to two, through one installation and through two. Only the unique
 // constraints settle adds through two, because no lock is in the way.
 func checkAddsAtOnce(t *testing.T, env world) {
 	t.Helper()
 
-	env.first.saveConnection(t, forgeAddress, "1", forge.ConnectionActive)
-	env.first.saveConnection(t, forgeAddress, "2", forge.ConnectionActive)
+	env.first.installed(t, forgeAddress, "1", forge.InstallationActive)
+	env.first.installed(t, forgeAddress, "2", forge.InstallationActive)
 
 	for round := range rounds {
-		one := env.projects.add().ID
-		for index, race := range []struct{ project, connection string }{
-			{one, "1"}, {env.projects.add().ID, "1"}, {env.projects.add().ID, "2"},
+		one := env.projects.add()
+		for index, race := range []struct{ project, installation string }{
+			{one, "1"}, {env.projects.add(), "1"}, {env.projects.add(), "2"},
 		} {
 			external := external(adds*round + index)
 			checkRace(t, env, [2]string{one, race.project}, [2]forge.NewRepository{
 				newRepository(forgeAddress, "1", external),
-				newRepository(forgeAddress, race.connection, external),
+				newRepository(forgeAddress, race.installation, external),
 			})
 		}
 	}

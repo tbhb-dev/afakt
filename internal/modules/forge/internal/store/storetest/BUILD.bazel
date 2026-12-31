@@ -26,7 +26,6 @@ go_library(
         "//internal/modules/forge",
         "//internal/modules/forge/internal/app",
         "//internal/modules/forge/internal/store",
-        "//internal/modules/projects",
         "//internal/platform/database",
         "//internal/platform/history",
         "//internal/platform/idbytes",

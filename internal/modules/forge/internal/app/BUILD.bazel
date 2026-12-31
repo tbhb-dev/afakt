@@ -10,19 +10,17 @@ repo_files()
 go_library(
     name = "app",
     srcs = [
-        "attribution.go",
-        "connection.go",
         "doc.go",
+        "installation.go",
         "provider.go",
         "repository.go",
-        "save_synced.go",
+        "stamp.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/forge/internal/app",
     visibility = ["//internal/modules/forge:__subpackages__"],
     deps = [
         "//internal/modules/forge",
         "//internal/modules/forge/internal/domain",
-        "//internal/modules/projects",
         "//internal/platform/history",
     ],
 )

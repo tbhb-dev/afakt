@@ -92,7 +92,7 @@ func (s server) rows(test reporter) string {
 	test.Helper()
 
 	return s.text(test, `SELECT (SELECT count(*) FROM forge_providers) || ' ' ||
-		(SELECT count(*) FROM forge_connections) || ' ' || (SELECT count(*) FROM integrations) || ' ' ||
+		(SELECT count(*) FROM forge_installations) || ' ' || (SELECT count(*) FROM integrations) || ' ' ||
 		(SELECT count(*) FROM repositories) || ' ' || (SELECT count(*) FROM record_revisions) || ' ' ||
 		(SELECT count(*) FROM outbox_messages)`)
 }

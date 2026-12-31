@@ -54,9 +54,9 @@ func checkMixedRows(t *testing.T, env world) {
 
 	const otherAddress = "https://other.test"
 
-	first, second := env.projects.add().ID, env.projects.add().ID
-	env.first.saveConnection(t, forgeAddress, "1", forge.ConnectionActive)
-	_, connection := env.first.saveConnection(t, otherAddress, "1", forge.ConnectionActive)
+	first, second := env.projects.add(), env.projects.add()
+	env.first.installed(t, forgeAddress, "1", forge.InstallationActive)
+	_, installation := env.first.installed(t, otherAddress, "1", forge.InstallationActive)
 	added, err := env.add(t, first, newRepository(forgeAddress, "1", "10"))
 	must(t, err)
 
@@ -65,10 +65,10 @@ func checkMixedRows(t *testing.T, env world) {
 	}
 	own := added.Provider.ID
 	mixedIntegration := fmt.Sprintf(`INSERT INTO integrations
-		(id, project_id, forge_provider_id, forge_connection_id) VALUES ('%s', '%s', '%s', '%s')`,
+		(id, project_id, forge_provider_id, forge_installation_id) VALUES ('%s', '%s', '%s', '%s')`,
 		env.first.fresh(t, forge.IntegrationKind), env.first.key(t, history.Project, second),
 		env.first.key(t, forge.ProviderKind, own),
-		env.first.key(t, forge.ConnectionKind, connection.ID))
+		env.first.key(t, forge.InstallationKind, installation.ID))
 
 	refused := "FOREIGN KEY constraint failed"
 	if env.postgres {
@@ -77,7 +77,7 @@ func checkMixedRows(t *testing.T, env world) {
 
 	for _, statement := range []string{
 		row(second, own, forgeAddress),
-		row(first, connection.ProviderID, otherAddress),
+		row(first, installation.ProviderID, otherAddress),
 		// A second address would let a second project take the same ID.
 		row(first, own, otherAddress),
 		mixedIntegration,

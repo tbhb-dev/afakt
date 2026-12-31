@@ -13,14 +13,14 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/history"
 )
 
-// AddIntegration returns the integration of a project and a connection, which
+// AddIntegration returns the integration of a project and an installation, which
 // it inserts if there's none.
 func (s *Store) AddIntegration(
-	ctx context.Context, projectID string, connection forge.Connection, attribution app.Attribution,
+	ctx context.Context, projectID string, installation forge.Installation, stamp app.Stamp,
 ) (forge.Integration, error) {
 	integration := forge.Integration{
 		ID: "", ProjectID: projectID,
-		ProviderID: connection.ProviderID, ConnectionID: connection.ID,
+		ProviderID: installation.ProviderID, InstallationID: installation.ID,
 	}
 
 	transaction, err := s.db.Tx(ctx)
@@ -28,24 +28,24 @@ func (s *Store) AddIntegration(
 		return forge.Integration{}, fmt.Errorf("reach the database: %w", err)
 	}
 
-	identifier, key, idErr := s.newID(forge.IntegrationKind, attribution)
+	identifier, key, idErr := s.newID(forge.IntegrationKind, stamp)
 	project, projectErr := s.db.ID(history.Project.IDPrefix(), projectID)
-	provider, providerErr := s.db.ID(forge.ProviderKind.IDPrefix(), connection.ProviderID)
-	connectionKey, connectionErr := s.db.ID(forge.ConnectionKind.IDPrefix(), connection.ID)
+	provider, providerErr := s.db.ID(forge.ProviderKind.IDPrefix(), installation.ProviderID)
+	installed, installationErr := s.db.ID(forge.InstallationKind.IDPrefix(), installation.ID)
 
-	err = errors.Join(idErr, projectErr, providerErr, connectionErr)
+	err = errors.Join(idErr, projectErr, providerErr, installationErr)
 	if err != nil {
 		return forge.Integration{}, fmt.Errorf("prepare integration: %w", err)
 	}
 
 	const insert = `INSERT INTO integrations
-		(id, created_at, updated_at, project_id, forge_connection_id, forge_provider_id)
+		(id, created_at, updated_at, project_id, forge_installation_id, forge_provider_id)
 		VALUES ($1,$2,$3,$4,$5,$6)
-		ON CONFLICT (project_id, forge_connection_id) DO NOTHING RETURNING id`
+		ON CONFLICT (project_id, forge_installation_id) DO NOTHING RETURNING id`
 
-	at := s.db.TimeValue(attribution.At)
+	at := s.db.TimeValue(stamp.At)
 
-	isNew, err := inserted(ctx, transaction, insert, key, at, at, project, connectionKey, provider)
+	isNew, err := inserted(ctx, transaction, insert, key, at, at, project, installed, provider)
 	if err != nil {
 		return forge.Integration{}, err
 	}
@@ -54,14 +54,14 @@ func (s *Store) AddIntegration(
 		integration.ID = identifier
 
 		return integration, s.record(ctx, revision(forge.IntegrationKind, identifier, projectID, 1,
-			history.Field{Name: "forgeProviderID", Value: connection.ProviderID},
-			history.Field{Name: "forgeConnectionID", Value: connection.ID}), attribution)
+			history.Field{Name: "forgeProviderID", Value: installation.ProviderID},
+			history.Field{Name: "forgeInstallationID", Value: installation.ID}), stamp)
 	}
 
 	// A new statement sees what another transaction has just committed.
-	const read = "SELECT id FROM integrations WHERE project_id=$1 AND forge_connection_id=$2"
+	const read = "SELECT id FROM integrations WHERE project_id=$1 AND forge_installation_id=$2"
 
-	err = transaction.QueryRowContext(ctx, read, project, connectionKey).Scan(&integration.ID)
+	err = transaction.QueryRowContext(ctx, read, project, installed).Scan(&integration.ID)
 	if err != nil {
 		return forge.Integration{}, fmt.Errorf("read integration: %w", err)
 	}
