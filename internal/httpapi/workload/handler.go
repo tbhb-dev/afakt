@@ -109,8 +109,7 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 		undecoded = h.problems.Request
 	}
 
-	// The server passes no Models yet, so it has no route for models.
-	if h.api != nil && h.api.Models != nil {
+	if h.api != nil {
 		mux.HandleFunc(ModelRoute, h.serveModel)
 	}
 
