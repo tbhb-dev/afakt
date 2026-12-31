@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mayfstnbem9bvwrsbb0btp2z
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person interrupts `run` with Ctrl-C, or ends it with a `SIGTERM` that isn't a closing console on Windows, before the command starts
   system: run command

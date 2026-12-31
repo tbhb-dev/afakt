@@ -223,7 +223,7 @@ A position counts the bytes of standard output and standard error together, from
 | The connection breaks, or the terminal closes | It goes on. This is true for `exec` and `shell` |
 | You press Ctrl-C with `-i` and `-t` | The program gets `INT` from its terminal, as usual |
 | `afakt` gets a `SIGTERM` or a `SIGINT` with `-i` and `-t` | It goes on, as after the detach keys |
-| Ctrl-C or a `SIGTERM` reaches `afakt` without both flags | `afakt` sends the signal, with a time of 3 seconds. After that time, the guest kills the command and the programs that the command started, except for those with a [session of their own](container-init.md#signals). It does that also if `afakt` has lost its connection by then. A second signal sends `KILL` at once |
+| Ctrl-C or a `SIGTERM` reaches `afakt` without both flags | `afakt` sends the signal, with a time of 3 seconds. If the command still runs after that time, the guest kills it and the programs that it started, except for those with a [session of their own](container-init.md#signals). It does that also if `afakt` has lost its connection by then. A second signal sends `KILL` at once |
 | The input ends, as in `echo hi \| afakt workload exec -i …` | `afakt` closes the command's input 0.1 seconds later. Most programs end then. After a Ctrl-C or `SIGTERM` in that time or before, it leaves the input open |
 
 **On Windows, a closing console arrives as `SIGTERM`.** `afakt` counts it as a terminal that's gone. The command then goes on.

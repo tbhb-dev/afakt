@@ -587,7 +587,6 @@ jobs:
           //internal/httpapi/admin:admin_test //internal/platform/cli:cli_test
           //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
           //internal/modules/agents/internal/cli/...
-          ${{ runner.os == 'macOS' && '//test/integration/api:api_test' || '' }}
           ${{ runner.os == 'Windows' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
@@ -662,6 +661,7 @@ jobs:
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //internal/httpapi/worker:worker_test
           //internal/httpapi/workload:workload_test //internal/httpapi/workloads:workloads_test
+          //sdk/go/common:common_test //sdk/go/worker:worker_test //sdk/go/workload:workload_test
           //internal/modules/audit:audit_test //internal/modules/audit/afaktserver:afaktserver_test
           //internal/modules/audit/audittest:audittest_test //internal/modules/audit/internal/store:store_test
           //internal/platform/testutil/cli:cli_test
@@ -704,6 +704,12 @@ jobs:
         timeout-minutes: 20
         run: >-
           bazel test --config=ci --test_filter=TestWorkerAPI
+          //cmd/afakt-server-next:afakt-server-next_test
+      - name: Test the workload API of the new server
+        if: runner.os == 'macOS' || runner.os == 'Windows'
+        timeout-minutes: 20
+        run: >-
+          bazel test --config=ci --test_filter=TestWorkloadAPI
           //cmd/afakt-server-next:afakt-server-next_test
       - name: Test the new server's limit on refused proofs
         if: runner.os == 'macOS' || runner.os == 'Windows'
