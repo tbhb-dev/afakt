@@ -35,7 +35,7 @@ import (
 func quiet(sent io.Reader) Deps {
 	return Deps{
 		Handover: sent, Ready: io.Discard, Log: slog.New(slog.DiscardHandler),
-		Guests: nil, Control: nil, Outside: nil, Roots: nil,
+		Link: nil, Guests: nil, Control: nil, Servers: nil, Outside: nil, Roots: nil,
 	}
 }
 
@@ -853,7 +853,7 @@ func TestShutInFails(t *testing.T) {
 		})
 
 		deps := quiet(&sent)
-		deps.Ready, deps.Guests, deps.Control = one.ready, newFakePort(), control
+		deps.Ready, deps.Guests, deps.Control, deps.Servers = one.ready, newFakePort(), control, noSockets()
 
 		module, err := New(deps)
 		if err != nil || module == nil {

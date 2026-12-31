@@ -17,6 +17,8 @@ const (
 	// GuestsDescriptor is the socket that the connections of the guest come over, one at a time.
 	GuestsDescriptor  = 3
 	ControlDescriptor = 4
+	// ServersDescriptor is the socket that the sockets connected to the server come over, one at a time.
+	ServersDescriptor = 5
 )
 
 // Ready is the line that the proxy writes on its standard output once it's shut in. The supervisor gives it the

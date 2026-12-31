@@ -248,35 +248,50 @@ func TestNoProxyToHandOverTo(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	servers, serversChild, err := proxyproc.SocketPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	t.Cleanup(func() {
 		_ = guests.Close()
-		_ = child.Close()
+		_ = servers.Close()
 	})
 
 	missing := filepath.Join(t.TempDir(), "no-proxy")
 
-	proxy, err := startProxy(t.Context(), missing, io.Discard, child, document)
+	proxy, err := startProxy(t.Context(), missing, io.Discard, child, serversChild, document)
 	if proxy != nil || !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a program that isn't there: got %v", err)
 	}
 }
 
-// inherited takes the supervisor's two connections. A stand-in that gives them to the module isn't shut in, so it can
-// dial a site on loopback.
-func inherited() (net.Listener, net.Conn, error) {
-	passed, err := sockets.Inherited(handover.GuestsDescriptor, "guests")
+// inherited takes the supervisor's three connections. A stand-in that gives them to the module isn't shut in, so it
+// can dial a site on loopback.
+func inherited() (net.Listener, net.Listener, net.Conn, error) {
+	guests, err := inheritedListener(handover.GuestsDescriptor, "guests")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	guests, err := sockets.Passed(passed)
+	servers, err := inheritedListener(handover.ServersDescriptor, "servers")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	control, err := sockets.Inherited(handover.ControlDescriptor, "supervisor")
 
-	return guests, control, err
+	return guests, servers, control, err
+}
+
+// inheritedListener gives the connections that come over the socket at descriptor.
+func inheritedListener(descriptor uintptr, name string) (net.Listener, error) {
+	passed, err := sockets.Inherited(descriptor, name)
+	if err != nil {
+		return nil, err
+	}
+
+	return sockets.Passed(passed)
 }
 
 type fixtureDialer struct{ address string }

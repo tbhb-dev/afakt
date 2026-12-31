@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+put:
+  operationId: replaceAccess
+  summary: Replace what the proxy needs to reach the server.
+  description: >-
+    The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one
+    step. The proxy keeps them in memory only.
+  requestBody:
+    required: true
+    description: The whole set.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/Access.yaml}
+  responses:
+    '204':
+      description: Each request from here on uses this set.
+    '400':
+      description: A part is missing or has a wrong form, so the last set stays.
+  x-afakt-audit:
+    records: []
+    why: The server recorded the tokens when it issued them.

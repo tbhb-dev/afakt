@@ -4,6 +4,9 @@
 // Package afaktworkloadproxy is what the module workloads gives afakt-workload-proxy, the process that holds the
 // connection of one boot of one workload's guest.
 //
+// The supervisor connects each socket to the server and passes it on, with the server's address, trust bundle, and the
+// proxy's tokens. Package serverlink has the proxy's side of that.
+//
 // The supervisor starts the process, and package handover says what it gives it. On Linux and macOS the proxy shuts
 // itself in first, with the sandbox of its system, and only then takes the values of the workload's credentials. It
 // signs the guest in, and reads everything that the guest sends. It starts and watches the containers on the
@@ -36,6 +39,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxysandbox/host"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
 const (
@@ -54,6 +58,7 @@ var (
 	)
 	errSupervisor = errors.New("nothing serves the supervisor's orders")
 	errNotShutIn  = errors.New("the workload proxy isn't shut in yet")
+	errLink       = errors.New("the workload proxy has no link to the server")
 )
 
 // Deps is what a Module needs.
@@ -68,6 +73,10 @@ type Deps struct {
 	Guests net.Listener
 	// Control is the supervisor's socket. Nil means the descriptor that the supervisor left.
 	Control net.Conn
+	// Link is the proxy's link to the server, which the supervisor's orders give what it needs.
+	Link *serverlink.Link
+	// Servers gives the sockets that are connected to the server. Nil means those that the supervisor passes on.
+	Servers net.Listener
 	// Outside connects to sites. Nil means the egress dialer with the policy and AllowPrivate targets.
 	Outside connections.Dialer
 	// Roots are the authorities of api.github.com. Nil means the system's.
@@ -83,6 +92,8 @@ type Module struct {
 	guests    net.Listener
 	control   net.Conn
 	outside   connections.Dialer
+	link      *serverlink.Link
+	servers   net.Listener
 
 	document handover.Document
 	// handed has what the supervisor writes after the document, and ready is where the proxy asks for it.
@@ -128,6 +139,8 @@ func New(deps Deps) (*Module, error) {
 		guests:    deps.Guests,
 		control:   deps.Control,
 		outside:   deps.Outside,
+		link:      deps.Link,
+		servers:   deps.Servers,
 		document:  document,
 		handed:    handed,
 		ready:     deps.Ready,
@@ -150,8 +163,8 @@ func New(deps Deps) (*Module, error) {
 }
 
 // ShutIn takes the connections that the supervisor left, shuts the process in, says so, and then takes the values of
-// the workload's credentials. Nothing has read from either connection by then. Call it once, before [Module.Hosts] and
-// [Module.Run]. Only a caller in the same process can give both connections, and its own process isn't shut in.
+// the workload's credentials. Nothing has read from any of the connections by then. Call it once, before [Module.Hosts]
+// and [Module.Run]. Only a caller in the same process can give all three, and its own process isn't shut in.
 func (m *Module) ShutIn() error {
 	err := m.take()
 	if err != nil {
@@ -232,10 +245,16 @@ func (m *Module) Run(ctx context.Context) error {
 		return errNotShutIn
 	}
 
+	if m.link == nil {
+		return errLink
+	}
+
 	defer func() { _ = m.control.Close() }()
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+
+	defer m.serveLink(ctx)()
 
 	supervisor := serveOne(m.control, m.supervisor)
 	defer supervisor.stop(context.WithoutCancel(ctx))
@@ -276,6 +295,21 @@ func (m *Module) Run(ctx context.Context) error {
 	return err
 }
 
+// serveLink serves the link to the server on a goroutine of its own, so that a server that hangs holds nothing else
+// back. It returns what ends it.
+func (m *Module) serveLink(ctx context.Context) func() {
+	ctx, cancel := context.WithCancel(ctx)
+
+	var linked sync.WaitGroup
+
+	linked.Go(func() { m.link.Serve(ctx, m.servers) })
+
+	return func() {
+		cancel()
+		linked.Wait()
+	}
+}
+
 // lossError is the end of the guest's connection. It isn't a failure of the proxy.
 type lossError struct {
 	why  error
@@ -314,10 +348,10 @@ func loss(session, reports error) error {
 	return &lossError{why: why, tell: errors.Is(why, guestclient.ErrViolation)}
 }
 
-// take has the two connections ready, and shuts the process in if the supervisor left either one: nothing has read
-// from them yet. Only a caller in the same process can give both, and its own process can't be shut in.
+// take has the three connections ready, and shuts the process in if the supervisor left any of them: nothing has read
+// from them yet. Only a caller in the same process can give all of them, and its own process can't be shut in.
 func (m *Module) take() error {
-	inherited := m.guests == nil || m.control == nil
+	inherited := m.guests == nil || m.control == nil || m.servers == nil
 
 	err := m.inherit()
 	if err != nil || !inherited {
@@ -335,17 +369,12 @@ func (m *Module) take() error {
 // inherit takes the connections that the supervisor left, unless the caller gave them.
 func (m *Module) inherit() error {
 	if m.guests == nil {
-		passed, err := sockets.Inherited(handover.GuestsDescriptor, "guests")
+		guests, err := passed(handover.GuestsDescriptor, "guests")
 		if err != nil {
 			return fmt.Errorf("the guest's connections: %w", err)
 		}
 
-		m.guests, err = sockets.Passed(passed)
-		if err != nil {
-			_ = passed.Close()
-
-			return err
-		}
+		m.guests = guests
 	}
 
 	if m.control == nil {
@@ -357,7 +386,33 @@ func (m *Module) inherit() error {
 		m.control = control
 	}
 
+	if m.servers == nil {
+		servers, err := passed(handover.ServersDescriptor, "servers")
+		if err != nil {
+			return fmt.Errorf("the server's connections: %w", err)
+		}
+
+		m.servers = servers
+	}
+
 	return nil
+}
+
+// passed returns the connections that the supervisor passes on over the socket that it left as descriptor.
+func passed(descriptor uintptr, name string) (net.Listener, error) {
+	from, err := sockets.Inherited(descriptor, name)
+	if err != nil {
+		return nil, err
+	}
+
+	connections, err := sockets.Passed(from)
+	if err != nil {
+		_ = from.Close()
+
+		return nil, err
+	}
+
+	return connections, nil
 }
 
 // serve does the proxy's work on the guest's session. It returns a [*lossError] once the guest's connection has ended,

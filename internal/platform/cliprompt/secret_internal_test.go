@@ -51,7 +51,7 @@ func TestSecret(t *testing.T) {
 		"DEL in paste":         {[]string{start + "F\x7f\bG" + end + "\r"}, "FG", nil},
 		"sequences":            {[]string{"\x1b[A\x1bOB\x1b]11;rgb:1/2/3\x1b\\H\x04"}, "H", nil},
 		"ESC before paste":     {[]string{"\x1b" + start + "I" + end + "\r"}, "I", nil},
-		"Ctrl+C":               {[]string{"J\x03"}, "", ErrCanceled},
+		interrupt:              {[]string{"J\x03"}, "", ErrCanceled},
 		"Ctrl+C in paste":      {[]string{start + "K\r\x03", "L\r" + end}, "", ErrCanceled},
 		"Ctrl+D alone":         {[]string{"\x04"}, "", ErrCanceled},
 		"Ctrl+C, kitty":        {[]string{"O\x1b[99;5u"}, "", ErrCanceled},
@@ -60,7 +60,7 @@ func TestSecret(t *testing.T) {
 		"Ctrl+D, xterm":        {[]string{"R\x1b[27;5;100~"}, "R", nil},
 		"Ctrl+D alone, kitty":  {[]string{"\x1b[100;5u"}, "", ErrCanceled},
 		"Ctrl+D alone, xterm":  {[]string{"\x1b[27;5;100~"}, "", ErrCanceled},
-		"server gone":          {[]string{start + "M\r", endContext, "N\r" + end}, "", errGone},
+		serverGone:             {[]string{start + "M\r", endContext, "N\r" + end}, "", errGone},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -155,16 +156,175 @@ func TestRelayEndsTheWait(t *testing.T) {
 	})
 }
 
-// A query of a size that the host doesn't take never goes to it.
-func TestRelayRefusesOtherSizes(t *testing.T) {
+// nothingWaits checks that the relay has no query for the host. It's for a synctest bubble.
+func nothingWaits(t *testing.T, relay *dns.Relay) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	query, err := relay.NextLookup(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the host has a query of %d bytes: %v", len(query), err)
+	}
+}
+
+// A query that the host would refuse or drop is refused at once, and never goes to it.
+func TestRelayRefusesWhatTheHostWontAnswer(t *testing.T) {
 	t.Parallel()
 
-	for _, size := range []int{headerSize - 1, 4097} {
-		_, err := dns.NewRelay().Ask(t.Context(), make([]byte, size))
-		if err == nil {
-			t.Errorf("a query of %d bytes was taken", size)
-		}
+	answer := message(1, "an answer")
+	answer[2] = 0x80
+
+	for _, query := range [][]byte{make([]byte, headerSize-1), make([]byte, 4097), answer} {
+		synctest.Test(t, func(t *testing.T) {
+			relay := dns.NewRelay()
+			began := time.Now()
+
+			_, err := relay.Ask(t.Context(), query)
+			if err == nil || time.Since(began) != 0 {
+				t.Errorf("a query of %d bytes got %v after %s", len(query), err, time.Since(began))
+			}
+
+			nothingWaits(t, relay)
+		})
 	}
+}
+
+// askAndTake has one program ask the relay, and takes its query as the host does. It returns the query, and what
+// the program gets once it's done.
+func askAndTake(
+	ctx context.Context, t *testing.T, relay *dns.Relay, text string,
+) ([]byte, func() []byte) {
+	t.Helper()
+
+	var (
+		asking sync.WaitGroup
+		got    []byte
+	)
+
+	asking.Go(func() {
+		var err error
+
+		got, err = relay.Ask(ctx, message(1, text))
+		if err != nil && text != "unanswered" {
+			t.Error(err)
+		}
+	})
+
+	query, err := relay.NextLookup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return query, func() []byte {
+		asking.Wait()
+
+		return got
+	}
+}
+
+// goAround has 65,535 queries asked and answered, one after the other, so that the count of the IDs is back before
+// the last one that it gave.
+func goAround(t *testing.T, relay *dns.Relay) {
+	t.Helper()
+
+	for range math.MaxUint16 {
+		query, done := askAndTake(t.Context(), t, relay, "between")
+		relay.AnswerLookup(query)
+		done()
+	}
+}
+
+// A late answer doesn't reach a newer query, also after the IDs went around.
+func TestRelayKeepsTheIDOfALateAnswer(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		relay := dns.NewRelay()
+		late, done := askAndTake(t.Context(), t, relay, "unanswered")
+		done()
+		goAround(t, relay)
+
+		query, done := askAndTake(t.Context(), t, relay, "second")
+		relay.AnswerLookup(late)
+		relay.AnswerLookup(query)
+
+		if got := done(); !bytes.Equal(got, message(1, "second")) {
+			t.Errorf("the second query got %q", got)
+		}
+	})
+}
+
+// held is a context that stops Ask after the host's answer and before the end of its query: the context package
+// calls what AfterFunc returned when Ask cancels the context that it made of this one.
+type held struct{ done, resume chan struct{} }
+
+func (held) Deadline() (time.Time, bool) { return time.Time{}, false }
+
+func (h held) Done() <-chan struct{} { return h.done }
+
+func (held) Err() error { return nil }
+
+func (held) Value(any) any { return nil }
+
+func (h held) AfterFunc(func()) func() bool {
+	return func() bool {
+		<-h.resume
+
+		return true
+	}
+}
+
+// The end of an answered query leaves the newer one, which has its ID by then.
+func TestRelayEndsOnlyItsOwnQuery(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		relay := dns.NewRelay()
+		ctx := held{done: make(chan struct{}), resume: make(chan struct{})}
+		first, firstDone := askAndTake(ctx, t, relay, "first")
+		relay.AnswerLookup(first)
+		synctest.Wait()
+		goAround(t, relay)
+
+		query, done := askAndTake(t.Context(), t, relay, "second")
+
+		close(ctx.resume)
+		firstDone()
+		relay.AnswerLookup(query)
+
+		if got := done(); !bytes.Equal(got, message(1, "second")) {
+			t.Errorf("the second query got %q", got)
+		}
+	})
+}
+
+// A host that takes queries and never answers them uses up the IDs. The next query is then refused at once.
+func TestRelayRefusesWithoutAFreeID(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		relay := dns.NewRelay()
+
+		for range (math.MaxUint16 + 1) / 256 {
+			var asking sync.WaitGroup
+
+			for range 256 {
+				asking.Go(func() { _, _ = relay.Ask(t.Context(), message(1, "held")) })
+			}
+
+			waiting(t, relay)
+			asking.Wait()
+		}
+
+		began := time.Now()
+
+		_, err := relay.Ask(t.Context(), message(1, "over"))
+		if err == nil || time.Since(began) != 0 {
+			t.Errorf("without a free ID: %v after %s", err, time.Since(began))
+		}
+	})
 }
 
 // waiting takes the 256 queries that the relay has for the host.
@@ -187,7 +347,7 @@ func waiting(t *testing.T, relay *dns.Relay) []string {
 	return made
 }
 
-// The guest holds at most 256 queries, and refuses the next one at once.
+// The guest holds at most 256 queries, also once the host has taken them all, and refuses the next one at once.
 func TestRelayLimits(t *testing.T) {
 	t.Parallel()
 
@@ -196,11 +356,14 @@ func TestRelayLimits(t *testing.T) {
 
 		var asking sync.WaitGroup
 
-		for range 256 {
-			asking.Go(func() { _, _ = relay.Ask(t.Context(), message(1, "held")) })
+		ask := func() {
+			for range 256 {
+				asking.Go(func() { _, _ = relay.Ask(t.Context(), message(1, "held")) })
+			}
 		}
 
-		synctest.Wait()
+		ask()
+		waiting(t, relay)
 
 		began := time.Now()
 
@@ -209,16 +372,22 @@ func TestRelayLimits(t *testing.T) {
 			t.Errorf("the query over the limit got %v after %s", err, time.Since(began))
 		}
 
+		nothingWaits(t, relay)
 		asking.Wait()
 
-		// What nobody took still fills the queue, so a new query is refused at once.
+		// What nobody took still fills the queue after its wait, so a new query is refused at once.
+		ask()
+		asking.Wait()
+
+		began = time.Now()
+
 		_, err = relay.Ask(t.Context(), message(1, "behind"))
-		if err == nil || time.Since(began) != 4500*time.Millisecond {
+		if err == nil || time.Since(began) != 0 {
 			t.Errorf("with a full queue: %v after %s", err, time.Since(began))
 		}
 
-		if slices.Contains(waiting(t, relay), "over") {
-			t.Error("the query over the limit went to the host")
+		if slices.Contains(waiting(t, relay), "behind") {
+			t.Error("the refused query went to the host")
 		}
 
 		done, cancel := context.WithCancel(t.Context())
@@ -238,8 +407,8 @@ func FuzzRelay(f *testing.F) {
 	f.Add(message(7, "a query"), message(2, "for another"))
 
 	f.Fuzz(func(t *testing.T, query, answer []byte) {
-		if len(query) < headerSize || len(query) > 4096 {
-			return // TestRelayRefusesOtherSizes has these.
+		if len(query) < headerSize || len(query) > 4096 || query[2]&0x80 != 0 {
+			return // TestRelayRefusesWhatTheHostWontAnswer has these.
 		}
 
 		relay := dns.NewRelay()

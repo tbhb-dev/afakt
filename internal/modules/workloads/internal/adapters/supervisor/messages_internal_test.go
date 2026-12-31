@@ -161,7 +161,15 @@ func run(sent []workloads.ProxyMessage, why error) followed {
 		},
 	}
 
-	received := &inbox{messages: make(chan workloads.ProxyMessage, len(sent)), err: why}
+	received := &inbox{
+		messages: make(
+			chan workloads.ProxyMessage,
+			len(sent),
+		),
+		err:     why,
+		connect: nil,
+		refused: nil,
+	}
 	for _, message := range sent {
 		received.messages <- message
 	}

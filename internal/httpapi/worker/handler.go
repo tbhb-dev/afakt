@@ -51,7 +51,8 @@ type Workloads interface {
 type Deps struct {
 	Workloads Workloads
 	Log       *slog.Logger
-	// Join is what the routes to join need. Without it, they don't exist.
+	// Join is what the routes to join need. A handler has either them or the other
+	// routes, because each caller has one way at any time.
 	Join *Join //exhaustruct:optional
 }
 
@@ -61,6 +62,7 @@ type Join struct {
 	Records   Records
 	Authority Authority
 	Proofs    Proofs
+	Audit     Audit
 	// Now is the clock that each proof is checked by.
 	Now func() time.Time
 	// Version is the server's version of afakt, which a worker has to have to be
@@ -69,8 +71,8 @@ type Join struct {
 }
 
 func (j *Join) complete() bool {
-	return j.Records != nil && j.Authority != nil && j.Proofs != nil && j.Now != nil &&
-		j.Version != ""
+	return j.Records != nil && j.Authority != nil && j.Proofs != nil && j.Audit != nil &&
+		j.Now != nil && j.Version != ""
 }
 
 // Handler serves the worker API.
@@ -114,10 +116,10 @@ func NewHandler(deps Deps) (*Handler, error) {
 	}, nil
 }
 
-// RegisterHTTP adds the routes to mux. The routes to join check their caller's
-// proof themselves, so the server of mux has to let a caller without a
-// certificate through to them. No other route checks who calls, so the server has
-// to refuse every caller of those but a worker.
+// RegisterHTTP adds the routes to mux: with a [Join] the routes to join, and
+// otherwise the others. The server of a mux with the routes to join has to ask
+// [Handler.Caller] about each request. No other route checks who calls, so their
+// server has to refuse every caller but a worker.
 func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	strict := NewStrictHandlerWithOptions(
 		h,
@@ -129,8 +131,9 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	)
 
 	routes := apiwire.Routes{ServeMux: mux, Keep: func(pattern string) bool {
-		return h.join != nil ||
-			pattern != joinRoute && pattern != renewalRoute && pattern != whoamiRoute
+		_, joins := routeProofs()[pattern]
+
+		return joins == (h.join != nil)
 	}}
 	_ = HandlerWithOptions(strict, StdHTTPServerOptions{
 		BaseURL: "", BaseRouter: routes, Middlewares: []MiddlewareFunc{h.guard},

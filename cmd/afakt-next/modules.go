@@ -13,6 +13,7 @@ import (
 	workloadsafakt "go.tbhb.dev/afakt/internal/modules/workloads/afakt"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/terminal"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -50,6 +51,7 @@ func build(root *cobra.Command, with shared) error {
 
 	workloads, err := workloadsafakt.New(workloadsafakt.Deps{
 		Client: with.client, Process: with.process, Output: with.output,
+		Worker: worker, WorkerFolderVariable: workerFolderVariable, Terminal: terminal.Open,
 		ServerFlags: with.serverFlags,
 	})
 	if err != nil {

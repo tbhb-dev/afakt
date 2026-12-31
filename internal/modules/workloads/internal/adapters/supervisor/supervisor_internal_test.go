@@ -27,12 +27,12 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
-	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
 const (
@@ -794,7 +794,7 @@ func fixtureProxy(t *testing.T, dir string) string {
 	t.Cleanup(server.Close)
 
 	ca := pem.EncodeToMemory(
-		&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: server.Certificate().Raw},
+		&pem.Block{Type: certificatePEM, Headers: nil, Bytes: server.Certificate().Raw},
 	)
 	for name, data := range map[string][]byte{
 		"github.pem": ca, "github.addr": []byte(server.Listener.Addr().String()),
@@ -838,17 +838,21 @@ func githubProxy() error {
 		return err
 	}
 
-	guests, control, err := inherited()
+	guests, servers, control, err := inherited()
 	if err != nil {
 		return err
 	}
+
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: slog.Default()})
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: os.Stdin,
 		Ready:    os.Stdout,
 		Log:      slog.Default(),
+		Link:     link,
 		Guests:   guests,
 		Control:  control,
+		Servers:  servers,
 		Outside:  fixtureDialer{address: string(address)},
 		Roots:    roots,
 	})
@@ -860,18 +864,14 @@ func githubProxy() error {
 		return err
 	}
 
-	id, profile, server := proxy.Workload()
-
-	model, err := modelproxy.New(modelproxy.Deps{
-		Log: slog.Default(), WorkloadID: id, Profile: profile, Server: server, Hosts: proxy.Hosts(),
-	})
+	model, err := newStandInModels(proxy.Hosts())
 	if err != nil {
 		return err
 	}
 
 	proxy.RegisterModels(model)
 
-	err = proxy.RegisterSupervisor(serveOrders)
+	err = proxy.RegisterSupervisor(serveOrders(link))
 	if err != nil {
 		return err
 	}
@@ -895,16 +895,20 @@ func fixtureRoots(dir *os.Root) (*x509.CertPool, error) {
 }
 
 // serveOrders serves the supervisor's orders on the containers in the guest.
-func serveOrders(containers workloads.GuestContainers) (http.Handler, error) {
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers})
-	if err != nil {
-		return nil, err
+func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
+	return func(containers workloads.GuestContainers) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(
+			workloadproxyapi.Deps{Containers: containers, Server: link},
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		mux := http.NewServeMux()
+		orders.RegisterHTTP(mux)
+
+		return mux, nil
 	}
-
-	mux := http.NewServeMux()
-	orders.RegisterHTTP(mux)
-
-	return mux, nil
 }
 
 // receive returns what comes next on from.

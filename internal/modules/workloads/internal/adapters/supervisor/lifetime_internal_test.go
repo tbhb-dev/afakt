@@ -201,7 +201,7 @@ func testGuestSocket(ctx context.Context, fixture *world) (*os.File, <-chan stru
 	}
 	defer func() { _ = accepted.Close() }()
 
-	parent, err := proxyproc.GuestFile(accepted)
+	parent, err := proxyproc.SocketFile(accepted)
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
@@ -284,33 +284,25 @@ func runFixtureParent() error {
 		return err
 	}
 
-	control, child, err := proxyproc.SocketPair()
+	ends, err := openFixtureSockets()
 	if err != nil {
 		return err
 	}
-	defer func() { _ = control.Close() }()
-	defer func() { _ = child.Close() }()
-
-	guests, passed, err := proxyproc.SocketPair()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = guests.Close() }()
-	defer func() { _ = passed.Close() }()
+	defer ends.close()
 
 	cmd := exec.CommandContext(ctx, "./"+proxyFixtureName)
 
-	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{passed, child}
+	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, ends.proxys
 	if os.Getenv(proxyLifetimeMode) == "with parent-death enabled" {
 		proxyproc.KillWithParent(cmd)
 	}
 
-	proxy, err := launchProxy(cmd, control, document)
+	proxy, err := launchProxy(cmd, ends.control, document)
 	if err != nil {
 		return err
 	}
 
-	err = signInThrough(ctx, proxy, guests, socket, control)
+	err = signInThrough(ctx, proxy, ends.guests, socket, ends.control)
 	if err != nil {
 		return err
 	}
@@ -398,4 +390,39 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 	}
 
 	fixture.noSecretInFiles()
+}
+
+// fixtureSockets are the proxy's ends of its three sockets, in the order of package handover, and the fixture's ends of
+// the first two. The proxy gets no socket of the server.
+type fixtureSockets struct {
+	control, guests net.Conn
+	proxys          []*os.File
+}
+
+func openFixtureSockets() (fixtureSockets, error) {
+	var made fixtureSockets
+
+	ends := make([]net.Conn, 0, 3)
+
+	for range 3 {
+		end, proxys, err := proxyproc.SocketPair()
+		if err != nil {
+			return made, err
+		}
+
+		ends, made.proxys = append(ends, end), append(made.proxys, proxys)
+	}
+
+	made.guests, made.control = ends[0], ends[1]
+
+	return made, ends[2].Close()
+}
+
+func (s fixtureSockets) close() {
+	_ = s.control.Close()
+	_ = s.guests.Close()
+
+	for _, file := range s.proxys {
+		_ = file.Close()
+	}
 }

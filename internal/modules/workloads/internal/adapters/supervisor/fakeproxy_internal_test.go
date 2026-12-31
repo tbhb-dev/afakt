@@ -309,7 +309,7 @@ func newBrokenWorld(t *testing.T, how string) (context.Context, *world) {
 		}
 
 		authority := pem.EncodeToMemory(&pem.Block{
-			Type: "CERTIFICATE", Headers: nil,
+			Type: certificatePEM, Headers: nil,
 			Bytes: certificate(t, "authority.test", 0).Certificate[0],
 		})
 
