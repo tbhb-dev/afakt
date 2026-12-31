@@ -4,6 +4,10 @@
 package store_test
 
 import (
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
@@ -24,6 +28,24 @@ func TestSchedulingSQLite(t *testing.T) {
 	t.Parallel()
 
 	storetest.Scheduling(t, sqliteDatabase(t))
+}
+
+func TestJoinsSQLite(t *testing.T) {
+	t.Parallel()
+
+	storetest.Joins(t, sqliteDatabase(t), lastingKey)
+}
+
+// lastingKey makes the public half of a new key, as a worker has one.
+func lastingKey(t *testing.T) crypto.PublicKey {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return key.Public()
 }
 
 func sqliteDatabase(t *testing.T) storetest.Database {
@@ -59,6 +81,12 @@ func TestSchedulingPostgres(t *testing.T) {
 	t.Parallel()
 
 	storetest.Scheduling(t, postgresDatabase(t))
+}
+
+func TestJoinsPostgres(t *testing.T) {
+	t.Parallel()
+
+	storetest.Joins(t, postgresDatabase(t), lastingKey)
 }
 
 func postgresDatabase(t *testing.T) storetest.Database {
