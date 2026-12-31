@@ -4,20 +4,26 @@
 package vmprovider
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
+
+const detachedLaunch = "AFAKT_TEST_DETACHED_LAUNCH"
 
 // startedAsSupervisor reports whether a worker started the test binary as its
 // supervisor: without arguments, in a folder that has a boot record. A supervisor
@@ -45,14 +51,8 @@ func superviseWithoutAMachine() int {
 	return Status(err)
 }
 
-// A managed launch gives the supervisor its boot record, its log, the folder's
-// lock and the worker's pipe in the way that this system takes them. So the
-// supervisor starts, finds its worker there, and gets to the VM's start.
-func TestLaunchReachesTheVM(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
+func prepareLaunch(t *testing.T) (Provider, workloads.Folder) {
+	t.Helper()
 
 	provider := managedProvider(t)
 	provider.Logs, provider.Cache = t.TempDir(), t.TempDir()
@@ -101,8 +101,132 @@ func TestLaunchReachesTheVM(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = provider.RunInstance(ctx, instance, 1, free)
+	return provider, instance
+}
+
+// A managed launch gives the supervisor its boot record, its log, the folder's
+// lock and the worker's pipe in the way that this system takes them. So the
+// supervisor starts, finds its worker there, and gets to the VM's start.
+func TestLaunchReachesTheVM(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	provider, instance := prepareLaunch(t)
+
+	var startedPID int
+
+	provider.start = func(cmd *exec.Cmd) error {
+		process.Group(cmd)
+
+		err := process.Start(cmd)
+		if err == nil && cmd.Process != nil {
+			startedPID = cmd.Process.Pid
+		}
+
+		return err
+	}
+
+	t.Cleanup(func() {
+		if startedPID > 1 {
+			_ = process.KillGroup(context.WithoutCancel(t.Context()), startedPID)
+		}
+	})
+
+	err := provider.RunInstance(ctx, instance, 1, free)
 	if err == nil || !strings.Contains(err.Error(), hypervisor.ErrNone.Error()) {
 		t.Fatalf("the launch ended with %v; want the VM's start: %v", err, hypervisor.ErrNone)
+	}
+}
+
+// Safety: a managed launch asks the system to detach the supervisor from this
+// program's job. Inside a job that forbids breakaway, the default start fails
+// with Windows's refusal rather than running an attached supervisor.
+func TestLaunchDetachesSupervisor(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	if os.Getenv(detachedLaunch) == "" {
+		runInChildGroup(ctx, t)
+
+		return
+	}
+
+	provider, instance := prepareLaunch(t)
+	forbidsBreakaway := jobForbidsBreakaway(t, provider.Binary)
+
+	err := provider.RunInstance(ctx, instance, 1, free)
+	if forbidsBreakaway {
+		if err == nil || !errors.Is(err, os.ErrPermission) ||
+			!strings.Contains(err.Error(), "start afakt from outside it") {
+			t.Fatalf("the launch ended with %v; want a refused breakaway", err)
+		}
+
+		return
+	}
+
+	if err == nil || !strings.Contains(err.Error(), hypervisor.ErrNone.Error()) {
+		t.Fatalf("the launch ended with %v; want the VM's start: %v", err, hypervisor.ErrNone)
+	}
+}
+
+func runInChildGroup(ctx context.Context, t *testing.T) {
+	t.Helper()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.CommandContext(ctx, "./self", "-test.run=^TestLaunchDetachesSupervisor$")
+	cmd.Path, cmd.Args[0], cmd.Err = self, self, nil
+
+	cmd.Env = append(os.Environ(), detachedLaunch+"=1")
+
+	var out bytes.Buffer
+
+	cmd.Stdout, cmd.Stderr = &out, &out
+
+	process.Group(cmd)
+
+	err = process.Start(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pid := cmd.Process.Pid
+
+	t.Cleanup(func() { _ = process.KillGroup(context.WithoutCancel(ctx), pid) })
+
+	err = cmd.Wait()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+}
+
+func jobForbidsBreakaway(t *testing.T, binary string) bool {
+	t.Helper()
+
+	control := new(exec.Cmd)
+	control.Path, control.Args = binary, []string{binary, "-test.run=^$"}
+	control.Env = []string{}
+
+	process.Detach(control)
+
+	err := control.Start()
+	switch {
+	case err == nil:
+		_ = control.Wait()
+
+		return false
+	case errors.Is(err, os.ErrPermission):
+		return true
+	default:
+		t.Fatal(err)
+
+		return false
 	}
 }
