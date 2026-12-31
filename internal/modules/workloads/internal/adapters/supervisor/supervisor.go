@@ -284,7 +284,15 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 }
 
 func createAndStart(ctx context.Context, proxy booted, instance vmprovider.Boot) error {
-	err := proxy.orders.create(ctx, container(instance, proxy.environment))
+	create := container(instance, proxy.environment)
+
+	// The container mounts the workspace, so the workspace gets its files first.
+	err := hydrate(ctx, proxy.orders, instance, create)
+	if err != nil {
+		return err
+	}
+
+	err = proxy.orders.create(ctx, create)
 	if err != nil {
 		return fmt.Errorf("create the claimed instance's container: %w", err)
 	}

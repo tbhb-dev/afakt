@@ -76,11 +76,9 @@ func (c *containers) Create(ctx context.Context, container workloads.GuestContai
 		return err
 	}
 
-	_, err = guest.SyncClockWithResponse(ctx, guestclient.Clock{
-		Now: time.Now().UTC().Format(time.RFC3339Nano),
-	})
+	err = setClock(ctx, guest)
 	if err != nil {
-		return refused(err)
+		return err
 	}
 
 	_, err = guest.CreateContainerWithResponse(ctx, create(container))
@@ -93,6 +91,14 @@ func (c *containers) Create(ctx context.Context, container workloads.GuestContai
 	c.mu.Unlock()
 
 	return nil
+}
+
+func setClock(ctx context.Context, guest *guestclient.Session) error {
+	_, err := guest.SyncClockWithResponse(ctx, guestclient.Clock{
+		Now: time.Now().UTC().Format(time.RFC3339Nano),
+	})
+
+	return refused(err)
 }
 
 func create(container workloads.GuestContainer) guestclient.ContainerCreate {

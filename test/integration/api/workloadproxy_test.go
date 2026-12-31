@@ -42,6 +42,14 @@ func (c *containers) Messages() <-chan workloads.ProxyMessage {
 	return messages
 }
 
+func (c *containers) Hydrate(
+	_ context.Context, wanted workloads.GuestHydration,
+) (workloads.WorkspaceStatus, error) {
+	c.orders = append(c.orders, "hydrate "+wanted.Git.Repository+" "+wanted.Git.Ref)
+
+	return workloads.WorkspaceStatus{Commit: "c0ffee", Branch: "agent/fix"}, c.failure
+}
+
 func (c *containers) Create(_ context.Context, container workloads.GuestContainer) error {
 	c.orders = append(c.orders, "create "+container.Name+" "+string(container.Security.Main))
 
@@ -139,7 +147,19 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 		MainLandlock:  new(api.ContainerMainLandlockWide),
 	}
 
+	hydration := api.Hydrate{
+		Uid: 1000, Gid: 1000, Names: nil,
+		Git: api.HydrateGit{
+			Repository: "https://example.test/widgets.git", Ref: new("v1"), Branch: nil,
+			CreateBranch: false,
+		},
+	}
+
 	return []string{
+		answerOf(
+			t,
+			func() (*http.Response, error) { return client.HydrateWorkspace(ctx, hydration) },
+		),
 		answerOf(
 			t,
 			func() (*http.Response, error) { return client.CreateContainer(ctx, container) },
@@ -173,6 +193,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 	_, client := ordersClient(t, guest)
 
 	want := []string{
+		`200 {"branch":"agent/fix","commit":"c0ffee"}`,
 		orderDone, orderDone, orderDone, orderDone,
 		`200 {"containerdReady":true,"uptimeMs":1000}`,
 		`200 {"workspace":true}`,
@@ -185,7 +206,9 @@ func TestWorkloadProxyOrders(t *testing.T) {
 		}
 	}
 
-	if strings.Join(guest.orders, ",") != "create main wide,start,input prompt,signal INT" {
+	asked := "hydrate https://example.test/widgets.git v1," +
+		"create main wide,start,input prompt,signal INT"
+	if strings.Join(guest.orders, ",") != asked {
 		t.Errorf("the guest was asked %q", guest.orders)
 	}
 

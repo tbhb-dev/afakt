@@ -4,7 +4,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -12,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
@@ -19,7 +23,6 @@ import (
 	agentsapi "go.tbhb.dev/afakt/internal/httpapi/agents"
 	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
-	"go.tbhb.dev/afakt/internal/modules/agents"
 	agentsserver "go.tbhb.dev/afakt/internal/modules/agents/afaktserver"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
@@ -262,14 +265,23 @@ func registerAPIRoutes(
 // agentWorkloads is what agents needs of the module of workloads.
 type agentWorkloads struct{ *workloadsserver.Module }
 
-// CreateWorkload refuses a workload with an input, because workloads can't give one to
-// its main process yet. So no launch runs until it can.
+// CreateWorkload stores input, and creates a workload whose main process reads it on
+// its standard input. A second call with the same request and input recovers the first
+// workload, and nothing refers to the second copy of the input, so a sweep deletes it.
 func (a agentWorkloads) CreateWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest, input []byte,
 ) (workloads.WorkloadRecord, error) {
-	if len(input) > 0 {
-		return workloads.WorkloadRecord{}, agents.ErrWorkloadInputUnsupported
+	sum := sha256.Sum256(input)
+
+	stored, err := a.StoreInput(
+		ctx, int64(len(input)), "sha256:"+hex.EncodeToString(sum[:]), bytes.NewReader(input),
+	)
+	if err != nil {
+		return workloads.WorkloadRecord{}, fmt.Errorf("store the workload's input: %w", err)
 	}
+
+	request.Spec.Containers = slices.Clone(request.Spec.Containers)
+	request.Spec.Containers[0].StdinContent = &stored
 
 	// A launch has no place to say that isolation is weaker.
 	record, _, err := a.Module.CreateWorkload(ctx, request)

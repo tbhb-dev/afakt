@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
@@ -265,7 +266,7 @@ func (p Provider) Clean(dir string) error {
 		return errors.Join(err)
 	}
 
-	return errors.Join(discardBoot(dir), lock.Unlock())
+	return errors.Join(discardBoot(dir, vmfiles.Host()), lock.Unlock())
 }
 
 // Answered records the server's last word about the instance in the folder dir.

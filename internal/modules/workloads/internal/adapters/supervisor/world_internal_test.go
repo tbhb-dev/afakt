@@ -44,5 +44,8 @@ func newTestGuest() *testGuest {
 		input:       new(testInput),
 		connections: make(chan *testConnection),
 		accepted:    make(chan *testConnection, 1),
+		workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
+		refusal:     nil,
+		hydrated:    make(chan workloads.GuestHydration, 1),
 	}
 }

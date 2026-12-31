@@ -21,6 +21,7 @@ import (
 	server "go.tbhb.dev/afakt/internal/httpapi/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/testutil/apitest"
 )
@@ -215,8 +216,9 @@ func TestSubmit(t *testing.T) {
 	served := serve(t, module)
 
 	got := served.call(t, http.MethodPost, requests, body(`,"model":"big","effort":"max",`+
-		`"timeLimitSeconds":90,"repository":{"folder":"/r","commit":"`+strings.Repeat("a", 40)+
-		`"},"harnessSettings":{"allowedCommands":[{"command":"cat","refusedOptions":["-n"]}]}`))
+		`"timeLimitSeconds":90,"workspace":{"git":{"repository":"https://example.test/w.git",`+
+		`"ref":"v1","branch":"agent/fix","createBranch":true}},`+
+		`"harnessSettings":{"allowedCommands":[{"command":"cat","refusedOptions":["-n"]}]}`))
 	if got.status != http.StatusAccepted || got.location != result ||
 		!strings.Contains(got.body, launchID) {
 		t.Fatalf("accepted: %+v", got)
@@ -224,7 +226,11 @@ func TestSubmit(t *testing.T) {
 
 	want := agents.Launch{
 		LaunchID: "", Harness: "claude", LLMProfile: "claude-code:primary", ImageDigest: "sha256:x",
-		Prompt: "go", TimeLimitSeconds: 90, RepositoryCommit: strings.Repeat("a", 40),
+		Prompt: "go", TimeLimitSeconds: 90,
+		Workspace: &workloads.JobWorkspace{Git: &workloads.JobGit{
+			Repository: "https://example.test/w.git", Ref: "v1", Branch: "agent/fix",
+			CreateBranch: true,
+		}},
 		Model: "big", Effort: "max",
 		HarnessSettings: agents.HarnessSettings{AllowedCommands: []agents.AllowedCommand{
 			{Command: "cat", RefusedOptions: []string{"-n"}},
@@ -263,6 +269,13 @@ func TestSubmitRefusesRequests(t *testing.T) {
 		"a worker":     {requests, body(`,"worker":"alpha"`), invalid, "worker", 400},
 		"empty model":  {requests, body(`,"model":""`), invalid, "model", 400},
 		"empty effort": {requests, body(`,"effort":""`), invalid, "effort", 400},
+		"an empty ref": {
+			requests, body(`,"workspace":{"git":{"repository":"https://example.test/w","ref":""}}`),
+			invalid, "", 400,
+		},
+		"a repository of the old form": {
+			requests, body(`,"repository":{"folder":"/r"}`), invalid, "repository", 400,
+		},
 		"a null list": {
 			requests, body(`,"harnessSettings":{"allowedCommands":null}`), invalid, "", 400,
 		},
@@ -294,7 +307,10 @@ func TestSubmitErrors(t *testing.T) {
 	}{
 		{&agents.FieldError{Field: "harness"}, 400, invalid, "harness"},
 		{agents.ErrPromptTooLarge, 413, "PromptTooLarge", ""},
-		{agents.ErrUnsupportedRepository, 422, "UnsupportedRepository", ""},
+		{
+			&agents.FieldError{Field: "workspace.git.ref", Detail: "has a part that no name has"},
+			400, invalid, "workspace.git.ref",
+		},
 		{fmt.Errorf("read: %w", models.ErrNotFound), 404, "ProfileNotFound", ""},
 		{models.ErrNotReady, 422, "ProfileNotReady", ""},
 		{context.DeadlineExceeded, 504, "Timeout", ""},

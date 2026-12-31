@@ -43,8 +43,6 @@ const (
 	// certificate of the workload's authority. The container has all of it,
 	// read-only, so that nobody in it can move a part.
 	ownFolder = "/usr/lib/afakt/container"
-	// inWorkspace is where a container has Workspace.
-	inWorkspace = "/workspace"
 )
 
 // Connect makes a client of the guest's containerd, for its one namespace.

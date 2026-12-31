@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "What the workspace started with. A workspace without a repository has neither field."
+additionalProperties: false
+properties:
+  commit:
+    $ref: "./ObjectId.yaml"
+  branch:
+    type: "string"
+    description: "The branch that the workspace is on. It's missing with a detached HEAD."
+    maxLength: 255
