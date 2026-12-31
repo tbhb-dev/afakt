@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/testutil/apitest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -185,9 +186,17 @@ func routes(t *testing.T, directory server.Directory) *http.ServeMux {
 	return mux
 }
 
-// owner serves the routes on a socket to the server's own user.
+// owner serves the routes on a socket to the server's own user. A test that needs it
+// skips where the system can't name the user at the other end of a Unix socket, as on
+// Windows, because a server there knows no caller.
 func owner(t *testing.T, directory server.Directory) *sdk.Client {
 	t.Helper()
+
+	// No system reads a user from descriptor 0 here. The error says whether it ever could.
+	_, err := sockets.Peer(0)
+	if errors.Is(err, errors.ErrUnsupported) {
+		t.Skip("the system can't name the user of a Unix socket, so the server knows no caller")
+	}
 
 	var options httpserver.Options
 

@@ -44,8 +44,9 @@ func NewCmdCordon(opts Options, run Runner) *cobra.Command {
 	cmd.Use, cmd.Short = "cordon NAME", "Close a worker to new workloads"
 	cmd.Long = "Mark a worker on the server on this computer as taking no new workloads, " +
 		"such as before you work on its computer. NAME is its name or its ID. What runs " +
-		"there goes on. Until the server chooses workers, a launch that names this worker " +
-		"still runs there.\n\n" +
+		"there goes on, and a workload that the server already gave it still starts there. " +
+		"The server gives it no new workload until afakt worker uncordon, so with no " +
+		"other worker free, a new workload waits.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure, 2 on an interrupt."
 	cmd.Example = "  afakt worker cordon studio"
 	cmd.Args = cli.WrapArgs(cobra.ExactArgs(1))
