@@ -31,7 +31,7 @@ post:
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-
         InvalidRequest: the request is malformed, asks for nothing, names an audience twice or one that doesn't exist,
-        or has a certificate request that the server refuses.
+        or has a certificate request that the server refuses. A request over 64 KiB gets 413 RequestTooLarge.
     '401':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-
@@ -42,9 +42,6 @@ post:
       description: >-
         InstanceNotCurrent: the token's instance isn't the current one. AudienceNotAllowed: the workload's spec doesn't
         allow a token for an audience, which the answer names.
-    '413':
-      $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'RequestTooLarge: the request exceeds 64 KiB.'
     '503':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'DatabaseUnavailable or SigningFailed: send the same request again.'

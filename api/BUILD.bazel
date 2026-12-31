@@ -94,7 +94,10 @@ copy_to_bin(
     srcs = glob([
         "core/v1/README.md",
         "server/*/v1/README.md",
-    ]) + ["//api/%s:readme" % folder for folder in subpackages(include = ["server/*/v1"])],
+    ]) + ["//api/%s:readme" % folder for folder in subpackages(include = ["server/*/v1"])] + [
+        "//api/worker/v1:readme",
+        "//api/workload/v1:readme",
+    ],
     visibility = ["//docs:__pkg__"],
 )
 

@@ -322,20 +322,6 @@ func (response IssueWorkloadTokens403ApplicationProblemPlusJSONResponse) VisitIs
 	return err
 }
 
-type IssueWorkloadTokens413ApplicationProblemPlusJSONResponse Error
-
-func (response IssueWorkloadTokens413ApplicationProblemPlusJSONResponse) VisitIssueWorkloadTokensResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(413)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type IssueWorkloadTokens503ApplicationProblemPlusJSONResponse Error
 
 func (response IssueWorkloadTokens503ApplicationProblemPlusJSONResponse) VisitIssueWorkloadTokensResponse(w http.ResponseWriter) error {
