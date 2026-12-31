@@ -153,6 +153,11 @@ func claimedWithoutStatus(reason string) (agents.Outcome, string) {
 	case workloads.NotStartedReason, workloads.BootFailedReason, workloads.ImageReason,
 		workloads.InputReason:
 		return agents.Failed, WorkloadNotStarted
+	case workloads.RepositoryRefusedReason, workloads.RefNotFoundReason,
+		workloads.BranchNotFoundReason, workloads.CommitNotFoundReason,
+		workloads.WorkspaceFullReason:
+		// The workspace didn't get its files, and the workload says which part failed.
+		return agents.Failed, reason
 	case workloads.DeadlineReason, workloads.ExpiredReason:
 		return agents.TimedOut, TimeLimitReached
 	default:

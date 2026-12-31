@@ -13,6 +13,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/agents/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (
@@ -153,16 +154,18 @@ func refused(t *testing.T, launch agents.Launch, found *profiles, want error) {
 	}
 }
 
-// Safety: a launch with a repository is refused, before anything reads its profile,
-// because a workload can't have one yet.
-func TestSubmitRepository(t *testing.T) {
+// Safety: a launch with a workspace that can't work is refused, before anything reads its
+// profile.
+func TestSubmitWorkspace(t *testing.T) {
 	t.Parallel()
 
 	launch := asked()
-	launch.RepositoryCommit = strings.Repeat("b", 40)
+	launch.Workspace = &workloads.JobWorkspace{Git: &workloads.JobGit{
+		Repository: "http://example.test/widgets.git",
+	}}
 	found := &profiles{state: models.StateReady, err: nil, reads: 0}
 
-	refused(t, launch, found, agents.ErrUnsupportedRepository)
+	refused(t, launch, found, agents.ErrInvalidLaunch)
 
 	if found.reads != 0 {
 		t.Errorf("%d reads of the profile", found.reads)

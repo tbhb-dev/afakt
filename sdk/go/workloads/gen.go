@@ -470,7 +470,7 @@ type WorkloadWorkspaceGit struct {
 	Repository string `json:"repository"`
 }
 
-// WorkloadWorkspaceStatus The start of a workspace from a repository: the commit, and the branch if there is one.
+// WorkloadWorkspaceStatus What a workspace from a repository started with: the commit, and the branch if there is one.
 type WorkloadWorkspaceStatus struct {
 	// Branch The branch that the workspace started on. It's missing with a detached HEAD.
 	Branch *string `json:"branch,omitempty"`

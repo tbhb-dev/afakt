@@ -21,12 +21,13 @@ import (
 )
 
 const (
-	launchPrompt = "say ready"
-	launchAnswer = "ready\n"
+	launchPrompt     = "say ready"
+	launchAnswer     = "ready\n"
+	launchRepository = "https://example.test/widgets.git"
 )
 
-// The whole program takes a launch, stores its prompt, and creates its workload. A
-// stand-in worker claims it, reads the prompt as the input of its main process, and
+// The whole program takes a launch, stores its prompt, and creates its workload with the
+// launch's repository. A stand-in worker claims it, reads the prompt as the input of its main process, and
 // sends the answer, which the launch's result has.
 func TestAgentLaunchWholeProgram(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
@@ -112,7 +113,8 @@ func runLaunchOnStandIn(t *testing.T, apiSocket, linkSocket string) string {
 
 	receipt := claimed.JSON200.Receipt
 	if receipt.StdinContent == nil || receipt.StdinContent.Size != len(launchPrompt) ||
-		strings.Contains(strings.Join(receipt.Command, " "), launchPrompt) {
+		strings.Contains(strings.Join(receipt.Command, " "), launchPrompt) ||
+		receipt.Workspace == nil || receipt.Workspace.Git.Repository != launchRepository {
 		t.Fatalf("the receipt is %+v", receipt)
 	}
 
@@ -200,7 +202,8 @@ func submitPaddedLaunch(t *testing.T, transport *http.Client) string {
 
 	request := strings.Repeat(" ", 1200<<10) +
 		`{"harness":"claude","llmProfile":"claude-code:route-test","imageDigest":"sha256:` +
-		strings.Repeat("a", 64) + `","prompt":"` + launchPrompt + `"}`
+		strings.Repeat("a", 64) + `","prompt":"` + launchPrompt + `",` +
+		`"workspace":{"git":{"repository":"` + launchRepository + `"}}}`
 
 	status, body := doBody(t, transport, testAPI+"/api/v1/agent-launch-requests", request)
 

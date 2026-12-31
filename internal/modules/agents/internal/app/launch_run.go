@@ -98,7 +98,7 @@ func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
 				Image:   workloads.PrivateImage + "@" + launch.ImageDigest,
 				Command: domain.Command(launch),
 			}},
-			LLMProfile: launch.LLMProfile, Credentials: nil,
+			LLMProfile: launch.LLMProfile, Credentials: nil, Workspace: launch.Workspace,
 		},
 	}
 }
