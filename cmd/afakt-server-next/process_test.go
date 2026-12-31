@@ -61,7 +61,7 @@ func TestProgramAnswersHealth(t *testing.T) {
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
-	dir := t.TempDir()
+	dir := dataFolder(t)
 	cmd := runProgram(t, dir, binary, "health.log", os.DevNull)
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()

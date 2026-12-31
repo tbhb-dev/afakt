@@ -17,6 +17,7 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/workflow"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/temporalserver"
 )
 
@@ -47,15 +48,30 @@ func capturedModules(captured *moduleDeps) moduleSet {
 	return mods
 }
 
-// temporalFolder returns a new folder for a test that runs the built-in Temporal in it.
-// Temporal keeps its database open until the process ends, and Windows can't remove an
+// dataFolder returns a new data folder that the server accepts. Windows takes its sockets
+// only in a folder that has the access list that afakt sets.
+func dataFolder(t *testing.T) string {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	err := files.MakePrivate(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return dir
+}
+
+// temporalFolder returns a new data folder for a test that runs the built-in Temporal in
+// it. Temporal keeps its database open until the process ends, and Windows can't remove an
 // open file. So the removal may fail there, which t.TempDir would report as a failure.
 func temporalFolder(t *testing.T) string {
 	t.Helper()
 
 	dir := filepath.Join(os.TempDir(), "server-"+rand.Text())
 
-	err := os.Mkdir(dir, 0o700)
+	err := files.MakePrivate(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +191,7 @@ func TestOutsideTemporal(t *testing.T) {
 		}
 	})
 
-	dir := t.TempDir()
+	dir := dataFolder(t)
 
 	var deps moduleDeps
 

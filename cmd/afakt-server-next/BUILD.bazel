@@ -151,6 +151,7 @@ go_test(
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
         "//internal/platform/events/nats",
+        "//internal/platform/osdrivers/files",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/temporalserver",
         "//internal/platform/testutil",
