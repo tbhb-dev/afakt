@@ -80,7 +80,9 @@ go_test(
         "sockets_windows_test.go",
     ],
     embed = [":sockets"],
-    deps = select({
+    deps = [
+        "//internal/platform/osdrivers/folders/folderstest",
+    ] + select({
         "@rules_go//go/platform:windows": [
             "//internal/platform/osdrivers/files",
             "//internal/platform/osdrivers/folders",

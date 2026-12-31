@@ -622,6 +622,19 @@ jobs:
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
           ${{ runner.os == 'Windows' && '//internal/platform/httpserver:httpserver_test' || '' }}
+          ${{ runner.os == 'Windows' && '//cmd/afakt-worker-next:afakt-worker-next_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/modules/workloads:workloads_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/modules/workloads/internal/domain:domain_test' || '' }}
+          ${{ runner.os == 'Windows' &&
+          '//internal/modules/workloads/internal/adapters/workerapi:workerapi_test' || '' }}
+          ${{ runner.os == 'Windows' &&
+          '//internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test' || '' }}
+          ${{ runner.os == 'Windows' &&
+          '//internal/modules/workloads/internal/adapters/vmprovider/local:local_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/platform/atomicfile:atomicfile_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/platform/health:health_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/platform/ownership:ownership_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/platform/privatefolder:privatefolder_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/workloads/internal/domain:domain_test
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test

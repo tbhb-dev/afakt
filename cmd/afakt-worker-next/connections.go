@@ -41,7 +41,7 @@ var (
 	)
 	errRelativeLinkPath = errors.New("server link socket path must be absolute")
 	errLinkNotSocket    = errors.New("server link path is a symlink or not a Unix socket")
-	errLinkOtherUser    = errors.New("server link socket belongs to another user")
+	errLinkOtherUser    = errors.New("server link socket may be another user's")
 	errLinkPeerOther    = errors.New("server on link socket does not run as this user")
 )
 
@@ -131,13 +131,12 @@ func acquireWorkerFolder(
 // reachable.
 type linkConn struct {
 	socket    string
-	uid       int
 	timing    probeTiming
 	reachable atomic.Bool
 }
 
 func newLinkConn(socket string, timing probeTiming) *linkConn {
-	return &linkConn{socket: socket, uid: os.Geteuid(), timing: timing, reachable: atomic.Bool{}}
+	return &linkConn{socket: socket, timing: timing, reachable: atomic.Bool{}}
 }
 
 // config says how a client reaches the server: over link.sock, and only while the
@@ -169,17 +168,15 @@ func (l *linkConn) checkSocket() error {
 		return fmt.Errorf("%w: %q", errRelativeLinkPath, l.socket)
 	}
 
-	owner, err := files.SocketOwner(l.socket)
+	err := sockets.CheckOwner(l.socket)
 
 	switch {
-	case errors.Is(err, errors.ErrUnsupported):
-		return fmt.Errorf("check server link socket: %w", err)
-	case errors.Is(err, os.ErrInvalid):
+	case errors.Is(err, sockets.ErrNotSocket):
 		return fmt.Errorf("%w: %q", errLinkNotSocket, l.socket)
+	case errors.Is(err, os.ErrPermission):
+		return fmt.Errorf("%w: %q: %w", errLinkOtherUser, l.socket, err)
 	case err != nil:
 		return fmt.Errorf("server link socket unavailable: %w", err)
-	case owner != l.uid:
-		return fmt.Errorf("%w: %q", errLinkOtherUser, l.socket)
 	}
 
 	return nil

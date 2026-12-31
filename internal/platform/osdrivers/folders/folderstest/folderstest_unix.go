@@ -45,6 +45,13 @@ func Short(tb testing.TB) string {
 	return folder
 }
 
+// ShortAbsolute is Short with a whole path, for a program that takes no other.
+func ShortAbsolute(tb testing.TB) string {
+	tb.Helper()
+
+	return Short(tb)
+}
+
 // Open lets every user read the folder, by its access list. It skips a test on a system
 // without such a list to change.
 func Open(tb testing.TB, _ string) {

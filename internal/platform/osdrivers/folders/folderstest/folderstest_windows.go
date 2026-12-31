@@ -7,6 +7,7 @@ package folderstest
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -29,7 +30,30 @@ var ErrNotPrivate = files.ErrNotPrivate
 func Short(tb testing.TB) string {
 	tb.Helper()
 
-	folder, err := os.MkdirTemp(".", "a")
+	return private(tb, ".")
+}
+
+// ShortAbsolute is Short with a whole path, for a program that takes no other. It's in the
+// temporary folder, or in the nearest folder above that which is short enough.
+func ShortAbsolute(tb testing.TB) string {
+	tb.Helper()
+
+	// A socket's path has 107 bytes, less the new folder's name and the socket's.
+	const longest = 80
+
+	parent := os.TempDir()
+	for len(parent) > longest && filepath.Dir(parent) != parent {
+		parent = filepath.Dir(parent)
+	}
+
+	return private(tb, parent)
+}
+
+// private returns a new folder in parent that only this user can open.
+func private(tb testing.TB, parent string) string {
+	tb.Helper()
+
+	folder, err := os.MkdirTemp(parent, "a")
 	if err != nil {
 		tb.Fatal(err)
 	}

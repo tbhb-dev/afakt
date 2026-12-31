@@ -21,3 +21,7 @@ func Commands() map[string]hypervisor.Command { return nil }
 // IsolationLevel is the Hyper-V group's: without afakt's VM service, the worker's
 // account controls every virtual machine on its computer.
 func IsolationLevel() string { return workloads.HyperVGroup }
+
+// TakesLaunches says whether a worker here takes launches, after its check of this
+// computer returned checked.
+func TakesLaunches(checked error) bool { return checked == nil }

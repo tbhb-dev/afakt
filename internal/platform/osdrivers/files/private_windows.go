@@ -134,5 +134,3 @@ func rules(descriptor *windows.SECURITY_DESCRIPTOR) []string {
 
 	return found
 }
-
-func owner(os.FileInfo) (int, bool) { return 0, false }

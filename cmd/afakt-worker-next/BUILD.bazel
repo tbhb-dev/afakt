@@ -61,6 +61,7 @@ go_test(
     embed = [":afakt-worker-next_lib"],
     deps = [
         "//internal/platform/cli",
+        "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/osdrivers/process",
         "//internal/platform/osdrivers/sockets",
         "//sdk/go",
