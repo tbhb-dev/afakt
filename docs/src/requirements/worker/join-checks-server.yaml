@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb5d5w4he37vj1my00esaxsz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a worker joins
+  system: worker
+  shall: check for the server's own ID before it sends the token
+x-afakt-reason: >-
+  Each worker and each workload has a certificate from the same authority as the server. One
+  of them that answers at the server's address would otherwise get a token that joins a
+  worker.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  wrong-servers:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestTokenOnlyForTheServerOfTheString` answers at the address with another worker's certificate, a workload's, one for the host name, and the server's of another trust domain or authority. No join and no renewal sends a byte of a request. No program uses the join before W7, which switches all workers at once."

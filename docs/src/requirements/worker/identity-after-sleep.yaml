@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb5d5yqzfwj9h3nhbgp2k57e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a computer wakes up after its certificates have ended
+  system: worker
+  shall: get a new one without a person
+x-afakt-reason: >-
+  A certificate lasts an hour, and a laptop sleeps for a night. A person who had to join the
+  worker again each morning couldn't leave work running on it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  clock-jumps:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestAfterASleep` moves the wall clock on by three hours and by 30 days while timers stand still, and the next request works. `TestRunLooksAtTheClock` renews within a minute without a request. No program uses the session before W7, which switches all workers at once."
