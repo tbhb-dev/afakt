@@ -4,14 +4,17 @@
 package program
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
@@ -63,6 +66,8 @@ func play(role string) {
 		}
 
 		_, _ = fmt.Print(err)
+	case "holds":
+		os.Exit(playHolds())
 	case "other":
 		_, _ = fmt.Print(os.Getpid(), " ", os.Args[1:])
 
@@ -72,6 +77,173 @@ func play(role string) {
 	os.Exit(1)
 }
 
+// playHolds holds its version, and after a line on its input, says where the
+// program beside it is.
+func playHolds() int {
+	err := Hold("v1")
+	if err != nil {
+		_, _ = fmt.Println(err)
+
+		return 1
+	}
+
+	_, _ = fmt.Println("held")
+
+	_, err = bufio.NewReader(os.Stdin).ReadString('\n')
+
+	path, findErr := Find("other")
+	_, _ = fmt.Println(path)
+
+	if errors.Join(err, findErr) != nil {
+		return 1
+	}
+
+	return 0
+}
+
+// copyTest writes a copy of this test to path.
+func copyTest(t *testing.T, path string) {
+	t.Helper()
+
+	self, err := os.Executable()
+	content, readErr := os.ReadFile(filepath.Clean(self))
+
+	root, rootErr := os.OpenRoot(filepath.Dir(path))
+
+	// A program that another test starts meanwhile would keep this file open for
+	// writing, and then Linux can refuse to run it: "text file busy".
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
+	err = errors.Join(err, readErr, rootErr)
+	if err == nil {
+		err = errors.Join(root.WriteFile(filepath.Base(path), content, 0o700), root.Close())
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// startHolding starts the program at path, waits until it holds its version, and
+// returns where to write to it and what it says.
+func startHolding(t *testing.T, path string) (io.Writer, *bufio.Reader) {
+	t.Helper()
+
+	command := exec.CommandContext(t.Context(), path)
+	command.Env = []string{played + "=holds"}
+	input, inErr := command.StdinPipe()
+	output, outErr := command.StdoutPipe()
+
+	err := errors.Join(inErr, outErr)
+	if err == nil {
+		err = command.Start()
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = errors.Join(command.Process.Kill(), command.Wait()) })
+
+	said := bufio.NewReader(output)
+
+	line, err := said.ReadString('\n')
+	if err != nil || strings.TrimSpace(line) != "held" {
+		t.Fatalf("it didn't start through the link: %q, %v", line, err)
+	}
+
+	return input, said
+}
+
+// checkFree checks that nobody holds the lock at path.
+func checkFree(t *testing.T, path string) {
+	t.Helper()
+
+	lock, err := files.TryLock(path, files.Exclusive)
+	if err != nil || lock.Unlock() != nil {
+		t.Errorf("the version that the link leads to is held: %v", err)
+	}
+}
+
+// exeSuffix is what the system puts after the name of a program.
+func exeSuffix() string {
+	if strings.EqualFold(filepath.Ext(os.Args[0]), ".exe") {
+		return ".exe"
+	}
+
+	return ""
+}
+
+// makeLink links a folder as afaktup does: with a junction on Windows, where a
+// symbolic link needs a privilege.
+func makeLink(t *testing.T, link, target string) {
+	t.Helper()
+
+	var err error
+	if exeSuffix() != "" {
+		//nolint:gosec // The test's own folders.
+		err = exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", link, target).Run()
+	} else {
+		err = os.Symlink(target, link)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A program that starts through a link holds its own version's lock, and still
+// finds that version's programs after the link moved.
+func TestHoldThroughLink(t *testing.T) {
+	t.Parallel()
+
+	first, other := "first"+exeSuffix(), "other"+exeSuffix()
+
+	root, err := files.Resolve(t.TempDir()) // As the program reports it.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	old, oldLock := install(t, root, installed)
+	next, nextLock := install(t, root, "versions/v2")
+	link := filepath.Join(root, "current")
+
+	copyTest(t, filepath.Join(old, first))
+	copyTest(t, filepath.Join(old, other))
+
+	makeLink(t, link, old)
+
+	// Go can't resolve a path through a junction, so Hold must not ask it to.
+	_, err = filepath.EvalSymlinks(filepath.Join(link, first))
+	if exeSuffix() != "" && err == nil {
+		t.Error("Go resolves a junction, so this test no longer shows what broke")
+	}
+
+	input, said := startHolding(t, filepath.Join(link, first))
+
+	err = os.Remove(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	makeLink(t, link, next)
+
+	_, err = files.TryLock(oldLock, files.Exclusive)
+	if !errors.Is(err, files.ErrLocked) {
+		t.Errorf("its own version isn't held: %v", err)
+	}
+
+	checkFree(t, nextLock)
+
+	_, err = io.WriteString(input, "\n")
+
+	line, readErr := said.ReadString('\n')
+	if want := filepath.Join(old, other); err != nil || strings.TrimSpace(line) != want {
+		t.Errorf("after the move, it finds %q, want %q: %v", line, want, errors.Join(err, readErr))
+	}
+}
+
 // A program that a link led to becomes the one beside it, and not beside the link.
 func TestBecome(t *testing.T) {
 	t.Parallel()
@@ -79,7 +251,7 @@ func TestBecome(t *testing.T) {
 	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
 	self, selfErr := Find(name) // This test is beside itself, too.
 	content, readErr := os.ReadFile(filepath.Clean(self))
-	folder, folderErr := filepath.EvalSymlinks(t.TempDir()) // As the program reports it.
+	folder, folderErr := files.Resolve(t.TempDir()) // As the program reports it.
 	first, other := filepath.Join(folder, "first"), filepath.Join(folder, "other")
 	link := filepath.Join(t.TempDir(), "link")
 

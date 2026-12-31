@@ -67,7 +67,16 @@ After the trial of a new version, `afaktup install` starts `afakt` through the l
 
 At the screen, `afakt` works. Do nothing.
 
-For SSH, your account needs administrator's rights. Each account has its own installation. Another account's install doesn't help you. This step deletes the junction and leaves the versions: run `cmd /c rmdir "%LOCALAPPDATA%\Programs\afakt-next\current"`. Then download `afaktup` again, and run it with `install` in an administrator's session.
+For SSH, your account needs administrator's rights. Each account has its own installation. Another account's install doesn't help you.
+
+An install makes two junctions, `current` and `updater`. Delete both, or the next install fails at the one that stays. These steps leave the versions alone:
+
+```text
+cmd /c rmdir "%LOCALAPPDATA%\Programs\afakt-next\current"
+cmd /c rmdir "%LOCALAPPDATA%\Programs\afakt-next\updater"
+```
+
+Then download `afaktup` again, and run it with `install` in an administrator's session.
 
 Nobody has tried these steps with `afaktup`. Without administrator's rights, you can't use `afakt` over SSH.
 
