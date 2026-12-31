@@ -13,7 +13,10 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
+        "//internal/modules/faults",
+        "//internal/modules/workloads/faults",
         "//internal/modules/workloads/internal/handover",
+        "//internal/platform/retry",
         "//internal/platform/spiffe",
         "//sdk/go",
         "//sdk/go/workload",

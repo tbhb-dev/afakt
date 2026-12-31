@@ -25,24 +25,16 @@ const Domain = "prod.example.com"
 // Token is the made-up token that [Serve] gives a supervisor.
 const Token = "made-up.supervisor.token"
 
-// Server is a stand-in for the workload API of a server.
-type Server struct {
-	// Access is what a supervisor needs to reach the server.
-	Access handover.Access
-	// Authority signed the server's certificate.
-	Authority *spiffetest.Authority
-}
-
-// Serve serves handler until the test ends, with the certificate of the server.
-func Serve(tb testing.TB, handler http.Handler) Server {
+// Serve serves handler until the test ends, as the workload API of a server. It returns
+// what a supervisor needs to reach it.
+func Serve(tb testing.TB, handler http.Handler) handover.Access {
 	tb.Helper()
 
 	authority := spiffetest.NewAuthority(tb, Domain)
 	// For its listener alone, on a port of loopback that the system picks.
 	listener := httptest.NewUnstartedServer(nil).Listener
-	origin := Listen(tb, listener, authority.Server(tb), handler)
 
-	return Server{Access: AccessTo(tb, authority, origin), Authority: authority}
+	return AccessTo(tb, authority, Listen(tb, listener, authority.Server(tb), handler))
 }
 
 // AccessTo is what a supervisor gets for the server of authority at origin.

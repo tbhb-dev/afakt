@@ -15,9 +15,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/faults"
+	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workload"
@@ -28,9 +32,12 @@ const (
 	// 32768 characters each, and even with JSON escapes such an answer fits.
 	MaxAnswer = 8 << 20
 
-	// The first wait after a request that another try can get past. Each one that
-	// follows is twice as long, up to the longest.
-	firstPause, longestPause = 500 * time.Millisecond, 2 * time.Second
+	// The time for all tries of one request and the waits between them. It covers a
+	// restart of the server.
+	credentialsLimit = 2 * time.Minute
+	// More tries than fit into that time, so that the time ends them and not their
+	// number: after the first few, each wait is seconds long.
+	credentialsTries = 100
 )
 
 var (
@@ -50,10 +57,19 @@ var (
 type Client struct {
 	transport *sdk.Client
 	wire      *workload.Client
+	reporter  faults.Reporter
 }
 
-// New returns the client for what a worker gave. It opens no connection.
-func New(access handover.Access) (*Client, error) {
+// New returns the client for what a worker gave. It opens no connection. reporter
+// gets the faults that requests meet, and nil drops them.
+func New(access handover.Access, reporter faults.Reporter) (*Client, error) {
+	// What no later try could get past ends here. sdk.New below refuses an address
+	// that isn't https.
+	origin, err := url.Parse(access.Origin)
+	if err != nil || origin.Hostname() == "" || access.Token.Reveal() == "" {
+		return nil, errAccess
+	}
+
 	var bundle spiffe.Bundle
 
 	domain, err := spiffe.ParseTrustDomain(access.TrustDomain)
@@ -84,70 +100,71 @@ func New(access handover.Access) (*Client, error) {
 		return nil, errAccess
 	}
 
-	return &Client{transport: transport, wire: wire}, nil
+	return &Client{transport: transport, wire: wire, reporter: reporter}, nil
 }
 
 // Close closes the connection.
 func (c *Client) Close() { c.transport.CloseIdleConnections() }
 
 // Credentials returns the server's answer with the credentials of the instance's
-// workload, whose body the caller closes. While the server is away, or says to try
-// again, it asks again until ctx ends.
+// workload, whose body the caller closes. While the server is away, or answers 502,
+// 503, or 504, it asks again for up to two minutes. An earlier deadline of ctx ends it
+// sooner, and a caller that cancels ctx gets [context.Canceled].
 func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Response, error) {
-	for pause := firstPause; ; pause = min(pause+pause, longestPause) {
-		answer, err := c.wire.GetInstanceCredentials(ctx, instanceID, nil)
-		if err == nil {
-			return answer, nil
-		}
+	var answer *http.Response
 
-		failed := reasonOf(err)
-
-		// The cause of a context that ended says more than the request's own error.
-		cause := context.Cause(ctx)
-		if cause == nil && failed.passes {
-			select {
-			case <-ctx.Done():
-				cause = context.Cause(ctx)
-			case <-time.After(pause):
-				continue
-			}
-		}
-
-		if cause != nil {
-			return nil, fmt.Errorf("%w: %w", failed.why, cause)
-		}
-
-		return nil, failed.why
+	limits := retry.Options{
+		Operation: "workloadapi.credentials",
+		Subject:   instanceID,
+		Limit:     credentialsLimit,
+		Tries:     credentialsTries,
+		Again:     []faults.FailureMode{workloadfaults.CredentialDeliveryBreaks()},
+		Reporter:  c.reporter,
 	}
+
+	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
+		response, err := c.wire.GetInstanceCredentials(ctx, instanceID, nil)
+		if err != nil {
+			return reasonOf(err)
+		}
+
+		answer = response
+
+		// The SDK has read a JSON answer whole by now, up to MaxAnswer, and closing that
+		// does nothing. So the body stays readable after this, and after Retry has ended
+		// the context of the try.
+		return errors.Join(response.Body.Close())
+	})
+	// The cause of a context that ended says more than the last try's error.
+	if err != nil && ctx.Err() != nil && !errors.Is(err, context.Cause(ctx)) {
+		err = fmt.Errorf("%w: %w", err, context.Cause(ctx))
+	}
+
+	return answer, err
 }
 
-// failure is why a request failed, in our own words.
-type failure struct {
-	why    error
-	passes bool // Another try can get past it.
-}
-
-// reasonOf says why a request failed. The server's text and the transport's error stay
-// out, because they can quote what was sent or answered.
-func reasonOf(err error) failure {
+// reasonOf says why a request failed, in our own words. The server's text and the
+// transport's error stay out, because they can quote what was sent or answered. Only
+// a failure that another try can get past names a fault.
+func reasonOf(err error) error {
 	if refused, ok := errors.AsType[*sdk.Error](err); ok {
 		why := fmt.Errorf("%w (HTTP %d)", ErrRefused, refused.Status)
 
 		switch refused.Status {
 		case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-			return failure{why, true}
+			return faults.Wrap(workloadfaults.CredentialDeliveryBreaks(), "", why)
 		default:
-			return failure{why, false}
+			return why
 		}
 	}
 
 	if _, checked := errors.AsType[*spiffe.RefusalError](err); checked {
-		return failure{ErrWrongServer, false}
+		return ErrWrongServer
 	}
 
 	if errors.Is(err, sdk.ErrAnswerTooLarge) {
-		return failure{errTooLarge, false}
+		return errTooLarge
 	}
 
-	return failure{ErrAway, true}
+	return faults.Wrap(workloadfaults.CredentialDeliveryBreaks(), "", ErrAway)
 }
