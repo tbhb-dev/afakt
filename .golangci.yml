@@ -544,6 +544,22 @@ linters:
       - path: '(^|/)internal/modules/workloads/internal/osdrivers/windows/hcs/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows job, thread, and process APIs with struct pointers
+      - path: '(^|/)internal/platform/osdrivers/windows/jobobject/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/linux/proxysandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls the macOS sandbox functions through cgo with C strings
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/macos/proxysandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows AppContainer and process-attribute functions with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/osdrivers/windows/proxysandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
       - path: '(^|/)internal/driver/linux/vmsandbox/[^/]+\.go$'
         linters: [depguard]
