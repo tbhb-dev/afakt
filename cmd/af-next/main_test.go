@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -72,4 +73,55 @@ func TestRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWorkflowsHelp(t *testing.T) {
+	t.Parallel()
+
+	const (
+		group    = "workflows"
+		helpFlag = "--help"
+	)
+
+	status, out, stderr := captureRun(t, helpFlag)
+	if status != 0 || stderr != "" || !slices.Contains(strings.Fields(out), group) {
+		t.Errorf("root help = (%d, %q, %q), want workflows listed", status, out, stderr)
+	}
+
+	status, plainHelp, stderr := captureRun(t, group)
+	if status != 0 || stderr != "" || !strings.Contains(plainHelp, "af workflows") {
+		t.Errorf("workflows = (%d, %q, %q), want command help", status, plainHelp, stderr)
+	}
+
+	status, out, stderr = captureRun(t, group, helpFlag)
+	if status != 0 || stderr != "" || out != plainHelp {
+		t.Errorf("workflows --help = (%d, %q, %q), want plain invocation help %q",
+			status, out, stderr, plainHelp)
+	}
+}
+
+func TestWorkflowsRejectsArguments(t *testing.T) {
+	t.Parallel()
+
+	status, out, stderr := captureRun(t, "workflows", "list")
+	if status != 1 || out != "" || !strings.HasPrefix(stderr, "error: usage:") {
+		t.Errorf("workflows list = (%d, %q, %q), want usage error", status, out, stderr)
+	}
+}
+
+func captureRun(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+
+	var out, stderr bytes.Buffer
+
+	status := run(t.Context(), cli.Process{
+		Args:      args,
+		Stdin:     strings.NewReader(""),
+		Stdout:    &out,
+		Stderr:    &stderr,
+		LookupEnv: func(string) (string, bool) { return "", false },
+		Version:   "test-build",
+	})
+
+	return status, out.String(), stderr.String()
 }

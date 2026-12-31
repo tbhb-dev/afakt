@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	knowledgeaf "go.tbhb.dev/afakt/internal/modules/knowledge/af"
+	workflowsaf "go.tbhb.dev/afakt/internal/modules/workflows/af"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
@@ -21,6 +22,7 @@ func registerModules(
 	}
 
 	knowledge.RegisterCLI(root)
+	workflowsaf.RegisterCLI(root)
 
 	return nil
 }
