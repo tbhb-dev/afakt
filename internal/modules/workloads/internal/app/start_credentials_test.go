@@ -131,23 +131,23 @@ func TestStartCredentialsPlaceholder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, value := range []string{"ghp_fixture", ""} {
-		service := app.NewClaims(app.Deps{
+	ask := func(value string) ([]workloads.Credential, error) {
+		return app.NewClaims(app.Deps{
 			Store:            credentialRecords{store},
 			CredentialTokens: placeholderTokens{readFixtureToken, nil, value},
-		})
+		}).Credentials(t.Context(), claim)
+	}
 
-		list, err := service.Credentials(t.Context(), claim)
+	list, err := ask("ghp_fixture")
+	if err != nil || len(list) != 1 || list[0].Placeholder == nil ||
+		list[0].Placeholder.Value != "ghp_fixture" ||
+		list[0].Placeholder.EnvNames[0] != "GH_TOKEN" {
+		t.Errorf("got %v, %v", list, err)
+	}
 
-		switch {
-		case value == "":
-			if list != nil || !errors.Is(err, workloads.ErrCredentialsUnavailable) {
-				t.Errorf("no placeholder text: %v, %v", list, err)
-			}
-		case err != nil || len(list) != 1 || list[0].Placeholder == nil ||
-			list[0].Placeholder.Value != value || list[0].Placeholder.EnvNames[0] != "GH_TOKEN":
-			t.Errorf("got %v, %v", list, err)
-		}
+	list, err = ask("")
+	if list != nil || !errors.Is(err, workloads.ErrCredentialsUnavailable) {
+		t.Errorf("no placeholder text: %v, %v", list, err)
 	}
 }
 
@@ -180,13 +180,17 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 		tokens app.CredentialTokens
 		want   error
 	}{
-		"no secrets":  {nil, workloads.ErrCredentialsUnavailable},
-		"wrong type":  {placeholderTokens{nil, workloads.ErrInvalidWorkload, ""}, workloads.ErrInvalidWorkload},
-		"no answer":   {placeholderTokens{nil, errTokenProvider, ""}, errTokenProvider},
+		"no secrets": {nil, workloads.ErrCredentialsUnavailable},
+		"wrong type": {
+			placeholderTokens{nil, workloads.ErrInvalidWorkload, ""},
+			workloads.ErrInvalidWorkload,
+		},
+		"no answer": {placeholderTokens{nil, errTokenProvider, ""}, errTokenProvider},
 	} {
 		store := oneStart()
 		saved := len(store.workloads)
-		reports := app.NewReportService(app.Deps{Store: store, CredentialTokens: test.tokens}, "test")
+		deps := app.Deps{Store: store, CredentialTokens: test.tokens}
+		reports := app.NewReportService(deps, "test")
 
 		_, err := reports.CreateWorkload(t.Context(), request)
 		if !errors.Is(err, test.want) || len(store.workloads) != saved {
