@@ -25,7 +25,7 @@ func TestStandInFailsUnlessATestStartsIt(t *testing.T) {
 	first := here.first()
 
 	lone := here.program(first.Path, "version")
-	lone.Env = []string{"HOME=" + here.home}
+	lone.Env = []string{"HOME=" + here.home, "LOCALAPPDATA=" + here.home}
 	here.run(lone, 1, "only afaktup's end-to-end test")
 
 	unlisted := here.program(first.Path, "version")
@@ -58,7 +58,7 @@ func TestStandInFailsUnlessATestStartsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	here.run(here.program(first.Path, "version"), 1, "version is missing")
+	here.run(here.program(first.Path, "version"), 1, "find the version")
 }
 
 func TestInstall(t *testing.T) {
@@ -71,20 +71,20 @@ func TestInstall(t *testing.T) {
 	one := here.publish()
 	here.run(here.first(), 0, one)
 	here.expect(one, one, one)
-	here.started(firstStarts()...)
+	here.started(here.firstStarts()...)
 
 	afakt := filepath.Join(here.bin, "afakt")
 	here.run(here.program(afakt), 0, one)
 	here.started("afakt")
 
 	// A second install repairs the first.
-	err := os.Remove(filepath.Join(here.root, "versions", one, "afakt"))
+	err := os.Remove(filepath.Join(here.root, "versions", one, exe(afaktName)))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	here.run(here.program(filepath.Join(here.bin, "afaktup"), "install"), 0, one)
-	here.started("afaktup-install") // Both links are current, so nothing is on trial.
+	here.started(here.installStarts()...) // Both links are current, so nothing is on trial.
 	here.run(here.program(afakt), 0, one)
 }
 
@@ -151,8 +151,14 @@ func TestInstallAfterADrop(t *testing.T) {
 func (w *world) expectAfaktOnly(bin, version, stderr string) {
 	w.Helper()
 
+	// Where the commands are the current version, all its programs are there.
+	want := []string{afaktName}
+	if w.inPlace {
+		want = w.names(filepath.Join(w.root, "versions", version))
+	}
+
 	commands := w.names(bin)
-	if !slices.Equal(commands, []string{afaktName}) ||
+	if !slices.Equal(commands, want) ||
 		!strings.Contains(stderr, "try afaktup check of") {
 		w.Fatalf("commands %v, stderr %s", commands, stderr)
 	}
@@ -183,7 +189,8 @@ func TestUpdateReportsRetryWait(t *testing.T) {
 }
 
 // An update runs with nobody there. It moves both versions, and leaves the commands
-// in ~/.local/bin as a person left them.
+// in ~/.local/bin as a person left them. Windows has no commands of their own to
+// leave: there, the commands are the current version.
 func TestUpdateLeavesCommands(t *testing.T) {
 	t.Parallel()
 
@@ -196,15 +203,9 @@ func TestUpdateLeavesCommands(t *testing.T) {
 			here.run(here.first(), 0, one)
 
 			bin := here.bin
-			afakt := filepath.Join(bin, "afakt")
 
-			err := os.Remove(afakt)
-			if theirs != "" {
-				err = errors.Join(err, os.WriteFile(afakt, []byte(theirs), 0o600))
-			}
-
-			if err != nil {
-				t.Fatal(err)
+			if !here.inPlace {
+				here.replaceCommand(theirs)
 			}
 
 			next := here.publish()
@@ -219,11 +220,34 @@ func TestUpdateLeavesCommands(t *testing.T) {
 
 			here.expect(next, next, one, next)
 
-			content, err := fs.ReadFile(os.DirFS(bin), "afakt")
+			if here.inPlace {
+				here.run(here.program(filepath.Join(bin, afaktName)), 0, next)
+
+				return
+			}
+
+			content, err := fs.ReadFile(os.DirFS(bin), afaktName)
 			if string(content) != theirs || errors.Is(err, os.ErrNotExist) != (theirs == "") {
 				t.Errorf("afakt now has %q: %v", content, err)
 			}
 		})
+	}
+}
+
+// replaceCommand removes the command afakt, and puts a file with content in its
+// place unless content is empty.
+func (w *world) replaceCommand(content string) {
+	w.Helper()
+
+	afakt := filepath.Join(w.bin, afaktName)
+
+	err := os.Remove(afakt)
+	if content != "" {
+		err = errors.Join(err, os.WriteFile(afakt, []byte(content), 0o600))
+	}
+
+	if err != nil {
+		w.Fatal(err)
 	}
 }
 
@@ -233,7 +257,12 @@ func TestForeignFile(t *testing.T) {
 	here := newWorld(t)
 	one := here.publish()
 
-	theirs := filepath.Join(here.bin, "afakt")
+	// Where the commands are the current version, a file in that link's place is
+	// in the way, and elsewhere one in a command's place.
+	theirs := filepath.Join(here.bin, afaktName)
+	if here.inPlace {
+		theirs = here.bin
+	}
 
 	err := errors.Join(os.MkdirAll(filepath.Dir(theirs), 0o700),
 		os.WriteFile(theirs, []byte("x"), 0o600))
@@ -258,5 +287,5 @@ func TestForeignFile(t *testing.T) {
 
 	here.run(here.first(), 0, one)
 	here.expect(one, one, one)
-	here.run(here.program(theirs), 0, one)
+	here.run(here.program(filepath.Join(here.bin, afaktName)), 0, one)
 }

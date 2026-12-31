@@ -478,3 +478,31 @@ func TestFolderEndPrecedesLateStop(t *testing.T) {
 		}
 	})
 }
+
+// Safety: only an instance that still has to boot, with an input that its folder
+// doesn't have, waits for the worker to fetch it.
+func TestFolderNeedsInput(t *testing.T) {
+	t.Parallel()
+
+	var needs workloads.Folder
+
+	needs.Unbooted, needs.StdinContent = true, new(workloads.ContentRef)
+
+	for name, test := range map[string]struct {
+		change func(*workloads.Folder)
+		want   bool
+	}{
+		"without it": {func(*workloads.Folder) {}, true},
+		"booted":     {func(f *workloads.Folder) { f.Unbooted = false }, false},
+		"none":       {func(f *workloads.Folder) { f.StdinContent = nil }, false},
+		"there":      {func(f *workloads.Folder) { f.HasInput = true }, false},
+		"ending":     {func(f *workloads.Folder) { f.Cause = new(workloads.Cause) }, false},
+	} {
+		folder := needs
+		test.change(&folder)
+
+		if got := folder.NeedsInput(); got != test.want {
+			t.Errorf("%s: got %t", name, got)
+		}
+	}
+}

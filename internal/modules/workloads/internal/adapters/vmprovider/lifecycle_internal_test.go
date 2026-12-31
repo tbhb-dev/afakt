@@ -28,6 +28,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
@@ -37,17 +38,6 @@ const (
 	fixtureProfile   = "claude-code:main"
 	fixtureBootError = "fixture supervisor ends before sign-in"
 )
-
-type fixtureDriver struct {
-	hypervisor.None
-
-	machine *endingVM
-}
-
-//nolint:ireturn // The fixture implements the VM provider's driver contract.
-func (f fixtureDriver) Start(context.Context, workloads.Machine) (hypervisor.VM, error) {
-	return f.machine, nil
-}
 
 type fixtureSession struct {
 	standIn
@@ -196,7 +186,9 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 		PrepareDisks(plan.Assets),
 		writeBoot(instance.Dir, plan),
 		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord,
-			attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Number: 1}),
+			attempted{
+				ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Run: 1, Number: 1,
+			}),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -254,7 +246,7 @@ func serveFixture(
 		defer func() { _ = lock.Unlock() }()
 
 		stopped <- serve(stopping, supervise, func(string) hypervisor.Driver {
-			return fixtureDriver{None: hypervisor.None{}, machine: machine}
+			return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
 		})
 	}()
 
@@ -375,7 +367,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 
 	// Each boot goes the real way, over what the one before has left.
 	for boot, cause := range []string{"", "", workloads.BootFailedReason} {
-		err := provider.RunInstance(ctx, instance, free)
+		err := provider.RunInstance(ctx, instance, 1, free)
 		if !errors.Is(err, workloads.ErrStopped) {
 			t.Fatalf("boot %d = %v, want %v", boot+1, err, workloads.ErrStopped)
 		}
@@ -385,7 +377,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 		}
 	}
 
-	err := provider.RunInstance(ctx, instance, free)
+	err := provider.RunInstance(ctx, instance, 1, free)
 	if err != nil {
 		t.Fatalf("after the last boot: %v", err)
 	}
@@ -415,7 +407,7 @@ func TestKilledSupervisorBootsAgain(t *testing.T) {
 	for boot := 1; boot < maxBoots; boot++ {
 		ended := make(chan error, 1)
 
-		go func() { ended <- provider.RunInstance(ctx, instance, free) }()
+		go func() { ended <- provider.RunInstance(ctx, instance, 1, free) }()
 
 		kill(ctx, t, filepath.Join(instance.Dir, "pids"), boot)
 
@@ -484,7 +476,7 @@ func TestSupervisorThatRefusesAKillIsEnded(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
-	err = provider.RunInstance(ctx, instance, free)
+	err = provider.RunInstance(ctx, instance, 1, free)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("boot = %v, want %v", err, context.DeadlineExceeded)
 	}
@@ -541,7 +533,7 @@ func TestGuestFailsAfterTheFirstAnswer(t *testing.T) {
 
 	var boots launches
 
-	err = provider.bootOnce(ctx, instance, free, boots.launch)
+	err = provider.bootOnce(ctx, instance, 1, free, boots.launch)
 	if err != nil || boots.count != 1 || latestBoot(t, instance.Dir).Number != 2 {
 		t.Fatalf("booted %d times: %v", boots.count, err)
 	}

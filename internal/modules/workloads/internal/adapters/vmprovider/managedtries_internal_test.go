@@ -170,7 +170,7 @@ func bootUntil(t *testing.T, provider Provider, instance workloads.Folder, good 
 	}
 
 	for range maxBoots + 2 {
-		_ = provider.bootOnce(t.Context(), instance, free, launch)
+		_ = provider.bootOnce(t.Context(), instance, 1, free, launch)
 	}
 
 	return identities
@@ -237,10 +237,11 @@ func failEachBoot(t *testing.T, provider Provider, instance workloads.Folder, te
 	}
 
 	for number, launch := range test.boots {
-		_ = startedAgain(provider).bootOnce(ctx, instance, free, launch)
+		run := int64(number) + 1
+		_ = startedAgain(provider).bootOnce(ctx, instance, run, free, launch)
 
-		if got := latestBoot(t, instance.Dir).Number; got != number+1 {
-			t.Fatalf("counted %d boots, want %d", got, number+1)
+		if got := latestBoot(t, instance.Dir); got.Number != number+1 || got.Run != run {
+			t.Fatalf("boot %d by run %d is recorded as %+v", number+1, run, got)
 		}
 
 		if number+1 == maxBoots {
@@ -261,7 +262,7 @@ func TestBootRetryWaitsForTheMachine(t *testing.T) {
 	t.Parallel()
 
 	provider, instance := claimedInstance(t, time.Time{})
-	_ = provider.bootOnce(t.Context(), instance, free, endsAt(nil))
+	_ = provider.bootOnce(t.Context(), instance, 1, free, endsAt(nil))
 
 	left := []string{scratchDisk, workspaceDisk, imageFile, vmImageFile}
 	for _, name := range append(left, inputFile) {
@@ -289,7 +290,7 @@ func TestBootRetryWaitsForTheMachine(t *testing.T) {
 
 	booted := false
 
-	err = provider.bootOnce(t.Context(), instance, free,
+	err = provider.bootOnce(t.Context(), instance, 1, free,
 		func(_ context.Context, instance workloads.Folder, lock *files.Lock, _ due) error {
 			booted = true
 
@@ -316,7 +317,7 @@ func TestBootRetryEndsAtALimit(t *testing.T) {
 		t.Parallel()
 
 		provider, instance := claimedInstance(t, time.Time{})
-		_ = provider.bootOnce(t.Context(), instance, free, endsAt(errFull))
+		_ = provider.bootOnce(t.Context(), instance, 1, free, endsAt(errFull))
 
 		err := provider.Cause(instance, workloads.Cause{
 			Reason: workloads.StoppedReason, At: time.Now(), Grace: 0,
@@ -344,7 +345,7 @@ func TestBootRetryEndsAtALimit(t *testing.T) {
 			t.Parallel()
 
 			provider, instance := claimedInstance(t, time.Time{})
-			_ = provider.bootOnce(t.Context(), instance, free, endsAt(errFull))
+			_ = provider.bootOnce(t.Context(), instance, 1, free, endsAt(errFull))
 
 			var claim claimed
 
@@ -383,7 +384,7 @@ func TestBootRetryNotAfterTheMarker(t *testing.T) {
 			ctx = stopped
 		}
 
-		_ = provider.bootOnce(ctx, instance, free, marks(t, test.result))
+		_ = provider.bootOnce(ctx, instance, 1, free, marks(t, test.result))
 		again := startedAgain(provider)
 
 		assertNoBoot(t, again, instance, free, nil, "")
@@ -415,7 +416,7 @@ func TestBootRetryDamagedCount(t *testing.T) {
 
 		var boots launches
 
-		err := provider.bootOnce(t.Context(), instance, free, boots.launch)
+		err := provider.bootOnce(t.Context(), instance, 1, free, boots.launch)
 		found := provider.Instances(t.Context())
 
 		if err == nil || boots.count != 0 || len(found.Unread) != 1 {
@@ -534,12 +535,12 @@ func (m *bootModel) launch(
 func (m *bootModel) apply(event string, step atomicfile.Step) {
 	switch event {
 	case bootEvent:
-		_ = m.provider.bootOnce(m.t.Context(), m.instance, free, m.launch)
+		_ = m.provider.bootOnce(m.t.Context(), m.instance, 1, free, m.launch)
 	case "crashes":
 		ended, cancel := context.WithCancel(m.t.Context())
 		cancel()
 
-		_ = m.provider.bootOnce(ended, m.instance, free, m.launch)
+		_ = m.provider.bootOnce(ended, m.instance, 1, free, m.launch)
 	case "fails":
 		m.failure = errFull
 	case "marks":

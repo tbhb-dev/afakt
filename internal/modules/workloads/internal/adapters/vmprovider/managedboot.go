@@ -29,12 +29,13 @@ type due struct {
 
 // bootOnce boots the instance with launch, unless it isn't due. It holds the
 // folder's lock from the checks on, and launch takes that over. Before launch,
-// it counts the boot. A boot that fails before the marker leaves the instance
-// due for a later call, and the last of maxBoots ends it as failed. One that the
-// end of ctx cuts off counts too, and records no reason: the worker stops, and
-// the one that starts again boots the next one.
+// it counts the boot, with the run of the worker's program that boots. A boot that
+// fails before the marker leaves the instance due for a later call, and the last
+// of maxBoots ends it as failed. One that the end of ctx cuts off counts too, and
+// records no reason: the worker stops, and the one that starts again boots the
+// next one.
 func (p Provider) bootOnce(
-	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
 	launch func(context.Context, workloads.Folder, *files.Lock, due) error,
 ) error {
 	lock, taken, err := takeFolder(instance.Dir)
@@ -61,7 +62,7 @@ func (p Provider) bootOnce(
 
 	number := ready.boots + 1
 
-	err = p.countBoot(instance.Dir, ready.intent.ManagedInstance, number)
+	err = p.countBoot(instance.Dir, ready.intent.ManagedInstance, number, run)
 	if err != nil {
 		return err
 	}

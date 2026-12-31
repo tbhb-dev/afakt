@@ -43,6 +43,7 @@ func readClaim(
 
 	folder.Claimed = found && record.Ended == ""
 	folder.Deadline, folder.ExpiresAt = record.Deadline, record.ExpiresAt
+	folder.StdinContent = record.StdinContent
 
 	// The file appears only once it's whole.
 	_, noInput := os.Lstat(filepath.Join(dir, inputFile))
@@ -88,7 +89,7 @@ func ranToEnd(dir string) bool {
 	attempt, attemptErr := readAttempt(dir, record.ManagedInstance)
 
 	return errors.Join(instanceErr, err, attemptErr) == nil && boot.hasEnd && !boot.finished.Lost &&
-		boot.contradiction(record.ManagedInstance) == "" && boot.marker == attempt
+		boot.contradiction(record.ManagedInstance) == "" && boot.marker == attempt.marked
 }
 
 // bootRecords are the records that a supervisor writes.

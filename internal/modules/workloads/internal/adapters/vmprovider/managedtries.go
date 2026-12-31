@@ -20,14 +20,6 @@ import (
 // worker cuts off counts, too.
 const maxBoots = 3
 
-// attempted is the record of the latest boot of an instance. Each boot replaces
-// it.
-type attempted struct {
-	marked
-
-	Number int `json:"number"` // From 1 to maxBoots.
-}
-
 // readAttempted reads the record of the latest boot of instance. It's false for
 // an instance that hasn't booted.
 func readAttempted(dir string, instance ManagedInstance) (attempted, bool, error) {
@@ -46,10 +38,11 @@ func readAttempted(dir string, instance ManagedInstance) (attempted, bool, error
 	return record, true, nil
 }
 
-// countBoot stores that the boot with this number begins, under a new identity.
-func (p Provider) countBoot(dir string, instance ManagedInstance, number int) error {
+// countBoot stores that the boot with this number begins, under a new identity,
+// by the worker's program with this run.
+func (p Provider) countBoot(dir string, instance ManagedInstance, number int, run int64) error {
 	data, err := json.Marshal(attempted{
-		ManagedInstance: instance, Boot: rand.Text(), Number: number,
+		ManagedInstance: instance, Boot: rand.Text(), Run: run, Number: number,
 	})
 	if err != nil {
 		return errors.Join(err)

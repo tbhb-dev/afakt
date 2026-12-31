@@ -55,7 +55,7 @@ func recorderOf(dir string) *recorder {
 	err := errors.Join(
 		writeRecord(writer, dir, claimRecord, claim),
 		writeRecord(writer, dir, attemptRecord, attempted{
-			ManagedInstance: record.ManagedInstance, Boot: "b", Number: 1,
+			ManagedInstance: record.ManagedInstance, Boot: "b", Run: 1, Number: 1,
 		}),
 	)
 	if err != nil {
@@ -439,10 +439,14 @@ func TestRecorderClaim(t *testing.T) {
 
 	rec.worker = "worker_01kc000000e008000000000001"
 
+	// A boot after a restart of the worker names the run that boots, and the
+	// receipt keeps the run that claimed.
+	rec.run = 2
+
 	got, receipt, err := rec.claim()
 	if err != nil || got.InstanceID != instance.InstanceID ||
 		got.Reservation != instance.Reservation ||
-		got.WorkerID != rec.worker || got.Run != 1 || receipt.Run != got.Run ||
+		got.WorkerID != rec.worker || got.Run != 2 || receipt.Run != 1 ||
 		!receipt.Deadline.Equal(deadline) ||
 		receipt.LLMProfile != fixtureProfile {
 		t.Errorf("claim = %+v, receipt = %+v, err = %v", got, receipt, err)
