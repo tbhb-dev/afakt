@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5b38psf8r92axyw73smv1m
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a worker sends the ID of another worker's instance
+  system: server
+  shall: answer as if the instance didn't exist
+x-afakt-reason: Somebody who took over a worker's computer shouldn't learn of other workers' instances, or get a token or the credentials of their workloads.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  token-answer:
+    method: test
+    level: part
+    shows: "`TestSQLite` and `TestPostgres` in `internal/modules/workloads/internal/store` ask whether a worker may get a token for another worker's instance: claimed, reserved, or ended. Each answer is the one for an instance that doesn't exist, in the text too. No route of the worker API calls this yet, so each route below `/v1/workload-instances/{id}/` still needs its test."
+---

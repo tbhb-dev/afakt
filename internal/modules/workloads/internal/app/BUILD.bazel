@@ -30,6 +30,7 @@ go_library(
         "instance_result.go",
         "instance_save.go",
         "instance_stop.go",
+        "instance_vouch.go",
         "machine_boot.go",
         "machine_guest.go",
         "store.go",
