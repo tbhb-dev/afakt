@@ -24,6 +24,7 @@ var (
 	errGuestIdentity = errors.New("the boot has an incomplete guest identity")
 	errGuestKey      = errors.New("encode the boot's private key")
 	errSignedIn      = errors.New("the workload proxy did not report the guest's sign-in")
+	errSilent        = errors.New("it said nothing in time")
 )
 
 // Supervisor starts the sibling proxy and gives it its orders.
@@ -184,11 +185,11 @@ func noSignIn(port *guestPort, err error) error {
 }
 
 // signedIn waits for the proxy's first message, which says that the guest has signed in. late ends the wait for a
-// proxy that says nothing.
+// proxy that says nothing, also for one that never starts its answer.
 func signedIn(
 	ctx context.Context, proxy *orders, late <-chan time.Time,
 ) (*inbox, string, error) {
-	received, err := proxy.messages(ctx)
+	received, err := proxy.messages(ctx, late)
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %w", errSignedIn, err)
 	}
@@ -201,7 +202,7 @@ func signedIn(
 	select {
 	case said, open = <-received.messages:
 	case <-late:
-		return nil, "", fmt.Errorf("%w: it said nothing in time", errSignedIn)
+		return nil, "", fmt.Errorf("%w: %w", errSignedIn, errSilent)
 	}
 
 	switch {
