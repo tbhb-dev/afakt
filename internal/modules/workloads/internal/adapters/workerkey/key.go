@@ -8,7 +8,6 @@ package workerkey
 
 import (
 	"context"
-	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -16,12 +15,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey/osdrivers/keyplace"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerrecord"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 // itemPrefix starts the key's name in the store. A server of the same user deletes
@@ -52,7 +51,7 @@ type Keeper struct {
 	inFile bool
 
 	mu  sync.Mutex
-	key crypto.Signer // Nil until it's read.
+	key spiffe.Key // The zero value until it's read.
 	// fresh is a new key that isn't stored yet. A write without an answer can
 	// still finish later, so each try writes the same key.
 	fresh secrets.Bytes
@@ -63,7 +62,7 @@ type Keeper struct {
 func New(folder workerrecord.Folder, store Store) *Keeper {
 	return &Keeper{
 		folder: folder, store: store, inFile: keyplace.InFile(),
-		mu: sync.Mutex{}, key: nil, fresh: secrets.Bytes{},
+		mu: sync.Mutex{}, key: spiffe.Key{}, fresh: secrets.Bytes{},
 	}
 }
 
@@ -75,22 +74,24 @@ func (*Keeper) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, ma
 // it has the key once, and then keeps it. A new key is for a worker that hasn't
 // joined: after a join, a missing key is [ErrKeyLost]. A key that can't be read or
 // stored is an error, and no other key or place takes over.
-func (k *Keeper) Key(ctx context.Context) (crypto.Signer, error) {
+func (k *Keeper) Key(ctx context.Context) (spiffe.Key, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 
-	if k.key != nil {
+	var none spiffe.Key
+
+	if k.key.Reveal() != nil {
 		return k.key, nil
 	}
 
 	server, err := k.folder.Read()
 	if err != nil && !errors.Is(err, workerrecord.ErrNoServer) {
-		return nil, err
+		return none, err
 	}
 
 	where, err := k.place()
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 
 	stored, err := where.read(ctx)
@@ -107,7 +108,7 @@ func (k *Keeper) Key(ctx context.Context) (crypto.Signer, error) {
 	}
 
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 
 	k.fresh = secrets.Bytes{}
@@ -131,13 +132,15 @@ func (k *Keeper) Delete(ctx context.Context) error {
 		return failed("delete", err)
 	}
 
-	k.key, k.fresh = nil, secrets.Bytes{}
+	k.key, k.fresh = spiffe.Key{}, secrets.Bytes{}
 
 	return nil
 }
 
 // create returns a new key once it's stored.
-func (k *Keeper) create(ctx context.Context, where place) (crypto.Signer, error) {
+func (k *Keeper) create(ctx context.Context, where place) (spiffe.Key, error) {
+	var none spiffe.Key
+
 	der := k.fresh.Reveal()
 	if der == nil {
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -146,7 +149,7 @@ func (k *Keeper) create(ctx context.Context, where place) (crypto.Signer, error)
 		}
 
 		if err != nil {
-			return nil, fmt.Errorf("make the worker's lasting key: %w", err)
+			return none, fmt.Errorf("make the worker's lasting key: %w", err)
 		}
 
 		k.fresh = secrets.NewBytes(der)
@@ -154,7 +157,7 @@ func (k *Keeper) create(ctx context.Context, where place) (crypto.Signer, error)
 
 	err := where.write(ctx, der)
 	if err != nil {
-		return nil, failed("store", err)
+		return none, failed("store", err)
 	}
 
 	return parse(der)
@@ -181,15 +184,15 @@ func (k *Keeper) place() (place, error) {
 
 // parse reads a stored key. The errors of the decoders could tell of its content,
 // so none of them goes on.
-func parse(der []byte) (crypto.Signer, error) {
+func parse(der []byte) (spiffe.Key, error) {
 	decoded, err := x509.ParsePKCS8PrivateKey(der)
 
 	key, isECDSA := decoded.(*ecdsa.PrivateKey)
 	if err != nil || !isECDSA || key.Curve != elliptic.P256() {
-		return nil, fmt.Errorf("%w: it isn't a P-256 key in PKCS #8", ErrKeyBroken)
+		return spiffe.Key{}, fmt.Errorf("%w: it isn't a P-256 key in PKCS #8", ErrKeyBroken)
 	}
 
-	return signer{public: key.Public(), sign: key.Sign}, nil
+	return spiffe.NewKey(key), nil
 }
 
 // failed says what didn't work, and what a person can do about it.
@@ -213,30 +216,4 @@ func failed(doing string, err error) error {
 	return fmt.Errorf("%s the worker's lasting key: %w%s", doing, err, advice)
 }
 
-// signer signs with the lasting key and never gives it out. It holds a function,
-// because fmt prints what a pointer or a slice field holds.
-type signer struct {
-	public crypto.PublicKey
-	sign   func(io.Reader, []byte, crypto.SignerOpts) ([]byte, error)
-}
-
-// Public returns the public half.
-func (s signer) Public() crypto.PublicKey { return s.public }
-
-// Sign signs digest.
-func (s signer) Sign(random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
-	return s.sign(random, digest, opts)
-}
-
 const mask = "[secret]"
-
-// Format covers every verb of fmt.
-func (signer) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, mask) }
-
-func (signer) String() string { return mask }
-
-// MarshalText masks the key in structured encodings.
-func (signer) MarshalText() ([]byte, error) { return []byte(mask), nil }
-
-// LogValue implements slog.LogValuer.
-func (signer) LogValue() slog.Value { return slog.StringValue(mask) }

@@ -20,7 +20,6 @@ go_library(
         "//internal/modules/workloads/internal/adapters/workerkey/osdrivers/keyplace",
         "//internal/modules/workloads/internal/adapters/workerrecord",
         "//internal/platform/spiffe",
-        "//vendor/github.com/go-jose/go-jose/v4/cryptosigner",
     ],
 )
 
@@ -37,5 +36,6 @@ go_test(
         "//internal/modules/secrets/secretstest",
         "//internal/modules/workloads/internal/adapters/workerrecord",
         "//internal/platform/atomicfile",
+        "//internal/platform/spiffe",
     ],
 )

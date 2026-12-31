@@ -8,7 +8,6 @@ package workerapi_test
 
 import (
 	"context"
-	"crypto"
 	"crypto/ecdsa"
 	"crypto/tls"
 	"crypto/x509"
@@ -201,10 +200,10 @@ type keys struct {
 	h *home
 }
 
-func (k keys) Key(ctx context.Context) (crypto.Signer, error) {
+func (k keys) Key(ctx context.Context) (spiffe.Key, error) {
 	err := k.h.before(stepReadKey)
 	if err != nil {
-		return nil, err
+		return spiffe.Key{}, err
 	}
 
 	return k.LastingKey.Key(ctx)

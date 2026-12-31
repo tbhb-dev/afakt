@@ -8,7 +8,6 @@ package workerapi_test
 
 import (
 	"context"
-	"crypto"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json/jsontext"
@@ -105,7 +104,9 @@ func (world *fake) Remove() error { return nil }
 
 func (world *fake) Delete(context.Context) error { return nil }
 
-func (world *fake) Key(context.Context) (crypto.Signer, error) { return newKeyPair(world.t), nil }
+func (world *fake) Key(context.Context) (spiffe.Key, error) {
+	return spiffe.NewKey(newKeyPair(world.t)), nil
+}
 
 func (world *fake) Statement(context.Context, spiffe.ID, spiffe.Secret, time.Time) (
 	spiffe.Secret, error,

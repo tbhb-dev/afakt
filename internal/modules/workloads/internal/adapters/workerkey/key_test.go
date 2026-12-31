@@ -26,6 +26,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/afaktworker"
@@ -33,6 +34,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerrecord"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 var errFull = errors.New("the disk is full")
@@ -115,10 +117,11 @@ func files(t *testing.T, home workerrecord.Folder) []string {
 }
 
 // signs checks that the key signs, and returns its public half.
-func signs(t *testing.T, key crypto.Signer) *ecdsa.PublicKey {
+func signs(t *testing.T, held spiffe.Key) *ecdsa.PublicKey {
 	t.Helper()
 
-	if key == nil {
+	key, isSigner := held.Reveal().(crypto.Signer)
+	if !isSigner {
 		t.Fatal("no key")
 
 		return nil
@@ -248,6 +251,95 @@ func checkPlace(t *testing.T, home workerrecord.Folder, kept *store, inFile bool
 	}
 }
 
+// A worker signs its statement with the key, new or read again from its place, and
+// the server's check takes it, at a join and at a renewal.
+func TestKeySignsStatements(t *testing.T) {
+	t.Parallel()
+
+	domain, domainErr := spiffe.ParseTrustDomain("prod.example.com")
+	token, tokenErr := spiffe.WorkerTokenID(domain, "made-up-token")
+	worker, workerErr := spiffe.WorkerID(domain, "made-up-worker")
+
+	err := errors.Join(domainErr, tokenErr, workerErr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	each(t, func(t *testing.T, inFile bool) {
+		t.Helper()
+
+		home, kept := folder(t), newStore()
+
+		made, err := workerkey.New(home, kept).KeepInFile(inFile).Key(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// The server keeps this half from the join.
+		registered := signs(t, made)
+
+		join(t, home)
+
+		read, err := workerkey.New(home, kept).KeepInFile(inFile).Key(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, key := range []spiffe.Key{made, read} {
+			checkJoinStatement(t, key, token, registered)
+			checkRenewalStatement(t, key, worker, registered)
+		}
+	})
+}
+
+func checkJoinStatement(t *testing.T, key spiffe.Key, token spiffe.ID, public *ecdsa.PublicKey) {
+	t.Helper()
+
+	request, now := spiffe.NewSecret("made-up certificate request"), time.Now()
+
+	statement, err := spiffe.SignStatement(key, token, request, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = spiffe.CheckJoinStatement(statement,
+		spiffe.JoinToken{Subject: token, Expiry: now.Add(time.Hour), ID: "made-up"},
+		public, request, now)
+	if err != nil {
+		t.Errorf("the server refuses the join: %v", err)
+	}
+}
+
+func checkRenewalStatement(
+	t *testing.T,
+	key spiffe.Key,
+	worker spiffe.ID,
+	public *ecdsa.PublicKey,
+) {
+	t.Helper()
+
+	request, now := spiffe.NewSecret("made-up certificate request"), time.Now()
+
+	statement, err := spiffe.SignStatement(key, worker, request, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lasting := func(spiffe.ID) (crypto.PublicKey, error) { return public, nil }
+	authorization := spiffe.NewSecret("Bearer " + statement.Reveal())
+
+	got, err := spiffe.CheckRenewalStatement(
+		authorization,
+		worker.TrustDomain(),
+		lasting,
+		request,
+		now,
+	)
+	if err != nil || got != worker {
+		t.Errorf("the server refuses the renewal: %v", err)
+	}
+}
+
 // Two workers of one user don't share a key.
 func TestTwoWorkers(t *testing.T) {
 	t.Parallel()
@@ -337,11 +429,11 @@ func key(t *testing.T, keeper *workerkey.Keeper) *ecdsa.PublicKey {
 	return signs(t, made)
 }
 
-func refused(t *testing.T, got crypto.Signer, err, want error, says string) {
+func refused(t *testing.T, got spiffe.Key, err, want error, says string) {
 	t.Helper()
 
-	if got != nil || !errors.Is(err, want) || !strings.Contains(err.Error(), says) {
-		t.Errorf("got a key: %t, %v; want %v that says %q", got != nil, err, want, says)
+	if got.Reveal() != nil || !errors.Is(err, want) || !strings.Contains(err.Error(), says) {
+		t.Errorf("got a key: %t, %v; want %v that says %q", got.Reveal() != nil, err, want, says)
 	}
 }
 
@@ -442,7 +534,7 @@ func TestBrokenRecord(t *testing.T) {
 		keeper := workerkey.New(home, kept).KeepInFile(inFile)
 		got, err := keeper.Key(t.Context())
 
-		if got != nil || err == nil || !strings.Contains(err.Error(), "server.json") ||
+		if got.Reveal() != nil || err == nil || !strings.Contains(err.Error(), "server.json") ||
 			len(kept.wrote) != 0 || len(files(t, home)) != 1 {
 			t.Fatalf("a broken record: %v, folder %v", err, files(t, home))
 		}
@@ -599,8 +691,8 @@ func TestKeyFileThatIsNotPrivate(t *testing.T) {
 			before, beforeErr := os.ReadFile(filepath.Clean(target))
 			got, err := workerkey.New(home, newStore()).KeepInFile(true).Key(t.Context())
 
-			if got != nil || err == nil || !strings.Contains(err.Error(), path) {
-				t.Fatalf("got a key: %t, %v", got != nil, err)
+			if got.Reveal() != nil || err == nil || !strings.Contains(err.Error(), path) {
+				t.Fatalf("got a key: %t, %v", got.Reveal() != nil, err)
 			}
 
 			after, afterErr := os.ReadFile(filepath.Clean(target))
@@ -739,7 +831,7 @@ func TestMissingFolder(t *testing.T) {
 		home.Path = filepath.Join(home.Path, "no")
 
 		got, err := workerkey.New(home, kept).KeepInFile(inFile).Key(t.Context())
-		if got != nil || err == nil || len(kept.wrote) != 0 {
+		if got.Reveal() != nil || err == nil || len(kept.wrote) != 0 {
 			t.Fatalf("a missing folder: %v", err)
 		}
 	})
@@ -781,8 +873,8 @@ func TestKeyIsNotInText(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger.Info("key", "key", made, "held", struct{ hidden crypto.Signer }{made})
-	printAll(t, &printed, made, struct{ Key, hidden crypto.Signer }{made, made}, keeper)
+	logger.Info("key", "key", made, "held", struct{ hidden spiffe.Key }{made})
+	printAll(t, &printed, made, struct{ Key, hidden spiffe.Key }{made, made}, keeper)
 
 	for _, der := range kept.wrote {
 		search(t, printed.String(), der)

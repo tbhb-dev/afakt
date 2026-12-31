@@ -59,10 +59,10 @@ func TestCredentialManager(t *testing.T) {
 		return
 	}
 
-	public, comparable := first.Public().(interface {
-		Equal(other crypto.PublicKey) bool
+	private, comparable := first.Reveal().(interface {
+		Equal(other crypto.PrivateKey) bool
 	})
-	if !comparable || !public.Equal(again.Public()) {
+	if !comparable || !private.Equal(again.Reveal()) {
 		t.Error("the key changed at a restart")
 	}
 }

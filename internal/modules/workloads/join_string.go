@@ -72,17 +72,21 @@ func (j JoinString) Encode() (string, error) {
 		return "", err
 	}
 
-	// Only the bundle could fail to encode, and check has read it.
+	// check reads the bundle alone. In the string's object it's one level deeper,
+	// which can be too deep for the encoder.
 	data, err := json.Marshal(joinParts{
 		j.Address, j.TrustDomain, j.TrustBundle, j.JoinToken.Reveal(),
 	})
+	if err != nil {
+		return "", badJoinString(trustBundlePart + " nests too deep")
+	}
 
 	text := joinPrefix + base64.RawURLEncoding.EncodeToString(data)
 	if len(text) > maxJoinSize {
 		return "", badJoinString("it's longer than 16 KiB")
 	}
 
-	return text, errors.Join(err)
+	return text, nil
 }
 
 // ParseJoinString reads a pasted string. White space around it is fine.

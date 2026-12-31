@@ -130,7 +130,7 @@ type Records interface {
 // LastingKey is the key that proves a worker after a restart.
 type LastingKey interface {
 	// Key returns the stored key, or makes one and stores it.
-	Key(ctx context.Context) (crypto.Signer, error)
+	Key(ctx context.Context) (spiffe.Key, error)
 	Statement(ctx context.Context, subject spiffe.ID, request spiffe.Secret, now time.Time) (
 		spiffe.Secret, error)
 	Delete(ctx context.Context) error
@@ -225,7 +225,7 @@ type Joined struct {
 // invitation is a join string that has been read.
 type invitation struct {
 	address, domain string
-	token, subject  spiffe.Secret
+	token           spiffe.Secret
 	tokenID         spiffe.ID
 	bundle          spiffe.Bundle
 	bundleText      jsontext.Value
@@ -241,7 +241,7 @@ func readInvitation(pasted workloads.CredentialToken) (invitation, error) {
 
 	read := invitation{
 		address: text.Address, domain: text.TrustDomain,
-		token: spiffe.NewSecret(text.JoinToken.Reveal()), subject: spiffe.Secret{},
+		token: spiffe.NewSecret(text.JoinToken.Reveal()),
 		tokenID: spiffe.ID{}, bundle: spiffe.Bundle{}, bundleText: text.TrustBundle,
 	}
 
@@ -341,7 +341,14 @@ func (j *Joiner) publicKey(ctx context.Context) (string, error) {
 
 	key, err := j.member.Key.Key(ctx)
 	if err == nil {
-		der, err = x509.MarshalPKIXPublicKey(key.Public())
+		// A key that can't sign has no public half, which x509 refuses.
+		var public crypto.PublicKey
+
+		if private, signs := key.Reveal().(crypto.Signer); signs {
+			public = private.Public()
+		}
+
+		der, err = x509.MarshalPKIXPublicKey(public)
 	}
 
 	if err != nil {

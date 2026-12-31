@@ -13,8 +13,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/go-jose/go-jose/v4/cryptosigner"
-
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
@@ -28,9 +26,7 @@ func (k *Keeper) Statement(
 		return spiffe.Secret{}, err
 	}
 
-	// The key never comes out of its signer, and go-jose takes such a one only
-	// through this.
-	return spiffe.SignStatement(spiffe.NewKey(cryptosigner.Opaque(key)), subject, request, now)
+	return spiffe.SignStatement(key, subject, request, now)
 }
 
 // NewRequest makes the key of one certificate, which stays in memory, and the
