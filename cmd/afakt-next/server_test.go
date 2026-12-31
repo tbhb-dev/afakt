@@ -218,10 +218,10 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 
 	want := "error: unknown-result: " + newerAdvice + " The server's answer can't be read, " +
 		"so it may have the value, as the secret work."
-	instance := "use the secret: " + e2eProgram + " " + socketOption + " /tmp/"
+	start := "use the secret: " + e2eProgram + " " + socketOption + " /tmp/"
 	end := " workload create --image IMAGE --github-token work\n"
 
-	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, instance) ||
+	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, start) ||
 		!strings.HasSuffix(stderr, end) {
 		t.Errorf("secret create: %q", stderr)
 	}

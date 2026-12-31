@@ -23,7 +23,7 @@ properties:
     pattern: '^[A-Z][A-Za-z]*$'
   startedAt:
     description: >-
-      When the main process started, in RFC 3339. Without it, the worker saw no instance. That doesn't prove that the
+      When the main process started, in RFC 3339. Without it, the worker saw no start. That doesn't prove that the
       command never ran.
     type: string
     maxLength: 35
