@@ -116,9 +116,9 @@ Every command goes through the server, including when the worker runs on the sam
 | --- | --- | --- |
 | `create` | The worker claims a server reservation before boot. The instance waits in the database until the scheduler finds room | See [Workload scheduling](scheduling.md) |
 | `stop`, `delete`, `update`, `prune` | The server records the change. For stops, the worker learns what to stop in its report answer and sends the stop through the control socket | The row is enough while the instance waits. The [Workload workflow](workflows/workload/index.md) follows lifecycle changes in the server and finishes pending deletions. How the server delivers a named stop during a database outage remains open in the [effect-first design](../audit/writing.md#effect-first) |
-| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor-server connection | They only read, or send data back and forth |
-| `kill` | The supervisor-server connection. It doesn't wait for its [audit record](../audit/writing.md#one-rule-for-each-branch) (proposed) | It works at once and doesn't change the spec |
-| Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor-server connection, and a guest could control the proxy |
+| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The [proxy-server connection](../../../terms/proxy-server-connection.md) | They only read, or send data back and forth |
+| `kill` | The proxy-server connection. It doesn't wait for its [audit record](../audit/writing.md#one-rule-for-each-branch) (proposed) | It works at once and doesn't change the spec |
+| Destroying or pausing the virtual machine | The worker, the control socket | It has to work while the proxy hangs, or while the supervisor-server connection is down |
 | `view`, `list`, and for a `Finished` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
 `run` is a `create` with an `attach` (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
@@ -344,13 +344,16 @@ An instance is `Lost` when afakt can't tell anymore what's in the virtual machin
 | The supervisor ended without writing down how | Its lock on the workload's folder is free, and the [record of the end](supervision.md#adoption) is missing. This only counts once the containers exist. Before that, no command has run, and the worker prepares the workload again |
 | The connection to the guest broke | The guest hasn't come back for 30 seconds |
 | The guest rebooted (proposed) | It returns with another boot ID |
-| The proxy or the hypervisor process ended | The supervisor sees it |
+| The proxy ended, before the step for a [second session](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) | The supervisor sees it, and destroys the virtual machine |
+| The proxy ended, from that step on | A new proxy starts, and the guest doesn't come back to it within [30 seconds](../../../rfcs/0019-workload-trust-boundary/processes.md#a-broken-guest-proxy-connection) |
+| The hypervisor process ended | The supervisor sees it |
 | The host failed | Its worker finds the free lock after a restart. If the host doesn't come back, somebody [removes the worker with its workloads](scheduling.md#commands-for-workers) (proposed) |
 | A quarantine ended with a destroy | The supervisor did it |
 
 - **`Lost` is final for an instance, and not for its workload.** [Crashes](instances.md#crashes) says what comes next. After a quarantine that ends with a destroy, or the removal of a host, the workload is `Blocked`.
+- **A proxy that ends during a quarantine** leaves the machine paused, so that end doesn't make the instance `Lost`.
 - **A silent worker alone doesn't make an instance `Lost`.** It may still be working, and shows as unreachable. Only a person can end it, with [`delete --force`](scheduling.md#commands-for-workers) (proposed).
-- **If a removed host comes back,** the server tells its worker so. The worker destroys the virtual machines that still run there, but keeps their disks. Then it registers as a new one (proposed).
+- **If a removed host comes back,** the server tells its worker so. The worker destroys the virtual machines that still run there, but keeps their disks. It needs a new token to [join again](../../../rfcs/0023-spiffe-identities/joining.md#after-a-join).
 - **[Deletion by age](storage.md#deletion-by-age)** says how long the disks and the output stay.
 
 ## Compared with Docker

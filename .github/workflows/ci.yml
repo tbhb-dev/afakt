@@ -626,6 +626,7 @@ jobs:
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //internal/httpapi/worker:worker_test //internal/httpapi/workers:workers_test
+          //internal/platform/testutil/cli:cli_test //internal/modules/workloads/internal/cli/afakt/worker/...
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # Verbose, so that the log names each test of installing and updating that
       # ran or skipped.

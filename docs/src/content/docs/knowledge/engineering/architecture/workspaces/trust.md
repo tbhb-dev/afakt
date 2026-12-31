@@ -54,8 +54,8 @@ The server now keeps the patch, and a hostile guest can put any text into it. A 
 **A guest can't:**
 
 - **Read another workspace.** Each workload gets only its own disks, and each disk only the one virtual machine that claimed it ([C3](../../security/controls/separate-disks.md)). A workload from a [snapshot](../workloads/snapshots.md) gets a copy on disks of its own.
-- **Push to the forge without a credential for that.** In [the build workflow](../workloads/snapshots.md#the-build-workflow), the maker doesn't get one, unlike the one-off workload that runs after the hooks.
-- **Keep the forge's token.** The token never enters the guest ([Network credentials](../workloads/network-credentials.md#git)).
+- **Push over Git without a `gitPush` entry.** In [the build workflow](../workloads/snapshots.md#the-build-workflow), the maker doesn't get one, unlike the one-off workload that runs after the hooks. A token in another entry that may write contents [can still move a branch](../../../rfcs/0009-credential-brokering/signing.md#gaps-of-the-limit) through GitHub's API.
+- **Get the forge's token from afakt.** afakt never puts it into the guest, and the workload's proxy adds it outside. A site can still repeat it in an answer, or give the guest a [short-lived credential of its own](../../../rfcs/0009-credential-brokering/security.md#limits-of-the-protection). A guest that takes over its proxy [gets it too](../../../rfcs/0019-workload-trust-boundary/threat-model.md#accepted-risks).
 - **Bring back an older copy of its disks.** The host supplies the disks, and the [checks before attaching a disk](suspend-and-resume.md#checks-before-attaching-a-disk) refuse an older version.
 
 ## Guest disks stay unread on the host
@@ -130,7 +130,7 @@ Workspace images wait for the design of [prebuilt workspaces](volume.md#prebuilt
 
 ## Reading from the forge
 
-**A private repository needs an entry of `credentials`,** and the [forge proxy](../workloads/network-credentials.md#git) adds the token to a request that matches it. **The entry allows its requests for as long as the instance has it,** whoever in the workload makes them. Anything that runs there can read the repository. A setup script is no exception.
+**A private repository needs an entry of [`credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-volumes),** and the workload's proxy adds the token to a request that matches it (planned). The clone of a `git` volume and a later fetch use the same entry. **The entry allows its requests for as long as the instance has it,** whoever in the workload makes them. Anything that runs there can read the repository. A setup script is no exception.
 
 A workspace without a repository has nothing to fetch. If the agent there clones a public repository, it does so as any program on the network.
 

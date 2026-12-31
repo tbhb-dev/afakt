@@ -26,6 +26,7 @@ go_library(
         "//internal/platform/cliprompt",
         "//internal/platform/osdrivers/signals",
         "//internal/platform/osdrivers/sockets",
+        "//internal/platform/program",
         "//sdk/go",
         "//vendor/github.com/spf13/cobra",
         "//vendor/github.com/spf13/pflag",
