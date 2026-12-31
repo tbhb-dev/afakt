@@ -10,7 +10,6 @@ package workload
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -25,7 +24,7 @@ type ServerInterface interface {
 	IssueWorkloadTokens(w http.ResponseWriter, r *http.Request)
 	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 	// (GET /v1/workload-instances/{id}/credentials)
-	GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID, params GetInstanceCredentialsParams)
+	GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -66,50 +65,8 @@ func (siw *ServerInterfaceWrapper) GetInstanceCredentials(w http.ResponseWriter,
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GetInstanceCredentialsParams
-
-	// ------------- Required query parameter "id" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "id"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		}
-		return
-	}
-
-	// ------------- Required query parameter "run" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "run"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
-		}
-		return
-	}
-
-	// ------------- Required query parameter "reservation" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "reservation", r.URL.Query(), &params.Reservation, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reservation"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reservation", Err: err})
-		}
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetInstanceCredentials(w, r, id, params)
+		siw.Handler.GetInstanceCredentials(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -354,8 +311,7 @@ func (response IssueWorkloadTokensdefaultApplicationProblemPlusJSONResponse) Vis
 }
 
 type GetInstanceCredentialsRequestObject struct {
-	Id     InstanceID `json:"id"`
-	Params GetInstanceCredentialsParams
+	Id InstanceID `json:"id"`
 }
 
 type GetInstanceCredentialsResponseObject interface {
@@ -390,18 +346,18 @@ func (response GetInstanceCredentials200JSONResponse) VisitGetInstanceCredential
 	return err
 }
 
-type GetInstanceCredentials400ApplicationProblemPlusJSONResponse struct {
+type GetInstanceCredentials401ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
 
-func (response GetInstanceCredentials400ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials401ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -459,17 +415,6 @@ func (response GetInstanceCredentials503ApplicationProblemPlusJSONResponse) Visi
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetInstanceCredentials503TextResponse ServerStopping
-
-func (response GetInstanceCredentials503TextResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
 	return err
 }
 
@@ -574,11 +519,10 @@ func (sh *strictHandler) IssueWorkloadTokens(w http.ResponseWriter, r *http.Requ
 }
 
 // GetInstanceCredentials operation middleware
-func (sh *strictHandler) GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID, params GetInstanceCredentialsParams) {
+func (sh *strictHandler) GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID) {
 	var request GetInstanceCredentialsRequestObject
 
 	request.Id = id
-	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetInstanceCredentials(ctx, request.(GetInstanceCredentialsRequestObject))

@@ -46,7 +46,6 @@ type boot struct {
 	Templates string `json:"-"`
 	Cache     string `json:"-"`
 	Socket    string `json:"socket,omitempty"`
-	Link      string `json:"link,omitempty"`
 	Log       string `json:"log,omitempty"`
 	Spec      workloads.WorkloadSpec
 	Key       []byte
@@ -65,6 +64,9 @@ type boot struct {
 // Client says what a supervisor owes the worker that started it.
 type Client struct {
 	Remove bool
+	// Pipe is the number that the supervisor opens the worker's pipe with.
+	//exhaustruct:optional
+	Pipe uintptr `json:"pipe,omitempty"`
 
 	// Worker is the name used to lock the supervisor slot.
 	//exhaustruct:optional

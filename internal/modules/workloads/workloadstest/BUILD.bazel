@@ -20,6 +20,7 @@ go_library(
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/modules/workloads/afaktworker",
+        "//internal/modules/workloads/internal/handover",
         "//internal/platform/osdrivers/folders",
         "//internal/platform/osdrivers/sockets",
         "//sdk/go",

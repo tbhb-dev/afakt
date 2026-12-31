@@ -11,13 +11,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
-// ReadCredentials reads an instance, its workload's spec and the row of the
-// worker that asks, at one moment.
-func (s *Store) ReadCredentials(
+// ReadHeld reads an instance, its workload's spec and the row of the worker that
+// asks, at one moment.
+func (s *Store) ReadHeld(
 	ctx context.Context,
 	claim workloads.Claim,
-) (app.CredentialRow, error) {
-	var row app.CredentialRow
+) (app.HeldRow, error) {
+	var row app.HeldRow
 
 	instance, instanceErr := s.db.ID("workload_instance", claim.InstanceID)
 	holder, holderErr := s.db.ID("worker", claim.WorkerID)

@@ -73,6 +73,7 @@ func (h *Handler) GetInstancePreparation(
 	answer.WorkloadID, answer.Image, answer.ImageDigest = needs.WorkloadID, needs.Image,
 		needs.ImageDigest
 	answer.Resources.Vcpus, answer.Resources.Memory = needs.VCPUs, needs.Memory
+	answer.ModelAccount = needs.ModelAccount
 	answer.Disks = []api.InstanceDisk{
 		{Name: api.InstanceDiskNameWorkspace, Size: bytesize.FormatBytes(disks.Workspace)},
 		{Name: api.InstanceDiskNameScratch, Size: bytesize.FormatBytes(disks.Scratch)},

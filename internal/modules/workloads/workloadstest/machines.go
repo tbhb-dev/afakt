@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
 // Machines stands in for the workload folders of a worker, with their disks and
@@ -248,7 +249,8 @@ func (*Machines) DropInput(context.Context, workloads.Folder) error { return nil
 
 // Boot starts the virtual machine of a claimed instance, once.
 func (m *Machines) Boot(
-	ctx context.Context, instance workloads.Folder, _ int64, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
+	_ func(context.Context) (handover.Access, error),
 ) error {
 	if !room(ctx) {
 		return nil

@@ -24,7 +24,6 @@ import (
 )
 
 const (
-	testWorkerID = "worker_01jzzzzzzzzzzzzzzzzzzzzzzz"
 	testProfile  = "claude-code:primary"
 )
 
@@ -72,7 +71,7 @@ func (s *workerServer) reportWorker(
 	ctx context.Context,
 	req workerhttp.ReportWorkerRequestObject,
 ) (any, error) {
-	if req.Body == nil || req.Body.Id != testWorkerID || len(req.Body.Conditions) != 1 ||
+	if req.Body == nil || len(req.Body.Conditions) != 1 ||
 		req.Body.Conditions[0].Status != worker.WorkerReportConditionStatusTrue {
 		return nil, errWrongRequest
 	}
@@ -101,7 +100,6 @@ func (s *workerServer) reportWorker(
 
 	return workerhttp.ReportWorker200JSONResponse{
 		Control:      &control,
-		Removed:      nil,
 		Reservations: &reservations,
 		Stops:        &stops,
 	}, nil
@@ -110,8 +108,7 @@ func (s *workerServer) reportWorker(
 func (s *workerServer) getPreparation(
 	req workerhttp.GetInstancePreparationRequestObject,
 ) (any, error) {
-	if req.Id != instanceID || req.Params.Id != testWorkerID || req.Params.Run != 3 ||
-		req.Params.Reservation != 2 {
+	if req.Id != instanceID || req.Params.Run != 3 || req.Params.Reservation != 2 {
 		return nil, errWrongRequest
 	}
 
@@ -128,8 +125,7 @@ func (s *workerServer) getPreparation(
 }
 
 func (s *workerServer) claimInstance(req workerhttp.ClaimInstanceRequestObject) (any, error) {
-	if req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
-		req.Body.Run != 3 || req.Body.Reservation != 2 {
+	if req.Id != instanceID || req.Body == nil || req.Body.Run != 3 || req.Body.Reservation != 2 {
 		return nil, errWrongRequest
 	}
 
@@ -170,8 +166,7 @@ func (s *workerServer) claimInstance(req workerhttp.ClaimInstanceRequestObject) 
 }
 
 func (s *workerServer) refuseInstance(req workerhttp.RefuseInstanceRequestObject) (any, error) {
-	if req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
-		req.Body.Reason != "DiskFull" {
+	if req.Id != instanceID || req.Body == nil || req.Body.Reason != "DiskFull" {
 		return nil, errWrongRequest
 	}
 
@@ -179,7 +174,7 @@ func (s *workerServer) refuseInstance(req workerhttp.RefuseInstanceRequestObject
 }
 
 func (s *workerServer) appendOutput(req workerhttp.AppendInstanceOutputRequestObject) (any, error) {
-	if req.Id != instanceID || req.Params.Id != testWorkerID ||
+	if req.Id != instanceID ||
 		req.Params.Stream != worker.AppendInstanceOutputParamsStreamStdout ||
 		req.Params.Digest != digest {
 		return nil, errWrongRequest
@@ -212,7 +207,7 @@ func (s *workerServer) appendOutput(req workerhttp.AppendInstanceOutputRequestOb
 func (s *workerServer) reportOutcome(
 	req workerhttp.ReportInstanceOutcomeRequestObject,
 ) (any, error) {
-	if req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
+	if req.Id != instanceID || req.Body == nil ||
 		req.Body.Result.ExitCode == nil || *req.Body.Result.ExitCode != 0 {
 		return nil, errWrongRequest
 	}
@@ -221,8 +216,7 @@ func (s *workerServer) reportOutcome(
 }
 
 func (s *workerServer) confirmEnd(req workerhttp.ConfirmInstanceEndRequestObject) (any, error) {
-	if req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
-		!req.Body.CreationMarker {
+	if req.Id != instanceID || req.Body == nil || !req.Body.CreationMarker {
 		return nil, errWrongRequest
 	}
 
@@ -281,8 +275,6 @@ func sampleReport() worker.WorkerReport {
 	phase := worker.WorkerReportInstancePhasePreparing
 
 	return worker.WorkerReport{
-		Id:       testWorkerID,
-		Name:     "worker-one",
 		Run:      3,
 		Sequence: 1,
 		Version:  "dev",
@@ -392,7 +384,7 @@ func checkWorkerPreparation(t *testing.T, client *worker.ClientWithResponses) {
 	prep, err := client.GetInstancePreparationWithResponse(
 		ctx,
 		instanceID,
-		&worker.GetInstancePreparationParams{Id: testWorkerID, Run: 3, Reservation: 2},
+		&worker.GetInstancePreparationParams{Run: 3, Reservation: 2},
 	)
 
 	if err != nil || prep == nil || prep.JSON200 == nil || prep.JSON200.WorkloadID != workloadID ||
@@ -410,7 +402,7 @@ func checkWorkerClaims(
 	t.Helper()
 
 	ctx := t.Context()
-	req := worker.InstanceClaimRequest{Id: testWorkerID, Run: 3, Reservation: 2}
+	req := worker.InstanceClaimRequest{Run: 3, Reservation: 2}
 
 	checkClaimWithProfile(t, client, req)
 
@@ -458,7 +450,6 @@ func checkWorkerLifecycle(
 	handlers.refuseClaim = false
 
 	refusalResp, err := client.RefuseInstanceWithResponse(ctx, instanceID, worker.InstanceRefusal{
-		Id:          testWorkerID,
 		Run:         3,
 		Reservation: 2,
 		Reason:      "DiskFull",
@@ -482,8 +473,7 @@ func checkWorkerLifecycle(
 		ctx,
 		instanceID,
 		worker.InstanceOutcomeReport{
-			Id:          testWorkerID,
-			Run:         3,
+				Run:         3,
 			Reservation: 2,
 			Result:      result,
 		},
@@ -493,7 +483,6 @@ func checkWorkerLifecycle(
 	}
 
 	endResp, err := client.ConfirmInstanceEndWithResponse(ctx, instanceID, worker.InstanceEndReport{
-		Id:             testWorkerID,
 		Run:            3,
 		Reservation:    2,
 		Result:         result,
@@ -537,8 +526,7 @@ func TestWorkerOutputStream(t *testing.T) {
 		ctx,
 		instanceID,
 		&worker.AppendInstanceOutputParams{
-			Id:          testWorkerID,
-			Run:         3,
+				Run:         3,
 			Reservation: 2,
 			Stream:      worker.AppendInstanceOutputParamsStreamStdout,
 			Offset:      0,

@@ -20,13 +20,13 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
 
 const (
-	mainName     = "main"
-	clientLifeFD = 4 // The first file after the owner lock.
+	mainName = "main"
 	// disconnectGrace is what a main process has to end after TERM once the
 	// worker that waits for it is gone.
 	disconnectGrace = 10 * time.Second
@@ -53,6 +53,8 @@ type attachment struct {
 	// claimed goes to what happens first: the main process starts, or the
 	// worker that waits for it is gone.
 	claimed *atomic.Bool
+	// access is what the worker gave for the workload API.
+	access handover.Access //exhaustruct:optional
 }
 
 // attach watches life, a pipe that ends when the worker does. discard runs if

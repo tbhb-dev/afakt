@@ -19,6 +19,7 @@ go_library(
         "//internal/modules/workloads/internal/adapters/vmprovider",
         "//internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
         "//internal/modules/workloads/internal/domain",
+        "//internal/modules/workloads/internal/handover",
         "//internal/platform/osdrivers/files",
         "//internal/platform/osdrivers/folders",
         "//internal/platform/program",
