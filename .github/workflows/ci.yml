@@ -612,6 +612,7 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
+          ${{ runner.os == 'Windows' && '//internal/platform/httpserver:httpserver_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
           //internal/modules/workloads/internal/store:store_test

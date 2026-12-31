@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"syscall"
 )
 
@@ -22,19 +21,27 @@ var (
 	ErrNotSocket = errors.New("the file isn't a socket, so afakt keeps it")
 	// ErrKept reports a socket without a program, where another user could have put
 	// something else in its place.
-	ErrKept = errors.New("nothing answers on this socket, but afakt deletes only yours, " +
-		"in a folder of yours with mode 0700")
+	ErrKept = errors.New("nothing answers on this socket, but afakt deletes only " + deletable)
 )
 
 // Listen opens a Unix socket at path for this user alone.
 //
-// On Linux and macOS, it replaces a socket that a killed program left behind. It
-// deletes a file only if that's a socket that refuses a connection, and is still the
-// same one afterward, with this user as the owner, in a folder of this user with mode
-// 0700. On Windows, it keeps any file that's already at path, and fails.
+// It replaces a socket that a killed program left behind. It deletes a file only if that's
+// a socket that refuses a connection, and is still the same one afterward, in a folder that
+// other users can't change. On Linux and macOS, that's a folder of this user with mode
+// 0700, and the socket is this user's too. On Windows, it's a folder that passes CheckFolder.
+//
+// On Windows, the new socket has the access rules of its folder. A caller that relies on
+// them calls CheckFolder first.
 func Listen(ctx context.Context, path string) (net.Listener, error) {
 	return listen(ctx, path)
 }
+
+// CheckFolder fails unless the folder of a socket keeps other programs from it, on a system
+// where only the folder does that. That's Windows, where the folder needs the access list
+// that folders.PrepareDirectory gives a new one. Linux and macOS guard the socket itself
+// with its mode, and say who connects, so there it never fails.
+func CheckFolder(path string) error { return checkFolder(path) }
 
 // Dial opens a local Unix socket within the caller's context.
 func Dial(ctx context.Context, path string) (*net.UnixConn, error) {
@@ -46,36 +53,36 @@ func Dial(ctx context.Context, path string) (*net.UnixConn, error) {
 	return conn, errors.Join(err)
 }
 
-// Peer returns the user ID of the process at the other end of the Unix socket fd. It
-// always fails on Windows, which can't say who connects.
-func Peer(fd uintptr) (int, error) { return peer(fd) }
+// Self names the user that this process runs as, the way a record names an actor, in at
+// most 32 characters: "uid:501" on Linux and macOS, and "user:" with the account's name on
+// Windows. That's also the user at the other end of a connection that SameUser accepts.
+func Self() (string, error) { return self() }
 
-// SameUser reports whether the process at the other end of conn runs as this
-// process's user. It's false for a connection that isn't over a Unix socket, and for
-// one whose user the system can't name, as on Windows.
+// SameUser reports whether the process at the other end of conn counts as this process's
+// user, as CheckPeer does. It's false for a connection that isn't over a Unix socket.
 func SameUser(conn net.Conn) bool {
 	socket, ok := conn.(*net.UnixConn)
 
-	return ok && CheckPeer(socket, os.Geteuid(), peer) == nil
+	return ok && CheckPeer(socket) == nil
 }
 
-// CheckPeer fails unless the process at the other end of conn runs as the user uid.
-// lookup finds the user of the open socket fd.
-func CheckPeer(conn syscall.Conn, uid int, lookup func(fd uintptr) (int, error)) error {
-	peer, unknown := 0, error(nil)
+// CheckPeer fails unless the process at the other end of conn, a connection over a Unix
+// socket, counts as this process's user. Linux and macOS ask the system for that process's
+// user. Windows has no such answer, and accepts every open connection.
+func CheckPeer(conn syscall.Conn) error { return checkPeer(conn) }
+
+// control calls check with the open socket of conn, and fails on a connection without one.
+func control(conn syscall.Conn, check func(fd uintptr) error) error {
+	var failed error
 
 	raw, err := conn.SyscallConn()
 	if err == nil {
-		err = raw.Control(func(fd uintptr) { peer, unknown = lookup(fd) })
+		err = raw.Control(func(fd uintptr) { failed = check(fd) })
 	}
 
-	err = errors.Join(err, unknown)
-
-	switch {
-	case err != nil:
-		return fmt.Errorf("find the user at the other end: %w", err)
-	case peer != uid:
-		return fmt.Errorf("user %d is at the other end: %w", peer, os.ErrPermission)
+	err = errors.Join(err, failed)
+	if err != nil {
+		return fmt.Errorf("check the user at the other end: %w", err)
 	}
 
 	return nil
