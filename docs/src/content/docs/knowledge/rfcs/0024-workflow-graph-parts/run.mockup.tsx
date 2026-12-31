@@ -5,6 +5,7 @@
 import { AppShell, AppShellContent, AppShellHeader } from '@afakt/ui/AppShell'
 import { Button } from '@afakt/ui/Button'
 import { CodeBlock } from '@afakt/ui/CodeBlock'
+import { Label } from '@afakt/ui/Label'
 import { PageHeader } from '@afakt/ui/PageHeader'
 import { Select } from '@afakt/ui/Select'
 import { SidePanel } from '@afakt/ui/SidePanel'
@@ -12,7 +13,7 @@ import { StateChip } from '@afakt/ui/StateChip'
 import { StructuredList } from '@afakt/ui/StructuredList'
 import { Annotation, ConnectorSegment } from '@afakt/ui/line-overview/primitives.tsx'
 import '@afakt/ui/styles.css'
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import './run.mockup.css'
 
 type State = 'Completed' | 'Running' | 'Waiting' | 'Failed' | 'Skipped'
@@ -133,7 +134,14 @@ function Canvas({ edit, node, target }: { edit: boolean; node?: string | undefin
             {step.id === 'route' && (
               <ol>
                 {ROUTES.map((route) => (
-                  <li key={route.to}>{route.rule}<span className="quiet">{edit ? `→ ${route.to}` : route.result}</span></li>
+                  <li key={route.to}>
+                    {route.rule}
+                    <span className="quiet">
+                      {edit
+                        ? `→ ${route.to}${route.to === 'checks' && target !== 'checks' ? ` · Preview: ${target}` : ''}`
+                        : route.result}
+                    </span>
+                  </li>
                 ))}
               </ol>
             )}
@@ -227,8 +235,10 @@ function Change({ target, setTarget }: { target: string; setTarget: (target: str
     <div className="inspector change">
       <div>
         <h2>Route 3 of route</h2>
-        <p>Target of else if main</p>
-        <Select label="Target step" options={['checks', 'draft', 'stable']} value={target} onValueChange={setTarget} />
+        <Label className="rx-label field">
+          <span>Target of else if main</span>
+          <Select label="Target of else if main" options={['checks', 'draft', 'stable']} value={target} onValueChange={setTarget} />
+        </Label>
       </div>
       <div>
         <h3>Preview of the change</h3>
@@ -245,15 +255,37 @@ function Change({ target, setTarget }: { target: string; setTarget: (target: str
 }
 
 // The width where `run.mockup.css` shows the list in place of the canvas.
+const NARROW_QUERY = '(max-width: 40rem)'
+let narrowMedia: MediaQueryList | null = null
+let focusBeforeResize: Element | null = null
+
+function getNarrowMedia() {
+  if (typeof window === 'undefined') return null
+  narrowMedia ??= window.matchMedia(NARROW_QUERY)
+  return narrowMedia
+}
+
+function subscribeNarrow(changed: () => void) {
+  const query = getNarrowMedia()
+  if (!query) return () => {}
+  const onChange = () => {
+    focusBeforeResize = document.activeElement
+    changed()
+  }
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+function getNarrowSnapshot() {
+  return getNarrowMedia()?.matches ?? false
+}
+
+function getNarrowServerSnapshot() {
+  return false
+}
+
 function useNarrow() {
-  const query = window.matchMedia('(max-width: 40rem)')
-  return useSyncExternalStore(
-    (changed) => {
-      query.addEventListener('change', changed)
-      return () => query.removeEventListener('change', changed)
-    },
-    () => query.matches,
-  )
+  return useSyncExternalStore(subscribeNarrow, getNarrowSnapshot, getNarrowServerSnapshot)
 }
 
 export default function Run() {
@@ -262,11 +294,27 @@ export default function Run() {
   const edit = state === 'edit'
   const inspect = state === 'inspect'
   const narrow = useNarrow()
+  const workRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const focused = focusBeforeResize
+    focusBeforeResize = null
+    if (focused instanceof HTMLElement && workRef.current?.contains(focused) && document.activeElement !== focused) {
+      focused.focus({ preventScroll: true })
+    }
+  }, [narrow])
   // The panel comes first where the list shows, for the eye and the keyboard.
-  const panel = (edit || inspect) && (
-    <SidePanel>
+  // Stable keys keep the panel mounted across the 40rem breakpoint.
+  const panel = (edit || inspect) ? (
+    <SidePanel key="panel">
       {edit ? <Change target={target} setTarget={setTarget} /> : <Inspector />}
     </SidePanel>
+  ) : null
+  const main = (
+    <div key="main">
+      <Key edit={edit} node={inspect ? 'route' : undefined} />
+      <Canvas edit={edit} node={inspect ? 'route' : undefined} target={target} />
+      <StepList edit={edit} node={inspect ? 'route' : undefined} target={target} />
+    </div>
   )
   return (
     <AppShell>
@@ -277,14 +325,8 @@ export default function Run() {
         <PageHeader title={edit ? 'Release build definition' : 'Release build'} asOf={edit ? undefined : '2026-01-15T17:20:00Z'}>
           {edit ? 'Editing · 1 change to look at' : 'Running · approve waits for you · notes failed'}
         </PageHeader>
-        <div className={`work${edit || inspect ? ' split' : ''}${edit ? ' edit' : ''}`}>
-          {narrow && panel}
-          <div>
-            <Key edit={edit} node={inspect ? 'route' : undefined} />
-            <Canvas edit={edit} node={inspect ? 'route' : undefined} target={target} />
-            <StepList edit={edit} node={inspect ? 'route' : undefined} target={target} />
-          </div>
-          {!narrow && panel}
+        <div ref={workRef} className={`work${edit || inspect ? ' split' : ''}${edit ? ' edit' : ''}`}>
+          {narrow ? [panel, main] : [main, panel]}
         </div>
       </AppShellContent>
     </AppShell>

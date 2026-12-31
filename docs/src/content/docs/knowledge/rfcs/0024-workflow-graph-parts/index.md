@@ -19,7 +19,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-The design system gets the parts for a graph of a workflow: first those that show a run, then those that edit a definition. The canvas uses React Flow. A node and a route say their state in words and line weight, and selection never hides it. The [mockups](mockups.mdx) show some of these parts.
+The design system gets the parts for a graph of a workflow: first those that show a run, then those that edit a definition. Read-only maps and metros stay on the Eclipse Layout Kernel (ELK) with the design system's own shapes, and React Flow is for the workflow canvas. A node and a route say their state in words and line weight, and selection never hides it. The [mockups](mockups.mdx) show some of these parts.
 
 ## Problem
 
@@ -43,7 +43,7 @@ The verdict in each table is one of three. _Exists_ is a part that's ready to us
 | Route, label, and loop back | extend `LineOverview` | The same line grammar on a React Flow edge. It adds a return path and the selection rails |
 | Canvas | new | Pan, zoom, fit, and follow, without movement when a person asks for reduced motion |
 | Canvas controls | new | Zoom in, zoom out, and fit |
-| Layout | new | The Eclipse Layout Kernel (ELK) places the graph. The view says when it's arranging. A person can still read it when layout fails |
+| Layout | new | ELK places the graph. The view says when it's arranging. A person can still read it when layout fails |
 | Run as an ordered list and table | new | The same facts without the canvas. A phone shows this in its place |
 | Switch between canvas and list | extend `ToggleGroup` | One view at a time |
 | Inspector | extend `SidePanel` | Details of the selected step |
@@ -80,15 +80,18 @@ Later: code editor, child runs, playback, breakpoints, comparing paths, verdicts
 
 ## On a phone
 
-A phone doesn't show the canvas. For a run, it shows the steps as an ordered list, with each step's state and the routes of a decision. For editing, it shows the definition as the same kind of list, without the state of a run. A person picks a new target for a route from a list box, and the change previews in words. The inspector or the change comes before the list on the screen and in keyboard order.
+A phone doesn't show the canvas. For a run, it shows the steps as an ordered list, with each step's state and the routes of a decision. For editing, it shows the definition as the same kind of list, without the state of a run.
+
+Each step row and each route row under a decision is a selectable button. A person taps a step or route, or activates it with Enter or Space on a keyboard, to select it. The chosen row shows `✓ Selected`, and its inspector or route editor opens above the list. In editing, choosing a route opens the route editor above the list, where a person picks a new target from a list box and previews the change in words before applying or dismissing it. Moving back down the list lets a person select another step or route. The inspector or the change comes before the list on the screen and in keyboard order.
 
 ## State of a node and a route
 
-The base of these rules is the [route grammar of Line overview](../../design/components/time-and-workflows/line-overview/index.mdx#route-grammar). There, a heavy line is a taken route, a thin line is a possible one, dashes mark what's unconfirmed, and `↩` marks a return.
+The base of these rules is the [route grammar of Line overview](../../design/components/time-and-workflows/line-overview/index.mdx#route-grammar). On every view of a run, a heavy line means a route that the run took, a thin line is a possible one, dashes mark what's unconfirmed, and `↩` marks a return. A map with no run keeps line width for route role, as [Flow charts](../../design/data/visualization/flow-charts.mdx) states.
 
 - **Color doesn't show the kind.** Nodes of all kinds share one background and outline. A node shows its kind as a glyph beside a word, and the glyph can't replace the word.
 - **Selection is a layer of its own.** A selected route gets a rail on each side of its line, with canvas between, and the line itself keeps the weight and contrast that tell a reader whether the run took it. On a node, selection is an inside outline. Both get a check and the word Selected.
-- **Red and amber stay with alarms.** Healthy and finished work is gray.
+- **Red and amber stay with alarms.** Healthy and finished work is gray. A failed step shows a strong neutral outline, a mark, and a word, with red only when an alarm exists, as [Color](../../design/foundations/color.mdx#who-needs-to-act) states. [States and levels](../../design/patterns/states-and-levels.mdx) gives the same rule, and `LineOverview`, which draws a fault in red, follows it.
+- **Actions that destroy select first, then act.** Deleting a step or route follows [Select before operate](../../design/components/actions/select-before-operate/index.mdx) and [Labels and actions](../../design/content/labels-and-actions.mdx#destructive-actions): a person selects and arms the action first, then confirms with a neutral armed control and a hazard mark rather than red.
 
 | State | Line | Mark and word on the node or row |
 | --- | --- | --- |
@@ -98,7 +101,7 @@ The base of these rules is the [route grammar of Line overview](../../design/com
 | Not evaluated | Thin, muted | Not evaluated |
 | Skipped step | As its routes | Skipped, in muted text |
 | Loop back | Its own return path | `↩` and the visit |
-| Running | Unchanged | `● Running` and the time it has taken |
+| Running | Unchanged | `● Running` and the time it has taken, or the branch count on a parallel step |
 | Waiting for a timer or event | Unchanged | Waiting, for what, and until when |
 | Waiting for a person | Unchanged | The decision chip with the choice in it |
 | Failed | Unchanged | Strong outline, `! Failed`, and an alarm badge only if an alarm exists |
@@ -128,23 +131,37 @@ Sizes need tokens too. They cover nodes, rows, gaps, handles, zoom limits, and p
 
 ## Canvas library
 
-[React Flow](https://reactflow.dev) gives pan, zoom, and fit, and takes the design system's components as nodes and routes. Its [keyboard support](https://reactflow.dev/learn/advanced-use/accessibility) covers focus, selection, and movement.
+Read-only maps and metros stay on ELK with the design system's own shapes. [React Flow](https://reactflow.dev) is for the workflow canvas, where a person draws, runs, and debugs a graph. It gives pan, zoom, and fit, and takes the design system's components as nodes and routes. Its [keyboard support](https://reactflow.dev/learn/advanced-use/accessibility) covers focus, selection, and movement.
 
-It doesn't give these:
+### Other libraries tried
+
+A comparison tried other mature libraries on the same graph, and React Flow stays:
+
+- **Konva and PixiJS** draw pixels. Keyboard and screen reader support, tests that find a step, pan, zoom, and connection points would all fall to the design system to build.
+- **AntV X6** is the closest. It has undo and selection built in, at the cost of a larger download.
+- **JointJS** includes pan and zoom, undo, and selection only with its paid edition.
+
+### Parts built on React Flow
+
+React Flow doesn't give these. The design system builds them itself:
 
 - **Layout.** The graph uses ELK, one of the libraries that [React Flow names](https://reactflow.dev/learn/layouting/layouting).
-- **Undo.** Its example is under a paid license. The design system needs its own undo.
-- **A documented way to connect by keyboard.** Its handles answer a pointer or a tap.
+- **Undo.** Its example is under a paid license.
+- **Connecting and reconnecting by keyboard.** Its handles answer a pointer or a tap.
+- **A pinch that starts on a step.** Pinch zoom that starts over a step needs handling of its own.
+- **A color for its credit link that has enough contrast.** The canvas keeps React Flow's credit link and styles it with a token that meets contrast in light and dark.
 - **Reduced motion for animated edges.** A taken route doesn't animate.
 
-The canvas keeps the React Flow attribution. It takes its color mode from the design system's theme. By itself, React Flow doesn't read the theme that a reader chose on these pages.
+The canvas takes its color mode from the design system's theme. By itself, React Flow doesn't read the theme that a reader chose on these pages.
+
+At ordinary sizes, steps outside the view stay in the page, because taking them out removes them from the keyboard and screen reader. A larger graph needs the ordered list or a search.
 
 Before anyone builds the second set, a trial of editing has to show these:
 
 1. A person connects and reconnects with the keyboard alone, and hears the result.
 2. Selection and viewport stay after a new layout.
 3. Undo brings back the graph, the selection, and the viewport.
-4. The size of graph that stays quick to use, and whether drawing only what's in view breaks the keyboard or a screen reader.
+4. The size of graph that stays quick to use while every step remains in the page.
 
 ## Requirements for each part
 
@@ -152,11 +169,7 @@ Before a build, each part has to work from the keyboard with a visible focus. It
 
 ## Decisions to make
 
-| Question | Recommendation |
-| --- | --- |
-| Do read-only maps keep the design system's shapes on ELK? | Yes. A map that nobody edits doesn't need handles. React Flow comes in for the workflow canvas, and remains an option for a large dependency graph |
-| Does line width mean “taken” where a run shows, and does [Flow charts](../../design/data/visualization/flow-charts.mdx) say so? | Yes. A map with no run may keep width for route role |
-| Does a failed step show an outline, a mark, and a word, with red only when an alarm exists? | Yes. Line overview, which draws a fault in red, follows |
+No separate design decisions remain open. Approving this proposal confirms the two-set order, the parts in each set, and putting the inspector or change preview before the step list on a phone.
 
 ## Parts that the design system lacks
 

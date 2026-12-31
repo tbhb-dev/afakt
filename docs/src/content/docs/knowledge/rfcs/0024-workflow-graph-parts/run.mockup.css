@@ -41,6 +41,9 @@
 .inspector :is(h2, h3, p) { margin: 0; }
 .change { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--afakt-space-16); }
 .change > div { display: grid; align-content: start; justify-items: start; gap: var(--afakt-space-8); }
+.field { display: grid; gap: var(--afakt-space-8); justify-items: start; }
+.field:hover { text-decoration: none; }
+.field:hover > span:first-child { text-decoration: underline; }
 .work, .work > * { min-width: 0; }
 .split { display: grid; gap: var(--afakt-space-16); align-items: start; }
 /* Tall enough for the decision and the steps that it routes to. In editing, short enough to leave the change in view. */
