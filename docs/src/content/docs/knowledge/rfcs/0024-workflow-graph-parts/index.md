@@ -80,7 +80,7 @@ Later: code editor, child runs, playback, breakpoints, comparing paths, verdicts
 
 ## On a phone
 
-A phone shows no canvas. For a run, it shows the steps as an ordered list, with each step's state and the routes of a decision. For editing, it shows the definition as the same kind of list, without the state of a run. A person picks a new target for a route from a list box, and the change previews in words. The inspector or the change comes before the list, for the eye and the keyboard.
+A phone doesn't show the canvas. For a run, it shows the steps as an ordered list, with each step's state and the routes of a decision. For editing, it shows the definition as the same kind of list, without the state of a run. A person picks a new target for a route from a list box, and the change previews in words. The inspector or the change comes before the list on the screen and in keyboard order.
 
 ## State of a node and a route
 
