@@ -145,21 +145,23 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		return made, noSignIn(port, err)
 	}
 
-	defer func() { _ = first.Close() }()
-
 	guests, child, err := proxyproc.SocketPair()
 	if err != nil {
+		_ = first.Close()
+
 		return made, err
 	}
 
 	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, child, document)
 	if err != nil {
+		_ = first.Close()
 		_ = guests.Close()
 		_ = child.Close()
 
 		return made, err
 	}
 
+	// pass closes first, after the proxy has its descriptor. A close here would race with that.
 	port.pass(first, guests)
 
 	made.orders, err = openOrders(ctx, made.proxy.control)
