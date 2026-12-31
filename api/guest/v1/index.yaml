@@ -43,6 +43,8 @@ paths:
     $ref: "./paths/connection.yaml"
   "/v1/workspace/hydrate":
     $ref: "./paths/workspace-hydrate.yaml"
+  "/v1/dns":
+    $ref: "./paths/dns.yaml"
   "/v1/workspace/diff":
     $ref: "./paths/workspace-diff.yaml"
   "/v1/transfers/{id}":
