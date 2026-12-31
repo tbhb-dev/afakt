@@ -423,6 +423,26 @@ func TestCommandsInPlaceKeepsForeignEntries(t *testing.T) {
 	}
 }
 
+// refusing says that Point wouldn't move what has the name, as Windows' driver
+// says of a symbolic link.
+type refusing struct{ programs.Driver }
+
+func (refusing) IsLink(string) (bool, error) { return false, programs.ErrNotLink }
+
+// A link that a reader can follow is still in the way if the driver can't move it.
+func TestCommandsInPlaceAsksTheDriver(t *testing.T) {
+	t.Parallel()
+
+	folders := inPlace(t).Folders
+	inst := installation.New(folders, refusing{programs.New()})
+	check(t, errors.Join(os.MkdirAll(inst.Root, folderMode),
+		programs.New().Point(inst.Commands, t.TempDir())))
+
+	if got := inst.Foreign(t.Context()); !slices.Equal(got, []string{inst.Commands}) {
+		t.Errorf("foreign %v, want %q", got, inst.Commands)
+	}
+}
+
 // The system can refuse to follow the link, too, when afaktup looks where it leads.
 func TestLinkedHereExplains(t *testing.T) {
 	t.Parallel()
