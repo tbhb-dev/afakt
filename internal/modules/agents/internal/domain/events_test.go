@@ -104,7 +104,7 @@ func drawAgyEvents(trial *rapid.T) (string, agyResult) {
 			last = agyResult{response: "part", failure: message + "\n", complete: false}
 		case "blank":
 			line = `{"event":"result","result":{"status":"SUCCESS","response":" \n"}}`
-			last = agyResult{response: " \n", failure: "", complete: false}
+			last = agyResult{response: " \n", failure: "", complete: true}
 		case otherEvent:
 			line = rapid.SampledFrom([]string{
 				`{"event":"step_update","result":{"status":"SUCCESS","response":"no"}}`,

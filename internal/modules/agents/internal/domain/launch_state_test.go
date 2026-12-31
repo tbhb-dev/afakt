@@ -5,6 +5,7 @@ package domain_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,7 +68,7 @@ func TestNext(t *testing.T) {
 
 	for _, test := range []struct {
 		name      string
-		instance     workloads.Instance
+		instance  workloads.Instance
 		seen, now time.Time
 		want      domain.Action
 	}{
@@ -119,7 +120,7 @@ func TestConcludeUnfinished(t *testing.T) {
 		false: agents.Succeeded, true: agents.Failed,
 	} {
 		got := domain.Conclude(record(), instance, domain.Report{
-			Stdout: "", Stderr: "", Truncated: false, Unfinished: unfinished,
+			Stdout: "done", Stderr: "", Truncated: false, Unfinished: unfinished,
 		}, false)
 		if got.Outcome != want {
 			t.Errorf("unfinished %t: %+v", unfinished, got)
@@ -127,8 +128,27 @@ func TestConcludeUnfinished(t *testing.T) {
 	}
 }
 
+// A harness that ends without an error and has a blank answer has failed.
+func TestConcludeBlankAnswer(t *testing.T) {
+	t.Parallel()
+
+	var never time.Time
+
+	instance := instanceAt(workloads.InstanceEnded, created(), never)
+	instance.ExitCode = new(0)
+
+	for _, answer := range []string{"", " \r\n\t"} {
+		got := domain.Conclude(record(), instance, domain.Report{
+			Stdout: answer, Stderr: "", Truncated: false, Unfinished: false,
+		}, false)
+		if got.Outcome != agents.Failed || got.Reason != "answer-missing" {
+			t.Errorf("%q: %+v", answer, got)
+		}
+	}
+}
+
 // Safety: a launch succeeds only after exit status 0 of an ended instance whose whole answer
-// arrived, fits, and is a finished one.
+// arrived, fits, is a finished one, and isn't blank.
 func TestConcludeStatus(t *testing.T) {
 	t.Parallel()
 
@@ -137,6 +157,8 @@ func TestConcludeStatus(t *testing.T) {
 		truncated, unfinished := rapid.Bool().Draw(trial, "truncated"),
 			rapid.Bool().Draw(trial, "unfinished")
 		ended, missing := rapid.Bool().Draw(trial, "ended"), rapid.Bool().Draw(trial, "missing")
+
+		answer := rapid.SampledFrom([]string{"out", "", " \t\r\n"}).Draw(trial, "answer")
 
 		var never time.Time
 
@@ -147,7 +169,7 @@ func TestConcludeStatus(t *testing.T) {
 
 		instance.ExitCode = &code
 		got := domain.Conclude(record(), instance, domain.Report{
-			Stdout: "out", Stderr: "err", Truncated: truncated, Unfinished: unfinished,
+			Stdout: answer, Stderr: "err", Truncated: truncated, Unfinished: unfinished,
 		}, missing)
 
 		outcome, reason := agents.Succeeded, ""
@@ -160,14 +182,16 @@ func TestConcludeStatus(t *testing.T) {
 		case code != 0:
 			outcome, reason = agents.Failed, "harness-failed"
 		case missing:
-			outcome, reason = agents.Lost, "output-missing"
+			outcome, reason = agents.Failed, "output-missing"
 		case unfinished:
 			outcome, reason = agents.Failed, "harness-failed"
+		case strings.TrimSpace(answer) == "":
+			outcome, reason = agents.Failed, "answer-missing"
 		}
 
 		want := agents.Result{
 			LaunchID: "agent_launch_x", Worker: testWorker, WorkloadID: "workload_x",
-			Outcome: outcome, ExitCode: &code, Stdout: "out", Stderr: "err", Reason: reason,
+			Outcome: outcome, ExitCode: &code, Stdout: answer, Stderr: "err", Reason: reason,
 		}
 		if got != want {
 			trial.Fatalf("%+v, want %+v", got, want)
@@ -177,11 +201,11 @@ func TestConcludeStatus(t *testing.T) {
 
 // endCase is an instance without an exit status, and what its launch then says.
 type endCase struct {
-	name    string
-	instance   workloads.Instance
-	because string
-	outcome agents.Outcome
-	reason  string
+	name     string
+	instance workloads.Instance
+	because  string
+	outcome  agents.Outcome
+	reason   string
 }
 
 func checkWithoutStatus(t *testing.T, worker string, cases []endCase) {
@@ -247,13 +271,22 @@ func TestConcludeClaimed(t *testing.T) {
 	plain := instanceAt(ended, claimed, never)
 
 	checkWithoutStatus(t, testWorker, []endCase{
-		{"the work's time is over", instanceAt(ended, claimed, over), "", agents.TimedOut, timeLimit},
+		{
+			"the work's time is over",
+			instanceAt(ended, claimed, over),
+			"",
+			agents.TimedOut,
+			timeLimit,
+		},
 		{
 			"the stop got no answer", instanceAt(open, claimed, over), "", agents.TimedOut,
 			"time-limit-workload-may-still-run",
 		},
 		{
-			"claimed, with no end and no stop", instanceAt(open, claimed, never), "", agents.TimedOut,
+			"claimed, with no end and no stop",
+			instanceAt(open, claimed, never),
+			"",
+			agents.TimedOut,
 			"time-limit-workload-may-still-run",
 		},
 		{"no boot", plain, workloads.BootFailedReason, agents.Failed, notStarted},

@@ -16,7 +16,10 @@ const (
 	InputUnsupported = "workload-input-unsupported"
 	OutputTooLarge   = "output-too-large"
 	// OutputMissing is the reason of a run whose answer didn't all reach the server.
-	OutputMissing    = "output-missing"
+	OutputMissing = "output-missing"
+	// AnswerMissing is the reason of a run that ended without an error and has a blank
+	// answer.
+	AnswerMissing    = "answer-missing"
 	HarnessFailed    = "harness-failed"
 	TimeLimitReached = "time-limit"
 	ExitUnknown      = "exit-unknown"

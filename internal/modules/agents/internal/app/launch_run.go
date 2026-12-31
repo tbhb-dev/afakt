@@ -242,7 +242,7 @@ func (r Runner) finish(
 }
 
 // read writes what the server has of one output stream to into, and says whether some
-// of the stream is gone for good.
+// of the stream is gone for good, also with a workload that was deleted meanwhile.
 func (r Runner) read(
 	ctx context.Context, record agents.LaunchRecord, stream workloads.Stream,
 	into io.Writer, beat func(),
@@ -256,7 +256,8 @@ func (r Runner) read(
 		beat()
 
 		slice, err := r.Workloads.ReadOutput(ctx, query)
-		if errors.Is(err, workloads.ErrContentDamaged) {
+		if errors.Is(err, workloads.ErrContentDamaged) ||
+			errors.Is(err, workloads.ErrWorkloadNotFound) {
 			return true, nil
 		}
 

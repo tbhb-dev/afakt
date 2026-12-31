@@ -5,6 +5,7 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
@@ -106,16 +107,21 @@ func judged(code int, said Report, ended, missing bool) (agents.Outcome, string)
 	case code != 0:
 		return agents.Failed, HarnessFailed
 	case missing:
-		return agents.Lost, OutputMissing
+		return agents.Failed, OutputMissing
 	case said.Unfinished:
 		return agents.Failed, HarnessFailed
+	case strings.TrimSpace(said.Stdout) == "":
+		return agents.Failed, AnswerMissing
 	default:
 		return agents.Succeeded, ""
 	}
 }
 
 // withoutStatus is for a launch whose harness gave no exit status.
-func withoutStatus(record agents.LaunchRecord, instance workloads.Instance) (agents.Outcome, string) {
+func withoutStatus(
+	record agents.LaunchRecord,
+	instance workloads.Instance,
+) (agents.Outcome, string) {
 	claimed := !instance.ClaimedAt.IsZero()
 	overtime := !instance.StopRequestedAt.IsZero() &&
 		!instance.StopRequestedAt.Before(deadline(record, instance))

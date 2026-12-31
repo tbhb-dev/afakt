@@ -8,7 +8,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
-	"strings"
 
 	legacy "encoding/json" // Codex's events keep its rules for text that isn't UTF-8.
 
@@ -194,7 +193,7 @@ func (e *codexEvents) read(line []byte) {
 // agyEvents reads the events of agy, one on each line. Only a result matters.
 type agyEvents struct {
 	answer   string // The response of the last result.
-	complete bool   // That result is a success with a response.
+	complete bool   // That result is a success.
 	failure  string // Its error, as a line, or empty.
 }
 
@@ -215,7 +214,7 @@ func (e *agyEvents) read(line []byte) {
 	}
 
 	e.answer = event.Result.Response
-	e.complete = event.Result.Status == "SUCCESS" && strings.TrimSpace(e.answer) != ""
+	e.complete = event.Result.Status == "SUCCESS"
 
 	e.failure = ""
 	if event.Result.Error != "" {
