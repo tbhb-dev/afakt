@@ -151,7 +151,7 @@ These times count from when the supervisor loses its connection to the server, n
 
 | Time | What happens |
 | --- | --- |
-| At once | Running workloads go on. Records collect in the file. Without the connection, model requests fail, and only somebody at the host can stop a workload. Each answer from the log [says](reading.md#coverage) until when it knows this workload |
+| At once | Running workloads go on. Records collect in the file. Each answer from the log [says](reading.md#coverage) until when it knows this workload. If only the supervisor's connection is lost, [taking a credential back](../../../rfcs/0019-workload-trust-boundary/credentials.md#taking-a-credential-back) waits, but model requests work, and the worker still takes orders to stop. If the server is away, model requests, signatures, and new names [fail](../../../rfcs/0019-workload-trust-boundary/processes.md#end-of-a-process), and a person can't order a stop |
 | After 5 minutes | The [rules expire](../workloads/network-policies.md#age-limit-of-the-rules). All external connections close, and new ones fail |
 | After an hour | Only refusals still make records. With checkpoints and records of the usual size, that's about 7 MB an hour, and an empty file has room for about 9 hours |
 | The connection is back | The supervisor or the worker sends everything in order. Each record has the writer's time, and the server adds its own |

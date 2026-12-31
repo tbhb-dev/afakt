@@ -33,7 +33,8 @@ clients.cli -> control.ingress
 clients.browser -> control.ingress
 control.ingress -> control.servers
 control.balancer -> control.servers: "all three connections,\nTLS ends at a server"
-worker_host.worker <-> control.balancer: reports, reservations, and stops
+worker_host.worker -> control.balancer: "reports,\nworker-server connection (HTTP, mutual TLS)"
+control.balancer -> worker_host.worker: "reservations and stops,\nworker-server connection (HTTP, mutual TLS)"
 control.balancer -> worker_host.sup: "values and rules,\nsupervisor-server connection (HTTP/2, TLS)"
 worker_host.sup -> control.balancer: "records,\nsupervisor-server connection (HTTP/2, TLS)"
 worker_host.proxy -> control.balancer: "model requests and tunnels,\nproxy-server connection (HTTP/2, TLS)"

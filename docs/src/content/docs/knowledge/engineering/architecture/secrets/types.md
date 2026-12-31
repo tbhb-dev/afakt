@@ -97,7 +97,7 @@ Each type has a [provider](providers.md) of the same name. The table marks publi
 | `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase, with `publicKey`, which the server computes, and `use` (both public) | `unknown` | No | Unknown | `gitSigning` entries. The server signs, and never sends the key |
 | `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#app-and-secret) |
 
-**Much of this table doesn't exist yet.** afakt has no `http-basic` or `http-token` yet, and in the programs in use, nothing adds a value to a workload's request. In the new tree on `main`, `cmd/afakt-workload-proxy-next` adds a GitHub token to requests for `api.github.com`. The first [use in a workload](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) is a `github-token` for GitHub's API.
+**Much of this table doesn't exist yet.** afakt has no `http-basic` or `http-token` yet, and in the programs in use, no entry adds a value to a workload's request. In the new tree on `main`, `cmd/afakt-workload-proxy-next` adds a GitHub token to requests for `api.github.com`. The first [use in a workload](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) is a `github-token` for GitHub's API.
 
 **Some types fix the hosts that get a value.** A `github-token` or a token of a `github-app` goes only to `github.com` and `api.github.com`. A person sets the `hosts` of an `http-basic` or `http-token` at creation, and [nobody can change them](../../../rfcs/0009-credential-brokering/rules.md#secret-types).
 
