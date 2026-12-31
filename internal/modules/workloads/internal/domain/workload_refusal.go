@@ -19,8 +19,8 @@ const (
 	DiskFull            = "disk-full"
 	RegistryUnreachable = "registry-unreachable"
 	ImageElsewhere      = "image-in-another-cache"
-	ImageTokenMissing   = "image-token-missing"
-	ImageTokenRefused   = "image-token-refused" //nolint:gosec // A reason code, and no credential value.
+	ImageAccessMissing  = "image-token-missing"
+	ImageAccessRefused  = "image-token-refused"
 	ImageNotSigned      = "image-not-signed"
 	ImagePullFailed     = "image-pull-failed"
 	PreparationFailed   = "preparation-failed"

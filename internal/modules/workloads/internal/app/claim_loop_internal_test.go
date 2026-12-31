@@ -446,7 +446,7 @@ func TestWorkerSaysWhyAnImageIsMissing(t *testing.T) {
 	server, disk := new(workerServer), new(workerDisk)
 	disk.dir = t.TempDir()
 	disk.prepareError = workloads.PreparationError{
-		Reason: domain.ImageTokenMissing,
+		Reason: domain.ImageAccessMissing,
 		Cause: errors.Join(&workloads.ImageError{
 			Kind: workloads.ErrNoImageToken, Reason: "no token\nhere",
 		}, errWorkerFixture),
@@ -461,7 +461,7 @@ func TestWorkerSaysWhyAnImageIsMissing(t *testing.T) {
 	workerReport(t, loop, claim)
 	workerPass(t, loop, &claim)
 
-	if server.refusal.Reason != domain.ImageTokenMissing ||
+	if server.refusal.Reason != domain.ImageAccessMissing ||
 		server.refusal.Message != "no token here" {
 		t.Fatalf("refusal %+v", server.refusal)
 	}

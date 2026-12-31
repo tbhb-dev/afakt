@@ -104,9 +104,9 @@ type SignedImages struct {
 	log            *slog.Logger
 	project, cache string
 
-	life context.Context //nolint:containedctx // Every pull ends with it.
-	end  context.CancelFunc
-	work sync.WaitGroup
+	closed chan struct{} // Every pull ends once it's closed.
+	end    func()        // Closes it.
+	work   sync.WaitGroup
 
 	mu sync.Mutex
 	// parts has the files of an image, by the digest that the signature covers.
@@ -141,11 +141,11 @@ func (p Pull) Signed(secrets Secrets, log *slog.Logger, project, cache string) *
 		return nil
 	}
 
-	life, end := context.WithCancel(context.Background())
+	closed := make(chan struct{})
 
 	return &SignedImages{
 		pull: p, secrets: secrets, log: log, project: project, cache: cache,
-		life: life, end: end, work: sync.WaitGroup{},
+		closed: closed, end: sync.OnceFunc(func() { close(closed) }), work: sync.WaitGroup{},
 		mu: sync.Mutex{}, parts: map[string]map[string]bool{}, pulls: map[pullKey]*pulling{},
 	}
 }
@@ -159,7 +159,7 @@ func (s *SignedImages) Poll(
 ) (workloads.ImagePull, error) {
 	key := pullKey{digest, arch}
 
-	current, err := s.join(key)
+	current, err := s.join(ctx, key)
 	if err != nil {
 		return workloads.ImagePull{}, err
 	}
@@ -170,7 +170,7 @@ func (s *SignedImages) Poll(
 	select {
 	case <-ctx.Done():
 		return workloads.ImagePull{}, errors.Join(ctx.Err())
-	case <-s.life.Done():
+	case <-s.closed:
 		return workloads.ImagePull{}, errors.Join(context.Canceled)
 	case <-wait.C:
 		return workloads.ImagePull{Done: false, Progress: current.there(), Files: nil}, nil
@@ -285,14 +285,17 @@ func (s *SignedImages) listed(image, part string) bool {
 	return s.parts[image][part]
 }
 
-// join returns the pull of key, and starts one if there's none to join.
-func (s *SignedImages) join(key pullKey) (*pulling, error) {
+// join returns the pull of key, and starts one if there's none to join. A new one has the
+// values of ctx, and not its end.
+func (s *SignedImages) join(ctx context.Context, key pullKey) (*pulling, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	// Under the lock, so that nothing starts after Close has begun to wait.
-	if s.life.Err() != nil {
+	select {
+	case <-s.closed:
 		return nil, errors.Join(context.Canceled)
+	default:
 	}
 
 	if current := s.pulls[key]; current != nil && !current.stale() {
@@ -303,27 +306,37 @@ func (s *SignedImages) join(key pullKey) (*pulling, error) {
 	current.done = make(chan struct{})
 	s.pulls[key] = current
 
+	s.run(ctx, key, current)
+
+	return current, nil
+}
+
+// run pulls in the background, until the pull has ended or [SignedImages.Close] ends it.
+func (s *SignedImages) run(ctx context.Context, key pullKey, current *pulling) {
+	own, cancel := context.WithCancel(context.WithoutCancel(ctx))
+
 	s.work.Go(func() {
+		select {
+		case <-s.closed:
+			cancel()
+		case <-current.done:
+		}
+	})
+	s.work.Go(func() {
+		defer cancel()
 		defer close(current.done)
 
-		current.image, current.err = s.Fetch(
-			s.life,
-			key.digest,
-			key.arch,
-			func(count func() int64) {
-				current.progress.Store(&count)
-			},
-		)
+		current.image, current.err = s.Fetch(own, key.digest, key.arch, func(done func() int64) {
+			current.progress.Store(&done)
+		})
 		current.finished = time.Now()
 
 		if current.err != nil {
 			// The error has only fixed words.
-			s.log.WarnContext(s.life, "private image not pulled", "image", key.digest,
+			s.log.WarnContext(own, "private image not pulled", "image", key.digest,
 				"reason", current.err)
 		}
 	})
-
-	return current, nil
 }
 
 // download fetches the image while the cache's cleanup stays away.

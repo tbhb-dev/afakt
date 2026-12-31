@@ -418,10 +418,17 @@ func stored(t *testing.T) (*sdk.Client, string) {
 	t.Cleanup(func() { _ = opened.Close() })
 
 	module, err := afaktserver.New(afaktserver.Deps{
-		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: secretstest.NewWorkloadGrants(),
-		Content: noContent{nil}, Images: noSignatures(), CacheDir: t.TempDir(),
-		Project: project, Version: version,
-		Log: slog.New(slog.DiscardHandler),
+		DB: opened.For(
+			"workloads",
+		),
+		DeploymentID: opened.DeploymentID,
+		Secrets:      secretstest.NewWorkloadGrants(),
+		Content:      noContent{nil},
+		Images:       noSignatures(),
+		CacheDir:     t.TempDir(),
+		Project:      project,
+		Version:      version,
+		Log:          slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
