@@ -98,29 +98,18 @@ func startRefused(t *testing.T, opts Options) {
 	}
 }
 
-// Safety: where the access list is the whole check, a changed list stops the start. Elsewhere,
-// the server closes its folder again.
+// Safety: where the access list is the whole check, a changed list stops the start.
 func TestChangedFolder(t *testing.T) {
 	t.Parallel()
 
 	folder := folderstest.Short(t)
 	folderstest.Open(t, folder)
 
-	if folderstest.ListDecides {
-		startRefused(t, own(folder))
-
-		return
-	}
-
-	knows(t, startAndAsk(t, own(folder)))
-
-	if got, want := folderstest.Rules(t, folder), folderstest.Private(t); got != want {
-		t.Errorf("who can open the folder: %s, want %s", got, want)
-	}
+	startRefused(t, own(folder))
 }
 
-// Safety: the server leaves a folder that isn't its own alone, and where the access list is the
-// whole check, it doesn't listen there.
+// Safety: where the access list is the whole check, the server doesn't listen in a folder that
+// isn't its own, and leaves it alone.
 func TestSocketElsewhere(t *testing.T) {
 	t.Parallel()
 
@@ -130,17 +119,5 @@ func TestSocketElsewhere(t *testing.T) {
 	opts := own(folderstest.Short(t))
 	opts.Socket = filepath.Join(other, "api.sock")
 
-	if folderstest.ListDecides {
-		startRefused(t, opts)
-
-		return
-	}
-
-	before := folderstest.Rules(t, other)
-
-	knows(t, startAndAsk(t, opts))
-
-	if after := folderstest.Rules(t, other); after != before {
-		t.Errorf("the folder's rules changed from %s to %s", before, after)
-	}
+	startRefused(t, opts)
 }

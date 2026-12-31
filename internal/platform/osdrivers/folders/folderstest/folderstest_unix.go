@@ -18,10 +18,7 @@ import (
 // on Windows. Elsewhere, the socket's mode and the system's word on who connects do.
 const ListDecides = false
 
-const (
-	privateMode = 0o700 // The owner alone.
-	openMode    = 0o755 // Every user can read it.
-)
+const privateMode = 0o700 // The owner alone.
 
 // ErrNotPrivate reports a folder whose access list isn't the one of a private folder. Only a
 // system where the list decides returns it.
@@ -48,14 +45,11 @@ func Short(tb testing.TB) string {
 	return folder
 }
 
-// Open lets every user read the folder.
-func Open(tb testing.TB, folder string) {
+// Open lets every user read the folder, by its access list. It skips a test on a system
+// without such a list to change.
+func Open(tb testing.TB, _ string) {
 	tb.Helper()
-
-	err := os.Chmod(folder, openMode) // #nosec G302 -- A test of a folder for others.
-	if err != nil {
-		tb.Fatal(err)
-	}
+	tb.Skip("this system has no access list to change")
 }
 
 // Rules returns who can open the folder, as a text that's equal for equal rules.

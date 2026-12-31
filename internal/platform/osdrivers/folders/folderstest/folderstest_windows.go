@@ -54,7 +54,8 @@ func Short(tb testing.TB) string {
 	return folder
 }
 
-// Open lets every user read the folder.
+// Open lets every user read the folder, by its access list. It skips a test on a system
+// without such a list to change.
 func Open(tb testing.TB, folder string) {
 	tb.Helper()
 
