@@ -204,16 +204,10 @@ func checkNoFurtherInstance(t *testing.T, fixture *lifecycle) {
 	fixture.ran(ctx, t, mine, instance)
 	fixture.wantPhase(ctx, t, instance, workloads.WorkloadFinished)
 
-	next := fixture.instance(ctx, t)
-	_, err := fixture.database.ExecContext(ctx,
-		"UPDATE workload_instances SET workload_id=$1 WHERE id=$2",
-		fixture.key("workload", fixture.parents[instance]), fixture.key("workload_instance", next))
-	must(t, err)
-
-	fixture.parents[next] = fixture.parents[instance]
+	next := fixture.next(ctx, t, fixture.parents[instance])
 	fixture.reserve(ctx, t, next, mine, claimNumber)
 
-	_, err = fixture.records.Claim(ctx, mine.claim(next))
+	_, err := fixture.records.Claim(ctx, mine.claim(next))
 	wantError(t, err, workloads.ErrClaimRefused)
 	fixture.wantPhase(ctx, t, next, workloads.WorkloadFinished)
 }

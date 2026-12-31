@@ -119,6 +119,15 @@ func (e ReadWorkloadOutputParamsStream) Valid() bool {
 	}
 }
 
+// CredentialPlaceholder A generated placeholder and the variables that receive it in the main container.
+type CredentialPlaceholder struct {
+	// EnvNames Environment variable names that receive the same placeholder.
+	EnvNames PlaceholderEnvNames `json:"envNames"`
+
+	// Generate Generate a fresh placeholder when the workload starts. Must be true.
+	Generate bool `json:"generate"`
+}
+
 // Error Why a request failed, as an RFC 9457 problem document.
 type Error = common.Error
 
@@ -130,6 +139,9 @@ type GitHubPersonalAccessToken struct {
 	// SecretName The name of an existing secret of type github-token.
 	SecretName string `json:"secretName"`
 }
+
+// PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
+type PlaceholderEnvNames = common.PlaceholderEnvNames
 
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
@@ -189,6 +201,9 @@ type WorkloadCredential struct {
 
 	// Name The name of this credential within the workload.
 	Name string `json:"name"`
+
+	// Placeholder A generated token substitute for programs in the main container.
+	Placeholder *CredentialPlaceholder `json:"placeholder,omitempty"`
 }
 
 // WorkloadInstance One instance of a workload: what it runs, where it is and what became of it.

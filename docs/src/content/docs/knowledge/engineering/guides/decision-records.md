@@ -63,7 +63,7 @@ generated:
 ---
 ```
 
-Set each `generated` entry from its contributor's identity and the time when it wrote the record. A later edit leaves the entries alone.
+The [frontmatter reference](frontmatter.md#contributor-entries) says how to write `generated`.
 
 | Record | `status` | `superseded_by` |
 | --- | --- | --- |

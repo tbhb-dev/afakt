@@ -25,6 +25,7 @@ type reportStore interface {
 type ReportService struct {
 	store   reportStore
 	version string
+	tokens  CredentialTokens
 	mu      sync.Mutex
 	// latest has the highest saved pair of each worker.
 	latest map[string]saved
@@ -48,6 +49,7 @@ func NewReportService(d Deps, version string) *ReportService {
 	return &ReportService{
 		store:    d.Store,
 		version:  version,
+		tokens:   d.CredentialTokens,
 		mu:       sync.Mutex{},
 		latest:   make(map[string]saved),
 		controls: make(map[string]int64),

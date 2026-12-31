@@ -401,6 +401,12 @@ func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]sec
 	return nil, secrets.ErrNotFound
 }
 
+func (noGrants) CheckWorkloadPlaceholder(context.Context, string, string) error {
+	return secrets.ErrNotAllowed
+}
+
+func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
+
 // noContent stands in for the store of output, which no route here calls.
 type noContent struct{ afaktserver.ContentStore }
 
