@@ -21,3 +21,9 @@ func GuestFile(net.Conn) (*os.File, error) { return nil, errors.ErrUnsupported }
 
 // KillWithParent is unavailable on Windows.
 func KillWithParent(*exec.Cmd) {}
+
+// SendGuest is unavailable on Windows.
+func SendGuest(net.Conn, *os.File) error { return errors.ErrUnsupported }
+
+// Guests is unavailable on Windows.
+func Guests(net.Conn) (net.Listener, error) { return nil, errors.ErrUnsupported }

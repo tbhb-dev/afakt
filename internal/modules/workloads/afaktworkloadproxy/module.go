@@ -29,6 +29,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -53,9 +54,10 @@ type Deps struct {
 	// Handover has the supervisor's document.
 	Handover io.Reader
 	Log      *slog.Logger
-	// Guest and Control are the guest's connection and the supervisor's socket. Nil means the descriptor that the
-	// supervisor left.
-	Guest, Control net.Conn
+	// Guests gives the guest's connections, one for each Accept. Nil means those that the supervisor passes on.
+	Guests net.Listener
+	// Control is the supervisor's socket. Nil means the descriptor that the supervisor left.
+	Control net.Conn
 	// Outside connects to sites. Nil means the egress dialer with the policy and AllowPrivate targets.
 	Outside connections.Dialer
 	// Roots are the authorities of api.github.com. Nil means the system's.
@@ -64,9 +66,10 @@ type Deps struct {
 
 // Module is the workload proxy of one boot of one workload.
 type Module struct {
-	log            *slog.Logger
-	guest, control net.Conn
-	outside        connections.Dialer
+	log     *slog.Logger
+	guests  net.Listener
+	control net.Conn
+	outside connections.Dialer
 
 	document handover.Document
 	identity guestclient.Identity
@@ -98,7 +101,7 @@ func New(deps Deps) (*Module, error) {
 
 	module := &Module{
 		log:      deps.Log,
-		guest:    deps.Guest,
+		guests:   deps.Guests,
 		control:  deps.Control,
 		outside:  deps.Outside,
 		document: document,
@@ -173,7 +176,7 @@ func (m *Module) Run(ctx context.Context) error {
 		}
 	}()
 
-	session, err := guestclient.Connect(ctx, m.guest, m.identity)
+	session, err := signIn(ctx, m.guests, m.identity)
 	if err == nil {
 		defer func() { _ = session.Close() }()
 
@@ -236,20 +239,27 @@ func loss(session, reports error) error {
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.
 func (m *Module) inherit() error {
-	var err error
-
-	if m.guest == nil {
-		m.guest, err = sockets.Inherited(handover.GuestDescriptor, "guest")
+	if m.guests == nil {
+		passed, err := sockets.Inherited(handover.GuestsDescriptor, "guests")
 		if err != nil {
-			return fmt.Errorf("the guest's connection: %w", err)
+			return fmt.Errorf("the guest's connections: %w", err)
+		}
+
+		m.guests, err = proxyproc.Guests(passed)
+		if err != nil {
+			_ = passed.Close()
+
+			return err
 		}
 	}
 
 	if m.control == nil {
-		m.control, err = sockets.Inherited(handover.ControlDescriptor, "supervisor")
+		control, err := sockets.Inherited(handover.ControlDescriptor, "supervisor")
 		if err != nil {
 			return fmt.Errorf("the supervisor's socket: %w", err)
 		}
+
+		m.control = control
 	}
 
 	return nil

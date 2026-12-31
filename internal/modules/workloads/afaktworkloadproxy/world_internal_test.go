@@ -688,7 +688,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 
 	module, err := New(Deps{
 		Handover: &sent, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
-		Guest: hostEnd, Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
+		Guests: only(hostEnd), Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)
@@ -925,3 +925,26 @@ func (w *world) get(client *http.Client, url, host string) (int, http.Header, st
 
 	return response.StatusCode, response.Header, string(body)
 }
+
+// single is a port that the guest connects to once.
+type single struct{ conn chan net.Conn }
+
+// only is a port with the one connection conn, after which no more come.
+func only(conn net.Conn) net.Listener {
+	port := single{conn: make(chan net.Conn, 1)}
+	port.conn <- conn
+	close(port.conn)
+
+	return port
+}
+
+func (s single) Accept() (net.Conn, error) {
+	if conn, open := <-s.conn; open {
+		return conn, nil
+	}
+
+	return nil, net.ErrClosed
+}
+
+func (single) Close() error   { return nil }
+func (single) Addr() net.Addr { return &net.UnixAddr{Name: "guest", Net: "unix"} }

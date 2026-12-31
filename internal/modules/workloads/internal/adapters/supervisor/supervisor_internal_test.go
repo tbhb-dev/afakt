@@ -845,7 +845,7 @@ func githubProxy() error {
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: os.Stdin, Log: slog.Default(),
-		Guest: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
+		Guests: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
 	})
 	if err != nil {
 		return err
