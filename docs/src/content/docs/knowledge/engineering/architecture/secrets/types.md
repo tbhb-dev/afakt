@@ -113,6 +113,6 @@ For a `codex-login` and an `agy-login`, the server [renews the access token](rot
 
 ## Secrets outside the model
 
-The server also has keys of its own, such as those of its certificate authorities. They use the same [store interface](stores.md), but no `afakt secret` command shows or changes them. The key that signs tokens is [only in the server's memory](../../../rfcs/0023-spiffe-identities/authority.md#keys).
+The server also has keys of its own, such as those of its certificate authorities and the ones that sign tokens. They use the same [store interface](stores.md), but no `afakt secret` command shows or changes them.
 
 **Whatever opens the database or the store can't be in the store.** The database password and the key of the values in the database come from files of their own, which other users can't change. A `secret:NAME` reference in one of those settings is an error at start.
