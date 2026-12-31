@@ -73,6 +73,13 @@ func (p *guestPort) accept() (*os.File, error) {
 // pass sends first to the workload proxy over to, and then each further connection until the port closes. It closes
 // to, which tells the proxy that no more come.
 func (p *guestPort) pass(first *os.File, to net.Conn) {
+	// A proxy that takes no more doesn't hold up the port's close.
+	p.passing.Go(func() {
+		<-p.over
+
+		_ = to.SetReadDeadline(time.Now().Add(lastTry))
+	})
+
 	p.passing.Go(func() {
 		defer func() { _ = to.Close() }()
 

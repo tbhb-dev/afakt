@@ -24,6 +24,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -62,7 +63,12 @@ func copyBetween() error {
 		return err
 	}
 
-	guest, control, err := proxyinherit.Inherit(described)
+	guests, control, err := proxyinherit.Inherit(described)
+	if err != nil {
+		return err
+	}
+
+	guest, err := guests.Accept()
 	if err != nil {
 		return err
 	}
@@ -254,8 +260,8 @@ func expect(t *testing.T, from io.Reader, want string) {
 	}
 }
 
-// The accepted socket and the control pipe reach a process that inherits nothing, also once the supervisor has
-// closed its own socket.
+// The accepted socket and the pipes reach a process that inherits nothing, also once the supervisor has closed its
+// own socket.
 func TestHandover(t *testing.T) {
 	t.Parallel()
 
@@ -265,10 +271,10 @@ func TestHandover(t *testing.T) {
 
 			accepted, client := loopback(t, network)
 
-			links, control, err := proxyproc.NewLinks(accepted)
+			links, guests, control, err := proxyproc.NewLinks()
 			check(t, err)
 
-			t.Cleanup(func() { _ = control.Close() })
+			t.Cleanup(func() { _ = errors.Join(guests.Close(), control.Close()) })
 
 			// Sent before the proxy has the socket, so nobody may have read it.
 			_, err = io.WriteString(client, "early ")
@@ -282,9 +288,14 @@ func TestHandover(t *testing.T) {
 
 			_, err = io.WriteString(input, base64.StdEncoding.EncodeToString(described)+"\n")
 			check(t, err)
+
+			socket, err := proxyproc.GuestFile(accepted)
+			check(t, err)
+			check(t, accepted.Close())
+			check(t, sockets.Pass(guests, socket))
+			check(t, socket.Close())
 			expect(t, output, "ready\n")
 			check(t, links.Close())
-			check(t, accepted.Close())
 			check(t, control.SetDeadline(time.Now().Add(limited)))
 
 			_, err = io.WriteString(client, "from the guest")
@@ -330,7 +341,7 @@ func TestHandover(t *testing.T) {
 	}
 }
 
-func TestNewLinksNeedsASocket(t *testing.T) {
+func TestGuestFileNeedsASocket(t *testing.T) {
 	t.Parallel()
 
 	one, other := net.Pipe()
@@ -339,9 +350,14 @@ func TestNewLinksNeedsASocket(t *testing.T) {
 		_ = other.Close()
 	})
 
-	_, _, err := proxyproc.NewLinks(one)
+	_, err := proxyproc.GuestFile(one)
 	if err == nil {
 		t.Error("took a connection without a socket")
+	}
+
+	err = sockets.Pass(other, os.Stdin)
+	if err == nil {
+		t.Error("passed over a connection that isn't a channel")
 	}
 
 	_, _, err = proxyinherit.Inherit(nil)

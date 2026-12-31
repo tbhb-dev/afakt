@@ -21,8 +21,13 @@ import (
 func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
 	t.Helper()
 
-	// Keep the Unix socket path short under Bazel's long test temporary paths.
-	dir, err := os.MkdirTemp("/tmp", "afakt-")
+	// Keep the Unix socket path short under Bazel's long test temporary paths. Windows has no /tmp.
+	short := "/tmp"
+	if _, err := os.Stat(short); err != nil {
+		short = ""
+	}
+
+	dir, err := os.MkdirTemp(short, "afakt-")
 	if err != nil {
 		t.Fatal(err)
 	}

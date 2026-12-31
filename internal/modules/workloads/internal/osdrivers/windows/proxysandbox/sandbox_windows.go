@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"runtime"
 	"syscall"
 	"unsafe"
 
@@ -63,8 +62,10 @@ type Sandbox struct {
 	sid     *windows.SID
 }
 
-// New makes the AppContainer profile of instance, and lets it read and run program, which is all that it gets of the
-// files. Delete gives both back.
+// New makes the AppContainer profile of instance, in which [Sandbox.Start] starts program. Delete removes it.
+//
+// The profile gets no access to any file, not even to program: Windows opens that with the rights of this process,
+// and the program is one file that reads no other one at its start.
 func New(instance, program string) (*Sandbox, error) {
 	name := profilePrefix + instance
 	if instance == "" || len(name) > maxProfileName {
@@ -76,14 +77,7 @@ func New(instance, program string) (*Sandbox, error) {
 		return nil, fmt.Errorf("make the AppContainer profile: %w", err)
 	}
 
-	made := &Sandbox{name: name, program: program, sid: sid}
-
-	err = access(program, sid, windows.GRANT_ACCESS)
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("let the AppContainer run the program: %w", err), made.Delete())
-	}
-
-	return made, nil
+	return &Sandbox{name: name, program: program, sid: sid}, nil
 }
 
 // profile makes the profile called name, or takes the one that a crash left.
@@ -126,93 +120,39 @@ func hresult(result uintptr) error {
 	return nil
 }
 
-// Delete takes the program's grant back, and deletes the profile with its folder. Call it once the proxy has ended.
+// Delete removes the profile with its folder. Call it once the proxy has ended.
 func (s *Sandbox) Delete() error {
-	err := access(s.program, s.sid, windows.REVOKE_ACCESS)
-
-	wide, invalid := windows.UTF16PtrFromString(s.name)
-	if invalid != nil {
-		return errors.Join(err, invalid)
-	}
-
-	result, _, _ := deleteProfile.Call(uintptr(unsafe.Pointer(wide)))
-
-	return errors.Join(err, hresult(result))
-}
-
-// access grants sid the right to read and run the file at path, or takes each of its rights back. Other supervisors
-// change the same file, so one does it at a time.
-func access(path string, sid *windows.SID, mode windows.ACCESS_MODE) error {
-	name, err := windows.UTF16PtrFromString(`Local\afakt-proxy-grant`)
+	name, err := windows.UTF16PtrFromString(s.name)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	mutex, err := windows.CreateMutex(nil, false, name)
-	if err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
-		return fmt.Errorf("make the lock of the program's access list: %w", err)
-	}
+	result, _, _ := deleteProfile.Call(uintptr(unsafe.Pointer(name)))
 
-	defer func() { _ = windows.CloseHandle(mutex) }()
-
-	// A mutex belongs to a thread.
-	runtime.LockOSThread()
-
-	defer runtime.UnlockOSThread()
-
-	// A holder that was killed leaves the lock to the next one, which is WAIT_ABANDONED.
-	_, err = windows.WaitForSingleObject(mutex, windows.INFINITE)
-	if err != nil {
-		return fmt.Errorf("lock the program's access list: %w", err)
-	}
-
-	defer func() { _ = windows.ReleaseMutex(mutex) }()
-
-	descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
-	if err != nil {
-		return fmt.Errorf("read the program's access list: %w", err)
-	}
-
-	before, _, err := descriptor.DACL()
-	if err != nil {
-		return fmt.Errorf("read the program's access list: %w", err)
-	}
-
-	after, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
-		AccessPermissions: windows.FILE_GENERIC_READ | windows.FILE_GENERIC_EXECUTE,
-		AccessMode:        mode,
-		Inheritance:       windows.NO_INHERITANCE,
-		Trustee: windows.TRUSTEE{
-			MultipleTrustee: nil, MultipleTrusteeOperation: windows.NO_MULTIPLE_TRUSTEE,
-			TrusteeForm: windows.TRUSTEE_IS_SID, TrusteeType: windows.TRUSTEE_IS_UNKNOWN,
-			TrusteeValue: windows.TrusteeValueFromSID(sid),
-		},
-	}}, before)
-	if err != nil {
-		return fmt.Errorf("change the program's access list: %w", err)
-	}
-
-	err = windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION,
-		nil, nil, after, nil)
-	if err != nil {
-		return fmt.Errorf("write the program's access list: %w", err)
-	}
-
-	return nil
+	return hresult(result)
 }
 
 // Start starts the program in the AppContainer. It inherits input as its standard input, and log as its standard
 // output and error, and nothing else. Its environment has only what Windows needs, and its working folder is
 // System32, so that no handle to a folder of this process goes along.
 func (s *Sandbox) Start(input, log *os.File) (*os.Process, error) {
-	handles, closeHandles, err := inheritable(input, log)
+	in, err := inheritable(input)
 	if err != nil {
 		return nil, err
 	}
 
-	defer closeHandles()
+	defer func() { _ = windows.CloseHandle(in) }()
 
-	list, err := confinement(s.sid, handles)
+	out, err := inheritable(log)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { _ = windows.CloseHandle(out) }()
+
+	handles := [2]windows.Handle{in, out}
+
+	list, err := confinement(s.sid, &handles)
 	if err != nil {
 		return nil, err
 	}
@@ -222,34 +162,21 @@ func (s *Sandbox) Start(input, log *os.File) (*os.Process, error) {
 	return create(s.program, list.List(), handles)
 }
 
-// inheritable returns copies of input and log that a child may inherit, and what closes them.
-func inheritable(input, log *os.File) ([]windows.Handle, func(), error) {
-	handles := make([]windows.Handle, 0, 2)
-	closeHandles := func() {
-		for _, handle := range handles {
-			_ = windows.CloseHandle(handle)
-		}
+// inheritable returns a copy of file's handle that a child may inherit.
+func inheritable(file *os.File) (windows.Handle, error) {
+	var copied windows.Handle
+
+	err := windows.DuplicateHandle(windows.CurrentProcess(), windows.Handle(file.Fd()), windows.CurrentProcess(),
+		&copied, 0, true, windows.DUPLICATE_SAME_ACCESS)
+	if err != nil {
+		return 0, fmt.Errorf("copy a handle for the program: %w", err)
 	}
 
-	for _, file := range []*os.File{input, log} {
-		var copied windows.Handle
-
-		err := windows.DuplicateHandle(windows.CurrentProcess(), windows.Handle(file.Fd()), windows.CurrentProcess(),
-			&copied, 0, true, windows.DUPLICATE_SAME_ACCESS)
-		if err != nil {
-			closeHandles()
-
-			return nil, nil, fmt.Errorf("copy a handle for the program: %w", err)
-		}
-
-		handles = append(handles, copied)
-	}
-
-	return handles, closeHandles, nil
+	return copied, nil
 }
 
 // confinement is the list of attributes that shut a new process in. It passes on handles alone.
-func confinement(sid *windows.SID, handles []windows.Handle) (*windows.ProcThreadAttributeListContainer, error) {
+func confinement(sid *windows.SID, handles *[2]windows.Handle) (*windows.ProcThreadAttributeListContainer, error) {
 	capabilities, err := capabilities()
 	if err != nil {
 		return nil, err
@@ -273,8 +200,7 @@ func confinement(sid *windows.SID, handles []windows.Handle) (*windows.ProcThrea
 		value unsafe.Pointer
 		size  uintptr
 	}{
-		{windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]),
-			uintptr(len(handles)) * unsafe.Sizeof(handles[0])},
+		{windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(handles), unsafe.Sizeof(*handles)},
 		{securityCapabilities, unsafe.Pointer(security), unsafe.Sizeof(*security)},
 		{allPackagesPolicy, unsafe.Pointer(&optOut), unsafe.Sizeof(optOut)},
 		{childProcessPolicy, unsafe.Pointer(&child), unsafe.Sizeof(child)},
@@ -343,7 +269,7 @@ func named(capability string) (*windows.SID, error) {
 	defer free(groups, groupCount)
 	defer free(sids, sidCount)
 
-	if sidCount == 0 {
+	if sidCount == 0 || sids == nil {
 		return nil, errNoSID
 	}
 
@@ -377,7 +303,7 @@ func environment() ([]uint16, error) {
 }
 
 func create(
-	program string, list *windows.ProcThreadAttributeList, handles []windows.Handle,
+	program string, list *windows.ProcThreadAttributeList, handles [2]windows.Handle,
 ) (*os.Process, error) {
 	application, err := windows.UTF16PtrFromString(program)
 	if err != nil {

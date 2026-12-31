@@ -490,8 +490,9 @@ func awaitReason(
 	}
 
 	why := errors.Join(guest.Err())
-	// The supervisor ended the proxy itself, so that needs no other explanation.
-	if why == nil || errors.Is(why, ErrProxyMemory) {
+	// The supervisor ended the proxy itself, so that needs no other explanation. A lost connection that the proxy
+	// reported gets its wait in [decide].
+	if why == nil || errors.Is(why, ErrProxyMemory) || errors.Is(why, ErrDisconnected) {
 		return none, false, why
 	}
 

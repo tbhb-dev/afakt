@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
-
 package proxyproc_test
 
 import (
@@ -19,7 +17,8 @@ import (
 )
 
 // Safety: a descriptor that the proxy sends over the control socket doesn't get into the supervisor, which reads that
-// socket without room for one. The second case takes it with room, which shows that the test would see it.
+// socket without room for one. The second case takes it with room, which shows that the test would see it. This holds
+// on Linux only: on macOS, a plain read can leave the descriptor open.
 func TestNoDescriptorArrivesOnTheControlSocket(t *testing.T) {
 	t.Parallel()
 

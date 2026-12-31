@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package proxysandbox_test
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/windows/proxysandbox"
+)
+
+const (
+	// helper is the name of the copy of this program that tries what the proxy must not do. A sandboxed program gets
+	// no argument and no variable of this process, so its name says what it is.
+	helper  = "sandboxed-helper.exe"
+	limited = 30 * time.Second
+)
+
+// The errortype analyzer needs this to know how syscall.Errno is used.
+var _ error = syscall.Errno(0)
+
+// tries are the files that the helper reads, and the program that it starts.
+type tries struct {
+	Home, Instance, Program string
+}
+
+// found is what the helper could do, and where it ran.
+type found struct {
+	Home, Instance, Program bool
+	Variables               []string
+	Folder                  string
+}
+
+func TestMain(m *testing.M) {
+	if filepath.Base(os.Args[0]) != helper {
+		os.Exit(m.Run())
+	}
+
+	if try() != nil {
+		os.Exit(3)
+	}
+
+	os.Exit(0)
+}
+
+func try() error {
+	var asked tries
+
+	err := json.UnmarshalRead(os.Stdin, &asked)
+	if err != nil {
+		return err
+	}
+
+	said := found{Home: false, Instance: false, Program: false, Variables: nil, Folder: ""}
+	_, err = os.ReadFile(asked.Home)
+	said.Home = err == nil
+	_, err = os.ReadFile(asked.Instance)
+	said.Instance = err == nil
+
+	ctx, cancel := context.WithTimeout(context.Background(), limited)
+	defer cancel()
+
+	// The program ends at once.
+	said.Program = exec.CommandContext(ctx, asked.Program, "/c", "exit").Run() == nil
+
+	for _, variable := range os.Environ() {
+		name, _, _ := strings.Cut(variable, "=")
+		if name != "" { // Windows keeps hidden ones, such as =C:.
+			said.Variables = append(said.Variables, name)
+		}
+	}
+
+	said.Folder, err = os.Getwd()
+	if err != nil {
+		return err
+	}
+
+	return json.MarshalWrite(os.Stderr, said)
+}
+
+func check(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// program is a copy of this program that acts as the helper.
+func program(t *testing.T) string {
+	t.Helper()
+
+	self, err := os.Executable()
+	check(t, err)
+
+	content, err := os.ReadFile(self)
+	check(t, err)
+
+	copied := filepath.Join(t.TempDir(), helper)
+	check(t, os.WriteFile(copied, content, 0o700))
+
+	return copied
+}
+
+// files makes a file in the user's home and one in the folder of an instance.
+func files(t *testing.T) tries {
+	t.Helper()
+
+	home, err := windows.GetCurrentProcessToken().GetUserProfileDirectory()
+	check(t, err)
+
+	secret, err := os.CreateTemp(home, "afakt-sandbox-test-*")
+	check(t, err)
+	t.Cleanup(func() { _ = os.Remove(secret.Name()) })
+	check(t, secret.Close())
+
+	instance := filepath.Join(t.TempDir(), "instance.json")
+	check(t, os.WriteFile(instance, []byte("{}"), 0o600))
+
+	system, err := windows.GetSystemDirectory()
+	check(t, err)
+
+	return tries{Home: secret.Name(), Instance: instance, Program: filepath.Join(system, "cmd.exe")}
+}
+
+// asked is the helper's input, with what it gets to try.
+func asked(t *testing.T, what tries) *os.File {
+	t.Helper()
+
+	input, write, err := os.Pipe()
+	check(t, err)
+	t.Cleanup(func() { _ = input.Close() })
+
+	check(t, json.MarshalWrite(write, what))
+	check(t, write.Close())
+
+	return input
+}
+
+func answer(t *testing.T, output []byte) found {
+	t.Helper()
+
+	var said found
+
+	err := json.Unmarshal(output, &said)
+	if err != nil {
+		t.Fatalf("the helper said %q: %v", output, err)
+	}
+
+	return said
+}
+
+// name is an instance's ID that no other test run uses.
+func name(label string) string {
+	return "test_" + label + "_" + strconv.Itoa(os.Getpid())
+}
+
+// started runs the helper in the sandbox, and returns what it found.
+func started(t *testing.T, sandbox *proxysandbox.Sandbox, what tries) found {
+	t.Helper()
+
+	output, log, err := os.Pipe()
+	check(t, err)
+
+	defer func() { _ = output.Close() }()
+
+	process, err := sandbox.Start(asked(t, what), log)
+	check(t, errors.Join(err, log.Close()))
+
+	defer func() { _ = process.Kill() }()
+
+	// An anonymous pipe has no deadline, so the end of the process bounds the read.
+	stop := time.AfterFunc(limited, func() { _ = process.Kill() })
+	defer stop.Stop()
+
+	said, err := io.ReadAll(output)
+	check(t, err)
+
+	state, err := process.Wait()
+	check(t, err)
+
+	if !state.Success() {
+		t.Fatalf("the helper ended with %v after %q", state, said)
+	}
+
+	return answer(t, said)
+}
+
+// Safety: the sandboxed program can't read a file of the user's or of its instance, and can't start a program. Without
+// the sandbox, the same program does all three.
+func TestSandboxRefusesFilesAndPrograms(t *testing.T) {
+	t.Setenv("AFAKT_TEST_SECRET", "not for the sandbox")
+
+	what, exe := files(t), program(t)
+
+	open := exec.CommandContext(t.Context(), exe) //nolint:gosec // This test's own binary.
+	open.Stdin = asked(t, what)
+
+	said, err := open.StderrPipe()
+	check(t, err)
+	check(t, open.Start())
+
+	output, err := io.ReadAll(said)
+	check(t, errors.Join(err, open.Wait()))
+
+	if free := answer(t, output); !free.Home || !free.Instance || !free.Program {
+		t.Fatalf("without the sandbox, the helper got %+v", free)
+	}
+
+	sandbox, err := proxysandbox.New(name("tries"), exe)
+	if err != nil || sandbox == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	got := started(t, sandbox, what)
+	check(t, sandbox.Delete())
+
+	if got.Home || got.Instance || got.Program {
+		t.Errorf("in the sandbox, the helper got %+v", got)
+	}
+
+	system, err := windows.GetSystemDirectory()
+	check(t, err)
+
+	if !strings.EqualFold(got.Folder, system) {
+		t.Errorf("the helper ran in %q", got.Folder)
+	}
+
+	for _, variable := range got.Variables {
+		if !slices.Contains([]string{"LOCALAPPDATA", "SYSTEMROOT", "TEMP", "TMP"}, strings.ToUpper(variable)) {
+			t.Errorf("the helper got the variable %s", variable)
+		}
+	}
+}
+
+// Safety: a sandbox that can't be set up is an error that says why, and a deleted one leaves no folder.
+func TestSandboxSaysWhyItFails(t *testing.T) {
+	t.Parallel()
+
+	for _, instance := range []string{"", strings.Repeat("a", 64)} {
+		_, err := proxysandbox.New(instance, "unused.exe")
+		if err == nil {
+			t.Errorf("%q named an AppContainer", instance)
+		}
+	}
+
+	instance := name("missing")
+
+	sandbox, err := proxysandbox.New(instance, filepath.Join(t.TempDir(), "missing.exe"))
+	if err != nil || sandbox == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	_, log, err := os.Pipe()
+	check(t, err)
+	t.Cleanup(func() { _ = log.Close() })
+
+	_, err = sandbox.Start(asked(t, tries{Home: "", Instance: "", Program: ""}), log)
+	if err == nil || !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+		t.Errorf("a program that's missing: %v", err)
+	}
+
+	folder := filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", "afakt."+instance)
+
+	_, err = os.Stat(folder)
+	check(t, err)
+	check(t, sandbox.Delete())
+
+	_, err = os.Stat(folder)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the profile's folder is left: %v", err)
+	}
+}
