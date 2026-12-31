@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/models"
 	"go.tbhb.dev/afakt/sdk/go/secrets"
@@ -58,10 +59,7 @@ func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	binary, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
 	dir := dataFolder(t)
 

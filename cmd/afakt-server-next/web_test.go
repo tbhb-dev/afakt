@@ -24,6 +24,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/modules/web"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/webapp/webapptest"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
@@ -487,10 +489,7 @@ func TestNoStartWithoutTheWebListener(t *testing.T) {
 func TestProgramServesTheWebApp(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	binary, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
 	dir := dataFolder(t)
 	config := writeConfig(t,
@@ -502,12 +501,14 @@ func TestProgramServesTheWebApp(t *testing.T) {
 
 	// Only the built app has a script. The page of a build without it has none.
 	script := regexp.MustCompile(`src="(/assets/[^"]+\.js)"`).FindStringSubmatch(page.body)
-	if page.status != http.StatusOK || len(script) == 0 {
+	if page.status != http.StatusOK || webapptest.Built && len(script) == 0 {
 		t.Fatalf("GET / = %d %q, want the web app", page.status, page.body)
 	}
 
-	if got := browse(t, http.MethodGet, address, script[1]); got.status != http.StatusOK {
-		t.Errorf("GET %s = %d", script[1], got.status)
+	if len(script) > 0 {
+		if got := browse(t, http.MethodGet, address, script[1]); got.status != http.StatusOK {
+			t.Errorf("GET %s = %d", script[1], got.status)
+		}
 	}
 
 	version := browse(t, http.MethodGet, address, "/api/v1/system/version")

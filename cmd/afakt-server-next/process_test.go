@@ -14,6 +14,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	systemapi "go.tbhb.dev/afakt/sdk/go/system"
 )
 
@@ -28,10 +29,7 @@ const (
 func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	binary, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
 	dir := dataFolder(t)
 
@@ -86,10 +84,7 @@ func runProgram(t *testing.T, dir, binary, logName, configFile string) *exec.Cmd
 func TestProgramStartsAfterKill(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	binary, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
 	dir := dataFolder(t)
 	cmd, finished, _ := launchProcess(t, dir, binary, "killed.log", os.DevNull)
@@ -99,7 +94,7 @@ func TestProgramStartsAfterKill(t *testing.T) {
 	database := filepath.Join(dir, "server.db") + "?_pragma=busy_timeout(5000)"
 	writer := databasetest.OpenSQL(t, "sqlite", database)
 
-	_, err = writer.ExecContext(t.Context(), `CREATE TABLE written_before_kill AS SELECT 1 AS id`)
+	_, err := writer.ExecContext(t.Context(), `CREATE TABLE written_before_kill AS SELECT 1 AS id`)
 	if err != nil {
 		t.Fatalf("write a row: %v", err)
 	}

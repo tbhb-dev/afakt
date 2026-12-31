@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 var _ error = (*exec.ExitError)(nil) // Tells errortype how os/exec uses it.
@@ -28,10 +29,7 @@ const processLimit = 60 * time.Second
 func startBuilt(t *testing.T, socket string, stdout, stderr *os.File) (*os.Process, func() int) {
 	t.Helper()
 
-	binary, err := filepath.Abs(os.Getenv("AFAKT_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testutil.Binary(t, os.Getenv("AFAKT_NEXT_TEST_BIN"))
 
 	// Not exec.Command, which the linter refuses for a path in a variable.
 	cmd := new(exec.Cmd)
@@ -43,7 +41,7 @@ func startBuilt(t *testing.T, socket string, stdout, stderr *os.File) (*os.Proce
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	process.Interruptible(cmd)
 
-	err = cmd.Start()
+	err := cmd.Start()
 	if err != nil {
 		t.Fatal(err)
 	}
