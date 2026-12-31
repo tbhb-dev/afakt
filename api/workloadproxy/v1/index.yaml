@@ -8,9 +8,11 @@ openapi: 3.2.0
 info: {title: afakt workload proxy, version: v1}
 paths:
   /v1/messages: {$ref: ./paths/messages.yaml}
+  /v1/workspace/hydrate: {$ref: ./paths/hydrate.yaml}
   /v1/container: {$ref: ./paths/container.yaml}
   /v1/container/start: {$ref: ./paths/start.yaml}
   /v1/container/input: {$ref: ./paths/input.yaml}
   /v1/container/signal: {$ref: ./paths/signal.yaml}
   /v1/health: {$ref: ./paths/health.yaml}
   /v1/save: {$ref: ./paths/save.yaml}
+  /v1/access: {$ref: ./paths/access.yaml}

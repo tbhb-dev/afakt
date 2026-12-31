@@ -97,7 +97,7 @@ func TestAgentLaunchOperations(t *testing.T) {
 	}
 
 	request := agents.AgentLaunchRequest{
-		Effort: nil, HarnessSettings: nil, Model: nil, Repository: nil, TimeLimitSeconds: nil,
+		Effort: nil, HarnessSettings: nil, Model: nil, Workspace: nil, TimeLimitSeconds: nil,
 		Harness:     "codex",
 		LlmProfile:  "openai:example",
 		ImageDigest: digest,

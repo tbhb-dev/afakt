@@ -9,6 +9,9 @@ generated:
   at: "2026-12-29T04:59:00Z"
 tags: [afakt, agents, workflows, architecture]
 sidebar: {label: Overview, order: 0}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/drafts-in-result.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

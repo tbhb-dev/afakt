@@ -181,6 +181,7 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 					EnvNames: []string{"GH_TOKEN"}, Generate: true,
 				},
 			}},
+			Workspace: nil,
 		},
 	}
 

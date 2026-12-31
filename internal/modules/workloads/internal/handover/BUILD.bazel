@@ -10,6 +10,7 @@ repo_files()
 go_library(
     name = "handover",
     srcs = [
+        "access.go",
         "doc.go",
         "handover.go",
         "secret.go",
@@ -20,6 +21,9 @@ go_library(
 
 go_test(
     name = "handover_test",
-    srcs = ["handover_test.go"],
+    srcs = [
+        "access_test.go",
+        "handover_test.go",
+    ],
     deps = [":handover"],
 )

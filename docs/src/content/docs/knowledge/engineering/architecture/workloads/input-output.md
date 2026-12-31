@@ -6,6 +6,8 @@ x-afakt-id: 01mb1q9xgbfzbbj3wzx115qbzc
 x-afakt-architecture-status: draft
 x-afakt-relations:
   derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
+  describes:
+    - ../../../../../../requirements/server/launch-without-result.yaml
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T20:19:00Z"

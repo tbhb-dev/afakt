@@ -17,6 +17,8 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestRegistryFails"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmimage/absent_test.go#TestImageNotFoundForAWhile"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchLog"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestImageStageFails"
@@ -35,7 +37,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/fetch.go
-    names: [resolve, ask, unanswered]
+    names: [resolve, ask, unanswered, retry]
   - file: internal/adapter/outbound/registryhttp/registry.go
     names: [Unreachable]
   - file: internal/adapter/outbound/vmimage/image.go
@@ -83,7 +85,7 @@ These count as this fault:
 - The status 408, 429, or any from 500 on: `the registry answered`, with the status
 - 30 seconds without data, when afakt asks which image a name stands for: `no data arrived within the time limit`
 
-A registry that refuses the image, or doesn't have it, did answer. That's an error of the kind `failure`.
+A registry that refuses the image, or doesn't have it, did answer. That's an error of the kind `failure`. One case is this fault all the same: `ghcr.io` can answer “not found” for some minutes for something that it has.
 
 For a missing VM image, the error is `the registry no longer has the VM image that this afakt boots`, with its name and `install a newer afakt`.
 
@@ -94,6 +96,8 @@ For a pull of the private image, the server's answer has the code `image-pull-fa
 ### What afakt does
 
 `create` and `run` make at most three tries, with a short wait between them. If a registry takes requests but doesn't answer them, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image. An agent launch on a worker fails after the same tries, as `failed` with `workload-not-started`, and the worker doesn't start it again.
+
+For something that the registry has, “not found” gets six more tries, with waits that double from 2 seconds to 32, about a minute in all. That covers what a manifest names, a listed signature, the tag of a built-in base image, and the VM image that afakt pins. A reference that a person typed fails at once. After the last try, the error is the usual “not found” one, without the name of this fault. The report has the name.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
