@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7fwfpv9sverxvqznnf2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy compares the path of a request with a path of an `http` entry"
+  system: supervisor
+  shall: "treat uppercase and lowercase letters as different, apart from the two hex digits of an escape"
+x-afakt-reason: "A site may serve another thing under the same name in other capitals, and nobody listed that one."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-site:
+    method: test
+    level: part
+    shows: "On another host than GitHub's, a path with other capitals than the entry's doesn't get the credential."
+  escape:
+    method: test
+    level: part
+    shows: "A request with `%2F` gets the credential of an entry that has `%2f` at the same place."

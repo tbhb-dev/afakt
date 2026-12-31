@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7htecsa7b55gxrqde2z
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy adds a credential to a request"
+  system: supervisor
+  shall: "remove `X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-URL`, and `X-Rewrite-URL` from it"
+x-afakt-reason: "Some sites take another method or path from these headers, so the request could do something that no entry allows."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  headers:
+    method: test
+    level: part
+    shows: "A matching request has each of these headers, and the site sees none of them."

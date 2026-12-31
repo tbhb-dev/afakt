@@ -9,7 +9,7 @@ x-afakt-ears:
   if: "a request matches an entry of `credentials` that requires its placeholder, doesn't have it, and isn't one of Git's two requests for reading"
   system: supervisor
   shall: "answer `403` with the reason `PlaceholderMissing`, and send nothing to the site"
-x-afakt-reason: "A wrong setup of a program then shows at its first request, and not as a strange answer from the site. Git sends a password only after a `401`, so a `403` would end each clone."
+x-afakt-reason: "A wrong setup of a program then shows at its first request, and not as a strange answer from the site. Git sends a password only after a `401`, so a `403` would end each clone. Its two requests for reading are `info/refs` with the query `service=git-upload-pack`, and `git-upload-pack`."
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
@@ -22,11 +22,23 @@ x-afakt-verification:
   present:
     method: test
     level: part
-    shows: "The same request with the placeholder gets to the site with the real token."
+    shows: "With the placeholder, the same request gets to the site with the real token."
   git-read:
     method: test
     level: part
-    shows: "Without the placeholder, requests to `info/refs` with the query `service=git-upload-pack` and to `git-upload-pack` get to the site with the real token. One to `info/refs` with `service=git-receive-pack` gets `403`."
+    shows: "With an entry of a kind for GitHub or an `http` entry that reads a repository, both of Git's requests for reading get to the site with the real token, without the placeholder."
+  push-start-http:
+    method: test
+    level: part
+    shows: "With an `http` entry whose paths cover `info/refs`, a request for it with the query `service=git-receive-pack` and without the placeholder gets `403`."
+  push-start-github:
+    method: test
+    level: part
+    shows: "With only an entry of a kind for GitHub that reads, the site gets the same request without a token from afakt, while egress is open."
+  outside-scope:
+    method: test
+    level: part
+    shows: "With the correct placeholder, a request for a path outside the entry gets to the site as the program wrote it, while egress is open."
   not-required:
     method: test
     level: part

@@ -6,13 +6,18 @@ x-afakt-id: 01mayhfx2efxy965yz39vza372
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: supervisor
-  shall: keep each audit record until the server has confirmed it with a signature
-x-afakt-reason: The proxy between them could be under a guest's control, and drop a record or an answer.
+  shall: keep each audit record until the server has acknowledged it
+x-afakt-reason: A connection that breaks could otherwise lose a record, or the server's answer.
 x-afakt-relations:
   derived-from:
     - ../../content/docs/knowledge/engineering/security/threats/data-sent-out-by-a-guest.md
+    - ../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md
 x-afakt-verification:
-  lost-records:
+  interrupted:
     method: test
     level: part
-    shows: A proxy drops a batch, and answers with an older receipt. The supervisor keeps the records, and sends them again.
+    shows: The connection breaks before the server's answer arrives. The supervisor keeps the records, and sends them again once the connection is back.
+  twice:
+    method: test
+    level: part
+    shows: The supervisor gets a second acknowledgement for records that it already deleted. It keeps each record that came after them.

@@ -1,0 +1,26 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb4yp7rjewv8bjg49myyh316
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy opens a new connection to a destination with a credential"
+  system: supervisor
+  shall: "use an address only from a lookup that hasn't expired, or that expired at most 5 minutes ago while the server is away"
+x-afakt-reason: "An old address may belong to another machine by now. Old answers still let work go on during an outage of the server. An old address can't get the credential, because the proxy checks the site's certificate and the deny list for each connection."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  expired:
+    method: test
+    level: part
+    shows: "With the server there, and a name whose answer has expired without a new one, a request doesn't get a connection."
+  away:
+    method: test
+    level: part
+    shows: "With the server away, a new connection works for up to 5 minutes after the answer expired, and fails after that."

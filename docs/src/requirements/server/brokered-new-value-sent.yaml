@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb4yp78ze47ard0c7saahq9e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "somebody rotates a secret that a running instance uses for an entry"
+  system: server
+  shall: "send the new version to the instance's supervisor at once"
+x-afakt-reason: "The proxy has no way to learn of a rotation by itself, and the old value may have leaked."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  sent:
+    method: test
+    level: part
+    shows: "After a rotation, a stand-in for the supervisor receives the new version over its open connection, without a new request."

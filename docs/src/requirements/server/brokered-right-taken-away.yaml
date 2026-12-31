@@ -8,18 +8,19 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: "somebody deletes a secret, or takes away the right to use it"
   system: server
-  shall: "end the running requests of each workload that use it, and add it to no later request"
-x-afakt-reason: "A clone can run for a long time, and a person who takes a right away expects it to end at once."
+  shall: "tell the supervisor of each running instance that has its value that the value has ended"
+x-afakt-reason: "A clone can run for a long time, and a person who takes a right away expects it to end at once. The proxy has no other way to learn of it."
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
     - "../../needs/stop-anything.yaml"
 x-afakt-verification:
-  running:
+  told:
     method: test
     level: part
-    shows: "A person deletes a secret during a long clone. The clone breaks off."
-  later:
+    shows: "After the delete, a stand-in for the supervisor receives the name of each entry that used the secret, without a value."
+  running:
     method: test
     level: whole
-    shows: "After the delete, the site doesn't receive the credential for a request that matches the entry."
+    shows: "A person deletes a secret during a long clone. The clone breaks off."

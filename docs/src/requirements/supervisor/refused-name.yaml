@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp7vvefea4sbp78sxtbyj
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a name server gives for a name any address that's on the built-in deny list, and no `--allow-private` opens it"
+  system: supervisor
+  shall: "refuse the whole name"
+x-afakt-reason: "Somebody could otherwise put a private address beside a public one, and reach a private network or a service on the host. The deny list has the host's own addresses and networks too."
+x-afakt-relations:
+  derived-from:
+    - "refused-connection.yaml"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  each-range:
+    method: test
+    level: part
+    shows: "A name server returns an address from each range of the list, first alone, and then beside a public address. Each time, the lookup fails, and no listener on such an address sees a connection."
+  host-network:
+    method: test
+    level: part
+    shows: "The same happens with an address from a network of one of the host's interfaces."

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7njfantm89m0g2fmmkp
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a program sends another request on a decrypted connection"
+  system: supervisor
+  shall: "match that request on its own, also by its host name"
+x-afakt-reason: "A credential for one request must not go along with the next one."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-path:
+    method: test
+    level: part
+    shows: "After a matching request, the same connection sends one for a path outside the entry. The site receives it without the credential."
+  other-host:
+    method: test
+    level: part
+    shows: "A second request for another host name on that connection doesn't get to a site."

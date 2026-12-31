@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7n0edvsrx07nmerqdw0
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a request that matches an entry is for an upgrade of the protocol, for example to a WebSocket"
+  system: supervisor
+  shall: "refuse it with `426`, without sending it to the site"
+x-afakt-reason: "After an upgrade, the later bytes aren't requests that the proxy can check. In the first version, every upgrade at a destination with a credential gets `426`."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  matching:
+    method: test
+    level: part
+    shows: "An upgrade that an entry covers gets `426`, the connection closes, and the site doesn't get a byte of it."
+  unasked:
+    method: test
+    level: part
+    shows: "A site that answers `101` unasked leads to an error for the program."

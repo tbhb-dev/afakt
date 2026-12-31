@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bbecf8er74c1dm74xzg2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the answer to a brokered request is a redirect"
+  system: supervisor
+  shall: "give the answer to the program without following it"
+x-afakt-reason: "A credential that followed a redirect could reach a host that nobody listed. The proxy matches the program's next request on its own."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-host:
+    method: test
+    level: part
+    shows: "A stand-in site redirects to another host. The program receives the redirect, and the other host receives nothing from the proxy."
+  next-request:
+    method: test
+    level: part
+    shows: "The program then follows the redirect itself. The other host receives that request without the credential of the first site's entry."

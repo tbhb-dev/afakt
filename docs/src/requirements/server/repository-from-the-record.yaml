@@ -6,17 +6,22 @@ x-afakt-id: 01mb12rf7gfwxtcx76127naew1
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: server
-  shall: decide only by the workload's spec and recorded start whether a workspace has a repository
-x-afakt-reason: A guest could otherwise clone something, and have afakt treat it as the workload's own repository.
+  shall: "decide only by the workload's spec and recorded start whether a workspace has a repository"
+x-afakt-reason: "A guest could otherwise clone something, and have afakt treat it as the workload's own repository. What a guest clones gives it no credential either, because only the entries in the server's record do."
 x-afakt-relations:
   derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   clone-inside:
     method: test
     level: whole
-    shows: A command runs `git init` and clones a repository in a workspace that started empty. In the next instance, the record still has no commit, and the files leave as an archive instead of a patch.
+    shows: "A command runs `git init` and clones a repository in a workspace that started empty. In the next instance, the record still has no commit, and the files leave as an archive instead of a patch."
+  other-repository:
+    method: test
+    level: whole
+    shows: "A workload with an empty workspace has an entry for one private repository. A command clones that one and another private one that the same token can read. Only the first clone gets the token and works."
   false-report:
     method: test
     level: part
-    shows: A guest reports a commit for such a workspace. The record stays the same.
+    shows: "A guest reports a commit for such a workspace. The record stays the same."

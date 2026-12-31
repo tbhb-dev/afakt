@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp7xpfxxrxqj0b8edvm5q
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a program opens a connection to the outside, and its workload already has the number of open ones that its limit allows"
+  system: supervisor
+  shall: "refuse the new one"
+x-afakt-reason: "Waiting could mean forever, and a program that hangs is worse than one that fails. By default, the limit is 64."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  full:
+    method: test
+    level: part
+    shows: "At the limit, the next connection fails at once, and the open ones go on."

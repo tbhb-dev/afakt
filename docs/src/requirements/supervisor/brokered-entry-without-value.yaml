@@ -1,0 +1,26 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb4yp7avfz89cjrdcw9ba2w9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a request matches an entry of `credentials` that has a reason in place of its value"
+  system: supervisor
+  shall: "answer `403` or `503` with that reason, and send nothing to the site"
+x-afakt-reason: "Without the credential, the request would look to the program like one with a wrong token. The reason says what a person has to fix."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  rotation:
+    method: test
+    level: part
+    shows: "With a secret that needs rotation, a matching request gets `403` with `SecretNeedsRotation`, and the site receives nothing."
+  unavailable:
+    method: test
+    level: part
+    shows: "While the secret store, the database, or the audit log doesn't answer, so that the server doesn't send a value, a matching request gets `503` with the reason."

@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp81ee8sbnch1q1z9de9d
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - "a hostile guest runs an attack of denial of service"
+  system: supervisor
+  shall: "keep the workload proxy within its limits of memory and processors"
+x-afakt-reason: "The proxy shares the computer with every other workload. By default, its limits are 256 MiB and 2 processors (proposed)."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  bounds:
+    method: test
+    level: whole
+    shows: "With the default limits, the proxy stays below 256 MiB and 2 processors during each attack."

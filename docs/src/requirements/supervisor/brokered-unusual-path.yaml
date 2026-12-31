@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bb0qf7kazkfpzk9fs6cm
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "the path of a request has anything unusual, such as a dot segment, and the entry covers only part of the host"
+  system: supervisor
+  shall: "not add the credential of that entry"
+x-afakt-reason: "A site may read it as another path. Nobody listed that one. An `http` prefix `/` covers the whole host, and so does a `githubPersonalAccessToken` at `api.github.com`, which has no list of paths. With these two, an unusual path gets the credential."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  table:
+    method: test
+    level: part
+    shows: "With an entry for part of a site, the site gets each unusual path without the credential."
+  whole-host:
+    method: test
+    level: part
+    shows: "With the prefix `/`, and with a `githubPersonalAccessToken` at `api.github.com`, the site gets a path with a dot segment with the credential."

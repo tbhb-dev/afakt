@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp7zxescbc0qdgjxq9hcn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - "a hostile guest runs an attack of denial of service in one workload"
+  system: afakt
+  shall: "serve the model requests of another workload"
+x-afakt-reason: "One workload's load mustn't stop other agents. A group of hostile workloads can still fill the server's memory for model requests, until somebody ends one of them."
+x-afakt-relations:
+  derived-from:
+    - "../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  attacks:
+    method: test
+    level: whole
+    shows: "While a hostile guest runs each attack for 60 seconds, the model requests of a second workload work."

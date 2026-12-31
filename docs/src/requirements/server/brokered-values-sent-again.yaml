@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb4yp79ze0v88690zaqwck05
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a supervisor's connection to the server comes back"
+  system: server
+  shall: "send it the value of every entry of the instance again"
+x-afakt-reason: "The proxy then replaces its whole set, which covers each change that it missed during the break."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  again:
+    method: test
+    level: part
+    shows: "After a break, the server sends each value again, and none for an entry that somebody removed meanwhile."

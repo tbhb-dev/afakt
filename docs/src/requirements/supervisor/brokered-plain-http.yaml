@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7tyfqer7hzzq473gkxx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a request isn't encrypted"
+  system: supervisor
+  shall: "not add a header with a credential to it"
+x-afakt-reason: "Anybody on the way could read the credential. This also holds for a host that an entry names for HTTPS."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  port:
+    method: test
+    level: part
+    shows: "A program sends a plain HTTP request to a host with an entry, on port 80 and on the entry's port. The site doesn't receive a credential from afakt."

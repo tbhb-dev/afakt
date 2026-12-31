@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp80feckrb8sratjxfjmp
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - "a program in a workload runs an attack of denial of service without changing the guest agent"
+  system: supervisor
+  shall: "answer each command for that workload"
+x-afakt-reason: "The person still has to look into their own workload, and stop what hurts it."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "repeated-connections.yaml"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  attacks:
+    method: test
+    level: whole
+    shows: "During each such attack, run for 60 seconds, a command in the hostile workload gets an answer."

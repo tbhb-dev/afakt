@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7d5etpa5w4h8v27d6c1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a program in a workload requests the values of `credentials`"
+  system: supervisor
+  shall: "not pass that request on to the server"
+x-afakt-reason: "The proxy has a connection to the server, and a guest writes what it reads. Only the supervisor may request values."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  routes:
+    method: test
+    level: whole
+    shows: "A hostile program puts each route of the server for values into a path, into `Host`, and into the body of a model request. The server's log doesn't have one of those requests."

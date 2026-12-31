@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7snef7br1j6667m26nt
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "an entry of `credentials` allows the method `TRACE`"
+  system: server
+  shall: "refuse to create the workload"
+x-afakt-reason: "A site that answers `TRACE` sends the request's headers back, with the credential in them."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  spec:
+    method: test
+    level: part
+    shows: "A spec whose `http` entry lists `TRACE` among its methods gets a refusal, and the server doesn't create a workload."

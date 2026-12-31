@@ -6,7 +6,7 @@ x-afakt-id: 01mb28bb2dexy9nh50pcepvn8d
 x-afakt-requirement-status: draft
 x-afakt-ears:
   when: "a request of a kind for GitHub names a listed repository in other uppercase or lowercase letters"
-  system: server
+  system: supervisor
   shall: "treat it as the listed repository"
 x-afakt-reason: "GitHub treats both spellings as one repository, and a clone that fails over a capital letter would be hard to explain."
 x-afakt-relations:
@@ -18,7 +18,3 @@ x-afakt-verification:
     method: test
     level: part
     shows: "A request for `ACME/widgets` gets the credential of an entry for `acme/widgets` on GitHub."
-  other-site:
-    method: test
-    level: part
-    shows: "On another host, an `http` entry's path with other capitals doesn't get the credential."

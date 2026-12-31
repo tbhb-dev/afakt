@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7s0ehgst4bw2kxg4d44
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a connection to a destination with a credential is 5 minutes old (proposed)"
+  system: supervisor
+  shall: "take no further request on it"
+x-afakt-reason: "An open connection keeps the address of an old lookup, which may belong to another machine by now. Still, a request that already runs on it, such as a large clone, can finish."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  next:
+    method: test
+    level: part
+    shows: "A program keeps a connection open for longer than 5 minutes. Its next request doesn't go over that connection."
+  running:
+    method: test
+    level: part
+    shows: "A clone that takes longer than 5 minutes finishes."

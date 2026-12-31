@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7hce849tbjcmycjx1z8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a request to `info/refs` has another query than the service of an entry's kind for Git or GitHub"
+  system: supervisor
+  shall: "not add the credential of that entry"
+x-afakt-reason: "The same address starts a fetch and a push, and the query tells them apart. The kinds that read are for `service=git-upload-pack`, and `gitPush` is for `service=git-receive-pack`."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  read:
+    method: test
+    level: part
+    shows: "With an entry of a kind that reads, `info/refs` with `service=git-receive-pack`, without a query, or with a second parameter goes without the credential."
+  push:
+    method: test
+    level: part
+    shows: "With only a `gitPush` entry, `info/refs` with `service=git-upload-pack` goes without the credential."

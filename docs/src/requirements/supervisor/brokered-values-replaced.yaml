@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb4yp7adezk8hk1j9tg80t5f
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the supervisor receives the values again after a broken connection"
+  system: supervisor
+  shall: "have the workload proxy replace its whole set of values with them"
+x-afakt-reason: "A value that somebody took away during the break would otherwise stay in use."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  removed:
+    method: test
+    level: part
+    shows: "Somebody removes an entry while the connection is down. After it's back, a request that the entry covered no longer gets that credential."

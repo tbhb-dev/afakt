@@ -1,0 +1,41 @@
+---
+type: Requirement
+tags:
+  - secrets
+x-afakt-id: 01mb277j5re8nterewk0f138zs
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a workload with a `gitPush` entry sends a push"
+  system: supervisor
+  shall: "send it to the forge with the credential only if it changes nothing but the entry's branch, from the entry's old commit to its new one"
+x-afakt-reason: "Programs from the agent run beside the push, so the entry has to limit what any of them can send. The entry covers only the two requests of a push, so whatever Git reads before it needs a public repository or an entry of its own."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-change:
+    method: test
+    level: part
+    shows: "A push with another old or new commit or branch gets `403`, as does one with a second change, a tag, or a deletion. The forge receives nothing."
+  other-forms:
+    method: test
+    level: part
+    shows: "A push with options, a signed push, a compressed body, or a list over 64 KiB gets `403`, and the forge receives nothing."
+  the-one:
+    method: test
+    level: whole
+    shows: "The forge accepts the push that the entry names."
+  shallow:
+    method: test
+    level: whole
+    shows: "The forge accepts that push from a shallow clone, whose list starts with `shallow` lines."
+  empty-list:
+    method: test
+    level: whole
+    shows: "The forge accepts a large push, before which Git first sends the empty list `0000` by itself."
+  negotiation:
+    method: test
+    level: whole
+    shows: "A second entry of the workload reads the same private repository. With `push.negotiate`, Git's requests for reading before the push get that entry's credential, and the forge accepts the push."
