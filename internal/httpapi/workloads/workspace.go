@@ -33,6 +33,16 @@ func badField(err error) error {
 		problemdetails.Field{Name: field.Field, Detail: field.Detail})
 }
 
+// fieldFailure answers an error about one part of a spec, or returns nil.
+func fieldFailure(err error) error {
+	answer := badField(err)
+	if answer != nil {
+		return answer
+	}
+
+	return credentialFailure(err)
+}
+
 // badWorkspace names the field of a workspace in a body that fails its schema,
 // because the schema's own answer doesn't. It returns nil if the workspace isn't
 // what's wrong.
