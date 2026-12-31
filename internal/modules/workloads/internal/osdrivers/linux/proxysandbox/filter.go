@@ -82,7 +82,7 @@ func family(domain uint32, types ...uint32) []unix.SockFilter {
 	body := []unix.SockFilter{jump(equal, domain, 0, count+rest), statement(load, arg1)}
 
 	for index, kind := range types {
-		toProtocol := count - uint8(index) //nolint:gosec // The index is below the count.
+		toProtocol := count - uint8(index)
 		body = append(body, jump(equal, kind|flags, toProtocol, 0))
 	}
 

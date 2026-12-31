@@ -84,8 +84,8 @@ func child(name, sandbox, target string) int {
 
 	var err error
 
-	switch {
-	case name == everyThread:
+	switch name {
+	case everyThread:
 		err = everywhere(apply, func() error { return tries()[target]("/dev/null") })
 	default:
 		err = apply()
@@ -224,9 +224,13 @@ func everywhere(apply, try func() error) error {
 func tries() map[string]func(string) error {
 	return map[string]func(string) error{
 		nothingTry: func(string) error { return nil },
-		openTry:    func(path string) error { _, err := os.ReadFile(path); return wrap("read", err) },
-		"program":  start,
-		listenTry:  listenTCP,
+		openTry: func(path string) error {
+			_, err := os.ReadFile(path) //nolint:gosec // The test names the file.
+
+			return wrap("read", err)
+		},
+		"program": start,
+		listenTry: listenTCP,
 		"listen-udp": func(address string) error {
 			_, err := new(net.ListenConfig).ListenPacket(context.Background(), "udp", address)
 
@@ -559,6 +563,42 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 		os.Getenv("AFAKT_PROXY_TEST_BINARY"),
 	)
 
+	sent := handoverToRead(t)
+
+	var said bytes.Buffer
+
+	guest, guestEnd := pair(t)
+	supervisor, supervisorEnd := pair(t)
+
+	command := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // The test's own file.
+	command.Env = []string{tryVariable + "=" + program, targetVariable + "=" + binary}
+	command.Stdin, command.Stderr, command.Stdout = sent, &said, &said
+	command.ExtraFiles = []*os.File{guestEnd, supervisorEnd}
+
+	err := command.Run()
+	_ = guestEnd.Close()
+	_ = supervisorEnd.Close()
+
+	if err == nil ||
+		!strings.Contains(
+			said.String(),
+			"shut the workload proxy in: the kernel's Landlock is too old",
+		) {
+		t.Errorf("the proxy said %q and ended with %v", said.String(), err)
+	}
+
+	for name, end := range map[string]*os.File{"guest": guest, "supervisor": supervisor} {
+		got, err := io.ReadAll(end)
+		if err != nil || len(got) != 0 {
+			t.Errorf("the %s got %d bytes and %v", name, len(got), err)
+		}
+	}
+}
+
+// handoverToRead is a document that the proxy takes, with keys that no guest has.
+func handoverToRead(t *testing.T) *bytes.Buffer {
+	t.Helper()
+
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -569,7 +609,7 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var sent, said bytes.Buffer
+	var sent bytes.Buffer
 
 	document := handover.Document{
 		WorkloadID:       "wl_1",
@@ -589,32 +629,7 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	guest, guestEnd := pair(t)
-	supervisor, supervisorEnd := pair(t)
-
-	command := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // The test's own file.
-	command.Env = []string{tryVariable + "=" + program, targetVariable + "=" + binary}
-	command.Stdin, command.Stderr, command.Stdout = &sent, &said, &said
-	command.ExtraFiles = []*os.File{guestEnd, supervisorEnd}
-
-	err = command.Run()
-	_ = guestEnd.Close()
-	_ = supervisorEnd.Close()
-
-	if err == nil ||
-		!strings.Contains(
-			said.String(),
-			"shut the workload proxy in: the kernel's Landlock is too old",
-		) {
-		t.Errorf("the proxy said %q and ended with %v", said.String(), err)
-	}
-
-	for name, end := range map[string]*os.File{"guest": guest, "supervisor": supervisor} {
-		got, err := io.ReadAll(end)
-		if err != nil || len(got) != 0 {
-			t.Errorf("the %s got %d bytes and %v", name, len(got), err)
-		}
-	}
+	return &sent
 }
 
 // pair is the two ends of a stream over a Unix socket.

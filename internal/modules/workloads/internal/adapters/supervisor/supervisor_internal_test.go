@@ -863,6 +863,15 @@ func fixtureProxy(t *testing.T, dir string) string {
 	return path
 }
 
+// inherited takes the supervisor's two connections. A stand-in that gives them to the module isn't shut in, so it can
+// dial a site on loopback.
+func inherited() (net.Conn, net.Conn, error) {
+	guest, guestErr := sockets.Inherited(handover.GuestDescriptor, "guest")
+	control, controlErr := sockets.Inherited(handover.ControlDescriptor, "supervisor")
+
+	return guest, control, errors.Join(guestErr, controlErr)
+}
+
 func githubProxy() error {
 	dir, err := os.OpenRoot(filepath.Dir(os.Args[0]))
 	if err != nil {
@@ -886,11 +895,7 @@ func githubProxy() error {
 		return errFixtureCA
 	}
 
-	// The connections are given to the module, so this stand-in isn't shut in: it dials a site on loopback.
-	guest, guestErr := sockets.Inherited(handover.GuestDescriptor, "guest")
-	control, controlErr := sockets.Inherited(handover.ControlDescriptor, "supervisor")
-
-	err = errors.Join(guestErr, controlErr)
+	guest, control, err := inherited()
 	if err != nil {
 		return err
 	}

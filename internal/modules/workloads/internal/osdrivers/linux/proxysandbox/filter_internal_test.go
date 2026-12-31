@@ -71,12 +71,9 @@ func ask(t *testing.T, link bool, number uintptr, args ...uint32) uint32 {
 	return run(t, filter(ownPID, link), call)
 }
 
-// Safety: every call that isn't in this list ends the process, whatever its number. The list is written out here,
-// apart from the code that it checks.
-func TestOnlyListedCallsGoOn(t *testing.T) {
-	t.Parallel()
-
-	listed := append(
+// listedCalls are the calls that go on with any arguments, written out here apart from the code that they check.
+func listedCalls() []uintptr {
+	return append(
 		archCalls(),
 		unix.SYS_READ,
 		unix.SYS_WRITE,
@@ -124,6 +121,13 @@ func TestOnlyListedCallsGoOn(t *testing.T) {
 		unix.SYS_MMAP,
 		unix.SYS_MPROTECT,
 	)
+}
+
+// Safety: every call that isn't in this list ends the process, whatever its number.
+func TestOnlyListedCallsGoOn(t *testing.T) {
+	t.Parallel()
+
+	listed := listedCalls()
 
 	for number := range uintptr(1024) {
 		want := kill

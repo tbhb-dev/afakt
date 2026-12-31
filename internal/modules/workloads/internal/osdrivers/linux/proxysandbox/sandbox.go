@@ -128,6 +128,7 @@ func seccomp(instructions []unix.SockFilter) error {
 	//nolint:gosec // The system call takes a pointer to the program.
 	thread, _, errno := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER,
 		unix.SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(&program)))
+
 	runtime.KeepAlive(instructions)
 
 	if errno != 0 {
