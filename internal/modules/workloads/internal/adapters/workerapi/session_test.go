@@ -9,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -433,4 +434,27 @@ func unmarshal(t *testing.T, text []byte, into any) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A session, too, names the worker's own time when a clock can be the cause.
+func TestSessionNamesTheTime(t *testing.T) {
+	t.Parallel()
+
+	server := start(t)
+	computer := joined(t, server)
+	session := newSession(computer.member(server))
+
+	server.fail(renewPath, answers(http.StatusUnauthorized, "StatementExpired"))
+
+	_, err := report(t.Context(), session)
+
+	var clock *app.ClockError
+	if !errors.As(err, &clock) || !errors.Is(err, app.ErrStatementExpired) ||
+		!strings.Contains(err.Error(), clock.Now.UTC().Format("2006-01-02T15:04")) {
+		t.Fatal(err)
+	}
+
+	// The next try has a new statement.
+	server.sleep(time.Second)
+	mustReport(t, session)
 }
