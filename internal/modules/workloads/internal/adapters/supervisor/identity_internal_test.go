@@ -7,13 +7,13 @@ package supervisor
 // must never happen to it.
 
 import (
-	"errors"
-	"net"
+	"strings"
 	"testing"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
+
+// The identity is what the proxy's link renews with.
+var _ Renewal = (*Identity)(nil)
 
 const (
 	apiLife       = 15 * time.Minute
@@ -79,45 +79,110 @@ func TestIdentityGivesTheProxyOneTokenForModels(t *testing.T) {
 	t.Parallel()
 
 	world := startIdentity(t, identityOptions{})
-	grant := world.grant()
+	got := world.fresh()
 
-	var config IdentityConfig
-
-	config.Dial, config.Connect = new(net.Dialer).DialContext, serverlink.StartHTTP2
-
-	conn, err := config.open(t.Context(), grant.Origin, grant.Bundle, make(chan struct{}, 1))
-	if err != nil || conn == nil {
-		t.Fatal(err)
-
-		return
+	if got.err != nil || got.access.Check() != nil || got.access.API != nil ||
+		got.access.Origin != world.origin || got.access.LLM.Left != proxyLifetime {
+		t.Fatalf("got %+v, %v", got.access, got.err)
 	}
 
-	t.Cleanup(conn.close)
-
-	got := requestToken(t.Context(), doer{conn.client}, grant, "llm")
-	if got.err != nil || got.token.Left != proxyLifetime ||
-		world.server.token(got.token.Value.Reveal()).audience != "llm" {
-		t.Fatalf("got %+v", got)
-	}
+	world.serialOf(got.access)
 
 	for _, made := range world.server.requests() {
 		if known := world.server.token(made.token); known.audience != "workload-api" {
 			t.Errorf("a request showed a token for %s", known.audience)
 		}
 	}
+}
 
-	conn.close()
+func TestIdentityWithoutAModelAccountAsksForNoToken(t *testing.T) {
+	t.Parallel()
 
-	if late := requestToken(
-		t.Context(),
-		doer{conn.client},
-		grant,
-		"llm",
-	); !errors.Is(
-		late.err,
-		errNoAnswer,
-	) {
-		t.Errorf("a request on a closed connection got %+v", late)
+	world := startIdentity(t, identityOptions{noModels: true})
+	got := world.fresh()
+
+	if got.err != nil || got.access.LLM != nil || got.access.API != nil ||
+		len(world.server.requests()) != 0 {
+		t.Fatalf(
+			"got %+v, %v, after %d requests",
+			got.access,
+			got.err,
+			len(world.server.requests()),
+		)
+	}
+}
+
+// What the worker changed reaches the proxy: with its next set, or at once while its token still works.
+func TestIdentityPushesWhatTheWorkerChanged(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{})
+	moved := strings.Replace(world.origin, "127.0.0.1", "localhost", 1)
+
+	moveAfterTheTokenRanOut(t, world, moved)
+	moveBackWhileTheProxysTokenWorks(t, world)
+}
+
+func moveAfterTheTokenRanOut(t *testing.T, world *identityWorld, moved string) {
+	t.Helper()
+
+	first := world.fresh()
+
+	world.worker.how.Store(holds)
+	world.server.how.Store(refuses)
+	world.clock.Advance(apiLife)
+	world.eventually(
+		"a question",
+		time.Second,
+		func() bool { return len(world.worker.questions()) == 1 },
+	)
+	world.server.how.Store(answers)
+
+	grant := world.grant()
+	grant.Origin = moved
+	world.worker.answer(0, told{grant: grant, err: nil})
+	world.until("the identity has the answer", func(seen glance) bool { return !seen.needs })
+
+	select {
+	case pushed := <-world.identity.Newer():
+		t.Fatalf("it pushed a set with a token that has run out: %+v", pushed)
+	default:
+	}
+
+	if got := world.fresh(); got.err != nil || got.access.Origin != moved ||
+		world.serialOf(got.access) <= world.serialOf(first.access) {
+		t.Fatalf("got %+v, %v", got.access, got.err)
+	}
+}
+
+// The change goes to the proxy without its asking.
+func moveBackWhileTheProxysTokenWorks(t *testing.T, world *identityWorld) {
+	t.Helper()
+
+	seen, _ := world.clock.latest()
+	world.elapse(seen.renewAt-world.clock.Now()-proxyLifetime+time.Minute, time.Minute)
+
+	if got := world.fresh(); got.err != nil {
+		t.Fatal(got.err)
+	}
+
+	back := world.grant()
+	world.server.how.Store(refuses)
+	seen, _ = world.clock.latest()
+	world.clock.Advance(max(seen.renewAt-world.clock.Now(), time.Second))
+	world.eventually("a refusal of the renewal and a question", time.Second, func() bool {
+		return len(world.worker.questions()) == 2
+	})
+	world.server.how.Store(answers)
+	world.worker.answer(1, told{grant: back, err: nil})
+
+	select {
+	case pushed := <-world.identity.Newer():
+		if pushed.Origin != world.origin || pushed.LLM == nil || pushed.LLM.Left <= 0 {
+			t.Errorf("pushed %+v", pushed)
+		}
+	case <-time.After(patience):
+		t.Fatal("the proxy got no set with the new address")
 	}
 }
 

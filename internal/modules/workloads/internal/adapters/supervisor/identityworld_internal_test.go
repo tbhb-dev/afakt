@@ -60,6 +60,7 @@ const (
 
 // issuedToken is what the server knows about a token that it signed.
 type issuedToken struct {
+	serial   int
 	audience identity.Audience
 	end      time.Duration // By the test's clock.
 	vouched  time.Time
@@ -80,6 +81,8 @@ type identityServer struct {
 	how atomic.Int32 //exhaustruct:optional
 	// skew moves the times that a token claims, as a host's time that jumped would see them.
 	skew atomic.Int64 //exhaustruct:optional
+	// vouchAge, if set, is how long ago the server takes each vouching to be.
+	vouchAge atomic.Int64 //exhaustruct:optional
 	// epoch is the server's time when the test's clock stood at nothing, so that its 24 hours pass with that clock.
 	epoch   time.Time
 	release chan struct{} // Lets one held request go.
@@ -116,11 +119,12 @@ func (s *identityServer) Token(
 		return none, err
 	}
 
-	return workloadapi.Proof{
-		WorkloadID: identityWorkload,
-		Instance:   1,
-		VouchedAt:  known.vouched,
-	}, nil
+	vouched := known.vouched
+	if age := time.Duration(s.vouchAge.Load()); age != 0 {
+		vouched = s.wall().Add(-age)
+	}
+
+	return workloadapi.Proof{WorkloadID: identityWorkload, Instance: 1, VouchedAt: vouched}, nil
 }
 
 // Current is as [workloadapi.Instances] says.
@@ -194,6 +198,9 @@ func (s *identityServer) mint(
 	defer s.mu.Unlock()
 
 	s.issued[value] = issuedToken{
+		serial: len(
+			s.issued,
+		) + 1,
 		audience: audience,
 		end:      s.clock.Now() + lifetime,
 		vouched:  vouched,
@@ -465,7 +472,7 @@ func (w *testWorker) hanging() []heldCall {
 type glance struct {
 	now                               time.Duration //exhaustruct:optional
 	flight, dialing, connected, needs bool          //exhaustruct:optional
-	open                              int           //exhaustruct:optional
+	open, waiting                     int           //exhaustruct:optional
 	until, renewAt, sent              time.Duration //exhaustruct:optional
 	token                             spiffe.Secret //exhaustruct:optional
 }
@@ -511,7 +518,8 @@ func (w *watched) look(subject *Identity) {
 	seen := glance{
 		now: w.Now(), flight: subject.flight != nil, dialing: subject.link.dialing != nil,
 		connected: subject.link.conn != nil, needs: subject.needsWorker(w.Now()), open: 0,
-		until: subject.until, renewAt: subject.renewAt, token: subject.token,
+		waiting: len(subject.waiting), until: subject.until, renewAt: subject.renewAt, sent: 0,
+		token: subject.token,
 	}
 	if subject.question != nil {
 		seen.open = subject.question.open
@@ -642,7 +650,7 @@ func (w *identityWorld) serveWorkloadAPI(ctx context.Context) (string, <-chan er
 }
 
 // newIdentityWorld starts a server and an identity that has its first token from the worker.
-func newIdentityWorld(tb testing.TB, fail failer, _ identityOptions) *identityWorld {
+func newIdentityWorld(tb testing.TB, fail failer, options identityOptions) *identityWorld {
 	tb.Helper()
 
 	clock := &watched{
@@ -672,7 +680,7 @@ func newIdentityWorld(tb testing.TB, fail failer, _ identityOptions) *identityWo
 	made.wire = &wire{clock: clock, address: address}
 
 	subject, err := NewIdentity(IdentityConfig{
-		Start: made.grant(), Worker: made.worker, Dial: made.wire.dial,
+		Start: made.grant(), Models: !options.noModels, Worker: made.worker, Dial: made.wire.dial,
 		Connect: serverlink.StartHTTP2, Log: &made.log, Clock: clock,
 	})
 	if err != nil {
@@ -788,6 +796,70 @@ func (w *identityWorld) eventually(what string, step time.Duration, done func() 
 		w.pass(step)
 		time.Sleep(time.Millisecond) // What the identity has started gets to run.
 	}
+}
+
+// got is what one [Identity.Access] came to.
+type got struct {
+	access serverlink.Access //exhaustruct:optional
+	err    error             //exhaustruct:optional
+}
+
+// access asks for the proxy's set, and returns where the answer comes.
+func (w *identityWorld) access(ctx context.Context) <-chan got {
+	answer := make(chan got, 1)
+
+	go func() {
+		access, err := w.identity.Access(ctx)
+		answer <- got{access: access, err: err}
+	}()
+
+	return answer
+}
+
+// await takes the answer of an Access.
+func (w *identityWorld) await(answer <-chan got) got {
+	select {
+	case made := <-answer:
+		return made
+	case <-time.After(patience):
+		w.fail.Fatalf("Access didn't return; the identity logged:\n%s", w.log.String())
+
+		return got{}
+	}
+}
+
+// fresh is the proxy's set now, moving the clock on only while the answer takes its time.
+func (w *identityWorld) fresh() got {
+	answer := w.access(context.Background())
+
+	for late := time.Now().Add(patience); time.Now().Before(late); w.pass(time.Second) {
+		select {
+		case made := <-answer:
+			return made
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+
+	w.fail.Fatalf("no set for the proxy; the identity logged:\n%s", w.log.String())
+
+	return got{}
+}
+
+// serialOf is the number of the proxy's token in a set, in the order that the server signed them, and checks that
+// the server still takes it.
+func (w *identityWorld) serialOf(access serverlink.Access) int {
+	if access.LLM == nil {
+		w.fail.Fatalf("the set has no token for models")
+
+		return 0
+	}
+
+	known := w.server.token(access.LLM.Value.Reveal())
+	if known.audience != identity.AudienceModels {
+		w.fail.Fatalf("the set's token isn't one for models")
+	}
+
+	return known.serial
 }
 
 // noTokenIn fails if a text has a token that the server signed.
