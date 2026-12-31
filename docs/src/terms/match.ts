@@ -54,7 +54,8 @@ export function marker(names: Name[], links: Map<string, string>) {
 
   /** Marks one page, and returns the terms that now have a card there. */
   return (tree: Html.DocumentFragment, path: string) => {
-    const own = path.match(termPath)?.[1]
+    const page = path.match(termPath)?.[1]
+    const own = page && (links.get(page) ?? page)
     const used = new Set<string>(), section = new Set<string>()
     let text = "", split = 0
     let parts: { node: Html.TextNode; start: number }[] = []
@@ -126,8 +127,8 @@ export function marker(names: Name[], links: Map<string, string>) {
       if (!("tagName" in node)) return
       const tag = node.tagName
       const classes = attr(node, "class")?.split(/\s+/) ?? []
-      // A footnote's number ends the word before it.
-      if (tag === "sup") return void (text += " ")
+      // A footnote's number ends the run of text.
+      if (tag === "sup") return flush()
       if (tag === "br") return void (text += "\n")
       if (closed.has(tag) || closedClasses.some(name => classes.includes(name)) ||
         node.attrs.some(({ name }) => name === "data-d2" || name === "data-d2-links")) return flush()

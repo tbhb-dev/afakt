@@ -51,6 +51,7 @@ for (const [html, want, path] of [
   ["agent-side, sub-agent, agent spec-like", "agent-side, sub-agent, agent spec-like"],
   ["The <code>x</code>-agent and agent<code>s</code>.", "The <code>x</code>-agent and agent<code>s</code>."],
   ["one agent. That's an agent<sup>1</sup>", "one [agent*]. That's an [agent]<sup>1</sup>"],
+  ["agent<sup>1</sup>spec and agent<sup>2</sup> spec", "[agent*]<sup>1</sup>spec and [agent]<sup>2</sup> spec"],
   // A name that runs through elements, or over a line break, is still one name.
   ["agent <strong>spec</strong> and agent\nspec and agent<br>spec",
     "[agent /agent-spec*]<strong>[spec/agent-spec*]</strong> and [agent\nspec/agent-spec] and [agent/agent-spec]<br>[spec/agent-spec]"],
@@ -71,6 +72,9 @@ for (const [html, want, path] of [
   // A term's page doesn't mark its own term.
   ['agent, agent spec, <a href="/knowledge/terms/agent/">it</a>',
     'agent, [agent spec*], <a href="/knowledge/terms/agent/">it</a>', "/knowledge/terms/agent/"],
+  // An alias's page doesn't mark the term that it stands for.
+  ['ACP, Agent Client Protocol, agent, <a href="/knowledge/terms/agent-client-protocol/">it</a>',
+    'ACP, Agent Client Protocol, [agent*], <a href="/knowledge/terms/agent-client-protocol/">it</a>', "/knowledge/terms/acp/"],
 ]) assert.equal(marked(html, path), want, html)
 
 // Nothing in these gets a mark.
