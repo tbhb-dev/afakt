@@ -4,7 +4,7 @@ title: The server screen
 description: The first screen of the web UI, with what a person notices on it, how old its answer may be, and what it says about the rest of the server.
 x-afakt-id: 01mb25rg9bewsb3h711f1nncns
 x-afakt-label: RFC-0013
-x-afakt-web-ui-rfc-status: draft
+x-afakt-web-ui-rfc-status: approved
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-30T00:31:00Z"
