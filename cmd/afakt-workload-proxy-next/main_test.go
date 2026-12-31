@@ -10,6 +10,8 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -71,9 +73,20 @@ func TestWrongFlag(t *testing.T) {
 	}
 }
 
+// reserved takes descriptor 3, where the proxy looks for the guest's connection and
+// which it closes. On macOS, Go's runtime can otherwise hold that descriptor.
+var reserved, errReserved = os.Open(os.DevNull)
+
 // A start fails with a reason that has no secret, and writes no ready line.
 func TestStartFails(t *testing.T) {
 	t.Parallel()
+
+	if errReserved != nil {
+		t.Fatal(errReserved)
+	}
+
+	// The file must stay open while the test runs.
+	defer runtime.KeepAlive(reserved)
 
 	for stdin, want := range map[string]string{
 		"not a document": "the handover isn't a valid document",
