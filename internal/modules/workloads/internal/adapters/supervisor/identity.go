@@ -46,6 +46,7 @@ var (
 	errGrant = errors.New(
 		"the token, the trust bundle, or the server's address isn't valid",
 	)
+	errWorker = errors.New("the worker can't give a new token")
 )
 
 // Grant is what a supervisor has from its worker: at its start, and again when it can't renew by itself.
@@ -66,9 +67,20 @@ func (g Grant) check() error {
 	return nil
 }
 
+// Worker is the supervisor's worker, which can get it a new token when the supervisor can't.
+type Worker interface {
+	// Reissue asks the worker that's connected now. question names what's asked: each new worker gets the same one until
+	// there's an answer. It fails with [ErrInstanceEnded] if the server says that the instance has ended or has a newer
+	// one, and with any other error if the worker can't answer now.
+	Reissue(ctx context.Context, question string) (Grant, error)
+	// Connected receives when a new worker has connected.
+	Connected() <-chan struct{}
+}
+
 // IdentityConfig is what an [Identity] needs.
 type IdentityConfig struct {
-	Start Grant
+	Start  Grant
+	Worker Worker
 	// Dial connects to the server, and Connect starts HTTP/2 on the connection, with its pings.
 	Dial    func(ctx context.Context, network, address string) (net.Conn, error)
 	Connect func(ctx context.Context, conn *tls.Conn) (*http.ClientConn, error)
@@ -89,11 +101,17 @@ type Identity struct {
 	bundle         spiffe.Bundle
 	origin         string
 	until, renewAt time.Duration // The token's end, and its renewal.
+	refused        bool          // The server answered 401 to the token.
 
-	waits  waits
-	link   linking
-	flight *flight
-	over   bool
+	waits waits
+	// succeeded says that the server has answered with tokens since it last refused one. Only such a refusal starts the
+	// waits over.
+	succeeded bool
+	askAt     time.Duration // The earliest time of the next question to the worker that the identity starts.
+	link      linking
+	flight    *flight
+	question  *question
+	over      bool
 }
 
 // waits is the time between tries, which each try for the server or the worker keeps to.
@@ -133,17 +151,21 @@ func NewIdentity(config IdentityConfig) (*Identity, error) {
 	config.Start = none
 	config.Clock = cmp.Or[serverlink.Clock](config.Clock, serverlink.SystemClock{})
 	made := &Identity{
-		config:  config,
-		stopped: make(chan struct{}),
-		token:   spiffe.Secret{},
-		bundle:  start.Bundle,
-		origin:  start.Origin,
-		until:   0,
-		renewAt: 0,
-		waits:   waits{next: 0, until: 0},
-		link:    newLinking(),
-		flight:  nil,
-		over:    false,
+		config:    config,
+		stopped:   make(chan struct{}),
+		token:     spiffe.Secret{},
+		bundle:    start.Bundle,
+		origin:    start.Origin,
+		until:     0,
+		renewAt:   0,
+		refused:   false,
+		waits:     waits{next: 0, until: 0},
+		succeeded: true,
+		askAt:     0,
+		link:      newLinking(),
+		flight:    nil,
+		question:  nil,
+		over:      false,
 	}
 	made.keep(config.Clock.Now(), start.Token)
 
@@ -199,14 +221,15 @@ func (i *Identity) act(ctx context.Context) {
 
 	switch {
 	case i.needsWorker(now):
+		i.askWorker(ctx, now)
 	case i.link.conn == nil:
 	case now >= i.renewAt:
 		i.flight = i.send(ctx, now, workload.Audience(spiffe.ServiceWorkloadAPI))
 	}
 }
 
-// needsWorker says that only the worker can help: the token has run out.
-func (i *Identity) needsWorker(now time.Duration) bool { return now >= i.until }
+// needsWorker says that only the worker can help: the server refused the token, or it has run out.
+func (i *Identity) needsWorker(now time.Duration) bool { return i.refused || now >= i.until }
 
 // await takes the next thing that happens.
 func (i *Identity) await(ctx context.Context) {
@@ -215,9 +238,22 @@ func (i *Identity) await(ctx context.Context) {
 	case <-i.config.Clock.After(i.pause()):
 	case got := <-i.flight.answered():
 		i.answered(got)
+	case got := <-i.question.answered():
+		i.told(got)
 	case got := <-i.link.dialing:
 		i.arrived(got)
 	case <-i.link.lost:
+	case <-i.config.Worker.Connected():
+		i.connected()
+	}
+}
+
+// connected takes a new connection of the worker.
+func (i *Identity) connected() {
+	i.waits.startOver()
+
+	if i.question != nil && i.question.open > 0 {
+		i.question.send() // The new worker gets the open question too.
 	}
 }
 
@@ -262,6 +298,8 @@ func (i *Identity) answered(got answer) {
 	switch {
 	case errors.Is(got.err, ErrInstanceEnded):
 		i.over = true
+	case errors.Is(got.err, errRefused):
+		i.refuse(now)
 	case got.err != nil:
 		i.failed(got.err)
 	default:
@@ -271,6 +309,7 @@ func (i *Identity) answered(got answer) {
 
 func (i *Identity) succeed(now time.Duration, got answer) {
 	i.waits.startOver()
+	i.succeeded = true
 	i.trust(got.bundle, i.origin, now)
 
 	i.keep(now, got.token)
@@ -283,23 +322,37 @@ func (i *Identity) keep(now time.Duration, token serverlink.Token) {
 	i.renewAt = now + part*renewFrom + random(part*(renewTo-renewFrom))
 }
 
-// trust takes the trust bundle and the server's address, and says whether they differ from the ones before. A
-// connection that was checked against those ends.
-func (i *Identity) trust(bundle spiffe.Bundle, origin string, now time.Duration) bool {
+// trust takes the trust bundle and the server's address. A connection that was checked against those of before ends.
+func (i *Identity) trust(bundle spiffe.Bundle, origin string, now time.Duration) {
 	if sameAuthorities(i.bundle, bundle) && i.origin == origin {
 		i.bundle = bundle
 
-		return false
+		return
 	}
 
 	i.bundle, i.origin = bundle, origin
 	i.link.drop(now)
-
-	return true
 }
 
 func sameAuthorities(a, b spiffe.Bundle) bool {
 	return slices.EqualFunc(a.Authorities(), b.Authorities(), (*x509.Certificate).Equal)
+}
+
+// refuse notes a 401. The first one after a success starts the waits over, so that the worker hears of it at once.
+func (i *Identity) refuse(now time.Duration) {
+	if i.succeeded {
+		i.succeeded = false
+		i.waits.startOver()
+	} else {
+		i.waits.failed(now)
+	}
+
+	i.refused = true
+	logLine(
+		i.config.Log,
+		"renew the workload's identity:",
+		errRefused.Error()+", so it asks the worker",
+	)
 }
 
 // failed notes a try that came to nothing.

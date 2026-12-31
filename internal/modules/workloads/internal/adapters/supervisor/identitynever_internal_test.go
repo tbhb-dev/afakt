@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,31 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
+
+// A worker whose tokens have run out as they arrive is asked once a second at most.
+func TestIdentityNeverAsksItsWorkerTwiceInASecond(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+	world.worker.left.Store(1)
+	world.server.how.Store(refuses)
+	world.clock.Advance(9 * time.Minute)
+	world.eventually(
+		"a question",
+		time.Second,
+		func() bool { return len(world.worker.questions()) > 0 },
+	)
+
+	start, before := world.clock.Now(), len(world.worker.questions())
+	world.clock.creeps.Store(true)
+	world.clock.Advance(time.Second)
+	time.Sleep(100 * time.Millisecond)
+
+	// The clock has crept on by far less than a second since.
+	if asked := len(world.worker.questions()) - before; asked > 2 {
+		t.Errorf("%d questions in %s", asked, world.clock.Now()-start)
+	}
+}
 
 // A connection that doesn't last starts nothing over.
 func TestIdentityKeepsItsWaitsWhenConnectionsDoNotLast(t *testing.T) {
@@ -44,7 +70,7 @@ func TestIdentityKeepsItsWaitsWhenConnectionsDoNotLast(t *testing.T) {
 	}
 
 	// The first cut ends a connection that lasted 9 minutes.
-	sends := world.clock.tries()
+	sends, _ := world.clock.tries()
 	spaced(t, "requests", sends[1:])
 }
 
@@ -55,6 +81,11 @@ func TestIdentityGivesNothingAfterTheEnd(t *testing.T) {
 	for name, end := range map[string]func(*identityWorld){
 		"the server says it to a renewal": func(world *identityWorld) {
 			world.server.how.Store(hasEnded)
+			world.clock.Advance(9 * time.Minute)
+		},
+		"the worker says it": func(world *identityWorld) {
+			world.worker.how.Store(hasEnded)
+			world.server.how.Store(refuses)
 			world.clock.Advance(9 * time.Minute)
 		},
 	} {
@@ -92,12 +123,19 @@ func reportsTheEnd(t *testing.T, world *identityWorld) {
 func staysEnded(t *testing.T, world *identityWorld) {
 	t.Helper()
 
-	requests, dials := len(world.server.requests()), len(world.wire.dials)
+	requests, asked, dials := len(
+		world.server.requests(),
+	), len(
+		world.worker.questions(),
+	), len(
+		world.wire.dials,
+	)
 
 	world.clock.Advance(day)
 	time.Sleep(20 * time.Millisecond)
 
-	if len(world.server.requests()) != requests || len(world.wire.dials) != dials {
+	if len(world.server.requests()) != requests || len(world.worker.questions()) != asked ||
+		len(world.wire.dials) != dials {
 		t.Error("something left after the end")
 	}
 
@@ -135,6 +173,57 @@ func TestIdentityReadsEachWayToSayThatTheInstanceEnded(t *testing.T) {
 	}
 }
 
+// Each new worker gets the open question, and only the first answer counts.
+func TestIdentityAsksEachNewWorkerTheSameQuestion(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+	world.worker.how.Store(holds)
+	world.server.how.Store(refuses)
+	world.clock.Advance(9 * time.Minute)
+	world.eventually(
+		"a question",
+		time.Second,
+		func() bool { return len(world.worker.questions()) == 1 },
+	)
+
+	for number := 2; number <= 3; number++ {
+		world.worker.connected <- struct{}{}
+
+		world.until(
+			"the new worker has the question",
+			func(seen glance) bool { return seen.open == number },
+		)
+		world.eventually(
+			"the call",
+			time.Second,
+			func() bool { return len(world.worker.questions()) == number },
+		)
+	}
+
+	questions := world.worker.questions()
+	if len(questions) != 3 || questions[0] == "" ||
+		len(slices.Compact(slices.Clone(questions))) != 1 {
+		t.Fatalf("the workers got %q", questions)
+	}
+
+	// One worker can't answer, which leaves the question to the others.
+	var none Grant
+
+	world.worker.answer(0, told{grant: none, err: errWorkerAway})
+	world.until("a call is over", func(seen glance) bool { return seen.open == 2 })
+
+	older, newer := world.grant(), world.grant()
+	world.server.how.Store(answers)
+	world.worker.answer(1, told{grant: newer, err: nil})
+	world.until("the answer counts", func(seen glance) bool { return !seen.needs })
+	world.deliver(2, told{grant: older, err: nil})
+
+	if seen, _ := world.clock.latest(); seen.token.Reveal() != newer.Token.Value.Reveal() {
+		t.Error("a second answer replaced the first one")
+	}
+}
+
 // Never an old answer that wins: a request that the identity has given up can't change anything.
 func TestIdentityDropsARequestAfterItsLimit(t *testing.T) {
 	t.Parallel()
@@ -164,7 +253,7 @@ func TestIdentityCountsNoAnswerThatWaitedThroughASleep(t *testing.T) {
 	grant := world.grant()
 
 	made, err := NewIdentity(IdentityConfig{
-		Start: grant, Dial: world.wire.dial, Connect: nil,
+		Start: grant, Worker: world.worker, Dial: world.wire.dial, Connect: nil,
 		Log: &world.log, Clock: world.clock.Clock,
 	})
 	if err != nil || made == nil {
@@ -227,6 +316,7 @@ func TestIdentityCountsOnTheClockThatSleepsWithTheComputer(t *testing.T) {
 
 	made, err := NewIdentity(IdentityConfig{
 		Start:   world.grant(),
+		Worker:  world.worker,
 		Dial:    world.wire.dial,
 		Connect: nil,
 		Log:     &world.log,
@@ -273,15 +363,20 @@ func TestIdentityKeepsEachTokenOutOfSight(t *testing.T) {
 	noFileIn(t, folder)
 }
 
-// eachWayToFail takes the identity through a broken server, a renewal, and the end. It returns the error that came
-// out.
+// eachWayToFail takes the identity through a refusal, a broken server, a worker that can't and whose error quotes
+// every token, and the end. It returns the error that came out.
 func eachWayToFail(world *identityWorld) []any {
-	world.server.how.Store(breaks)
-	world.pass(9 * time.Minute)
-	world.server.how.Store(answers)
-	world.pass(time.Minute)
-	world.server.how.Store(hasEnded)
-	world.pass(9 * time.Minute)
+	for _, step := range []struct{ server, worker int32 }{
+		{refuses, refuses},
+		{breaks, refuses},
+		{answers, answers},
+		{breaks, answers},
+		{hasEnded, hasEnded},
+	} {
+		world.server.how.Store(step.server)
+		world.worker.how.Store(step.worker)
+		world.pass(apiLife)
+	}
 
 	return []any{<-world.ran}
 }
@@ -393,6 +488,16 @@ func stuckInEachWay() map[string]func(*identityWorld) {
 			world.clock.Advance(9 * time.Minute)
 			world.until("a request", func(seen glance) bool { return seen.flight })
 		},
+		"a worker that doesn't watch its context": func(world *identityWorld) {
+			world.worker.how.Store(deaf)
+			world.server.how.Store(refuses)
+			world.clock.Advance(9 * time.Minute)
+			world.eventually(
+				"a question",
+				time.Second,
+				func() bool { return len(world.worker.questions()) == 1 },
+			)
+		},
 		"a dial that doesn't watch its context": func(world *identityWorld) {
 			world.wire.mu.Lock()
 			world.wire.hangs = true
@@ -481,6 +586,7 @@ func TestIdentityRefusesAGrantThatIsNotOne(t *testing.T) {
 
 		_, err := NewIdentity(IdentityConfig{
 			Start:   grant,
+			Worker:  world.worker,
 			Dial:    func(context.Context, string, string) (net.Conn, error) { return nil, errDown },
 			Connect: nil,
 			Log:     nil,
