@@ -8,6 +8,8 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -345,27 +347,74 @@ func TestStreamSettings(t *testing.T) {
 	}
 }
 
-// On a stopped bus, the stream can't be set up.
+// A stream that can't be set up at the start is reported. The report promises
+// another try only if one can help.
 func TestNoStream(t *testing.T) {
 	t.Parallel()
 
-	bus := embedded(t)
-	bus.Stop()
+	for name, test := range map[string]struct {
+		open func(*testing.T) nats.Bus
+		want string
+	}{
+		// The embedded NATS keeps its first error, also once the cause is gone.
+		"JetStream that can't be turned on": {
+			noJetStream,
+			"the outbox relay failed, and its events wait until you repair the cause " +
+				"and restart the server",
+		},
+		"an outside NATS that's away": {
+			func(t *testing.T) nats.Bus {
+				t.Helper()
 
-	var log strings.Builder
+				bus := listen(t, -1, t.TempDir()).connect(t)
+				bus.Stop()
 
-	worker := relay.New(new(memory), bus, slog.New(slog.NewTextHandler(&log, nil)))
+				return bus
+			},
+			"the outbox relay failed, and tries again",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	err := worker.SetUpStream(t.Context())
-	if err == nil {
-		t.Error("set up a stream on a stopped bus")
+			var log strings.Builder
+
+			bus := test.open(t)
+			worker := relay.New(new(memory), bus, slog.New(slog.NewTextHandler(&log, nil)))
+
+			err := worker.SetUpStream(t.Context())
+			if err == nil {
+				t.Error("set up a stream")
+			}
+
+			worker.Prepare(t.Context())
+
+			if !strings.Contains(log.String(), `msg="`+test.want+`"`) {
+				t.Errorf("want %q, got: %s", test.want, log.String())
+			}
+		})
+	}
+}
+
+// noJetStream is an embedded bus with a file where JetStream wants its folder.
+// The file is gone again after the first try.
+func noJetStream(t *testing.T) nats.Bus {
+	t.Helper()
+
+	folder := filepath.Join(t.TempDir(), "nats")
+	must(t, os.WriteFile(folder, nil, 0o600))
+
+	bus, err := nats.Start(folder)
+	must(t, err)
+	t.Cleanup(bus.Stop)
+
+	if bus.EnableStreams() == nil {
+		t.Fatal("turned on JetStream in a file")
 	}
 
-	worker.Prepare(t.Context())
+	must(t, os.Remove(folder))
 
-	if !strings.Contains(log.String(), "the outbox relay failed, and tries again") {
-		t.Errorf("startup stream failure was not reported: %s", log.String())
-	}
+	return bus
 }
 
 // memory is an outbox in memory, in ID order.
