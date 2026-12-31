@@ -120,6 +120,74 @@ func TestFolderResultNotStarted(t *testing.T) {
 	}
 }
 
+// A marker without an exit code means that the main process is lost, and an exit
+// code needs no reason.
+func TestFolderResultAfterMarker(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Gone, folder.Marker = true, true
+
+	result, decided := folder.Result()
+	if !decided || result.Reason != workloads.LostReason {
+		t.Errorf("without an exit code: decided %t with reason %q", decided, result.Reason)
+	}
+
+	folder.ExitCode = new(3)
+
+	result, decided = folder.Result()
+	if !decided || result.Reason != "" || result.ExitCode != folder.ExitCode {
+		t.Errorf("with an exit code: decided %t, result %+v", decided, result)
+	}
+}
+
+// A held start is preparing, then starting at its marker, and running once its
+// start time is known.
+func TestFolderEntryPhases(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Held = true
+
+	if got := folder.Entry().Phase; got != workloads.PhasePreparing {
+		t.Errorf("without a marker: %q", got)
+	}
+
+	folder.Marker = true
+
+	if got := folder.Entry().Phase; got != workloads.PhaseStarting {
+		t.Errorf("with a marker: %q", got)
+	}
+
+	folder.StartedAt = time.Unix(100, 0)
+
+	if got := folder.Entry().Phase; got != workloads.PhaseRunning {
+		t.Errorf("with a start time: %q", got)
+	}
+}
+
+// A start whose virtual machine is gone stays listed until the server has had its
+// last word.
+func TestFolderListedUntilAnswered(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Gone = true
+
+	if !folder.Listed() {
+		t.Error("not listed without an answer")
+	}
+
+	folder.Answer = "ended"
+
+	if folder.Listed() {
+		t.Error("listed after the answer")
+	}
+}
+
 // Only a stop with a number beyond the known one is new.
 func TestNewSince(t *testing.T) {
 	t.Parallel()
