@@ -18,7 +18,7 @@ sidebar: {label: Allowed commands, order: 3}
 
 `harnessSettings.allowedCommands` gives the harness a list to check before it starts a shell command, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. `ValidateExecutionSettings` checks the list and refuses any list for `agy`. [Rendering](rendering.md#allowed-commands) has what each harness gets.
 
-A cooperating agent can use the list as a suggestion to avoid mistakes. afakt treats the entire VM as hostile. The credentials an agent receives limit its access. Gateways, the supervisor, and the server enforce access from outside the VM.
+A cooperating agent can use the list as a suggestion to avoid mistakes. afakt treats the entire VM as hostile. An agent can do only what the credentials allow that afakt uses for it outside the VM. Gateways, the supervisor, and the server enforce access from outside the VM.
 
 ## The list
 
