@@ -7,8 +7,11 @@ x-afakt-guide-status: wip
 generated:
   by: codex/gpt-6.3-astra
   at: "2026-12-31T17:03:36Z"
+x-afakt-relations:
+  part-of: [index.md]
 sidebar:
   label: References
+  order: 1
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
