@@ -6,7 +6,12 @@
 package storetest_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"os"
@@ -22,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 )
 
 const (
@@ -322,5 +328,49 @@ func runWithEmptyHome(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") {
 		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+// A server and a worker of one user can share a keychain. At its start, the server
+// deletes its values without a record, and the worker's key has to stay.
+func TestRecoverKeepsAWorkersKey(t *testing.T) { //nolint:paralleltest // One keychain.
+	ctx, store := t.Context(), secretstore.New(macos.NewKeychain(testKeychain))
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stored, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const worker = "afakt-worker/made-up"
+
+	// The deployment of secretstest.
+	orphan := secretstest.Key("made-up", 1)
+
+	_, putWorker := store.Put(ctx, worker, stored)
+	_, putOrphan := store.Put(ctx, orphan, []byte("made-up"))
+
+	t.Cleanup(func() {
+		// The test's context has ended here.
+		err := store.Delete(context.WithoutCancel(t.Context()), worker)
+		if err != nil {
+			t.Error(err)
+		}
+	})
+
+	err = errors.Join(putWorker, putOrphan, secretstest.Recover(ctx, store))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, gone := store.Get(ctx, orphan)
+	kept, err := secretstore.New(macos.NewKeychain(testKeychain)).Get(ctx, worker)
+
+	if !errors.Is(gone, secrets.ErrSecretNotFound) || err != nil || !bytes.Equal(kept, stored) {
+		t.Fatalf("after the server's start: its value %v, the worker's key %v", gone, err)
 	}
 }
