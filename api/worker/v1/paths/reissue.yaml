@@ -30,7 +30,7 @@ post:
           schema: {$ref: ../schemas/ReissueAnswer.yaml}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'InvalidRequest: the request is malformed or exceeds 64 KiB.'
+      description: 'InvalidRequest: the request is malformed. A request over 64 KiB gets 413 RequestTooLarge.'
     '401':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InvalidCertificate: the proof isn''t accepted.'
