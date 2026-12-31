@@ -99,7 +99,8 @@ func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
 				Image:   workloads.PrivateImage + "@" + launch.ImageDigest,
 				Command: domain.Command(launch),
 			}},
-			LLMProfile: launch.LLMProfile, Credentials: nil,
+			// A launch names a folder, which no workspace takes yet.
+			LLMProfile: launch.LLMProfile, Credentials: nil, Workspace: nil,
 		},
 	}
 }

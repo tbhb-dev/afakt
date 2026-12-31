@@ -17,6 +17,8 @@ const (
 	inWorkspace = "/workspace"
 	// workspaceLink is beside the workload's other folders, and leads to inWorkspace.
 	workspaceLink = "/mnt/workload/workspace"
+	// throughLink lets the container's user get through the folders to the link.
+	throughLink = 0o755
 )
 
 // linkWorkspace puts the link to the workspace into the image's files at root,
@@ -25,8 +27,7 @@ const (
 func linkWorkspace(root string) error {
 	parent, err := fs.RootPath(root, filepath.Dir(workspaceLink))
 	if err == nil {
-		// The container's user has to get through.
-		err = os.MkdirAll(parent, 0o755) //nolint:gosec,mnd // As above.
+		err = os.MkdirAll(parent, throughLink)
 	}
 
 	link := filepath.Join(parent, filepath.Base(workspaceLink))
