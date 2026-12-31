@@ -33,6 +33,11 @@ func (i *inputs) SendInput(_ context.Context, data []byte) error {
 	return nil
 }
 
+// unused is a link to the server for the orders that don't touch it.
+func unused() *serverlink.Link {
+	return serverlink.New(serverlink.Config{Connect: nil, Clock: nil, Log: nil})
+}
+
 // Safety: the containers get an input only whole, within its limit, and with the length that the order declares.
 func TestSendInputTakesOnlyAWholeInput(t *testing.T) {
 	t.Parallel()
@@ -64,10 +69,9 @@ func TestSendInputTakesOnlyAWholeInput(t *testing.T) {
 
 			containers := &inputs{GuestContainers: nil, got: nil}
 
-			// The order of the input doesn't touch the link to the server.
-			link := serverlink.New(serverlink.Config{Connect: nil, Clock: nil, Log: nil})
-
-			handler, err := workloadproxy.New(workloadproxy.Deps{Containers: containers, Server: link})
+			handler, err := workloadproxy.New(
+				workloadproxy.Deps{Containers: containers, Server: unused()},
+			)
 			if err != nil || handler == nil {
 				t.Fatal(err)
 
