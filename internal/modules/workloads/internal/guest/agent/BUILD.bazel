@@ -54,6 +54,7 @@ go_test(
         "connections_internal_test.go",
         "diff_internal_test.go",
         "link_linux_test.go",
+        "network_linux_test.go",
     ],
     embed = [":agent"],
     visibility = ["//:__pkg__"],

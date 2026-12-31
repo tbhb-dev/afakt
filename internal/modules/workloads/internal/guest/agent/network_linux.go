@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -64,7 +65,7 @@ func network(
 
 	context.AfterFunc(ctx, server.Close)
 
-	err = setResolver("nameserver " + strings.TrimSuffix(dns.Address, ":53") + "\n")
+	err = setResolver(resolvConf, "nameserver "+strings.TrimSuffix(dns.Address, ":53")+"\n")
 	if err != nil {
 		return failure(workloads.GuestInternal, "network_resolver", err)
 	}
@@ -94,12 +95,11 @@ func network(
 	return nil
 }
 
-// setResolver writes the resolver of the guest's programs into the file that /init made, in place, because a
-// container mounts the file itself.
-//
-//coverage:ignore Needs root in a VM: the file is the system's.
-func setResolver(line string) error {
-	file, err := os.OpenFile(resolvConf, os.O_WRONLY|os.O_TRUNC, 0) // It keeps the mode that it has.
+// setResolver writes the line that names the resolver of the guest's programs into the file at path, which has to
+// be there: /init makes it. It writes in place, because a container mounts the file itself.
+func setResolver(path, line string) error {
+	// Without a mode, because the file keeps the one that it has.
+	file, err := os.OpenFile(filepath.Clean(path), os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
 		return fmt.Errorf("open the resolver's file: %w", err)
 	}
