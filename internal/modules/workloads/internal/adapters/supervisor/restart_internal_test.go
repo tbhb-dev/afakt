@@ -54,8 +54,13 @@ const (
 	restartFixture = "restart-test-supervisor"
 	// restartProxy is the file beside the fixture that names the proxy's program,
 	// and restartSeen the one where its guest writes what each boot got.
-	restartProxy   = "proxy"
-	restartSeen    = "seen"
+	restartProxy = "proxy"
+	restartSeen  = "seen"
+	// restartFail is the file beside the fixture that makes the next boot fail,
+	// once its disks are there and the supervisor answers.
+	restartFail = "fail"
+	// restartBoots is the file where each boot that gets so far adds a byte.
+	restartBoots   = "boots"
 	restartPrompt  = "a prompt"
 	restartProject = "project_01kc000000e008000000000001"
 	restartWorker  = "worker_01kc000000e008000000000004"
@@ -131,11 +136,85 @@ func verifyRestart(t *testing.T, test restartCase) {
 
 	world.expectExit(ctx, test.token)
 
-	// The attempt is stored, so a later pass boots nothing.
+	// The marker is stored, so a later pass boots nothing.
 	err = world.worker.RunInstance(ctx, instance, test.run, always)
 	if err != nil || len(world.boots()) != 1 {
 		t.Fatalf("booted again: %v, %+v", err, world.boots())
 	}
+}
+
+// A boot that fails before the command starts is followed by another one, which
+// runs the command once, over what the failed one has left in the folder.
+func TestBootRetryRunsTheCommandOnce(t *testing.T) {
+	t.Parallel()
+
+	for name, token := range map[string]bool{"with a token": true, "without a token": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			verifyRetry(t, token)
+		})
+	}
+}
+
+func verifyRetry(t *testing.T, token bool) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), restartLimit)
+	t.Cleanup(cancel)
+
+	world := newRestart(ctx, t, token)
+	instance := world.claimAndRestart(ctx)
+
+	err := os.WriteFile(filepath.Join(world.dir, restartFail), nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The supervisor may answer before its boot fails, or not at all.
+	_ = world.worker.RunInstance(ctx, instance, 2, always)
+	instance = world.awaitFailedBoot(ctx)
+
+	// A call does nothing while the failed supervisor still ends.
+	for instance.Unbooted && ctx.Err() == nil {
+		err = world.worker.RunInstance(ctx, instance, 2, always)
+		if err != nil {
+			t.Fatal(err, world.log())
+		}
+
+		instance = world.folder(ctx)
+	}
+
+	world.expectExit(ctx, token)
+
+	boots, err := os.ReadFile(filepath.Join(world.dir, restartBoots))
+	if err != nil || len(boots) != 2 {
+		t.Fatalf("%d boots, %v: %s", len(boots), err, world.log())
+	}
+}
+
+// awaitFailedBoot returns the instance once its supervisor is gone again, and
+// fails unless it waits for another boot.
+func (world *restart) awaitFailedBoot(ctx context.Context) workloads.Folder {
+	world.t.Helper()
+
+	after := world.folder(ctx)
+	for after.Held {
+		select {
+		case <-ctx.Done():
+			world.t.Fatal(ctx.Err(), world.log())
+		case <-time.After(10 * time.Millisecond):
+		}
+
+		after = world.folder(ctx)
+	}
+
+	_, err := os.Lstat(filepath.Join(world.dir, restartFail))
+	if !errors.Is(err, fs.ErrNotExist) || !after.Unbooted || after.Marker || after.Cause != nil {
+		world.t.Fatalf("after the failed boot: %v, %+v, %s", err, after, world.log())
+	}
+
+	return after
 }
 
 func always(context.Context) bool { return true }
@@ -655,6 +734,19 @@ func (g restartGuest) Shutdown(ctx context.Context, grace time.Duration) ([]stri
 	return g.testGuest.Shutdown(ctx, grace)
 }
 
+var errFixtureBoot = errors.New("the fixture's boot fails")
+
+func countFixtureBoot(folder *os.Root) error {
+	file, err := folder.OpenFile(restartBoots, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return fmt.Errorf("count the boot: %w", err)
+	}
+
+	_, err = file.WriteString("+")
+
+	return errors.Join(err, file.Close())
+}
+
 // runRestartSupervisor is the supervisor's program, with a stand-in for the
 // machine and its guest.
 func runRestartSupervisor() error {
@@ -683,7 +775,16 @@ func runRestartSupervisor() error {
 
 	machine := &restartMachine{listener: listener, exited: make(chan workloads.VMExit, 1)}
 	supervise := func(ctx context.Context, boot vmprovider.Boot) (vmprovider.Session, error) {
-		err := standInGuest(ctx, folder, machine, &boot)
+		err := countFixtureBoot(folder)
+		if err == nil && folder.Remove(restartFail) == nil {
+			err = errFixtureBoot
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		err = standInGuest(ctx, folder, machine, &boot)
 		if err != nil {
 			return nil, err
 		}

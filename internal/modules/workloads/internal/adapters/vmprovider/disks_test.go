@@ -655,51 +655,6 @@ func storedCause(t *testing.T, dir string) string {
 	return record.Reason
 }
 
-func TestBootFailsBeforeMarker(t *testing.T) {
-	t.Parallel()
-
-	ended, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	for name, test := range map[string]struct {
-		failure  error
-		marker   bool
-		shutdown bool
-		cause    string
-	}{
-		"a supervisor":  {errFull, false, false, workloads.BootFailedReason},
-		"an image":      {workloads.ErrImage, false, false, workloads.ImageReason},
-		"after marker":  {errFull, true, false, ""},
-		"shutting down": {context.Canceled, false, true, ""},
-	} {
-		provider, instance := claimedInstance(t, time.Time{})
-		boots := launches{count: 0, failure: test.failure}
-		launch := boots.launch
-
-		if test.marker {
-			launch = func(
-				ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due,
-			) error {
-				write(t, instance.Dir, markerRecord, "{}")
-
-				return boots.launch(ctx, instance, lock, ready)
-			}
-		}
-
-		ctx := t.Context()
-		if test.shutdown {
-			ctx = ended
-		}
-
-		err := provider.bootOnce(ctx, instance, 1, free, launch)
-		cause := storedCause(t, instance.Dir)
-
-		if !errors.Is(err, test.failure) || cause != test.cause || boots.count != 1 {
-			t.Errorf("%s: %v, cause %q", name, err, cause)
-		}
-	}
-}
-
 func TestBootOnceRefuses(t *testing.T) {
 	t.Parallel()
 
@@ -794,51 +749,6 @@ func mismatchClaimReservation(t *testing.T, provider Provider, instance workload
 	if err != nil {
 		t.Fatal(err)
 	}
-}
-
-// Safety: over any order of crashes, failures, stops and a full disk, an instance
-// boots at most once.
-func TestBootOrders(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(run *rapid.T) {
-		events := rapid.SliceOfN(rapid.SampledFrom(
-			[]string{"boot it", "crashes", "fails", "stop it", "full", "space"},
-		), 1, 8).Draw(run, "events")
-		step := rapid.SampledFrom(steps()).Draw(run, "step")
-
-		provider, instance := claimedInstance(t, time.Time{})
-		ended, cancel := context.WithCancel(t.Context())
-		cancel()
-
-		var (
-			boots  launches
-			writer atomicfile.Writer
-		)
-
-		for _, event := range events {
-			switch event {
-			case "boot it":
-				_ = provider.bootOnce(t.Context(), instance, 1, free, boots.launch)
-			case "crashes":
-				_ = provider.bootOnce(ended, instance, 1, free, boots.launch)
-			case "fails":
-				boots.failure = errFull
-			case "stop it":
-				_ = provider.Cause(instance, workloads.Cause{
-					Reason: workloads.StoppedReason, At: time.Now(), Grace: 0,
-				})
-			case "full":
-				provider.records = failingRecord(attemptRecord, step)
-			case "space":
-				provider.records = writer
-			}
-		}
-
-		if boots.count > 1 {
-			run.Fatalf("%d boots", boots.count)
-		}
-	})
 }
 
 func TestInputFile(t *testing.T) {

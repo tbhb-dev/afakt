@@ -19,7 +19,8 @@ import (
 )
 
 // The records of an instance from the server, in its workload's folder. They're the
-// host's: no guest can reach the folder. Each one is written only once.
+// host's: no guest can reach the folder. Each one is written only once, but the
+// attempt, which each boot replaces.
 const (
 	bootRecord     = "spec"     // The boot record, which every workload has.
 	instanceRecord = "instance" // The instance that the folder is for.
@@ -28,7 +29,7 @@ const (
 	finishedRecord = "finished" // How and when it ended.
 	causeRecord    = "cause"    // The host's reason to end the instance.
 	claimRecord    = "claim"    // The server's answer to the claim.
-	attemptRecord  = "attempt"  // A boot has begun, and there's no second one.
+	attemptRecord  = "attempt"  // The latest boot and its number.
 	answerRecord   = "answer"   // The server's last word about the instance.
 )
 
@@ -76,13 +77,15 @@ type marked struct {
 	Boot string `json:"boot"`
 }
 
-// attempted is the record of a boot attempt: the boot that it begins, and the run
-// of the worker's program that began it. That run isn't the claim's if the worker
-// has started again since its claim.
+// attempted is the record of the latest boot of an instance, which each boot
+// replaces: the boot that it begins, the run of the worker's program that began
+// it, and its number. That run isn't the claim's if the worker has started again
+// since its claim.
 type attempted struct {
 	marked
 
-	Run int64 `json:"run"`
+	Run    int64 `json:"run"`
+	Number int   `json:"number"` // From 1 to maxBoots.
 }
 
 // startTime is the time of the start by the host's clock.

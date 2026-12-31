@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,25 +76,16 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 
 	plan := claimedBootPlan(t, instance, provider.controlSocket(instance.Dir))
 	t.Chdir(instance.Dir)
-
-	input, err := os.Open("spec")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	oldInput := os.Stdin
-	os.Stdin = input
-
-	t.Cleanup(func() { os.Stdin = oldInput; _ = input.Close() })
+	supervisorInput(t)
 
 	machine := newEndingVM()
-	started, stopped, signaled := serveFixture(t, instance.Dir, machine)
+	started, stopped, signaled := serveFixture(t, instance.Dir, machine, true)
 
 	client := new(guest)
 	client.dir, client.key = t.TempDir(), plan.Key
 	client.socket, client.done = plan.Socket, make(chan struct{})
 
-	err = client.ready(ctx, time.Second)
+	err := client.ready(ctx, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +186,9 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 		PrepareDisks(plan.Assets),
 		writeBoot(instance.Dir, plan),
 		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord,
-			attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Run: 1}),
+			attempted{
+				ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Run: 1, Number: 1,
+			}),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -203,10 +197,13 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 	return plan
 }
 
+// serveFixture runs a supervisor on stand-ins. With marks, its command starts.
+// Without, the guest session ends nothing and nothing marks the boot.
 func serveFixture(
 	t *testing.T,
 	dir string,
 	machine *endingVM,
+	marks bool,
 ) (<-chan Boot, <-chan error, <-chan guestv1.SignalName) {
 	t.Helper()
 
@@ -224,12 +221,14 @@ func serveFixture(
 	supervise := func(_ context.Context, instance Boot) (Session, error) {
 		instance.SignedIn()
 
-		err := instance.Created()
-		if err != nil {
-			return nil, err
-		}
+		if marks {
+			err := instance.Created()
+			if err != nil {
+				return nil, err
+			}
 
-		instance.Ran()
+			instance.Ran()
+		}
 
 		started <- instance
 
@@ -320,10 +319,11 @@ func TestSupervisorHoldsWorkerSlot(t *testing.T) {
 	}
 }
 
-func TestFailedSupervisorKeepsBootLog(t *testing.T) {
+// bootable is a claimed instance that a provider can boot the real way, up to
+// its supervisor, which the caller chooses.
+func bootable(t *testing.T) (Provider, workloads.Folder) {
+	t.Helper()
 	requireUnixFixture(t)
-
-	t.Setenv("HOME", t.TempDir())
 
 	provider := managedProvider(t)
 	provider.Logs, provider.Cache, provider.Sockets = t.TempDir(), t.TempDir(), t.TempDir()
@@ -337,8 +337,6 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 
 	intent := anIntent()
 	intent.Image, intent.ImageDigest = launchImage(t, &provider)
-
-	provider.Binary = failingSupervisor(t)
 
 	err = provider.Intend(intent)
 	if err != nil {
@@ -355,12 +353,33 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	return provider, instance
+}
+
+func TestFailedSupervisorKeepsBootLog(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	provider, instance := bootable(t)
+	provider.Binary = failingSupervisor(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
-	err = provider.RunInstance(ctx, instance, 1, free)
-	if !errors.Is(err, workloads.ErrStopped) {
-		t.Fatalf("start = %v, want %v", err, workloads.ErrStopped)
+	// Each boot goes the real way, over what the one before has left.
+	for boot, cause := range []string{"", "", workloads.BootFailedReason} {
+		err := provider.RunInstance(ctx, instance, 1, free)
+		if !errors.Is(err, workloads.ErrStopped) {
+			t.Fatalf("boot %d = %v, want %v", boot+1, err, workloads.ErrStopped)
+		}
+
+		if got := storedCause(t, instance.Dir); got != cause {
+			t.Fatalf("cause after boot %d = %q, want %q", boot+1, got, cause)
+		}
+	}
+
+	err := provider.RunInstance(ctx, instance, 1, free)
+	if err != nil {
+		t.Fatalf("after the last boot: %v", err)
 	}
 
 	log, err := os.OpenRoot(provider.Logs)
@@ -371,16 +390,187 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	t.Cleanup(func() { _ = log.Close() })
 
 	data, err := log.ReadFile(filepath.Base(provider.failedLog(instance.Dir)))
-	if err != nil || string(data) != fixtureBootError+"\n" {
+	if err != nil || string(data) != strings.Repeat(fixtureBootError+"\n", maxBoots) {
 		t.Fatalf("failure log = %q, %v", data, err)
-	}
-
-	if reason := storedCause(t, instance.Dir); reason != workloads.BootFailedReason {
-		t.Errorf("cause = %q, want %q", reason, workloads.BootFailedReason)
 	}
 }
 
+func TestKilledSupervisorBootsAgain(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	provider, instance := bootable(t)
+	provider.Binary = scriptSupervisor(t, "echo $$ >>pids\nexec /bin/sleep 30\n")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+
+	for boot := 1; boot < maxBoots; boot++ {
+		ended := make(chan error, 1)
+
+		go func() { ended <- provider.RunInstance(ctx, instance, 1, free) }()
+
+		kill(ctx, t, filepath.Join(instance.Dir, "pids"), boot)
+
+		err := <-ended
+		if !errors.Is(err, workloads.ErrStopped) {
+			t.Fatalf("boot %d = %v, want %v", boot, err, workloads.ErrStopped)
+		}
+
+		wantBetweenBoots(t, onlyInstance(t, provider))
+	}
+}
+
+// kill sends SIGKILL to the supervisor whose ID is line number of path.
+func kill(ctx context.Context, t *testing.T, path string, number int) {
+	t.Helper()
+
+	for ctx.Err() == nil {
+		data, _ := os.ReadFile(filepath.Clean(path))
+
+		lines := strings.SplitAfter(string(data), "\n")
+		if len(lines) > number {
+			pid, err := strconv.Atoi(strings.TrimSpace(lines[number-1]))
+			if err == nil {
+				var target *os.Process
+
+				target, err = os.FindProcess(pid)
+				if err == nil {
+					err = target.Kill()
+				}
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			return
+		}
+
+		time.Sleep(retryDelay)
+	}
+
+	t.Fatal(ctx.Err())
+}
+
+// A supervisor whose guest never gets ready answers nothing and refuses a kill,
+// so it gets ended. Otherwise no further boot could follow.
+func TestSupervisorThatRefusesAKillIsEnded(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp") // A Unix socket's path has to be short.
+	t.Setenv("HOME", t.TempDir())
+
+	provider, instance := bootable(t)
+	provider.Binary = scriptSupervisor(t, "exec /bin/sleep 30\n")
+	provider.launch = 200 * time.Millisecond
+
+	// The test listens for the script, and closes each request without an answer.
+	provider.Sockets = t.TempDir()
+	socket := provider.controlSocket(instance.Dir)
+
+	err := os.MkdirAll(filepath.Dir(socket), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	silentControlSocket(t, socket, nil, nil)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+
+	err = provider.RunInstance(ctx, instance, 1, free)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("boot = %v, want %v", err, context.DeadlineExceeded)
+	}
+
+	wantBetweenBoots(t, onlyInstance(t, provider))
+}
+
+// The supervisor answers, and its guest fails after that, before the marker.
+func TestGuestFailsAfterTheFirstAnswer(t *testing.T) {
+	requireUnixFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+
+	provider, instance := claimedInstance(t, time.Time{})
+	provider.Sockets = "sockets"
+
+	plan := claimedBootPlan(t, instance, provider.controlSocket(instance.Dir))
+	t.Chdir(instance.Dir)
+	supervisorInput(t)
+
+	machine := newEndingVM()
+	_, stopped, _ := serveFixture(t, instance.Dir, machine, false)
+
+	client := new(guest)
+	client.dir, client.key = t.TempDir(), plan.Key
+	client.socket, client.done = plan.Socket, make(chan struct{})
+
+	err := client.ready(ctx, 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMFailed}
+
+	select {
+	case err = <-stopped:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	if !errors.Is(err, errVMFailed) {
+		t.Fatalf("the supervisor ended with %v", err)
+	}
+
+	// The test process stands for the supervisor, and it still runs.
+	remove(t, instance.Dir, processRecord)
+
+	for onlyInstance(t, provider).Held {
+		time.Sleep(retryDelay)
+	}
+
+	wantBetweenBoots(t, onlyInstance(t, provider))
+
+	var boots launches
+
+	err = provider.bootOnce(ctx, instance, 1, free, boots.launch)
+	if err != nil || boots.count != 1 || latestBoot(t, instance.Dir).Number != 2 {
+		t.Fatalf("booted %d times: %v", boots.count, err)
+	}
+}
+
+// supervisorInput gives this process the boot record on its input, as a supervisor
+// gets it. The caller is in the workload's folder.
+func supervisorInput(t *testing.T) {
+	t.Helper()
+
+	input, err := os.Open("spec")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oldInput := os.Stdin
+	os.Stdin = input
+
+	t.Cleanup(func() { os.Stdin = oldInput; _ = input.Close() })
+}
+
+// failingSupervisor is a supervisor that writes to its disks and ends before
+// sign-in. It says so if a disk of an earlier boot is there.
 func failingSupervisor(t *testing.T) string {
+	t.Helper()
+
+	return scriptSupervisor(t, `for disk in scratch work; do
+	[ ! -e "$disk" ] || printf 'a disk of the boot before: %s\n' "$disk" >&2
+	echo used >"$disk"
+done
+printf '%s\n' '`+fixtureBootError+`' >&2
+exit 1
+`)
+}
+
+// scriptSupervisor is a supervisor that runs body with sh.
+func scriptSupervisor(t *testing.T, body string) string {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -391,12 +581,9 @@ func failingSupervisor(t *testing.T) string {
 	}
 	defer func() { _ = root.Close() }()
 
-	const (
-		name   = "supervisor"
-		script = "#!/bin/sh\nprintf '%s\\n' '" + fixtureBootError + "' >&2\nexit 1\n"
-	)
+	const name = "supervisor"
 
-	err = root.WriteFile(name, []byte(script), 0o500)
+	err = root.WriteFile(name, []byte("#!/bin/sh\n"+body), 0o500)
 	if err != nil {
 		t.Fatal(err)
 	}

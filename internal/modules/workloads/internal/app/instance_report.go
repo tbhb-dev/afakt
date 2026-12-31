@@ -76,7 +76,8 @@ type Taking interface {
 	// DropInput deletes the input of an instance whose virtual machine is gone.
 	DropInput(ctx context.Context, instance workloads.Folder) error
 	// Boot checks room and rechecks the folder under its lock. It only boots
-	// from a stored receipt and records the boot attempt before launching.
+	// from a stored receipt and counts the boot on disk before launching, so that
+	// no count of calls adds a boot.
 	// The supervisor's lifetime is bound to ctx. run is the current one of the
 	// worker's program, which the boot names to the server.
 	Boot(

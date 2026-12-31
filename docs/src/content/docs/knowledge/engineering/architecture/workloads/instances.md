@@ -40,7 +40,7 @@ A **launch** is one run of a harness, which the agents layer records. Each launc
 | | `Workload` | `WorkloadInstance` |
 | --- | --- | --- |
 | Meaning | The lasting place for a piece of work | One boot: one virtual machine on one worker |
-| Lives | Until somebody deletes it, or [its retention time](storage.md#deletion-by-age) runs out | Until its virtual machine is gone. afakt never boots it again |
+| Lives | Until somebody deletes it, or [its retention time](storage.md#deletion-by-age) runs out | Until it ends. Once its command may have run, afakt never boots it again |
 | Has | A `spec`, disks, and the record of its instances | An unchanged copy of the workload's spec, and what happened |
 | Tied to a worker | Only while that worker has the newest copy of its disks | From its claim to its end |
 | Callers | Create, read, change, and delete it | Read it |

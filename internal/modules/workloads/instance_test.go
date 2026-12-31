@@ -37,6 +37,7 @@ func everyFolder() []workloads.Folder {
 		func(f *workloads.Folder) { f.Unclaimed = true },
 		func(f *workloads.Folder) { f.Claimed = true },
 		func(f *workloads.Folder) { f.Unbooted = true },
+		func(f *workloads.Folder) { f.BootsSpent = true },
 	} {
 		for _, folder := range folders {
 			change(&folder)
@@ -88,6 +89,8 @@ func outcomeOf(folder workloads.Folder) (*int, string) {
 		return folder.ExitCode, ""
 	case folder.Marker || ended(folder):
 		return nil, workloads.LostReason
+	case folder.BootsSpent:
+		return nil, workloads.BootFailedReason
 	default:
 		return nil, workloads.NotStartedReason
 	}

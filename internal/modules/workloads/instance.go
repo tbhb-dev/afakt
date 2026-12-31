@@ -86,8 +86,12 @@ type Folder struct {
 	Unclaimed bool
 	// Claimed says that a receipt is stored, which alone allows a boot.
 	Claimed bool
-	// Unbooted says that the instance is claimed and no boot of it has begun.
+	// Unbooted says that the instance is claimed and waits for a boot: no command
+	// may have run, no boot is under way, and it hasn't had all of its boots. A
+	// boot that failed leaves it so until the next one.
 	Unbooted bool
+	// BootsSpent says that the instance has had all of its boots, so none follows.
+	BootsSpent bool
 	// Deadline is when the command has to end, and ExpiresAt when the workload's
 	// time to live ends. Both are of the stored receipt, and zero without a limit.
 	Deadline, ExpiresAt time.Time
@@ -118,7 +122,7 @@ type Folders struct {
 // server has had its last word and the virtual machine is gone.
 func (f Folder) Listed() bool { return !f.Gone || f.Answer == "" }
 
-// Waits says whether the folder still needs its claim answered or its boot.
+// Waits says whether the folder still needs its claim answered or a boot.
 func (f Folder) Waits() bool { return f.Unclaimed || f.Unbooted && f.Cause == nil }
 
 // NeedsInput says that the instance can't boot until the worker has fetched its input.
@@ -183,6 +187,8 @@ func (f Folder) Result() (Result, bool) {
 	case f.ExitCode != nil:
 	case f.Marker || f.RecordedEnd():
 		result.Reason = LostReason
+	case f.BootsSpent:
+		result.Reason = BootFailedReason
 	default:
 		result.Reason = NotStartedReason
 	}

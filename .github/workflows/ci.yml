@@ -672,6 +672,13 @@ jobs:
         run: >-
           bazel test --config=ci --test_output=all --test_arg=-test.v
           --test_filter=TestNewProgramsOfArchive //test/e2e/bundle:bundle_test
+      # The other systems run the whole package.
+      - name: Check the boot retries on Windows
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci --test_filter=TestBootRetry
+          //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test
       # The log shows that TestLaunchd and TestSchtasks ran against the real service managers.
       - name: Test the service driver with its log
         if: runner.os != 'Linux'

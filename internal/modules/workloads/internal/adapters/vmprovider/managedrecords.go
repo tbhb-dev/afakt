@@ -20,7 +20,7 @@ import (
 
 // readClaim adds how far the claim of the instance has come.
 func readClaim(
-	dir string, instance intent, booted bool, marker marked, folder *workloads.Folder,
+	dir string, instance intent, recorded bool, marker marked, folder *workloads.Folder,
 ) error {
 	var record claimed
 
@@ -34,9 +34,9 @@ func readClaim(
 	}
 
 	// An intent to claim names its workload.
-	folder.Unclaimed = !found && !booted
+	folder.Unclaimed = !found && !recorded
 
-	booting, err := begun(dir, instance, found, marker)
+	boots, err := bootsOf(dir, instance, found, marker)
 	if err != nil {
 		return err
 	}
@@ -48,31 +48,35 @@ func readClaim(
 	// The file appears only once it's whole.
 	_, noInput := os.Lstat(filepath.Join(dir, inputFile))
 	folder.HasInput = noInput == nil
-	folder.Unbooted = folder.Claimed && !booting && !folder.Marker
+	countedBoots(folder, boots)
 
 	return nil
 }
 
-// begun says whether a boot of the instance has begun. An attempt agrees with the
-// marker, and follows the answer to a claim.
-func begun(dir string, instance intent, claimed bool, marker marked) (bool, error) {
-	var attempt attempted
+// countedBoots adds what the count of boots leaves of the instance.
+func countedBoots(folder *workloads.Folder, boots int) {
+	folder.BootsSpent = boots == maxBoots
+	// A boot that's under way holds the lock. Once nobody does, a boot without a
+	// marker has failed, and the next one is due.
+	folder.Unbooted = folder.Claimed && !folder.Marker && !folder.BootsSpent &&
+		(boots == 0 || !folder.Held)
+}
 
-	found, err := readRecord(dir, attemptRecord, &attempt)
+// bootsOf returns how many boots of the instance have begun. The record of the
+// latest one agrees with the marker, and follows the answer to a claim.
+func bootsOf(dir string, instance intent, claimed bool, marker marked) (int, error) {
+	latest, found, err := readAttempted(dir, instance.ManagedInstance)
 	if err != nil || !found {
-		return false, err
+		return 0, err
 	}
 
 	var none marked
 
-	unmarked := marker == none
-	if attempt.ManagedInstance != instance.ManagedInstance ||
-		!unmarked && attempt.marked != marker ||
-		!claimed {
-		return true, fmt.Errorf("record %s of %s: %w", attemptRecord, dir, errContradiction)
+	if marker != none && latest.marked != marker || !claimed {
+		return 0, fmt.Errorf("record %s of %s: %w", attemptRecord, dir, errContradiction)
 	}
 
-	return true, nil
+	return latest.Number, nil
 }
 
 // ranToEnd says whether dir has a complete record of how the main process of
@@ -165,13 +169,13 @@ func (b bootRecords) endsStart() bool {
 // readHost adds what the supervisor, the host and the server have said about
 // the instance.
 func readHost(
-	dir string, record intent, booted bool, boot bootRecords, folder *workloads.Folder,
+	dir string, record intent, recorded bool, boot bootRecords, folder *workloads.Folder,
 ) error {
 	instance := record.ManagedInstance
 
 	err := boot.fill(folder, instance)
 	if err == nil {
-		err = readClaim(dir, record, booted, boot.marker, folder)
+		err = readClaim(dir, record, recorded, boot.marker, folder)
 	}
 
 	if err != nil {
@@ -208,19 +212,30 @@ func readAnswer(dir string, instance ManagedInstance) (string, error) {
 
 // isHeld reports whether a supervisor or a launch holds the lock of dir.
 func isHeld(dir string) (bool, error) {
-	// A shared lock, so that two readers never see each other as a supervisor.
+	lock, held, err := readLock(dir)
+	if lock != nil {
+		err = errors.Join(lock.Unlock())
+	}
+
+	return held, err
+}
+
+// readLock takes the lock of dir for a reader, which it shares so that two
+// readers never see each other as a supervisor. It's true, without a lock, while
+// a supervisor or a launch holds it.
+func readLock(dir string) (*files.Lock, bool, error) {
 	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
 
 	switch {
 	case errors.Is(err, files.ErrLocked):
-		return true, nil
+		return nil, true, nil
 	case errors.Is(err, os.ErrNotExist):
-		return false, errNoLock
+		return nil, false, errNoLock
 	case err != nil:
-		return false, errors.Join(err)
+		return nil, false, errors.Join(err)
 	}
 
-	return false, errors.Join(lock.Unlock())
+	return lock, false, nil
 }
 
 // gone reports whether the virtual machine of the folder dir, whose lock nobody

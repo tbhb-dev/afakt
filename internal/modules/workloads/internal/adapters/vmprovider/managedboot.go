@@ -6,7 +6,6 @@ package vmprovider
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -25,14 +24,16 @@ var errNotDue = errors.New("the instance isn't due to boot")
 type due struct {
 	intent intent
 	claim  claimed
+	boots  int // How many boots have begun.
 }
 
 // bootOnce boots the instance with launch, unless it isn't due. It holds the
 // folder's lock from the checks on, and launch takes that over. Before launch,
-// it stores the attempt, with the run of the worker's program that boots, so that
-// the instance never boots again. A boot that fails
-// before the marker ends the instance as failed, unless ctx has ended: then the
-// worker stops, and the instance ends without another boot.
+// it counts the boot, with the run of the worker's program that boots. A boot that
+// fails before the marker leaves the instance due for a later call, and the last
+// of maxBoots ends it as failed. One that the end of ctx cuts off counts too, and
+// records no reason: the worker stops, and the one that starts again boots the
+// next one.
 func (p Provider) bootOnce(
 	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
 	launch func(context.Context, workloads.Folder, *files.Lock, due) error,
@@ -59,8 +60,9 @@ func (p Provider) bootOnce(
 		return err
 	}
 
-	err = writeRecord(p.records, instance.Dir, attemptRecord,
-		attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: rand.Text(), Run: run})
+	number := ready.boots + 1
+
+	err = p.countBoot(instance.Dir, ready.intent.ManagedInstance, number, run)
 	if err != nil {
 		return err
 	}
@@ -72,7 +74,7 @@ func (p Provider) bootOnce(
 		return nil // The reason to end is stored.
 	}
 
-	if err == nil || ctx.Err() != nil {
+	if err == nil || ctx.Err() != nil || number < maxBoots {
 		return err
 	}
 
@@ -111,9 +113,10 @@ func (p Provider) bootFailed(instance workloads.Folder, failure error) error {
 	})
 }
 
-// check looks at everything that can forbid a boot: the receipt, the marker, a
-// stored attempt, a stop, the deadline and the room. It fails with errNotDue if
-// one does, and stores the reason of a limit that's over.
+// check looks at everything that can forbid a boot: the receipt, the marker, the
+// count of boots, a stop, the deadline, the room, and the virtual machine of the
+// boot before. It fails with errNotDue if one does, and stores the reason of a
+// limit that's over. If the instance is due, it clears what a failed boot left.
 func (p Provider) check(
 	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
 ) (due, error) {
@@ -131,11 +134,16 @@ func (p Provider) check(
 		return ready, errNotDue
 	}
 
-	return ready, nil
+	if ready.boots == 0 {
+		return ready, nil
+	}
+
+	return ready, clearFailedBoot(ctx, instance.Dir)
 }
 
 // readDue reads the records of an instance that may boot: one with its intent and a
-// receipt without a stop, and nothing of a boot or of an end.
+// receipt without a stop, fewer than maxBoots boots, and no marker or reason to
+// end.
 func readDue(instance workloads.Folder) (due, error) {
 	var ready due
 
@@ -159,11 +167,21 @@ func readDue(instance workloads.Folder) (due, error) {
 		return ready, errNotDue
 	}
 
-	return ready, absent(instance.Dir, attemptRecord, markerRecord, causeRecord)
+	latest, _, err := readAttempted(instance.Dir, identity)
+	if err != nil {
+		return ready, err
+	}
+
+	ready.boots = latest.Number
+	if ready.boots >= maxBoots {
+		return ready, errNotDue
+	}
+
+	return ready, absent(instance.Dir, markerRecord, causeRecord)
 }
 
 // absent fails with errNotDue if the folder has one of the records, which are of
-// a boot or of a reason to end. A record that's damaged counts, too.
+// a command that may have run or of a reason to end. A record that's damaged counts, too.
 func absent(dir string, records ...string) error {
 	for _, name := range records {
 		_, err := os.Lstat(filepath.Join(dir, name))

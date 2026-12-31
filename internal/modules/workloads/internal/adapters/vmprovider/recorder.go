@@ -87,14 +87,12 @@ func openRecorder(dir string) (*recorder, error) {
 
 // readAttempt reads the record of the boot of instance, which names that boot.
 func readAttempt(dir string, instance ManagedInstance) (attempted, error) {
-	var attempt attempted
-
-	found, err := readRecord(dir, attemptRecord, &attempt)
-	if err == nil && (!found || attempt.ManagedInstance != instance || attempt.Boot == "") {
+	latest, found, err := readAttempted(dir, instance)
+	if err == nil && !found {
 		err = errNoAttempt
 	}
 
-	return attempt, err
+	return latest, err
 }
 
 // claim returns what names the sender to the server, with the run that boots, and
