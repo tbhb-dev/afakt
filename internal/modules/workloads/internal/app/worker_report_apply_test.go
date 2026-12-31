@@ -61,7 +61,7 @@ func TestReportProgress(t *testing.T) {
 	})
 }
 
-// A report records the instance of a claimed one's main process, and loses a claimed
+// A report records the start of a claimed one's main process, and loses a claimed
 // instance that it leaves out. An old report says nothing.
 func TestReportClaimed(t *testing.T) {
 	t.Parallel()

@@ -37,7 +37,7 @@ x-afakt-code:
   - file: internal/adapter/supervisor/attach.go
     names: [Attach]
   - file: internal/modules/workloads/internal/cli/afakt/workload/run/run.go
-    names: [Run, startResult]
+    names: [Run, instanceResult]
   - file: internal/modules/workloads/internal/cli/afakt/workload/logs/logs.go
     names: [Follow, dropped]
 ---

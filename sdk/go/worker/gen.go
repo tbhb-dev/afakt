@@ -321,7 +321,7 @@ type InstanceResult struct {
 	// Reason Why the instance ended. DeadlineExceeded, Stopped, and Lost are what the host saw, and count in place of an exit status.
 	Reason *string `json:"reason,omitempty"`
 
-	// StartedAt When the main process started, in RFC 3339. Without it, the worker saw no instance. That doesn't prove that the command never ran.
+	// StartedAt When the main process started, in RFC 3339. Without it, the worker saw no start. That doesn't prove that the command never ran.
 	StartedAt *string `json:"startedAt,omitempty"`
 
 	// Stderr What the server should have of one output stream.

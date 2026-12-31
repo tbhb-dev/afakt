@@ -23,7 +23,7 @@ x-afakt-code:
   - file: internal/modules/workloads/internal/cli/afakt/workload/run/attend.go
     names: [interrupt, unwritten]
   - file: internal/modules/workloads/internal/cli/afakt/workload/stop/stop.go
-    names: [Start]
+    names: [Instance]
 x-afakt-relations:
   handled-by: [../../../../../systems/run-command.yaml]
   can-cause: [workload-left-running.md]
