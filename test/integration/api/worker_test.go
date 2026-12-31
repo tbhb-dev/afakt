@@ -95,6 +95,7 @@ func (s *workerServer) reportWorker(
 		Instance:         instanceID,
 		Reservation:      1,
 		Reason:           "UserRequest",
+		Signal:           worker.WorkerStopSignalINT,
 		TerminationGrace: "10s",
 		Unknown:          false,
 	}}

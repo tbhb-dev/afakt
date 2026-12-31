@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"time"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
@@ -272,6 +273,13 @@ func (a agentWorkloads) CreateWorkload(
 	}
 
 	return a.Module.CreateWorkload(ctx, request)
+}
+
+// StopInstance stops an instance with TERM, as agents ends a launch.
+func (a agentWorkloads) StopInstance(
+	ctx context.Context, workloadID, instanceID string, grace time.Duration,
+) error {
+	return a.Module.StopInstance(ctx, workloadID, instanceID, workloads.Terminate, grace)
 }
 
 // registerAgents wires the module of agents: its routes on the API's socket, and its

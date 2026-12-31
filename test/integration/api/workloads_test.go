@@ -227,7 +227,7 @@ func TestWorkloadOperations(t *testing.T) {
 	checkWorkloadReads(t, client)
 
 	stopped, err := client.StopWorkloadInstanceWithResponse(ctx, workloadID, instanceID,
-		workloads.WorkloadStopRequest{TerminationGrace: new("2s")})
+		workloads.WorkloadStopRequest{Signal: nil, TerminationGrace: new("2s")})
 	if err != nil || stopped.JSON200 == nil ||
 		stopped.JSON200.State != workloads.WorkloadInstanceStateEnded {
 		t.Fatalf("stop instance: %v", err)
@@ -253,7 +253,7 @@ func checkWorkloadReads(t *testing.T, client *workloads.ClientWithResponses) {
 		t.Fatalf("get workload: %v", err)
 	}
 
-	instance, err := client.GetWorkloadInstanceWithResponse(ctx, workloadID, instanceID)
+	instance, err := client.GetWorkloadInstanceWithResponse(ctx, workloadID, instanceID, nil)
 	if err != nil || instance.JSON200 == nil ||
 		instance.JSON200.State != workloads.WorkloadInstanceStateClaimed {
 		t.Fatalf("get instance: %v", err)

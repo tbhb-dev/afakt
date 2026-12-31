@@ -188,7 +188,11 @@ func (r Reporter) send(
 
 	for ctx.Err() == nil {
 		began := time.Now()
+		known := number(report.Control)
 		missed, err := r.attempt(ctx, log, &report)
+		// A stop mustn't wait for the next turn, so after an answer with something
+		// new, the next report goes at once. Only a newer control number is new.
+		fresh := err == nil && number(report.Control) > known
 
 		sayUnread(ctx, log, &unread, missed)
 		reported()
@@ -199,6 +203,11 @@ func (r Reporter) send(
 
 		removed := errors.Is(err, workloads.ErrRemoved)
 		next := last.next(ctx, log, began, err)
+
+		if fresh {
+			next = began
+		}
+
 		claimAs(claim, report, err)
 
 		if removed {
@@ -219,6 +228,15 @@ func (r Reporter) send(
 		case <-time.After(time.Until(next)):
 		}
 	}
+}
+
+// number is a control number of a report, or zero without one.
+func number(control *int64) int64 {
+	if control == nil {
+		return 0
+	}
+
+	return *control
 }
 
 // claimAs says who the worker is to the server after a report with the outcome

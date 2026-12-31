@@ -53,7 +53,7 @@ func TestOrdinaryUse(t *testing.T) {
 		t.Errorf("read %q, %v", slice.Data, err)
 	}
 
-	err = reports.StopInstance(ctx, projectID, "a", "s", time.Second)
+	err = reports.StopInstance(ctx, projectID, "a", "s", workloads.Terminate, time.Second)
 	show("it is stopped", err)
 
 	again, err := claimsOf.Claim(ctx, holder())

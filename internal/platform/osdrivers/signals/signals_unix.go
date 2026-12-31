@@ -12,6 +12,8 @@ import (
 	"syscall"
 )
 
+const terminateMeansGone = false
+
 func hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	if signal.Ignored(syscall.SIGHUP) {
 		ctx, cancel := context.WithCancel(ctx)

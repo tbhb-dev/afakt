@@ -63,7 +63,11 @@ type Request struct {
 	ID           string
 	Follow       bool
 	PollInterval time.Duration
-	Out, ErrOut  io.Writer
+	// Patience is how long a read that gets no answer is sent again. Zero gives up
+	// at the first.
+	//exhaustruct:optional
+	Patience    time.Duration
+	Out, ErrOut io.Writer
 }
 
 // Runner reads stdout and stderr of the workload's first instance.
@@ -141,12 +145,13 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 }
 
 type streamReader struct {
-	kind    workloads.ReadWorkloadOutputParamsStream
-	dst     io.Writer
-	offset  int64 // Of the first byte that dst doesn't have yet.
-	drops   int   // Answers in a row that broke off without a byte.
-	done    bool
-	missing bool
+	kind     workloads.ReadWorkloadOutputParamsStream
+	dst      io.Writer
+	patience time.Duration
+	offset   int64 // Of the first byte that dst doesn't have yet.
+	drops    int   // Answers in a row that broke off without a byte.
+	done     bool
+	missing  bool
 }
 
 // drain reads until an answer has nothing more. The state is that of the whole stream, so
@@ -176,19 +181,12 @@ func (s *streamReader) drain(
 func (s *streamReader) readOnce(
 	ctx context.Context, server OutputReader, workloadID, instanceID string, pause time.Duration,
 ) (bool, error) {
-	readCtx, cancel := context.WithTimeout(ctx, readLimit)
-	defer cancel()
-
-	resp, err := server.ReadWorkloadOutput(
-		readCtx, workloadID, instanceID, s.kind, &workloads.ReadWorkloadOutputParams{
-			Offset: strconv.FormatInt(s.offset, 10),
-			Size:   strconv.Itoa(maxChunk),
-		},
-	)
+	resp, cancel, err := s.ask(ctx, server, workloadID, instanceID)
 	if err != nil {
 		return false, serverfailure.ServerError(err)
 	}
 
+	defer cancel()
 	defer func() { _ = resp.Body.Close() }()
 
 	state, end, err := s.answerHead(resp)
@@ -222,6 +220,36 @@ func (s *streamReader) readOnce(
 	s.updateState(state, want == 0)
 
 	return want > 0, nil
+}
+
+// ask sends the read of the next range, again while the server gives no answer. The
+// offset stays, so no byte gets lost or shows twice. The caller calls the function
+// that ask returns once it has read the body.
+func (s *streamReader) ask(
+	ctx context.Context, server OutputReader, workloadID, instanceID string,
+) (*http.Response, context.CancelFunc, error) {
+	silence := serverfailure.Silence{Limit: s.patience}
+
+	for {
+		began := time.Now()
+		readCtx, cancel := context.WithTimeout(ctx, readLimit)
+
+		resp, err := server.ReadWorkloadOutput(
+			readCtx, workloadID, instanceID, s.kind, &workloads.ReadWorkloadOutputParams{
+				Offset: strconv.FormatInt(s.offset, 10),
+				Size:   strconv.Itoa(maxChunk),
+			},
+		)
+		if err == nil {
+			return resp, cancel, nil
+		}
+
+		cancel()
+
+		if !silence.Again(ctx, began, err) {
+			return nil, nil, errors.Join(err)
+		}
+	}
 }
 
 // answerHead returns the stream's state and the offset after an answer's last byte.
@@ -286,11 +314,11 @@ func Follow(
 ) error {
 	stdout := &streamReader{
 		kind: workloads.ReadWorkloadOutputParamsStreamStdout, dst: request.Out,
-		offset: 0, drops: 0, done: false, missing: false,
+		patience: request.Patience, offset: 0, drops: 0, done: false, missing: false,
 	}
 	stderr := &streamReader{
 		kind: workloads.ReadWorkloadOutputParamsStreamStderr, dst: request.ErrOut,
-		offset: 0, drops: 0, done: false, missing: false,
+		patience: request.Patience, offset: 0, drops: 0, done: false, missing: false,
 	}
 
 	err := followStreams(ctx, server, workloadID, instanceID, request, stdout, stderr)

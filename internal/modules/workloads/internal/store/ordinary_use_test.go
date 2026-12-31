@@ -130,6 +130,14 @@ func noError(t *testing.T, err error) {
 	}
 }
 
+// stopCreated stops the instance with TERM.
+func stopCreated(t *testing.T, reports *app.ReportService, created workloads.CreatedWorkload) {
+	t.Helper()
+
+	noError(t, reports.StopInstance(t.Context(), useProject, created.WorkloadID,
+		created.InstanceID, workloads.Terminate, time.Second))
+}
+
 // TestOrdinaryUse makes a workload, claims its instance, reads its output,
 // stops it, and confirms its end through the use cases.
 func TestOrdinaryUse(t *testing.T) {
@@ -161,10 +169,7 @@ func TestOrdinaryUse(t *testing.T) {
 
 	size := writeAndRead(t, server, created)
 
-	noError(
-		t,
-		reports.StopInstance(ctx, useProject, created.WorkloadID, created.InstanceID, time.Second),
-	)
+	stopCreated(t, reports, created)
 
 	answer, err := reports.Answer(ctx, report)
 	noError(t, err)

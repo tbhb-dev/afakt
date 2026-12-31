@@ -82,6 +82,9 @@ func phaseOf(folder workloads.Folder) workloads.Phase {
 // outcomeOf is the exit code and the reason of a decided folder.
 func outcomeOf(folder workloads.Folder) (*int, string) {
 	switch {
+	case stoppedFirst(folder) && folder.Cause.Reason == workloads.StoppedReason:
+		// A stopped command says how it ran.
+		return folder.ExitCode, folder.Cause.Reason
 	case stoppedFirst(folder):
 		return nil, folder.Cause.Reason
 	case folder.ExitCode != nil:
@@ -460,7 +463,7 @@ func TestFolderEndPrecedesLateStop(t *testing.T) {
 			folder.ExitCode = new(3)
 		}
 
-		want, code := workloads.StoppedReason, (*int)(nil)
+		want, code := workloads.StoppedReason, folder.ExitCode
 		if offset < 0 {
 			want, code = workloads.LostReason, folder.ExitCode
 			if code != nil {
@@ -474,6 +477,41 @@ func TestFolderEndPrecedesLateStop(t *testing.T) {
 			run.Fatalf("result %+v decided %t for %+v", result, decided, folder)
 		}
 	})
+}
+
+// Safety: only a stop's cause can be shortened, and only by a shorter grace.
+func TestCauseShortenedBy(t *testing.T) {
+	t.Parallel()
+
+	stopped := workloads.Cause{
+		Reason: workloads.StoppedReason, At: time.Unix(1, 0), Grace: 10 * time.Second,
+	}
+	late := stopped
+	late.Reason = workloads.DeadlineReason
+
+	if !stopped.ShortenedBy(0) || stopped.ShortenedBy(10*time.Second) ||
+		stopped.ShortenedBy(time.Minute) || late.ShortenedBy(0) {
+		t.Error("a wrong cause was shortened, or the right one wasn't")
+	}
+}
+
+// A stopped command says how it ran. A command that another reason ends doesn't.
+func TestFolderResultKeepsAStoppedExitCode(t *testing.T) {
+	t.Parallel()
+
+	for reason, keeps := range map[string]bool{
+		workloads.StoppedReason: true, workloads.DeadlineReason: false,
+	} {
+		var folder workloads.Folder
+
+		folder.Gone, folder.FinishedAt, folder.ExitCode = true, time.Unix(3, 0), new(130)
+		folder.Cause = &workloads.Cause{Reason: reason, At: time.Unix(2, 0), Grace: 0}
+
+		result, decided := folder.Result()
+		if !decided || result.Reason != reason || (result.ExitCode != nil) != keeps {
+			t.Errorf("%s: %+v", reason, result)
+		}
+	}
 }
 
 // Safety: only an instance that still has to boot, with an input that its folder

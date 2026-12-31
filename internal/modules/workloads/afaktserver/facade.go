@@ -65,12 +65,18 @@ func (m *Module) GetInstance(
 	return m.records.GetInstance(ctx, m.project, workloadID, instanceID)
 }
 
-// StopInstance asks an instance to stop, with grace between TERM and KILL.
+// StopInstance asks an instance to stop, with signal and then KILL after grace.
 func (m *Module) StopInstance(
-	ctx context.Context, workloadID, instanceID string, grace time.Duration,
+	ctx context.Context,
+	workloadID, instanceID string,
+	signal workloads.Signal,
+	grace time.Duration,
 ) error {
-	return m.reports.StopInstance(ctx, m.project, workloadID, instanceID, grace)
+	return m.reports.StopInstance(ctx, m.project, workloadID, instanceID, signal, grace)
 }
+
+// Attend says that the attending client of an instance is still there.
+func (m *Module) Attend(instanceID string) { m.reports.Attend(instanceID) }
 
 // ReadOutput returns the stored bytes of one output stream of an instance.
 func (m *Module) ReadOutput(

@@ -122,7 +122,7 @@ func createPlainWorkload(t *testing.T, socket string) workloads.Workload {
 		Command: []string{"true"}, StdinContent: nil,
 	}}
 
-	created, err := people.CreateWorkloadWithResponse(t.Context(), spec)
+	created, err := people.CreateWorkloadWithResponse(t.Context(), nil, spec)
 	if err != nil || created.JSON201 == nil {
 		t.Fatal(workloadError(err))
 

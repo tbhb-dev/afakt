@@ -368,7 +368,7 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 		}),
 	}
 
-	created, err := client.CreateWorkloadWithResponse(t.Context(), spec)
+	created, err := client.CreateWorkloadWithResponse(t.Context(), nil, spec)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
@@ -644,6 +644,7 @@ func checkFinishedWorkload(
 		t.Context(),
 		record.Id,
 		record.FirstInstanceID,
+		nil,
 	)
 	if err != nil {
 		t.Fatal(workloadError(err))

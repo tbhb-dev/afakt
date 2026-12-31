@@ -41,6 +41,7 @@ func (h *Handler) CreateWorkload(
 ) (CreateWorkloadResponseObject, error) {
 	record, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
 		ProjectID: "", Name: "", TTL: lifetime, Spec: jobOf(*request.Body),
+		Attended: asked(request.Params.Attend),
 		// The API has no request key yet, so each request is a new one.
 		RequestKey: typeid.Suffix(time.Now(), idbytes.New()),
 	})
@@ -130,47 +131,6 @@ func (h *Handler) GetWorkload(
 	view, err := workloadView(record)
 
 	return GetWorkload200JSONResponse(view), err
-}
-
-// GetWorkloadInstance returns one instance of a workload.
-func (h *Handler) GetWorkloadInstance(
-	ctx context.Context, request GetWorkloadInstanceRequestObject,
-) (GetWorkloadInstanceResponseObject, error) {
-	workloadID, instanceID, err := instanceOf(request.Id, request.Instance)
-	if err != nil {
-		return nil, err
-	}
-
-	view, err := h.view(ctx, workloadID, instanceID)
-
-	return GetWorkloadInstance200JSONResponse(view), err
-}
-
-// StopWorkloadInstance stops one instance, and returns it as it is then.
-func (h *Handler) StopWorkloadInstance(
-	ctx context.Context, request StopWorkloadInstanceRequestObject,
-) (StopWorkloadInstanceResponseObject, error) {
-	workloadID, instanceID, err := instanceOf(request.Id, request.Instance)
-	if err != nil {
-		return nil, err
-	}
-
-	grace := workloads.DefaultTerminationGrace
-	if request.Body != nil && request.Body.TerminationGrace != nil {
-		grace, err = time.ParseDuration(*request.Body.TerminationGrace)
-		if err != nil {
-			return nil, invalid()
-		}
-	}
-
-	err = h.workloads.StopInstance(ctx, workloadID, instanceID, grace)
-	if err != nil {
-		return nil, failure(err)
-	}
-
-	view, err := h.view(ctx, workloadID, instanceID)
-
-	return StopWorkloadInstance200JSONResponse(view), err
 }
 
 // ReadWorkloadOutput returns stored bytes of one output stream.

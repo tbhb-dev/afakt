@@ -105,7 +105,11 @@ func (f *fakeServer) GetWorkloadWithResponse(
 }
 
 func (f *fakeServer) GetWorkloadInstanceWithResponse(
-	context.Context, workloads.WorkloadID, workloads.InstanceID, ...workloads.RequestEditorFn,
+	context.Context,
+	workloads.WorkloadID,
+	workloads.InstanceID,
+	*workloads.GetWorkloadInstanceParams,
+	...workloads.RequestEditorFn,
 ) (*workloads.GetWorkloadInstanceResponse, error) {
 	resp := new(workloads.GetWorkloadInstanceResponse)
 	resp.JSON200 = f.instance

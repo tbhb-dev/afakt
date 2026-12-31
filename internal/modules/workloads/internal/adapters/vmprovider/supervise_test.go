@@ -432,7 +432,7 @@ func TestTakeGraceful(t *testing.T) {
 
 	var ack [1]byte
 
-	_, err := ours.Write([]byte{0})
+	_, err := ours.Write([]byte{0, interruptByte})
 	if err == nil {
 		_, err = io.ReadFull(ours, ack[:])
 	}

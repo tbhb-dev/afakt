@@ -38,7 +38,7 @@ func entry(instance string) workloads.InstanceReport {
 func unknownStop(instance string, reservation int64) workloads.Stop {
 	return workloads.Stop{
 		InstanceID: instance, Reservation: reservation, Number: 0, Reason: "unknown",
-		Grace: workloads.DefaultTerminationGrace, Unknown: true,
+		Signal: workloads.Terminate, Grace: workloads.DefaultTerminationGrace, Unknown: true,
 	}
 }
 
@@ -84,7 +84,7 @@ func checkPendingStops(t *testing.T, fixture *lifecycle) {
 		want.Stops = append(want.Stops, workloads.Stop{
 			InstanceID: stopped.instance, Reservation: claimNumber,
 			Number: want.Control - 1 + int64(len(want.Stops)), Reason: "user-request",
-			Grace: stopped.grace, Unknown: false,
+			Signal: workloads.Terminate, Grace: stopped.grace, Unknown: false,
 		})
 	}
 

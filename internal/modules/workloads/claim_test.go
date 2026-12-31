@@ -25,7 +25,7 @@ func TestVerdict(t *testing.T) {
 		"another reason":    {new(0), "out-of-memory", workloads.ResultFailed, true},
 		"no program":        {nil, "image-not-found", workloads.ResultFailed, false},
 		"a deadline":        {new(0), workloads.DeadlineReason, workloads.ResultFailed, false},
-		"a stop":            {new(0), workloads.StoppedReason, workloads.ResultStopped, false},
+		"a stop":            {new(130), workloads.StoppedReason, workloads.ResultStopped, true},
 		"a loss":            {new(0), workloads.LostReason, workloads.ResultLost, false},
 		"a lost exit of 1":  {new(1), workloads.LostReason, workloads.ResultLost, false},
 		"stopped, no exit":  {nil, workloads.StoppedReason, workloads.ResultStopped, false},

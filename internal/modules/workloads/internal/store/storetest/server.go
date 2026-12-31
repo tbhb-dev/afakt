@@ -162,9 +162,19 @@ func (s *Server) StopInstance(
 
 	records.Store = s.Store
 	service := app.NewReportService(depending(&records), "test")
-	err := service.StopInstance(ctx, projectID, workloadID, instanceID, grace)
+	err := service.StopInstance(ctx, projectID, workloadID, instanceID, workloads.Terminate, grace)
 
 	return records.notice, errors.Join(err)
+}
+
+// Signal stops an instance with signal.
+func (s *Server) Signal(
+	ctx context.Context, projectID, workloadID, instanceID string, signal workloads.Signal,
+	grace time.Duration,
+) error {
+	return errors.Join(
+		s.reports.StopInstance(ctx, projectID, workloadID, instanceID, signal, grace),
+	)
 }
 
 // RemoveWorker removes a worker by its ID.

@@ -107,6 +107,7 @@ func AnswerStops(open []InstanceRecord, entries []workloads.InstanceReport) []wo
 			Reservation: instance.Reservation,
 			Number:      instance.StopControl,
 			Reason:      instance.StopReason,
+			Signal:      cmp.Or(instance.StopSignal, workloads.Terminate),
 			Grace:       workloads.DefaultTerminationGrace,
 			Unknown:     false,
 		}
@@ -128,7 +129,8 @@ func AnswerStops(open []InstanceRecord, entries []workloads.InstanceReport) []wo
 		})
 		stop := workloads.Stop{
 			InstanceID: entry.ID, Reservation: entry.Reservation, Number: 0,
-			Reason: UnknownInstance, Grace: workloads.DefaultTerminationGrace, Unknown: true,
+			Reason: UnknownInstance, Signal: workloads.Terminate,
+			Grace: workloads.DefaultTerminationGrace, Unknown: true,
 		}
 
 		if !current && !slices.Contains(stops, stop) {

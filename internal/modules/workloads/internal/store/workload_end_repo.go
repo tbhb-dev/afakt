@@ -50,7 +50,7 @@ func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord
 		refusal_worker_name=$19, claim_run=$20, claim_control_no=$21, deadline_at=$22,
 		stop_control_no=$23, termination_grace=$24, had_creation_marker=$25, listed_no=$26,
 		progress=$27, progressed_at=$28, is_output_missing=$29, reserve_control_no=$30,
-		revision=revision+1
+		stop_signal=$31, revision=revision+1
 		WHERE id=$1`
 
 	err = s.exec(ctx, update, key, instance.State, worker, positive(instance.Reservation),
@@ -65,7 +65,7 @@ func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord
 		s.db.TimeValue(instance.Deadline), positive(instance.StopControl), grace,
 		instance.CreationMarker, positive(instance.ListedReservation), instance.Progress,
 		s.db.TimeValue(instance.ProgressedAt), instance.OutputMissing,
-		positive(instance.ReservationControl))
+		positive(instance.ReservationControl), database.Optional(string(instance.StopSignal)))
 	if err != nil {
 		return fmt.Errorf("save the instance: %w", err)
 	}

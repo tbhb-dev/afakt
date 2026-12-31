@@ -165,10 +165,11 @@ func waitingWorkload(
 	command, commandErr := json.Marshal(request.Spec.Containers[0].Command)
 
 	envelope, envelopeErr := json.Marshal(struct {
-		Name string
-		TTL  int64
-		Spec string
-	}{Name: request.Name, TTL: int64(request.TTL), Spec: string(spec)})
+		Name     string
+		TTL      int64
+		Spec     string
+		Attended bool
+	}{Name: request.Name, TTL: int64(request.TTL), Spec: string(spec), Attended: request.Attended})
 	if specErr != nil || commandErr != nil || envelopeErr != nil {
 		// A decoder or encoder error can quote a command or credential reference.
 		return record, instance, workloads.ErrInvalidWorkload
@@ -187,6 +188,7 @@ func waitingWorkload(
 	instance.RequestDigest = strings.TrimPrefix(domain.Digest(envelope), "sha256:")
 	instance.CreatedAt, instance.Age, instance.Command = now, now, string(command)
 	instance.State, instance.Revision = workloads.InstanceWaiting, 1
+	instance.Attended = request.Attended
 
 	return record, instance, nil
 }

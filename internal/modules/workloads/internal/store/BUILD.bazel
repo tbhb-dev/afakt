@@ -21,6 +21,7 @@ go_library(
         "worker_repo.go",
         "worker_report_repo.go",
         "worker_token_repo.go",
+        "workload_attended_repo.go",
         "workload_claim_repo.go",
         "workload_create_repo.go",
         "workload_credentials_repo.go",
@@ -48,6 +49,7 @@ go_library(
         "migrate/postgresql/20261231190001_add_workload_instance_number.sql",
         "migrate/postgresql/20261231190002_number_workload_instances.sql",
         "migrate/postgresql/20261231190003_key_workload_instance_numbers.sql",
+        "migrate/postgresql/20261231200000_add_workload_stop_signal_and_attendance.sql",
         "migrate/sqlite/20261230122001_create_workers.sql",
         "migrate/sqlite/20261230122002_create_workloads.sql",
         "migrate/sqlite/20261230122003_create_workload_instances.sql",
@@ -58,6 +60,7 @@ go_library(
         "migrate/sqlite/20261231190001_add_workload_instance_number.sql",
         "migrate/sqlite/20261231190002_number_workload_instances.sql",
         "migrate/sqlite/20261231190003_key_workload_instance_numbers.sql",
+        "migrate/sqlite/20261231200000_add_workload_stop_signal_and_attendance.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/store",
     visibility = ["//internal/modules/workloads:__subpackages__"],
@@ -72,6 +75,7 @@ go_library(
 go_test(
     name = "store_test",
     srcs = [
+        "attendance_test.go",
         "migrate_test.go",
         "ordinary_use_test.go",
         "store_test.go",

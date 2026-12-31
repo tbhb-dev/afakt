@@ -118,6 +118,7 @@ func checkCreate(
 
 	ctx, service := t.Context(), fixture.records.reports
 	request := createRequest("first")
+	request.Attended = true
 
 	bad := createRequest("without-digest")
 	bad.Spec.Containers[0].Image = "example.test/tools:latest"
@@ -130,10 +131,20 @@ func checkCreate(
 	_, err = service.CreateWorkload(ctx, bad)
 	wantError(t, err, workloads.ErrInvalidWorkload)
 
-	one := fixture.create(t, request.Name)
+	one, err := service.CreateWorkload(ctx, request)
+	must(t, err)
+
+	fixture.parents[one.InstanceID] = one.WorkloadID
+
 	checkCreateReplay(t, fixture, request, one)
 
 	two := fixture.create(t, "second")
+
+	// Only the instance whose client waits for it is one to watch.
+	if got := attended(t, fixture); !slices.Contains(got, one.InstanceID) ||
+		slices.Contains(got, two.InstanceID) {
+		t.Errorf("attended: %q", got)
+	}
 
 	for _, created := range []workloads.CreatedWorkload{one, two} {
 		got := fixture.read(ctx, t, created.InstanceID)

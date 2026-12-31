@@ -15,6 +15,10 @@ type CreateWorkloadRequest struct {
 	ProjectID, Name, RequestKey string
 	TTL                         time.Duration
 	Spec                        JobSpec
+	// Attended says that the caller waits for the instance, and that the server
+	// stops it once it hears nothing from that caller.
+	//exhaustruct:optional
+	Attended bool
 }
 
 // CreatedWorkload identifies a workload and its first instance.

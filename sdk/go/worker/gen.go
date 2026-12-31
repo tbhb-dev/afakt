@@ -118,6 +118,27 @@ func (e WorkerReportInstancePhase) Valid() bool {
 	}
 }
 
+// Defines values for WorkerStopSignal.
+const (
+	WorkerStopSignalHUP  WorkerStopSignal = "HUP"
+	WorkerStopSignalINT  WorkerStopSignal = "INT"
+	WorkerStopSignalTERM WorkerStopSignal = "TERM"
+)
+
+// Valid indicates whether the value is a known member of the WorkerStopSignal enum.
+func (e WorkerStopSignal) Valid() bool {
+	switch e {
+	case WorkerStopSignalHUP:
+		return true
+	case WorkerStopSignalINT:
+		return true
+	case WorkerStopSignalTERM:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppendInstanceOutputParamsStream.
 const (
 	AppendInstanceOutputParamsStreamStderr AppendInstanceOutputParamsStream = "Stderr"
@@ -525,12 +546,18 @@ type WorkerStop struct {
 	// Reservation The number of the reservation to stop.
 	Reservation int `json:"reservation"`
 
-	// TerminationGrace The time between TERM and KILL, in whole seconds.
+	// Signal The signal that the main process gets first.
+	Signal WorkerStopSignal `json:"signal"`
+
+	// TerminationGrace The time between the signal and KILL, in whole seconds.
 	TerminationGrace string `json:"terminationGrace"`
 
 	// Unknown Whether the server has no such current instance and reservation. The worker then removes only this virtual machine.
 	Unknown bool `json:"unknown"`
 }
+
+// WorkerStopSignal The signal that the main process gets first.
+type WorkerStopSignal string
 
 // WorkerWorkload A workload that the server has on a worker.
 type WorkerWorkload = workers.WorkerWorkload

@@ -17,12 +17,14 @@ var errMoved = errors.New("the instance's worker changed")
 
 type stopKeys struct{ project, workload, instance string }
 
-// stopInstance marks an instance of a workload so that it stops, within grace. The mark
-// stays, and a second stop changes nothing. An instance without a claim ends at once.
+// stopInstance marks an instance of a workload so that it stops, with signal and
+// then KILL after grace. The mark stays, and a second stop changes nothing but a
+// shorter grace. An instance without a claim ends at once.
 // A claimed one keeps its room until its worker confirms the end, and the notice
 // has the control number that the worker learns the stop with.
 func stopInstance(
-	ctx context.Context, store StopStore, keys stopKeys, grace time.Duration,
+	ctx context.Context, store StopStore, keys stopKeys, signal workloads.Signal,
+	grace time.Duration,
 ) (workloads.Notice, error) {
 	var notice workloads.Notice
 
@@ -31,7 +33,7 @@ func stopInstance(
 		err := store.InTx(ctx, func(ctx context.Context) error {
 			var err error
 
-			notice, err = stopLocked(ctx, store, keys, grace)
+			notice, err = stopLocked(ctx, store, keys, signal, grace)
 
 			return err
 		})
@@ -48,7 +50,8 @@ func stopInstance(
 }
 
 func stopLocked(
-	ctx context.Context, store StopStore, keys stopKeys, grace time.Duration,
+	ctx context.Context, store StopStore, keys stopKeys, signal workloads.Signal,
+	grace time.Duration,
 ) (workloads.Notice, error) {
 	var notice workloads.Notice
 
@@ -76,18 +79,19 @@ func stopLocked(
 		return notice, errMoved
 	}
 
-	return stopHeld(ctx, store, workload, instance, grace)
+	return stopHeld(ctx, store, workload, instance, signal, grace)
 }
 
 // stopHeld writes what a stop does to a locked instance.
 func stopHeld(
 	ctx context.Context, store StopStore, workload workloads.WorkloadRecord,
-	instance domain.InstanceRecord, grace time.Duration,
+	instance domain.InstanceRecord, signal workloads.Signal, grace time.Duration,
 ) (workloads.Notice, error) {
 	var notice workloads.Notice
 
-	switch domain.StopOf(instance) {
-	case domain.StopMarks:
+	action := domain.StopOf(instance, grace)
+	switch action {
+	case domain.StopMarks, domain.StopShortens:
 		number, err := store.NextControl(ctx, instance.WorkerID)
 		if err != nil {
 			return notice, err
@@ -95,7 +99,12 @@ func stopHeld(
 
 		notice = workloads.Notice{WorkerID: instance.WorkerID, Number: number}
 
-		return notice, store.SaveInstance(ctx, domain.MarkStop(instance, number, grace, time.Now()))
+		if action == domain.StopShortens {
+			return notice, store.SaveInstance(ctx, domain.ShortenStop(instance, number, grace))
+		}
+
+		return notice, store.SaveInstance(ctx,
+			domain.MarkStop(instance, number, signal, grace, time.Now()))
 	case domain.StopEnds:
 		ended, _ := domain.End(instance, domain.StopUnclaimed(grace), time.Now())
 

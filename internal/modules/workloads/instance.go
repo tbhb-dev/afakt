@@ -98,12 +98,21 @@ type Folder struct {
 }
 
 // Cause is why the host ends an instance, such as a stop. The first one that the
-// host has stored stays.
+// host has stored stays, except that a later stop can shorten a stop's grace.
 type Cause struct {
 	Reason string
 	At     time.Time
-	// Grace is the time between TERM and KILL of the main process.
+	// Signal is what the main process gets first. Without one, it's TERM.
+	//exhaustruct:optional
+	Signal Signal
+	// Grace is the time between that signal and KILL.
 	Grace time.Duration
+}
+
+// ShortenedBy says whether a later stop with grace brings the KILL of this cause
+// nearer. Only a stop's cause can be shortened.
+func (c Cause) ShortenedBy(grace time.Duration) bool {
+	return c.Reason == StoppedReason && grace < c.Grace
 }
 
 // Folders is one look at the folders of the workloads from the server.
@@ -179,7 +188,12 @@ func (f Folder) Result() (Result, bool) {
 
 	switch {
 	case f.causePrecedesEnd():
-		result.ExitCode, result.Reason = nil, f.Cause.Reason
+		result.Reason = f.Cause.Reason
+		// A stopped command still says how it ran, such as after its own handler
+		// of an interrupt. Every other reason counts in place of the exit code.
+		if f.Cause.Reason != StoppedReason {
+			result.ExitCode = nil
+		}
 	case f.ExitCode != nil:
 	case f.Marker || f.RecordedEnd():
 		result.Reason = LostReason
@@ -250,6 +264,9 @@ type Stop struct {
 	// doesn't know.
 	Number int64
 	Reason string
+	// Signal is what the main process gets first, and KILL follows after Grace.
+	//exhaustruct:optional
+	Signal Signal
 	Grace  time.Duration
 	// Unknown says that the server doesn't know of this instance and reservation.
 	Unknown bool
@@ -272,7 +289,7 @@ func (a Answer) NewSince(control int64) bool {
 	return false
 }
 
-// The time between TERM and KILL at a stop, without one of the request's own,
+// The time between the signal and KILL at a stop, without one of the request's own,
 // and at most.
 const (
 	DefaultTerminationGrace = 10 * time.Second

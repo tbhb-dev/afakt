@@ -135,11 +135,15 @@ func (m *Module) Reports() *app.ReportService { return m.reports }
 // lock on its database may call it.
 func (m *Module) Directory() *app.Directory { return m.workers }
 
-// Run takes back reservations of silent workers and deletes content that nothing
-// refers to, until ctx ends. It then ends the wait of every open report.
+// Run takes back reservations of silent workers, stops the instances whose
+// attending client is gone, and deletes content that nothing refers to, until
+// ctx ends. It then ends the wait of every open report.
 func (m *Module) Run(ctx context.Context) error {
 	watched := app.Watch(ctx, m.log, m.deps)
 	defer watched()
+
+	attended := m.reports.WatchClients(ctx, m.log)
+	defer attended()
 
 	// The server holds the lock of its database, so it alone sweeps.
 	swept := m.content.Start(ctx, m.log, true)

@@ -33,6 +33,7 @@ type Store interface {
 	WorkerStore
 	ContentRecords
 	RecordStore
+	AttendanceStore
 }
 
 // InstanceRows are the rows that a change of an instance locks. Each Lock call is made

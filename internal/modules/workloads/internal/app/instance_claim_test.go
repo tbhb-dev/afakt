@@ -137,7 +137,9 @@ func TestClaimRepeated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = reportService(store).StopInstance(ctx, projectID, "a", "s", time.Second)
+	err = reportService(
+		store,
+	).StopInstance(ctx, projectID, "a", "s", workloads.Terminate, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +519,14 @@ func (l *lifecycle) steps(ctx context.Context) map[string]func(*rapid.T) {
 func (l *lifecycle) others(ctx context.Context) map[string]func(*rapid.T) {
 	return map[string]func(*rapid.T){
 		"stop": func(run *rapid.T) {
-			err := l.reports.StopInstance(ctx, projectID, "a", "s", time.Second)
+			err := l.reports.StopInstance(
+				ctx,
+				projectID,
+				"a",
+				"s",
+				workloads.Terminate,
+				time.Second,
+			)
 			if err != nil {
 				run.Fatal(err)
 			}

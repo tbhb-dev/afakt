@@ -55,7 +55,7 @@ type Claim struct {
 }
 
 // The reasons for an end that the host saw. Each counts in place of the exit
-// code that the guest may give.
+// code that the guest may give, except that a stopped instance keeps its own.
 const (
 	DeadlineReason = "deadline-exceeded"
 	StoppedReason  = "stopped"
@@ -107,7 +107,7 @@ type EndReport struct {
 func (r Result) Verdict() (string, *int) {
 	switch {
 	case r.Reason == StoppedReason:
-		return ResultStopped, nil
+		return ResultStopped, r.ExitCode
 	case r.Reason == LostReason:
 		return ResultLost, nil
 	case r.Reason == DeadlineReason:

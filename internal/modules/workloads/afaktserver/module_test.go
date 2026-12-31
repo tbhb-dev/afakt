@@ -283,7 +283,7 @@ func spec() workloads.WorkloadSpec {
 func (srv *server) create(t *testing.T) *workloads.Workload {
 	t.Helper()
 
-	created, err := srv.people.CreateWorkloadWithResponse(t.Context(), spec())
+	created, err := srv.people.CreateWorkloadWithResponse(t.Context(), nil, spec())
 	if err != nil {
 		panic(err)
 	}
@@ -307,6 +307,7 @@ func (srv *server) viewInstance(
 		t.Context(),
 		workload.Id,
 		workload.FirstInstanceID,
+		nil,
 	)
 	if err != nil {
 		panic(err)
@@ -661,7 +662,7 @@ func (srv *server) stopInstances(t *testing.T, stopped ...*workloads.Workload) {
 			t.Context(),
 			one.Id,
 			one.FirstInstanceID,
-			workloads.WorkloadStopRequest{TerminationGrace: new("3s")},
+			workloads.WorkloadStopRequest{Signal: nil, TerminationGrace: new("3s")},
 		)
 		if err != nil {
 			panic(err)

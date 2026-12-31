@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,4 +134,103 @@ func recordList(t *testing.T, list workloadList, query string) *httptest.Respons
 	mux.ServeHTTP(recorder, request)
 
 	return recorder
+}
+
+// steered notes what the handler asks of the module for a run that attends.
+type steered struct {
+	workloadapi.Workloads
+
+	created []workloads.CreateWorkloadRequest
+	stops   []string
+	attends []string
+}
+
+const instanceID = "workload_instance_01kc000000e008000000000002"
+
+func (s *steered) CreateWorkload(
+	_ context.Context, request workloads.CreateWorkloadRequest,
+) (workloads.WorkloadRecord, error) {
+	s.created = append(s.created, request)
+
+	return workloads.WorkloadRecord{}, errInternal
+}
+
+func (s *steered) GetInstance(context.Context, string, string) (workloads.Instance, error) {
+	var instance workloads.Instance
+
+	instance.ID, instance.WorkloadID, instance.Command = instanceID, cursor, "[]"
+
+	return instance, nil
+}
+
+func (s *steered) Attend(instance string) { s.attends = append(s.attends, instance) }
+
+func (s *steered) StopInstance(
+	_ context.Context, _, _ string, signal workloads.Signal, grace time.Duration,
+) error {
+	s.stops = append(s.stops, string(signal)+" "+grace.String())
+
+	return nil
+}
+
+// A create says whether its caller attends, each read of the instance says
+// whether it comes from that caller, and a stop has its signal and grace.
+func TestAttendAndSignal(t *testing.T) {
+	t.Parallel()
+
+	module := &steered{Workloads: nil, created: nil, stops: nil, attends: nil}
+
+	handler, err := workloadapi.New(workloadapi.Deps{
+		Log: slog.New(slog.DiscardHandler), Workloads: module,
+	})
+	if err != nil || handler == nil {
+		t.Fatalf("make workload handler: %v", err)
+
+		return
+	}
+
+	mux := http.NewServeMux()
+	handler.RegisterHTTP(mux)
+
+	call := func(method, path, body string) int {
+		request := httptest.NewRequestWithContext(
+			t.Context(),
+			method,
+			path,
+			strings.NewReader(body),
+		)
+		if body != "" {
+			request.Header.Set("Content-Type", "application/json")
+		}
+
+		recorder := httptest.NewRecorder()
+		mux.ServeHTTP(recorder, request)
+
+		return recorder.Code
+	}
+
+	spec := `{"type":"Job","resources":{"vcpus":1,"memory":"1GiB"},"containers":[{"name":"main",` +
+		`"image":"example.test/tools@sha256:` + strings.Repeat("0", 64) + `","command":[]}]}`
+	instance := "/api/v1/workloads/" + cursor + "/instances/" + instanceID
+
+	call(http.MethodPost, "/api/v1/workloads", spec)
+	call(http.MethodPost, "/api/v1/workloads?attend=true", spec)
+	call(http.MethodGet, instance, "")
+	call(http.MethodGet, instance+"?attend=true", "")
+	call(http.MethodPost, instance+"/stop", "")
+	call(http.MethodPost, instance+"/stop", `{"signal":"INT","terminationGrace":"0s"}`)
+	refused := call(http.MethodPost, instance+"/stop", `{"signal":"KILL"}`)
+
+	if len(module.created) != 2 || module.created[0].Attended || !module.created[1].Attended {
+		t.Errorf("created %+v", module.created)
+	}
+
+	if !slices.Equal(module.attends, []string{instanceID}) {
+		t.Errorf("attends %q", module.attends)
+	}
+
+	if !slices.Equal(module.stops, []string{"TERM 10s", "INT 0s"}) ||
+		refused != http.StatusBadRequest {
+		t.Errorf("stops %q, KILL gave %d", module.stops, refused)
+	}
 }

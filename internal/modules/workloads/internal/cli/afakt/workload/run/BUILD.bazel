@@ -8,10 +8,15 @@ repo_files()
 
 go_library(
     name = "run",
-    srcs = ["run.go"],
+    srcs = [
+        "attend.go",
+        "input.go",
+        "run.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
+        "//internal/modules/workloads",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
         "//sdk/go",
@@ -25,9 +30,11 @@ go_test(
     srcs = [
         "input_test.go",
         "run_test.go",
+        "signals_test.go",
     ],
     deps = [
         ":run",
+        "//internal/modules/workloads",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
         "//sdk/go",

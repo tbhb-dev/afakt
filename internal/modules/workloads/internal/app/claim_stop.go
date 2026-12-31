@@ -50,7 +50,8 @@ func (r Reporter) heedOne(
 	ctx context.Context, log *slog.Logger, instance workloads.Folder, stop workloads.Stop,
 ) error {
 	switch {
-	case instance.Answer != "" || instance.Cause != nil || instance.RecordedEnd():
+	case instance.Answer != "" || instance.RecordedEnd() ||
+		instance.Cause != nil && !instance.Cause.ShortenedBy(stop.Grace):
 	case stop.Unknown && !instance.Waits(): // Nothing destroys what runs.
 	case instance.Reservation != stop.Reservation:
 		log.WarnContext(ctx, "a stop names another reservation, so it stops nothing",
@@ -58,7 +59,7 @@ func (r Reporter) heedOne(
 			"reservation", instance.Reservation)
 	default:
 		return r.Folders.Cause(ctx, instance, workloads.Cause{
-			Reason: workloads.StoppedReason, At: time.Now(), Grace: stop.Grace,
+			Reason: workloads.StoppedReason, At: time.Now(), Signal: stop.Signal, Grace: stop.Grace,
 		})
 	}
 
@@ -92,7 +93,9 @@ func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
 		return
 	}
 
-	d.work.start(ctx, "stop "+instance.Dir,
+	// A stop that was shortened has a turn of its own, beside the one that still
+	// waits for the longer grace.
+	d.work.start(ctx, "stop "+instance.Dir+" "+instance.Cause.Grace.String(),
 		func() error { return d.Folders.Stop(ctx, instance) },
 		func(err error) {
 			d.log.WarnContext(ctx, "virtual machine not stopped",

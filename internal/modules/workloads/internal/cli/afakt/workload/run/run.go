@@ -5,21 +5,18 @@
 package run
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	module "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -27,8 +24,18 @@ import (
 )
 
 const (
-	// stopTimeout bounds the stop request sent after an interrupt or lost output stream.
+	// stopTimeout bounds the stop request after a first signal or lost output.
 	stopTimeout = 10 * time.Second
+	// forceTimeout bounds the stop request of a second signal, which ends the run.
+	forceTimeout = 2 * time.Second
+	// sayLimit is how long a message may wait for a reader before the run goes on.
+	sayLimit = 200 * time.Millisecond
+	// terminationGrace is the time between a first signal and KILL.
+	terminationGrace = "10s"
+	// The server stops the instance after 30 seconds without a sign of its
+	// client, so the client gives one far more often.
+	attendInterval = 5 * time.Second
+	attendTimeout  = 10 * time.Second
 	// defaultPollInterval is the wait between polls while waiting for the instance to end.
 	defaultPollInterval = 200 * time.Millisecond
 )
@@ -40,8 +47,8 @@ type Server interface {
 		body io.Reader, editors ...workloads.RequestEditorFn,
 	) (*workloads.CreateWorkloadInputResponse, error)
 	CreateWorkloadWithResponse(
-		ctx context.Context, body workloads.CreateWorkloadJSONRequestBody,
-		editors ...workloads.RequestEditorFn,
+		ctx context.Context, params *workloads.CreateWorkloadParams,
+		body workloads.CreateWorkloadJSONRequestBody, editors ...workloads.RequestEditorFn,
 	) (*workloads.CreateWorkloadResponse, error)
 	ReadWorkloadOutput(
 		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
@@ -50,7 +57,7 @@ type Server interface {
 	) (*http.Response, error)
 	GetWorkloadInstanceWithResponse(
 		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
-		editors ...workloads.RequestEditorFn,
+		params *workloads.GetWorkloadInstanceParams, editors ...workloads.RequestEditorFn,
 	) (*workloads.GetWorkloadInstanceResponse, error)
 	StopWorkloadInstanceWithResponse(
 		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
@@ -79,8 +86,18 @@ type Operations struct {
 	Screen       func(io.Writer) (io.Writer, func() error)
 	Follow       func(context.Context, Server, string, string, time.Duration, io.Writer, io.Writer) error
 	ReadInstance func(context.Context, Server, string, string) (*workloads.WorkloadInstance, error)
-	StopInstance func(context.Context, Server, string, string) (*workloads.WorkloadInstance, error)
+	StopInstance func(context.Context, Server, string, string, workloads.StopWorkloadInstanceJSONRequestBody) error
 	PollInterval time.Duration
+}
+
+// Signals is what reaches a run from outside, from before its first request.
+type Signals struct {
+	// Interrupts gets each Ctrl-C and SIGTERM, also the second one.
+	Interrupts <-chan module.Signal
+	// Gone closes when the person's terminal is gone.
+	Gone <-chan struct{}
+	// TerminateMeansGone says that a SIGTERM is a closing console, as on Windows.
+	TerminateMeansGone bool
 }
 
 // Options is what the command gets from its program.
@@ -89,6 +106,8 @@ type Options struct {
 	Process cli.Process
 	Output  *cli.OutputFlags
 	Ops     Operations
+	// Subscribe starts to catch signals, until the caller calls what it returns.
+	Subscribe func() (Signals, func())
 }
 
 // Request is one workload run.
@@ -98,9 +117,17 @@ type Request struct {
 	Input        io.Reader
 	Ops          Operations
 	PollInterval time.Duration
-	Out          io.Writer
-	ErrOut       io.Writer
-	Errors       io.Writer // Raw command stderr for afakt's own warnings.
+	// AttendInterval is the time between two signs of life. Zero uses 5 s.
+	//exhaustruct:optional
+	AttendInterval time.Duration
+	// Patience is how long a read of the state that gets no answer is sent again.
+	// Zero uses [serverfailure.Patience].
+	//exhaustruct:optional
+	Patience time.Duration
+	Signals  Signals
+	Out      io.Writer
+	ErrOut   io.Writer
+	Errors   io.Writer // Raw command stderr for afakt's own warnings.
 }
 
 // Runner creates a workload, streams its output, and returns its exit status.
@@ -114,9 +141,12 @@ func NewCmdRun(opts Options, run Runner) *cobra.Command {
 	cmd.Short = "Run a command in a new workload"
 	cmd.Long = "Create a workload on the server, stream its standard output and standard error " +
 		"as they arrive, and exit with the command's exit status. A command after -- is the " +
-		"container's own main process, sent as typed with no wrapper. An interrupt, SIGTERM, " +
-		"a closed terminal, a closed output pipe, or a lost output stream asks the server to " +
-		"stop the workload. A closed pipe shows only at the next write to it. " +
+		"container's own main process, sent as typed with no wrapper. Ctrl-C sends INT to the " +
+		"command, and SIGTERM sends TERM. KILL follows 10 seconds later, and run prints the " +
+		"rest of the output and returns the command's status. A second signal ends the command " +
+		"at once. A closed output pipe asks the server to stop the workload at its next write. " +
+		"If the terminal closes, the client dies, or it loses the server, the server stops the " +
+		"workload once it has heard nothing from run for 30 seconds. " +
 		"A terminal shows control characters, control sequences and characters that turn the " +
 		"direction of text as text, other than line breaks, tabs and colors. A file or a " +
 		"pipe gets the bytes as they are. With -i, standard input is read to its end, at " +
@@ -170,11 +200,16 @@ func (opts Options) execute(
 		interval = defaultPollInterval
 	}
 
+	// Before the first request, so that no signal is lost.
+	caught, release := opts.Subscribe()
+	defer release()
+
 	request := Request{
 		Spec:         spec,
 		Input:        nil,
 		Ops:          opts.Ops,
 		PollInterval: interval,
+		Signals:      caught,
 		Out:          out,
 		ErrOut:       errOut,
 		Errors:       command.ErrOrStderr(),
@@ -185,6 +220,9 @@ func (opts Options) execute(
 	}
 
 	err = opts.send(command.Context(), run, request)
+	if cut, ok := errors.AsType[*cutError](err); ok {
+		return endCut(cut, command.ErrOrStderr(), mode.OutputMode)
+	}
 
 	// What a terminal writer held back shows also after a failure or interrupt.
 	flushErr := errors.Join(endOut(), endErr())
@@ -201,6 +239,16 @@ func (opts Options) execute(
 	return nil
 }
 
+// endCut says why the run ends at once. Nothing waits for a reader, so output
+// that nobody reads doesn't hold up the end.
+func endCut(cut *cutError, errOut io.Writer, mode cli.OutputMode) error {
+	within(sayLimit, func() {
+		cli.Exit(cut, errOut, mode)
+	})
+
+	return cli.ChildExit(statusInterrupted, nil)
+}
+
 func (opts Options) send(ctx context.Context, run Runner, request Request) error {
 	client, err := opts.Client()
 	if err != nil {
@@ -215,160 +263,48 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	return run(ctx, server, request)
 }
 
-// Run creates the workload, streams its output, stops it if interrupted or disconnected,
-// and returns the command's exit status.
+// Run creates the workload, attends it while it streams its output, and returns
+// the command's exit status. See [attendance] for what a signal does.
 func Run(ctx context.Context, server Server, request Request) error {
-	created, err := create(ctx, server, request)
+	if ctx.Err() != nil {
+		return tool(interruptError(ctx))
+	}
+
+	// From here on, signals arrive on their own channel, and none cancels a request.
+	requests, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+
+	spec, err := prepare(requests, server, request)
 	if err != nil {
 		return err
 	}
 
-	if ctx.Err() != nil {
-		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
-
-		return tool(interruptError(ctx))
+	request.Spec = spec
+	attending := &attendance{
+		server: server, request: request,
+		created: make(chan ids, 1), done: make(chan ending, 1),
+		id: nil, signaled: nil,
 	}
 
-	followErr := request.Ops.Follow(
-		ctx, server, created.Id, created.FirstInstanceID,
-		request.PollInterval, request.Out, request.ErrOut,
-	)
-	if followErr != nil && !isOutputMissing(followErr) {
-		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
+	go attending.work(requests)
 
-		if ctx.Err() != nil {
-			return tool(interruptError(ctx))
-		}
-
-		return tool(followErr)
-	}
-
-	instance, err := waitEnded(
-		ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.PollInterval,
-	)
-	if err != nil {
-		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
-
-		if ctx.Err() != nil {
-			return tool(interruptError(ctx))
-		}
-
-		return tool(err)
-	}
-
-	return instanceResult(instance, followErr)
+	return attending.wait(requests)
 }
 
-// create stores the input, if there is one, and then creates the workload.
-func create(ctx context.Context, server Server, request Request) (*workloads.Workload, error) {
-	spec, err := withInput(ctx, server, request)
-	if err != nil {
-		return nil, tool(err)
-	}
-
-	created, err := request.Ops.Create(ctx, server, spec)
-	if err != nil {
-		// Without an answer, there's no ID to stop the workload with.
-		if ctx.Err() != nil && errors.Is(err, sdk.ErrUnknownResult) {
-			return nil, &unansweredCreateError{interrupt: interruptError(ctx)}
-		}
-
-		return nil, tool(err)
-	}
-
-	return created, nil
-}
-
-// maxInput is the most bytes that the server stores as one input.
-const maxInput = 8 << 20
-
-var errInputTooLarge = cli.NewCodeError("content-too-large",
-	"standard input is over 8 MiB, the most that a command can get")
-
-// withInput is the spec of the request, with a reference to its input once the
-// server has all of it.
-func withInput(ctx context.Context, server Server, request Request) (Spec, error) {
-	spec := request.Spec
-	if request.Input == nil {
-		return spec, nil
-	}
-
-	var err error
-
-	spec.StdinContent, err = storeInput(ctx, server, request.Input)
-
-	return spec, err
-}
-
-// storeInput reads source to its end, and stores it on the server.
-func storeInput(
-	ctx context.Context, server Server, source io.Reader,
-) (*workloads.WorkloadContentRef, error) {
-	data, err := readInput(ctx, source)
-	if err != nil {
-		return nil, err
-	}
-
-	sum := sha256.Sum256(data)
-	params := &workloads.CreateWorkloadInputParams{
-		Size: strconv.Itoa(len(data)), Digest: "sha256:" + hex.EncodeToString(sum[:]),
-	}
-
-	response, err := server.CreateWorkloadInputWithBodyWithResponse(
-		ctx, params, "application/octet-stream", bytes.NewReader(data),
-	)
-	if err != nil {
-		return nil, serverfailure.ServerError(err)
-	}
-
-	if response.JSON201 == nil {
-		return nil, serverfailure.AnswerError()
-	}
-
-	return response.JSON201, nil
-}
-
-// readInput reads all of source, unless ctx ends first. A read of a terminal or a
-// pipe can't be canceled, so it goes on until the program ends.
-func readInput(ctx context.Context, source io.Reader) ([]byte, error) {
-	type result struct {
-		data []byte
-		err  error
-	}
-
-	read := make(chan result, 1)
-
-	go func() {
-		data, err := io.ReadAll(io.LimitReader(source, maxInput+1))
-		read <- result{data, err}
-	}()
-
-	select {
-	case <-ctx.Done():
-		return nil, interruptError(ctx)
-	case got := <-read:
-		switch {
-		case got.err != nil:
-			return nil, fmt.Errorf("read standard input: %w", got.err)
-		case len(got.data) > maxInput:
-			return nil, errInputTooLarge
-		}
-
-		return got.data, nil
-	}
-}
+const (
+	listCommand = "afakt-next workload list"
+	unanswered  = "the server may have created the workload; check " + listCommand
+)
 
 // unansweredCreateError is an interrupt while the create request waited for its answer.
 type unansweredCreateError struct{ interrupt error }
 
-func (*unansweredCreateError) Error() string {
-	return "the server may have created the workload; check afakt-next workload list"
-}
+func (*unansweredCreateError) Error() string { return unanswered }
 
 func (e *unansweredCreateError) Unwrap() error { return e.interrupt }
 
 // Hint is the command that shows whether the workload exists.
-func (*unansweredCreateError) Hint() string { return "afakt-next workload list" }
+func (*unansweredCreateError) Hint() string { return listCommand }
 
 func waitEnded(
 	ctx context.Context, server Server, ops Operations,
@@ -395,6 +331,36 @@ func waitEnded(
 	}
 }
 
+// patient sends a read of the instance again while the server gives no answer, such
+// as after the computer slept.
+type patient struct {
+	Server
+
+	limit time.Duration
+}
+
+func (p patient) GetWorkloadInstanceWithResponse(
+	ctx context.Context, workload workloads.WorkloadID, instance workloads.InstanceID,
+	params *workloads.GetWorkloadInstanceParams, editors ...workloads.RequestEditorFn,
+) (*workloads.GetWorkloadInstanceResponse, error) {
+	silence := serverfailure.Silence{Limit: p.limit}
+
+	for {
+		began := time.Now()
+
+		answer, err := p.Server.GetWorkloadInstanceWithResponse(
+			ctx,
+			workload,
+			instance,
+			params,
+			editors...,
+		)
+		if err == nil || !silence.Again(ctx, began, err) {
+			return answer, errors.Join(err)
+		}
+	}
+}
+
 func waitPoll(ctx context.Context, interval time.Duration) error {
 	timer := time.NewTimer(interval)
 	defer timer.Stop()
@@ -416,34 +382,66 @@ func instanceResult(instance *workloads.WorkloadInstance, followErr error) error
 		return tool(followErr)
 	}
 
-	if instance.Outcome != nil && *instance.Outcome != workloads.WorkloadInstanceOutcomeSucceeded {
-		message := "workload ended with outcome " + cli.Escape(string(*instance.Outcome))
-		if instance.Reason != nil && *instance.Reason != "" {
-			message += " (reason: " + cli.Escape(*instance.Reason) + ")"
-		}
-
-		// Why a worker refused the instance, in its own words.
-		if instance.Refusal != nil && instance.Refusal.Message != nil {
-			message += ": " + cli.Escape(*instance.Refusal.Message)
-		}
-
-		return tool(cli.NewCodeError("workload-failed", message))
+	// A command that handled the signal of a stop has its own status, also 0.
+	if instance.Outcome != nil && *instance.Outcome != workloads.WorkloadInstanceOutcomeSucceeded &&
+		(*instance.Outcome != workloads.WorkloadInstanceOutcomeStopped || instance.ExitCode == nil) {
+		return tool(cli.NewCodeError("workload-failed", failure(instance)))
 	}
 
 	return nil
 }
 
+// failure says how an instance that didn't succeed ended.
+func failure(instance *workloads.WorkloadInstance) string {
+	message := "workload ended with outcome " + cli.Escape(string(*instance.Outcome))
+	if instance.Reason != nil && *instance.Reason != "" {
+		message += " (reason: " + cli.Escape(*instance.Reason) + ")"
+	}
+
+	// Why a worker refused the instance, in its own words.
+	if instance.Refusal != nil && instance.Refusal.Message != nil {
+		message += ": " + cli.Escape(*instance.Refusal.Message)
+	}
+
+	return message
+}
+
+// stopWorkload asks the server for a stop. It warns, and returns why, if the
+// server takes none within limit.
 func stopWorkload(
-	ctx context.Context, server Server, ops Operations,
-	workloadID, instanceID string, errorsOut io.Writer,
-) {
-	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
+	ctx context.Context, server Server, ops Operations, made ids,
+	body workloads.StopWorkloadInstanceJSONRequestBody, limit time.Duration, errorsOut io.Writer,
+) error {
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
 	defer cancel()
 
-	_, err := ops.StopInstance(stopCtx, server, workloadID, instanceID)
+	err := ops.StopInstance(stopCtx, server, made.workload, made.first, body)
 	if err != nil && errorsOut != nil {
-		_, _ = fmt.Fprintf(errorsOut, "warning: could not stop workload %s: %s\n",
-			cli.Escape(workloadID), cli.Escape(err.Error()))
+		say(errorsOut, fmt.Sprintf("warning: could not stop workload %s: %s\n",
+			cli.Escape(made.workload), cli.Escape(err.Error())))
+	}
+
+	return errors.Join(err)
+}
+
+// say writes text for a person, and gives up on a reader that doesn't read.
+func say(out io.Writer, text string) {
+	within(sayLimit, func() { _, _ = io.WriteString(out, text) })
+}
+
+// within runs write, and returns after limit at the latest.
+func within(limit time.Duration, write func()) {
+	written := make(chan struct{})
+
+	go func() {
+		defer close(written)
+
+		write()
+	}()
+
+	select {
+	case <-written:
+	case <-time.After(limit):
 	}
 }
 

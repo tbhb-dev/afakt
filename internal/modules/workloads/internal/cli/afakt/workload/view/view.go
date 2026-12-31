@@ -25,7 +25,7 @@ import (
 type InstanceReader interface {
 	GetWorkloadInstanceWithResponse(
 		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
-		editors ...workloads.RequestEditorFn,
+		params *workloads.GetWorkloadInstanceParams, editors ...workloads.RequestEditorFn,
 	) (*workloads.GetWorkloadInstanceResponse, error)
 }
 
@@ -104,7 +104,7 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 func ReadInstance(
 	ctx context.Context, server InstanceReader, workloadID, instanceID string,
 ) (*workloads.WorkloadInstance, error) {
-	instanceResp, err := server.GetWorkloadInstanceWithResponse(ctx, workloadID, instanceID)
+	instanceResp, err := server.GetWorkloadInstanceWithResponse(ctx, workloadID, instanceID, nil)
 	if err != nil {
 		return nil, serverfailure.ServerError(err)
 	}

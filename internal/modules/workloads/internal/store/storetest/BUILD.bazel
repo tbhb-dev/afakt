@@ -40,6 +40,7 @@ go_library(
         "requests.go",
         "scheduling.go",
         "server.go",
+        "signals.go",
         "stale.go",
         "states.go",
         "stops.go",

@@ -329,7 +329,7 @@ func checkCreatedWorkload(
 ) {
 	t.Helper()
 
-	created, err := client.CreateWorkloadWithResponse(t.Context(), spec)
+	created, err := client.CreateWorkloadWithResponse(t.Context(), nil, spec)
 	if err != nil || created.StatusCode() != http.StatusCreated || created.JSON201 == nil ||
 		created.Headers201 == nil || created.Headers201.Location != workloadLocation {
 		t.Fatalf("create workload: %v, %v", created, err)
@@ -357,6 +357,7 @@ func checkFirstInstance(
 		t.Context(),
 		workload.Id,
 		workload.FirstInstanceID,
+		nil,
 	)
 	if err != nil || instance.JSON200 == nil || instance.JSON200.Id != workload.FirstInstanceID ||
 		instance.JSON200.WorkloadID != workload.Id || instance.JSON200.State != workloads.WorkloadInstanceStateWaiting {
@@ -425,7 +426,7 @@ func checkWorkloadMemoryLimit(t *testing.T, client *workloads.ClientWithResponse
 	spec := creationSpec()
 	spec.Resources.Memory = "32GiB"
 
-	_, err := client.CreateWorkloadWithResponse(t.Context(), spec)
+	_, err := client.CreateWorkloadWithResponse(t.Context(), nil, spec)
 
 	problem, ok := errors.AsType[*sdk.Error](err)
 	if !ok || problem.Status != http.StatusUnprocessableEntity ||
@@ -460,7 +461,7 @@ func checkWorkloadRefusal(
 	t.Helper()
 
 	body := refusedWorkloadBody(t, name, test.body)
-	_, err := client.CreateWorkloadWithBodyWithResponse(t.Context(), "application/json", body)
+	_, err := client.CreateWorkloadWithBodyWithResponse(t.Context(), nil, "application/json", body)
 
 	problem, ok := errors.AsType[*sdk.Error](err)
 	if !ok || problem.Status != test.status || problem.Problem.Code != test.code ||

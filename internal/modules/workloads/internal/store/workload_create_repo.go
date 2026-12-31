@@ -83,13 +83,13 @@ func (s *Store) insertInstance(
 
 	return s.writeOne(ctx, workloads.ErrWorkloadRequestConflict, `INSERT INTO workload_instances
 		(id, workload_id, project_id, request_namespace, request_key, request_digest,
-		 created_at, queued_at, command, image_digest, is_exclusive, state, revision, number)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,'waiting',1,
+		 created_at, queued_at, command, image_digest, is_attended, is_exclusive, state, revision, number)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false,'waiting',1,
 		 (SELECT coalesce(max(number),0)+1 FROM workload_instances WHERE workload_id=$2))
 		ON CONFLICT (project_id,request_namespace,request_key) DO NOTHING RETURNING id`,
 		key, parent, project, instance.RequestNamespace, instance.RequestKey,
 		instance.RequestDigest, s.db.TimeValue(instance.CreatedAt),
-		s.db.TimeValue(instance.Age), instance.Command, imageDigest)
+		s.db.TimeValue(instance.Age), instance.Command, imageDigest, instance.Attended)
 }
 
 // insertWorkload writes the row of a new workload, with its reference to its input.

@@ -81,8 +81,8 @@ func (s *stored) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 	panic(http.ErrAbortHandler)
 }
 
-// against runs the command's runner with the real client of a server.
-func against(t *testing.T, handler *stored, follow bool) (string, string, error) {
+// clientOf returns the real client of a server that handler stands in for.
+func clientOf(t *testing.T, handler http.Handler) *workloads.ClientWithResponses {
 	t.Helper()
 
 	server := httptest.NewServer(handler)
@@ -102,9 +102,18 @@ func against(t *testing.T, handler *stored, follow bool) (string, string, error)
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
+	return client
+}
+
+// against runs the command's runner with the real client of a server.
+func against(t *testing.T, handler *stored, follow bool) (string, string, error) {
+	t.Helper()
+
+	client := clientOf(t, handler)
+
 	var stdout, stderr strings.Builder
 
-	err = logs.Run(t.Context(), client, logs.Request{
+	err := logs.Run(t.Context(), client, logs.Request{
 		ID: testWorkloadID, Follow: follow, PollInterval: time.Millisecond,
 		Out: &stdout, ErrOut: &stderr,
 	})
@@ -257,5 +266,36 @@ func TestTerminalAndFile(t *testing.T) {
 
 	if shown := <-got; shown != visible {
 		t.Errorf("the terminal got %q, want %q", shown, visible)
+	}
+}
+
+// A server that's really gone ends the follow once the patience has passed, after
+// what arrived before.
+func TestFollowGivesUpOnAGoneServer(t *testing.T) {
+	t.Parallel()
+
+	client := clientOf(t, http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		if req.URL.Query().Get("offset") != "0" {
+			panic(http.ErrAbortHandler)
+		}
+
+		writer.Header().Set("Content-Type", "application/octet-stream")
+		writer.Header().Set("Afakt-Output-End", "7")
+		writer.Header().Set("Afakt-Output-State", string(workloads.WorkloadOutputStateOpen))
+		_, _ = io.WriteString(writer, "before\n")
+	}))
+
+	var stdout, stderr strings.Builder
+
+	began := time.Now()
+	err := logs.Follow(t.Context(), client, testWorkloadID, "workload_instance_1", logs.Request{
+		ID: testWorkloadID, Follow: true, PollInterval: time.Millisecond,
+		Patience: 100 * time.Millisecond, Out: &stdout, ErrOut: &stderr,
+	})
+	took := time.Since(began)
+
+	// The first stream that's read ends the follow, with what came before the break.
+	if err == nil || stdout.String() != "before\n" || took < 100*time.Millisecond {
+		t.Errorf("err %v after %v, stdout %q", err, took, stdout.String())
 	}
 }

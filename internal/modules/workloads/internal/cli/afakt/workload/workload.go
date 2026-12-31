@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/stop"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/view"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -27,6 +28,9 @@ type Options struct {
 	Client  func() (*sdk.Client, error)
 	Process cli.Process
 	Output  *cli.OutputFlags
+	// Subscribe starts to catch the signals of a run. The program has them.
+	//exhaustruct:optional
+	Subscribe func() (run.Signals, func())
 }
 
 // NewCmdWorkload builds the workload command group.
@@ -52,6 +56,7 @@ func NewCmdWorkload(opts Options) *cobra.Command {
 		}, logs.Run),
 		run.NewCmdRun(run.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output, Ops: runOps(),
+			Subscribe: opts.Subscribe,
 		}, run.Run),
 		stop.NewCmdStop(stop.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
@@ -69,13 +74,13 @@ func runOps() run.Operations {
 			ctx context.Context, server run.Server, spec run.Spec,
 		) (*workloads.Workload, error) {
 			return create.Create(ctx, server, create.Request{
-				Image:       spec.Image,
-				VCPUs:       spec.VCPUs,
-				Memory:      spec.Memory,
-				LLMProfile:  spec.LLMProfile,
-				GitHubToken: spec.GitHubToken,
-				Command:     spec.Command,
-
+				Image:        spec.Image,
+				VCPUs:        spec.VCPUs,
+				Memory:       spec.Memory,
+				LLMProfile:   spec.LLMProfile,
+				GitHubToken:  spec.GitHubToken,
+				Command:      spec.Command,
+				Attend:       true,
 				StdinContent: spec.StdinContent,
 				Format:       "",
 				Out:          nil,
@@ -90,6 +95,7 @@ func runOps() run.Operations {
 				ID:           workloadID,
 				Follow:       true,
 				PollInterval: pollInterval,
+				Patience:     serverfailure.Patience,
 				Out:          out,
 				ErrOut:       errOut,
 			})
@@ -101,8 +107,11 @@ func runOps() run.Operations {
 		},
 		StopInstance: func(
 			ctx context.Context, server run.Server, workloadID, instanceID string,
-		) (*workloads.WorkloadInstance, error) {
-			return stop.Instance(ctx, server, workloadID, instanceID)
+			body workloads.StopWorkloadInstanceJSONRequestBody,
+		) error {
+			_, err := stop.Instance(ctx, server, workloadID, instanceID, body)
+
+			return err
 		},
 		PollInterval: logs.DefaultPollInterval,
 	}

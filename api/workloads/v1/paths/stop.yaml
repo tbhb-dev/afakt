@@ -4,8 +4,8 @@
 ---
 post:
   operationId: stopWorkloadInstance
-  summary: Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker
-    has claimed ends at once. A claimed one ends when its worker confirms it.
+  summary: Stop one instance of a workload. The mark stays, and a second stop can only shorten the time until KILL.
+    An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
   parameters:
     - {$ref: ../parameters/WorkloadID.yaml}
     - {$ref: ../parameters/InstanceID.yaml}

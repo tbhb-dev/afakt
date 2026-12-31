@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // Package serverfailure turns a failed request to the afakt server into a command's
-// failure, and says when another version of the server explains it.
+// failure, says when another version of the server explains it, and when to send a
+// read that got no answer again.
 package serverfailure
 
 import (

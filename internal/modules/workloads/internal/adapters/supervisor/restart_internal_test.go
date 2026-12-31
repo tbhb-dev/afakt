@@ -112,7 +112,7 @@ func verifyRestart(t *testing.T, test restartCase) {
 	if test.stopped {
 		// The worker hasn't heard of the stop yet.
 		err := world.reports.StopInstance(ctx, restartProject, world.created.WorkloadID,
-			world.created.InstanceID, time.Second)
+			world.created.InstanceID, workloads.Terminate, time.Second)
 		if err != nil {
 			t.Fatal(err)
 		}

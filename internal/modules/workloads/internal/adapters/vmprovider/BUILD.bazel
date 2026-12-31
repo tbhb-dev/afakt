@@ -68,6 +68,7 @@ go_test(
     name = "vmprovider_test",
     srcs = [
         "disks_test.go",
+        "endmain_internal_test.go",
         "images_internal_test.go",
         "input_internal_test.go",
         "lifecycle_internal_test.go",

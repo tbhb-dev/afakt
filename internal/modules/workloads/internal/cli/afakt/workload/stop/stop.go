@@ -92,14 +92,12 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	return run(ctx, server, request)
 }
 
-// Instance stops one instance of a workload and returns its updated state.
+// Instance stops one instance of a workload as body says, and returns its updated state.
 func Instance(
 	ctx context.Context, server Stopper, workloadID, instanceID string,
+	body workloads.StopWorkloadInstanceJSONRequestBody,
 ) (*workloads.WorkloadInstance, error) {
-	stoppedResp, err := server.StopWorkloadInstanceWithResponse(
-		ctx, workloadID, instanceID,
-		workloads.StopWorkloadInstanceJSONRequestBody{TerminationGrace: nil},
-	)
+	stoppedResp, err := server.StopWorkloadInstanceWithResponse(ctx, workloadID, instanceID, body)
 	if err != nil {
 		return nil, serverfailure.ServerError(err)
 	}
@@ -124,7 +122,8 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return serverfailure.AnswerError()
 	}
 
-	stopped, err := Instance(ctx, server, found.Id, found.FirstInstanceID)
+	stopped, err := Instance(ctx, server, found.Id, found.FirstInstanceID,
+		workloads.StopWorkloadInstanceJSONRequestBody{Signal: nil, TerminationGrace: nil})
 	if err != nil {
 		return err
 	}

@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "app",
     srcs = [
+        "attendance.go",
         "claim_ends.go",
         "claim_input.go",
         "claim_output.go",

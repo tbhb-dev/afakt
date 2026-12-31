@@ -26,8 +26,41 @@ import (
 )
 
 // graceOp stops a workload from the server. A byte with the grace period in
-// seconds follows it, and the supervisor acknowledges it before anything ends.
+// seconds and one with the first signal follow it, and the supervisor
+// acknowledges it before anything ends.
 const graceOp byte = 'T'
+
+// The first signal of such a stop, as the byte that asks for it.
+const (
+	interruptByte byte = 'I'
+	terminateByte byte = 'T'
+	hangupByte    byte = 'H'
+)
+
+// signalByte is the byte for signal. Without one, a stop begins with TERM.
+func signalByte(signal workloads.Signal) byte {
+	switch signal {
+	case workloads.Interrupt:
+		return interruptByte
+	case workloads.Hangup:
+		return hangupByte
+	case workloads.Terminate, workloads.Kill:
+	}
+
+	return terminateByte
+}
+
+// byteSignal is the signal that b asks for.
+func byteSignal(b byte) string {
+	switch b {
+	case interruptByte:
+		return string(workloads.Interrupt)
+	case hangupByte:
+		return string(workloads.Hangup)
+	default:
+		return signalTerminate
+	}
+}
 
 // otherKind says whether opcode ends a workload of the other kind. One from the server
 // ends only with graceOp, and a local one only without it.

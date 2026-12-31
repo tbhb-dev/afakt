@@ -82,20 +82,24 @@ func (s Server) Cause(ctx context.Context, instance workloads.Folder, cause work
 	return provider.Cause(instance, cause)
 }
 
-// Stop ends the virtual machine of an instance, with the grace period of its stored
-// reason.
+// Stop ends the virtual machine of an instance, with the signal and the grace period
+// of its stored reason.
 func (s Server) Stop(ctx context.Context, instance workloads.Folder) error {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 
-	var grace time.Duration
+	var (
+		signal workloads.Signal
+		grace  time.Duration
+	)
+
 	if instance.Cause != nil {
-		grace = instance.Cause.Grace
+		signal, grace = instance.Cause.Signal, instance.Cause.Grace
 	}
 
-	return provider.Stop(ctx, instance, grace)
+	return provider.Stop(ctx, instance, signal, grace)
 }
 
 // OpenOutput opens a stream kept in the instance's folder.

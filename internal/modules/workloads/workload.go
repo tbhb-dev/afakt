@@ -73,7 +73,10 @@ type Instance struct {
 	ActiveDeadline            time.Duration
 	Exclusive                 bool
 	ExclusiveText             *string
-	State                     InstanceState
+	// Attended says that a client waits for this instance, as in [CreateWorkloadRequest].
+	//exhaustruct:optional
+	Attended bool
+	State    InstanceState
 	// The reservation stays on an instance that has ended, if it had one.
 	WorkerID                       string
 	Reservation                    int64
