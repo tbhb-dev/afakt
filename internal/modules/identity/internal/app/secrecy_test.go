@@ -160,14 +160,14 @@ func callErrors(
 
 	_, badID := issuer.WorkerCertificate(ctx, "a/b", asked)
 	_, badRequest := issuer.WorkloadCertificate(
-		workload, secrets.NewBytes(bytes.ToLower(asked.Reveal())),
+		t.Context(), workload, secrets.NewBytes(bytes.ToLower(asked.Reveal())),
 	)
 
 	server.records.list, server.records.read = errCrash, errCrash
 	_, unlisted := issuer.WorkerCertificate(ctx, worker, asked)
 	unread := issuer.CheckWorkerCertificate(ctx, worker, serving)
 
-	_, badToken := issuer.WorkloadToken(wanted("made-up", 0, "made-up", noZeroTime))
+	_, badToken := issuer.WorkloadToken(t.Context(), wanted("made-up", 0, "made-up", noZeroTime))
 
 	return []error{badID, badRequest, unlisted, unread, badToken}
 }
@@ -242,17 +242,18 @@ func TestSecretsStayOutOfText(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	serving, err := issuer.ServerCertificate()
+	serving, err := issuer.ServerCertificate(t.Context())
 	serving = must(t, serving, err)
 
-	join, err := issuer.JoinToken("t")
+	join, err := issuer.JoinToken(t.Context(), "t")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	server.advance(25 * time.Hour) // A second token key.
 
-	token, err := issuer.WorkloadToken(wanted(workload, 1, identity.AudienceAPI, noZeroTime))
+	token, err := issuer.WorkloadToken(t.Context(),
+		wanted(workload, 1, identity.AudienceAPI, noZeroTime))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,9 +274,6 @@ func TestSecretsStayOutOfText(t *testing.T) {
 		search(t, "the database", file, secretValues)
 	}
 
-	// The store got one key from the authority: its own, and no token key.
-	items, err := server.keys.List(ctx, "")
-	if err != nil || len(items) != 1 || server.keys.writes != 1 {
-		t.Errorf("the store has %q after %d writes: %v", items, server.keys.writes, err)
-	}
+	// Of all these, the store has two: the authority's key and the one that signs.
+	server.storeHasSigningKey(t, issuer)
 }
