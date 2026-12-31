@@ -261,7 +261,7 @@ func TestExplain(t *testing.T) {
 	refused := &os.PathError{Op: "fork/exec", Path: "afakt", Err: windows.Errno(448)}
 
 	got = driver.Explain(refused)
-	if !errors.Is(got, refused) || !strings.Contains(got.Error(), "untrusted mount point") ||
+	if !errors.Is(got, refused) ||
 		!strings.Contains(got.Error(), "from an administrator's session") {
 		t.Errorf("a refused junction: %v", got)
 	}

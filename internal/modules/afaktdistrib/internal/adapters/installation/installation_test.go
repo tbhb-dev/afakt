@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -126,7 +127,7 @@ func TestCleanKeepsWhatIsUsed(t *testing.T) {
 		// The only error is about the version without its lock file.
 		err := inst.Clean(t.Context(), next)
 		if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), "\n") ||
-			!strings.Contains(err.Error(), inst.Folder(damaged)) ||
+			!strings.Contains(err.Error(), strconv.Quote(inst.Folder(damaged))) ||
 			!strings.Contains(err.Error(), "afaktup install") {
 			t.Errorf("a version without its lock file: %v", err)
 		}
