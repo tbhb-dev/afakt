@@ -100,6 +100,7 @@ func usePrompts(t *testing.T) {
 
 	screen.secrets(t)
 	screen.confirmations(t)
+	screen.typedAhead(t)
 	screen.opened(t)
 	screen.whileWorking(t)
 	screen.afterPanic(t)
@@ -506,6 +507,35 @@ func (c *winConsole) confirmations(t *testing.T) {
 
 		err := open.end(t, name, shown)
 		if yes != (test.shown == "y") || !errors.Is(err, test.want) {
+			t.Errorf("%s: got %t, %v", name, yes, err)
+		}
+	}
+}
+
+// What a person typed or pasted before a question that only y approves answers nothing,
+// and the question waits for them until Ctrl+C.
+func (c *winConsole) typedAhead(t *testing.T) {
+	t.Helper()
+
+	for name, keys := range map[string][]console.InputRecord{
+		"y typed before":           typed("y"),
+		"y and Enter typed before": typed("y\r"),
+		"y pasted before":          typed(pasteStart + "y" + pasteEnd),
+	} {
+		yes := false
+		open := c.visit(t, plainOutput, func(ctx context.Context, s *cliprompt.Session) error {
+			var err error
+
+			c.send(t, keys)
+			yes, err = s.Agree(ctx, question)
+
+			return err
+		})
+		c.shows(t, open.row, question)
+		c.send(t, ctrlCKey())
+
+		err := open.end(t, name, question+" [y/N]")
+		if yes || !errors.Is(err, cliprompt.ErrCanceled) {
 			t.Errorf("%s: got %t, %v", name, yes, err)
 		}
 	}

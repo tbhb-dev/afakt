@@ -20,9 +20,9 @@ func Open() (*os.File, *os.File, error) { return open() }
 // high for select. On Windows, it has to be a console.
 func Check(fd int) error { return check(fd) }
 
-// Read waits for input at fd for a limited time and reads once. It returns 0 bytes when
-// none came or a signal arrived, and [io.EOF] at the end of the input. Call [Check]
-// first.
+// Read waits for input at fd for a limited time and reads once. With a wait of 0, it takes
+// what's there and returns at once. It returns 0 bytes when none came or a signal arrived,
+// and [io.EOF] at the end of the input. Call [Check] first.
 //
 // On Windows, it reads the characters of the queued key presses, in UTF-8, each as often
 // as its repeat count says, but at most len(buf)/[utf8.UTFMax] times. What doesn't fit
