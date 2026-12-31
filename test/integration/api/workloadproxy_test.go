@@ -21,6 +21,9 @@ import (
 
 var errGuestGone = errors.New("the guest is gone")
 
+// orderDone is the answer to an order without a body that got done.
+const orderDone = "204 "
+
 // containers stands in for the guest of one boot. With a failure, each order gets it.
 type containers struct {
 	failure  error
@@ -148,7 +151,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 	_, client := ordersClient(t, guest)
 
 	want := []string{
-		"204 ", "204 ", "204 ",
+		orderDone, orderDone, orderDone,
 		`200 {"containerdReady":true,"uptimeMs":1000}`,
 		`200 {"workspace":true}`,
 	}
