@@ -45,7 +45,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload](../../../../../systems/workload.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
-With `workspaceDiff`, the host gets one patch from a commit to the files of an ended workload. No supervisor makes the call yet.
+With `workspaceDiff`, the host gets one patch from a commit to the files of an ended workload. No host program makes the call yet.
 
 ## Effect
 
@@ -69,7 +69,7 @@ None.
 
 ## Detection
 
-None, because no supervisor makes the call yet. The guest's error has one of the reasons in the [VM control API](../architecture/workloads/vm-control-api.md#workspacediff), and Git's own text.
+None, because no host program makes the call yet. The guest's error has one of the reasons in the [VM control API](../architecture/workloads/vm-control-api.md#changes-in-the-workspace), and Git's own text.
 
 ## Handling
 

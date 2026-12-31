@@ -13,7 +13,7 @@ x-afakt-relations:
 generated:
   by: codex/gpt-6.2-sol
   at: "2026-12-30T16:28:36Z"
-updated: "2026-12-30"
+updated: "2026-12-31"
 ---
 
-`afakt-guest-init` opens one VM socket connection to [`afakt-workload`](afakt-workload.md) for each boot, and signs in with the certificate of that boot. Control messages and command input and output travel over HTTP/2 with Transport Layer Security (TLS) 1.3. Workloads can open `CONNECT` [tunnels](tunnel.md) to public addresses and to their model. See the [control API](../engineering/architecture/workloads/vm-control-api.md#connection). Once [`afakt-workload-proxy`](afakt-workload-proxy.md) exists, the connection ends there as the guest-proxy connection. The [supervisor-server connection](supervisor-server-connection.md) is the next connection along, from the host to the server.
+`afakt-guest-init` opens one VM socket connection to [`afakt-workload`](afakt-workload.md) for each boot, and signs in with the certificate of that boot. Control messages and command input and output travel over HTTP/2 with Transport Layer Security (TLS) 1.3. Workloads can open `CONNECT` [tunnels](tunnel.md) to public addresses and to their model. These are the programs in use. In the new ones, the guest [serves an HTTP API](../engineering/architecture/workloads/vm-control-api.md#which-program-speaks-which). Once [`afakt-workload-proxy`](afakt-workload-proxy.md) exists, the connection ends there as the guest-proxy connection. The [supervisor-server connection](supervisor-server-connection.md) is the next connection along, from the host to the server.

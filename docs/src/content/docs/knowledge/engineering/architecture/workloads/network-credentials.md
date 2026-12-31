@@ -77,7 +77,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 1 | Connect to `llm.afakt.internal`, port 443, like to any other site. See [Network egress](network-egress.md) | Harness |
 | 2 | Recognize the name, and pass the connection to the proxy's **model endpoint**. No other port works on this name | Supervisor |
 | 3 | End the encrypted session, with a certificate for this name | Proxy |
-| 4 | Read the request's head and check it. The names in `CONNECT`, in the handshake, and in `Host` have to match | Proxy |
+| 4 | Read the request's head and check it. The names in the report of the connection, in the handshake, and in `Host` have to match | Proxy |
 | 5 | Send one `POST /v1/llm/requests` over the [proxy-server connection](../../../terms/proxy-server-connection.md), with the harness's request as its body | Proxy |
 | 6 | Find the workload, its open launch, and the launch's [LLM profile](#profiles) | Gateway |
 | 7 | Write a record of the request. Without the record, the request fails | Gateway |

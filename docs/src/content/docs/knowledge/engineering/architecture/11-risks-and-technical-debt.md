@@ -21,7 +21,7 @@ These are risks in the design itself. A gap between the code and the design appe
 
 | Risk | Why it matters | Handling |
 | --- | --- | --- |
-| The flood guard of the guest-supervisor connection hasn't passed its gate. | A hostile guest could starve its own supervisor's control stream. | The fixed variant passes all but three cases offline. The gate is open until it passes in VMs. |
+| The flood guard of the guest connection hasn't passed its gate. | A hostile guest could starve the requests to its own workload. | For the programs in use, the fixed variant passes all but three cases offline, and the gate is open until it passes in VMs. The guest's HTTP API needs a [counter in the host's client](workloads/vm-control-api.md#the-frame-counter) instead, which isn't built. |
 | Denying a flow at admission alone leaves open flows running. | A revoked destination is still reachable until the connection ends. | The design closes open connections that a new policy revision denies. A spike showed that denial at admission alone fails, and testing the reset is still open. |
 | A stale cleanup can act on a later launch in the same workload. | One launch's cleanup could stop another's processes. | A prototype failed 11 of 12 cases. The design proposes a guarded change on the launch ID and the instance number. |
 | On vz, the VM runs inside `afakt-workload`. | A supervisor crash ends the launch as `lost`. | By design on vz. Re-keying a surviving guest is open and applies only where the hypervisor runs outside the supervisor. |

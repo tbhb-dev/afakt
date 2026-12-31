@@ -70,8 +70,7 @@ All workload pages use these words in this sense.
 | **Guest** | Everything inside the virtual machine. afakt trusts none of it |
 | **Guest agent** | `afakt-guest-agent`, the program in the guest that carries out the host's requests |
 | **`af`** | The command for agents, inside a container. People use `afakt` |
-| **Guest-proxy connection** | The HTTP/2 connection from the guest agent to the proxy. In a local workload on `main`, which has no proxy yet, it's the [guest-supervisor connection](../../../terms/guest-supervisor-connection.md). Everything between the virtual machine and the host goes over it. See [VM control API](vm-control-api.md) |
-| **Control stream** | The stream on the guest-proxy connection for requests to the guest agent. Unrelated to the control socket |
+| **Guest-proxy connection** | The HTTP/2 connection that the guest agent dials to the proxy, on which the guest is the server. In a local workload on `main`, which has no proxy yet, it's the [guest-supervisor connection](../../../terms/guest-supervisor-connection.md). Everything between the virtual machine and the host goes over it. See [VM control API](vm-control-api.md) |
 | **Supervisor-server connection** | The connection from the supervisor to the server, for [values of credentials](../../../rfcs/0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy), network rules, and audit records |
 | **Proxy-server connection** | The connection from the proxy to the server, for model requests, signatures, name lookups, and the commands and ports that the server opens |
 | **Control socket** | The supervisor's private Unix socket, or named pipe on Windows. The worker uses it |

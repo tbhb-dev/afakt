@@ -47,7 +47,7 @@ sidebar: {order: 4}
 | Policy | The workload proxy checks the built-in deny list before applying [Cedar](../../terms/cedar.md) to egress requests. The API also uses Cedar for admission in this design. |
 | Identity | afakt's own certificate authority, issuing SPIFFE X.509 SVIDs and short SVIDs as JSON Web Tokens (JWT) |
 | Guest | s6 as Process Identifier (PID) 1, containerd, and the workload's containers |
-| Links | Transport Layer Security (TLS) 1.3 and HTTP/2 streams carrying JSON-RPC 2.0 control and one stream per tunnel |
+| Links | Transport Layer Security (TLS) 1.3 and HTTP/2. The guest [serves an HTTP API](workloads/vm-control-api.md) on the connection that it dials |
 | Images | Open Container Initiative (OCI) artifacts in a per-worker cache, signed with cosign |
 | Telemetry | OpenTelemetry, treated as product data in every mode |
 | Web UI | React and TypeScript on the design system, embedded in the binary |

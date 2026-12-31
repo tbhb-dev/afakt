@@ -28,15 +28,15 @@ x-afakt-relations:
 
 An agent has started a web server in its workload, and a person wants to look at the page. They can't connect directly, because a workload doesn't have an address outside. Network ingress is the path to such a port, from a browser or from any other program on the person's computer.
 
-**The guest never listens for connections from outside.** All connections between guest and host start in the guest. To reach a port, the host sends a message to the guest agent, which connects to the program and opens a stream to the host.
+**The guest never listens for connections from outside.** The one connection between guest and host starts in the guest. To reach a port, the host sends the guest agent a request over it to connect to the program, and opens the streams itself. The guest's [HTTP API](vm-control-api.md#ports-from-outside) has no request for that yet.
 
 **A port opens only through a published port.** That's a record on the server with one port of one workload, and the people who may use it. What the guest reports about its ports never opens anything.
 
-**Most parts of this page are proposals.** Decisions have settled the guest-proxy connection and the proxy-server connection with their tunnels, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
+**Most parts of this page are proposals.** Decisions have settled the guest-proxy connection and the proxy-server connection with their streams, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
 
 [Workload model](model.md) defines the terms. For traffic in the other direction, see [Network egress](network-egress.md).
 
-![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends the request to open it to afakt-workload-proxy. The proxy checks the published port and its generation, and sends the request on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers and opens a tunnel to the proxy on the guest-proxy connection, and the proxy opens one to the server on the proxy-server connection. From then on, bytes flow between the person and the program.](./network-ingress.d2)
+![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends the request to open it to afakt-workload-proxy. The proxy checks the published port and its generation, and sends the request on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers. The proxy opens the streams to the guest on the guest-proxy connection, and to the server on the proxy-server connection. From then on, bytes flow between the person and the program.](./network-ingress.d2)
 
 ## Finding ports
 
@@ -155,21 +155,21 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 | Step | What happens | Who |
 | --- | --- | --- |
 | 1 | Check that this person may open the published port | Server |
-| 2 | Send `openPort` on the control stream that the proxy opened on the [proxy-server connection](../../../terms/proxy-server-connection.md), with an ID for the tunnel, the published port, and the generation | Server |
+| 2 | Ask the proxy over the [proxy-server connection](../../../terms/proxy-server-connection.md) for a connection to the published port, with the generation. The form of this request is an [open question](vm-control-api.md#open-questions) | Server |
 | 3 | [Check](#check-on-the-host) the published port and its generation | Proxy |
-| 4 | Send `openPort` to the guest | Proxy |
+| 4 | Ask the guest to connect | Proxy |
 | 5 | Connect to the program within 1 second, and answer | Guest agent |
-| 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the guest-proxy connection, within 1 second | Guest agent |
-| 7 | Open the same on the proxy-server connection, and copy the messages between the two without a change | Proxy |
+| 6 | Open a stream for each direction on the guest-proxy connection | Proxy |
+| 7 | Open the same on the proxy-server connection, and copy the bytes between the two without a change | Proxy |
 
-**The guest opens the tunnel, although the host requests the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest-proxy connection. The proxy is the client on the proxy-server connection too. The supervisor opens its socket, and the proxy does the encryption. [VM control API](vm-control-api.md#from-the-guest-to-the-server) has the details. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
+**The proxy opens the streams on both connections,** because it's the HTTP/2 client on both. In HTTP/2, the client starts each request. The supervisor opens the socket of the proxy-server connection, and the proxy does the encryption. [VM control API](vm-control-api.md#from-the-guest-to-the-server) has the details.
 
 **The worker isn't on this path.** It can restart while a person uses a preview.
 
-- **A tunnel has a format of its own,** `afakt.tunnel.bytes.v1`. Channel 0 goes to the program, and channel 1 comes from it. [VM control API](vm-control-api.md#tunnels) describes the format.
-- **A message on channel 255 ends one direction,** while the other can go on. A client that has sent everything can still wait for the answer. In a test without this signal, the connection remained open after the client had finished, and took a slot from the next one.
-- **`openPort` counts as one of the 16 calls to the guest** until the answer, so for a second at most.
-- **The guest can only answer.** It can't start a connection to a person. A tunnel with an ID that the proxy never sent gets `404`, and counts as a violation of the protocol. The third violation in 10 minutes leads to [quarantine](containment.md). A tunnel that's only late gets `404` too, but it only appears in the log.
+- **Each direction is the plain bytes of a stream,** as for the [connections of programs](vm-control-api.md#connections-of-programs).
+- **Each direction ends on its own,** while the other can go on. A client that has sent everything can still wait for the answer. In a test without this, the connection remained open after the client had finished, and took a slot from the next one.
+- **The request to connect counts as one of the 16 calls to the guest** until the answer, so for a second at most.
+- **The guest can only answer.** It can't start a request, so it can't start a connection to a person.
 - **A slow guest, or one that doesn't answer,** uses up its own places for connections, and no one else's.
 
 ### Check on the host
@@ -516,7 +516,7 @@ These numbers are a proposal:
 | Upload in one request | 1 GiB. A setting | `413` |
 | Bandwidth | A limit for each workload that nothing else shares. No number yet | It gets slower |
 
-**They have their own part of the guest-proxy connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest-proxy connection: 144 streams, and a window of 9 MiB for the connection.
+**They have their own part of the guest-proxy connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest-proxy connection, which don't have a count for ports yet.
 
 **On the proxy-server connection, the windows for flow control grow with the distance.** With the 64 KiB of the guest-proxy connection, an upload to a host 20 milliseconds away would stop at about 3 MiB/s. Go's HTTP/2 client adjusts them up to a cap, and the bandwidth limit covers the total.
 
@@ -567,7 +567,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 - **Requests between sites.** Check that a form from one preview to another and a preview in a frame both get `403`. Calls from a preview to the API or editor must also get `403`.
 - **Headers.** Confirm no cookie or token of afakt reaches the program, and that the program's own pass through.
 - **Local names.** Test `*.preview.localhost` and `Secure` cookies without HTTPS in Chrome, Firefox, and Safari on each system.
-- **Guest behavior.** Send a tunnel with an ID that nobody sent, and test a guest that never answers.
+- **Guest behavior.** Test a guest that never answers, and one whose stream stalls.
 - **Editor checks.** Confirm it doesn't open a TCP port. It must also return `403` for `/proxy/PORT` and refuse `openTerminal` when no editor is running.
 
 ## In the first iteration

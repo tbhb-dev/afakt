@@ -4,11 +4,11 @@ sources:
   - resource: https://www.rfc-editor.org/rfc/rfc9113.html
     title: RFC 9113, sections 5.1, 5.1.1, 8.1, and 8.4
 x-afakt-id: 01majwd6d6f14sygyp3za0nkyn
-x-afakt-constraint-status: approved
+x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: HTTP/2
   fact: allows only the client to start a request
-x-afakt-consequence: Over a connection that the guest opened as the client, the host can't start a request of its own.
+x-afakt-consequence: Over a connection that the guest opened as the HTTP client, the host can't start a request of its own.
 x-afakt-platforms:
   - macOS
   - Linux
