@@ -26,7 +26,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
@@ -125,7 +124,7 @@ func (world *fake) member() app.Membership {
 	return app.Membership{
 		Records:    world,
 		Key:        world,
-		NewRequest: workerkey.NewRequest,
+		NewRequest: spiffe.NewRequest,
 		Now:        world.now,
 		Random:     rand.Float64,
 		Connect: func(_ string, config *tls.Config) (app.Link, error) {
