@@ -82,13 +82,13 @@ None.
 - **`afakt-next workload delete` and `run --rm`:** the worker removes the files, and the server has what it couldn't remove. `delete` returns 1 with `workload stopped, but not all its files were deleted`, the folder or file that's still there, the reason, and the command that tries again. `run --rm` warns with the same message and keeps the command's exit status. The workload stays `Terminating` in `view`, and `list` shows it. The worker's log has `workload files not deleted`, the workload, the folder and the reason, also when `run` has ended before.
 - **Later:** `list` warns `local workload folder not listed`, with the folder and `it has no boot record`. If someone locked the folder itself, its boot record stays, and `list` still shows the workload. After `run --rm`, the next `run` or agent launch then warns `abandoned workload not removed`.
 
-If someone removed the worker of a server's workload before it said that the files are gone, `delete` returns 1 and `run --rm` warns. The message names the workload and the worker:
+A second case is a server's workload whose worker someone removed before that worker confirmed the removal of the files. `delete` then returns 1, and `run --rm` warns. The message has the IDs of the workload and the worker:
 
 ```text
 delete workload "ID": worker ID was removed before it said that the files are gone, so they may still be on its computer
 ```
 
-`view` shows the workload as `Terminated`. Nothing says whether the files are there.
+`view` shows the workload as `Terminated`. afakt can't tell whether the files are there.
 
 ## Handling
 

@@ -43,7 +43,7 @@ On success, the command prints `ID (Terminated)`. You can run it again on a dele
 
 After 15 seconds, the command says that the removal goes on until the server has the output, and returns 1. The server finishes the deletion by itself. Check it with `afakt-next workload view ID`.
 
-If someone removed the workload's worker before it said that the files are gone, the command fails. It names the worker and says that the files may still be on that worker's computer. `workload view` shows the workload as `Terminated`, and the server takes nothing more from that worker, so another `delete` fails the same way.
+The command also fails if someone removed the workload's worker before that worker confirmed the removal of the files. The error has the worker's ID, and says that the files may still be on its computer. `workload view` shows the workload as `Terminated`, and the server takes nothing more from that worker, so another `delete` fails the same way.
 
 When the worker can't remove a file, the command fails with the path of what's left and the reason. Fix the cause, such as a permission, and run the same command again.
 
