@@ -114,7 +114,7 @@ type Cause struct {
 type Folders struct {
 	Instances []Folder
 	// Unread says which folders and records are no evidence, with their paths.
-	// With one of them, Starts may lack an instance.
+	// With one of them, Instances may lack an instance.
 	Unread []error
 }
 
@@ -355,4 +355,16 @@ func (r Reservation) Judge(now, watching time.Time) Verdict {
 	default:
 		return Keeps
 	}
+}
+
+// Vouched is what a token of an instance names.
+type Vouched struct {
+	WorkloadID string
+	// Number is the instance's place among those of its workload, from 1.
+	Number int64
+}
+
+// CurrentInstance is the instance that the workload and the number of a token name.
+type CurrentInstance struct {
+	ID, ProjectID string
 }
