@@ -29,6 +29,7 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:windows": [
+            "//internal/platform/osdrivers/jobobject/host",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
