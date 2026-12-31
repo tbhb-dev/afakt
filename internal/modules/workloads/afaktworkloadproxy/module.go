@@ -199,7 +199,7 @@ func (m *Module) lose(ctx context.Context, why error, tell bool) error {
 		return nil
 	}
 
-	m.log.LogAttrs(ctx, slog.LevelWarn, "the guest's connection ended", slog.Any("reason", why))
+	m.log.LogAttrs(ctx, slog.LevelInfo, "the guest's connection ended", slog.Any("reason", why))
 
 	problem := ""
 	if tell {
