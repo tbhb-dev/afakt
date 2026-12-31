@@ -36,7 +36,7 @@ func execute(t *testing.T, out io.Writer, milliseconds int64, args ...string) er
 		},
 		Now: func() time.Time { return time.UnixMilli(milliseconds) },
 	})
-	flags = cli.RegisterOutputFlags(cmd)
+	flags = cli.RegisterOutputFlags(cmd, "AFAKT_")
 	cmd.SetArgs(append([]string{}, args...)) // Cobra reads os.Args for nil.
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 

@@ -60,3 +60,32 @@ post:
   x-afakt-audit:
     records: []
     why: The call records names for later credential brokering. The audit record comes with the handler.
+get:
+  operationId: listWorkloads
+  summary: List the workloads in the server's project.
+  description: Includes finished workloads, in descending order by ID.
+  parameters:
+    - name: limit
+      in: query
+      description: The maximum number of workloads to return.
+      schema: {type: integer, minimum: 1, maximum: 100, default: 30}
+    - name: after
+      in: query
+      description: Pass nextAfter from the previous page.
+      schema: {type: string, maxLength: 35, pattern: '^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$'}
+  responses:
+    '200':
+      description: A page of workloads.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/WorkloadPage.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the limit or continuation ID is invalid.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: This read returns workload summaries.

@@ -146,6 +146,27 @@ func (e WorkloadStartState) Valid() bool {
 	}
 }
 
+// Defines values for WorkloadSummaryPhase.
+const (
+	WorkloadSummaryPhaseActive   WorkloadSummaryPhase = "Active"
+	WorkloadSummaryPhaseFinished WorkloadSummaryPhase = "Finished"
+	WorkloadSummaryPhaseWaiting  WorkloadSummaryPhase = "Waiting"
+)
+
+// Valid indicates whether the value is a known member of the WorkloadSummaryPhase enum.
+func (e WorkloadSummaryPhase) Valid() bool {
+	switch e {
+	case WorkloadSummaryPhaseActive:
+		return true
+	case WorkloadSummaryPhaseFinished:
+		return true
+	case WorkloadSummaryPhaseWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReadWorkloadOutputParamsStream.
 const (
 	ReadWorkloadOutputParamsStreamStderr ReadWorkloadOutputParamsStream = "Stderr"
@@ -244,6 +265,18 @@ type WorkloadOutputBytes = string
 
 // WorkloadOutputState Whether the output can grow, is whole, or has lost data.
 type WorkloadOutputState string
+
+// WorkloadPage A page of workloads in the server's project.
+type WorkloadPage struct {
+	// NextAfter Pass this value as after to read the next page. Absent on the last page.
+	NextAfter *string `json:"nextAfter,omitempty"`
+
+	// Total The number of workloads across all pages when the server read this page.
+	Total int `json:"total"`
+
+	// Workloads The workloads in this page, in descending order by ID.
+	Workloads []WorkloadSummary `json:"workloads"`
+}
 
 // WorkloadResources The size of the virtual machine.
 type WorkloadResources struct {
@@ -383,6 +416,24 @@ type WorkloadStopRequest struct {
 	TerminationGrace *string `json:"terminationGrace,omitempty"`
 }
 
+// WorkloadSummary The fields needed to find a workload in a list.
+type WorkloadSummary struct {
+	// CreatedAt When the server created the workload, in RFC 3339.
+	CreatedAt string `json:"createdAt"`
+
+	// Id The permanent workload ID.
+	Id string `json:"id"`
+
+	// Image The image reference of the main container.
+	Image string `json:"image"`
+
+	// Phase Whether the workload is waiting for its main process, active, or finished.
+	Phase WorkloadSummaryPhase `json:"phase"`
+}
+
+// WorkloadSummaryPhase Whether the workload is waiting for its main process, active, or finished.
+type WorkloadSummaryPhase string
+
 // StartID defines model for StartID.
 type StartID = string
 
@@ -391,6 +442,15 @@ type WorkloadID = string
 
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
+
+// ListWorkloadsParams defines parameters for ListWorkloads.
+type ListWorkloadsParams struct {
+	// Limit The maximum number of workloads to return.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// After Pass nextAfter from the previous page.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+}
 
 // CreateWorkloadInputParams defines parameters for CreateWorkloadInput.
 type CreateWorkloadInputParams struct {
@@ -493,6 +553,13 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// ListWorkloads List the workloads in the server's project.
+	//
+	// Includes finished workloads, in descending order by ID.
+	//
+	// Corresponds with GET /api/v1/workloads (the `ListWorkloads` operationId).
+	ListWorkloads(ctx context.Context, params *ListWorkloadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateWorkloadWithBody Create a workload and record its first start.
 	//
 	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
@@ -548,6 +615,23 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
 	StopWorkloadStart(ctx context.Context, id WorkloadID, start StartID, body StopWorkloadStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ListWorkloads List the workloads in the server's project.
+//
+// Includes finished workloads, in descending order by ID.
+//
+// Corresponds with GET /api/v1/workloads (the `ListWorkloads` operationId).
+func (c *Client) ListWorkloads(ctx context.Context, params *ListWorkloadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkloadsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // CreateWorkloadWithBody Create a workload and record its first start.
@@ -684,6 +768,72 @@ func (c *Client) StopWorkloadStart(ctx context.Context, id WorkloadID, start Sta
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListWorkloadsRequest constructs an http.Request for the ListWorkloads method
+func NewListWorkloadsRequest(server string, params *ListWorkloadsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/workloads"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewCreateWorkloadRequest calls the generic CreateWorkload builder with application/json body
@@ -1038,6 +1188,15 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// ListWorkloadsWithResponse List the workloads in the server's project.
+	//
+	// Includes finished workloads, in descending order by ID.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/workloads (the `ListWorkloads` operationId).
+	ListWorkloadsWithResponse(ctx context.Context, params *ListWorkloadsParams, reqEditors ...RequestEditorFn) (*ListWorkloadsResponse, error)
+
 	// CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
 	//
 	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
@@ -1099,6 +1258,68 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
 	StopWorkloadStartWithResponse(ctx context.Context, id WorkloadID, start StartID, body StopWorkloadStartJSONRequestBody, reqEditors ...RequestEditorFn) (*StopWorkloadStartResponse, error)
+}
+
+type ListWorkloadsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkloadPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkloadsResponse) GetJSON200() *WorkloadPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListWorkloadsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListWorkloadsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWorkloadsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkloadsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkloadsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkloadsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkloadsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 // CreateWorkloadResponse201Headers the declared response headers of an HTTP 201 response for CreateWorkload
@@ -1678,6 +1899,21 @@ func (r StopWorkloadStartResponse) ContentType() string {
 	return ""
 }
 
+// ListWorkloadsWithResponse List the workloads in the server's project.
+//
+// Includes finished workloads, in descending order by ID.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/workloads (the `ListWorkloads` operationId).
+func (c *ClientWithResponses) ListWorkloadsWithResponse(ctx context.Context, params *ListWorkloadsParams, reqEditors ...RequestEditorFn) (*ListWorkloadsResponse, error) {
+	rsp, err := c.ListWorkloads(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkloadsResponse(rsp)
+}
+
 // CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
 //
 // The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
@@ -1786,6 +2022,53 @@ func (c *ClientWithResponses) StopWorkloadStartWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseStopWorkloadStartResponse(rsp)
+}
+
+// ParseListWorkloadsResponse parses an HTTP response from a ListWorkloadsWithResponse call
+func ParseListWorkloadsResponse(rsp *http.Response) (*ListWorkloadsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkloadsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkloadPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseCreateWorkloadResponse parses an HTTP response from a CreateWorkloadWithResponse call

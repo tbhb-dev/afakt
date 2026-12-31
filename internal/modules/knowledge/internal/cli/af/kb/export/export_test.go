@@ -87,7 +87,7 @@ func execute(
 		Stdout: cmp.Or(out, io.Writer(&results)), Stderr: &diagnostics,
 		Getenv: getenv, Mode: mode, Run: run,
 	})
-	flags = cli.RegisterOutputFlags(cmd)
+	flags = cli.RegisterOutputFlags(cmd, "AFAKT_")
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs(args)
 	err := cmd.ExecuteContext(t.Context())

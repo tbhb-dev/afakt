@@ -22,10 +22,8 @@ type ReadOutput struct {
 func (p Process) ReadOutput(flags *OutputFlags, out io.Writer) (ReadOutput, error) {
 	var result ReadOutput
 
-	file, ok := out.(*os.File)
-
-	terminal := ok && term.IsTerminal(int(file.Fd()))
-	if terminal {
+	terminal := IsTerminal(out)
+	if file, ok := out.(*os.File); ok && terminal {
 		result.Width, _, _ = term.GetSize(int(file.Fd()))
 	}
 
@@ -35,13 +33,20 @@ func (p Process) ReadOutput(flags *OutputFlags, out io.Writer) (ReadOutput, erro
 	return result, errors.Join(err)
 }
 
+// IsTerminal reports whether stream, an input or an output of a command, is a terminal.
+func IsTerminal(stream any) bool {
+	file, ok := stream.(*os.File)
+
+	return ok && term.IsTerminal(int(file.Fd()))
+}
+
 // Interactive reports whether a command may ask questions: a person sees them on stderr
 // and can answer on stdin, in human mode, and neither an agent nor CI runs the command.
-func Interactive(stdin io.Reader, stderr io.Writer, getenv func(string) string) bool {
-	keys, typed := stdin.(*os.File)
-	screen, seen := stderr.(*os.File)
+func (opts *OutputFlags) Interactive(
+	stdin io.Reader, stderr io.Writer, getenv func(string) string,
+) bool {
+	output := getenv(opts.variable())
 
-	return typed && seen && term.IsTerminal(int(keys.Fd())) && term.IsTerminal(int(screen.Fd())) &&
-		!IsAgent(getenv) && getenv("CI") == "" &&
-		(getenv("AFAKT_OUTPUT") == "" || getenv("AFAKT_OUTPUT") == ModeHuman)
+	return IsTerminal(stdin) && IsTerminal(stderr) && !IsAgent(getenv) && getenv("CI") == "" &&
+		(output == "" || output == ModeHuman)
 }

@@ -23,6 +23,7 @@ go_library(
         "workload_create_repo.go",
         "workload_credentials_repo.go",
         "workload_end_repo.go",
+        "workload_list_repo.go",
         "workload_lost_repo.go",
         "workload_preparation_repo.go",
         "workload_repo.go",
