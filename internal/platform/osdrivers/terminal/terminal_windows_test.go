@@ -86,6 +86,7 @@ func readConsole(t *testing.T) {
 		{[]console.InputRecord{held}, "hhh"},
 		{[]console.InputRecord{focus, key('z', false), key('a', true), key(0xD83D, true), key(0xDE00, true)}, "a😀"},
 		{[]console.InputRecord{key(0xD83D, true)}, "\uFFFD"},
+		{[]console.InputRecord{altUp(0), altUp(0xD83D), altUp(0xDE00), altUp(0x20AC)}, "😀€"},
 	} {
 		if len(test.events) > 0 {
 			press(t, input.Fd(), test.events)
@@ -157,6 +158,15 @@ func key(unit uint16, down bool) console.InputRecord {
 	}
 
 	binary.LittleEndian.PutUint16(event.Event[10:], unit)
+
+	return event
+}
+
+// altUp returns the release of Alt, which has a character after Alt and its number.
+func altUp(unit uint16) console.InputRecord {
+	event := key(unit, false)
+
+	binary.LittleEndian.PutUint16(event.Event[6:], windows.VK_MENU)
 
 	return event
 }

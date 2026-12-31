@@ -22,8 +22,8 @@ type queue interface {
 	// wait returns false if no event came within limit.
 	wait(limit time.Duration) (bool, error)
 	queued() (uint32, error)
-	// peek returns the UTF-16 unit of the first event, or 0 if it isn't a key press, and
-	// its repeat count. The event stays until drop.
+	// peek returns the UTF-16 unit of the first event, or 0 if it isn't a key press or a
+	// release of Alt, and its repeat count. The event stays until drop.
 	peek() (rune, uint16, error)
 	drop() error
 }
