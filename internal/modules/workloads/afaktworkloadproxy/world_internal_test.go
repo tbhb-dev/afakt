@@ -197,6 +197,7 @@ func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
 			AllowPrivate:     nil,
 			NameServers:      nil,
 			Networks:         []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
+			Inherited:        nil,
 		},
 		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
 }
@@ -332,7 +333,14 @@ func socketPair(ctx context.Context, t *testing.T) (net.Conn, net.Conn) {
 
 // shortFolder is a new folder. The system limits the length of a socket's path, which a test's own folder can pass.
 func shortFolder() (string, error) {
-	folder, err := os.MkdirTemp("/tmp", "proxy")
+	short := "/tmp"
+
+	_, err := os.Stat(short)
+	if err != nil {
+		short = "" // Windows has no /tmp, and its own temporary folder is short enough.
+	}
+
+	folder, err := os.MkdirTemp(short, "proxy")
 	if err != nil {
 		return "", fmt.Errorf("a short folder: %w", err)
 	}
@@ -705,8 +713,16 @@ func (w *world) run(
 	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: log})
 
 	module, err := New(Deps{
-		Handover: sent, Ready: io.Discard, Log: log, Link: link, Guests: only(hostEnd),
-		Control: controlEnd, Servers: noSockets(), Outside: w.outside, Roots: roots.pool(),
+		Handover: sent,
+		Ready:    io.Discard,
+		Log:      log,
+		Link:     link,
+		Guests:   only(hostEnd),
+		Control:  controlEnd,
+		Servers:  noSockets(),
+		Outside:  w.outside,
+		Roots:    roots.pool(),
+		Shield:   nil,
 	})
 	if err == nil {
 		err = module.ShutIn()
@@ -719,6 +735,16 @@ func (w *world) run(
 	}
 
 	w.module = module
+	w.register(module, link)
+	w.serve(module, guestEnd, guestIdentity)
+	w.supervise()
+}
+
+// register gives module the model proxy and what serves the supervisor's orders, as the program does.
+func (w *world) register(module *Module, link *serverlink.Link) {
+	t := w.t
+	t.Helper()
+
 	workload, profile, dial := module.Workload()
 
 	model, err := modelproxy.New(modelproxy.Deps{
@@ -743,9 +769,6 @@ func (w *world) run(
 
 		return
 	}
-
-	w.serve(module, guestEnd, guestIdentity)
-	w.supervise()
 }
 
 // serveOrders serves the supervisor's orders on the containers in the guest.

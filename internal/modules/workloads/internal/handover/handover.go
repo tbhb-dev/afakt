@@ -12,15 +12,6 @@ import (
 	"net/netip"
 )
 
-// The descriptors that the proxy inherits.
-const (
-	// GuestsDescriptor is the socket that the connections of the guest come over, one at a time.
-	GuestsDescriptor  = 3
-	ControlDescriptor = 4
-	// ServersDescriptor is the socket that the sockets connected to the server come over, one at a time.
-	ServersDescriptor = 5
-)
-
 // Ready is the line that the proxy writes on its standard output once it's shut in. The supervisor gives it the
 // workload's [Values] only then.
 const Ready = "ready\n"
@@ -61,6 +52,10 @@ type Document struct {
 	// Networks are those of the host's interfaces, each with the host's own address in it. The workload reaches
 	// none of them.
 	Networks []netip.Prefix
+
+	// Inherited says where the proxy's two connections are, where their descriptors don't: on Windows. Only the
+	// package proxyinherit reads it, and it's no secret.
+	Inherited []byte
 }
 
 // Values are what the proxy gets once it's shut in.
@@ -79,6 +74,7 @@ type wire struct {
 	AllowPrivate     []netip.AddrPort `json:"allowPrivate,omitempty"`
 	NameServers      []netip.Addr     `json:"nameServers,omitempty"`
 	Networks         []netip.Prefix   `json:"networks"`
+	Inherited        []byte           `json:"inherited,omitempty"`
 }
 
 type wireValues struct {
@@ -103,6 +99,7 @@ func (d Document) Encode(writer io.Writer) error {
 		AllowPrivate:     d.AllowPrivate,
 		NameServers:      d.NameServers,
 		Networks:         d.Networks,
+		Inherited:        d.Inherited,
 	}
 
 	return encode(writer, out)
@@ -169,6 +166,7 @@ func (r Reader) Document() (Document, error) {
 		AllowPrivate:     got.AllowPrivate,
 		NameServers:      got.NameServers,
 		Networks:         got.Networks,
+		Inherited:        got.Inherited,
 	}, nil
 }
 

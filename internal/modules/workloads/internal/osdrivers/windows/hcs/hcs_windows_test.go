@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -99,6 +100,18 @@ func TestAbsolute(t *testing.T) {
 
 	if disks[0].Path != work {
 		t.Errorf("the caller's disk has the path %s", disks[0].Path)
+	}
+}
+
+// An account outside the group learns what to do.
+func TestNotMember(t *testing.T) {
+	t.Parallel()
+
+	const want = "hcs is unavailable: add this account to Hyper-V Administrators"
+
+	err := failure(notMember)
+	if !errors.Is(err, ErrUnavailable) || fmt.Sprint(err) != want {
+		t.Errorf("failure(notMember) = %v; want %q", err, want)
 	}
 }
 

@@ -26,6 +26,7 @@ go_library(
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/adapters/githubapi",
         "//internal/modules/workloads/internal/handover",
+        "//internal/modules/workloads/internal/osdrivers/proxyinherit",
         "//internal/modules/workloads/internal/osdrivers/proxysandbox/host",
         "//internal/platform/egress",
         "//internal/platform/osdrivers/sockets",

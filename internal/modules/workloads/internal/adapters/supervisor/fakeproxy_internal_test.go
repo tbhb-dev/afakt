@@ -24,8 +24,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -213,7 +212,7 @@ var errFixtureSandbox = errors.New("shut the workload proxy in: the stand-in's s
 func serveBroken(how string) error {
 	handed := handover.NewReader(os.Stdin)
 
-	_, err := handed.Document()
+	document, err := handed.Document()
 	if err != nil {
 		return err
 	}
@@ -232,7 +231,8 @@ func serveBroken(how string) error {
 		return err
 	}
 
-	conn, err := sockets.Inherited(handover.ControlDescriptor, "supervisor")
+	// The guest's connections stay unread, so no guest of this proxy signs in by itself.
+	_, conn, _, err := proxyinherit.Inherit(document.Inherited)
 	if err != nil {
 		return err
 	}
@@ -409,17 +409,7 @@ func TestABadAnswerEndsTheInstance(t *testing.T) {
 func silentProxy(ctx context.Context, t *testing.T) *orders {
 	t.Helper()
 
-	near, far, err := proxyproc.SocketPair()
-	if err != nil || near == nil || far == nil {
-		panic(err) // nilaway doesn't know that t.Fatal ends the test.
-	}
-
-	proxy, err := net.FileConn(far)
-	_ = far.Close()
-
-	if err != nil || proxy == nil {
-		panic(err)
-	}
+	near, proxy := net.Pipe()
 
 	silent := http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
 		<-request.Context().Done()

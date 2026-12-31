@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -17,6 +18,16 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
+
+// needsShell skips a test whose stand-in guest runs a program of Unix.
+func needsShell(t *testing.T) {
+	t.Helper()
+
+	_, err := exec.LookPath("/bin/sh")
+	if err != nil {
+		t.Skip("the stand-in guest runs /bin/sh:", err)
+	}
+}
 
 // attached is a main process on this computer. The test plays the start in the guest.
 type attached struct {
@@ -51,6 +62,7 @@ func attend(
 // lost nor passed on twice.
 func TestWaitAsGuestAnswers(t *testing.T) {
 	t.Parallel()
+	needsShell(t)
 
 	guest := newHostGuest()
 	reader, writer := io.Pipe()
@@ -77,6 +89,7 @@ func TestWaitAsGuestAnswers(t *testing.T) {
 // the guest never answers the start.
 func TestWait(t *testing.T) {
 	t.Parallel()
+	needsShell(t)
 
 	guest := newHostGuest()
 	reader, writer := io.Pipe()
@@ -130,6 +143,7 @@ func (g greeted) Wait() (workloads.Exit, error) {
 // TestRunInput checks -i alone when a pipe closes before start, and on read error.
 func TestRunInput(t *testing.T) {
 	t.Parallel()
+	needsShell(t)
 
 	pipeR, pipeW, err := os.Pipe()
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
@@ -62,66 +63,104 @@ type proxyProcess struct {
 	process *os.Process
 	// input is the proxy's standard input, which still takes the values of the credentials.
 	input io.WriteCloser
+	// overMemory says that the proxy ended for taking more memory than it may. It's set before done closes.
+	overMemory bool
 }
 
-// startProxy starts the proxy with its two sockets for passed connections, guests and servers, which it closes. It
-// hands the proxy its document, and returns once the proxy has said that it's shut in.
-func startProxy(
-	ctx context.Context,
-	path string,
-	log io.Writer,
-	guests, servers *os.File,
-	document handover.Document,
-) (*proxyProcess, error) {
-	// launchProxy closes them as soon as the proxy has them.
-	defer func() {
-		_ = guests.Close()
-		_ = servers.Close()
-	}()
+// why waits for the proxy's end, and returns the reason of a session that ended with err: the proxy's memory if it
+// went over its limit, and err otherwise.
+func (p *proxyProcess) why(err error) error {
+	<-p.done
 
-	control, child, err := proxyproc.SocketPair()
-	if err != nil {
-		return nil, err
+	if p.overMemory {
+		return errors.Join(vmprovider.ErrProxyMemory, err)
 	}
 
-	defer func() { _ = child.Close() }()
+	return err
+}
+
+// run starts the proxy, limits it, and waits for its end.
+func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
+	// Linux ties the parent-death signal to this thread.
+	runtime.LockOSThread()
+
+	defer runtime.UnlockOSThread()
+	defer close(p.done)
+
+	err := cmd.Start()
+	if err != nil {
+		started <- fmt.Errorf("start the workload proxy: %w", err)
+
+		return
+	}
+
+	p.process = cmd.Process
+
+	limit, err := proxyproc.LimitMemory(cmd.Process)
+	//coverage:ignore Only Windows limits memory, so this never fails on Linux.
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+
+		started <- fmt.Errorf("limit the workload proxy: %w", err)
+
+		return
+	}
+
+	started <- nil
+
+	_ = cmd.Wait()
+	p.overMemory, _ = limit.Close()
+}
+
+// startProxy starts the proxy, hands it its document, and waits for it to say that it's shut in. It returns where the
+// guest's connections go to it, and where connections to the server go (nil on Windows, which passes none yet).
+func startProxy(
+	ctx context.Context, path string, log io.Writer, document handover.Document,
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
+	links, control, err := proxyproc.NewLinks()
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's connections: %w", err)
+	}
+
+	defer func() { _ = links.Close() }()
 
 	cmd := exec.CommandContext(ctx, path)
 	cmd.Env = []string{} // In particular, inherit no server or harness credentials.
-	// In the order of the descriptors in package handover.
-	cmd.ExtraFiles = []*os.File{guests, child, servers}
 
 	if log != nil {
 		cmd.Stderr = &cappedLog{log: log, left: keptLog}
 	}
 
+	links.Attach(cmd)
 	proxyproc.KillWithParent(cmd)
 
-	proxy, err := launchProxy(cmd, control, document)
+	proxy, guests, servers, err := launchProxy(cmd, links, control, document)
 	if err != nil {
 		_ = control.Close()
 
-		return nil, err
+		return nil, nil, nil, err
 	}
 
-	return proxy, nil
+	return proxy, guests, servers, nil
 }
 
 func launchProxy(
 	cmd *exec.Cmd,
+	links *proxyproc.Links,
 	control net.Conn,
 	document handover.Document,
-) (*proxyProcess, error) {
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
 	toChild, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, fmt.Errorf("open the workload proxy's input: %w", err)
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's input: %w", err)
 	}
 
 	said, says, err := os.Pipe()
 	if err != nil {
 		_ = toChild.Close()
 
-		return nil, fmt.Errorf("open the workload proxy's output: %w", err)
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's output: %w", err)
 	}
 
 	defer func() { _ = said.Close() }()
@@ -130,58 +169,61 @@ func launchProxy(
 	cmd.Stdout = says
 
 	proxy := &proxyProcess{
-		control: control, done: make(chan struct{}), process: nil, input: toChild,
+		control:    control,
+		done:       make(chan struct{}),
+		process:    nil,
+		input:      toChild,
+		overMemory: false,
 	}
+	started := make(chan error, 1)
 
-	err = proxy.begin(cmd)
+	go proxy.run(cmd, started)
+
+	err = <-started
 	if err != nil {
 		_ = toChild.Close()
 
-		return nil, fmt.Errorf("start the workload proxy: %w", err)
-	}
-
-	// Close the supervisor's copies immediately. The guest socket belongs to the
-	// proxy, and the peer of the control connection must indicate proxy death.
-	for _, file := range cmd.ExtraFiles {
-		_ = file.Close()
+		return nil, nil, nil, err
 	}
 
 	// Only the proxy has its output now, so the wait for it ends with the proxy.
 	_ = says.Close()
 
-	err = greet(toChild, said, document)
+	guests, servers, err := proxy.connect(links, said, document)
 	if err != nil {
+		_ = toChild.Close()
 		_ = proxy.process.Kill()
-		<-proxy.done
 
-		return nil, err
+		return nil, nil, nil, proxy.why(err)
 	}
 
-	return proxy, nil
+	return proxy, guests, servers, nil
 }
 
-// begin starts the proxy's program, and closes done once it has ended.
-func (p *proxyProcess) begin(cmd *exec.Cmd) error {
-	started := make(chan error, 1)
+// connect says in the document where the links of the started proxy are, hands it that, and waits for it to say on said
+// that it's shut in. It returns where the guest's connections go to it, and those to the server.
+func (p *proxyProcess) connect(
+	links *proxyproc.Links, said io.Reader, document handover.Document,
+) (*proxyproc.Guests, net.Conn, error) {
+	described, guests, servers, err := links.Describe(p.process)
+	if err != nil {
+		return nil, nil, err
+	}
 
-	go func() {
-		// Linux ties the parent-death signal to this thread.
-		runtime.LockOSThread()
+	document.Inherited = described
 
-		defer runtime.UnlockOSThread()
-		defer close(p.done)
+	err = greet(p.input, said, document)
+	if err != nil {
+		_ = guests.Close()
 
-		err := cmd.Start()
-		p.process = cmd.Process
-
-		started <- err
-
-		if err == nil {
-			_ = cmd.Wait()
+		if servers != nil {
+			_ = servers.Close()
 		}
-	}()
 
-	return <-started
+		return nil, nil, err
+	}
+
+	return guests, servers, nil
 }
 
 // greet hands the proxy its document, and waits for it to say that it's shut in.

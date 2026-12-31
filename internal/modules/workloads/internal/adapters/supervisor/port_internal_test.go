@@ -70,6 +70,7 @@ func mustDial(ctx context.Context, t *testing.T, port net.Listener, text string)
 // has closed. Liveness: the port passes more than the first one.
 func TestThePortPassesEachConnectionUnread(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
 	defer cancel()
@@ -147,6 +148,7 @@ func received(t *testing.T, passed net.Listener, want string) {
 // Liveness: a workload proxy that takes no connection doesn't keep the port from closing.
 func TestThePortClosesWithoutAReceipt(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
 	defer cancel()
@@ -237,17 +239,20 @@ func TestThePortClosesAtTheSignIn(t *testing.T) {
 }
 
 // passedPair is the supervisor's end of the proxy's socket for the guest's connections, and what arrives at the other.
-func passedPair(t *testing.T) (net.Conn, net.Listener) {
+func passedPair(t *testing.T) (*proxyproc.Guests, net.Listener) {
 	t.Helper()
 
-	sender, child, err := proxyproc.SocketPair()
-	if err != nil || sender == nil || child == nil {
+	listener := localSocket(t.Context(), t, "pass")
+	if listener == nil {
+		panic("no socket") // nilaway doesn't know that localSocket never returns nil.
+	}
+
+	sender, err := dialPort(t.Context(), listener)
+	if err != nil || sender == nil {
 		panic(err) // nilaway doesn't know that t.Fatal ends the test.
 	}
 
-	from, err := net.FileConn(child)
-	_ = child.Close()
-
+	from, err := listener.Accept()
 	if err != nil || from == nil {
 		panic(err)
 	}
@@ -259,5 +264,5 @@ func passedPair(t *testing.T) (net.Conn, net.Listener) {
 
 	t.Cleanup(func() { _ = passed.Close() })
 
-	return sender, passed
+	return &proxyproc.Guests{Conn: sender}, passed
 }

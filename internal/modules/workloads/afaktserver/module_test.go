@@ -37,6 +37,8 @@ const (
 	invalidRequest = "InvalidRequest"
 	project        = "project_01kc000000e008000000000001"
 	workerID       = "worker_01kc000000e008000000000004"
+	testVersion    = "test"
+	mainContainer  = "main"
 	image          = "example.test/tools@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	// answerNow is less than a report's hold, so only a report that something
@@ -92,6 +94,10 @@ type server struct {
 func start(t *testing.T) *server {
 	t.Helper()
 
+	if !filepath.IsAbs("/tmp") {
+		t.Skip("the server's sockets here are Unix paths under /tmp")
+	}
+
 	log := slog.New(slog.DiscardHandler)
 	module, stop := run(t, log)
 
@@ -132,7 +138,7 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: objects{}, Project: project, Version: "test", Log: log,
+		Content: objects{}, Project: project, Version: testVersion, Log: log,
 		Audit: new(audittest.Logger),
 	})
 	if err != nil {
@@ -251,7 +257,8 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 	complete := true
 
 	return srv.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
-		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: "test",
+		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: testVersion,
+		IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
 			Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
 		},
@@ -270,7 +277,7 @@ func spec() workloads.WorkloadSpec {
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
-			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
+			Name: mainContainer, Image: image, Command: []string{"claude", "--print", "hello"},
 			StdinContent: nil,
 		}},
 		LlmProfile: new("claude-code:primary"),

@@ -9,11 +9,13 @@ repo_files()
 go_library(
     name = "proxyproc",
     srcs = [
+        "links_windows.go",
         "nameservers_unix.go",
         "nameservers_windows.go",
         "process_darwin.go",
         "process_linux.go",
         "process_windows.go",
+        "proxyproc.go",
         "sockets_unix.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc",
@@ -63,6 +65,12 @@ go_library(
             "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/unix",
         ],
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads/internal/osdrivers/proxyinherit",
+            "//internal/platform/osdrivers/jobobject/host",
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/golang.org/x/sys/windows",
+        ],
         "//conditions:default": [],
     }),
 )
@@ -70,7 +78,9 @@ go_library(
 go_test(
     name = "proxyproc_test",
     srcs = [
+        "links_windows_test.go",
         "nameservers_internal_unix_test.go",
+        "pipe_internal_windows_test.go",
         "process_linux_test.go",
         "sockets_unix_test.go",
     ],
@@ -108,6 +118,11 @@ go_test(
         ],
         "@rules_go//go/platform:solaris": [
             "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads/internal/osdrivers/proxyinherit",
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),

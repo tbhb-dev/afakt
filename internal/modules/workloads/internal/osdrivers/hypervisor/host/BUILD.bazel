@@ -36,6 +36,10 @@ go_library(
         "@rules_go//go/platform:linux": [
             "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
         ],
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads",
+            "//internal/modules/workloads/internal/osdrivers/windows/hcs",
+        ],
         "//conditions:default": [],
     }),
 )
@@ -58,7 +62,7 @@ go_test(
         ],
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads",
-            "//internal/modules/workloads/internal/osdrivers/hypervisor",
+            "//internal/modules/workloads/internal/osdrivers/windows/hcs",
         ],
         "//conditions:default": [],
     }),

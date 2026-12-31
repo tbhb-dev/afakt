@@ -157,7 +157,7 @@ func workloadWithAToken(t *testing.T) *workloadsproxy.Module {
 	proxy, err := workloadsproxy.New(workloadsproxy.Deps{
 		Handover: handedOver(t, identity), Ready: io.Discard, Log: slog.New(slog.DiscardHandler),
 		Guests: listener, Control: control, Link: nil, Servers: listener,
-		Outside: onlySite{address: site.Listener.Addr().String()}, Roots: roots,
+		Outside: onlySite{address: site.Listener.Addr().String()}, Roots: roots, Shield: nil,
 	})
 	if err == nil {
 		err = proxy.ShutIn()

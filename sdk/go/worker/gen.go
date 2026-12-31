@@ -322,6 +322,9 @@ type InstanceStreamResult struct {
 	Size int `json:"size"`
 }
 
+// IsolationLevel An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+type IsolationLevel = workloads.IsolationLevel
+
 // JoinAnswer The worker that joined, with what it needs from then on.
 type JoinAnswer struct {
 	// Certificate The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
@@ -413,6 +416,9 @@ type WorkerReport struct {
 
 	// Instances An entry for each instance on this worker, from its preparation until the server has confirmed its end.
 	Instances *[]WorkerReportInstance `json:"instances,omitempty"`
+
+	// IsolationLevel The weaker isolation level of the worker's workloads. A worker without one sends none.
+	IsolationLevel *IsolationLevel `json:"isolationLevel,omitempty"`
 
 	// Labels The labels the worker supplies about its computer.
 	Labels WorkerReportLabels `json:"labels"`

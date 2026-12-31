@@ -97,6 +97,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/domain",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/handover",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/proxysandbox",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/proxysandbox",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxysandbox/host",

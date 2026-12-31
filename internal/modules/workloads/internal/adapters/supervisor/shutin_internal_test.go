@@ -6,6 +6,7 @@ package supervisor
 // What the tests ask of the built proxy and of its stand-in, about the sandbox.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -24,8 +25,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 )
 
 // seccompFilters counts the seccomp filters of a process. Only Linux says so, in procfs.
@@ -243,55 +243,34 @@ func TestNoProxyToHandOverTo(t *testing.T) {
 		t.Errorf("an input that's closed: got %v", err)
 	}
 
-	guests, child, err := proxyproc.SocketPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	servers, serversChild, err := proxyproc.SocketPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() {
-		_ = guests.Close()
-		_ = servers.Close()
-	})
-
 	missing := filepath.Join(t.TempDir(), "no-proxy")
 
-	proxy, err := startProxy(t.Context(), missing, io.Discard, child, serversChild, document)
+	proxy, _, _, err := startProxy(t.Context(), missing, io.Discard, document)
 	if proxy != nil || !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a program that isn't there: got %v", err)
 	}
 }
 
-// inherited takes the supervisor's three connections. A stand-in that gives them to the module isn't shut in, so it
-// can dial a site on loopback.
-func inherited() (net.Listener, net.Listener, net.Conn, error) {
-	guests, err := inheritedListener(handover.GuestsDescriptor, "guests")
+// inherited takes the supervisor's connections for a stand-in that gives them to the module, so that nothing shuts it
+// in and it can dial a site on loopback. The document says where they are, so it's read first. It returns the handover
+// as the module reads it, from the document on.
+func inherited() (io.Reader, net.Listener, net.Listener, net.Conn, error) {
+	// Nothing follows the document until the proxy says that it's shut in, so this reads no further.
+	document, err := handover.NewReader(os.Stdin).Document()
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
-	servers, err := inheritedListener(handover.ServersDescriptor, "servers")
+	sent := new(bytes.Buffer)
+
+	err = document.Encode(sent)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
-	control, err := sockets.Inherited(handover.ControlDescriptor, "supervisor")
+	guests, control, servers, err := proxyinherit.Inherit(document.Inherited)
 
-	return guests, servers, control, err
-}
-
-// inheritedListener gives the connections that come over the socket at descriptor.
-func inheritedListener(descriptor uintptr, name string) (net.Listener, error) {
-	passed, err := sockets.Inherited(descriptor, name)
-	if err != nil {
-		return nil, err
-	}
-
-	return sockets.Passed(passed)
+	return io.MultiReader(sent, os.Stdin), guests, servers, control, err
 }
 
 type fixtureDialer struct{ address string }

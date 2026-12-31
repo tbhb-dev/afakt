@@ -36,6 +36,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxysandbox/host"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
@@ -69,9 +70,9 @@ type Deps struct {
 	// values.
 	Ready io.Writer
 	Log   *slog.Logger
-	// Guests gives the guest's connections, one for each Accept. Nil means those that the supervisor passes on.
-	Guests net.Listener
-	// Control is the supervisor's socket. Nil means the descriptor that the supervisor left.
+	// Guests gives the guest's connections, one for each Accept, and Control is the supervisor's socket. Nil for
+	// both means what the supervisor left.
+	Guests  net.Listener
 	Control net.Conn
 	// Link is the proxy's link to the server, which the supervisor's orders give what it needs.
 	Link *serverlink.Link
@@ -81,6 +82,8 @@ type Deps struct {
 	Outside connections.Dialer
 	// Roots are the authorities of api.github.com. Nil means the system's.
 	Roots *x509.CertPool
+	// Shield keeps this process's memory out of crash reports. Nil means the system's way.
+	Shield func() error
 }
 
 // Module is the workload proxy of one boot of one workload.
@@ -113,8 +116,19 @@ type Module struct {
 }
 
 // New reads the supervisor's document, and builds the proxy of that workload. It has no credential yet:
-// [Module.ShutIn] takes them.
+// [Module.ShutIn] takes them. The handover has secrets, so New keeps the process's memory out of crash reports first,
+// and reads nothing if that fails.
 func New(deps Deps) (*Module, error) {
+	shield := deps.Shield
+	if shield == nil {
+		shield = proxyinherit.DisableCoreDumps
+	}
+
+	err := shield()
+	if err != nil {
+		return nil, fmt.Errorf("keep the handover out of crash reports: %w", err)
+	}
+
 	handed := handover.NewReader(deps.Handover)
 
 	document, err := handed.Document()
@@ -164,7 +178,8 @@ func New(deps Deps) (*Module, error) {
 
 // ShutIn takes the connections that the supervisor left, shuts the process in, says so, and then takes the values of
 // the workload's credentials. Nothing has read from any of the connections by then. Call it once, before [Module.Hosts]
-// and [Module.Run]. Only a caller in the same process can give all three, and its own process isn't shut in.
+// and [Module.Run]. A caller in the same process can give both the guest's and the supervisor's connection, and then
+// nothing shuts it in.
 func (m *Module) ShutIn() error {
 	err := m.take()
 	if err != nil {
@@ -298,6 +313,10 @@ func (m *Module) Run(ctx context.Context) error {
 // serveLink serves the link to the server on a goroutine of its own, so that a server that hangs holds nothing else
 // back. It returns what ends it.
 func (m *Module) serveLink(ctx context.Context) func() {
+	if m.servers == nil {
+		return func() {}
+	}
+
 	ctx, cancel := context.WithCancel(ctx)
 
 	var linked sync.WaitGroup
@@ -348,10 +367,10 @@ func loss(session, reports error) error {
 	return &lossError{why: why, tell: errors.Is(why, guestclient.ErrViolation)}
 }
 
-// take has the three connections ready, and shuts the process in if the supervisor left any of them: nothing has read
-// from them yet. Only a caller in the same process can give all of them, and its own process can't be shut in.
+// take has the connections ready, and shuts the process in if the supervisor left them: nothing has read from them yet.
+// Only a caller in the same process can give the guest's and the supervisor's, and its own process can't be shut in.
 func (m *Module) take() error {
-	inherited := m.guests == nil || m.control == nil || m.servers == nil
+	inherited := m.guests == nil || m.control == nil
 
 	err := m.inherit()
 	if err != nil || !inherited {
@@ -368,51 +387,15 @@ func (m *Module) take() error {
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.
 func (m *Module) inherit() error {
-	if m.guests == nil {
-		guests, err := passed(handover.GuestsDescriptor, "guests")
-		if err != nil {
-			return fmt.Errorf("the guest's connections: %w", err)
-		}
-
-		m.guests = guests
+	if m.guests != nil && m.control != nil {
+		return nil
 	}
 
-	if m.control == nil {
-		control, err := sockets.Inherited(handover.ControlDescriptor, "supervisor")
-		if err != nil {
-			return fmt.Errorf("the supervisor's socket: %w", err)
-		}
+	var err error
 
-		m.control = control
-	}
+	m.guests, m.control, m.servers, err = proxyinherit.Inherit(m.document.Inherited)
 
-	if m.servers == nil {
-		servers, err := passed(handover.ServersDescriptor, "servers")
-		if err != nil {
-			return fmt.Errorf("the server's connections: %w", err)
-		}
-
-		m.servers = servers
-	}
-
-	return nil
-}
-
-// passed returns the connections that the supervisor passes on over the socket that it left as descriptor.
-func passed(descriptor uintptr, name string) (net.Listener, error) {
-	from, err := sockets.Inherited(descriptor, name)
-	if err != nil {
-		return nil, err
-	}
-
-	connections, err := sockets.Passed(from)
-	if err != nil {
-		_ = from.Close()
-
-		return nil, err
-	}
-
-	return connections, nil
+	return err
 }
 
 // serve does the proxy's work on the guest's session. It returns a [*lossError] once the guest's connection has ended,
