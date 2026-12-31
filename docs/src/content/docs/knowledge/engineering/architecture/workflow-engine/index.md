@@ -58,3 +58,10 @@ These pages collect open questions for the proposed engine. The [workflow engine
 | [Concrete syntax](concrete-syntax.md) | How people and tools write and exchange workflow definitions. |
 | [Diagnostics](diagnostics.md) | How an author locates a mistake and an operator explains a run. |
 | [Conformance](conformance.md) | What evidence shows whether a run follows the rules of the language. |
+
+## Extending the engine
+
+| Concept | Scope |
+| --- | --- |
+| [Extension points](extensions.md) | How to add a kind of step and what the interpreter must know about it. |
+| [Integration with afakt](afakt-integration.md) | Where the workflow engine needs other parts of afakt and how to justify each dependency. |
