@@ -25,6 +25,7 @@ Start with the [design principles](principles.md). The pages below collect open 
 | Concept | Scope |
 | --- | --- |
 | [Computational model](computational-model.mdx) | How a program runs and what each observer can tell from the result. |
+| [Temporal execution foundations](temporal-foundations.md) | What Go and Temporal provide and which guarantees the language must define. |
 | [Core language](core-language.md) | Which operations need a rule in the language and which can use existing rules or call an activity. |
 | [Abstract syntax](abstract-syntax.md) | The parts of a workflow definition and how they fit together. |
 | [Types and bindings](types-and-bindings.md) | How a step refers to a value and what it can do with that value. |

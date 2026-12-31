@@ -16,4 +16,4 @@ sidebar: {label: Execution model, order: 16}
 
 # Execution model
 
-The proposed module puts the runtime in `modules/workflows/internal/runtime` and the Temporal workflow in `modules/workflows/internal/workflows`. When a timer expires, what does the Temporal workflow pass to the runtime? What does it get back?
+The [Temporal execution foundations](temporal-foundations.md) describe what the Go interpreter can use. When a timer expires while an answer waits in a Signal channel, how does the interpreter choose the next transition? Which commands does it issue, and which choices must replay reproduce?

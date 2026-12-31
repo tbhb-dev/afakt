@@ -40,9 +40,9 @@ Try to express a proposed [extension](extensions.md) with existing steps and cal
 
 Suppose the first successful check decides the result. Waiting for both checks can delay the caller forever. Returning at once can leave the other check free to write a record. Can the expansion preserve both the time of the reply and the limits on that write?
 
-### Define behavior independently of Temporal
+### Build on Go and Temporal
 
-Start with one step. What can it change? Use the same example to check the [rules for that step](dynamic-semantics.md) and the [execution model](execution-model.md) that puts them into practice on Temporal.
+Use [Go and Temporal](temporal-foundations.md) to run workflow definitions. Start with what an author wants to express. One step can combine a Signal with a timer. Describe what each observer can see precisely enough to simulate the [rules for that step](dynamic-semantics.md) and check the [execution model](execution-model.md) against them.
 
 If a timer and an answer arrive together, which outcomes do the rules allow? A successful [replay](replay.md) alone can't show that the original choice was valid.
 
