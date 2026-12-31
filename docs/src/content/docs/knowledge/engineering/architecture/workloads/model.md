@@ -32,7 +32,7 @@ A unit like this exists because afakt runs code that nobody has read. Containers
 
 Each virtual machine serves one workload, and never another one. It stops when the workload's command has ended. The files stay, and the next instance boots a new machine with them.
 
-![On the host, the supervisor afakt-workload boots the virtual machine and shares a pipe with its child afakt-workload-proxy. In the virtual machine, s6 runs the guest agent, containerd, and the services of add-ons. The guest agent opens the guest connection to the proxy. It has containerd create, start, and stop the containers: init containers, sidecars, main containers, and afakt's own editor and debug containers. The containers mount volumes.](./model.d2)
+![On the host, the supervisor afakt-workload boots the virtual machine and shares a pipe with its child afakt-workload-proxy. In the virtual machine, s6 runs the guest agent, containerd, and the services of add-ons. The guest agent opens the guest-proxy connection. It has containerd create, start, and stop the containers: init containers, sidecars, main containers, and afakt's own editor and debug containers. The containers mount volumes.](./model.d2)
 
 ## Terms
 
@@ -70,10 +70,10 @@ All workload pages use these words in this sense.
 | **Guest** | Everything inside the virtual machine. afakt trusts none of it |
 | **Guest agent** | `afakt-guest-agent`, the program in the guest that carries out the host's requests |
 | **`af`** | The command for agents, inside a container. People use `afakt` |
-| **Guest connection** | The HTTP/2 connection from the guest agent to the proxy. Everything between the virtual machine and the host goes over it. See [VM control API](vm-control-api.md) |
-| **Control stream** | The stream on the guest connection for requests to the guest agent. Unrelated to the control socket |
-| **Supervisor connection** | The connection from the supervisor to the server |
-| **Control socket** | The supervisor's private Unix socket, or named pipe on Windows. The worker and the `afakt` command use it |
+| **Guest-proxy connection** | The HTTP/2 connection from the guest agent to the proxy. Until the proxy exists, it's the [guest-supervisor connection](../../../terms/guest-supervisor-connection.md). Everything between the virtual machine and the host goes over it. See [VM control API](vm-control-api.md) |
+| **Control stream** | The stream on the guest-proxy connection for requests to the guest agent. Unrelated to the control socket |
+| **Supervisor-server connection** | The connection from the supervisor to the server |
+| **Control socket** | The supervisor's private Unix socket, or named pipe on Windows. The worker uses it |
 | **Control key** | The secret that a caller of the control socket has to present. See [Workload identity](identity.md) |
 | **Forge** | A service that hosts Git repositories, such as GitHub |
 
@@ -129,7 +129,7 @@ Because order matters, sidecars belong in the list of init containers rather tha
 
 **Restarts.** After a main process ends, afakt starts its container again in the same virtual machine if the policy says so. Files that it wrote are still there, and commands from `exec` have ended. The delay grows from 10 seconds to 5 minutes, and starts over after 10 minutes without a restart. When a plain init container fails, `Never` fails the instance, and the other two policies try again.
 
-**The host decides, and the guest carries out.** The reconcile loop runs in the workload proxy, so a local workload has it too, without a worker. The guest agent creates, starts, and stops containers when the host asks, and reports what happened. If the guest made those decisions, it could lie about them. [Supervision](supervision.md) has the loop's place among the processes.
+**The host decides, and the guest carries out.** The reconcile loop runs in the workload proxy. The guest agent creates, starts, and stops containers when the host asks, and reports what happened. If the guest made those decisions, it could lie about them. [Supervision](supervision.md) has the loop's place among the processes.
 
 ### User of the main process
 
@@ -176,7 +176,7 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 ## Network
 
 - **All containers share one network.** They reach each other on `localhost`, so two of them can't listen on the same port. `main` reaches a database in `db` at `127.0.0.1:5432`.
-- **The virtual machine has no network card,** and the workload has no IP address. Traffic in both directions goes over the guest connection. See [Network egress](network-egress.md) and [Network ingress](network-ingress.md).
+- **The virtual machine has no network card,** and the workload has no IP address. Traffic in both directions goes over the guest-proxy connection. See [Network egress](network-egress.md) and [Network ingress](network-ingress.md).
 - **They share the hostname too,** and memory segments for communication between processes. [Workload identity](identity.md) describes the hostname.
 - **Each container has its own process IDs.** Only a debug container joins those of another.
 - **Containers that somebody starts through Docker** have Docker's own networks inside the virtual machine. They aren't containers of the workload.
@@ -185,7 +185,7 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 
 ## Status
 
-afakt's own processes write the status, and callers only read it. On `main`, no server writes this status yet, but `GET /api/v1/workloads/{id}/starts/{start}` shows a record of each start with its state, times, outcome, and output, and with why a worker didn't take it. As planned, a workload and each of its instances have a status with these parts:
+afakt's own processes write the status, and callers only read it. On `main`, no server writes this status yet, but `GET /api/v1/workloads/{id}/starts/{start}` shows a record of each instance with its state, times, outcome, and output, and with why a worker didn't take it. As planned, a workload and each of its instances have a status with these parts:
 
 - **`phase`** is the place in its life, with a `reason`. See [Phases](instances.md#phases).
 - **Conditions** say which parts are ready.
@@ -275,14 +275,14 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 
 ## In the first iteration
 
-The first iteration runs [local workloads](../../../../manual/explanation/workloads/index.md) on macOS, with `--local` on every command. Linux and Windows follow.
+On `main`, the first iteration runs [local workloads](../../../../manual/explanation/workloads/index.md) on macOS, with `--local` on every command. Linux and Windows follow.
 
 - **A workload has one container.** It runs Alpine Linux. A spec file isn't available yet, and neither are probes and restarts. `create` can only set the command of the main process.
 - **Every workload has 4 virtual CPUs** and 6 GiB of memory.
 - **A workload connects to public addresses,** and to its model if it has an LLM profile. `--allow-private` also opens single private IPv4 addresses, each with one port. `--repo` copies a commit into `/workspace`, which starts empty otherwise. Home disks and add-ons come later.
 - **`afakt-guest-init` takes the place of s6 and the guest agent.** A small boot script runs before it, and uses s6 for a moment to load kernel modules. After mounting the disks, the script hands over to `afakt-guest-init`, which is then the first process.
 - **The virtual machine stops when the command ends.** The supervisor saves its exit status and asks the guest to save its disks. `exec` and `shell` refuse the ended workload. Without a command, `catatonit -P` holds the container open.
-- **The guest connection and network access are in `afakt-guest-init`.** Later, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
+- **The guest-supervisor connection and network access are in `afakt-guest-init`.** Later, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
 - **Suspending an instance and running an agent** come later too.
 
 ## Open questions

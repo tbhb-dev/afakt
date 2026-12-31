@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sqlparser",
+    srcs = [
+        "parse.go",
+        "parser.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pressly/goose/v3/internal/sqlparser",
+    importpath = "github.com/pressly/goose/v3/internal/sqlparser",
+    visibility = ["//vendor/github.com/pressly/goose/v3:__subpackages__"],
+    deps = [
+        "//vendor/github.com/mfridman/interpolate",
+        "//vendor/go.uber.org/multierr",
+        "//vendor/golang.org/x/sync/errgroup",
+    ],
+)

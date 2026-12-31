@@ -31,7 +31,7 @@ func (s Store) AdmitOutput(
 		return answer, false, err
 	}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		place, err := s.placePart(ctx, transaction, keys, part)
 		if err != nil || place.done {
 			answer, done = place.answer, place.done
@@ -78,7 +78,7 @@ func (s Store) CommitOutput(
 		return answer, err
 	}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		place, err := s.placePart(ctx, transaction, keys, part)
 		if err != nil {
 			return err
@@ -94,7 +94,7 @@ func (s Store) CommitOutput(
 			available_at=$2 WHERE id=$3 AND state='writing' AND write_until>$2 RETURNING id`
 
 		err = dialect.WriteOne(
-			transaction.QueryRowContext(ctx, complete, nuid, s.timeValue(now), content),
+			transaction.QueryRowContext(ctx, complete, nuid, s.database.TimeValue(now), content),
 			workload.ErrContentNotAvailable,
 		)
 		if err != nil {
@@ -148,7 +148,11 @@ const (
 func (s Store) discard(
 	ctx context.Context, transaction *sql.Tx, query string, now time.Time, args ...any,
 ) error {
-	_, err := transaction.ExecContext(ctx, query, append([]any{s.timeValue(now)}, args...)...)
+	_, err := transaction.ExecContext(
+		ctx,
+		query,
+		append([]any{s.database.TimeValue(now)}, args...)...,
+	)
 	if err != nil {
 		return fmt.Errorf("discard content: %w", err)
 	}
@@ -252,11 +256,11 @@ func (s Store) checkClaim(
 		state       workload.StartState
 		worker      sql.NullString
 		reservation sql.NullInt64
-		claimed     storedTime
+		claimed     dialect.Time
 	)
 
 	err := transaction.QueryRowContext(ctx, `SELECT state, worker_id, reservation_no, claimed_at
-		FROM workload_starts WHERE id=$1`+s.forUpdate(), keys.start).
+		FROM workload_starts WHERE id=$1`+s.database.ForUpdate(), keys.start).
 		Scan(&state, &worker, &reservation, &claimed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, workload.ErrNotFound
@@ -303,7 +307,7 @@ func (s Store) fitsLimits(
 	var parts, stored, writing int64
 
 	err := transaction.QueryRowContext(ctx, totals, keys.start, string(part.Stream),
-		s.timeValue(now)).Scan(&parts, &stored, &writing)
+		s.database.TimeValue(now)).Scan(&parts, &stored, &writing)
 	if err != nil {
 		return false, fmt.Errorf("add up the output: %w", err)
 	}

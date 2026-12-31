@@ -9,6 +9,8 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
@@ -37,6 +40,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -228,8 +232,7 @@ func TestModelRequests(t *testing.T) {
 
 	waitGone(t, link, values, 1)
 	close(values.end)
-
-	<-stopped //nolint:errcheck // TestStopWaitsForSave checks it.
+	requireOK(t, <-stopped)
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))
@@ -340,7 +343,7 @@ func TestFailureDuringSave(t *testing.T) {
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]secrets.Provider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
 	homes, err := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store)
-	refusal := secrets.Refusal(cfg.PostgresURL != "", err)
+	refusal := secrets.Refusal(cfg.PostgresURL != "", cfg.SecretKeyFile != "", err)
 	creator := secrets.NewCreator(service, claude, homes, refusal)
 	gateway := newGateway(log, llmprofiles.New(store, store, service), provider(), nil)
 
@@ -697,7 +700,7 @@ func startAgyServer(
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 
 	addresses, done := make(chan string, 2), make(chan error, 1)
-	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
+	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses, apiListens})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	providers := secretProviders("")
 	providers[secret.AgyLogin] = agy
@@ -918,6 +921,51 @@ func checkAgyRenewalState(
 	}
 }
 
+// A server with a key file keeps a sign-in in its database, and after a restart gives
+// the gateway the same value. It uses the system's store on no system, and on Linux
+// that one has nothing to give.
+func TestSecretInDatabaseAfterRestart(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	key := strings.Repeat("made-up?", 4)
+	encoded := base64.StdEncoding.EncodeToString([]byte(key))
+	state, path := stateFolder(t), filepath.Join(t.TempDir(), "key")
+	requireOK(t, os.WriteFile(path, []byte(encoded+"\n"), 0o600))
+
+	withKey := func(cfg *config.Config) { cfg.SecretKeyFile = path }
+	next, upstream := standIn(t)
+	send, stop := startSignIns(t, &logs, state, secretstore.New(), func(string) {},
+		upstream, withKey)
+
+	_, created := send(createRoute, signIn())
+
+	var record struct {
+		ID string `json:"id"`
+	}
+
+	requireOK(t, json.Unmarshal([]byte(created), &record))
+
+	_, profile := send("POST /api/v1/llm-profiles",
+		fmt.Sprintf(`{"provider":"claude-code","name":"try","secretID":%q}`, record.ID))
+
+	requireOK(t, stop())
+
+	_, stop = startSignIns(t, &logs, state, secretstore.New(), nil, upstream, withKey)
+
+	// The provider checks that it gets the value.
+	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))
+	requireOK(t, stop())
+
+	all := logs.String() + created + profile
+	checkNoValue(t, state, all) // The database file is in state.
+
+	if strings.Contains(all, encoded) || strings.Contains(all, key) {
+		t.Errorf("the key left its file: %s", all)
+	}
+}
+
 // readAnswer returns the answer to message, which sets whether it has a body.
 func readAnswer(t *testing.T, conn io.Reader, message string) *http.Response {
 	t.Helper()
@@ -963,7 +1011,7 @@ func TestStopDuringReport(t *testing.T) {
 		return nil
 	}))
 	addresses, done := make(chan string, 1), make(chan error, 1)
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses, apiListens})
 	ctx, stop := context.WithCancel(t.Context())
 
 	defer stop()

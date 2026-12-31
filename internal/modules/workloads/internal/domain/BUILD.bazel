@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "domain",
+    srcs = [
+        "claim.go",
+        "content.go",
+        "disk.go",
+        "doc.go",
+        "image_private.go",
+        "output_missing.go",
+        "output_place.go",
+        "start.go",
+        "start_end.go",
+        "start_folder.go",
+        "start_hold.go",
+        "start_refusal.go",
+        "start_report.go",
+        "start_reserve.go",
+        "start_stop.go",
+        "worker_labels.go",
+        "worker_removal.go",
+        "workload.go",
+        "workload_answer.go",
+        "workload_command.go",
+        "workload_local.go",
+        "workload_refusal.go",
+        "workload_removal.go",
+        "workload_route.go",
+        "workload_stop.go",
+        "workload_worker.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/domain",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/platform/egress",
+    ],
+)
+
+go_test(
+    name = "domain_test",
+    srcs = [
+        "content_test.go",
+        "disk_test.go",
+        "image_private_test.go",
+        "output_missing_test.go",
+        "start_end_test.go",
+        "start_hold_test.go",
+        "start_reserve_test.go",
+        "start_rules_test.go",
+        "worker_labels_test.go",
+        "workload_command_test.go",
+        "workload_local_test.go",
+        "workload_refusal_test.go",
+        "workload_route_test.go",
+        "workload_state_test.go",
+        "workload_worker_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    deps = [
+        ":domain",
+        "//internal/modules/workloads",
+        "//internal/platform/egress",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
+
+gobco_test(
+    name = "gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = ["//vendor:modules.txt"],
+    go_mod = "//:go.mod",
+    tests = [":domain_test"],
+)

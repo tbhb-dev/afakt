@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+go_test(
+    name = "signin_test",
+    srcs = ["signin_test.go"],
+    deps = [
+        "//internal/httpapi/models",
+        "//internal/httpapi/secrets",
+        "//internal/modules/audit",
+        "//internal/modules/models/afaktserver",
+        "//internal/modules/secrets/afaktserver",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/httpserver",
+        "//internal/platform/ownership",
+        "//internal/platform/testutil/apitest",
+        "//internal/platform/testutil/sqlitetest",
+        "//sdk/go/common",
+        "//sdk/go/models",
+        "//sdk/go/secrets",
+    ],
+)

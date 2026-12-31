@@ -47,7 +47,7 @@ Some records have a history of their own. Everything else is a part. It's in the
 | Page | With a history of its own | In the history of the owner |
 | --- | --- | --- |
 | [Projects](../project-management/index.md) and [products](../project-management/products.md) | Projects and products | The limits and rights of [loops](origins.md#limits-for-improvements) |
-| [Integrations](../project-management/integrations.md) | Integrations, forge connections, installations, outside accounts, and external records | What an integration syncs, and in which direction |
+| [Integrations](../project-management/integrations.md) | Integrations, forge providers, connections, outside accounts, and external records | What an integration syncs, and in which direction |
 | [Pulls](pulls.md) | Repositories, branches, pulls, heads, and merges | The blockers and pauses of a pull |
 | [Work items](work-items.md) | Work items and plans | The criteria, blockers, and pauses of an item |
 | [Builds](workflows/build/index.md) | Builds | |

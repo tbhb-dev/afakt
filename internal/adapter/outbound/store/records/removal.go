@@ -97,7 +97,7 @@ func (s Store) RemoveWorker(
 		return lost, err
 	}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		err := s.lockRevision(ctx, transaction, key, revision)
 		if err != nil {
 			return err
@@ -119,7 +119,7 @@ func (s Store) RemoveWorker(
 
 		_, err = transaction.ExecContext(ctx,
 			"UPDATE workers SET removed_at=$2, updated_at=$2 WHERE id=$1",
-			key, s.timeValue(time.Now()))
+			key, s.database.TimeValue(time.Now()))
 		if err != nil {
 			return fmt.Errorf("remove the worker: %w", err)
 		}
@@ -173,7 +173,7 @@ func (s Store) endStarts(ctx context.Context, transaction *sql.Tx, key, parent s
 
 	_, err = transaction.ExecContext(ctx, `UPDATE workloads SET state='lost', reason=$2,
 		ended_at=$3, revision=revision+1 WHERE id=$1`,
-		parent, worker.Unconfirmed, s.timeValue(time.Now()))
+		parent, worker.Unconfirmed, s.database.TimeValue(time.Now()))
 	if err != nil {
 		return fmt.Errorf("mark the workload as lost: %w", err)
 	}
@@ -192,7 +192,7 @@ func (s Store) endOpenStart(
 	)
 
 	err := transaction.QueryRowContext(ctx, `SELECT id, state, worker_id FROM workload_starts
-		WHERE workload_id=$1 AND state<>'ended'`+s.forUpdate(), parent).
+		WHERE workload_id=$1 AND state<>'ended'`+s.database.ForUpdate(), parent).
 		Scan(&start, &state, &holder)
 
 	switch {
@@ -225,7 +225,7 @@ func (s Store) failUnclaimed(
 	_, err := transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
 		outcome=$2, reason=$3, ended_at=$4, had_creation_marker=$5, revision=revision+1
 		WHERE id=$1`,
-		start, worker.Failed, reason, s.timeValue(time.Now()), false)
+		start, worker.Failed, reason, s.database.TimeValue(time.Now()), false)
 	if err != nil {
 		return fmt.Errorf("end the start without a claim: %w", err)
 	}
@@ -264,7 +264,7 @@ func (s Store) lockRevision(
 	ctx context.Context, transaction *sql.Tx, key string, revision uint64,
 ) error {
 	query := "SELECT id FROM workers WHERE id=$1 AND revision=$2 AND removed_at IS NULL" +
-		s.forUpdate()
+		s.database.ForUpdate()
 
 	return dialect.WriteOne(transaction.QueryRowContext(ctx, query, key, revision), worker.ErrStale)
 }

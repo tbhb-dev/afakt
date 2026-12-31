@@ -53,9 +53,9 @@ func documentsOf(t *testing.T, folder string, files schemas) (string, string, er
 
 	var lint jsontext.Value
 
-	load(t, "../../api", "lint.json", &lint)
+	load(t, "../../api", rulesFile, &lint)
 
-	api := fstest.MapFS{"lint.json": {Data: lint}} //nolint:exhaustruct_v5 // Only the data matters.
+	api := fstest.MapFS{rulesFile: mapFile(lint)}
 	for file, data := range files {
 		api[folder+"/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
 	}
@@ -242,10 +242,10 @@ func TestDocuments(t *testing.T) {
 
 	var lint jsontext.Value
 
-	load(t, "../../api", "lint.json", &lint)
+	load(t, "../../api", rulesFile, &lint)
 
 	api := fstest.MapFS{
-		"lint.json":      {Data: lint},           //nolint:exhaustruct_v5 // Only the data matters.
+		rulesFile:        mapFile(lint),
 		"core/v1/a.json": {Data: []byte(source)}, //nolint:exhaustruct_v5 // Only the data matters.
 	}
 
@@ -398,7 +398,7 @@ func TestEveryRuleRefuses(t *testing.T) {
 
 	var lint jsontext.Value
 
-	load(t, "../../api", "lint.json", &lint)
+	load(t, "../../api", rulesFile, &lint)
 
 	texts := cases(t)
 	documents := make([]any, 0, len(texts))

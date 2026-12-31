@@ -46,7 +46,7 @@ func (s Store) changeWorker(
 	}
 
 	// The column is a name from this file. SQLite numbers the values as they appear.
-	query := "UPDATE workers SET " + column + "=$1,revision=revision+1,updated_at=" + s.now() +
+	query := "UPDATE workers SET " + column + "=$1,revision=revision+1,updated_at=" + s.database.Now() +
 		" WHERE id=$2 AND revision=$3 AND removed_at IS NULL RETURNING " + workerColumns
 
 	record, err := s.scanWorker(s.database.DB.QueryRowContext(ctx, query, value, key, revision))

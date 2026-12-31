@@ -335,7 +335,7 @@ func saveRenewal(
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 	addresses, done := make(chan string, 1), make(chan error, 1)
-	log := slog.New(listenerLog{slog.NewTextHandler(t.Output(), nil), addresses})
+	log := slog.New(listenerLog{slog.NewTextHandler(t.Output(), nil), addresses, apiListens})
 	ctx, stop := context.WithCancel(t.Context())
 	lockFile := filepath.Join(state, "server.db.lock")
 	requireOK(t, os.WriteFile(lockFile, nil, 0o600))
@@ -527,10 +527,10 @@ func noProvider() llmupstream.Options {
 
 // startSignIns runs a whole server whose database is in state. It returns
 // what sends a request, and what stops the server. It leaves the
-// server's TCP address in state.
+// server's TCP address in state. Each edit changes the server's settings.
 func startSignIns(
 	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore, claude fakeClaude,
-	upstream llmupstream.Options,
+	upstream llmupstream.Options, edits ...func(*config.Config),
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
 
@@ -541,8 +541,12 @@ func startSignIns(
 		cfg.Folders.Link = filepath.Join(state, "link.sock")
 	}
 
+	for _, edit := range edits {
+		edit(&cfg)
+	}
+
 	addresses, done := make(chan string, 2), make(chan error, 1)
-	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
+	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses, apiListens})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	providers := secretProviders("")
 	providers[secret.ClaudeCodeOAuthToken] = claude
@@ -696,7 +700,7 @@ func TestStopWaitsForSave(t *testing.T) {
 	slow := newSlowStore(values)
 	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, noProvider())
 
-	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
+	address, err := os.ReadFile(filepath.Clean(filepath.Join(state, tcpAddress)))
 	requireOK(t, err)
 
 	folder, server := t.TempDir(), serverprocess.New(netip.MustParseAddrPort(string(address)))
@@ -760,10 +764,63 @@ func TestSecretProviders(t *testing.T) {
 	want[secret.AgyLogin] = "*agylogin.Provider"
 	want[secret.ClaudeCodeOAuthToken] = "*claudecode.Provider"
 	want[secret.CodexLogin] = "*codexlogin.Provider"
+	want[secret.GitHubApp] = "*githubapp.Provider"
 	want[secret.GitHubPackagesToken] = "*githubpackages.Provider"
+	want[secret.SSHKey] = "*sshkey.Provider"
 
 	if !maps.Equal(got, want) {
 		t.Errorf("providers %v, want %v", got, want)
+	}
+}
+
+// The route takes both types of keys with their real providers. A refusal says what's
+// wrong, and no answer and no log has a line of a key, its comment, or the App's ID.
+func TestKeyRoutes(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	plain, locked, app := madeUpKeys(t)
+	send, stop := startSignIns(t, &logs, stateFolder(t), secretstoretest.NewFake(0), nil,
+		noProvider())
+
+	var answers strings.Builder
+
+	const (
+		sshKey = `{"name":"ssh","type":"ssh-key","data":{"privateKey":%q}}`
+		appKey = `{"name":"app","type":"github-app","skipCheck":true,"data":{"appID":%s,"privateKey":%q}}`
+	)
+
+	// The refusals come first, because a saved key takes its name.
+	for _, test := range []struct{ body, want string }{
+		{fmt.Sprintf(sshKey, locked), "has a passphrase"},
+		{fmt.Sprintf(appKey, `"918273645"`, app), "appID: NotInteger"},
+		{fmt.Sprintf(appKey, "918273645", plain), "privateKey: "},
+		{fmt.Sprintf(sshKey, plain), `"state":"ready"`},
+		{fmt.Sprintf(appKey, "918273645", app), `"state":"unchecked"`},
+	} {
+		_, answer := send(createRoute, test.body)
+		if !strings.Contains(answer, test.want) {
+			t.Errorf("%s, want %s", answer, test.want)
+		}
+
+		answers.WriteString(answer)
+	}
+
+	_, list := send("GET /api/v1/secrets", "")
+	if !strings.Contains(list, `"type":"ssh-key"`) ||
+		!strings.Contains(list, `"type":"github-app"`) {
+		t.Errorf("not both keys in %s", list)
+	}
+
+	answers.WriteString(list)
+	requireOK(t, stop())
+
+	output, parts := answers.String()+logs.String(), plain+locked+app+" made-up-comment 918273645"
+	for part := range strings.FieldsSeq(parts) {
+		if len(part) > 8 && !strings.HasPrefix(part, "-----") && strings.Contains(output, part) {
+			t.Errorf("%q left the server", part)
+		}
 	}
 }
 

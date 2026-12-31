@@ -47,7 +47,7 @@ var signIns = map[llmprofile.Provider]signInText{
 		got: "Got the token, so don't paste it again. Checking it with one very short request " +
 			"to Claude, which can take 2 minutes.",
 		noun: "token",
-		done: "✓ Claude accepts the token.\n✓ Saved in your keychain as %q.",
+		done: "✓ Claude accepts the token.\n✓ Saved as %q.",
 		unlisted: "If you made a token, Claude may still list it in your account's settings. " +
 			"Once this command has ended, don't paste it here.",
 		copied: "A copied token is still in your clipboard, and in the window where claude " +
@@ -68,7 +68,7 @@ var signIns = map[llmprofile.Provider]signInText{
 			"press Enter after pasting, or Ctrl+D when done): ",
 		got:  "Got the sign-in, so don't paste it again.",
 		noun: "sign-in",
-		done: "✓ Saved in your keychain as %q.\nNothing has checked the sign-in yet.",
+		done: "✓ Saved as %q.\nNothing has checked the sign-in yet.",
 		unlisted: "If you signed in, Google may still list that sign-in in your account's " +
 			"settings. Once this command has ended, don't paste it here.",
 		copied: "A copied sign-in is still in your clipboard, and in the window where the " +
@@ -99,7 +99,10 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 		"LLM providers: " + providers() + "\n\n" +
 		"Exit status: 0 if the profile is ready or on help, 1 on failure, 2 on an interrupt."
 	cmd.Example = "  afakt llm profile create claude-code primary"
-	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(2)) //nolint:mnd // The provider and the name.
+
+	const positional = 2 // The provider and the name.
+
+	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(positional))
 	given := cmd.Flags().String("secret", "", "Use the saved secret with this name or ID")
 
 	cmd.RunE = func(command *cobra.Command, args []string) error {

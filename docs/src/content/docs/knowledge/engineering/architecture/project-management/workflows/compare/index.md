@@ -54,7 +54,7 @@ The end isn't in the diagram, because the removal of the integration can follow 
 | `Listing` | The lists are complete | `Noting` | Compares them with afakt's records |
 | `Listing` | Only this repository fails, or the forge no longer has it | `Noting` | Notes the failure, and leaves the old cursor |
 | `Listing` | The forge doesn't answer, or allows no more calls | `Waiting` | Goes on at the time that the forge gave, or else asks every minute whether it may |
-| `Listing` | The forge refuses the credentials | `LockedOut` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the connection or the installation |
+| `Listing` | The forge refuses the credentials | `LockedOut` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the provider or the connection |
 | `Noting` | There's another repository | `Listing` | Goes on with that one |
 | `Noting` | That was the last one | `Waiting` | Looks at [afakt's side](requests.md#afakts-side), and writes when this comparison began and ended |
 | `LockedOut` | The port has removed the mark, with or without new credentials, and the integration service has woken the workflow | `Listing` | Begins with the first repository |

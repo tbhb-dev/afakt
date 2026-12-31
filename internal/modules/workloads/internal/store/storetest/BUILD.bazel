@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "storetest",
+    testonly = True,
+    srcs = [
+        "answers.go",
+        "claimorder.go",
+        "claims.go",
+        "content.go",
+        "contract.go",
+        "doc.go",
+        "ends.go",
+        "helpers.go",
+        "late.go",
+        "lifecycle.go",
+        "lost.go",
+        "objects.go",
+        "outcomes.go",
+        "outputs.go",
+        "parts.go",
+        "preparation.go",
+        "refusals.go",
+        "removal.go",
+        "scheduling.go",
+        "server.go",
+        "stale.go",
+        "startstatus.go",
+        "states.go",
+        "stops.go",
+        "workerchange.go",
+        "workerlist.go",
+        "workerremove.go",
+        "workers.go",
+        "workloads.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/domain",
+        "//internal/modules/workloads/internal/store",
+        "//internal/platform/database",
+        "//internal/platform/idbytes",
+        "//internal/platform/typeid",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

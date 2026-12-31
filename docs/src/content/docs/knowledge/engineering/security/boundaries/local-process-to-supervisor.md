@@ -6,7 +6,7 @@ sidebar:
 description: "Commands for the guest, and stops."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-30"
 x-afakt-id: 01mafc4gsqecnr1c772wbhn6my
 x-afakt-label: TB4
 x-afakt-relations:
@@ -22,9 +22,11 @@ x-afakt-relations:
 
 Both sides are in [Z3](../zones/user-account.md).
 
-## What crosses
+## Attack surface
 
-Commands for the guest, and stops.
+| Entry point | Data |
+| --- | --- |
+| Control socket | Commands for the guest, and stops |
 
 ## What protects it
 

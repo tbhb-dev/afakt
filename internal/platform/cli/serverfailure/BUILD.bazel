@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "serverfailure",
+    srcs = [
+        "otherversion.go",
+        "server.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/cli/serverfailure",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/cli",
+        "//internal/platform/errs",
+        "//sdk/go",
+        "//sdk/go/system",
+        "//vendor/golang.org/x/mod/semver",
+    ],
+)
+
+go_test(
+    name = "serverfailure_test",
+    srcs = [
+        "otherversion_test.go",
+        "server_test.go",
+    ],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":serverfailure",
+        "//internal/platform/cli",
+        "//sdk/go",
+        "//sdk/go/common",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

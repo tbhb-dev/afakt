@@ -186,6 +186,7 @@ func TestRedaction(t *testing.T) {
 		for _, env := range []string{
 			"AFAKT_CONFIG", serverPortEnv, noUserConfigEnv, "AFAKT_POSTGRES_URL", "AFAKT_NATS_URL",
 			"AFAKT_TEMPORAL_ADDRESS", "AFAKT_TEMPORAL_NAMESPACE", "AFAKT_POSTGRES_PASSWORD_FILE", "AFAKT_NATS_CREDENTIALS_FILE",
+			"AFAKT_SECRET_KEY_FILE",
 		} {
 			check(path, env, "")
 		}

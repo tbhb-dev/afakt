@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package forge keeps afakt's own records of the forges that repositories come
+// from: each forge provider and its connections, and each project's
+// integrations and repositories. A repository belongs to one project.
+package forge

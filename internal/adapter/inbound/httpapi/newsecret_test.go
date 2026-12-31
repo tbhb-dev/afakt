@@ -223,8 +223,8 @@ func answerTests(good string) []answerTest {
 		{"", good, secret.ErrSecretStoreLocked, 503, "secret-store-locked"},
 		{"", good, secret.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
 		{"", good, secret.ErrSecretStoreDenied, 503, "secret-store-denied"},
-		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "Mac's keychain so far"},
-		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
+		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "AFAKT_SECRET_KEY_FILE"},
+		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "AFAKT_SECRET_KEY_FILE"},
 		{"", good, secret.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
@@ -69,8 +70,8 @@ func (s Store) scanWorker(row interface{ Scan(dest ...any) error }) (worker.Reco
 		record   worker.Record
 		key      string
 		labels   []byte
-		reported storedTime
-		silent   storedTime
+		reported dialect.Time
+		silent   dialect.Time
 	)
 
 	all, free := &record.Capacity, &record.Allocatable

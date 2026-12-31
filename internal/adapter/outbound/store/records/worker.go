@@ -63,7 +63,7 @@ func (s Store) writeReport(
 		key, report.Name, report.OS, report.Architecture, report.Hypervisor, report.Version,
 		all.CPUs, all.MemoryBytes, all.Workloads, free.CPUs, free.MemoryBytes, free.Workloads,
 		report.OverheadMemoryBytes, report.NotReadyReason, report.Run, report.Sequence,
-		s.timeValue(time.Now()),
+		s.database.TimeValue(time.Now()),
 	}
 
 	if errors.Is(err, sql.ErrNoRows) {

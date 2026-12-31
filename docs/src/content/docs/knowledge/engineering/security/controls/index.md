@@ -7,7 +7,7 @@ sidebar:
 description: "The controls on local workloads and the webhook route, each linked to the threats it mitigates and the guarantees it satisfies."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-30"
 ---
 
 # afakt security controls
@@ -26,7 +26,7 @@ updated: "2026-12-29"
 | [C2](short-device-list.md) | Short device list | [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | Yes |
 | [C3](separate-disks.md) | Separate disks for each guest | [G3](../guarantees/guest-disks-not-mounted.md), [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | In part |
 
-## Guest connection
+## Guest-supervisor connection
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |

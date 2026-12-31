@@ -6,7 +6,7 @@ sidebar:
 description: "A page, a script, or another device uses the web UI in place of the user."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-30"
 x-afakt-id: 01mayjwh22ezwv4pdg5rbx2wqd
 x-afakt-label: R13
 x-afakt-threat-severity: low
@@ -36,10 +36,14 @@ This needs a server with the [web UI](../../architecture/web-ui/index.md) turned
 
 ## Controls
 
-None yet. In the design, the [web UI's backend](../../architecture/web-ui/bff.md#checks-of-each-request) checks the name and the origin of each request. Its page has a policy for scripts, and its short list of routes only reads.
+Against other pages, the server's web listener [checks the name and the origin of each request](../../architecture/web-ui/bff.md#checks-of-each-request). Each answer has a policy that allows scripts only from the server itself. `TestEveryRequest` and `TestEveryAPIRoute` in [`web_test.go`](../../../../../../../../internal/adapter/inbound/web/web_test.go) test this.
+
+The listener has no API routes yet. In the design, its short list of them only reads. The listener of the new server, which doesn't replace the present one yet, already has two routes that only read: the server's health and its version.
+
+Against another device or a program, the checks don't help, because either one can write any header.
 
 ## Residual
 
-Without a sign-in, everyone who reaches the web UI can read what it shows. That's the server's version, its checks, and the list of LLM profiles with the names of their secrets.
+Without a sign-in, everyone who reaches the web UI can read what it shows. That's the server's version, its checks, and the list of LLM profiles with the names of their secrets. The new server's listener shows neither the checks nor the LLM profiles.
 
 With a [sign-in](../../architecture/web-ui/auth.md), a session can do more, and this threat needs a new rating.

@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+afaktup version
+stdout '\A\S+\n\z'
+! stderr .
+cp stdout label
+
+afaktup --version
+cmp stdout label
+! stderr .
+
+afaktup
+stdout 'Usage:'
+stdout 'version'
+! stderr .
+
+afaktup --help
+stdout 'Usage:'
+! stderr .
+
+! afaktup unknown
+! stdout .
+stderr '^error: usage:'
+
+! afaktup version extra
+! stdout .
+stderr '^error: usage:'
+
+! afaktup --version extra
+! stdout .
+stderr '^error: usage:'
+
+! afaktup install v1.2.3
+! stdout .
+stderr '\Aerror: usage: .*"v1\.2\.3".*\n\z'
+
+! afaktup update v1.2.3
+! stdout .
+stderr '\Aerror: usage: .*"v1\.2\.3".*\n\z'
+
+! afaktup service enable
+! stdout .
+stderr '\Aerror: usage: accepts 1 arg\(s\), received 0\n\z'
+
+! afaktup service disable
+! stdout .
+stderr '\Aerror: usage: accepts 1 arg\(s\), received 0\n\z'
+
+! afaktup service disable worker
+! stdout .
+stderr '\Aerror: usage: invalid argument "worker" for "afaktup service disable"\n\z'
+
+# Windows names the folder itself, so there the check would read the real list.
+[windows] stop
+
+# Without a home folder, a command stops before it reads the list.
+env HOME= XDG_DATA_HOME=
+! afaktup check
+! stdout .
+stderr '\Aerror: failure: no absolute home folder\n\z'
+
+! afaktup install
+! stdout .
+stderr '\Aerror: failure: no absolute home folder\n\z'
+
+! afaktup update
+! stdout .
+stderr '\Aerror: failure: no absolute home folder\n\z'
+
+! afaktup service enable updater
+! stdout .
+stderr '\Aerror: failure: unattended updates in afaktup-next wait for the switch\n\z'
+
+! afaktup service disable updater
+! stdout .
+stderr '\Aerror: failure: no absolute home folder\n\z'
+
+env HOME=$WORK XDG_DATA_HOME=$WORK
+! afaktup update
+! stdout .
+stderr '\Aerror: failure: update: afakt isn.t installed: run "afaktup install"\n\z'

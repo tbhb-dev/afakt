@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "web",
+    srcs = [
+        "config.go",
+        "doc.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/web",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "web_test",
+    srcs = ["config_test.go"],
+    # The defaults of the present server, which the test compares with these.
+    data = ["//internal/config:go_files"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":web",
+        "//vendor/github.com/pelletier/go-toml/v2:go-toml",
+    ],
+)
+
+# Every condition here must be both true and false in the tests (go-testing-008).
+gobco_test(
+    name = "web_gobco_test",
+    # Go reads vendored packages only beside this list; web_test reads the present defaults.
+    data = [
+        "//internal/config:go_files",
+        "//vendor:modules.txt",
+    ],
+    go_mod = "//:go.mod",
+    tests = [":web_test"],
+)

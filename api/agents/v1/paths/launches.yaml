@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: submitAgentLaunch
+  summary: Launch an agent on a named worker.
+  description: The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the
+    model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding
+    the request. Set a request context deadline that allows for these limits when using the Go SDK.
+  requestBody:
+    description: The agent to run and what it should do. The entire request body is limited to 1,600 KiB.
+    required: true
+    content:
+      application/json:
+        schema: {$ref: ../schemas/AgentLaunchRequest.yaml}
+  responses:
+    '202':
+      description: The launch was acknowledged.
+      headers:
+        Location:
+          description: The path where the caller reads the result of the launch.
+          required: true
+          schema: {type: string, maxLength: 70}
+      content:
+        application/json:
+          schema: {$ref: ../schemas/AgentLaunchAccepted.yaml}
+    '400': {$ref: ../../../common/v1/responses/Problem.yaml, description: 'InvalidRequest: the launch request is
+        invalid.'}
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+    '404': {$ref: ../../../common/v1/responses/Problem.yaml, description: 'ProfileNotFound: the LLM profile does
+        not exist.'}
+    '413':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'PromptTooLarge or RequestTooLarge: the prompt or request is over its limit.'
+    '422':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'ProfileNotReady or UnsupportedRepository: the profile is unavailable or the commit cannot be
+        read.'
+    '503':
+      description: TemporalUnavailable or Cancelled. If Location is present, look up the result there before submitting
+        again.
+      headers:
+        Location:
+          description: The path where the caller reads the result of the launch.
+          required: false
+          schema: {type: string, maxLength: 70}
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    '504': {$ref: ../../../common/v1/responses/Problem.yaml, description: 'Timeout: a lookup or check took too long.'}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The server logs the accepted launch and writes no audit record for it.

@@ -75,9 +75,9 @@ A guest can't see the host's files. It doesn't share folders with the host. All 
 - **[ext4](https://docs.kernel.org/filesystems/ext4/)** is for everything that a guest writes. It's plain ext4, with no dependency on the version of the VM image.
 - **Command output is on the system disk too,** with a limit for each command and one for their combined output (tbhb-dev/afakt#629). Containers produce it, so without the limits they could fill the guest's disk after all. [Command execution](command-execution.md) has the limits. The guest agent writes it to `/var/lib/afakt/tasks`, and deletes what's there at the next boot (proposed).
 - **Input has a disk of its own.** The guest writes it before the first container starts, so a full scratch disk can't make that fail.
-- **The guest's `/run` is in memory,** because the keys for the guest connection are there. They never get onto a disk.
+- **The guest's `/run` is in memory,** because the keys for the guest-proxy connection are there. They never get onto a disk.
 
-**With a claim or at boot?** A warm virtual machine boots before anybody asks for it, so it can't know the sizes or the workspace. Those disks arrive later, and [Attaching](#attaching) explains how. A machine that boots for a specific workload gets all its disks at boot. That's so with `--local`, and for a later instance of a workload.
+**With a claim or at boot?** A warm virtual machine boots before anybody asks for it, so it can't know the sizes or the workspace. Those disks arrive later, and [Attaching](#attaching) explains how. A machine that boots for a specific workload gets all its disks at boot. That's so on macOS, and for a later instance of a workload.
 
 **Scratch is there at boot in warm machines too,** in the default size (proposed). containerd and add-ons such as Docker start at boot and keep their data there, so it can't come later. A workload with a request for another size boots a machine of its own, and so does a later instance, which needs its stored scratch disk.
 
@@ -99,9 +99,22 @@ The guest agent mounts the workspace at `/work/workspace` and the output at `/wo
 
 **The home folder starts as a copy** of the one in the default container's image. [Workspace contents](../workspaces/contents.md#first-contents-of-the-home-folder) has the steps. A scratch volume starts in the same way, with the files that the image has at its path.
 
+## A disk of its own for the guest
+
+When the guest and the containers share a disk, a command that fills it can break the whole workload. In a trial, after a command filled `/tmp`, the next `exec` failed, because `runc` couldn't write to the guest's `/tmp`. Later ones hung, so nobody could delete the file.
+
+afakt doesn't take these alternatives:
+
+| Alternative | For | Against |
+| --- | --- | --- |
+| A disk for `/tmp` and `/var/tmp` only | A small change | A writable root, Docker, or command output still fills the guest's disk |
+| The guest's own files in memory | No extra disk | They use the workload's memory. Command output and the records of containerd need a tight limit |
+| One disk with quotas | No extra disk | Quotas may not hold through an [overlay](#folders-on-the-disks) |
+| `/tmp` in memory | Fast | A large build can use up the memory |
+
 ## Sizes
 
-A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and people can set the sizes of the other disks. Those decisions are final, as are the system disk, the default sizes, `resources.disks` with its flag, the rounding, and the limit of 10 GiB for the host. [RFC 0001](../../../rfcs/0001-workload-storage/index.md) has the reasons and the alternatives. Everything else here is a proposal.
+A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and people can set the sizes of the other disks. Those decisions are final, as are the system disk, the default sizes, `resources.disks` with its flag, the rounding, and the limit of 10 GiB for the host. [A disk of its own for the guest](#a-disk-of-its-own-for-the-guest) has the reason for the system disk and the alternatives. Everything else here is a proposal.
 
 | Disk | Size | Who can change it |
 | --- | --- | --- |
@@ -112,7 +125,7 @@ A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and peopl
 | Output | 1 GiB by default | `output.maxSizeBytes` in the spec |
 | Input | As large as the inputs need, up to 16 GiB (proposed) | Nobody |
 
-The defaults are estimates until somebody [measures real projects](#measurements-for-the-defaults).
+The defaults are estimates until somebody [measures real projects](#measurements-for-the-defaults). Scratch gets 64 GiB, because an unfinished build of afakt had used 16.8 GiB.
 
 ```json
 {
@@ -150,7 +163,7 @@ Scratch needs the same measurement, because it also holds the changes to writabl
 
 A size is a limit and not a cost. The host stores only the parts of a disk that have data, so a new workload with 114 GiB of disks takes almost no space. That has two consequences:
 
-- **The limits can add up to more than the host has.** `create` refuses when the host has less than 10 GiB free, and a worker takes no new workloads below that. Both look at the real free space.
+- **The limits can add up to more than the host has.** `create` refuses when the host has less than 10 GiB free, and a worker takes no new workloads below that. Both look at the real free space. The number of 10 GiB is a guess until somebody measures it.
 - **Deleting a file in the guest doesn't always free space on the host.** The guest has to tell the disk which blocks are unused, with a [discard](https://man7.org/linux/man-pages/man8/fstrim.8.html). The hypervisor then has to pass that on:
 
 | Hypervisor | Passes discards on |
@@ -159,7 +172,7 @@ A size is a limit and not a cost. The host stores only the parts of a disk that 
 | Apple's Virtualization framework | Unknown. In a test, a folder grew from 107 to 1,789 MB with a large file, and stayed that way after the file was gone |
 | Hyper-V | Unknown |
 
-Deleting a workload with `--local` deletes its files, and that frees everything. With a server, deleting the workload does.
+Deleting the workload deletes its files, and that frees everything.
 
 ## Making a disk
 
@@ -262,7 +275,7 @@ Before the system disk and larger sizes come out:
 
 ## In the first iteration
 
-A local workload has four disks: base, scratch, workspace, and the image. [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes them.
+On `main`, a local workload has four disks: base, scratch, workspace, and the image. [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes them.
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
 - **The workspace defaults to 32 GiB and scratch to 64 GiB.** Local `create` and `run` take `--disk`. Each copy starts from an empty template and grows to the selected size before boot, up to 1 TiB per disk.

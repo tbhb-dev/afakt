@@ -3,9 +3,18 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-# IMAGE: print "COUNT COMMIT" of the build that has the tag latest, or nothing if
-# no build has it. Exit with 3 if the package doesn't exist yet.
+# IMAGE [TAG]: print "COUNT COMMIT" of the build that has TAG (latest by default),
+# or nothing if no build has it. Exit with 3 if the package doesn't exist yet.
 image=${1:?supply the image}
+channel=${2:-latest}
+case $channel in
+latest) prefix="" ;;
+next) prefix="next-" ;;
+*)
+  echo "unknown tag: $channel" >&2
+  exit 2
+  ;;
+esac
 # versions_page PAGE: print GitHub's answer. When GitHub itself fails (500 to 599), ask
 # again, for 30 seconds of pauses. Any other error is final.
 versions_page() {
@@ -36,11 +45,11 @@ for ((page = 1; ; page++)); do
   fi
   # A digest can carry several development tags when rebuilding produced identical
   # bytes. With -e, an empty answer is an error, and not the end of the list.
-  build=$(jq -er '
+  build=$(jq -er --arg channel "$channel" --arg prefix "$prefix" '
     if . == [] then "none" else
-      [.[].metadata.container.tags | select(index("latest"))]
+      [.[].metadata.container.tags | select(index($channel))]
       | if . == [] then "next" else
-          [.[][] | capture("^v[0-9]+[.][0-9]+[.]0-dev[.](?<count>[0-9]+)_(?<sha>[0-9a-f]{7,40})$")]
+          [.[][] | capture("^\($prefix)v[0-9]+[.][0-9]+[.]0-dev[.](?<count>[0-9]+)_(?<sha>[0-9a-f]{7,40})$")]
           | max_by(.count | tonumber) | if . then "\(.count) \(.sha)" else "none" end
         end
     end' <<<"$versions")

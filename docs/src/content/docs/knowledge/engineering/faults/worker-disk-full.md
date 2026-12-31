@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A full disk refuses a record of a workload from the server
-description: The disk with the workloads from the server has no space left when the supervisor or the worker writes a record of a start.
+description: The disk with the workloads from the server has no space left when the supervisor or the worker writes a record of an instance.
 x-afakt-id: 01mb20wb57fdprqc0cm6q3gfag
 x-afakt-fault-status: draft
 generated:
@@ -37,13 +37,13 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Worker](../../../../../systems/worker.yaml) | Retry | 3 | 2 | 6, critical | Read in code | Stand in |
 
-A [workload from the server](../../../manual/reference/commands/afakt/afakt-workload.1.md#workloads-from-the-server) has records of its start in its folder. The disk is full, or otherwise refuses a write, when one of them is due. Nobody can create such a workload yet.
+A [workload from the server](../../../manual/reference/commands/afakt/afakt-workload.1.md#workloads-from-the-server) has records of its instance in its folder. The disk is full, or otherwise refuses a write, when one of them is due. Nobody can create such a workload yet.
 
 ## Effect
 
 The harm depends on which write fails:
 
-- A failed write of the boot record leaves the folder with only the start. The worker then [can't use the folder](worker-workload-folder-unread.md) until a person moves it away.
+- A failed write of the boot record leaves the folder with only the instance record, which is the file `start` on `main`. The worker then [can't use the folder](worker-workload-folder-unread.md) until a person moves it away.
 - A workload whose marker write fails never starts its command, and ends.
 - A late write can still add the start time and the exit status. If the machine ends first, the server gets an end without one of them.
 

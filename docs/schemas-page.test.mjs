@@ -16,7 +16,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.AFAKT_PLAYWRIGHT
 const { chromium } = await import("playwright")
 
 // This test's folder is docs/, and the schemas are beside it.
-const files = globSync("../api/*/v*/*.json").map(file => file.replaceAll("\\", "/").slice("../api/".length))
+const files = globSync(["../api/*/v*/*.json", "../api/*/*/v*/*.json"]).filter(file => !file.endsWith(".pkg.json")).map(file => file.replaceAll("\\", "/").slice("../api/".length))
 
 const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, host: "127.0.0.1" } })
 const browser = await chromium.launch()
@@ -44,9 +44,9 @@ try {
     // The file with the most `$ref`s of this API.
     const source = file => readFileSync(`../api/${file}`, "utf8")
     const file = files.filter(file => file.startsWith(`${api}/`)).sort((a, b) => source(b).split('"$ref"').length - source(a).split('"$ref"').length)[0]
-    const [, version, name] = file.replace(/\.json$/, "").split("/")
+    const name = file.slice(file.lastIndexOf("/") + 1, -".json".length)
     const { title, $defs } = JSON.parse(source(file))
-    const path = `knowledge/engineering/schemas/${api}/${version}/${name}/`
+    const path = `knowledge/engineering/schemas/${file.replace(/\.json$/, "")}/`
 
     // A search finds a file by the name of a definition.
     await page.setViewportSize({ width: 1280, height: 900 })

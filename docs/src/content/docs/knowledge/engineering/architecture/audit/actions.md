@@ -103,10 +103,11 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 
 | Action | When | Kind | Holds |
 | --- | --- | --- | --- |
-| `agents.create` | A caller creates an [agent](../agents/execution.md), and the server its first launch. The launch's history has its end | `change` | Agent, launch, LLM profile, repository |
-| `agents.message` | Somebody gives the agent [more work](../agents/execution.md#more-work-for-an-agent). A launch starts if none is open | `change` | Agent, launch, and the message's ID, but not its text |
-| `agents.stop` | Somebody stops the agent | `after` | Agent, its open launch, and the reason |
-| `agents.delete` (proposed) | Somebody [deletes the agent](../agents/execution.md#launches-in-the-servers-database) | `change` | Agent, the IDs of its launches and sessions, and its workspace. A long list has more than one part |
+| `agent-tasks.create`, `agent-conversations.create` (proposed) | A caller creates a [task or conversation](../agents/tasks-and-conversations.md), and the server creates the internal agent behind it. For a new task, the server also creates its first launch, whose history has its end | `change` | Task or conversation, internal agent, launch (for a task), `llmProfiles`, repository |
+| `agent-conversations.message` (proposed) | Somebody sends a [message to a conversation](../agents/tasks-and-conversations.md#routes). An instance and launch start if none is open | `change` | Conversation, internal agent, launch, and the message's ID, but not its text |
+| `agent-tasks.cancel` (proposed) | Somebody cancels a [task](../agents/tasks-and-conversations.md#routes) | `after` | Task, internal agent, the instance and launch that ended, and the reason |
+| `agent-conversations.interrupt` (proposed) | Somebody interrupts a [conversation](../agents/tasks-and-conversations.md#routes) | `after` | Conversation, internal agent, the instance and launch that ended, and the reason |
+| `agent-tasks.delete`, `agent-conversations.delete` (proposed) | Somebody [deletes a task or conversation](../agents/execution.md#launches-in-the-servers-database), with the internal agent behind it | `change` | Task or conversation, internal agent, the IDs of its launches and sessions, and its workspace. A long list has more than one part |
 | `workloads.create`, `workloads.start`, `workloads.unpause` | A workload begins or goes on | `act` | Image digest, [security level](../workloads/security-presets.md), agent |
 | `workloads.stop`, `workloads.kill`, `workloads.pause`, `workloads.delete` | It ends or stands still | `after` | The reason |
 | `workloads.violate-protocol` | The guest [breaks the rules of its connection](../workloads/vm-control-api.md#mistakes-and-attacks). Written by the supervisor | `after` | Kind of violation, and the count |
@@ -116,15 +117,15 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 
 If the supervisor starts a quarantine by itself, it writes the record. The server writes one more when it closes the ports and revokes the launch, with the supervisor's as its cause. That one stays for a year.
 
-**`agents.delete` is a `change`, and not an `after` like `workloads.delete`** (proposed). It destroys the record of what the agent did, so it must not happen without an audit record. Later, IDs in other records lead nowhere, and the record of the deletion explains why. The agent's stored content goes after the transaction has committed.
+**`agent-tasks.delete` and `agent-conversations.delete` are `change`, and not `after` like `workloads.delete`** (proposed). They destroy the record of what the internal agent did, so they must not happen without an audit record. Later, IDs in other records lead nowhere, and the record of the deletion explains why. The stored content goes after the transaction has committed.
 
-**A long list of IDs needs more than one record** (proposed), as in [`audit.expire`](storage.md#expiry). The IDs of 1,000 launches alone take 39 KB, and one record has [at most 8 KiB](writing.md#limits). Without parts, nobody could ever delete such an agent.
+**A long list of IDs needs more than one record** (proposed), as in [`audit.expire`](storage.md#expiry). The IDs of 1,000 launches alone take 39 KB, and one record has [at most 8 KiB](writing.md#limits). Without parts, nobody could ever delete such a task or conversation.
 
-- **All parts and the deletion are in one transaction.** If the server can't write one part, the agent stays.
-- **Each part has the agent's ID, its own number, and the number of all parts.** That way, a reader notices a missing one. A short list has one part.
+- **All parts and the deletion are in one transaction.** If the server can't write one part, the task or conversation and its internal agent stay.
+- **Each part has the task's or conversation's ID, the internal agent's ID, its own number, and the number of all parts.** That way, a reader notices a missing one. A short list has one part.
 - **Each launch ID and each session ID is in one part, and in no other.** The workspace is in the first one.
 - **The IDs are objects of their part,** like the commits of a [push](#github). A search for a launch or a session then finds its deletion.
-- **A test deletes an agent with 1,000 launches.** Afterward, the database no longer has the agent, and each of its launch and session IDs is in one part and in no other.
+- **A test deletes a conversation with 1,000 launches.** Afterward, the database no longer has the conversation or its internal agent, and each of its launch and session IDs is in one part and in no other.
 
 ### Policy, configuration, and updates
 
@@ -154,7 +155,7 @@ Agents never act on GitHub themselves, and they can't have a pull merged. afakt 
 | Action | When | Kind | Holds |
 | --- | --- | --- | --- |
 | `forge.fetch` | afakt opens the way to a private repository | `act` | Repository, and the bytes |
-| `forge.push` | afakt pushes the commits that it has signed | `act` | Branch, the old commit, and each new one |
+| `forge.push` | A one-off workload from the maker's [snapshot](../workloads/snapshots.md#the-build-workflow) pushes the commits that the maker made | `act` | Branch, the old commit, and each new one |
 | `forge.open-pull-request`, `forge.comment`, `forge.review` | afakt writes on GitHub for an agent | `act` | Repository, kind, and the number |
 | `forge.merge` | afakt asks the forge to merge a pull | `act` | Repository, pull, head, and the verdicts and checks that allowed it |
 | `forge.withdraw-merge` | afakt takes a pull out of the merge queue | `after` | Repository, pull, and the reason |
@@ -234,7 +235,7 @@ These numbers are assumptions about one operator, with 100 launches a day of hal
 
 | What | Records |
 | --- | --- |
-| `agents.create`, and `certificates.issue` for its supervisor | 2 |
+| `agent-tasks.create` or `agent-conversations.message` (proposed), and `certificates.issue` for its supervisor | 2 |
 | The workload: create with its outcome, and delete | 3 |
 | Grants for the model, the fetch, and the push | 3 |
 | GitHub: fetch, push, and pull request, with an outcome each | 6 |

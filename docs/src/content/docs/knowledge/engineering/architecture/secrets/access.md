@@ -35,9 +35,8 @@ This page is for people and agents who build the API, the audit log, or a part o
 | --- | --- | --- | --- |
 | The person who runs afakt | Yes | No | Only through [reveal](#reveal) |
 | LLM gateway | Lists and views its own types, and can ask for a refresh | Its own types | |
-| Webhook receiver (proposed) | No | The webhook secret of a [forge connection](../project-management/integrations.md#parts-of-an-integration) | No |
-| Forge port (proposed) | No | The App's key of a forge connection | No |
-| `afakt` with `--local` | No | No. It asks the server to download the [private image](#tokens-for-private-images) | No |
+| Webhook receiver (proposed) | No | The webhook secret of a [forge provider](../project-management/integrations.md#parts-of-an-integration) | No |
+| Forge port (proposed) | No | The App's key of a forge provider | No |
 | A worker, or an agent with an identity of its own | No | No | No |
 | A workload | No | Through the gateway, which adds the credential outside the workload | No |
 
@@ -125,17 +124,17 @@ With `?dryRun=true`, a request only checks the caller, the options, the vendor's
 
 ### Creating a secret
 
-**`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes a Claude token, a saved sign-in of Codex or `agy`, and a token for GitHub packages. For an API key, the answer is `type-unavailable`.
+**`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes a Claude token, a saved sign-in of Codex or `agy`, a token for GitHub packages, an SSH key, and the key of a GitHub App. For an API key, the answer is `type-unavailable`.
 
 1. `POST /secrets?dryRun=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
 2. The person runs `claude setup-token` in another terminal. Then they paste the value at the hidden prompt of [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude). Later, the command runs the program from step 1 itself (proposed).
-3. `POST /secrets` has [`data`](types.md#data) too. The request's own schema leaves it open, and the server checks it against the schema of the type, then with the vendor, and stores it. The answer is the record. With `skipCheck`, there's no check. For `codex-login` and `github-packages-token`, the server refuses that option.
+3. `POST /secrets` has [`data`](types.md#data) too. The request's own schema leaves it open, and the server checks it against the schema of the type, then with the vendor, and stores it. The answer is the record. With `skipCheck`, there's no check. For `codex-login`, `github-packages-token`, and `ssh-key`, the server refuses that option.
 
 `rotate` is to take a new value in the same way (proposed). It has no route yet.
 
 The encoded `data` can have 32 KiB, and a whole request 64 KiB. The server applies the limit for the request before it reads the JSON. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.
 
-**The server creates secrets only with its own database on disk.** Otherwise, the answer is `secret-store-unavailable`, with a fixed message giving the reason and what to change: no store on this system, PostgreSQL, or a problem with the folder for sign-ins.
+**The server creates secrets with a [store](stores.md) for them.** With PostgreSQL, that's only the database, with `AFAKT_SECRET_KEY_FILE`. Otherwise, the answer is `secret-store-unavailable`, with a fixed message giving the reason and what to change. The reason is a system without a store, PostgreSQL without a key file, or a problem with the folder for sign-ins.
 
 [Each provider](providers.md#each-provider) says how a person gets the value of its type.
 

@@ -27,7 +27,7 @@ func (s Store) ReportAnswer(ctx context.Context, report worker.Report) (worker.A
 		return answer, err
 	}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		last, err := s.lockWorker(ctx, transaction, key)
 		if err != nil {
 			return err

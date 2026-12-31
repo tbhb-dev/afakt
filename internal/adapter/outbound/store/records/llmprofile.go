@@ -111,7 +111,7 @@ func (s Store) scanLLMProfile(
 	var (
 		record                       llmprofile.Record
 		key, project, secretKey      string
-		created, updated             storedTime
+		created, updated             dialect.Time
 		keyErr, projectErr, otherErr error
 	)
 
@@ -148,7 +148,7 @@ func (s Store) UpdateLLMProfileSecret(
 		return fmt.Errorf("prepare LLM profile: %w", err)
 	}
 
-	query := "UPDATE llm_profiles SET secret_id=$1, revision=revision+1, updated_at=" + s.now() +
+	query := "UPDATE llm_profiles SET secret_id=$1, revision=revision+1, updated_at=" + s.database.Now() +
 		" WHERE id=$2 AND revision=$3 RETURNING id"
 
 	return dialect.WriteOne(

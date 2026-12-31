@@ -103,7 +103,7 @@ This is what happens next if another workflow started the build:
 | `TooBig` | The work item workflow goes back to the plan. For a `Fix`, the operator gets a question |
 | `Outdated` | The pull workflow looks at the head that somebody else has pushed |
 | `Failed` | The starter tries again with another build, and the same maker gets the work. The third failure in a row leads to a question. [Faults](faults.md#faults) can lead to this result |
-| `Cancelled` | Whoever stopped the agent has also paused the work. After the pause, the starter begins another build |
+| `Cancelled` | Interrupting the maker's conversation ends the current turn and gives the build this result. The interruption also pauses the work. After the pause, the starter begins another build |
 
 An agent may also end with a question, because it can't go on without the answer. In that case, the build ends as `Failed` with a link to the question, and the starter waits. After the answer, the next build gives it to the same maker. This doesn't count as one of the three failures.
 
@@ -114,7 +114,7 @@ An agent may also end with a question, because it can't go on without the answer
 | `Delivered` | The pull, or the short report. The [pull workflow](../pull/index.md) goes on with the pull, and gives each `Fix` to the same maker |
 | `TooBig` | The measured size and the limit. The patch stays with the launch. They can ask for a smaller part |
 | `Failed`, `Outdated` | The reason, or the agent's question. They can ask again, with the answer in the new request |
-| `Cancelled` | Nothing more. Whoever stops the agent ends the build |
+| `Cancelled` | Nothing more. Interrupting the maker's conversation ends the turn, and the build ends as `Cancelled` |
 
 ## Open questions
 

@@ -45,13 +45,13 @@ After a review of a work item or a plan asked for changes, `Write` and `Plan` ca
 
 Sometimes a check or a merge fails for a reason outside the pull. The result of the `Fix` is then that reason, and afakt repeats the check or the merge.
 
-Some launches end without a result. Then the subject shows the failure. It still needs the work. Stopping an agent also [pauses](waiting.md#pauses) the work behind it.
+Some launches end without a result. Then the subject shows the failure. It still needs the work. Cancelling a task or interrupting a conversation also [pauses](waiting.md#pauses) the subject.
 
 ## Rights of each kind
 
-**Whatever isn't in this table, the server refuses** (proposed). afakt fixes an agent's rights when it creates the agent, and they follow from the kind of work that it's for. They [never widen](../agents/identity.md#rights-fixed-at-creation) after that. Every kind can ask questions and propose work items, and leave comments on its subject.
+**Whatever isn't in this table, the server refuses** (proposed). The grants for the work follow from its kind. [A task's rights can only shrink](../agents/identity.md#rights-fixed-at-creation). A conversation's rights can change through a [recorded change of its profile](../agents/tasks-and-conversations.md#changes-of-a-conversations-profile), within the caller's authority. Every kind can ask questions and propose work items, and leave comments on its subject.
 
-**A later launch of the agent has the same rights.** It can have another kind of work only if those rights are enough for it, as with `Build` and `Fix`. For anything else, afakt creates [another agent](workflows/agents.md#who-gets-the-work).
+**A later launch stays within the grants for its work.** It can take another kind of work only if its existing grants cover it, as with `Build` and `Fix`. Workflows don't change the profile of a conversation, so if the work needs different grants, afakt creates [another agent](workflows/agents.md#who-gets-the-work).
 
 | Kind | Besides its own result |
 | --- | --- |
@@ -79,7 +79,7 @@ The execution layer doesn't know the subject. When work management gives an agen
 
 The link doesn't repeat the agent, because each launch belongs to one. afakt writes the results into the link itself. It doesn't believe what an agent says about them.
 
-Somebody can also create an agent for no record at all, for example to look around in a repository. Its launch has no subject.
+Somebody can also create a task or conversation without a work management record, for example to look around in a repository. Its launch has no subject.
 
 ## The work items of a launch
 

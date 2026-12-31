@@ -9,6 +9,9 @@ x-afakt-synonyms:
   - label: instance
     status: admitted
     note: Where the context is clear.
+  - label: start
+    status: deprecated
+    note: Only the noun for one boot is deprecated; the verb stays.
 x-afakt-relations:
   derived-from: [../rfcs/archived/0008-workload-objects/index.md]
   distinct-from: [workload.md, agent-launch.md]

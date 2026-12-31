@@ -50,7 +50,7 @@ These are the calls from the [design of agents](../../agents/execution.md#agents
 **The maker stays,** because it knows the code and why it's like that. A new one takes over in these cases:
 
 1. Since the maker got its first work, the plan has changed.
-2. Its next work needs other rights or another agent profile. An agent's rights [never widen](../../agents/identity.md).
+2. Its next work needs different work grants or another agent profile. Work management gives that work to a new agent. A conversation can still gain rights through an [authorized, recorded change of its profile](../../agents/tasks-and-conversations.md#changes-of-a-conversations-profile). A task's agent can't gain rights, and workflows don't make such a change.
 3. Somebody has deleted the maker.
 4. Its last two reviews have both asked for changes.
 

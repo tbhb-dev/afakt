@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mb031s69fy798xy35p8d22sh
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: an agent spec has a restriction that no test has shown for its harness, mode, and image
+  if: an agent spec has a restriction that no test has shown for its harness and mode
   system: server
   shall: refuse it with an error that has the field's name
 x-afakt-reason: A limit that the harness ignores looks the same as one that works.
@@ -13,10 +13,6 @@ x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
-  other-image:
-    method: test
-    level: part
-    shows: Codex gets a list of commands, in an image that afakt's tests didn't use. The answer is an error for the list, and nothing starts.
   other-harness:
     method: test
     level: part

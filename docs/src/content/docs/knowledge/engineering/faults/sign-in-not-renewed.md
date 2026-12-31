@@ -62,7 +62,7 @@ Severity is 4, because people can lose that work. A person may also have to sign
 
 A refresh token may work only once. Google may refuse a spent one, and OpenAI ends a sign-in when an old one comes back. That matters in two cases:
 
-- **The server stops between the provider's answer and the keychain write.** The saved sign-in may then contain a spent token. A Codex renewal can take five minutes, but a stopping server waits only two.
+- **The server stops between the provider's answer and the write to the store.** The saved sign-in may then contain a spent token. A Codex renewal can take five minutes, but a stopping server waits only two.
 - **Codex saves a new sign-in that afakt can't take,** such as one whose access token doesn't end later. The saved refresh token is then probably spent, and the new one goes with the temporary home.
 
 Seen with Codex 0.171.0 on Linux and a stand-in for OpenAI: the server renewed a sign-in whose access token had ended, and a new access token that ended earlier gave the warning. The listed tests cover the rest with stand-ins.
@@ -73,7 +73,7 @@ Install a supported version of `agy` or `codex` on the server's computer. On a m
 
 ## Detection
 
-The gateway returns HTTP 403 with the code `sign-in-not-renewed`. The message includes `afakt couldn't renew its sign-in. Check the server log, keychain, network, and codex.`, or `agy` for an `agy` profile.
+The gateway returns HTTP 403 with the code `sign-in-not-renewed`. The message includes `afakt couldn't renew its sign-in. Check the server log, secret store, network, and codex.`, or `agy` for an `agy` profile.
 
 In its log, the server writes `sign-in-not-renewed` with the cause, such as `tool-failed: agy didn't renew the sign-in` or `tool-failed: Codex didn't renew the sign-in`. If it runs out of time to save a replacement during shutdown, it logs `new sign-in unsaved at shutdown`.
 
@@ -87,7 +87,7 @@ After a failed renewal, an unexpired token still works. Each model request waits
 
 After a failure, the server pauses new attempts for one minute. A later attempt sends the saved refresh token again, also when it's probably spent. A replacement from the program stays in the temporary home while the server saves it. If the keychain doesn't answer within 30 seconds, the server logs `sign-in-not-renewed`. It doesn't try to save the replacement again while the keychain can still write it. Other secrets keep working.
 
-Shutdown stops retries and gives the renewal and save up to two minutes to finish. Losing the database lock interrupts the wait. If the keychain already has the replacement, the next server can make it current when a workload next uses the sign-in.
+Shutdown stops retries and gives the renewal and save up to two minutes to finish. Losing the database lock interrupts the wait. If the store already has the replacement, the next server can make it current when a workload next uses the sign-in.
 
 ### What to do
 

@@ -49,7 +49,7 @@ With `workspaceDiff`, the host gets one patch from a commit to the files of an e
 
 ## Effect
 
-The caller doesn't get the change. The files stay on the workload's disk until somebody deletes the workload. Severity is 4, because the work goes with that disk.
+The caller doesn't get the change. The files stay on the workload's disk until somebody deletes the workload, which is the only way that's built. The plan also [deletes the disks of a finished workload](../architecture/workloads/storage.md#deletion-by-age) when its retention time is over, seven days after its end by default. Severity is 4, because the work goes with that disk.
 
 ## Cause
 

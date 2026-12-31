@@ -46,7 +46,7 @@ None.
 
 ## Detection
 
-The server logs `a signed webhook has a value in the wrong form`, with the name of the field, never with its value. GitHub's list of deliveries shows the status 422.
+The server logs the warning `refused webhooks` at most once a minute. Its `422` counts these webhooks since the last such warning, and `field` names the latest value in the wrong form, never with its value. After a warning, later refusals wait for the next refusal after a minute, so the warning can be late. GitHub's list of deliveries shows the status 422.
 
 ## Handling
 

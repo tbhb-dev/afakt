@@ -15,16 +15,16 @@ sidebar: {label: Overview, order: 0}
 
 These pages describe how the first version of afakt creates, keeps, uses, and replaces credentials for model vendors and GitHub. [Later](#later) lists what it leaves out.
 
-The server keeps secret records and audit entries in the database, and values in the macOS keychain. It [creates secrets](access.md#creating-a-secret) through its Unix socket. When a workload uses an `agy` or Codex sign-in close to expiry, the server [renews it](rotation.md) and saves a new version.
+The server keeps secret records and audit entries in the database, and values in the macOS keychain, or encrypted in the database with a [key file](stores.md#linux-server). It [creates secrets](access.md#creating-a-secret) through its Unix socket. When a workload uses an `agy` or Codex sign-in close to expiry, the server [renews it](rotation.md) and saves a new version.
 
 ## The whole in five minutes
 
-![afakt secret calls the secrets service in afakt server. The service calls a secret provider in the server, which runs the vendor's tool. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds it to a workload's model request. As a proposal, afakt gets an image token for local workloads.](./overview.d2)
+![afakt secret calls the secrets service in afakt server. The service calls a secret provider in the server, which runs the vendor's tool. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds it to a workload's model request.](./overview.d2)
 
 - **A secret has a [type](types.md) and a name,** such as `codex-login` and `codex-primary`.
 - **A person gets the value from the vendor,** with the vendor's own sign-in in their terminal, or as a key. Then they give it to afakt.
 - **A [secret provider](providers.md) cleans and checks it.** That's Go code in the server, one package for each type. It never talks to the person.
-- **The value goes into a [store](stores.md),** the system's keychain or encrypted files on a Linux server. The database has everything else.
+- **The value goes into a [store](stores.md),** the system's keychain, or the database itself, encrypted under a key from a file. The database has everything else.
 - **The LLM gateway uses it.** For each launch, it gets a [grant](access.md#grants), and adds the credential to requests that have already left the workload. An agent never sees a secret.
 - **The server [renews](rotation.md) a used `agy` or Codex sign-in** and saves the new version before the gateway uses it.
 - **Private images use a [token](access.md#tokens-for-private-images) that stays in the server.** On a Mac, the server downloads afakt's private image on `POST /api/v1/image-pulls` and checks its signature each time. No command or worker receives the token.

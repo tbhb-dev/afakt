@@ -26,3 +26,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: Webhooks with a valid signature arrive at ten times the limit. The server refuses the excess, and readers still get the events about afakt's own records.
+  update-during-flood:
+    method: test
+    level: part
+    shows: Requests without a valid signature, some of them slow, keep arriving at the address for webhooks. SIGHUP for an update still ends the server.

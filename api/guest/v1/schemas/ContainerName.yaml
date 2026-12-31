@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "string"
+description: "A container's name, unique in the workload. A DNS label."
+maxLength: 63
+pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"

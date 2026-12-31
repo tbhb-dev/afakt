@@ -34,6 +34,9 @@ generated:
 | A check fails | The server answers, but [can't do its job](../../../../../alarms/server-not-working.yaml) | New work fails or waits | Follow the help of the failed check |
 | No answer | The [server is down](../../../../../alarms/server-down.yaml), or the browser gets nothing from it | No agent can use a model, and nobody can start one | Start it, or find out what's between it and the browser |
 | The answer is old | Nothing about now | Unknown | Refresh |
+| A worker or a model account needs a person | The server itself is fine, and some agents can't work | Launches that need it wait or fail | Go to [Workers](workers.md) or [LLM profiles](llm-profiles.md) |
+
+Passed checks are quiet, without color and with nothing that asks for the person. A check that fails gets an outline, a mark, and the word Fails. That's all for now. [Color](../../design/foundations/color.mdx) keeps red and amber for alarms, and afakt doesn't raise any yet. The box is neutral until the fault has an alarm with a level of its own.
 
 Some faults that have a draft alarm don't show here. The keychain has no check, which means that the screen can report passed checks while the server can't [read a secret](../../../../../alarms/keychain-closed.yaml).
 
@@ -54,12 +57,23 @@ A check is an attribute of the server. Nobody does anything with a check alone, 
 
 This screen always shows one server and never a list, because each server has a web UI of its own at its own address.
 
+### What needs a person elsewhere
+
+This screen shows the health of the whole server, so it also says when something under it needs a person. Each such line has a count and leads to the screen with the details. With nothing to say, there's no line.
+
+| Line | Comes with |
+| --- | --- |
+| 1 of 3 workers needs you | The first version of [Workers](workers.md), which brings the list to the web listener |
+| 1 of 4 LLM profiles needs you | The first version of [LLM profiles](llm-profiles.md) |
+
+The lines come above the checks. At the end of the page, a small window would cut them off, and nobody would know to scroll. When the server's own check fails too, that box goes above these lines. A list that the screen couldn't read has no line, and the screen doesn't say that nothing needs a person.
+
 ## Calls to action
 
 | Action | When |
 | --- | --- |
 | Open the screen | First version |
-| Refresh. The screen also does it when its window gets the focus again | First version |
+| Refresh. The screen also does it when its window gets the focus again, and every 30 seconds while it's visible | First version |
 | [Restart when idle](../../../../../objects/server.yaml), after a sign-in | Later |
 
 Anyone who can open the address can open and refresh the screen.
@@ -75,6 +89,8 @@ The most important one comes first. The [catalog](../../../../../objects/server.
 | 3 | Version | It's the first question after an update, and in a report about a fault |
 | 4 | Time of the answer, by the browser's clock | An old answer says nothing about now |
 
+The address and the version share one quiet line under the first line. That keeps them in view in a small window.
+
 ### Checks
 
 Failed checks come first, and the others follow in the order of the catalog.
@@ -85,18 +101,20 @@ Failed checks come first, and the others follow in the order of the catalog.
 
 ## How old the answer may be
 
-A request goes out when the screen opens, on Refresh, and when the window gets the focus again. There's no timer, which means that a window left open can show an old answer. The time of the answer says how old.
+A fault has to show within minutes, also in a window that a person leaves open for hours. For that reason, the screen sends its requests again every 30 seconds for as long as somebody can see it. Nobody should notice a quick refresh unless it brings news. The results stay where they're shown, and an answer that takes longer than 200 ms turns a small spinner at the Refresh button. A request with no answer after ten seconds counts as failed. Hidden windows wait.
 
 ## States of the screen
 
 | State | When | First line | Below it |
 | --- | --- | --- | --- |
-| Loading | No answer has arrived | Asking the server | Nothing. No check looks passed or failed yet |
-| Passed | Every check is `true` | 3 of 3 checks pass | The checks |
-| Failed | At least one check is `false`. The status is still 200 | 1 of 3 checks fails | The failed checks with their meaning and help, then the others |
+| Loading | No answer has arrived after 200 ms | Asking the server | A [skeleton](../../design/patterns/loading.mdx) in place of the checks. No check looks passed or failed yet |
+| Refreshing | A refresh takes longer than 200 ms | As before it | As before it, with a spinner at the Refresh button |
+| Passed | Every check is `true` | 5 of 5 checks pass | The checks |
+| Failed | At least one check is `false`. The status is still 200 | 1 of 5 checks fails | The failed checks with their meaning and help, then the others |
 | Empty | The answer is `{"status":"ok"}`, because the server has nothing to check | The server answers | It has no checks |
+| Needs a person elsewhere | The checks pass, and a list has something for a person | 5 of 5 checks pass | [The lines](#what-needs-a-person-elsewhere), then the checks |
 | Half | One of the two routes fails | The part that arrived | Version unknown, or checks unknown |
 | Error | Both routes fail, and there's no older answer | The server doesn't answer | How to [start it](../../engineering/faults/server-crash.md#what-to-do) on its own computer |
-| Stale | A refresh fails, and there's an older answer | No answer since 14:05 | The old results. They no longer have the marks for passed and failed |
+| Stale | A refresh fails, and there's an older answer | No answer since 14:05 | The old results in the past tense, such as Passed, inside a dashed outline with the word Unknown and their time. The version gets the same time |
 
 A check that fails isn't an error of the screen. The server has answered, and its answer is what the person came for.
