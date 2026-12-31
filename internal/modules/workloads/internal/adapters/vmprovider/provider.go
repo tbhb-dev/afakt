@@ -106,6 +106,8 @@ type guest struct {
 	managed   bool        // It's from the server, so its folder always stays.
 	// life is the pipe of such a supervisor, which ends with this program.
 	life *os.File
+	// ungiven is why that supervisor didn't get what the worker writes into the pipe.
+	ungiven error
 }
 
 // RunInstance boots the instance from the server in the folder of instance, once, if it's
@@ -243,7 +245,8 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	go handle.reap(cmd, dir, lock, output)
 
 	if p.vouch != nil {
-		p.give(handle, given)
+		// A supervisor that got nothing ends without a boot, and ready says so.
+		handle.ungiven = p.give(handle, given)
 	}
 
 	return nil
