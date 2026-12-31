@@ -47,8 +47,8 @@ func (s workloadCreationServer) answer(
 		switch request := request.(type) {
 		case server.CreateWorkloadRequestObject:
 			return s.createWorkload(request)
-		case server.GetWorkloadStartRequestObject:
-			return s.getWorkloadStart(request)
+		case server.GetWorkloadInstanceRequestObject:
+			return s.getWorkloadInstance(request)
 		default:
 			return nil, errWrongRequest
 		}
@@ -100,12 +100,12 @@ func (workloadCreationServer) createWorkload(
 
 	return server.CreateWorkload201JSONResponse{
 		Body: workloads.Workload{
-			Id:           workloadID,
-			FirstStartID: startID,
-			Spec:         spec,
-			State:        workloads.WorkloadStateWaiting,
-			Name:         nil,
-			Reason:       nil,
+			Id:              workloadID,
+			FirstInstanceID: instanceID,
+			Spec:            spec,
+			State:           workloads.WorkloadStateWaiting,
+			Name:            nil,
+			Reason:          nil,
 		},
 		Headers: server.CreateWorkload201ResponseHeaders{Location: workloadLocation},
 	}, nil
@@ -175,16 +175,16 @@ func checkCredentialNames(credentials []workloads.WorkloadCredential) any {
 	return nil
 }
 
-func (workloadCreationServer) getWorkloadStart(
-	request server.GetWorkloadStartRequestObject,
+func (workloadCreationServer) getWorkloadInstance(
+	request server.GetWorkloadInstanceRequestObject,
 ) (any, error) {
-	if request.Id != workloadID || request.Start != startID {
+	if request.Id != workloadID || request.Instance != instanceID {
 		return nil, errWrongRequest
 	}
 
-	var answer server.GetWorkloadStart200JSONResponse
+	var answer server.GetWorkloadInstance200JSONResponse
 
-	answer.Id, answer.WorkloadID, answer.State = startID, workloadID, workloads.WorkloadStartStateWaiting
+	answer.Id, answer.WorkloadID, answer.State = instanceID, workloadID, workloads.WorkloadInstanceStateWaiting
 	answer.CreatedAt, answer.Command = "2026-12-30T14:00:00Z", []string{"/bin/echo", "hello world"}
 	answer.Stdout, answer.Stderr = workloads.WorkloadOutputStateOpen, workloads.WorkloadOutputStateOpen
 
@@ -335,29 +335,29 @@ func checkCreatedWorkload(
 	}
 
 	workload := created.JSON201
-	if workload.Id != workloadID || workload.FirstStartID != startID ||
+	if workload.Id != workloadID || workload.FirstInstanceID != instanceID ||
 		workload.State != workloads.WorkloadStateWaiting || !reflect.DeepEqual(workload.Spec, spec) {
 		t.Fatalf("created workload: %+v", workload)
 	}
 
-	checkFirstStart(t, client, workload)
+	checkFirstInstance(t, client, workload)
 }
 
-func checkFirstStart(
+func checkFirstInstance(
 	t *testing.T,
 	client *workloads.ClientWithResponses,
 	workload *workloads.Workload,
 ) {
 	t.Helper()
 
-	start, err := client.GetWorkloadStartWithResponse(
+	instance, err := client.GetWorkloadInstanceWithResponse(
 		t.Context(),
 		workload.Id,
-		workload.FirstStartID,
+		workload.FirstInstanceID,
 	)
-	if err != nil || start.JSON200 == nil || start.JSON200.Id != workload.FirstStartID ||
-		start.JSON200.WorkloadID != workload.Id || start.JSON200.State != workloads.WorkloadStartStateWaiting {
-		t.Fatalf("get first start: %v, %v", start, err)
+	if err != nil || instance.JSON200 == nil || instance.JSON200.Id != workload.FirstInstanceID ||
+		instance.JSON200.WorkloadID != workload.Id || instance.JSON200.State != workloads.WorkloadInstanceStateWaiting {
+		t.Fatalf("get first instance: %v, %v", instance, err)
 	}
 }
 

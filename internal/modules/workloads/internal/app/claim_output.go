@@ -22,8 +22,8 @@ var (
 	errOutputShort  = errors.New("the output is shorter than a part that was set out")
 )
 
-// progress is how far one output stream of a start is sent. Only the holder of the
-// start's turn uses it.
+// progress is how far one output stream of an instance is sent. Only the holder of the
+// instance's turn uses it.
 type progress struct {
 	acked   int       // The parts that the server has taken in this run.
 	cut     time.Time // When the last short part was cut.
@@ -36,11 +36,11 @@ type progresses struct {
 	streams map[string]*progress
 }
 
-func (p *progresses) of(start workloads.Folder, stream workloads.Stream) *progress {
+func (p *progresses) of(instance workloads.Folder, stream workloads.Stream) *progress {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	key := start.StartID + " " + string(stream)
+	key := instance.InstanceID + " " + string(stream)
 
 	if p.streams == nil {
 		p.streams = make(map[string]*progress)
@@ -56,16 +56,16 @@ func (p *progresses) of(start workloads.Folder, stream workloads.Stream) *progre
 // liveOutput sends what a running command has written, so that it can be read
 // before the command ends.
 func (d *delivery) liveOutput(
-	ctx context.Context, claim workloads.Claim, start workloads.Folder,
+	ctx context.Context, claim workloads.Claim, instance workloads.Folder,
 ) error {
 	buffer := make([]byte, domain.MaxOutputPartSize)
 
 	for _, stream := range []workloads.Stream{workloads.Stdout, workloads.Stderr} {
-		if d.sent.of(start, stream).stopped {
+		if d.sent.of(instance, stream).stopped {
 			continue
 		}
 
-		_, err := d.sendStream(ctx, claim, start, stream, buffer, false)
+		_, err := d.sendStream(ctx, claim, instance, stream, buffer, false)
 		if err != nil {
 			return fmt.Errorf("send %s: %w", stream, err)
 		}
@@ -77,17 +77,17 @@ func (d *delivery) liveOutput(
 // sendOutput sends the rest of the output before the end seals the streams. A
 // retry uses the same offsets and digests, because the sizes of the parts last.
 func (d *delivery) sendOutput(
-	ctx context.Context, claim workloads.Claim, start workloads.Folder, result *workloads.Result,
+	ctx context.Context, claim workloads.Claim, instance workloads.Folder, result *workloads.Result,
 ) error {
 	buffer := make([]byte, domain.MaxOutputPartSize)
 
 	for _, stream := range []workloads.Stream{workloads.Stdout, workloads.Stderr} {
-		output, err := d.sendStream(ctx, claim, start, stream, buffer, true)
+		output, err := d.sendStream(ctx, claim, instance, stream, buffer, true)
 		if err != nil {
 			return fmt.Errorf("send %s: %w", stream, err)
 		}
 
-		output.Missing = output.Missing || (start.Marker && result.ExitCode == nil)
+		output.Missing = output.Missing || (instance.Marker && result.ExitCode == nil)
 
 		if stream == workloads.Stdout {
 			result.Stdout = output
@@ -99,7 +99,7 @@ func (d *delivery) sendOutput(
 	return nil
 }
 
-// sending is one stream of a start on its way to the server.
+// sending is one stream of an instance on its way to the server.
 type sending struct {
 	part  workloads.OutputPart
 	file  io.ReadSeeker
@@ -108,9 +108,9 @@ type sending struct {
 }
 
 // open reads what's already set out of a stream, and how much of it may go. Both
-// streams of a start share a limit.
+// streams of an instance share a limit.
 func (d *delivery) open(
-	ctx context.Context, start workloads.Folder, stream workloads.Stream, file io.ReadSeeker,
+	ctx context.Context, instance workloads.Folder, stream workloads.Stream, file io.ReadSeeker,
 ) (sending, error) {
 	var out sending
 
@@ -119,18 +119,18 @@ func (d *delivery) open(
 		other = workloads.Stdout
 	}
 
-	sizes, err := d.Folders.Parts(ctx, start, stream)
+	sizes, err := d.Folders.Parts(ctx, instance, stream)
 	if err != nil {
 		return out, errors.Join(err)
 	}
 
-	taken, err := d.Folders.Parts(ctx, start, other)
+	taken, err := d.Folders.Parts(ctx, instance, other)
 	if err != nil {
 		return out, errors.Join(err)
 	}
 
 	out.file, out.sizes = file, sizes
-	out.limit = min(domain.MaxOutputStreamSize, domain.MaxOutputStartSize-total(taken))
+	out.limit = min(domain.MaxOutputStreamSize, domain.MaxOutputInstanceSize-total(taken))
 
 	return out, nil
 }
@@ -138,15 +138,15 @@ func (d *delivery) open(
 // sendStream sends the parts of a stream that the server hasn't taken. While the
 // command runs, final is false, and a part that isn't full waits until it's due.
 func (d *delivery) sendStream(
-	ctx context.Context, claim workloads.Claim, start workloads.Folder,
+	ctx context.Context, claim workloads.Claim, instance workloads.Folder,
 	stream workloads.Stream, buffer []byte, final bool,
 ) (workloads.ResultStream, error) {
 	var result workloads.ResultStream
 
-	file, err := d.Folders.OpenOutput(ctx, start, stream)
+	file, err := d.Folders.OpenOutput(ctx, instance, stream)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		result.Missing = start.Marker || start.RecordedEnd()
+		result.Missing = instance.Marker || instance.RecordedEnd()
 
 		return result, nil
 	case err != nil:
@@ -155,17 +155,17 @@ func (d *delivery) sendStream(
 
 	defer func() { _ = file.Close() }()
 
-	out, err := d.open(ctx, start, stream, file)
+	out, err := d.open(ctx, instance, stream, file)
 	if err != nil {
 		return result, err
 	}
 
 	out.part = workloads.OutputPart{
-		StartID: claim.StartID, WorkerID: claim.WorkerID, Run: claim.Run,
+		InstanceID: claim.InstanceID, WorkerID: claim.WorkerID, Run: claim.Run,
 		Reservation: claim.Reservation, Stream: stream, Offset: 0, Size: 0, Digest: "",
 	}
 
-	result, err = d.sendParts(ctx, start, &out, buffer, final)
+	result, err = d.sendParts(ctx, instance, &out, buffer, final)
 	if err != nil || result.Missing || !final || result.Size < out.limit {
 		return result, err
 	}
@@ -191,15 +191,15 @@ func omitted(file io.ReadSeeker, limit int64, probe []byte) (bool, error) {
 }
 
 func (d *delivery) sendParts(
-	ctx context.Context, start workloads.Folder, out *sending, buffer []byte, final bool,
+	ctx context.Context, instance workloads.Folder, out *sending, buffer []byte, final bool,
 ) (workloads.ResultStream, error) {
 	var result workloads.ResultStream
 
-	done := d.sent.of(start, out.part.Stream)
+	done := d.sent.of(instance, out.part.Stream)
 	result.Size = total(out.sizes[:min(done.acked, len(out.sizes))])
 
 	for ctx.Err() == nil {
-		data, err := d.nextPart(ctx, start, out, buffer, done, final)
+		data, err := d.nextPart(ctx, instance, out, buffer, done, final)
 		switch {
 		case errors.Is(err, errOutputShort):
 			// The rest of the file is gone.
@@ -238,11 +238,11 @@ func (d *delivery) sendParts(
 // nextPart returns the bytes of the first part that the server hasn't taken: one
 // that was set out before, or a new one. It returns no bytes if no part is due.
 func (d *delivery) nextPart(
-	ctx context.Context, start workloads.Folder, out *sending, buffer []byte,
+	ctx context.Context, instance workloads.Folder, out *sending, buffer []byte,
 	done *progress, final bool,
 ) ([]byte, error) {
 	if done.acked >= len(out.sizes) {
-		return d.newPart(ctx, start, out, buffer, done, final)
+		return d.newPart(ctx, instance, out, buffer, done, final)
 	}
 
 	size := out.sizes[done.acked]
@@ -258,7 +258,7 @@ func (d *delivery) nextPart(
 // newPart cuts the part after those that were set out, and stores its size before
 // it returns its bytes.
 func (d *delivery) newPart(
-	ctx context.Context, start workloads.Folder, out *sending, buffer []byte,
+	ctx context.Context, instance workloads.Folder, out *sending, buffer []byte,
 	done *progress, final bool,
 ) ([]byte, error) {
 	offset := total(out.sizes)
@@ -275,7 +275,7 @@ func (d *delivery) newPart(
 
 	out.sizes = append(out.sizes, int64(count))
 
-	err = d.Folders.KeepParts(ctx, start, out.part.Stream, out.sizes)
+	err = d.Folders.KeepParts(ctx, instance, out.part.Stream, out.sizes)
 	if err != nil {
 		return nil, errors.Join(err)
 	}

@@ -26,9 +26,9 @@ func Outputs(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	checkParts(t, fixture)
 }
 
-// streamCase is the streams of one start, as SQL sets them, and what it answers.
+// streamCase is the streams of one instance, as SQL sets them, and what it answers.
 type streamCase struct {
-	// rows are the values after start_id of the rows of workload_outputs.
+	// rows are the values after instance_id of the rows of workload_outputs.
 	rows           [][]any
 	stdout, stderr workloads.StreamState
 	missing        bool
@@ -64,28 +64,28 @@ func checkStreamStates(t *testing.T, fixture *contentFixture) {
 
 	ctx := t.Context()
 
-	read := func(start string) workloads.Start {
-		got, err := fixture.records.ReadStart(ctx, defaultProject,
-			fixture.parents[start], start)
+	read := func(instance string) workloads.Instance {
+		got, err := fixture.records.ReadInstance(ctx, defaultProject,
+			fixture.parents[instance], instance)
 		must(t, err)
 
 		return got
 	}
 
 	for _, row := range streamCases() {
-		start := fixture.start(ctx, t)
+		instance := fixture.instance(ctx, t)
 
 		const insert = `INSERT INTO workload_outputs
-			(start_id, stream, complete_size, expected_size, is_missing, sealed_at)
+			(instance_id, stream, complete_size, expected_size, is_missing, sealed_at)
 			VALUES ($1, $2, $3, $4, $5, $6)`
 
 		for _, values := range row.rows {
 			_, err := fixture.database.ExecContext(ctx, insert,
-				append([]any{fixture.key("workload_start", start)}, values...)...)
+				append([]any{fixture.key("workload_instance", instance)}, values...)...)
 			must(t, err)
 		}
 
-		got := read(start)
+		got := read(instance)
 		if got.Stdout.State() != row.stdout || got.Stderr.State() != row.stderr ||
 			got.OutputMissing != row.missing {
 			t.Errorf("%v: got %s, %s, missing %t, want %s, %s, %t", row.rows, got.Stdout.State(),
@@ -93,11 +93,11 @@ func checkStreamStates(t *testing.T, fixture *contentFixture) {
 		}
 	}
 
-	start := fixture.start(ctx, t)
-	execute(t, fixture.database, "UPDATE workload_starts SET is_output_missing=true")
+	instance := fixture.instance(ctx, t)
+	execute(t, fixture.database, "UPDATE workload_instances SET is_output_missing=true")
 
-	if !read(start).OutputMissing {
-		t.Error("the start's own mark doesn't show")
+	if !read(instance).OutputMissing {
+		t.Error("the instance's own mark doesn't show")
 	}
 }
 
@@ -107,18 +107,18 @@ func checkParts(t *testing.T, fixture *contentFixture) {
 	ctx := t.Context()
 	fixture.empty(t)
 
-	start := fixture.start(ctx, t)
-	key := fixture.key("workload_start", start)
+	instance := fixture.instance(ctx, t)
+	key := fixture.key("workload_instance", instance)
 
 	_, err := fixture.database.ExecContext(ctx, "INSERT INTO workload_outputs "+
-		"(start_id, stream, complete_size, is_missing) VALUES ($1, 'stdout', 4, false)", key)
+		"(instance_id, stream, complete_size, is_missing) VALUES ($1, 'stdout', 4, false)", key)
 	must(t, err)
 
 	part := func(offset int) error {
-		ref := fixture.unattached(ctx, t, start, "part")
+		ref := fixture.unattached(ctx, t, instance, "part")
 
 		_, err := fixture.database.ExecContext(ctx, "INSERT INTO workload_output_parts "+
-			"(start_id, stream, part_offset, size, digest, content_id) "+
+			"(instance_id, stream, part_offset, size, digest, content_id) "+
 			"VALUES ($1, 'stdout', $2, 4, $3, $4)",
 			key, offset, ref.Digest, fixture.key("workload_content", ref.ID))
 		if err == nil {
