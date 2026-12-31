@@ -540,14 +540,16 @@ func (s *stand) serve(join *worker.Join) *listener {
 	options.TLS.Certificates = []tls.Certificate{own}
 	options.Addresses = []string{"127.0.0.1:0"}
 
-	return &listener{URL: "https://" + run(s.t, mux, options), roots: roots}
+	return &listener{URL: "https://" + run(s.t, mux, options, s.logs), roots: roots}
 }
 
-// run runs the server of the programs on mux, and returns its address.
-func run(t *testing.T, mux *http.ServeMux, options httpserver.Options) string {
+// run runs the server of the programs on mux, which logs to logs, and returns its
+// address.
+func run(
+	t *testing.T, mux *http.ServeMux, options httpserver.Options, logs *logBuffer,
+) string {
 	t.Helper()
 
-	logs := new(logBuffer)
 	server := httpserver.New(slog.New(slog.NewTextHandler(logs, nil)), mux, options)
 	must(t, server.Start(t.Context()))
 
