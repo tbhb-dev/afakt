@@ -22,6 +22,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: "In `TestWorkloadAPICertificateNames` of `cmd/afakt-server-next`, a workload's certificate request names another workload, the server and a worker, and asks for an authority's rights. It gets the ordinary certificate of the workload in its token."
+  supervisor:
+    method: test
+    level: part
+    shows: "`TestNoCertificateOfAnotherWorkload` of `internal/modules/workloads/internal/adapters/workloadapi` has two workloads ask the server's own authority and routes. Each sends a request with the other workload's name in it. The answer still has the sender's own ID. A guest then refuses the other workload's certificate."
   proof-decides:
     method: test
     level: part

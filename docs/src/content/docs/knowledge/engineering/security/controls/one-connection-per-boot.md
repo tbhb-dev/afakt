@@ -24,8 +24,14 @@ x-afakt-code:
     names: [discardBoot]
   - file: internal/platform/spiffe/guestcheck/guestcheck.go
     names: [Read, Parse, ClientConfig]
-  - file: internal/modules/workloads/internal/adapters/bootfiles/credentials.go
-    names: [New]
+  - file: internal/modules/workloads/internal/adapters/bootfiles/bootfiles.go
+    names: [New, WriteInitrd, DiscardInitrd]
+  - file: internal/modules/workloads/internal/adapters/workloadapi/client.go
+    names: [Certificate]
+  - file: internal/modules/workloads/internal/adapters/vmprovider/certificate.go
+    names: [askCertificate]
+  - file: internal/modules/workloads/internal/adapters/vmprovider/machine.go
+    names: [addBootFiles, discardBootInitrd]
   - file: internal/modules/workloads/internal/adapters/supervisor/port.go
     names: [openPort, accept, pass]
   - file: internal/modules/workloads/afaktworkloadproxy/signin.go
@@ -53,6 +59,11 @@ x-afakt-requirements:
     text: In the new programs, the guest refuses a host without the workload's ID from an authority of its boot files.
     evidence:
       - test: internal/platform/spiffe/guestcheck/guestcheck_test.go#TestOnlyTheHostOfTheWorkload
+        shows: stand-in
+  - id: only-own-certificate
+    text: In the new programs, the supervisor takes only a certificate of its own workload, for its own key, from the server's authority, and no machine boots without one.
+    evidence:
+      - test: internal/modules/workloads/internal/adapters/workloadapi/certificate_server_test.go#TestNoCertificateOfAnotherWorkload
         shows: stand-in
   - id: host-with-wrong-clock
     text: In the new programs, a wrong clock in the guest doesn't stop it from accepting its host.
@@ -123,12 +134,12 @@ Until the [new programs replace the present ones](../../../rfcs/0018-module-layo
 
 | | `afakt` | `afakt-next` |
 | --- | --- | --- |
-| The supervisor shows | A certificate that signs itself. The guest has a copy | A certificate with the workload's SPIFFE ID, from an authority of this boot |
+| The supervisor shows | A certificate that signs itself. The guest has a copy | A certificate with the workload's SPIFFE ID, which the server signed |
 | The guest shows | A certificate of its own, with its key | Nothing |
-| The guest boots from | Both certificates, and the guest's key | The authority's certificate and the ID. Neither is a secret |
+| The guest boots from | Both certificates, and the guest's key | The certificates of the server's authority, and the ID. Neither is a secret |
 | The guest accepts | That one certificate | A certificate from that authority with that ID and no other, whatever its clock says |
 
-A new supervisor drops the authority's key once that key has signed the one certificate. It works this way until the server signs the certificate of a workload, as [RFC-0023](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-check) has it. At that point, the guest's files keep their form.
+In `afakt-next`, the supervisor [gets that certificate from the server](../../../rfcs/0023-spiffe-identities/lifecycle.md#the-start-of-a-workload). Before the virtual machine starts, it makes a new key and sends a certificate request with its token. It takes a certificate only if the certificate has its own workload's ID and that key, and if an authority of its trust bundle signed it. A boot without such a certificate fails. Once the proxy has the key, the supervisor clears its copy. The guest checks the certificate without a clock, so afakt doesn't renew it.
 
 A boot fails if no guest signs in within one minute. In `afakt`, it also fails if a guest shows another certificate.
 
@@ -141,6 +152,7 @@ A boot fails if no guest signs in within one minute. In `afakt`, it also fails i
 | The supervisor refuses a guest without the certificate of this boot. | `TestAnotherBoot`, `TestRefusedCertificates` |
 | After the sign-in, the port refuses connections, and no other one becomes a session. | `TestOneSession`, `TestStray` |
 | In the new programs, the guest refuses a host without the workload's ID from an authority of its boot files. | `TestOnlyTheHostOfTheWorkload` |
+| In the new programs, the supervisor takes only a certificate of its own workload, for its own key, from the server's authority, and no machine boots without one. | `TestNoCertificateOfAnotherWorkload` |
 | In the new programs, a wrong clock in the guest doesn't stop it from accepting its host. | `TestAWrongClock` |
 | In the new programs, what the guest boots from has no private key of the connection. | `TestNoPrivateKey`, `TestTheHostDrivesTheGuest` |
 | In the new programs, the first connection whose handshake completes is the only one of the boot, also while that handshake runs. | `TestASecondConnectionGetsNothing` |
@@ -163,4 +175,4 @@ A boot fails if no guest signs in within one minute. In `afakt`, it also fails i
 
 `Start` in [`guest.go`](../../../../../../../../internal/adapter/supervisor/guest.go) waits for the sign-in, and `settle` closes the port. [`bootfiles.go`](../../../../../../../../internal/support/guestconn/bootfiles.go) writes and discards the file with the key. The supervisor calls it in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and other commands do in [`lost.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost.go).
 
-In the new programs, [`port.go`](../../../../../../../../internal/modules/workloads/internal/adapters/supervisor/port.go) passes the guest's connections on and closes the port, and `signIn` in [`signin.go`](../../../../../../../../internal/modules/workloads/afaktworkloadproxy/signin.go) takes the first one whose handshake completes. `New` in [`credentials.go`](../../../../../../../../internal/modules/workloads/internal/adapters/bootfiles/credentials.go) makes the boot's certificates, and the guest checks its host with [`guestcheck.go`](../../../../../../../../internal/platform/spiffe/guestcheck/guestcheck.go).
+In the new programs, [`port.go`](../../../../../../../../internal/modules/workloads/internal/adapters/supervisor/port.go) passes the guest's connections on and closes the port, and `signIn` in [`signin.go`](../../../../../../../../internal/modules/workloads/afaktworkloadproxy/signin.go) takes the first one whose handshake completes. `Certificate` in [`client.go`](../../../../../../../../internal/modules/workloads/internal/adapters/workloadapi/client.go) gets the host's certificate from the server, `New` in [`bootfiles.go`](../../../../../../../../internal/modules/workloads/internal/adapters/bootfiles/bootfiles.go) makes the guest's two files, and the guest checks its host with [`guestcheck.go`](../../../../../../../../internal/platform/spiffe/guestcheck/guestcheck.go).

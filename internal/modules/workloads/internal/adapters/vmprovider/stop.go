@@ -96,7 +96,7 @@ func discardBoot(dir string, shape vmfiles.Shape) error {
 	bootPath := filepath.Join(dir, bootDir)
 
 	return errors.Join(
-		bootfiles.DiscardInitrd(filepath.Join(bootPath, signedInitrd)), os.RemoveAll(bootPath),
+		bootfiles.DiscardInitrd(filepath.Join(bootPath, bootInitrd)), os.RemoveAll(bootPath),
 		shape.Cut(filepath.Join(dir, shape.DiskName(workDisk))),
 		shape.Discard(filepath.Join(dir, shape.DiskName(scratchDisk))),
 	)

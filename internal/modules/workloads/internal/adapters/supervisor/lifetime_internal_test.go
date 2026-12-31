@@ -105,7 +105,7 @@ func verifyParentDeath(t *testing.T, mode string) {
 	defer func() { _ = parent.Close() }()
 
 	boot := new(vmprovider.Boot)
-	boot.ID, boot.Identity, boot.ServerSocket = "wl_death", fixture.host, filepath.Join(
+	boot.ID, boot.Identity, boot.ServerSocket = "wl_death", fixture.identity(), filepath.Join(
 		fixture.dir,
 		"unused.sock",
 	)

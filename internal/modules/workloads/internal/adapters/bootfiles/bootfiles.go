@@ -5,6 +5,7 @@ package bootfiles
 
 import (
 	"bytes"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
@@ -25,6 +27,44 @@ const (
 	fileMode   = 0o100600
 	private    = 0o600
 )
+
+// Guest is what a workload's boot files carry to its guest. Neither is a secret.
+type Guest struct {
+	Authorities []byte // PEM. The authorities that the guest trusts.
+	WorkloadID  []byte // The SPIFFE ID that the host has to show, on one line with its newline.
+}
+
+// New returns the boot files of the guest of the workload with this ID: the authorities of the trust bundle, which is
+// JSON in the SPIFFE format, and the workload's ID in the bundle's trust domain.
+func New(trustDomain string, trustBundle []byte, workloadID string) (Guest, error) {
+	var (
+		guest    Guest
+		bundle   spiffe.Bundle
+		workload spiffe.ID
+	)
+
+	domain, err := spiffe.ParseTrustDomain(trustDomain)
+	if err == nil {
+		bundle, err = spiffe.ParseBundle(domain, trustBundle)
+	}
+
+	if err == nil {
+		workload, err = spiffe.WorkloadID(domain, workloadID)
+	}
+
+	if err != nil {
+		return guest, fmt.Errorf("the guest's boot files: %w", err)
+	}
+
+	for _, authority := range bundle.Authorities() {
+		block := &pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: authority.Raw}
+		guest.Authorities = append(guest.Authorities, pem.EncodeToMemory(block)...)
+	}
+
+	guest.WorkloadID = []byte(workload.String() + "\n")
+
+	return guest, nil
+}
 
 // WriteInitrd copies the initramfs at source to a new file at target, which
 // only its user can read, and appends g's files. End it with [DiscardInitrd].

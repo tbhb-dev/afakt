@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
@@ -52,7 +51,9 @@ func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) err
 
 	go func() { <-signals; stopping.request(true, nil) }()
 
-	err := serve(stopping, superviseFn, driver)
+	var none attachment
+
+	err := serve(stopping, superviseFn, driver, none)
 	if err == nil || errors.Is(err, errEnded) || stopping.stopped.Err() != nil {
 		return err
 	}
@@ -62,7 +63,14 @@ func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) err
 	return unasked(err, exit)
 }
 
-func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
+// serve boots the plan on the standard input. attached is what a boot without a worker's pipe has, as only a
+// test's can. The pipe of a plan with a client takes its place.
+func serve(
+	stopping *halt,
+	superviseFn Supervise,
+	driver func(dir string) hypervisor.Driver,
+	attached attachment,
+) error {
 	// Recorded here, so a worker that dies right after the start leaves it behind.
 	err := recordProcess(".", os.Getpid())
 	if err != nil {
@@ -84,8 +92,6 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 	}
 
 	defer removeBoot(".")
-
-	var attached attachment
 
 	if plan.Client != nil {
 		attached, err = fromWorker(*plan.Client, stopping)
@@ -223,11 +229,19 @@ func (plan boot) run(
 		return err
 	}
 
-	defer discardSigned()
+	defer discardBootInitrd()
 
-	spec, identity, err := plan.signedMachine(context.WithoutCancel(ctx))
+	asked := askCertificate(ctx, attached.access, plan.Spec.Labels[idLabel])
+
+	spec, err := plan.bootMachine(context.WithoutCancel(ctx), attached.access)
 	if err != nil {
 		return errors.Join(err)
+	}
+
+	// Nothing boots without the certificate of its host.
+	host := <-asked
+	if host.err != nil {
+		return host.err
 	}
 
 	machine, err := driver(bootDir).Start(ctx, spec)
@@ -238,14 +252,14 @@ func (plan boot) run(
 
 	return recordMain(plan.records, func(exit mainExit, over <-chan struct{}) error {
 		return plan.runGuest(
-			ctx, machine, identity, room, attached, superviseFn, exit, over, finish,
+			ctx, machine, host, room, attached, superviseFn, exit, over, finish,
 		)
 	})
 }
 
 //coverage:ignore Only a signed supervisor opens a live guest session.
 func (plan boot) runGuest(
-	ctx context.Context, machine hypervisor.VM, identity bootfiles.Identity,
+	ctx context.Context, machine hypervisor.VM, host hostCertificate,
 	room *reception, attached attachment, superviseFn Supervise,
 	exit mainExit, over <-chan struct{}, finish finishGuest,
 ) error {
@@ -271,12 +285,12 @@ func (plan boot) runGuest(
 		Receipt:      receipt,
 		ServerSocket: plan.modelSocket(),
 		Guest:        machine.Guest(),
-		Identity:     identity,
+		Identity:     host.identity,
 		Create:       create,
 		Input:        input,
 		AllowPrivate: plan.Spec.AllowPrivate,
 		Model:        plan.Model,
-		SignedIn:     func() { room.signedIn.Store(true); discardSigned() },
+		SignedIn:     func() { room.signedIn.Store(true); discardBootInitrd() },
 		OnAttach:     nil,
 		Created:      nil,
 		Ran:          nil,

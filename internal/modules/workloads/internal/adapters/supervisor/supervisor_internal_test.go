@@ -37,8 +37,10 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
 
 const (
@@ -154,6 +156,12 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	t.Cleanup(got.Close)
+
+	// The proxy has the key, and the supervisor's copy is gone.
+	key := instance.Identity.Key.Reveal()
+	if len(key) == 0 || !slices.Equal(key, make([]byte, len(key))) {
+		t.Error("the supervisor still has the host's key")
+	}
 
 	sessionState, ok := got.(*session)
 	if !ok {
@@ -348,11 +356,38 @@ type world struct {
 	dir        string
 	supervisor Supervisor
 	guest      *testGuest
-	host       bootfiles.Identity
-	peer       guestcheck.Host
-	dialed     net.Conn // the guest's end of the connection of the latest instance
+	// certificate and key are what the host shows, as a server's authority signs them.
+	certificate, key []byte
+	peer             guestcheck.Host
+	dialed           net.Conn // the guest's end of the connection of the latest instance
 	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
 	stray, silent bool
+}
+
+// hostOf makes a server's authority, a certificate of the workload from it with its key, and the guest that the
+// boot files of that authority make.
+func hostOf(t *testing.T, workloadID string) ([]byte, []byte, guestcheck.Host) {
+	t.Helper()
+
+	authority := spiffetest.NewAuthority(t, workloadapitest.Domain)
+	certificate := authority.Workload(t, workloadID)
+
+	bundle := workloadapitest.AccessTo(t, authority, "").TrustBundle
+	files, errFiles := bootfiles.New(workloadapitest.Domain, bundle, workloadID)
+	peer, errPeer := guestcheck.Parse(files.Authorities, files.WorkloadID)
+	key, errKey := x509.MarshalPKCS8PrivateKey(certificate.PrivateKey)
+
+	err := errors.Join(errFiles, errPeer, errKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return certificate.Certificate[0], key, peer
+}
+
+// identity is what a boot gets of the host, with a copy of the key that its supervisor clears.
+func (fixture *world) identity() vmprovider.Identity {
+	return vmprovider.Identity{Certificate: fixture.certificate, Key: handover.NewKey(fixture.key)}
 }
 
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
@@ -363,14 +398,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 	t.Cleanup(cancel)
 
 	dir := t.TempDir()
-	identity, boot, errBoot := bootfiles.New("wl_1")
-
-	peer, errPeer := guestcheck.Parse(boot.Authorities, boot.WorkloadID)
-
-	err := errors.Join(errBoot, errPeer)
-	if err != nil {
-		t.Fatal(err)
-	}
+	certificate, key, peer := hostOf(t, "wl_1")
 
 	files, err := os.OpenRoot(dir)
 	if err != nil {
@@ -398,8 +426,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
 		},
-		host:   identity,
-		peer:   peer,
+		certificate: certificate, key: key, peer: peer,
 		dialed: nil, stray: false, silent: false,
 	}
 }
@@ -428,7 +455,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		InstanceID:   "instance-1",
 		Access:       api.Access,
 		Guest:        guest,
-		Identity:     fixture.host,
+		Identity:     fixture.identity(),
 		Create:       containerCreate(),
 		Input:        nil,
 		AllowPrivate: nil,

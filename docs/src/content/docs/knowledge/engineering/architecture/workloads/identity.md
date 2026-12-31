@@ -84,7 +84,7 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 | Key | Made by | Kept in | Lifetime | Good for |
 | --- | --- | --- | --- | --- |
 | Control key, 32 random bytes | Worker | Workload configuration | The workload | Using the control socket |
-| Host certificate of the guest-proxy connection, and its key | Supervisor | Proxy. The guest has neither | One boot | Authenticating the proxy to the guest |
+| Host certificate of the guest-proxy connection, and its key | The server signs the certificate, for a key that the supervisor makes | Proxy. The guest has neither | One boot | Authenticating the proxy to the guest |
 | Certificate and key for `dns.afakt.internal` | Supervisor | Guest | One boot | Encrypted name lookups inside the guest (proposed) |
 | Supervisor key | Supervisor | Its memory | About an hour | The supervisor-server connection |
 | Key of the audit chain (proposed) | Supervisor | Its memory | One start of the supervisor | Signing [audit records](../audit/integrity.md#the-chain). The server gets the public half with the first certificate request |
@@ -94,7 +94,7 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 
 - **None of them is in an argument, the environment, or a log.**
 - **The hypervisor process can't read any of them** except the certificate and key for `dns.afakt.internal`, which are in the boot files of its own guest.
-- **The server's authority doesn't sign the host certificate yet.** Until the supervisor gets its certificate from the server, it makes an authority for each boot in memory and signs that one certificate with it. The authority's key then goes.
+- **The host certificate isn't renewed.** The supervisor gets it before the boot. Its one reader is the guest, which checks it at each connection without a clock.
 - **Credentials for models, forges, and other services are never on this list.** They don't enter the workload. People store them on the server with `afakt secret`. [Network credentials](network-credentials.md) has the details.
 
 ## From the guest to the host
@@ -174,7 +174,7 @@ On `main`, the first iteration has these differences:
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
 - **The guest signs in.** For each boot, `afakt` makes two certificates and puts the guest's files into its initrd. `afakt-next` works as [From the guest to the host](#from-the-guest-to-the-host) says. [One connection for each boot](../../security/controls/one-connection-per-boot.md) compares them.
 - **The supervisor of a local workload has no certificate.** On macOS and Linux, the server takes model requests on a Unix socket (`link.sock`) that only its own user can open. It treats every program of that user as a supervisor. Certificates come with the worker.
-- **Workers of the new programs have certificates.** `afakt-worker-next` joins over TLS, and no worker route is on `link.sock` anymore. Its supervisors and their proxies still use that socket until they have tokens, so it runs workloads only on the server's computer.
+- **Workers of the new programs have certificates.** `afakt-worker-next` joins over TLS, and no worker route is on `link.sock` anymore. Its supervisors have tokens, with which they get their credentials and their host certificates over the workload API. Model requests still go over that socket, so a workload with a model account runs only on the server's computer.
 - **SPIFFE IDs and certificates** come with the server. Commands in a local workload don't need them.
 
 ## Open questions

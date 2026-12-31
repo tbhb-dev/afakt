@@ -378,7 +378,7 @@ func TestMachineChecksScratch(t *testing.T) {
 		}
 	}
 
-	checkSigned(t, plan, spec)
+	checkBootInitrd(t, plan, spec)
 
 	writeLate(t, filepath.Join(plan.Templates, scratchDisk))
 	t.Chdir(t.TempDir())
@@ -389,15 +389,15 @@ func TestMachineChecksScratch(t *testing.T) {
 	}
 }
 
-func checkSigned(t *testing.T, plan boot, spec workloads.Machine) {
+func checkBootInitrd(t *testing.T, plan boot, spec workloads.Machine) {
 	t.Helper()
 
 	err := os.WriteFile(filepath.Join(plan.Assets, "initrd"), nil, privateFile)
-	_, signErr := sign(&spec, "workload_01made0up")
+	filesErr := addBootFiles(&spec, madeUpAccess(t), "workload_01made0up")
 	folder, folderErr := os.Stat(bootDir)
 	file, fileErr := os.Stat(spec.Initrd)
 
-	err = errors.Join(err, signErr, folderErr, fileErr)
+	err = errors.Join(err, filesErr, folderErr, fileErr)
 	private := folder != nil && folder.Mode().Perm() == privateDir &&
 		file != nil && file.Mode().Perm() == privateFile && file.Size() > 0
 
@@ -405,7 +405,7 @@ func checkSigned(t *testing.T, plan boot, spec workloads.Machine) {
 		t.Fatal(folder, file, err)
 	}
 
-	discardSigned()
+	discardBootInitrd()
 
 	left, err := os.ReadDir(bootDir)
 	if err != nil || len(left) != 0 {
