@@ -83,6 +83,7 @@ go_test(
     name = "afakt-server-next_test",
     size = "medium",
     srcs = [
+        "agents_test.go",
         "events_test.go",
         "main_test.go",
         "modules_test.go",
@@ -116,6 +117,7 @@ go_test(
         "//internal/platform/temporalserver",
         "//internal/platform/typeid",
         "//sdk/go",
+        "//sdk/go/agents",
         "//sdk/go/common",
         "//sdk/go/models",
         "//sdk/go/secrets",
