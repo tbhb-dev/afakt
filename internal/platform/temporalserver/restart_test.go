@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -50,7 +51,11 @@ func TestMain(m *testing.M) {
 	_, _ = os.Stdout.WriteString("serving " + run.Address() + "\n")
 	_, _ = io.Copy(io.Discard, os.Stdin)
 
-	run.Stop()
+	err = run.Stop()
+	if err != nil {
+		panic(err)
+	}
+
 	os.Exit(0)
 }
 
@@ -216,6 +221,23 @@ func checkRestart(t *testing.T, stop func(serverProcess, *testing.T)) {
 	}
 
 	second.stop(t)
+	checkWhole(t, folder)
+}
+
+// checkWhole looks for what a stopped server left in the write-ahead log of the history.
+// Somebody who copies builtin-temporal.db alone would lose it.
+func checkWhole(t *testing.T, folder string) {
+	t.Helper()
+
+	info, err := os.Stat(filepath.Join(folder, "builtin-temporal.db-wal"))
+
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil || info == nil:
+		t.Error(err)
+	case info.Size() > 0:
+		t.Errorf("a stopped server left %d bytes in the log of its history", info.Size())
+	}
 }
 
 // awaitTimer waits until the workflow has started its timer, so it's in the middle.
@@ -238,11 +260,15 @@ func awaitTimer(ctx context.Context, t *testing.T, conn client.Client, id string
 	}
 }
 
-// checkPrivate looks at the files of the history, which only this account may read.
+// checkPrivate looks at the files of the history, which only this account may read. A
+// running server has a write-ahead log, with which a commit waits for the disk once.
 func checkPrivate(t *testing.T, folder string) {
 	t.Helper()
 
-	for _, name := range []string{"builtin-temporal.db", "builtin-temporal.port"} {
+	for _, name := range []string{
+		"builtin-temporal.db", "builtin-temporal.db-wal", "builtin-temporal.db-shm",
+		"builtin-temporal.port",
+	} {
 		info, err := os.Stat(filepath.Join(folder, name))
 		if err != nil || info == nil {
 			panic(err) // The analyzer needs a terminating path.

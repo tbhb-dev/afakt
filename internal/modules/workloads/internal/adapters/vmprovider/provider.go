@@ -104,11 +104,12 @@ type guest struct {
 }
 
 // RunInstance boots the instance from the server in the folder of instance, once, if it's
-// due and the worker has the room.
+// due and the worker has the room. run is the current one of the worker's program,
+// which the boot names to the server.
 func (p Provider) RunInstance(
-	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
 ) error {
-	return p.bootOnce(ctx, instance, room, p.launchInstance)
+	return p.bootOnce(ctx, instance, run, room, p.launchInstance)
 }
 
 func (p Provider) controlSocket(dir string) string {

@@ -63,6 +63,8 @@ func TestMain(m *testing.M) {
 		run = githubProxy
 	case supervisorFixture:
 		run = runFixtureParent
+	case restartFixture:
+		run = runRestartSupervisor
 	default:
 		os.Exit(m.Run())
 	}
@@ -135,6 +137,8 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	instance := fixture.instance(ctx, http.StatusOK)
 	exits := make(chan int, 1)
 	instance.Exited = func(code int) { exits <- code }
+	// A list of its own, so that a write into the boot's shared one would show.
+	instance.Create.Env = new([]string{"FIXTURE=1"})
 
 	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
@@ -158,6 +162,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, instance.Receipt)
+	verifySidecar(ctx, t, fixture, sessionState, instance.Create)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -171,6 +176,40 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 
 	verifySession(ctx, t, fixture, sessionState, create.Name, exits)
 	fixture.noSecretInFiles()
+}
+
+func verifySidecar(
+	ctx context.Context,
+	t *testing.T,
+	fixture *world,
+	sessionState *session,
+	raw guestclient.ContainerCreate,
+) {
+	t.Helper()
+
+	raw.Name = "sidecar"
+
+	_, err := sessionState.guest.CreateContainerWithResponse(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sidecar := receive(ctx, t, fixture.guest.created)
+	if sidecar == nil || sidecar.Name != raw.Name {
+		t.Fatal("the guest did not create the other container")
+
+		return
+	}
+
+	for _, setting := range sidecar.Env {
+		if strings.HasPrefix(setting, "GH_TOKEN=") || strings.HasPrefix(setting, "GITHUB_TOKEN=") {
+			t.Fatal("the other container received a credential placeholder")
+		}
+	}
+
+	if leaks(fmt.Append(nil, sidecar)) {
+		t.Fatal("the other container received a token")
+	}
 }
 
 func verifySession(
@@ -339,6 +378,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			created:     make(chan workloads.GuestContainer, 1),
 			exited:      make(chan struct{}),
 			output:      new(testOutput),
+			input:       new(testInput),
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
 		},
@@ -375,6 +415,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
+		Input:        nil,
 		AllowPrivate: nil,
 		Model:        nil,
 		SignedIn:     nil,
@@ -391,6 +432,8 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
+
+			StdinContent: nil,
 		},
 		ServerSocket: server.Addr().String(),
 	}
@@ -492,25 +535,6 @@ func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
 	return listener
 }
 
-func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, status int) {
-	query := request.URL.Query()
-	if request.Method != http.MethodGet || query.Get("id") != "worker-1" ||
-		query.Get("run") != "13" || query.Get("reservation") != "31" {
-		writer.WriteHeader(http.StatusBadRequest)
-
-		return
-	}
-
-	writer.Header().Set("Content-Type", "application/json")
-	writer.Header().Set("Cache-Control", "no-store")
-	writer.WriteHeader(status)
-	_, _ = fmt.Fprintf(
-		writer,
-		`{"credentials":[{"name":"github","kind":"github-token","token":%q}]}`,
-		testToken,
-	)
-}
-
 func answerModel(writer http.ResponseWriter, request *http.Request) {
 	head := request.Header
 
@@ -546,36 +570,13 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 	verifyTrust(t, create)
 }
 
-func verifyTrust(t *testing.T, create workloads.GuestContainer) {
-	t.Helper()
-
-	ca := x509.NewCertPool()
-	if !ca.AppendCertsFromPEM([]byte(create.CACertificate)) ||
-		!slices.Contains(create.Names, egress.ModelName) {
-		t.Fatal("the guest did not receive the model name and proxy authority")
-	}
-
-	for _, entry := range []string{
-		"ANTHROPIC_BASE_URL=https://llm.afakt.internal", "CLAUDE_CODE_OAUTH_TOKEN=placeholder",
-		"NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem", "CURL_CA_BUNDLE=/.afakt/ca/bundle.pem",
-		"SSL_CERT_FILE=/.afakt/ca/bundle.pem", "GIT_SSL_CAINFO=/.afakt/ca/bundle.pem",
-	} {
-		if !slices.Contains(create.Env, entry) {
-			t.Errorf("the guest is missing %s", entry)
-		}
-	}
-
-	if leaks(fmt.Append(nil, create)) {
-		t.Fatal("the guest's container definition exposed a token")
-	}
-}
-
 type testGuest struct {
 	guestapi.Operations
 
 	created     chan workloads.GuestContainer
 	exited      chan struct{}
 	output      *testOutput
+	input       *testInput
 	connections chan *testConnection
 	accepted    chan *testConnection
 }
@@ -583,7 +584,7 @@ type testGuest struct {
 func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
 	var process testProcess
 
-	process.exited = g.exited
+	process.exited, process.input = g.exited, g.input
 
 	return workloads.GuestTask{Process: process, Output: g.output}, nil
 }
@@ -893,9 +894,21 @@ func (d fixtureDialer) Dial(
 func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certificate {
 	t.Helper()
 
-	public, key, err := ed25519.GenerateKey(rand.Reader)
+	identity, err := newCertificate(name, usage)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	return identity
+}
+
+// newCertificate is [certificate] for a fixture that runs as its own program.
+func newCertificate(name string, usage x509.ExtKeyUsage) (tls.Certificate, error) {
+	var identity tls.Certificate
+
+	public, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return identity, fmt.Errorf("make a key: %w", err)
 	}
 
 	cert := new(x509.Certificate)
@@ -909,14 +922,12 @@ func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certific
 
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, public, key)
 	if err != nil {
-		t.Fatal(err)
+		return identity, fmt.Errorf("sign a certificate: %w", err)
 	}
-
-	var identity tls.Certificate
 
 	identity.Certificate, identity.PrivateKey = [][]byte{der}, key
 
-	return identity
+	return identity, nil
 }
 
 func (fixture *world) noSecretInProcess(pid int) {

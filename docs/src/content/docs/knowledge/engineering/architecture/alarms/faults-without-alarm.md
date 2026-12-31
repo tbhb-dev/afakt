@@ -39,6 +39,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [afakt can't delete a workload's files](../../faults/files-undeletable.md)
 - [GitHub can't check a new token](../../faults/github-token-check-unavailable.md)
 - [A workload fails to start](../../faults/guest-boot-fails.md)
+- [A Windows session refuses the link to the current version](../../faults/windows-junction-refused.md)
 - [The connection to a guest breaks](../../faults/guest-connection-breaks.md)
 - [A workload's guest stops answering](../../faults/guest-stops-answering.md)
 - [Something damages an image's disk in the cache](../../faults/image-disk-damaged.md)
@@ -91,7 +92,7 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 - [The model provider is down or doesn't answer](../../faults/provider-unreachable.md)
 - [afaktup can't read the record of its last update](../../faults/update-record-damaged.md)
 - [An account reaches its usage limit](../../faults/usage-limit-reached.md)
-- [The user isn't signed in at the Mac's screen](../../faults/user-not-signed-in.md)
+- [The user isn't signed in](../../faults/user-not-signed-in.md)
 
 ## Another alarm covers it
 

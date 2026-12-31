@@ -4,6 +4,9 @@
 // Package programs says where the installed programs of one user live on a host
 // system, and moves the links that choose a version of them. Each system has its
 // driver in a file of its own, and [New] returns the one of the present system.
+//
+// It also says where a vendor's program is, such as claude, and what environment
+// lets one run with a folder of its own as its user's.
 package programs
 
 import (
@@ -46,6 +49,9 @@ type Driver interface {
 	// something other than a link is in the way, it stays, and Point returns
 	// [ErrNotLink].
 	Point(link, target string) error
+	// Explain adds the way out to err if the system refused to follow a link that
+	// Point made. Other errors, and nil, come back as they are.
+	Explain(err error) error
 	// Sync puts the names in folder on the disk.
 	Sync(folder string) error
 }

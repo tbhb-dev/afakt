@@ -92,7 +92,8 @@ func (p *Provider) Refresh(
 		defer stop()
 	}
 
-	// The second variable keeps the run from replacing the person's program.
+	// The first variable keeps agy off the person's own sign-in in the system's keyring, on
+	// Windows in Credential Manager. The second keeps the run from replacing their program.
 	_, _, _ = tool.Output(run, home, []string{ //nolint:dogsled // Only the file says what happened.
 		"AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true", "AGY_CLI_DISABLE_AUTO_UPDATE=true",
 	}, "usage", "--json")

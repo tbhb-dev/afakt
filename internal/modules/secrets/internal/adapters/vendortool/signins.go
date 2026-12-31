@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 )
 
 const signInFolder = "sign-ins" // Beside the database.
@@ -30,7 +31,7 @@ func PrepareSignIns(ctx context.Context, log *slog.Logger, store string) (Homes,
 		return none, errNoFolder
 	}
 
-	resolved, err := filepath.EvalSymlinks(store)
+	resolved, err := programs.Real(store)
 	homes := Homes{Root: filepath.Join(resolved, signInFolder)}
 
 	if err == nil {
