@@ -748,7 +748,7 @@ func TestNoServer(t *testing.T) {
 	answering.Close()
 
 	status, _, errOut := invoke(t, answering.URL, "", launch("-p", "x")...)
-	if status != 1 || !strings.HasPrefix(errOut, "error: server-unreachable: No launch started, ") {
+	if status != 1 || !strings.HasPrefix(errOut, "error: server-unreachable: No launch started: ") {
 		t.Errorf("exec: status %d, %q", status, errOut)
 	}
 

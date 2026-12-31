@@ -139,7 +139,7 @@ func notSent(ctx context.Context, err error) error {
 	}
 
 	return serverfailure.Restate(serverfailure.ServerError(err),
-		"No launch started, because "+cli.Escape(err.Error())+".")
+		"No launch started: "+cli.Escape(err.Error())+".")
 }
 
 // unsure is the failure of a submission after which the agent may be running.
