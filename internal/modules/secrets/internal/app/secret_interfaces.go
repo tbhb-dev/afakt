@@ -88,8 +88,8 @@ type Placeholderer interface {
 	Placeholder() string
 }
 
-// Preparer is a Provider that needs a local tool. Call it only through
-// this package, like Provider.
+// Preparer is a Provider that can tell before a sign-in whether its Check can
+// work. Call it only through this package, like Provider.
 type Preparer interface {
 	// Prepare says whether Check can work here, before a person signs in. It
 	// returns the absolute path of the program for that sign-in. home is an empty
