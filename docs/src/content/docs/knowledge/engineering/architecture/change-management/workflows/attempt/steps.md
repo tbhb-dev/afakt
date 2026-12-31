@@ -69,7 +69,7 @@ Each try has the same key, also after the workflow had to start again. A step an
 The request has the step and its time limit. The workflow waits for [its ending](../../../request-management/requests.md#states-and-endings) (proposed):
 
 - **After `Fulfilled`,** the step is over, and its check follows.
-- **After `Duplicate`,** the workflow follows the linked request, whose ending counts in the same way. The step's time doesn't start again.
+- **After `Duplicate`,** the workflow follows the linked request, whose ending counts in the same way. The step's time doesn't start again. If that request ended before the step began, the workflow opens it again, so that somebody acts for this attempt too.
 - **After `Declined`, `Withdrawn`, or `Expired`,** the step has failed, with the reason, and the attempt goes back. For a way back, the attempt is then `halfway`.
 - **If the step's time is over first,** the step has failed too, and afakt withdraws the request, so that nobody acts on it later.
 
