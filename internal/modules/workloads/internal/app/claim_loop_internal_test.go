@@ -193,9 +193,9 @@ func checkCompleteInstance(t *testing.T, report workloads.Report, phase workload
 	}
 }
 
-// Safety: a recovered marker without an instance time is ambiguous even if a stop
+// Safety: a recovered marker without a start time is ambiguous even if a stop
 // was recorded. A folder known to have ended before the marker is NotStarted.
-func TestWorkerRecoversMarkerWithoutInstance(t *testing.T) {
+func TestWorkerRecoversMarkerWithoutStart(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {

@@ -291,9 +291,9 @@ func (m *recordModel) broken(instance workloads.Folder) string {
 	case m.created && !instance.Marker:
 		return "created without a marker"
 	case !m.first.IsZero() && !instance.StartedAt.Equal(m.first):
-		return "the instance time changed"
+		return "the start time changed"
 	case instance.ExitCode != nil && instance.StartedAt.IsZero():
-		return "an exit without its instance time"
+		return "an exit without its start time"
 	case !instance.StartedAt.IsZero() && !instance.StartedAt.Equal(m.rec.startedAt):
 		return "not the first time"
 	default:
@@ -337,8 +337,8 @@ func (m *recordModel) actions() map[string]func(*rapid.T) {
 				m.cfg.Exited(3)
 			}
 		},
-		"write the instance": func(*rapid.T) { _ = m.rec.saveInstance() },
-		"write the exit":     func(*rapid.T) { _ = m.rec.recordExit(3) },
+		"write the start": func(*rapid.T) { _ = m.rec.saveStart() },
+		"write the exit":  func(*rapid.T) { _ = m.rec.recordExit(3) },
 		"fail": func(run *rapid.T) {
 			m.disk.record = rapid.SampledFrom(
 				[]string{markerRecord, startedRecord, finishedRecord},

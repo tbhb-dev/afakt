@@ -88,25 +88,25 @@ func ranToEnd(dir string) bool {
 
 // bootRecords are the records that a supervisor writes.
 type bootRecords struct {
-	dir                         string
-	finished                    exitRecord
-	started                     startTime
-	marker                      marked
-	hasEnd, hasInstance, marked bool
+	dir                      string
+	finished                 exitRecord
+	started                  startTime
+	marker                   marked
+	hasEnd, hasStart, marked bool
 }
 
 func readBootRecords(dir string) (bootRecords, error) {
 	var (
-		records                  bootRecords
-		endErr, instanceErr, err error
+		records               bootRecords
+		endErr, startErr, err error
 	)
 
 	records.dir = dir
 	records.hasEnd, endErr = readRecord(dir, finishedRecord, &records.finished)
-	records.hasInstance, instanceErr = readRecord(dir, startedRecord, &records.started)
+	records.hasStart, startErr = readRecord(dir, startedRecord, &records.started)
 	records.marked, err = readRecord(dir, markerRecord, &records.marker)
 
-	return records, errors.Join(endErr, instanceErr, err)
+	return records, errors.Join(endErr, startErr, err)
 }
 
 // fill adds what the records say about the instance to folder. It refuses records
@@ -118,7 +118,7 @@ func (b bootRecords) fill(folder *workloads.Folder, instance ManagedInstance) er
 	}
 
 	folder.Marker = b.marked
-	if b.hasInstance {
+	if b.hasStart {
 		folder.StartedAt = b.started.At
 	}
 
@@ -134,9 +134,9 @@ func (b bootRecords) contradiction(instance ManagedInstance) string {
 	switch {
 	case b.marked && !b.marksBoot(instance):
 		return markerRecord
-	case b.hasInstance && (!b.marked || b.started.marked != b.marker || b.started.At.IsZero()):
+	case b.hasStart && (!b.marked || b.started.marked != b.marker || b.started.At.IsZero()):
 		return startedRecord
-	case b.hasEnd && !b.endsInstance():
+	case b.hasEnd && !b.endsStart():
 		return finishedRecord
 	default:
 		return ""
@@ -148,8 +148,8 @@ func (b bootRecords) marksBoot(instance ManagedInstance) bool {
 	return b.marker.ManagedInstance == instance && b.marker.Boot != ""
 }
 
-// endsInstance says whether the exit is one of the boot that started.
-func (b bootRecords) endsInstance() bool {
+// endsStart says whether the exit is one of the boot that started.
+func (b bootRecords) endsStart() bool {
 	const highest = 255 // The highest exit status.
 
 	code := b.finished.Code
@@ -157,7 +157,7 @@ func (b bootRecords) endsInstance() bool {
 	said := b.finished.Lost && code == nil ||
 		!b.finished.Lost && code != nil && *code >= 0 && *code <= highest
 
-	return b.hasInstance && b.finished.marked == b.marker && !b.finished.At.IsZero() && said
+	return b.hasStart && b.finished.marked == b.marker && !b.finished.At.IsZero() && said
 }
 
 // readHost adds what the supervisor, the host and the server have said about

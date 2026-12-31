@@ -103,7 +103,7 @@ func stoppedFirst(folder workloads.Folder) bool {
 }
 
 // Safety: an instance stays in the reports until the server has had its last word and
-// its virtual machine is gone, and each entry names it with its instance time.
+// its virtual machine is gone, and each entry names it with its start time.
 func TestFolderEntry(t *testing.T) {
 	t.Parallel()
 
@@ -239,7 +239,7 @@ func TestFolderEntryPhases(t *testing.T) {
 	folder.StartedAt = time.Unix(100, 0)
 
 	if got := folder.Entry().Phase; got != workloads.PhaseRunning {
-		t.Errorf("with an instance time: %q", got)
+		t.Errorf("with a start time: %q", got)
 	}
 
 	folder.ExitCode = new(3)

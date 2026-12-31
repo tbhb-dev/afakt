@@ -75,7 +75,7 @@ type marked struct {
 	Boot string `json:"boot"`
 }
 
-// startTime is the time of the instance by the host's clock.
+// startTime is the time of the start by the host's clock.
 type startTime struct {
 	marked
 

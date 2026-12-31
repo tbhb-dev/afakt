@@ -32,7 +32,7 @@ type recorder struct {
 	startedAt time.Time
 	endedAt   atomic.Pointer[ending]
 
-	writing sync.Mutex // Guards saved, and the write of the instance time.
+	writing sync.Mutex // Guards saved, and the write of the start time.
 	saved   bool
 }
 
@@ -167,7 +167,7 @@ func (r *recorder) mark() error {
 	return writeRecord(r.writer, r.dir, markerRecord, r.boot)
 }
 
-// ranNow takes the instance time, at the first sign that the main process started.
+// ranNow takes the start time, at the first sign that the main process started.
 // It never waits.
 func (r *recorder) ranNow() {
 	r.once.Do(func() {
@@ -191,8 +191,8 @@ func (r *recorder) exitedNow() {
 	r.endedAt.CompareAndSwap(nil, &end)
 }
 
-// saveInstance writes the instance time, if there's one that isn't on the disk yet.
-func (r *recorder) saveInstance() error {
+// saveStart writes the start time, if there's one that isn't on the disk yet.
+func (r *recorder) saveStart() error {
 	select {
 	case <-r.ran:
 	default:
@@ -216,10 +216,10 @@ func (r *recorder) saveInstance() error {
 	return err
 }
 
-// recordExit writes how the main process ended. The instance time goes first, so
+// recordExit writes how the main process ended. The start time goes first, so
 // that no end is on the disk without it.
 func (r *recorder) recordExit(status int) error {
-	err := r.saveInstance()
+	err := r.saveStart()
 
 	ended := r.endedAt.Load()
 	if err != nil || ended == nil {
@@ -236,16 +236,16 @@ func (r *recorder) recordExit(status int) error {
 	return writeRecord(r.writer, r.dir, finishedRecord, record)
 }
 
-// keepInstance writes the instance time as soon as there is one. If that fails, such as
+// keepStart writes the start time as soon as there is one. If that fails, such as
 // on a full disk, it tries again until over closes, with one last try then, whose
-// error it returns. over closes when no instance can come anymore.
-func (r *recorder) keepInstance(over <-chan struct{}) error {
+// error it returns. over closes when no start can come anymore.
+func (r *recorder) keepStart(over <-chan struct{}) error {
 	select {
 	case <-r.ran:
 	case <-over:
 	}
 
-	return keepTrying(over, r.saveInstance, make(chan struct{}), func(err error) {
+	return keepTrying(over, r.saveStart, make(chan struct{}), func(err error) {
 		slog.Error("start time not recorded yet", "folder", r.dir, "reason", err)
 	})
 }
