@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What a supervisor needs to reach the workload API again.
+type: object
+additionalProperties: false
+required: [token, expiresInSeconds, trustBundle, workloadAPIOrigin]
+properties:
+  token: {$ref: ../../../common/v1/schemas/SignedToken.yaml}
+  expiresInSeconds:
+    description: How long the token works, counted from the arrival of the answer.
+    type: integer
+    minimum: 1
+    maximum: 86400
+  trustBundle: {$ref: ./TrustBundle.yaml}
+  workloadAPIOrigin:
+    description: The address of the workload API, such as https://workload-api.example.com:8444.
+    type: string
+    maxLength: 2048

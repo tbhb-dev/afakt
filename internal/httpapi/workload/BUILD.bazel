@@ -18,15 +18,23 @@ exports_files(
 go_library(
     name = "workload",
     srcs = [
+        "caller.go",
         "credentials.go",
         "doc.go",
         "gen.go",
         "handler.go",
+        "tokens.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/workload",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//api",
+        "//internal/httpapi/apiwire",
+        "//internal/modules/identity",
+        "//internal/modules/secrets",
         "//internal/modules/workloads",
+        "//internal/platform/httpserver",
+        "//internal/platform/problemdetails",
         "//internal/platform/typeid",
         "//sdk/go/workload",
         "//vendor/github.com/oapi-codegen/runtime",
@@ -35,10 +43,16 @@ go_library(
 
 go_test(
     name = "workload_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "handler_test.go",
+        "tokens_test.go",
+    ],
     deps = [
         ":workload",
+        "//internal/modules/identity",
+        "//internal/modules/secrets",
         "//internal/modules/workloads",
+        "//internal/platform/httpserver",
         "//sdk/go/workload",
     ],
 )

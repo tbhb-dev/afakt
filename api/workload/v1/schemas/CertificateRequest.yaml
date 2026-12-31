@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  A certificate request in PEM, for the key of a new certificate. The server takes only the public key from it.
+  Printing or logging it shows [secret].
+type: string
+maxLength: 16384

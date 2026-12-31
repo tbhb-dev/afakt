@@ -131,10 +131,11 @@ func TestLogPassesOn(t *testing.T) {
 
 	// The context carries the transaction.
 	ctx := context.WithValue(t.Context(), key{}, "transaction")
-	record := audit.Record{
-		Action: grant(), SecretID: "secret", Version: 2, Actor: "actor",
-		GrantID: "grant", Part: "part", Purpose: "purpose", LaunchID: "launch",
-	}
+
+	var record audit.Record
+
+	record.Action, record.SecretID, record.Version, record.Actor = grant(), "secret", 2, "actor"
+	record.GrantID, record.Part, record.Purpose, record.LaunchID = "grant", "part", "purpose", "launch"
 
 	err = logger.Log(ctx, record)
 	if err != nil || !slices.Equal(written.records, []audit.Record{record}) ||
