@@ -15,7 +15,6 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -27,6 +26,7 @@ import (
 	"net/http/httptest"
 	"net/http/httptrace"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -35,6 +35,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/httpapi/worker"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	api "go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -42,6 +43,8 @@ const (
 	trustDomain = "spiffe://test.example.com"
 	bundleText  = `{"keys":[],"spiffe_sequence":1}`
 	serverVer   = "1.2.3"
+	// The ID of each join token.
+	joinID = "join-id"
 	// The worker that was there before each test.
 	oldWorker = "worker_01jzzzzzzzzzzzzzzzzzzzzzzz"
 )
@@ -82,6 +85,12 @@ type stand struct {
 	secret []string // What no answer and no log may have.
 }
 
+func sameKey(known, given crypto.PublicKey) bool {
+	key, ok := known.(*ecdsa.PublicKey)
+
+	return ok && key.Equal(given)
+}
+
 // proofOf is what a token or a statement stands for.
 type proofOf struct {
 	subject string
@@ -99,7 +108,9 @@ func (b *logBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	return b.text.Write(p)
+	count, _ := b.text.Write(p) // A buffer never fails.
+
+	return count, nil
 }
 
 func (b *logBuffer) String() string {
@@ -112,26 +123,30 @@ func (b *logBuffer) String() string {
 func newStand(t *testing.T) *stand {
 	t.Helper()
 
-	s := &stand{
-		t: t, now: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC),
-		workers: map[string]workloads.WorkerRecord{}, keys: map[string][]byte{},
-		removed: map[string]bool{}, usedBy: map[string]string{},
-		tokens: map[string]proofOf{}, statements: map[string]proofOf{}, logs: &logBuffer{},
-	}
-	s.caKey = newKey()
-	template := &x509.Certificate{
-		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "authority"},
-		NotBefore: s.now.Add(-time.Hour), NotAfter: s.now.Add(1000 * time.Hour),
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
-	}
+	world := new(stand)
+	world.t, world.now, world.logs = t, time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC), new(logBuffer)
+	world.workers, world.keys = map[string]workloads.WorkerRecord{}, map[string][]byte{}
+	world.removed, world.usedBy = map[string]bool{}, map[string]string{}
+	world.tokens, world.statements = map[string]proofOf{}, map[string]proofOf{}
+	world.caKey = newKey()
+	template := new(x509.Certificate)
+	template.SerialNumber, template.Subject.CommonName = big.NewInt(1), "authority"
+	template.NotBefore, template.NotAfter = world.now.Add(-time.Hour), world.now.Add(1000*time.Hour)
+	template.IsCA, template.BasicConstraintsValid, template.KeyUsage = true, true, x509.KeyUsageCertSign
 
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &s.caKey.PublicKey, s.caKey)
+	der, err := x509.CreateCertificate(
+		rand.Reader,
+		template,
+		template,
+		&world.caKey.PublicKey,
+		world.caKey,
+	)
 	must(t, err)
 
-	s.caCert, err = x509.ParseCertificate(der)
+	world.caCert, err = x509.ParseCertificate(der)
 	must(t, err)
 
-	return s
+	return world
 }
 
 func must(t *testing.T, err error) {
@@ -152,49 +167,6 @@ func newKey() *ecdsa.PrivateKey {
 	return key
 }
 
-func (s *stand) clock() time.Time {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return s.now
-}
-
-func (s *stand) advance(by time.Duration) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.now = s.now.Add(by)
-}
-
-// certificate signs a certificate with an ID below the trust domain, for an hour.
-func (s *stand) certificate(path string, key crypto.PublicKey) []byte {
-	s.t.Helper()
-
-	id, err := url.Parse(trustDomain + path)
-	must(s.t, err)
-
-	now := s.clock()
-	template := &x509.Certificate{
-		SerialNumber: big.NewInt(2), NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour),
-		URIs: []*url.URL{id}, KeyUsage: x509.KeyUsageDigitalSignature,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-	}
-
-	der, err := x509.CreateCertificate(rand.Reader, template, s.caCert, key, s.caKey)
-	must(s.t, err)
-
-	return der
-}
-
-// identity is a certificate with its key, for a client.
-func (s *stand) identity(path string) *tls.Certificate {
-	s.t.Helper()
-
-	key := newKey()
-
-	return &tls.Certificate{Certificate: [][]byte{s.certificate(path, &key.PublicKey)}, PrivateKey: key}
-}
-
 // Certificate implements worker.Proofs.
 func (s *stand) Certificate(
 	_ context.Context, chain []*x509.Certificate, now time.Time,
@@ -206,19 +178,21 @@ func (s *stand) Certificate(
 	roots := x509.NewCertPool()
 	roots.AddCert(s.caCert)
 
-	_, err := chain[0].Verify(x509.VerifyOptions{
-		Roots: roots, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
-	})
+	options := new(x509.VerifyOptions)
+	options.Roots, options.CurrentTime = roots, now
+	options.KeyUsages = []x509.ExtKeyUsage{x509.ExtKeyUsageAny}
+
+	_, err := chain[0].Verify(*options)
 	if err != nil || len(chain[0].URIs) != 1 {
 		return "", worker.ErrProofRefused
 	}
 
-	id, ok := strings.CutPrefix(chain[0].URIs[0].String(), trustDomain+"/worker/")
+	workerID, ok := strings.CutPrefix(chain[0].URIs[0].String(), trustDomain+"/worker/")
 	if !ok {
 		return "", worker.ErrProofRefused
 	}
 
-	return id, nil
+	return workerID, nil
 }
 
 // JoinToken implements worker.Proofs.
@@ -250,8 +224,9 @@ func (s *stand) JoinStatement(
 	defer s.mu.Unlock()
 
 	known, ok := s.statements[statement]
-	if !ok || known.subject != tokenID || !now.Before(known.until) || known.csr != sha256.Sum256(csr) ||
-		!known.key.(*ecdsa.PublicKey).Equal(key) {
+	if !ok || known.subject != tokenID || !now.Before(known.until) ||
+		known.csr != sha256.Sum256(csr) ||
+		!sameKey(known.key, key) {
 		return fmt.Errorf("%w: %s", worker.ErrProofRefused, statement)
 	}
 
@@ -280,7 +255,7 @@ func (s *stand) Statement(
 		return "", err
 	}
 
-	if !known.key.(*ecdsa.PublicKey).Equal(key) {
+	if !sameKey(known.key, key) {
 		return "", worker.ErrProofRefused
 	}
 
@@ -294,14 +269,14 @@ func (s *stand) Join(_ context.Context, joining worker.Joining) (workloads.Worke
 
 	var none workloads.WorkerRecord
 
-	if id, used := s.usedBy[joining.TokenID]; used {
+	if workerID, used := s.usedBy[joining.TokenID]; used {
 		switch {
-		case !bytes.Equal(s.keys[id], joining.LastingKey):
+		case !bytes.Equal(s.keys[workerID], joining.LastingKey):
 			return none, worker.ErrTokenUsed
-		case s.removed[id]:
+		case s.removed[workerID]:
 			return none, workloads.ErrRemoved
 		default:
-			return s.workers[id], nil
+			return s.workers[workerID], nil
 		}
 	}
 
@@ -325,14 +300,14 @@ func (s *stand) Join(_ context.Context, joining worker.Joining) (workloads.Worke
 }
 
 // Worker implements worker.Records.
-func (s *stand) Worker(_ context.Context, id string) (workloads.WorkerRecord, error) {
+func (s *stand) Worker(_ context.Context, workerID string) (workloads.WorkerRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	record, ok := s.workers[id]
+	record, ok := s.workers[workerID]
 
 	switch {
-	case s.removed[id]:
+	case s.removed[workerID]:
 		return record, workloads.ErrRemoved
 	case !ok:
 		return record, workloads.ErrWorkerNotFound
@@ -342,8 +317,8 @@ func (s *stand) Worker(_ context.Context, id string) (workloads.WorkerRecord, er
 }
 
 // LastingKey implements worker.Records.
-func (s *stand) LastingKey(ctx context.Context, id string) ([]byte, error) {
-	_, err := s.Worker(ctx, id)
+func (s *stand) LastingKey(ctx context.Context, workerID string) ([]byte, error) {
+	_, err := s.Worker(ctx, workerID)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +326,7 @@ func (s *stand) LastingKey(ctx context.Context, id string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.keys[id], nil
+	return s.keys[workerID], nil
 }
 
 // WorkerCertificate implements worker.Authority.
@@ -375,6 +350,52 @@ func (s *stand) WorkerCertificate(
 
 // TrustBundle implements worker.Authority.
 func (s *stand) TrustBundle(context.Context) ([]byte, error) { return []byte(bundleText), nil }
+
+func (s *stand) clock() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.now
+}
+
+func (s *stand) advance(by time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.now = s.now.Add(by)
+}
+
+// certificate signs a certificate with an ID below the trust domain, for an hour.
+func (s *stand) certificate(path string, key crypto.PublicKey) []byte {
+	s.t.Helper()
+
+	spiffeID, err := url.Parse(trustDomain + path)
+	must(s.t, err)
+
+	now := s.clock()
+	template := new(x509.Certificate)
+	template.SerialNumber, template.URIs = big.NewInt(2), []*url.URL{spiffeID}
+	template.NotBefore, template.NotAfter = now.Add(-time.Minute), now.Add(time.Hour)
+	template.KeyUsage = x509.KeyUsageDigitalSignature
+	template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+
+	der, err := x509.CreateCertificate(rand.Reader, template, s.caCert, key, s.caKey)
+	must(s.t, err)
+
+	return der
+}
+
+// identity is a certificate with its key, for a client.
+func (s *stand) identity(path string) *tls.Certificate {
+	s.t.Helper()
+
+	key := newKey()
+
+	identity := new(tls.Certificate)
+	identity.Certificate, identity.PrivateKey = [][]byte{s.certificate(path, &key.PublicKey)}, key
+
+	return identity
+}
 
 // deps are the dependencies of the routes to join.
 func (s *stand) deps() *worker.Join {
@@ -404,11 +425,15 @@ func (s *stand) serve(join *worker.Join) *httptest.Server {
 	s.t.Helper()
 
 	server := httptest.NewUnstartedServer(s.mux(worker.Deps{
-		Workloads: unused{}, Log: slog.New(slog.NewTextHandler(s.logs, nil)), Join: join,
+		Workloads: unused{
+			Workloads: nil,
+		},
+		Log:  slog.New(slog.NewTextHandler(s.logs, nil)),
+		Join: join,
 	}))
-	server.TLS = &tls.Config{
-		ClientAuth: tls.RequestClientCert, MinVersion: tls.VersionTLS13, SessionTicketsDisabled: true,
-	}
+	server.TLS = new(tls.Config)
+	server.TLS.ClientAuth, server.TLS.MinVersion = tls.RequestClientCert, tls.VersionTLS13
+	server.TLS.SessionTicketsDisabled = true
 	server.StartTLS()
 	s.t.Cleanup(server.Close)
 
@@ -431,7 +456,10 @@ func client(t *testing.T, server *httptest.Server, identity *tls.Certificate) *h
 
 	t.Cleanup(transport.CloseIdleConnections)
 
-	return &http.Client{Transport: transport}
+	using := new(http.Client)
+	using.Transport = transport
+
+	return using
 }
 
 type answer struct {
@@ -463,9 +491,10 @@ func (s *stand) send(
 
 	var got answer
 
-	ctx := httptrace.WithClientTrace(s.t.Context(), &httptrace.ClientTrace{
-		GotConn: func(info httptrace.GotConnInfo) { got.reused = info.Reused },
-	})
+	trace := new(httptrace.ClientTrace)
+	trace.GotConn = func(info httptrace.GotConnInfo) { got.reused = info.Reused }
+	ctx := httptrace.WithClientTrace(s.t.Context(), trace)
+
 	request, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(content))
 	if err != nil || request == nil {
 		s.t.Fatal(err)
@@ -514,19 +543,22 @@ type request struct {
 func (s *stand) request(names ...string) request {
 	s.t.Helper()
 
-	template := &x509.CertificateRequest{Subject: pkix.Name{CommonName: "anything"}}
+	template := new(x509.CertificateRequest)
+	template.Subject.CommonName = "anything"
 
 	for _, name := range names {
-		id, err := url.Parse(name)
+		claimed, err := url.Parse(name)
 		must(s.t, err)
 
-		template.URIs = append(template.URIs, id)
+		template.URIs = append(template.URIs, claimed)
 	}
 
 	der, err := x509.CreateCertificateRequest(rand.Reader, template, newKey())
 	must(s.t, err)
 
-	text := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}))
+	text := string(
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Headers: nil, Bytes: der}),
+	)
 	s.secret = append(s.secret, strings.Split(text, "\n")[1])
 
 	return request{text: text, der: der}
@@ -548,17 +580,19 @@ func (s *stand) lasting() lasting {
 
 	return lasting{
 		public: &key.PublicKey, der: der,
-		text: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})),
+		text: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Headers: nil, Bytes: der})),
 	}
 }
 
-// joinToken makes a token with an ID, which ends after five minutes.
-func (s *stand) joinToken(id string) string {
+// joinToken makes a token with the ID joinID, which ends after five minutes.
+func (s *stand) joinToken() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	token := fmt.Sprintf("head.join-token-%d.signature", len(s.tokens))
-	s.tokens[token] = proofOf{subject: id, until: s.now.Add(5 * time.Minute)}
+	s.tokens[token] = proofOf{
+		subject: joinID, key: nil, csr: [sha256.Size]byte{}, until: s.now.Add(5 * time.Minute),
+	}
 	s.secret = append(s.secret, token)
 
 	return token
@@ -570,7 +604,10 @@ func (s *stand) statement(subject string, key lasting, csr request) string {
 
 	text := fmt.Sprintf("head.statement-%d.signature", len(s.statements))
 	s.statements[text] = proofOf{
-		subject: subject, key: key.public, csr: sha256.Sum256(csr.der), until: s.now.Add(10 * time.Minute),
+		subject: subject,
+		key:     key.public,
+		csr:     sha256.Sum256(csr.der),
+		until:   s.now.Add(10 * time.Minute),
 	}
 	s.secret = append(s.secret, text)
 
@@ -587,13 +624,13 @@ func joinBody(name string, key lasting, csr request, statement string) api.JoinR
 }
 
 // known puts a worker into the records, and returns its lasting key.
-func (s *stand) known(id string) lasting {
+func (s *stand) known(workerID string) lasting {
 	key := s.lasting()
 
 	var record workloads.WorkerRecord
 
-	record.ID, record.Name, record.Version = id, "old", serverVer
-	s.workers[id], s.keys[id] = record, key.der
+	record.ID, record.Name, record.Version = workerID, "old", serverVer
+	s.workers[workerID], s.keys[workerID] = record, key.der
 
 	return key
 }
@@ -619,8 +656,8 @@ func signedID(t *testing.T, body []byte) string {
 	}
 
 	ids := make([]string, 0, len(certificate.URIs))
-	for _, id := range certificate.URIs {
-		ids = append(ids, strings.TrimPrefix(id.String(), trustDomain))
+	for _, spiffeID := range certificate.URIs {
+		ids = append(ids, strings.TrimPrefix(spiffeID.String(), trustDomain))
 	}
 
 	return strings.Join(slices.Sorted(slices.Values(ids)), " ")
@@ -638,4 +675,47 @@ func (s *stand) noSecrets() {
 			s.t.Errorf("an answer or the log has %q", secret)
 		}
 	}
+}
+
+// renewal is the body of a renewal for this certificate request.
+func renewal(csr string) api.RenewalRequest {
+	return api.RenewalRequest{CertificateRequest: csr}
+}
+
+// listen runs the program's server of mux, and returns its address.
+func listen(t *testing.T, mux *http.ServeMux) string {
+	t.Helper()
+
+	logs := new(logBuffer)
+	server := httpserver.New(slog.New(slog.NewTextHandler(logs, nil)), mux, httpserver.Options{
+		Addresses: []string{"127.0.0.1:0"},
+		Caller:    func(*http.Request) (httpserver.Caller, bool) { return httpserver.Caller{UID: 0}, true },
+	})
+	must(t, server.Start(t.Context()))
+
+	done := make(chan error, 1)
+
+	go func() { done <- server.Run(t.Context()) }()
+
+	t.Cleanup(func() {
+		err := <-done
+		if err != nil {
+			t.Error(err)
+		}
+	})
+
+	listening := regexp.MustCompile(`address=(127\.0\.0\.1:\d+)`)
+
+	var found []string
+
+	for deadline := time.After(10 * time.Second); len(found) < 2; {
+		select {
+		case <-deadline:
+			t.Fatal("the server doesn't listen")
+		default:
+			found = listening.FindStringSubmatch(logs.String())
+		}
+	}
+
+	return "http://" + found[1]
 }

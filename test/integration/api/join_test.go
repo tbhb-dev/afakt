@@ -3,6 +3,7 @@
 
 // The routes to join a worker and for worker tokens: the generated server and
 // client of each group, together.
+
 package api_test
 
 import (
@@ -19,7 +20,10 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workers"
 )
 
-const csr = "a certificate request"
+const (
+	csr     = "a certificate request"
+	tokenID = "a-token"
+)
 
 // answerJoin takes the place of the methods of both groups.
 func answerJoin(
@@ -39,13 +43,17 @@ func answerJoin(
 		case workerhttp.GetWhoamiRequestObject:
 			return workerhttp.GetWhoami200JSONResponse(studio(true)), nil
 		case workershttp.CreateWorkerTokenRequestObject:
-			return workershttp.CreateWorkerToken201JSONResponse{Id: "a-token", Token: "pasted"}, nil
+			return workershttp.CreateWorkerToken201JSONResponse{
+				Id: tokenID, Token: "pasted", CreatedAt: "", ExpiresAt: "",
+			}, nil
 		case workershttp.ListWorkerTokensRequestObject:
 			return workershttp.ListWorkerTokens200JSONResponse{
-				Tokens: []workers.WorkerToken{{Id: "a-token"}},
+				Tokens: []workers.WorkerToken{
+					{Id: tokenID, CreatedAt: "", ExpiresAt: "", UsedBy: nil},
+				},
 			}, nil
 		case workershttp.DeleteWorkerTokenRequestObject:
-			if request.Id != "a-token" {
+			if request.Id != tokenID {
 				return nil, errWrongRequest
 			}
 
@@ -56,27 +64,43 @@ func answerJoin(
 	}
 }
 
-func TestJoinThroughTheGeneratedCode(t *testing.T) {
-	t.Parallel()
+// bothGroups serves the two groups with answerJoin in place of their methods.
+func bothGroups(t *testing.T) *httptest.Server {
+	t.Helper()
 
 	mux := http.NewServeMux()
 	workerhttp.HandlerFromMux(workerhttp.NewStrictHandler(
-		nil, []workerhttp.StrictMiddlewareFunc{answerJoin}), mux)
+		nil, []workerhttp.StrictMiddlewareFunc{answerJoin},
+	), mux)
 	workershttp.HandlerFromMux(workershttp.NewStrictHandler(
-		nil, []workershttp.StrictMiddlewareFunc{answerJoin}), mux)
+		nil, []workershttp.StrictMiddlewareFunc{answerJoin},
+	), mux)
 
 	server := httptest.NewTLSServer(mux)
 	t.Cleanup(server.Close)
 
-	forWorker, err := worker.NewClientWithResponses(server.URL, worker.WithHTTPClient(server.Client()))
-	if err != nil || forWorker == nil {
-		t.Fatal(err)
+	return server
+}
 
-		return
+// eachCall runs each call, which says whether its answer is the right one.
+func eachCall(t *testing.T, calls map[string]func() (bool, error)) {
+	t.Helper()
+
+	for name, call := range calls {
+		right, err := call()
+		if err != nil || !right {
+			t.Errorf("%s: wrong answer, error %v", name, err)
+		}
 	}
+}
 
-	forPeople, err := workers.NewClientWithResponses(server.URL, workers.WithHTTPClient(server.Client()))
-	if err != nil || forPeople == nil {
+func TestJoinThroughTheGeneratedCode(t *testing.T) {
+	t.Parallel()
+
+	server := bothGroups(t)
+
+	client, err := worker.NewClientWithResponses(server.URL, worker.WithHTTPClient(server.Client()))
+	if err != nil || client == nil {
 		t.Fatal(err)
 
 		return
@@ -84,52 +108,62 @@ func TestJoinThroughTheGeneratedCode(t *testing.T) {
 
 	ctx := t.Context()
 
-	joined, err := forWorker.JoinWorkerWithResponse(ctx, worker.JoinRequest{
-		CertificateRequest: csr, Name: name,
+	eachCall(t, map[string]func() (bool, error){
+		"join": func() (bool, error) {
+			var body worker.JoinRequest
+
+			body.CertificateRequest, body.Name = csr, name
+			got, err := client.JoinWorkerWithResponse(ctx, body)
+
+			return got != nil && got.JSON201 != nil && got.JSON201.Certificate == csr &&
+				got.JSON201.Worker.Id == workerID, err
+		},
+		"renewal": func() (bool, error) {
+			got, err := client.RenewWorkerCertificateWithResponse(ctx,
+				worker.RenewalRequest{CertificateRequest: csr})
+
+			return got != nil && got.JSON200 != nil && got.JSON200.Certificate == csr, err
+		},
+		"whoami": func() (bool, error) {
+			got, err := client.GetWhoamiWithResponse(ctx)
+
+			return got != nil && got.JSON200 != nil && got.JSON200.Id == workerID, err
+		},
 	})
-	if err != nil || joined == nil || joined.JSON201 == nil {
-		t.Fatal(joined, err)
+}
+
+func TestWorkerTokensThroughTheGeneratedCode(t *testing.T) {
+	t.Parallel()
+
+	server := bothGroups(t)
+
+	client, err := workers.NewClientWithResponses(
+		server.URL,
+		workers.WithHTTPClient(server.Client()),
+	)
+	if err != nil || client == nil {
+		t.Fatal(err)
 
 		return
 	}
 
-	renewed, err := forWorker.RenewWorkerCertificateWithResponse(ctx,
-		worker.RenewalRequest{CertificateRequest: csr})
-	if err != nil || renewed == nil || renewed.JSON200 == nil {
-		t.Fatal(renewed, err)
+	ctx := t.Context()
 
-		return
-	}
+	eachCall(t, map[string]func() (bool, error){
+		"create": func() (bool, error) {
+			got, err := client.CreateWorkerTokenWithResponse(ctx)
 
-	self, err := forWorker.GetWhoamiWithResponse(ctx)
-	if err != nil || self == nil || self.JSON200 == nil {
-		t.Fatal(self, err)
+			return got != nil && got.JSON201 != nil && got.JSON201.Token == "pasted", err
+		},
+		"list": func() (bool, error) {
+			got, err := client.ListWorkerTokensWithResponse(ctx)
 
-		return
-	}
+			return got != nil && got.JSON200 != nil && len(got.JSON200.Tokens) == 1, err
+		},
+		"delete": func() (bool, error) {
+			got, err := client.DeleteWorkerTokenWithResponse(ctx, tokenID)
 
-	if joined.JSON201.Certificate != csr || joined.JSON201.Worker.Id != workerID ||
-		renewed.JSON200.Certificate != csr || self.JSON200.Id != workerID {
-		t.Errorf("the worker API answered %+v, %+v and %+v", joined.JSON201, renewed.JSON200, self.JSON200)
-	}
-
-	created, err := forPeople.CreateWorkerTokenWithResponse(ctx)
-	if err != nil || created == nil || created.JSON201 == nil || created.JSON201.Token != "pasted" {
-		t.Fatal(created, err)
-
-		return
-	}
-
-	listed, err := forPeople.ListWorkerTokensWithResponse(ctx)
-	if err != nil || listed == nil || listed.JSON200 == nil || len(listed.JSON200.Tokens) != 1 {
-		t.Fatal(listed, err)
-
-		return
-	}
-
-	deleted, err := forPeople.DeleteWorkerTokenWithResponse(ctx, "a-token")
-	if err != nil || deleted == nil || deleted.StatusCode() != http.StatusNoContent {
-		t.Error(deleted, err)
-	}
-
+			return got != nil && got.StatusCode() == http.StatusNoContent, err
+		},
+	})
 }
