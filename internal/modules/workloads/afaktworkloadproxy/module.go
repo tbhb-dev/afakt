@@ -147,19 +147,7 @@ func New(deps Deps) (*Module, error) {
 		})
 	}
 
-	// The first github-token entry counts.
-	for _, credential := range document.Credentials {
-		if credential.Kind == workloads.GitHubTokenKind {
-			module.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
-				Token:  credential.Token,
-				Dialer: module.outside,
-				Roots:  deps.Roots,
-				Log:    deps.Log,
-			})
-
-			break
-		}
-	}
+	module.broker(deps.Roots)
 
 	return module, nil
 }
@@ -360,6 +348,19 @@ func lossOf(session, reports error) error {
 		return reports
 	default:
 		return guestclient.ErrSessionEnded
+	}
+}
+
+// broker gives GitHub's API the token of the handover. The first github-token entry counts.
+func (m *Module) broker(roots *x509.CertPool) {
+	for _, credential := range m.document.Credentials {
+		if credential.Kind == workloads.GitHubTokenKind {
+			m.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
+				Token: credential.Token, Dialer: m.outside, Roots: roots, Log: m.log,
+			})
+
+			return
+		}
 	}
 }
 
