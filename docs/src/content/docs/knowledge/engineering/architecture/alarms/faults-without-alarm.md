@@ -159,6 +159,8 @@ The parts that these belong to aren't built. Whoever starts the workload or the 
 - [A signed commit shows as unverified](../../faults/commit-shows-unverified.md)
 - [A workload's credentials don't arrive](../../faults/credential-delivery-breaks.md)
 - [afakt can't get a token from a GitHub App](../../faults/github-app-token-unavailable.md)
+- [A workload connects to an address that a name no longer has](../../faults/name-address-outdated.md)
+- [The computer's name servers don't answer a workload's lookups](../../faults/name-servers-silent.md)
 - [The guest's connection doesn't get to the workload proxy](../../faults/proxy-handover-fails.md)
 - [GitHub doesn't have the new signing key yet](../../faults/signing-key-not-on-account.md)
 - [A program refuses the workload's certificate](../../faults/workload-certificate-refused.md)
