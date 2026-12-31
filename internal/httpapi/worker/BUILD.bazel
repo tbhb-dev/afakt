@@ -22,8 +22,10 @@ go_library(
         "gen.go",
         "handler.go",
         "join.go",
+        "pem.go",
         "proof.go",
         "proof_read.go",
+        "reissue.go",
         "worker.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/worker",
@@ -51,6 +53,7 @@ go_test(
         "fixture_test.go",
         "join_test.go",
         "proof_test.go",
+        "reissue_test.go",
     ],
     deps = [
         ":worker",

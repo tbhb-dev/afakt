@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -21,6 +21,7 @@ go_library(
         "client.go",
         "credentials.go",
         "gen.go",
+        "tokens.go",
     ],
     importpath = "go.tbhb.dev/afakt/sdk/go/workload",
     visibility = ["//visibility:public"],
@@ -29,4 +30,10 @@ go_library(
         "//sdk/go/common",
         "//vendor/github.com/oapi-codegen/runtime",
     ],
+)
+
+go_test(
+    name = "workload_test",
+    srcs = ["tokens_test.go"],
+    deps = [":workload"],
 )

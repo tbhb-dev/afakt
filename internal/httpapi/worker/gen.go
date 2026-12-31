@@ -54,6 +54,9 @@ type ServerInterface interface {
 	// RefuseInstance Refuse a reserved instance.
 	// (POST /v1/workload-instances/{id}/refusal)
 	RefuseInstance(w http.ResponseWriter, r *http.Request, id InstanceID)
+	// ReissueWorkloadInstanceToken Get a first or a new token for an instance that this worker has claimed.
+	// (POST /v1/workload-instances/{id}/reissue)
+	ReissueWorkloadInstanceToken(w http.ResponseWriter, r *http.Request, id InstanceID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -429,6 +432,32 @@ func (siw *ServerInterfaceWrapper) RefuseInstance(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ReissueWorkloadInstanceToken operation middleware
+func (siw *ServerInterfaceWrapper) ReissueWorkloadInstanceToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id InstanceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReissueWorkloadInstanceToken(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -555,6 +584,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/output", wrapper.AppendInstanceOutput)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/outcome", wrapper.ReportInstanceOutcome)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/end", wrapper.ConfirmInstanceEnd)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/reissue", wrapper.ReissueWorkloadInstanceToken)
 
 	return m
 }
@@ -1967,6 +1997,146 @@ func (response RefuseInstancedefaultApplicationProblemPlusJSONResponse) VisitRef
 	return err
 }
 
+type ReissueWorkloadInstanceTokenRequestObject struct {
+	Id   InstanceID `json:"id"`
+	Body *ReissueWorkloadInstanceTokenJSONRequestBody
+}
+
+type ReissueWorkloadInstanceTokenResponseObject interface {
+	VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error
+}
+
+type ReissueWorkloadInstanceToken200ResponseHeaders struct {
+	CacheControl string
+}
+
+type ReissueWorkloadInstanceToken200JSONResponse struct {
+	Body    ReissueAnswer
+	Headers ReissueWorkloadInstanceToken200ResponseHeaders
+}
+
+func (response ReissueWorkloadInstanceToken200JSONResponse) VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueWorkloadInstanceToken400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReissueWorkloadInstanceToken400ApplicationProblemPlusJSONResponse) VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueWorkloadInstanceToken401ApplicationProblemPlusJSONResponse Error
+
+func (response ReissueWorkloadInstanceToken401ApplicationProblemPlusJSONResponse) VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueWorkloadInstanceToken403ApplicationProblemPlusJSONResponse Error
+
+func (response ReissueWorkloadInstanceToken403ApplicationProblemPlusJSONResponse) VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueWorkloadInstanceToken404ApplicationProblemPlusJSONResponse Error
+
+func (response ReissueWorkloadInstanceToken404ApplicationProblemPlusJSONResponse) VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueWorkloadInstanceToken409ApplicationProblemPlusJSONResponse Error
+
+func (response ReissueWorkloadInstanceToken409ApplicationProblemPlusJSONResponse) VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueWorkloadInstanceToken503ApplicationProblemPlusJSONResponse Error
+
+func (response ReissueWorkloadInstanceToken503ApplicationProblemPlusJSONResponse) VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueWorkloadInstanceTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ReissueWorkloadInstanceTokendefaultApplicationProblemPlusJSONResponse) VisitReissueWorkloadInstanceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// JoinWorker Join a worker with a worker token.
@@ -2002,6 +2172,9 @@ type StrictServerInterface interface {
 	// RefuseInstance Refuse a reserved instance.
 	// (POST /v1/workload-instances/{id}/refusal)
 	RefuseInstance(ctx context.Context, request RefuseInstanceRequestObject) (RefuseInstanceResponseObject, error)
+	// ReissueWorkloadInstanceToken Get a first or a new token for an instance that this worker has claimed.
+	// (POST /v1/workload-instances/{id}/reissue)
+	ReissueWorkloadInstanceToken(ctx context.Context, request ReissueWorkloadInstanceTokenRequestObject) (ReissueWorkloadInstanceTokenResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -2371,6 +2544,39 @@ func (sh *strictHandler) RefuseInstance(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RefuseInstanceResponseObject); ok {
 		if err := validResponse.VisitRefuseInstanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReissueWorkloadInstanceToken operation middleware
+func (sh *strictHandler) ReissueWorkloadInstanceToken(w http.ResponseWriter, r *http.Request, id InstanceID) {
+	var request ReissueWorkloadInstanceTokenRequestObject
+
+	request.Id = id
+
+	var body ReissueWorkloadInstanceTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReissueWorkloadInstanceToken(ctx, request.(ReissueWorkloadInstanceTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReissueWorkloadInstanceToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReissueWorkloadInstanceTokenResponseObject); ok {
+		if err := validResponse.VisitReissueWorkloadInstanceTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

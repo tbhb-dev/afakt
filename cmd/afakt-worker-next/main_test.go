@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,18 +25,16 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/admin"
 )
 
-const (
-	testDataDirFlag = "--data-dir=/tmp/afw"
-	testLinkFlag    = "--link-socket=/tmp/afw/link.sock"
-	testHealthFlag  = "--health-address=127.0.0.1:0"
-)
+const testHealthFlag = "--health-address=127.0.0.1:0"
 
-// The made-up settings that the tests put into the environment.
+// The made-up settings that the tests put into the environment. Each path goes
+// through absolute.
 const (
 	envDir   = "/tmp/env-dir"
 	envLink  = "/tmp/env-dir/link.sock"
@@ -45,6 +44,14 @@ const (
 	envHealth = "127.0.0.1:9001"
 	envFormat = "text"
 )
+
+// absolute makes a path that's absolute on Linux and macOS absolute on Windows too,
+// which wants a drive.
+func absolute(path string) string {
+	return filepath.VolumeName(os.TempDir()) + filepath.FromSlash(path)
+}
+
+func testDataDirFlag() string { return "--data-dir=" + absolute("/tmp/afw") }
 
 var errProbeBoom = errors.New("probe module boom")
 
@@ -59,14 +66,14 @@ type cliCase struct {
 }
 
 func cliCases() []cliCase {
-	dir := testDataDirFlag
-	link := testLinkFlag
+	dir := testDataDirFlag()
+	link := "--link-socket=" + absolute("/tmp/afw/link.sock")
 	relLink := "--link-socket=link.sock"
 	badLvl := "--log-level=verbose"
 	badFmt := "--log-format=yaml"
 	badHealth := "--health-address=nope"
-	tooLongLink := "--link-socket=/tmp/" + strings.Repeat("a", 120) + "/link.sock"
-	tooLongDir := "--data-dir=/tmp/" + strings.Repeat("a", 120)
+	tooLongLink := "--link-socket=" + absolute("/tmp/"+strings.Repeat("a", 120)+"/link.sock")
+	tooLongDir := "--data-dir=" + absolute("/tmp/"+strings.Repeat("a", 120))
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, nil, 0, "v1.2.3\n", ""},
@@ -167,10 +174,10 @@ func TestConfigPrecedence(t *testing.T) {
 	t.Parallel()
 
 	env := map[string]string{
-		dataDirEnv:       envDir,
-		linkSocketEnv:    envLink,
+		dataDirEnv:       absolute(envDir),
+		linkSocketEnv:    absolute(envLink),
 		keyInFileEnv:     envSet,
-		vmImageEnv:       envImage,
+		vmImageEnv:       absolute(envImage),
 		healthAddressEnv: envHealth,
 		logLevelEnv:      "debug",
 		logFormatEnv:     envFormat,
@@ -178,12 +185,12 @@ func TestConfigPrecedence(t *testing.T) {
 
 	cfg := loaded(t, env)
 
-	if cfg.dataDir != envDir || cfg.linkSocket != envLink || !cfg.keyInFile {
+	if cfg.dataDir != absolute(envDir) || cfg.linkSocket != absolute(envLink) || !cfg.keyInFile {
 		t.Errorf("got %+v", cfg)
 	}
 
-	if cfg.vmImage != envImage {
-		t.Errorf("vmImage = %q, want /tmp/env-vm.tar", cfg.vmImage)
+	if cfg.vmImage != absolute(envImage) {
+		t.Errorf("vmImage = %q, want %q", cfg.vmImage, absolute(envImage))
 	}
 
 	if cfg.healthAddress != envHealth || cfg.logFormat != envFormat {
@@ -196,17 +203,17 @@ func TestConfigPrecedence(t *testing.T) {
 func TestOptionalSettings(t *testing.T) {
 	t.Parallel()
 
-	env := map[string]string{dataDirEnv: envDir, keyInFileEnv: envSet}
+	env := map[string]string{dataDirEnv: absolute(envDir), keyInFileEnv: envSet}
 	if loaded(t, env, "--key-in-file=false").keyInFile {
 		t.Error("the flag didn't win over the variable")
 	}
 
-	alone := loaded(t, nil, testDataDirFlag)
+	alone := loaded(t, nil, testDataDirFlag())
 	if alone.linkSocket != "" || alone.keyInFile {
 		t.Errorf("without them, got %+v", alone)
 	}
 
-	if !loaded(t, nil, testDataDirFlag, "--key-in-file").keyInFile {
+	if !loaded(t, nil, testDataDirFlag(), "--key-in-file").keyInFile {
 		t.Error("--key-in-file set nothing")
 	}
 }
@@ -225,7 +232,7 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 		"AFAKT_LOG_FORMAT":         envFormat,
 	}
 
-	cfg := loaded(t, old, testDataDirFlag)
+	cfg := loaded(t, old, testDataDirFlag())
 	if cfg.linkSocket != "" || cfg.keyInFile || cfg.vmImage != "" ||
 		cfg.healthAddress != defaultHealthAddress || cfg.logLevel != slog.LevelInfo ||
 		cfg.logFormat != defaultLogFormat {
@@ -244,10 +251,11 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 func TestVMImageFlag(t *testing.T) {
 	t.Parallel()
 
-	env := map[string]string{dataDirEnv: envDir, vmImageEnv: envImage}
+	env := map[string]string{dataDirEnv: absolute(envDir), vmImageEnv: absolute(envImage)}
+	flagImage := absolute("/tmp/flag-vm.tar")
 
 	for _, test := range []struct{ flag, want string }{
-		{"--vm-image=/tmp/flag-vm.tar", "/tmp/flag-vm.tar"},
+		{"--vm-image=" + flagImage, flagImage},
 		{"--vm-image=", ""},
 	} {
 		if cfg := loaded(t, env, test.flag); cfg.vmImage != test.want {
@@ -278,6 +286,19 @@ func (l *logged) String() string {
 	return l.text.String()
 }
 
+type fakeToken bool
+
+func (f fakeToken) IsElevated() bool { return bool(f) }
+
+// unelevated is the program's options with a token that isn't elevated. CI's Windows
+// job runs with an administrator's rights, which the worker refuses.
+func unelevated() runtimeOptions {
+	opts := defaultRuntimeOptions()
+	opts.token = fakeToken(false)
+
+	return opts
+}
+
 func startWorker(
 	ctx context.Context, t *testing.T, log *logged, mods moduleSet, args ...string,
 ) (string, <-chan int) {
@@ -286,7 +307,9 @@ func startWorker(
 	all := append([]string{testHealthFlag}, args...)
 	done := make(chan int, 1)
 
-	go func() { done <- run(ctx, newTestProcess(all, nil, io.Discard, log, "test"), mods) }()
+	go func() {
+		done <- runWith(ctx, newTestProcess(all, nil, io.Discard, log, "test"), mods, unelevated())
+	}()
 
 	return awaitHealthAddress(t, log, done), done
 }
@@ -373,8 +396,9 @@ func runSecondWorker(t *testing.T, dataDir, wantErr string) {
 	var stderr bytes.Buffer
 
 	args := []string{"--data-dir=" + dataDir, testHealthFlag}
-	status := run(
+	status := runWith(
 		t.Context(), newTestProcess(args, nil, io.Discard, &stderr, "test"), defaultModules(),
+		unelevated(),
 	)
 
 	if status == 0 || !strings.Contains(stderr.String(), wantErr) {
@@ -613,7 +637,9 @@ func TestModuleErrorStopsWorker(t *testing.T) {
 
 	args := []string{"--data-dir=" + workloadstest.Folder(t), testHealthFlag}
 
-	code := run(t.Context(), newTestProcess(args, nil, io.Discard, &stderr, "test"), mods)
+	proc := newTestProcess(args, nil, io.Discard, &stderr, "test")
+
+	code := runWith(t.Context(), proc, mods, unelevated())
 	if code == 0 {
 		t.Fatalf("expected nonzero exit code, got 0 (stderr=%q)", stderr.String())
 	}
@@ -664,7 +690,7 @@ func TestModuleStopTimeout(t *testing.T) {
 	var logBuf bytes.Buffer
 
 	log := newLogger(&logBuf, 0, "json")
-	opts := runtimeOptions{stopLimit: 50 * time.Millisecond}
+	opts := runtimeOptions{token: fakeToken(false), stopLimit: 50 * time.Millisecond}
 	cfg := testConfig(workloadstest.Folder(t))
 
 	done := make(chan error, 1)
@@ -679,6 +705,40 @@ func TestModuleStopTimeout(t *testing.T) {
 	err := <-done
 	if !errors.Is(err, errModuleStopTimeout) {
 		t.Fatalf("serve() err = %v, want %v", err, errModuleStopTimeout)
+	}
+}
+
+// Safety: with an administrator's rights, the worker makes no folder and starts no
+// module, so nothing inherits the rights. AFAKT_ALLOW_ELEVATED doesn't change that.
+func TestElevatedRefused(t *testing.T) {
+	t.Parallel()
+
+	var cfg workerConfig
+
+	cfg.dataDir = filepath.Join(t.TempDir(), "worker")
+
+	opts := defaultRuntimeOptions()
+	opts.token = fakeToken(true)
+
+	var mods moduleSet
+
+	mods.register = func(context.Context, moduleDeps) (wired, error) {
+		t.Error("a module was built")
+
+		return wired{runners: nil, worker: nil}, nil
+	}
+	allowed := func(string) (string, bool) { return "1", true }
+	log := slog.New(slog.DiscardHandler)
+
+	err := serve(t.Context(), log, cfg, "test", allowed, mods, opts)
+	if !errors.Is(err, process.ErrElevated) ||
+		!strings.Contains(err.Error(), "shell that isn't elevated") {
+		t.Errorf("serve() = %v; want %v and what to do", err, process.ErrElevated)
+	}
+
+	_, err = os.Lstat(cfg.dataDir)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the data folder: %v; want none", err)
 	}
 }
 

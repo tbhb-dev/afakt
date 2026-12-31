@@ -22,9 +22,9 @@ const (
 	reportFields = `os,architecture,hypervisor,version,capacity_cpus,capacity_memory_bytes,
 		capacity_workloads,allocatable_cpus,allocatable_memory_bytes,allocatable_workloads,
 		overhead_memory_bytes,worker_not_ready_reason,report_run,report_sequence,reported_at,
-		updated_at`
-	reportValues = "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17"
-	savedValues  = "$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16"
+		updated_at,isolation_level`
+	reportValues = "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17,$18"
+	savedValues  = "$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16,$17"
 )
 
 // nameArgument is where [Store.reportArgs] has the name, which only a join writes.
@@ -57,7 +57,7 @@ func (s *Store) reportArgs(report workloads.Report, reportedAt time.Time) ([]any
 		key, report.Name, report.OS, report.Architecture, report.Hypervisor, report.Version,
 		all.CPUs, all.MemoryBytes, all.Workloads, free.CPUs, free.MemoryBytes, free.Workloads,
 		report.OverheadMemoryBytes, report.NotReadyReason, report.Run, report.Sequence,
-		s.db.TimeValue(reportedAt),
+		s.db.TimeValue(reportedAt), report.IsolationLevel,
 	}, nil
 }
 

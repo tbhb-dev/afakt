@@ -178,7 +178,7 @@ func (r Reporter) describe(workerID string, run int64) workloads.Report {
 	report.Capacity.CPUs, report.Capacity.Workloads = runtime.NumCPU(), 1
 	report.OverheadMemoryBytes = overhead
 	report.OS, report.Architecture = platformOf(r.Platform)
-	report.Hypervisor = r.Hypervisor.Name()
+	report.Hypervisor, report.IsolationLevel = r.Hypervisor.Name(), r.Hypervisor.IsolationLevel()
 
 	return report
 }

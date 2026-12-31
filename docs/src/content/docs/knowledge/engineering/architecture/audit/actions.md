@@ -152,6 +152,7 @@ A person can edit the server's configuration file with any editor. afakt can't r
 | `workers.join` | A worker joins | `change` | Token's ID, worker, name, network address, and a hash of the lasting public key |
 | `workers.remove` | Somebody removes a worker | `after` | Worker, and who did it |
 | `certificates.check` | A certificate that the server didn't issue shows up | `after` | Worker, serial number, and address |
+| `workload-tokens.reissue` | A worker gets a token for the supervisor of an instance that it claimed | `hand-over` | Worker, instance, the token's `jti`, and address. A supervisor's own renewal has no record |
 
 ### GitHub
 

@@ -41,6 +41,8 @@ const (
 	testVersion    = "test"
 	invalidRequest = "InvalidRequest"
 	project        = "project_01kc000000e008000000000001"
+	mainContainer  = "main"
+	testArch       = "amd64"
 	image          = "example.test/tools@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	// answerNow is less than a report's hold, so only a report that something
@@ -92,8 +94,8 @@ func (r records) Worker(ctx context.Context, id string) (workloadsmodule.WorkerR
 	return r.joins.Worker(ctx, id)
 }
 
-// join joins the stand-in worker, and returns its ID.
-func join(t *testing.T, joins *app.AuditedJoins) string {
+// join joins a stand-in worker of this name, and returns its ID.
+func join(t *testing.T, joins *app.AuditedJoins, name string) string {
 	t.Helper()
 
 	token, err := joins.CreateToken(t.Context(), "uid:test")
@@ -107,14 +109,37 @@ func join(t *testing.T, joins *app.AuditedJoins) string {
 	}
 
 	joined, err := joins.Join(t.Context(), workloadsmodule.Join{
-		TokenID: token.ID, LastingKey: key.Public(), Name: "stand-in", Version: testVersion,
-		OS: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
+		TokenID: token.ID, LastingKey: key.Public(), Name: name, Version: testVersion,
+		OS: "linux", Architecture: testArch, Hypervisor: "cloud-hypervisor",
 	}, "127.0.0.1")
 	if err != nil {
 		panic(err)
 	}
 
 	return joined.ID
+}
+
+// workerRoutes is the worker API of a server that names its caller by itself.
+func workerRoutes(module *afaktserver.Module, log *slog.Logger) *workerhttp.Handler {
+	handler, err := workerhttp.NewHandler(workerhttp.Deps{
+		Workloads: module, Log: log,
+		Join: &workerhttp.Join{
+			Records:           records{Records: nil, joins: module.Joins()},
+			Authority:         struct{ workerhttp.Authority }{Authority: nil},
+			Proofs:            struct{ workerhttp.Proofs }{Proofs: nil},
+			Audit:             struct{ workerhttp.Audit }{Audit: nil},
+			Instances:         struct{ workerhttp.Instances }{Instances: nil},
+			WorkloadAPIOrigin: "https://server.example.test",
+			VouchClock:        time.Now,
+			Now:               time.Now,
+			Version:           testVersion,
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	return handler
 }
 
 // server is the module behind its two sockets, with a client of each.
@@ -135,25 +160,15 @@ type server struct {
 func start(t *testing.T) *server {
 	t.Helper()
 
+	if !filepath.IsAbs("/tmp") {
+		t.Skip("the server's sockets here are Unix paths under /tmp")
+	}
+
 	log := slog.New(slog.DiscardHandler)
 	module, stop := run(t, log)
 
-	workerID := join(t, module.Joins())
-
-	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{
-		Workloads: module, Log: log,
-		Join: &workerhttp.Join{
-			Records:   records{Records: nil, joins: module.Joins()},
-			Authority: struct{ workerhttp.Authority }{Authority: nil},
-			Proofs:    struct{ workerhttp.Proofs }{Proofs: nil},
-			Audit:     struct{ workerhttp.Audit }{Audit: nil},
-			Now:       time.Now,
-			Version:   testVersion,
-		},
-	})
-	if err != nil {
-		panic(err)
-	}
+	workerID := join(t, module.Joins(), "stand-in")
+	forWorkers := workerRoutes(module, log)
 
 	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
 	if err != nil {
@@ -194,7 +209,7 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: objects{}, Project: project, Version: "test", Log: log,
+		Content: objects{}, Project: project, Version: testVersion, Log: log,
 		Audit: new(audittest.Logger),
 	})
 	if err != nil {
@@ -320,9 +335,10 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 	complete := true
 
 	return srv.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
-		Run: 1, Sequence: srv.sequence, Version: "test",
+		Run: 1, Sequence: srv.sequence, Version: testVersion,
+		IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
-			Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
+			Os: "linux", Architecture: testArch, Hypervisor: "cloud-hypervisor",
 		},
 		Capacity: size, Allocatable: size,
 		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
@@ -339,7 +355,7 @@ func spec() workloads.WorkloadSpec {
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
-			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
+			Name: mainContainer, Image: image, Command: []string{"claude", "--print", "hello"},
 			StdinContent: nil,
 		}},
 		LlmProfile: new("claude-code:primary"),

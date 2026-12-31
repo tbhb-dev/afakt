@@ -26,17 +26,17 @@ type creator struct {
 
 func (c creator) CreateWorkload(
 	_ context.Context, request workloads.CreateWorkloadRequest,
-) (workloads.WorkloadRecord, error) {
+) (workloads.WorkloadRecord, string, error) {
 	var record workloads.WorkloadRecord
 
 	err := workloads.CheckWorkspace(request.Spec.Workspace)
 	if err != nil {
-		return record, err
+		return record, "", err
 	}
 
 	spec, err := json.Marshal(request.Spec)
 	if err != nil {
-		return record, workloads.ErrInvalidWorkload
+		return record, "", workloads.ErrInvalidWorkload
 	}
 
 	c.created <- request.Spec
@@ -47,7 +47,7 @@ func (c creator) CreateWorkload(
 		Commit: strings.Repeat("a", 40), Branch: "agent/fix",
 	}
 
-	return record, nil
+	return record, "", nil
 }
 
 // The fields that the refusals name.

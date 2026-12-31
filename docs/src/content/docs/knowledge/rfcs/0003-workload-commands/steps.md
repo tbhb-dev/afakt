@@ -27,6 +27,14 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T07:45:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T16:42:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T19:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 5}
@@ -55,13 +63,13 @@ The other two, a new loop for `exec` and `shell` and a timer in `run`, gave way 
 
 ## What comes first
 
-This isn't a step of this RFC, but its steps need it. Main already has the rest of what they need from [the move to the new tree](../0018-module-layout/moving.md): the server's routes for workloads and workers, `afakt-worker-next`, and `afakt-next workload run`.
+Steps 4 to 6 don't need what's below, which isn't a step of this RFC. From step 7 on, each step needs it: step 7 directly, and steps 8 to 15 through step 7. Main already has the rest of what the steps need from [the move to the new tree](../0018-module-layout/moving.md): the server's routes for workloads and workers, `afakt-worker-next`, and `afakt-next workload run`.
 
-- The supervisor keeps [a connection to the server](../../engineering/architecture/workloads/network-egress.md#supervisor-server-connection), which `exec` and `attach` go over. On main, it only asks the server for the credentials of a start.
+- The workload proxy keeps the [proxy-server connection](../0019-workload-trust-boundary/processes.md#connections-to-the-server), which `exec`, `attach`, and signals to commands go over. On main, `internal/platform/serverlink` and the supervisor's socket-passing code exist, though `afakt-workload-next` doesn't wire them yet and model requests still use the server's Unix socket. For step 7, `afakt-workload-next` has to wire that connection, and both ends need the [control stream and tunnels](../../engineering/architecture/workloads/vm-control-api.md#from-the-guest-to-the-server) so that the server can open commands and stream their bytes through `afakt-workload-proxy-next`.
 
 ## New steps
 
-Each step is one pull request. Nobody has measured their sizes, and a step that gets too large splits along its packages. Paths without a top folder are below `internal/modules/workloads`. Each step needs what the section above lists, and the steps that it names.
+Each step is one pull request. Nobody has measured their sizes, and a step that gets too large splits along its packages. Paths without a top folder are below `internal/modules/workloads`. Each step needs the steps that it names, and from step 7 on also what the section above lists.
 
 ### Step 4: Ctrl-C reaches the command of `run` as `INT`
 
@@ -88,8 +96,8 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 ### Step 7: Commands in the server's API
 
 - **Then a program can** start a command through the server's API and read its output and status. A repeated request with the same `Idempotency-Key` gets the same command. No command line has it yet.
-- **Packages:** `api/workloads/v1`, `sdk/go`, `internal/httpapi/workloads`, `internal/app`, `internal/store`, and `internal/adapters/supervisor`, which refuses `exec` today. `internal/adapters/control` already passes it on.
-- **Needs:** the supervisor's connection to the server.
+- **Packages:** `api/workloads/v1`, `sdk/go`, `internal/httpapi/workloads`, `internal/app`, `internal/store`, `internal/platform/serverlink`, and `afaktworkloadproxy`. The server opens commands over the proxy-server connection rather than the supervisor's control socket.
+- **Needs:** the [proxy-server connection](../0019-workload-trust-boundary/processes.md#connections-to-the-server) with its control stream and tunnels for commands.
 - **Proves:** none by itself.
 
 ### Step 8: `exec`
@@ -102,7 +110,7 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 ### Step 9: Ctrl-C and `SIGTERM` in `exec`
 
 - **Then a person can** stop an `exec` with Ctrl-C, also if their laptop sleeps right after. A second Ctrl-C returns within 2 seconds.
-- **Packages:** `api/workloads/v1`, `api/guest/v1`, `internal/app`, `internal/adapters/supervisor`, the guest's runtime, and `internal/cli/afakt/workload/exec`.
+- **Packages:** `api/workloads/v1`, `api/guest/v1`, `internal/app`, `afaktworkloadproxy`, the guest's runtime, and `internal/cli/afakt/workload/exec`.
 - **Needs:** step 8.
 - **Proves:** `exec-interrupt`, `exec-second-interrupt`, `interrupted-input`.
 
@@ -116,8 +124,8 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 ### Step 11: `attach`
 
 - **Then a person can** get back to a command or a main process. They see its output from the start and can type into it. Ctrl-C does what [`attach`](commands.md#attach) says.
-- **Packages:** `internal/cli/afakt/workload/attach`, the shared package, `api/workloads/v1`, `internal/app`, and `internal/adapters/supervisor`.
-- **Needs:** steps 4, 9, and 10. Without a terminal, Ctrl-C stops a main process with `INT`, and signals a command with `killAfter`.
+- **Packages:** `internal/cli/afakt/workload/attach`, the shared package, `api/workloads/v1`, `internal/app`, and `afaktworkloadproxy`.
+- **Needs:** steps 4, 5, 9, and 10. Without a terminal, Ctrl-C stops a main process with `INT`, and signals a command with `killAfter`. A second Ctrl-C at a main process needs the shorter second stop of step 5.
 - **Proves:** none by itself. The leave keys need it.
 
 ### Step 12: List and stop commands
@@ -137,8 +145,8 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 ### Step 14: `run -i` and `run -it`
 
 - **Then a person can** pass input to the command of a `run`, or give it a terminal.
-- **Packages:** `internal/cli/afakt/workload/run`, the shared package, `api/workloads/v1`, `internal/app`, and `internal/adapters/supervisor`.
-- **Needs:** steps 11 and 13.
+- **Packages:** `internal/cli/afakt/workload/run`, the shared package, `api/workloads/v1`, `internal/app`, `internal/adapters/supervisor`, and `afaktworkloadproxy`.
+- **Needs:** steps 5, 11, and 13.
 - **Proves:** `unreadable-input`, `terminal-in-workload`, `run-resize`, `run-restores-terminal`.
 
 ### Step 15: The server ends an abandoned `run`

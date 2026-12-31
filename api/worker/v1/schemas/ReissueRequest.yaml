@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What a worker sends for a new token of an instance that it has claimed.
+type: object
+additionalProperties: false
+required: [run]
+properties:
+  run:
+    description: The current run of the worker's program.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991

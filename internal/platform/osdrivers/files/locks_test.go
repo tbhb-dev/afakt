@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,6 +59,7 @@ func TestLock(t *testing.T) {
 	sole := expect(t, path, files.Exclusive, nil)
 	expect(t, path, files.Shared, files.ErrLocked)
 	create(t, path)
+	replaceAndRead(t, sole, path)
 
 	waited := make(chan error, 1)
 
@@ -81,6 +83,27 @@ func TestLock(t *testing.T) {
 	err = errors.Join(os.Remove(path), unlock(last))
 	if err != nil {
 		t.Error(err)
+	}
+}
+
+// The holder of an exclusive lock can write its file, and anybody can read it.
+func replaceAndRead(t *testing.T, lock *files.Lock, path string) {
+	t.Helper()
+
+	if lock == nil {
+		return // Unreachable after expect.
+	}
+
+	for _, content := range []string{"a longer first one", "second"} {
+		err := lock.Replace([]byte(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
+		if err != nil || string(got) != content {
+			t.Fatalf("read %q and %v; want %q", got, err, content)
+		}
 	}
 }
 

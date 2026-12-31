@@ -107,7 +107,8 @@ func newWorker(t *testing.T, suite *joining) {
 	none := workloads.WorkerResources{CPUs: 0, MemoryBytes: 0, Workloads: 0}
 
 	if worker.Capacity != none || worker.Allocatable != none || worker.Version != serverVersion ||
-		worker.OS != macOS || worker.Architecture != macArch || worker.Hypervisor != "vz" {
+		worker.OS != macOS || worker.Architecture != macArch || worker.Hypervisor != "vz" ||
+		worker.IsolationLevel != "" {
 		t.Errorf("got the worker %+v", worker)
 	}
 
@@ -151,9 +152,34 @@ func joinedReport(t *testing.T, suite *joining, workerID string) {
 	}
 
 	suite.wantKey(t, workerID, key, nil)
+	levelFollowsReports(t, suite, report)
+
 	_, err = suite.first.RemoveWorker(ctx, workerID, 1, true)
 	must(t, err)
 
-	report.Sequence++
+	// Above each number that levelFollowsReports has used.
+	report.Sequence += 10
 	wantError(t, suite.first.SaveWorkerReport(ctx, report), workloads.ErrRemoved)
+}
+
+// levelFollowsReports checks that the row has the isolation level of the latest
+// report, which was saved last, and of each next one.
+func levelFollowsReports(t *testing.T, suite *joining, report workloads.Report) {
+	t.Helper()
+
+	ctx := t.Context()
+
+	for _, level := range []string{report.IsolationLevel, "another level", ""} {
+		report.Sequence++
+		report.IsolationLevel = level
+		must(t, suite.first.SaveWorkerReport(ctx, report))
+
+		got, err := suite.first.ReadWorker(ctx, report.ID)
+		must(t, err)
+
+		if got.IsolationLevel != level {
+			t.Errorf("after a report with the level %q, the worker has %q",
+				level, got.IsolationLevel)
+		}
+	}
 }

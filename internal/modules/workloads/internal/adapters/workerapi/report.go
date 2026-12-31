@@ -36,7 +36,14 @@ func wireReport(report workloads.Report) worker.WorkerReport {
 		})
 	}
 
+	var level *worker.IsolationLevel
+	if report.IsolationLevel != "" {
+		level = new(worker.IsolationLevel(report.IsolationLevel))
+	}
+
 	return worker.WorkerReport{
+		IsolationLevel: level,
+
 		Version:  report.Version,
 		Run:      int(report.Run),
 		Sequence: report.Sequence,

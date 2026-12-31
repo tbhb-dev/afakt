@@ -16,8 +16,10 @@ go_library(
     embedsrcs = [
         "migrate/postgresql/20261230140500_create_audit_events.sql",
         "migrate/postgresql/20261231080000_add_audit_events_identities.sql",
+        "migrate/postgresql/20261231200000_add_audit_events_instance_tokens.sql",
         "migrate/sqlite/20261230140500_create_audit_events.sql",
         "migrate/sqlite/20261231080000_add_audit_events_identities.sql",
+        "migrate/sqlite/20261231200000_add_audit_events_instance_tokens.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/audit/internal/store",
     visibility = ["//internal/modules/audit:__subpackages__"],

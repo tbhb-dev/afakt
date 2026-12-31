@@ -3,9 +3,10 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mayfstmpef69fa62m3kr1289
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a second Ctrl-C or `SIGTERM` reaches `exec` before the command has ended
+  where: a person leaves out `-t`
+  when: a second Ctrl-C or `SIGTERM` that isn't a closing console on Windows reaches `exec` before the command has ended
   system: exec command
   shall: end the command at once, and return even if the workload doesn't answer
 x-afakt-reason: Someone who presses Ctrl-C again doesn't want to wait for the command to clean up.

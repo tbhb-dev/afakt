@@ -54,8 +54,9 @@ func (noStore) Delete(context.Context, string) error { return secrets.ErrNoSecre
 // vz stands in for a hypervisor that runs the machines.
 type vz struct{}
 
-func (vz) Name() string        { return "vz" }
-func (vz) RunsWorkloads() bool { return true }
+func (vz) Name() string           { return "vz" }
+func (vz) RunsWorkloads() bool    { return true }
+func (vz) IsolationLevel() string { return "" }
 
 // plenty is the memory of the computer that a test's worker says it has.
 const plenty = 64 << 30

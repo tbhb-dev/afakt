@@ -73,8 +73,11 @@ func (s Supervisor) Supervise(
 		}
 
 		if booted.proxy != nil {
-			<-booted.proxy.done
-			_ = booted.servers.Close()
+			err = booted.proxy.why(err)
+
+			if booted.servers != nil {
+				_ = booted.servers.Close()
+			}
 		}
 
 		return nil, err
@@ -129,8 +132,10 @@ type booted struct {
 
 // serve gives the proxy of a boot the server, until the boot or the proxy ends.
 func (s Supervisor) serve(ctx context.Context, proxy booted) {
-	if s.Server == nil {
-		_ = proxy.servers.Close() // The proxy gets no socket.
+	if s.Server == nil || proxy.servers == nil {
+		if proxy.servers != nil {
+			_ = proxy.servers.Close() // The proxy gets no socket.
+		}
 
 		return
 	}
@@ -179,9 +184,9 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		}
 	}()
 
-	var guests net.Conn
+	var guests *proxyproc.Guests
 
-	made.proxy, guests, made.servers, err = s.start(ctx, document)
+	made.proxy, guests, made.servers, err = startProxy(ctx, s.Proxy, s.Stderr, document)
 	if err != nil {
 		return made, err
 	}
@@ -206,35 +211,6 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 	}
 
 	return made, nil
-}
-
-// start starts the proxy with its two sockets for passed connections, and returns the supervisor's ends of them: the
-// one for the guest's connections, and the one for those to the server.
-func (s Supervisor) start(
-	ctx context.Context, document handover.Document,
-) (*proxyProcess, net.Conn, net.Conn, error) {
-	guests, child, err := proxyproc.SocketPair()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
-	servers, serversChild, err := proxyproc.SocketPair()
-	if err != nil {
-		_ = guests.Close()
-		_ = child.Close()
-
-		return nil, nil, nil, err
-	}
-
-	proxy, err := startProxy(ctx, s.Proxy, s.Stderr, child, serversChild, document)
-	if err != nil {
-		_ = guests.Close()
-		_ = servers.Close()
-
-		return nil, nil, nil, err
-	}
-
-	return proxy, guests, servers, nil
 }
 
 // noSignIn says that the port's time is why no guest signed in, if it is.
@@ -342,6 +318,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		GuestCertificate: instance.Identity.Guest,
 		AllowPrivate:     nil,
 		Credentials:      nil,
+		Inherited:        nil,
 	}, nil
 }
 

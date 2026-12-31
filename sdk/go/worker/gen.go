@@ -310,6 +310,9 @@ type InstanceStreamResult struct {
 	Size int `json:"size"`
 }
 
+// IsolationLevel An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+type IsolationLevel = workloads.IsolationLevel
+
 // JoinAnswer The worker that joined, with what it needs from then on.
 type JoinAnswer struct {
 	// Certificate The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
@@ -343,6 +346,27 @@ type JoinRequest struct {
 	Version string `json:"version"`
 }
 
+// ReissueAnswer What a supervisor needs to reach the workload API again.
+type ReissueAnswer struct {
+	// ExpiresInSeconds How long the token works, counted from the arrival of the answer.
+	ExpiresInSeconds int `json:"expiresInSeconds"`
+
+	// Token A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
+	Token SignedToken `json:"token"`
+
+	// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+	TrustBundle TrustBundle `json:"trustBundle"`
+
+	// WorkloadAPIOrigin The address of the workload API, such as https://workload-api.example.com:8444.
+	WorkloadAPIOrigin string `json:"workloadAPIOrigin"`
+}
+
+// ReissueRequest What a worker sends for a new token of an instance that it has claimed.
+type ReissueRequest struct {
+	// Run The current run of the worker's program.
+	Run int `json:"run"`
+}
+
 // RenewalAnswer A new certificate of a worker.
 type RenewalAnswer struct {
 	// Certificate The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
@@ -360,6 +384,9 @@ type RenewalRequest struct {
 
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
+
+// SignedToken A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
+type SignedToken = common.SignedToken
 
 // TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
 type TrustBundle = common.HiddenJSON
@@ -398,6 +425,9 @@ type WorkerReport struct {
 
 	// Instances An entry for each instance on this worker, from its preparation until the server has confirmed its end.
 	Instances *[]WorkerReportInstance `json:"instances,omitempty"`
+
+	// IsolationLevel The weaker isolation level of the worker's workloads. A worker without one sends none.
+	IsolationLevel *IsolationLevel `json:"isolationLevel,omitempty"`
 
 	// Labels The labels the worker supplies about its computer.
 	Labels WorkerReportLabels `json:"labels"`
@@ -615,6 +645,9 @@ type ReportInstanceOutcomeJSONRequestBody = InstanceOutcomeReport
 
 // RefuseInstanceJSONRequestBody defines body for RefuseInstance for application/json ContentType.
 type RefuseInstanceJSONRequestBody = InstanceRefusal
+
+// ReissueWorkloadInstanceTokenJSONRequestBody defines body for ReissueWorkloadInstanceToken for application/json ContentType.
+type ReissueWorkloadInstanceTokenJSONRequestBody = ReissueRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -845,6 +878,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 	RefuseInstance(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReissueWorkloadInstanceTokenWithBody Get a first or a new token for an instance that this worker has claimed.
+	//
+	// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+	ReissueWorkloadInstanceTokenWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReissueWorkloadInstanceToken Get a first or a new token for an instance that this worker has claimed.
+	//
+	// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+	ReissueWorkloadInstanceToken(ctx context.Context, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // JoinWorkerWithBody Join a worker with a worker token.
@@ -1173,6 +1224,44 @@ func (c *Client) RefuseInstanceWithBody(ctx context.Context, id InstanceID, cont
 // Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 func (c *Client) RefuseInstance(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRefuseInstanceRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReissueWorkloadInstanceTokenWithBody Get a first or a new token for an instance that this worker has claimed.
+//
+// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+func (c *Client) ReissueWorkloadInstanceTokenWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReissueWorkloadInstanceTokenRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReissueWorkloadInstanceToken Get a first or a new token for an instance that this worker has claimed.
+//
+// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+func (c *Client) ReissueWorkloadInstanceToken(ctx context.Context, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReissueWorkloadInstanceTokenRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1739,6 +1828,53 @@ func NewRefuseInstanceRequestWithBody(server string, id InstanceID, contentType 
 	return req, nil
 }
 
+// NewReissueWorkloadInstanceTokenRequest calls the generic ReissueWorkloadInstanceToken builder with application/json body
+func NewReissueWorkloadInstanceTokenRequest(server string, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReissueWorkloadInstanceTokenRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewReissueWorkloadInstanceTokenRequestWithBody constructs an http.Request for the ReissueWorkloadInstanceToken method, with any body, and a specified content type
+func NewReissueWorkloadInstanceTokenRequestWithBody(server string, id InstanceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/reissue"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -1944,6 +2080,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 	RefuseInstanceWithResponse(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*RefuseInstanceResponse, error)
+
+	// ReissueWorkloadInstanceTokenWithBodyWithResponse Get a first or a new token for an instance that this worker has claimed.
+	//
+	// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+	ReissueWorkloadInstanceTokenWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReissueWorkloadInstanceTokenResponse, error)
+
+	// ReissueWorkloadInstanceTokenWithResponse Get a first or a new token for an instance that this worker has claimed.
+	//
+	// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+	ReissueWorkloadInstanceTokenWithResponse(ctx context.Context, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*ReissueWorkloadInstanceTokenResponse, error)
 }
 
 type JoinWorkerResponse struct {
@@ -2894,6 +3048,103 @@ func (r RefuseInstanceResponse) ContentType() string {
 	return ""
 }
 
+// ReissueWorkloadInstanceTokenResponse200Headers the declared response headers of an HTTP 200 response for ReissueWorkloadInstanceToken
+type ReissueWorkloadInstanceTokenResponse200Headers struct {
+	CacheControl string
+}
+
+type ReissueWorkloadInstanceTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReissueAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ReissueWorkloadInstanceTokenResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetJSON200() *ReissueAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReissueWorkloadInstanceTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReissueWorkloadInstanceTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReissueWorkloadInstanceTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReissueWorkloadInstanceTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // JoinWorkerWithBodyWithResponse Join a worker with a worker token.
 //
 // The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
@@ -3162,6 +3413,36 @@ func (c *ClientWithResponses) RefuseInstanceWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseRefuseInstanceResponse(rsp)
+}
+
+// ReissueWorkloadInstanceTokenWithBodyWithResponse Get a first or a new token for an instance that this worker has claimed.
+//
+// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+func (c *ClientWithResponses) ReissueWorkloadInstanceTokenWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReissueWorkloadInstanceTokenResponse, error) {
+	rsp, err := c.ReissueWorkloadInstanceTokenWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReissueWorkloadInstanceTokenResponse(rsp)
+}
+
+// ReissueWorkloadInstanceTokenWithResponse Get a first or a new token for an instance that this worker has claimed.
+//
+// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+func (c *ClientWithResponses) ReissueWorkloadInstanceTokenWithResponse(ctx context.Context, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*ReissueWorkloadInstanceTokenResponse, error) {
+	rsp, err := c.ReissueWorkloadInstanceToken(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReissueWorkloadInstanceTokenResponse(rsp)
 }
 
 // ParseJoinWorkerResponse parses an HTTP response from a JoinWorkerWithResponse call
@@ -3966,6 +4247,94 @@ func ParseRefuseInstanceResponse(rsp *http.Response) (*RefuseInstanceResponse, e
 	case rsp.StatusCode == 503:
 		// Content-type (text/plain) unsupported
 
+	}
+
+	return response, nil
+}
+
+// ParseReissueWorkloadInstanceTokenResponse parses an HTTP response from a ReissueWorkloadInstanceTokenWithResponse call
+func ParseReissueWorkloadInstanceTokenResponse(rsp *http.Response) (*ReissueWorkloadInstanceTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReissueWorkloadInstanceTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReissueAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ReissueWorkloadInstanceTokenResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

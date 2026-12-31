@@ -94,7 +94,8 @@ func (t workerTokens) CreateWorkerToken(ctx context.Context) (workersapi.Token, 
 
 	if !t.open {
 		return none, problemdetails.New(http.StatusConflict, "WorkerAPIOriginNotSet",
-			"the server has no worker API: set server.worker_api_origin, and start it again")
+			"the server has no worker API: set server.worker_api_origin and "+
+				"server.workload_api_origin, and start it again")
 	}
 
 	token, err := t.joins.CreateToken(ctx, actor(ctx))
