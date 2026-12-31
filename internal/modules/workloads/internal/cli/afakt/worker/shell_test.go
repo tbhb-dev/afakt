@@ -56,7 +56,8 @@ func TestShells(t *testing.T) {
 	}
 
 	text := pasted(t)
-	posix := cli.ShellWord(program)
+	// Also on Windows, where sh and bash read what a POSIX shell reads.
+	posix := "'" + strings.ReplaceAll(program, "'", `'\''`) + "'"
 	power := "& '" + strings.ReplaceAll(program, "'", "''") + "'"
 
 	// Windows has its own PowerShell, which Bazel's PATH can lack.

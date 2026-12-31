@@ -13,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -83,11 +84,11 @@ func sameUser(conn *net.UnixConn) error {
 // server, as a shell reads it, for a message that a person pastes.
 func invocation(process cli.Process, flags *pflag.FlagSet) func() string {
 	return func() string {
-		line := cli.ShellWord(process.Program)
+		line := shellword.Program(process.Program)
 
 		cfg, err := load(process, flags)
 		if err == nil {
-			line += " --" + socketFlag + " " + cli.ShellWord(cfg.Socket)
+			line += " --" + socketFlag + " " + shellword.Quote(cfg.Socket)
 		}
 
 		return line
@@ -104,6 +105,6 @@ func serverFlags(flags *pflag.FlagSet) func() string {
 			return ""
 		}
 
-		return " --" + socketFlag + " " + cli.ShellWord(socket)
+		return " --" + socketFlag + " " + shellword.Quote(socket)
 	}
 }

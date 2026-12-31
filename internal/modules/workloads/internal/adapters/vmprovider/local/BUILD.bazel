@@ -8,16 +8,12 @@ repo_files()
 
 go_library(
     name = "local",
-    srcs = [
-        "host.go",
-        "managed.go",
-    ],
+    srcs = ["managed.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/local",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/vmprovider",
-        "//internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
         "//internal/modules/workloads/internal/domain",
         "//internal/platform/osdrivers/files",
         "//internal/platform/osdrivers/folders",
@@ -34,7 +30,6 @@ go_test(
     embed = [":local"],
     deps = [
         "//internal/modules/workloads",
-        "//internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
         "//internal/modules/workloads/internal/app",
         "//internal/modules/workloads/internal/domain",
         "//internal/platform/osdrivers/folders",

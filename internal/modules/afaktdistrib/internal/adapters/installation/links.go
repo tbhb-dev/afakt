@@ -96,8 +96,8 @@ func (i Installation) Foreign(context.Context) []string {
 	var found []string
 
 	if i.inPlace() {
-		_, err := os.Readlink(i.Commands)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
+		_, err := i.driver.IsLink(i.Commands)
+		if err != nil {
 			found = append(found, i.Commands)
 		}
 

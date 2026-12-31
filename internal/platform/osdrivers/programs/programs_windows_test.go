@@ -245,6 +245,43 @@ func TestPointFails(t *testing.T) {
 	want(t, driver.Sync(filepath.Dir(link)), nil)
 }
 
+func TestLocksHoldFolders(t *testing.T) {
+	t.Parallel()
+
+	programstest.LocksHoldFolders(t, programs.New(), filepath.Join(t.TempDir(), "v1"))
+}
+
+// Point moves junctions alone, so IsLink takes no symbolic link either.
+func TestIsLink(t *testing.T) {
+	t.Parallel()
+
+	driver := programs.New()
+	link, first, _ := versions(t)
+
+	check := func(exists bool, fails error) {
+		t.Helper()
+
+		got, err := driver.IsLink(link)
+		if got != exists || !errors.Is(err, fails) {
+			t.Errorf("got %t, %v; want %t, %v", got, err, exists, fails)
+		}
+	}
+
+	check(false, nil)
+	want(t, driver.Point(link, first), nil)
+	check(true, nil)
+	want(t, os.Remove(link), nil)
+
+	err := os.Symlink(first, link)
+	if errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) {
+		t.Skip("this account can't make a symbolic link")
+	}
+
+	want(t, err, nil)
+	check(false, programs.ErrNotLink)
+	want(t, driver.Point(link, first), programs.ErrNotLink)
+}
+
 func TestExplain(t *testing.T) {
 	t.Parallel()
 
@@ -260,8 +297,10 @@ func TestExplain(t *testing.T) {
 	// ERROR_UNTRUSTED_MOUNT_POINT, as a start through a junction returns it.
 	refused := &os.PathError{Op: "fork/exec", Path: "afakt", Err: windows.Errno(448)}
 
+	// An install leaves two junctions, and the message names both.
 	got = driver.Explain(refused)
 	if !errors.Is(got, refused) ||
+		!strings.Contains(got.Error(), `the junctions "current" and "updater"`) ||
 		!strings.Contains(got.Error(), "from an administrator's session") {
 		t.Errorf("a refused junction: %v", got)
 	}
