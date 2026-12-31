@@ -59,7 +59,7 @@ This changes [R1](../../engineering/security/threats/host-process-takeover.md), 
 | macOS | Every TCP address that it tried, and UDP port 53 of every name server. The [profile](../../engineering/architecture/workloads/macos-vmm.md#proxy) now leaves out the Mac's loopback and own addresses |
 | Windows | The host's loopback, [through a passed socket](processes.md#the-sandbox-on-each-system), although the system refuses it to the proxy's own sockets |
 
-**With `registryRead` (proposed), a compromised proxy on Windows could also read** the person's part of the registry, with their environment variables.
+**With `registryRead`, a compromised proxy on Windows could also read** [the person's part of the registry](../../engineering/architecture/workloads/windows-vmm.md#proxy).
 
 ## Accepted risks
 

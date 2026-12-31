@@ -270,13 +270,12 @@ The test in CI records these gaps as acceptable:
 | A compromised proxy can start any number of threads | macOS, Windows | Neither system has a limit for one process. Its memory limit ends it at some point. With 1,000 threads, timers of other programs were 1 ms late at most |
 | A compromised proxy can keep running after the supervisor ends | macOS | It keeps the network, the workload's credentials, and up to 256 MiB until the worker ends it |
 | The proxy can read some system files and registry keys, and write to its own folder for temporary files | Windows | They have no secrets. The supervisor deletes the folder after the virtual machine ends |
+| A compromised proxy could read [the person's part of the registry](windows-vmm.md#proxy) | Windows | Windows sockets didn't start without `registryRead` in a trial, and nobody found a narrower capability |
 | A compromised proxy can connect to the host's loopback through a passed socket | Windows | The proxy may connect anyway, and afakt doesn't build more for the case that it falls |
 | Apple has deprecated the sandbox interface | macOS | Apple's supported one is too weak. [macOS](macos-vmm.md) has the comparison and the plan if Apple removes it |
 | A compromised hypervisor process can start itself again, and write files next to its sockets | Linux | It can't run them, and doesn't gain any rights |
 | It can fill the host's disk through its own disks | All | The worker takes no new workloads below 10 GiB of free space |
 | Side channels between machines on the same CPU | All | The hypervisor and the kernel have their countermeasures. afakt adds none. People who don't trust each other shouldn't share a host |
-
-**One more isn't accepted yet.** With `registryRead` (proposed), a compromised proxy on Windows could read the person's part of the registry, with their environment variables. The operator hasn't decided it. Windows sockets didn't start without the capability in a trial, and nobody found a narrower one.
 
 ## Tests
 

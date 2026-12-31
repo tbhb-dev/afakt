@@ -130,7 +130,7 @@ As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Made of | An allow list of system calls, and Landlock, with a rule set that doesn't grant any file | A profile that denies by default | A less privileged AppContainer and a job object |
-| New for connecting | `socket` for TCP and UDP over IPv4 and IPv6, with the protocol 0, TCP, or UDP, and `connect` | Outgoing TCP and UDP | The capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead` (proposed) |
+| New for connecting | `socket` for TCP and UDP over IPv4 and IPv6, with the protocol 0, TCP, or UDP, and `connect` | Outgoing TCP and UDP | The capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead` |
 | Still refused | Files, programs, Unix sockets, `netlink`, `vsock`, raw sockets, sockets for pings, any listener, and `io_uring` | Files, programs, other processes, Unix sockets, Mach services, any listener, ping, and the Mac's loopback and own addresses | The person's files, programs, and loopback for the proxy's own sockets |
 | Memory | 256 MiB, by cgroup | 256 MiB, by `taskpolicy` | 256 MiB. The job object refuses more, and the supervisor ends the proxy |
 
@@ -140,7 +140,7 @@ As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#
 
 **On macOS, a rule for IP as a whole, `(remote ip)`, also allowed a ping** in a trial. The [profile](../../engineering/architecture/workloads/macos-vmm.md#proxy) names TCP and UDP, and its last rule refuses the Mac's loopback and its own addresses, which afakt refuses to a guest anyway. In the trial, the profile refused every try of the hostile program at files, programs, other processes, Unix sockets, and Mach services.
 
-**On Windows, sockets need a third capability.** With only `internetClient` and `privateNetworkClientServer`, Windows sockets didn't start in a trial. They did with `registryRead` added. It's proposed, because the operator hasn't decided it yet. A compromised proxy could then read the person's part of the registry, with their environment variables. Nobody found a narrower capability.
+**On Windows, sockets need a third capability.** With only `internetClient` and `privateNetworkClientServer`, Windows sockets didn't start in a trial. They did with `registryRead` added, and nobody found a narrower capability. With it, a compromised proxy could read [the person's part of the registry](../../engineering/architecture/workloads/windows-vmm.md#proxy).
 
 **Windows [blocks loopback](https://learn.microsoft.com/en-us/windows/uwp/communication/interprocess-communication) for the proxy's own sockets.** In a trial, a hostile proxy pointed the socket that the supervisor had passed on at a service on the host's loopback, and got through. The design accepts it, because the proxy may connect anyway. afakt doesn't build more for the case that it falls. On Windows too, the supervisor still dials.
 

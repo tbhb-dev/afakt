@@ -91,7 +91,7 @@ Windows gets the two processes and the proxy's sandbox together, in [a later ste
 
 | Part | Setting |
 | --- | --- |
-| AppContainer | A profile for each instance, which the supervisor deletes with it. It has the capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead` (proposed). Setting [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) to opt out makes it a less privileged one |
+| AppContainer | A profile for each instance, which the supervisor deletes with it. It has the capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead`. Setting [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) to opt out makes it a less privileged one |
 | Child processes | Not allowed |
 | `win32k` system calls | Off. The graphics part of the kernel is a common target of attacks |
 | Handles | An explicit list with the pipe to the supervisor |
@@ -101,7 +101,7 @@ This has consequences for the proxy's code:
 
 - **Each instance has a profile of its own.** With a shared one, a proxy in a [trial on Windows](../../../rfcs/0019-workload-trust-boundary/processes.md#trials-of-this-design) got full access to the other workload's proxy.
 - **Ordinary sockets have to work.** Without any capability, `WSAStartup` failed in a test. With `internetClient` and `privateNetworkClientServer`, Windows sockets still didn't start in the trial. They did with `registryRead` added.
-- **`registryRead` is a proposal,** because the operator hasn't decided it yet. A compromised proxy could then read the person's part of the registry, with their environment variables. Nobody found a narrower capability.
+- **With `registryRead`, a compromised proxy could read the person's part of the registry,** with their environment variables. Nobody found a narrower capability.
 - **The person's files and programs stay refused.** Windows also [blocks loopback](https://learn.microsoft.com/en-us/windows/uwp/communication/interprocess-communication) for the proxy's own sockets.
 - **Functions that load `ole32.dll` crash.** In Go, `windows.GUIDFromString` is one.
 - **The supervisor passes sockets on,** with [`WSADuplicateSocket`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw). A trial handed a Hyper-V socket to this sandbox, and that works. In the trial, a hostile proxy also pointed the socket that the supervisor had passed on at a service on the host's loopback, and got through. The design accepts that, because the proxy may connect anyway.
@@ -298,7 +298,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 ## What it doesn't stop
 
 - **A member of the group,** in the first iteration. The access lists for sockets and files don't stop one, because a member can change the machine they belong to.
-- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. It can read some registry keys of the system too. With `registryRead` (proposed), a compromised one could also read the person's part of the registry. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
+- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. It can read some registry keys of the system too. With `registryRead`, a compromised one could also read [the person's part of the registry](#proxy). It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
 - **A compromised proxy's connections.** It has a network and the workload's credentials.
 
