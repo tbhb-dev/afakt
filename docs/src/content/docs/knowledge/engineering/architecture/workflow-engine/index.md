@@ -57,6 +57,7 @@ Start with the [design principles](principles.md). The pages below collect open 
 | Concept | Scope |
 | --- | --- |
 | [Concrete syntax](concrete-syntax.md) | How people and tools write and exchange workflow definitions. |
+| [Checking workflow definitions](checking-definitions.md) | How an author could test a promise about a workflow before running it. |
 | [Diagnostics](diagnostics.md) | How an author locates a mistake and an operator explains a run. |
 | [Conformance](conformance.md) | What evidence shows whether a run follows the rules of the language. |
 

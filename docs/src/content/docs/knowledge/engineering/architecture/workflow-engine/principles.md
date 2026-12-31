@@ -34,6 +34,12 @@ Try a refusal. Can a test exercise that path without loading a project or starti
 
 ## Proposals for the language and runtime
 
+### Make workflows analyzable before execution
+
+Let people and agents [check a workflow definition](checking-definitions.md) before running it. What can a checker infer? For each proposed construct, state which assumptions the check needs and what it leaves open.
+
+Show the author where a rule fails. Give an agent a machine-readable finding and, when possible, a short example it can replay to check a correction. Measure the work it takes to write a property and keep it useful as the workflow changes.
+
 ### Give a new rule a counterexample
 
 Try to express a proposed [extension](extensions.md) with existing steps and calls to registered operations. Before adding a rule to the [core language](core-language.md), show a case where that expansion changes something a caller or operator can observe.
