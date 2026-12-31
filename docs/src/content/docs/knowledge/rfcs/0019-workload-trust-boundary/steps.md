@@ -44,7 +44,7 @@ This start is the operator's decision.
 3. Once it has accepted the guest-supervisor connection, it starts the proxy. That one gets the connection and the values.
 4. Containers start through the proxy, and only after it has every value.
 
-With the sandbox, the proxy comes first, and [the values arrive before the machine boots](credentials.md#from-the-server-to-the-proxy).
+With the sandbox, the proxy comes first, and [the values arrive before the machine boots](credentials.md#from-the-server-to-the-proxy). The new module tree already does that on every system.
 
 ### Windows today
 

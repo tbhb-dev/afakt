@@ -37,7 +37,7 @@ On Windows, the supervisor starts the workload proxy in [an AppContainer of its 
 
 ## Effect
 
-The workload doesn't start. Nobody loses work, because the container hasn't started. Severity is 2.
+The workload doesn't start. Nobody loses work, because no virtual machine has booted. Severity is 2.
 
 ## Cause
 
@@ -57,7 +57,7 @@ The start fails. The error has `set up the workload proxy's sandbox` if Windows 
 
 ### What afakt does
 
-The supervisor ends the virtual machine, and the start fails. No setting starts the proxy without its sandbox. It deletes the profile after the proxy's end. If that fails, the supervisor's log has `delete the workload proxy's sandbox`, and the workload's end goes on.
+The supervisor doesn't boot the virtual machine, and the start fails. No setting starts the proxy without its sandbox. It deletes the profile after the proxy's end. If that fails, the supervisor's log has `delete the workload proxy's sandbox`, and the workload's end goes on.
 
 ### What to do
 
