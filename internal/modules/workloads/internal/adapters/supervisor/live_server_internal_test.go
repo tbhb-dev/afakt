@@ -215,6 +215,22 @@ func (s *liveServer) TrustBundle(context.Context) ([]byte, error) {
 	return s.authority.Bundle(s.t).Marshal()
 }
 
+// ServeModelRequest answers a request with a token for the models, and names the
+// workload that the server took it for.
+func (s *liveServer) ServeModelRequest(
+	writer http.ResponseWriter, _ *http.Request, workloadID, _ string,
+) {
+	writer.Header().Set("X-Workload-Id", workloadID)
+	writer.WriteHeader(http.StatusOK)
+}
+
+// RefuseModelRequest answers a request that gets no model.
+func (s *liveServer) RefuseModelRequest(
+	writer http.ResponseWriter, status int, _, _ string,
+) {
+	writer.WriteHeader(status)
+}
+
 func (s *liveServer) wall() time.Time { return s.epoch.Add(s.clock.Now()) }
 
 func (s *liveServer) waitIfHeld(ctx context.Context, audience identity.Audience) error {
@@ -350,22 +366,6 @@ func (s *liveServer) mint(
 	s.mu.Unlock()
 
 	return value, lifetime
-}
-
-// ServeModelRequest answers a request with a token for the models, and names the
-// workload that the server took it for.
-func (s *liveServer) ServeModelRequest(
-	writer http.ResponseWriter, _ *http.Request, workloadID, _ string,
-) {
-	writer.Header().Set("X-Workload-Id", workloadID)
-	writer.WriteHeader(http.StatusOK)
-}
-
-// RefuseModelRequest answers a request that gets no model.
-func (s *liveServer) RefuseModelRequest(
-	writer http.ResponseWriter, status int, _, _ string,
-) {
-	writer.WriteHeader(status)
 }
 
 func (s *liveServer) endWorkload(workloadID string) {

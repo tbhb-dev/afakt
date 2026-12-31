@@ -114,10 +114,10 @@ func (s *workerServer) getPreparation(
 	}
 
 	return workerhttp.GetInstancePreparation200JSONResponse{
-		WorkloadID:   workloadID,
-		Image:        "example.test/tools:1",
-		ImageDigest:  digest,
-		Resources:    workloads.WorkloadResources{Vcpus: 2, Memory: "4GiB"},
+		WorkloadID:  workloadID,
+		Image:       "example.test/tools:1",
+		ImageDigest: digest,
+		Resources:   workloads.WorkloadResources{Vcpus: 2, Memory: "4GiB"},
 		Disks: []worker.InstanceDisk{
 			{Name: worker.InstanceDiskNameWorkspace, Size: "32GiB"},
 			{Name: worker.InstanceDiskNameScratch, Size: "64GiB"},

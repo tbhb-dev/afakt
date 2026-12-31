@@ -57,7 +57,7 @@ type remoteAPI struct {
 	// streams are the routes that read and answer without a time limit.
 	// uncounted are the streams that wait for news, so they don't delay the end.
 	uncounted []string //exhaustruct:optional
-	streams []string //exhaustruct:optional
+	streams   []string //exhaustruct:optional
 }
 
 // listener builds the server of the API, over TLS.

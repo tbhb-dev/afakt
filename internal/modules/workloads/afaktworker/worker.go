@@ -20,8 +20,8 @@ type Deps struct {
 	Open              app.Open
 	Computer          app.Computer
 	Hypervisor        app.Hypervisor
-	Faults    app.WorkerFaults
-	Folders   app.Folders
+	Faults            app.WorkerFaults
+	Folders           app.Folders
 	// Member joins a server and keeps the certificate, and Dial makes the client of
 	// a session.
 	Member app.Membership

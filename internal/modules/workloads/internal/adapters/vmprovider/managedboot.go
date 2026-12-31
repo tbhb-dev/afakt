@@ -20,10 +20,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
-var (
-	// errNotDue means that the instance mustn't boot now.
-	errNotDue      = errors.New("the instance isn't due to boot")
-)
+// errNotDue means that the instance mustn't boot now.
+var errNotDue = errors.New("the instance isn't due to boot")
 
 // due is what an instance that's due to boot has on the disk.
 type due struct {

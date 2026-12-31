@@ -201,7 +201,8 @@ func TestNewNeedsItsDependencies(t *testing.T) {
 
 	stand := working()
 	whole := &workload.API{
-		Proofs: stand, Instances: stand, Authority: stand, VouchClock: time.Now,
+		Proofs: stand, Instances: stand, Requests: stand, Models: stand, Authority: stand,
+		VouchClock: time.Now,
 	}
 
 	for _, deps := range []workload.Deps{

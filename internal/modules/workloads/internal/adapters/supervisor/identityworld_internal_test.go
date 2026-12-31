@@ -136,9 +136,9 @@ func (s *identityServer) Current(
 	}
 
 	return workloads.CurrentInstance{
-		ID:           "instance_1",
-		ProjectID:    "project_1",
-		LLMProfile: "claude-code:x",
+		ID:         "instance_1",
+		ProjectID:  "project_1",
+		LLMProfile: "claude-code:x", Stopped: false, Credentials: nil,
 	}, nil
 }
 

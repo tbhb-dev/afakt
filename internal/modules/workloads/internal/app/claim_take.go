@@ -20,7 +20,6 @@ import (
 
 const prepareKey = "prepare"
 
-// A person reads this in the view of the workload.
 // Instances is the server's side of an instance that the worker takes. A
 // [workloads.RefusalError] is its last word about an instance.
 type Instances interface {
