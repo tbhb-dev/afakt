@@ -16,9 +16,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 // macOS is the platform whose programs carry a code signature.
@@ -26,9 +29,21 @@ const macOS = "darwin_arm64"
 
 const host = runtime.GOOS + "_" + runtime.GOARCH
 
-func programs() []string {
+// present are the programs that people use today.
+func present() []string {
 	return []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload", "afaktup"}
 }
+
+// next are the new programs, which ship beside the present ones until they replace
+// them.
+func next() []string {
+	return []string{
+		"afakt-next", "afakt-server-next", "afakt-worker-next", "afakt-workload-next",
+		"afakt-workload-proxy-next", "afaktup-next",
+	}
+}
+
+func programs() []string { return append(present(), next()...) }
 
 func platforms() []string {
 	return []string{"linux_amd64", "linux_arm64", macOS, "windows_amd64"}
@@ -36,7 +51,18 @@ func platforms() []string {
 
 // virtualizes tells whether the build gives program the entitlement for virtual
 // machines.
-func virtualizes(program string) bool { return program == "afakt" || program == "afakt-workload" }
+func virtualizes(program string) bool {
+	return slices.Contains([]string{"afakt", "afakt-workload", "afakt-workload-next"}, program)
+}
+
+// executable is the file of program in the release for platform.
+func executable(program, platform string) string {
+	if strings.HasPrefix(platform, "windows_") {
+		return program + ".exe"
+	}
+
+	return program
+}
 
 // A code signature and its entitlements live in the file, so packing must keep
 // every byte. Only macOS can sign one and ask.
@@ -86,11 +112,6 @@ func stage(t *testing.T, source, platform string) map[string]string {
 		t.Fatal(err)
 	}
 
-	suffix := ""
-	if platform == "windows_amd64" {
-		suffix = ".exe"
-	}
-
 	members := map[string]string{"LICENSE": "644 license"}
 
 	if strings.HasPrefix(platform, "linux_") {
@@ -105,7 +126,7 @@ func stage(t *testing.T, source, platform string) map[string]string {
 	}
 
 	for _, program := range programs() {
-		file := filepath.Join(source, program, program+"-"+platform+suffix)
+		file := filepath.Join(source, program, executable(program+"-"+platform, platform))
 
 		if platform == host && signs() {
 			write(t, file, string(read(t, self)))
@@ -117,7 +138,7 @@ func stage(t *testing.T, source, platform string) map[string]string {
 			write(t, file, program+" for "+platform)
 		}
 
-		members[program+suffix] = "755 " + string(read(t, file))
+		members[executable(program, platform)] = "755 " + string(read(t, file))
 	}
 
 	return members
@@ -149,7 +170,15 @@ func pack(t *testing.T, source, license string) string {
 	t.Helper()
 
 	out := t.TempDir()
-	run(t, os.Getenv("BUNDLE_PACKER"), source, license, out)
+
+	// Windows has no launcher for the packer, so there its interpreter runs it.
+	if file := os.Getenv("BUNDLE_PYTHON_PATH"); file != "" {
+		python := strings.TrimSpace(string(read(t, testutil.Runfile(t, file))))
+		run(t, testutil.Runfile(t, python), "-I", testutil.Runfile(t, os.Getenv("BUNDLE_SCRIPT")),
+			source, license, out)
+	} else {
+		run(t, os.Getenv("BUNDLE_PACKER"), source, license, out)
+	}
 
 	return out
 }
@@ -164,14 +193,17 @@ func packHost(t *testing.T, source string) string {
 	}
 
 	for _, name := range programs() {
-		run(t, "cp", built(name), filepath.Join(source, name, name+"-"+host))
+		file := filepath.Join(source, name, executable(name+"-"+host, host))
+		write(t, file, string(read(t, built(t, name))))
 	}
 
 	for input := range strings.FieldsSeq(os.Getenv("RELEASE_CLOUD_HYPERVISOR")) {
-		run(t, "cp", input, filepath.Join(source, "cloud-hypervisor", filepath.Base(input)))
+		write(t, filepath.Join(source, "cloud-hypervisor", filepath.Base(input)), string(read(t, input)))
 	}
 
-	return filepath.Join(pack(t, source, os.Getenv("BUNDLE_LICENSE")), "afakt-"+host+".tar.gz")
+	license := testutil.Runfile(t, os.Getenv("BUNDLE_LICENSE"))
+
+	return filepath.Join(pack(t, source, license), "afakt-"+host+".tar.gz")
 }
 
 // unpack reads an archive with the standard library and requires fixed headers.

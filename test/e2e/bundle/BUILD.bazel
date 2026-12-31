@@ -10,36 +10,70 @@ repo_files()
 
 _PROGRAM_ENV = {
     "BUNDLE_LICENSE": "$(rootpath //:LICENSE)",
+    "BUNDLE_BUILD": "$(rootpath //ci/release:build.sh)",
+    "BUNDLE_SCRIPT": "$(rootpath //ci/release:bundle.py)",
     "BUNDLE_SIGNER": "$(rootpath //cmd/afakt-workload:sign.sh)",
+    "BUNDLE_SIGNING": "$(rootpath //ci/release:macos-sign.sh)",
     "PROGRAM_AFAKT": "$(rootpath //cmd/afakt)",
     "PROGRAM_AFAKTUP": "$(rootpath //cmd/afaktup)",
     "PROGRAM_AFAKT_SERVER": "$(rootpath //cmd/afakt-server)",
     "PROGRAM_AFAKT_WORKER": "$(rootpath //cmd/afakt-worker)",
     "PROGRAM_AFAKT_WORKLOAD": "$(rootpath //cmd/afakt-workload)",
+    "PROGRAM_AFAKT_NEXT": "$(rootpath //cmd/afakt-next)",
+    "PROGRAM_AFAKT_SERVER_NEXT": "$(rootpath //cmd/afakt-server-next)",
+    "PROGRAM_AFAKT_WORKER_NEXT": "$(rootpath //cmd/afakt-worker-next)",
+    "PROGRAM_AFAKT_WORKLOAD_NEXT": "$(rootpath //cmd/afakt-workload-next)",
+    "PROGRAM_AFAKT_WORKLOAD_PROXY_NEXT": "$(rootpath //cmd/afakt-workload-proxy-next)",
+    "PROGRAM_AFAKTUP_NEXT": "$(rootpath //cmd/afaktup-next)",
 }
+
+# Where the Python interpreter lies among the test's files. go_test doesn't expand
+# a toolchain's variable in env, so a file carries it.
+genrule(
+    name = "python_path",
+    testonly = True,
+    outs = ["python_path.txt"],
+    cmd = "echo '$(PYTHON3_ROOTPATH)' >$@",
+    target_compatible_with = ["@platforms//os:windows"],
+    toolchains = ["@rules_python//python:current_py_toolchain"],
+)
 
 go_test(
     name = "bundle_test",
     srcs = [
         "activation_test.go",
         "bundle_test.go",
+        "lists_test.go",
+        "next_test.go",
         "programs_test.go",
         "server_test.go",
     ],
     data = [
         "//:LICENSE",
+        "//ci/release:build.sh",
+        "//ci/release:bundle.py",
+        "//ci/release:macos-sign.sh",
         "//cmd/afakt",  # keep: the test runs the programs
+        "//cmd/afakt-next",  # keep
         "//cmd/afakt-server",  # keep
+        "//cmd/afakt-server-next",  # keep
         "//cmd/afakt-worker",  # keep
+        "//cmd/afakt-worker-next",  # keep
         "//cmd/afakt-workload",  # keep
         "//cmd/afakt-workload:sign.sh",
+        "//cmd/afakt-workload-next",  # keep
+        "//cmd/afakt-workload-proxy-next",  # keep
         "//cmd/afaktup",  # keep
+        "//cmd/afaktup-next",  # keep
         "//images/vm-base:vz.plist",
     ] + select({
         "@platforms//os:linux": ["//ci/release:release_cloud_hypervisor"],
         "//conditions:default": [],
     }) + select({
-        "@platforms//os:windows": [],
+        "@platforms//os:windows": [
+            ":python_path",
+            "@rules_python//python:current_py_toolchain",
+        ],
         "//conditions:default": ["//ci/release:bundle"],
     }),
     env = _PROGRAM_ENV | select({
@@ -48,10 +82,9 @@ go_test(
         },
         "//conditions:default": {},
     }) | select({
-        # The packer is a Python program. Bazel can't build a launcher for it on
-        # Windows without a C++ toolchain. There nogo checks this test, and nothing
-        # runs it.
-        "@platforms//os:windows": {},
+        # The packer is a Python program. Its launcher needs a tree of runfiles,
+        # which Windows doesn't have, so there its interpreter runs the script.
+        "@platforms//os:windows": {"BUNDLE_PYTHON_PATH": "$(rootpath :python_path)"},
         "//conditions:default": {"BUNDLE_PACKER": "$(rootpath //ci/release:bundle)"},
     }),
     rundir = ".",
@@ -61,6 +94,7 @@ go_test(
         "//internal/driver/files",
         "//internal/driver/programs",
         "//internal/driver/programs/host",
+        "//internal/platform/testutil",
         "//internal/support/program",
         "//internal/support/testkit",
     ],

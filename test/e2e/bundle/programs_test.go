@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -166,17 +167,19 @@ func (c startCase) check(t *testing.T) {
 }
 
 // built returns the path of the program that this build made for this computer.
-func built(name string) string {
-	return os.Getenv("PROGRAM_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_")))
+func built(t *testing.T, name string) string {
+	t.Helper()
+
+	return testutil.Runfile(t, os.Getenv("PROGRAM_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))))
 }
 
-// afaktup asks each program of a release for its version. So each prints one line,
-// and refuses even that while cleanup has its version.
+// afaktup asks each program of a release for its version. So each present one prints
+// one line, and refuses even that while cleanup has its version.
 func TestProgramsHoldTheirVersion(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range programs() {
-		path := built(name)
+	for _, name := range present() {
+		path := built(t, name)
 		line := run(t, path, "--version")
 		version := strings.TrimSpace(line)
 
