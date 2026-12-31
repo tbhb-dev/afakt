@@ -18,8 +18,8 @@ import (
 
 const resultPath = "/api/v1/agent-launches/agent_launch_01kc000000e008000000000001/result"
 
-// client returns the client of the group agents for a server.
-func client(t *testing.T, config sdk.Config) *agents.ClientWithResponses {
+// launches returns the client of the group agents for a server.
+func launches(t *testing.T, config sdk.Config) *agents.ClientWithResponses {
 	t.Helper()
 
 	server, err := sdk.New(config)
@@ -61,7 +61,7 @@ func unconfirmed(whole bool) http.HandlerFunc {
 func submit(t *testing.T, address string) error {
 	t.Helper()
 
-	_, err := client(t, at(address, 0, 0)).SubmitAgentLaunchWithResponse(t.Context(),
+	_, err := launches(t, at(address, 0, 0)).SubmitAgentLaunchWithResponse(t.Context(),
 		agents.AgentLaunchRequest{
 			Effort: nil, Harness: "claude", HarnessSettings: nil, ImageDigest: "", Model: nil,
 			LlmProfile: "claude-code:a", Prompt: "x", TimeLimitSeconds: nil, Workspace: nil,
@@ -118,7 +118,7 @@ func TestAnswerHoldsTheLongestOutput(t *testing.T) {
 		_, _ = writer.Write(body)
 	})
 
-	answer, err := client(t, at(address, 0, 0)).GetAgentLaunchResultWithResponse(
+	answer, err := launches(t, at(address, 0, 0)).GetAgentLaunchResultWithResponse(
 		t.Context(), "agent_launch_01kc000000e008000000000001",
 	)
 	if err != nil || answer.JSON200 == nil || answer.JSON200.Stdout != stdout ||
