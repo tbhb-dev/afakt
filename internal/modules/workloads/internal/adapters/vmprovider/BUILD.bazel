@@ -40,7 +40,6 @@ go_library(
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//api/guest/v1",
-        "//internal/guestclient",
         "//internal/modules/faults",
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/bootfiles",

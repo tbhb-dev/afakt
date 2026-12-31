@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: saveWorkspace
+  summary: End the containers, save the disks, and power the guest off.
+  description: Asks the guest to shut down, and says whether it saved the workspace.
+  responses:
+    '200':
+      description: The guest's answer.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Saved.yaml}
+    default:
+      description: The guest didn't answer.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The end of a workload has its own records on the worker and the server.

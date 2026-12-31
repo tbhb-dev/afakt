@@ -10,13 +10,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -54,18 +54,14 @@ func Serve(
 ) *sdk.Client {
 	tb.Helper()
 
-	// A socket's path has a short limit, which a test's own folder can pass.
-	folder, err := shortFolder()
-	if err != nil {
-		tb.Fatal(err)
-	}
-
-	options.Socket = filepath.Join(folder, "s")
+	// A socket's path has a short limit, which a test's own folder can pass. Windows takes a
+	// socket only in a folder with afakt's access list.
+	options.Socket = filepath.Join(folderstest.Short(tb), "s")
 	server := httpserver.New(log, mux, options)
 
 	ctx, stop := context.WithCancel(context.WithoutCancel(tb.Context()))
 
-	err = server.Start(ctx)
+	err := server.Start(ctx)
 	if err != nil {
 		stop()
 		tb.Fatal(err)
@@ -81,8 +77,6 @@ func Serve(
 		if err != nil {
 			tb.Error(err)
 		}
-
-		_ = os.RemoveAll(folder)
 	})
 
 	client, err := sdk.New(sdk.Config{
@@ -98,5 +92,3 @@ func Serve(
 
 	return client
 }
-
-func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "api") }
