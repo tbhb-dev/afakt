@@ -61,6 +61,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [Something ends the creation of a secret partway](../../faults/secret-create-interrupted.md)
 - [A pasted secret has the wrong form](../../faults/secret-value-malformed.md)
 - [The database and the keychain don't match](../../faults/secrets-database-mismatch.md)
+- [The Windows logon has no credentials](../../faults/windows-logon-without-credentials.md)
 - [A command refuses the server's socket](../../faults/server-not-trusted.md)
 - [The server uses another cache](../../faults/server-uses-another-cache.md)
 - [The service manager refuses the updater job](../../faults/service-definition-refused.md)
