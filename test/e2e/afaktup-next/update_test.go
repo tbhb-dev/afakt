@@ -313,7 +313,7 @@ func TestBrokenReleases(t *testing.T) {
 	here.expect(two, one, one, two)
 
 	three := here.publish("afakt broken")
-	update(1, "afakt of "+three, 1, "afakt", "afaktup-check---json", "afaktup-update")
+	update(1, exe(afaktName)+" of "+three, 1, "afakt", "afaktup-check---json", "afaktup-update")
 	here.expect(two, three, one, two, three)
 
 	idle := here.publish("afaktup idle")

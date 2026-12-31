@@ -80,7 +80,7 @@ If `in-use` is missing, the cleanup says `keep`, with the folder and `run "afakt
 
 When a worker's launch fails, its log says `agent workload didn't start`, with `afakt-workload is missing from`, the folder, and `install the release again`. The result has the reason `workload-not-started`.
 
-On Windows, a cleanup that can't move a version warns with `remove` and the folder, followed by the system's `Access is denied`. The next cleanup tries again.
+On Windows, a cleanup that can't move a version warns with `remove` and the folder, followed by the system's own text, such as `being used by another process`. That happens when some other program still has a file of that version open, for example a tool that scans new files. You don't need to act, because the next cleanup tries again.
 
 If the home folder moved or the installation is gone, the shell doesn't find `afakt` and `afaktup`, although their links are still in `~/.local/bin`.
 

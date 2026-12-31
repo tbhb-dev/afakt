@@ -26,6 +26,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/program"
 )
 
+// Tells the errortype analyzer how LinkError is used.
+var _ error = (*os.LinkError)(nil)
+
 const (
 	folderMode = 0o700
 	fileMode   = 0o600
@@ -176,7 +179,9 @@ func TestCleanReportsWhatItCannotMove(t *testing.T) {
 		t.Skip("the test user can move a folder without permission")
 	}
 
-	if !errors.Is(err, os.ErrPermission) || !has(t, inst, "v1") {
+	// Linux and macOS refuse for want of rights. Windows has its own error for a
+	// file that somebody else has open, so this only asks for the failed move.
+	if _, moving := errors.AsType[*os.LinkError](err); !moving || !has(t, inst, "v1") {
 		t.Errorf("a version that can't move: %v", err)
 	}
 
