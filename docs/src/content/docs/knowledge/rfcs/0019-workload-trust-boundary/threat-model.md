@@ -85,7 +85,7 @@ The design doesn't prevent any of these:
 | C21: a credential only for a request that matches an entry | New | R20, R21. The server's check of the right and of the secret's host names, and the match in the proxy |
 | C22: one reading of each request | New | R20. The strict HTTP parser, the names that agree, and the new head |
 | [C4](../../engineering/security/controls/one-kind-of-guest-request.md): one kind of request from the guest | Changes | The guest reports connections as events, and the proxy opens the streams |
-| [C5](../../engineering/security/controls/one-connection-per-boot.md): one connection for each boot | Changes | The proxy checks the certificate, and the supervisor closes the port on its word |
+| [C5](../../engineering/security/controls/one-connection-per-boot.md): one connection for each boot | Changes | The proxy checks the guest's certificate, until the [guest shows none](../0023-spiffe-identities/changes-and-plan.md#steps). The supervisor closes the port on the proxy's word |
 | [C6](../../engineering/security/controls/guest-message-limits.md): limits on guest messages | Changes | [The new frame counter](denial-of-service.md#the-frame-counter), for a host that's the client, and the limits of a workload |
 | [C8](../../engineering/security/controls/minimal-supervisor-environment.md): minimal environment | Changes | Also for the proxy, whose environment is empty |
 | [C12](../../engineering/security/controls/credential-in-the-server.md): credential stays in the server | Changes | Only for model accounts, signing keys, and the key of a GitHub App |
@@ -97,7 +97,7 @@ The design doesn't prevent any of these:
 
 - **A new zone, Z10: the workload proxy.** Its trust level is new too: trusted, but in a sandbox. Until now, the process belonged to [the user's account](../../engineering/security/zones/user-account.md).
 - **[TB2](../../engineering/security/boundaries/guest-to-supervisor.md)** leads from the guest to Z10, and no longer to the supervisor. It's the boundary that this RFC secures.
-- **[TB6](../../engineering/security/boundaries/supervisor-to-server.md)** now covers the supervisor-server connection, and the proxy-server connection from Z10. Encryption with a certificate on both ends protects each.
+- **[TB6](../../engineering/security/boundaries/supervisor-to-server.md)** now covers the supervisor-server connection, and the proxy-server connection from Z10. Encryption protects each, with the server's certificate and the process's [token](processes.md#connections-to-the-server).
 - **[TB8](../../engineering/security/boundaries/supervisor-to-internet.md)** leads from Z10 to the internet, also for requests with a credential.
 - **The supervisor-proxy pipe isn't a boundary of its own,** because afakt trusts both ends.
 
