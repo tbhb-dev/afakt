@@ -69,6 +69,8 @@ type Hypervisor interface {
 	Name() string
 	// RunsWorkloads says whether a worker on this computer takes launches.
 	RunsWorkloads() bool
+	// IsolationLevel is empty unless the isolation is weaker than afakt gives by default.
+	IsolationLevel() string
 }
 
 // Faults names the faults of what a person sees, and reports the ones that last.

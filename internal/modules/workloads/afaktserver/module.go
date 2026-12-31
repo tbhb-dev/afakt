@@ -71,6 +71,8 @@ type Module struct {
 	workers *app.Directory
 	project string
 	log     *slog.Logger
+	// requests are those that are open for instances.
+	requests *app.InstanceRequests
 	// stopped closes when [Module.Run] ends, and stop closes it.
 	stopped chan struct{}
 	stop    func()
@@ -96,7 +98,8 @@ func New(server Deps) (*Module, error) {
 
 	var deps app.Deps
 
-	saved := store.New(server.DB, deployments(server.DeploymentID))
+	requests := app.NewInstanceRequests()
+	saved := store.New(server.DB, deployments(server.DeploymentID), requests)
 	deps.Store = saved
 	deps.CredentialTokens = secretgrants.New(server.Secrets)
 	deps.Content = server.Content
@@ -115,6 +118,7 @@ func New(server Deps) (*Module, error) {
 		images:  signedImages(server, server.Log),
 		project: server.Project,
 		log:     server.Log,
+		requests: requests,
 		stopped: stopped,
 		stop:    sync.OnceFunc(func() { close(stopped) }),
 	}, nil

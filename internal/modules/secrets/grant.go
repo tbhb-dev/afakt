@@ -63,4 +63,9 @@ type WorkloadGrants interface {
 	// token, with an audit entry before it returns. It fails with [ErrNoImageToken] without a
 	// token that can read the image.
 	GrantImagePull(ctx context.Context, projectID string) (Grant, error)
+	// CheckWorkloadPlaceholder checks the named secret's type and provider without opening it.
+	CheckWorkloadPlaceholder(ctx context.Context, projectID, name string) error
+	// WorkloadPlaceholder generates a substitute for the type. It returns empty
+	// when the type's provider cannot generate one.
+	WorkloadPlaceholder(kind Type) string
 }

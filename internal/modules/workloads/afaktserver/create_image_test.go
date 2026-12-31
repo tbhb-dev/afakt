@@ -340,7 +340,8 @@ func TestCreateFromCache(t *testing.T) {
 	}
 }
 
-// Safety: a repeated request keeps its IDs after the registry has begun to refuse the token.
+// Safety: a repeated request keeps its IDs after the registry has begun to refuse the token,
+// and still states the weaker isolation level of a worker.
 func TestCreateRepeated(t *testing.T) {
 	t.Parallel()
 
@@ -358,19 +359,32 @@ func TestCreateRepeated(t *testing.T) {
 		},
 	}
 
-	first, err := server.module.CreateWorkload(t.Context(), request)
+	first, _, err := server.module.CreateWorkload(t.Context(), request)
 	check(t, err)
 
 	server.grants.Fail(secrets.ErrNoImageToken)
 
-	again, err := server.module.CreateWorkload(t.Context(), request)
+	var report workloads.Report
+
+	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000004", "desktop", testVersion
+	report.OS, report.Architecture, report.Run, report.Sequence = "windows", "amd64", 1, 1
+	report.IsolationLevel, report.NotReadyReason = workloads.HyperVGroup, "TakesNoLaunchesYet"
+
+	_, err = server.module.Reports().Report(t.Context(), report)
+	check(t, err)
+
+	again, level, err := server.module.CreateWorkload(t.Context(), request)
 	if err != nil || again.ID != first.ID {
 		t.Errorf("a repeated request got %q, not %q: %v", again.ID, first.ID, err)
 	}
 
+	if level != workloads.HyperVGroup {
+		t.Errorf("a repeated request states the level %q", level)
+	}
+
 	request.TTL++
 
-	_, err = server.module.CreateWorkload(t.Context(), request)
+	_, _, err = server.module.CreateWorkload(t.Context(), request)
 	if !errors.Is(err, workloads.ErrWorkloadRequestConflict) {
 		t.Errorf("the key with other values: %v", err)
 	}

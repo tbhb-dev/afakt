@@ -39,7 +39,7 @@ var errRecord = errors.New("a stored workload record can't be read")
 func (h *Handler) CreateWorkload(
 	ctx context.Context, request CreateWorkloadRequestObject,
 ) (CreateWorkloadResponseObject, error) {
-	record, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
+	record, weaker, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
 		ProjectID: "", Name: "", TTL: lifetime, Spec: jobOf(*request.Body),
 		// The API has no request key yet, so each request is a new one.
 		RequestKey: typeid.Suffix(time.Now(), idbytes.New()),
@@ -51,6 +51,10 @@ func (h *Handler) CreateWorkload(
 	view, err := workloadView(record)
 	if err != nil {
 		return nil, err
+	}
+
+	if weaker != "" {
+		view.WeakerIsolationLevel = new(api.IsolationLevel(weaker))
 	}
 
 	return CreateWorkload201JSONResponse{
@@ -265,6 +269,11 @@ func failure(err error) error {
 		return imageRefusal(refused)
 	}
 
+	answer := credentialFailure(err)
+	if answer != nil {
+		return answer
+	}
+
 	for _, known := range []struct {
 		err          error
 		status       int
@@ -348,16 +357,7 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 		job.Containers = append(job.Containers, made)
 	}
 
-	if spec.Credentials != nil {
-		for _, credential := range *spec.Credentials {
-			job.Credentials = append(job.Credentials, workloads.CredentialReference{
-				Name: credential.Name,
-				GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
-					SecretName: credential.GithubPersonalAccessToken.SecretName,
-				},
-			})
-		}
-	}
+	job.Credentials = credentialsOf(spec.Credentials)
 
 	return job
 }
@@ -395,19 +395,7 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 		view.Spec.Containers = append(view.Spec.Containers, shown)
 	}
 
-	credentials := make([]api.WorkloadCredential, 0, len(job.Credentials))
-	for _, reference := range job.Credentials {
-		credentials = append(credentials, api.WorkloadCredential{
-			Name: reference.Name,
-			GithubPersonalAccessToken: api.GitHubPersonalAccessToken{
-				SecretName: reference.GitHubPersonalAccessToken.SecretName,
-			},
-		})
-	}
-
-	if len(credentials) > 0 {
-		view.Spec.Credentials = &credentials
-	}
+	view.Spec.Credentials = credentialViews(job.Credentials)
 
 	return view, nil
 }

@@ -129,3 +129,30 @@ func (g *WorkloadGrants) GrantImagePull(
 
 	return grant, nil
 }
+
+// CheckWorkloadPlaceholder returns what [secrets.WorkloadGrants] says.
+func (g *WorkloadGrants) CheckWorkloadPlaceholder(
+	ctx context.Context, projectID, name string,
+) error {
+	_, creator, err := g.services.Get()
+	if err != nil {
+		return err
+	}
+
+	err = creator.CheckWorkloadPlaceholder(ctx, projectID, name)
+	if err != nil {
+		return fmt.Errorf("check a workload's placeholder: %w", err)
+	}
+
+	return nil
+}
+
+// WorkloadPlaceholder returns what [secrets.WorkloadGrants] says.
+func (g *WorkloadGrants) WorkloadPlaceholder(kind secrets.Type) string {
+	_, creator, err := g.services.Get()
+	if err != nil {
+		return ""
+	}
+
+	return creator.WorkloadPlaceholder(kind)
+}

@@ -21,10 +21,11 @@ const reportHold = 10 * time.Second
 
 // CreateWorkload records a workload of the server's project with its first instance,
 // and offers it to a worker. It refuses the private image with a [workloads.RefusedImageError]
-// if the server can't download it, or if no worker's processor has a build of it.
+// if the server can't download it, or if no worker's processor has a build of it. It also
+// returns the weaker isolation level that a worker has reported, or nothing.
 func (m *Module) CreateWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest,
-) (workloads.WorkloadRecord, error) {
+) (workloads.WorkloadRecord, string, error) {
 	request.ProjectID = m.project
 
 	var created workloads.CreatedWorkload
@@ -37,12 +38,14 @@ func (m *Module) CreateWorkload(
 	}
 
 	if created.WorkloadID == "" {
-		return workloads.WorkloadRecord{}, err
+		return workloads.WorkloadRecord{}, "", err
 	}
 
 	m.noteUnreserved(ctx, created.WorkloadID, err)
 
-	return m.GetWorkload(ctx, created.WorkloadID)
+	record, err := m.GetWorkload(ctx, created.WorkloadID)
+
+	return record, created.WeakerIsolation, err
 }
 
 // checkImages checks each private image of a new workload, before anything records it.

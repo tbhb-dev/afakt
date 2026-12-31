@@ -42,10 +42,12 @@ go_library(
         "//internal/platform/health",
         "//internal/platform/httpserver",
         "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/process",
         "//internal/platform/osdrivers/signals",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/ownership",
         "//internal/platform/privatefolder",
+        "//internal/platform/program",
         "//internal/platform/telemetry",
         "//sdk/go",
         "//sdk/go/worker",
@@ -60,6 +62,7 @@ go_test(
     embed = [":afakt-worker-next_lib"],
     deps = [
         "//internal/platform/cli",
+        "//internal/platform/osdrivers/process",
         "//sdk/go",
     ],
 )

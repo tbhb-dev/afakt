@@ -94,3 +94,28 @@ func (g *WorkloadGrants) GrantImagePull(
 
 	return secrets.NewGrant("grant", "secret", 1, []byte(token)), nil
 }
+
+// CheckWorkloadPlaceholder checks the fixture's metadata.
+func (g *WorkloadGrants) CheckWorkloadPlaceholder(_ context.Context, projectID, name string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	if g.failure != nil {
+		return g.failure
+	}
+
+	if _, found := g.tokens[[2]string{projectID, name}]; !found {
+		return secrets.ErrNotFound
+	}
+
+	return nil
+}
+
+// WorkloadPlaceholder returns the fixture's generated substitute.
+func (*WorkloadGrants) WorkloadPlaceholder(kind secrets.Type) string {
+	if kind == secrets.GitHubToken {
+		return "ghp_fixture"
+	}
+
+	return ""
+}

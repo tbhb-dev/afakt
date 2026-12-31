@@ -4,9 +4,12 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,8 +20,10 @@ import (
 )
 
 // CreateWorkload records the workload and its first instance, then offers waiting
-// work to an available worker. The IDs are present after creation commits, even
-// if the scheduling attempt fails. A retry with the same key recovers the IDs.
+// work to an available worker. It records nothing if it can't tell whether a
+// worker has weaker isolation, because the person has to hear that. The IDs are
+// present after creation commits, even if the scheduling attempt fails. A retry
+// with the same key recovers the IDs.
 func (s *ReportService) CreateWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest,
 ) (workloads.CreatedWorkload, error) {
@@ -29,7 +34,21 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
+	err = s.checkPlaceholderProviders(
+		ctx,
+		request.ProjectID,
+		request.Spec.Credentials,
+	)
+	if err != nil {
+		return none, err
+	}
+
 	record, instance, err := waitingWorkload(request, time.Now().UTC())
+	if err != nil {
+		return none, err
+	}
+
+	workers, err := s.store.ListWorkers(ctx)
 	if err != nil {
 		return none, err
 	}
@@ -39,10 +58,8 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
-	workers, err := s.store.ListWorkers(ctx)
-	if err != nil {
-		return created, err
-	}
+	// Any worker may get the start, now or after a failed try.
+	created.WeakerIsolation = weakerLevel(workers)
 
 	for _, worker := range workers {
 		if !hasRoom(worker, time.Now(), s.version) {
@@ -60,7 +77,7 @@ func (s *ReportService) CreateWorkload(
 
 // EarlierWorkload returns the workload that an earlier request with the same key and values
 // made, so that a repeat keeps its IDs whatever has become of its image since. Without one, it
-// fails with refusal.
+// fails with refusal. Like [ReportService.CreateWorkload], it states a weaker isolation level.
 func (s *ReportService) EarlierWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest, refusal error,
 ) (workloads.CreatedWorkload, error) {
@@ -69,7 +86,19 @@ func (s *ReportService) EarlierWorkload(
 		return workloads.CreatedWorkload{}, err
 	}
 
-	return s.store.EarlierWorkload(ctx, request.ProjectID, instance, refusal)
+	created, err := s.store.EarlierWorkload(ctx, request.ProjectID, instance, refusal)
+	if err != nil {
+		return created, err
+	}
+
+	workers, err := s.store.ListWorkers(ctx)
+	if err != nil {
+		return workloads.CreatedWorkload{}, err
+	}
+
+	created.WeakerIsolation = weakerLevel(workers)
+
+	return created, nil
 }
 
 // Processors returns the CPU types of the registered workers, sorted and without repeats.
@@ -92,6 +121,17 @@ func (s *ReportService) Processors(ctx context.Context) ([]string, error) {
 	return slices.Compact(found), nil
 }
 
+// weakerLevel returns the first weaker isolation level that any of workers reported.
+func weakerLevel(workers []workloads.WorkerRecord) string {
+	var level string
+
+	for _, worker := range workers {
+		level = cmp.Or(level, worker.IsolationLevel)
+	}
+
+	return level
+}
+
 func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 	if request.Spec.Type != "job" || len(request.Spec.Containers) != 1 ||
 		request.TTL <= 0 || request.RequestKey == "" ||
@@ -104,26 +144,77 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrImageNotResolved
 	}
 
-	if !validCredentialReferences(request.Spec.Credentials) {
-		return "", workloads.ErrInvalidWorkload
+	err := checkCredentialReferences(request.Spec.Credentials)
+	if err != nil {
+		return "", err
 	}
 
 	return digest, nil
 }
 
-// validCredentialReferences says whether each reference names a secret, under
-// a name that no other one of the workload has.
-func validCredentialReferences(refs []workloads.CredentialReference) bool {
+func checkCredentialReferences(refs []workloads.CredentialReference) error {
 	names := make(map[string]bool, len(refs))
-	for _, ref := range refs {
-		if ref.Name == "" || names[ref.Name] || ref.GitHubPersonalAccessToken.SecretName == "" {
-			return false
+	envNames := make(map[string]bool)
+
+	for i, ref := range refs {
+		field := "credentials[" + strconv.Itoa(i) + "]"
+		if ref.Name == "" || names[ref.Name] {
+			return &workloads.CredentialFieldError{
+				Field:  field + ".name",
+				Reason: "must be present and unique",
+			}
 		}
 
 		names[ref.Name] = true
+
+		if ref.GitHubPersonalAccessToken.SecretName == "" {
+			return &workloads.CredentialFieldError{
+				Field:  field + ".githubPersonalAccessToken.secretName",
+				Reason: "must name a secret",
+			}
+		}
+
+		if ref.Placeholder != nil {
+			err := ref.Placeholder.Check(field+".placeholder", envNames)
+			if err != nil {
+				return err
+			}
+		}
 	}
 
-	return true
+	return nil
+}
+
+func (s *ReportService) checkPlaceholderProviders(
+	ctx context.Context, projectID string, refs []workloads.CredentialReference,
+) error {
+	for index, ref := range refs {
+		if ref.Placeholder == nil {
+			continue
+		}
+
+		if s.tokens == nil {
+			return workloads.ErrCredentialsUnavailable
+		}
+
+		err := s.tokens.CheckGitHubPlaceholder(
+			ctx,
+			projectID,
+			ref.GitHubPersonalAccessToken.SecretName,
+		)
+		if errors.Is(err, workloads.ErrInvalidWorkload) {
+			return &workloads.CredentialFieldError{
+				Field:  "credentials[" + strconv.Itoa(index) + "].placeholder.generate",
+				Reason: "needs a stored github-token secret with the given name in this project",
+			}
+		}
+
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func waitingWorkload(

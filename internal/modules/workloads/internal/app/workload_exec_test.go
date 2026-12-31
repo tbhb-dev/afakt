@@ -121,6 +121,7 @@ func shellArgs(script string) []string { return []string{"/bin/sh", "-c", script
 
 func TestExecInput(t *testing.T) {
 	t.Parallel()
+	needsShell(t)
 
 	large := strings.Repeat("a", 8<<20)
 	input := func() io.Reader { return strings.NewReader(large) }
@@ -180,6 +181,7 @@ type interruptCase struct {
 
 func TestExecInterrupt(t *testing.T) {
 	t.Parallel()
+	needsShell(t)
 
 	const (
 		handled = `trap 'echo got; exit 0' INT TERM; echo ready; while :; do sleep 0.05; done`

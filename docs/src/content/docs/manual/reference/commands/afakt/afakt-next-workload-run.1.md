@@ -39,6 +39,12 @@ Without `-i`, the workload's command doesn't get any input. With `-i`, `run` rea
 
 If a worker refuses the workload for a reason that no worker can get past, such as an image whose `USER` is neither 1000 nor root, `run` prints that reason and returns 125.
 
+When a Windows worker has reported weaker isolation to the server, `run` first prints this warning on standard error. `afakt-next workload create` prints it too. Both learn it from the server, so a worker that has never reported can't cause it. [Virtual machines on Windows](../../../../knowledge/engineering/architecture/workloads/windows-vmm.md#rights-of-the-group) says what it means.
+
+```text
+warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer
+```
+
 Press Ctrl-C to ask the server to stop the workload. Closing the terminal, `SIGTERM`, or an error reading or writing the output or reading the final status also makes this request once the command has the workload ID. The command gives the stop request up to 10 seconds. If the request fails, the warning gives the ID. Use `afakt-next workload view ID` to check it and `afakt-next workload stop ID` to stop it if it's still running. Both commands need the same socket.
 
 If the reader of standard output or standard error goes away, such as `head` in a pipeline, the next write to it fails. That failure sends the stop request, and `run` returns 125. A workload that writes nothing more to that stream keeps running until its command ends.
@@ -67,7 +73,7 @@ When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next wo
 : Let the workload use a stored LLM profile, such as `claude-code:primary`.
 
 `--github-token SECRET`
-: Give the name of a stored `github-token` secret. Enter only its name on the command line. The workload gets a reference to the credential.
+: Give the name of a stored `github-token` secret. Enter only its name on the command line. The workload gets a reference to the credential. Its main container gets `GH_TOKEN`, set to a made-up placeholder that isn't the token, so that `gh` starts. The server refuses the workload if the project has no `github-token` secret with that name.
 
 `-i`, `--interactive`
 : Read standard input to its end, and give it to the command as its whole input.
