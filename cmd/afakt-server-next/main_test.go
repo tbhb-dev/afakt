@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -62,7 +63,8 @@ func cliCases() []cliCase {
 	}
 }
 
-func emptyEnv(string) (string, bool) { return "", false }
+// emptyEnv has only an empty configuration file, so that no test reads the computer's.
+func emptyEnv(name string) (string, bool) { return envLookup(nil)(name) }
 
 func TestCLI(t *testing.T) {
 	t.Parallel()
@@ -107,9 +109,13 @@ func newTestProcess(args []string, stdout, stderr io.Writer, version string) cli
 	return proc
 }
 
+// envLookup looks up env. Without a configuration file there, it names an empty one.
 func envLookup(env map[string]string) func(string) (string, bool) {
 	return func(name string) (string, bool) {
 		value, ok := env[name]
+		if !ok && name == configEnv {
+			return os.DevNull, true
+		}
 
 		return value, ok
 	}
@@ -122,7 +128,8 @@ func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 		cfg.secretKeyFile != "" ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
 		cfg.github != github.DefaultConfig() ||
-		cfg.temporalAddress != "" || cfg.temporalNamespace != "" {
+		cfg.temporalAddress != "" || cfg.temporalNamespace != "" ||
+		!reflect.DeepEqual(cfg.web, defaultWebConfig()) {
 		t.Fatalf("old env leaked into config: %+v", cfg)
 	}
 }
@@ -142,15 +149,16 @@ func presentServerEnv() map[string]string {
 	oldWebhookKeyEnv := "AFAKT_WEBHOOKS_GITHUB_" + "SECRET_FILE"
 
 	return map[string]string{
-		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
-		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
-		oldKeyEnv:                  oldKeyPath,
-		oldWebhookKeyEnv:           oldKeyPath,
-		"AFAKT_CONFIG":             oldKeyPath,
-		"AFAKT_LOG_LEVEL":          "debug",
-		"AFAKT_LOG_FORMAT":         "text",
-		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
-		"AFAKT_TEMPORAL_NAMESPACE": "afakt",
+		"AFAKT_STORAGE_ASSETS":               "/tmp/old-afakt",
+		"AFAKT_HEALTH_ADDRESS":               "127.0.0.1:9999",
+		oldKeyEnv:                            oldKeyPath,
+		oldWebhookKeyEnv:                     oldKeyPath,
+		"AFAKT_CONFIG":                       oldKeyPath,
+		"AFAKT_SERVER_UNAUTHENTICATED_BINDS": "0.0.0.0",
+		"AFAKT_LOG_LEVEL":                    "debug",
+		"AFAKT_LOG_FORMAT":                   "text",
+		"AFAKT_TEMPORAL_ADDRESS":             "127.0.0.1:7233",
+		"AFAKT_TEMPORAL_NAMESPACE":           "afakt",
 	}
 }
 
@@ -200,8 +208,9 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 		github:            github.DefaultConfig(),
 		temporalAddress:   "127.0.0.1:17233",
 		temporalNamespace: "custom-next",
+		web:               defaultWebConfig(),
 	}
-	if cfg != want {
+	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("AFAKT_NEXT_* config = %+v, want %+v", cfg, want)
 	}
 }

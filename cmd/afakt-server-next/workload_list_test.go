@@ -35,7 +35,7 @@ func TestProgramListsWorkloads(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	stop := startProcess(t, dir, server, "workload-list.log")
+	stop := startProcess(t, dir, server, "workload-list.log", os.DevNull)
 
 	defer stop()
 
