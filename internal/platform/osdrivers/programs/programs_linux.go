@@ -45,6 +45,9 @@ func (Linux) Point(link, target string) error {
 	return Point(link, target)
 }
 
+// Explain returns err, because this system follows each symbolic link.
+func (Linux) Explain(err error) error { return err }
+
 // Sync flushes a folder.
 func (Linux) Sync(folder string) error {
 	return Sync(folder)

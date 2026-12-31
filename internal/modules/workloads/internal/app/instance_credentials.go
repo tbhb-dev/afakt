@@ -19,8 +19,9 @@ type CredentialTokens interface {
 	) (workloads.CredentialToken, error)
 }
 
-// Credentials returns the stored spec's credentials to the run that claimed
-// this reservation, while the instance is still claimed and has no stop.
+// Credentials returns the stored spec's credentials to the latest run of the
+// worker that claimed this reservation, while the instance is still claimed and
+// has no stop.
 func (c Claims) Credentials(
 	ctx context.Context,
 	claim workloads.Claim,

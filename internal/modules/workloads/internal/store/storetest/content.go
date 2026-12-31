@@ -44,6 +44,7 @@ func Content(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 
 	checkInterruptions(t, fixture)
 	checkLateContent(t, fixture)
+	Inputs(t, fixture)
 }
 
 func newContentFixture(
