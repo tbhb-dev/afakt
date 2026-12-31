@@ -26,6 +26,8 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
@@ -87,7 +89,8 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	t.Cleanup(func() { os.Stdin = oldInput; _ = input.Close() })
 
 	machine := newEndingVM()
-	started, stopped, signaled := serveFixture(t, instance.Dir, machine)
+	started, stopped, signaled := serveFixture(t, instance.Dir, machine,
+		workloadapitest.Signing(t, plan.Spec.Labels[idLabel]))
 
 	client := new(guest)
 	client.dir, client.key = t.TempDir(), plan.Key
@@ -207,6 +210,7 @@ func serveFixture(
 	t *testing.T,
 	dir string,
 	machine *endingVM,
+	access handover.Access,
 ) (<-chan Boot, <-chan error, <-chan guestv1.SignalName) {
 	t.Helper()
 
@@ -248,7 +252,7 @@ func serveFixture(
 
 		stopped <- serve(stopping, supervise, func(string) hypervisor.Driver {
 			return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
-		})
+		}, attachment{gone: nil, turnOff: nil, claimed: nil, access: access})
 	}()
 
 	t.Cleanup(func() { stopping.force(); stopping.stop(); <-done })

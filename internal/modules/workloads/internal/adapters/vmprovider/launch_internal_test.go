@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
@@ -105,12 +106,14 @@ func prepareLaunch(t *testing.T) (Provider, workloads.Folder) {
 	return provider, instance
 }
 
-// madeUpAccess gives a supervisor a document that's whole, which it waits for.
-func madeUpAccess(context.Context) (handover.Access, error) {
-	return handover.Access{
-		Token: handover.NewToken("made-up"), TrustDomain: "example.test",
-		TrustBundle: []byte("{}"), Origin: "https://127.0.0.1:1",
-	}, nil
+// signingAccess gives a supervisor the document for a stand-in server, which signs the
+// certificate that it needs before it starts a VM.
+func signingAccess(t *testing.T, workloadID string) Reissue {
+	t.Helper()
+
+	access := workloadapitest.Signing(t, workloadID)
+
+	return func(context.Context) (handover.Access, error) { return access, nil }
 }
 
 // A managed launch gives the supervisor its boot record, its log, the folder's
@@ -143,7 +146,7 @@ func TestLaunchReachesTheVM(t *testing.T) {
 		}
 	})
 
-	err := provider.RunInstance(ctx, instance, free, madeUpAccess)
+	err := provider.RunInstance(ctx, instance, free, signingAccess(t, instance.WorkloadID))
 	if err == nil || !strings.Contains(err.Error(), hypervisor.ErrNone.Error()) {
 		t.Fatalf("the launch ended with %v; want the VM's start: %v", err, hypervisor.ErrNone)
 	}
@@ -167,7 +170,7 @@ func TestLaunchDetachesSupervisor(t *testing.T) {
 	provider, instance := prepareLaunch(t)
 	forbidsBreakaway := jobForbidsBreakaway(t, provider.Binary)
 
-	err := provider.RunInstance(ctx, instance, free, madeUpAccess)
+	err := provider.RunInstance(ctx, instance, free, signingAccess(t, instance.WorkloadID))
 	if forbidsBreakaway {
 		if err == nil || !errors.Is(err, os.ErrPermission) ||
 			!strings.Contains(err.Error(), "start afakt from outside it") {

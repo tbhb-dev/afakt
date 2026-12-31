@@ -4,13 +4,18 @@
 package supervisor
 
 import (
+	"crypto/x509"
 	"errors"
 	"path/filepath"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
 
 // needsUnixPaths skips a test whose sockets are Unix paths under /tmp, and whose stand-ins for the proxy are links to
@@ -23,25 +28,29 @@ func needsUnixPaths(t *testing.T) {
 	}
 }
 
-// linkIdentities are what the two ends of one boot's link hold: the host's identity, and the guest's check of it.
-func linkIdentities(t *testing.T) (bootfiles.Identity, guestcheck.Host) {
+// linkIdentities are what the two ends of one boot's link hold: the host's certificate and key, as a server's
+// authority signs them, and the guest's check with the boot files of that authority.
+func linkIdentities(t *testing.T) (vmprovider.Identity, guestcheck.Host) {
 	t.Helper()
 
-	identity, host, err := newLinkIdentities()
+	authority := spiffetest.NewAuthority(t, workloadapitest.Domain)
+	certificate := authority.Workload(t, "wl_1")
+
+	bundle := workloadapitest.AccessTo(t, authority, "").TrustBundle
+	files, errFiles := bootfiles.New(workloadapitest.Domain, bundle, "wl_1")
+	peer, errPeer := guestcheck.Parse(files.Authorities, files.WorkloadID)
+	key, errKey := x509.MarshalPKCS8PrivateKey(certificate.PrivateKey)
+
+	err := errors.Join(errFiles, errPeer, errKey)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return identity, host
-}
+	host := vmprovider.Identity{
+		Certificate: certificate.Certificate[0], Key: handover.NewKey(key),
+	}
 
-// newLinkIdentities is linkIdentities for the stand-in for the supervisor's program, which has no test.
-func newLinkIdentities() (bootfiles.Identity, guestcheck.Host, error) {
-	identity, files, errBoot := bootfiles.New("wl_1")
-
-	host, errHost := guestcheck.Parse(files.Authorities, files.WorkloadID)
-
-	return identity, host, errors.Join(errBoot, errHost)
+	return host, peer
 }
 
 func newTestGuest() *testGuest {

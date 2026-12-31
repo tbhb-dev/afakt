@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 )
 
 // mask is what prints in the place of a secret.
@@ -39,24 +40,31 @@ func (Token) LogValue() slog.Value { return slog.StringValue(mask) }
 // MarshalText returns the mask.
 func (Token) MarshalText() ([]byte, error) { return []byte(mask), nil }
 
-// Key is a private key, in the DER of PKCS #8. It's masked as a [Token] is.
-type Key struct{ der *string } // Not *[]byte: fmt follows that for a verb that doesn't fit.
+// Key is a private key, in the DER of PKCS #8. It's masked as a [Token] is. All copies of a Key have the same bytes,
+// so [Key.Clear] takes them from each.
+type Key struct{ held *heldKey }
 
-// NewKey returns a key with these bytes.
+// heldKey has a second pointer, because fmt follows one to a slice for a verb that doesn't fit.
+type heldKey struct{ der *[]byte }
+
+// NewKey returns a key with a copy of these bytes.
 func NewKey(der []byte) Key {
-	held := string(der)
+	held := slices.Clone(der)
 
-	return Key{der: &held}
+	return Key{held: &heldKey{der: &held}}
 }
 
 // Reveal returns the bytes.
 func (k Key) Reveal() []byte {
-	if k.der == nil {
+	if k.held == nil {
 		return nil
 	}
 
-	return []byte(*k.der)
+	return *k.held.der
 }
+
+// Clear overwrites the key's bytes with zeros, for a holder that has handed the key on.
+func (k Key) Clear() { clear(k.Reveal()) }
 
 // Format writes the mask for every verb of fmt.
 func (Key) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, mask) }

@@ -120,6 +120,8 @@ On a Mac, afakt attaches each disk with the caching mode `cached`. The trials fo
 
 `afakt-next` doesn't have these texts. In a trial on a Mac, a VM image with guest programs from before the [check of the host by its ID](../security/controls/one-connection-per-boot.md) made `run` fail with `workload ended with outcome Failed (reason: BootFailed)`.
 
+There, no virtual machine starts without a certificate of the workload from the server, and the supervisor's log has `get the workload's certificate` and the reason. The server was away, or couldn't sign, for longer than 10 seconds, or it refused the instance.
+
 After 90 seconds without a ready supervisor, the error is `context deadline exceeded: its log is` and the path, without a reason.
 
 Nobody can write a reason if something kills the supervisor. In that case, the error says `stopped while booting`, and names the workspace disk or a tool that the image lacks as possible causes. A missing program isn't the cause, because the workload starts anyway and its command ends with status 127.

@@ -29,9 +29,9 @@ import (
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
@@ -152,6 +152,8 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	t.Cleanup(got.Close)
+
+	expectKeyCleared(t, instance)
 
 	sessionState, ok := got.(*session)
 	if !ok {
@@ -347,17 +349,34 @@ func (l *observedListener) Accept() (net.Conn, error) {
 	return l.Listener.Accept()
 }
 
+// expectKeyCleared fails if the supervisor still has the host's key, which its proxy has by now.
+func expectKeyCleared(t *testing.T, instance vmprovider.Boot) {
+	t.Helper()
+
+	key := instance.Identity.Key.Reveal()
+	if len(key) == 0 || !slices.Equal(key, make([]byte, len(key))) {
+		t.Error("the supervisor still has the host's key")
+	}
+}
+
 type world struct {
 	t          *testing.T
 	dir        string
 	supervisor Supervisor
 	guest      *testGuest
-	host       bootfiles.Identity
+	host       vmprovider.Identity // identity() gives each boot a copy, which its supervisor clears.
 	peer       guestcheck.Host
 	recorded   chan string // the bodies of the records of a workspace
 	dialed     net.Conn    // the guest's end of the connection of the latest instance
 	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
 	stray, silent bool
+}
+
+// identity is what a boot gets of the host, with a copy of the key that its supervisor clears.
+func (fixture *world) identity() vmprovider.Identity {
+	key := handover.NewKey(fixture.host.Key.Reveal())
+
+	return vmprovider.Identity{Certificate: fixture.host.Certificate, Key: key}
 }
 
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
@@ -419,7 +438,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		InstanceID:   "instance-1",
 		Access:       api,
 		Guest:        guest,
-		Identity:     fixture.host,
+		Identity:     fixture.identity(),
 		Create:       containerCreate(),
 		Input:        nil,
 		AllowPrivate: nil,

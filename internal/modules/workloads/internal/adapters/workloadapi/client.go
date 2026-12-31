@@ -172,6 +172,11 @@ func (c *Client) Certificate(
 	}
 
 	certificate, err := spiffe.Issued(answer, c.bundle, wanted, key)
+	// A cause is the text of a parser or a library, which can quote the certificate.
+	if errors.Unwrap(err) != nil {
+		return nil, none, fmt.Errorf("%w: the certificate can't be read", ErrIssued)
+	}
+
 	if err != nil {
 		return nil, none, fmt.Errorf("%w: %w", ErrIssued, err)
 	}
