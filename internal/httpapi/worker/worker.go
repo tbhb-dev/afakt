@@ -105,7 +105,7 @@ func (h *Handler) ClaimInstance(
 		Deadline:  stamp(receipt.Deadline), ExpiresAt: stamp(receipt.ExpiresAt),
 		Stopped: receipt.Stopped,
 		Command: receipt.Command, LlmProfile: optional(receipt.LLMProfile),
-		Workspace: workspaceOf(receipt.Workspace),
+		Workspace:    workspaceOf(receipt.Workspace),
 		StdinContent: nil,
 	}
 

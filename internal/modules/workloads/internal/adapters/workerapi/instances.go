@@ -131,7 +131,7 @@ func readReceipt(wire worker.InstanceClaimReceipt) (workloads.Receipt, error) {
 		Control: int64(wire.Control), Run: int64(wire.Run), ClaimedAt: claimed,
 		Deadline: deadline, ExpiresAt: expires, Stopped: wire.Stopped,
 		Command: wire.Command, LLMProfile: value(wire.LlmProfile),
-		Workspace: readWorkspace(wire.Workspace),
+		Workspace:    readWorkspace(wire.Workspace),
 		StdinContent: readContent(wire.StdinContent),
 	}, nil
 }
