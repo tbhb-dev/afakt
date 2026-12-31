@@ -37,11 +37,13 @@ afakt-next --socket PATH workload delete ID
 
 The server keeps the workload's record and its copy of the output. `workload view` shows the workload as `Terminated`, and `workload list` leaves it out. On the worker's computer, the log of a failed start and the log of the guest's connections stay.
 
-The server stores your request before anything happens. From then on, the workload doesn't get a new instance or a credential. A deletion goes through after a restart of the server or the worker, and once a worker that was off comes back. Files go only after the virtual machine ends and the server has the output. The server deletes a workload at once if a worker never claimed it, or if someone removed its worker. Files on a removed worker's computer stay there.
+The server stores your request before anything happens. From then on, the workload doesn't get a new instance or a credential. A deletion goes through after a restart of the server or the worker, and once a worker that was off comes back. Files go only after the virtual machine ends and the server has the output. The server deletes a workload at once if a worker never claimed it.
 
 On success, the command prints `ID (Terminated)`. You can run it again on a deleted workload, with the same answer.
 
 After 15 seconds, the command says that the removal goes on until the server has the output, and returns 1. The server finishes the deletion by itself. Check it with `afakt-next workload view ID`.
+
+If someone removed the workload's worker before it said that the files are gone, the command fails. It names the worker and says that the files may still be on that worker's computer. `workload view` shows the workload as `Terminated`, and the server takes nothing more from that worker, so another `delete` fails the same way.
 
 When the worker can't remove a file, the command fails with the path of what's left and the reason. Fix the cause, such as a permission, and run the same command again.
 
@@ -70,7 +72,7 @@ When the worker can't remove a file, the command fails with the path of what's l
 : afakt deleted the workload, or you asked for help.
 
 `1`
-: The command failed, the removal still runs after 15 seconds, or files stay on the worker's computer.
+: The command failed, the removal still runs after 15 seconds, or files stay or may stay on the worker's computer.
 
 ## Examples
 
