@@ -124,6 +124,21 @@ func TestReaderTurns(t *testing.T) {
 			"a result without a newline", agents.Agy,
 			strings.TrimSuffix(agySuccessLine("ok"), "\n"), "", "", true,
 		},
+		{
+			"other records after a turn", agents.Codex,
+			codexDone("ok") + `{"type":"item.completed","item":{"type":"reasoning","text":"hm"}}` + "\n" +
+				`{"type":"error","message":"retrying"}` + "\n",
+			"ok", "", false,
+		},
+		{
+			"another event after a result", agents.Agy,
+			agySuccessLine("ok") + `{"event":"init"}` + "\n", "ok", "", false,
+		},
+		{
+			"a failed result", agents.Agy,
+			`{"event":"result","result":{"status":"ERROR","response":"part","error":"quota"}}` + "\n",
+			"part", "quota\n", true,
+		},
 	} {
 		want := domain.Report{
 			Stdout:     test.answer,
@@ -134,6 +149,32 @@ func TestReaderTurns(t *testing.T) {
 		if got := readOutput(t, test.harness, test.stdout, "", nil); got != want {
 			t.Errorf("%s: %+v, want %+v", test.name, got, want)
 		}
+	}
+}
+
+// An answer over the limit is cut at it, and the report says so.
+func TestReaderTruncates(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("a", outLimit+1)
+
+	for harness, stdout := range map[string]string{claude: long, agents.Codex: codexDone(long)} {
+		got := readOutput(t, harness, stdout, "", nil)
+		if got.Stdout != long[:outLimit] || !got.Truncated {
+			t.Errorf("%s: %d bytes, truncated %t", harness, len(got.Stdout), got.Truncated)
+		}
+	}
+}
+
+// The rest of a line over the limit goes too when it comes in a later write.
+func TestReaderSkipsRestOfLine(t *testing.T) {
+	t.Parallel()
+
+	stream := strings.Repeat("x", longestLine+1) + "\n" + codexDone("ok")
+
+	got := readOutput(t, agents.Codex, stream, "", []int{longestLine + 1})
+	if got.Stdout != "ok" || got.Unfinished {
+		t.Errorf("%+v", got)
 	}
 }
 

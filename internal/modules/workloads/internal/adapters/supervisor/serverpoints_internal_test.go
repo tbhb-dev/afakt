@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
-
 package supervisor
 
 // What must never happen on the way to the server, by the points of the change that brought it.

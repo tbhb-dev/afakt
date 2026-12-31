@@ -12,8 +12,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
 )
 
-var _ secrets.WorkloadGrants = (*Service)(nil)
-
 // GrantWorkload hands out what [secrets.WorkloadGrants] says. It reads no value before
 // every name has passed. It writes no audit entry yet, unlike the other grants.
 func (s *Service) GrantWorkload(
@@ -69,6 +67,20 @@ func (s *Service) GrantWorkload(
 // forWorkload finds the project's secret with a name among the records, if a workload's
 // proxy can have its value.
 func forWorkload(records []secrets.Secret, projectID, name string) (secrets.Secret, error) {
+	record, err := namedWorkloadSecret(records, projectID, name)
+	if err != nil {
+		return secrets.Secret{}, err
+	}
+
+	err = domain.CheckForWorkload(record)
+	if err != nil {
+		return secrets.Secret{}, fmt.Errorf("grant secret %q: %w", name, err)
+	}
+
+	return record, nil
+}
+
+func namedWorkloadSecret(records []secrets.Secret, projectID, name string) (secrets.Secret, error) {
 	// An error names only what has the form of a name, because a person can paste a token.
 	err := domain.CheckName(name)
 	if err != nil {
@@ -82,10 +94,35 @@ func forWorkload(records []secrets.Secret, projectID, name string) (secrets.Secr
 		return secrets.Secret{}, fmt.Errorf("grant secret %q: %w", name, secrets.ErrNotFound)
 	}
 
-	err = domain.CheckForWorkload(records[index])
+	return records[index], nil
+}
+
+// CheckWorkloadPlaceholder checks metadata and provider support, without reading a value.
+func (c *Creator) CheckWorkloadPlaceholder(ctx context.Context, projectID, name string) error {
+	records, err := c.service.List(ctx)
 	if err != nil {
-		return secrets.Secret{}, fmt.Errorf("grant secret %q: %w", name, err)
+		return fmt.Errorf("list secrets for a workload placeholder: %w", err)
 	}
 
-	return records[index], nil
+	record, err := namedWorkloadSecret(records, projectID, name)
+	if err != nil {
+		return err
+	}
+
+	_, supported := c.providers[record.Type].(Placeholderer)
+	if record.Type != secrets.GitHubToken || !supported {
+		return secrets.ErrNotAllowed
+	}
+
+	return nil
+}
+
+// WorkloadPlaceholder makes a substitute through the registered provider.
+func (c *Creator) WorkloadPlaceholder(kind secrets.Type) string {
+	provider, supported := c.providers[kind].(Placeholderer)
+	if !supported {
+		return ""
+	}
+
+	return provider.Placeholder()
 }

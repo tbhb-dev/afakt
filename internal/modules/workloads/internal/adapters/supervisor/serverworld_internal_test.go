@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
-
 package supervisor
 
 // The world of a test of the way to the server: the supervisor's code for it, a workload proxy in this process, a server
