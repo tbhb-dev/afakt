@@ -16,6 +16,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/httpapi/system"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/events"
+	"go.tbhb.dev/afakt/internal/platform/events/relay"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 )
@@ -157,7 +159,10 @@ func start(
 		}
 	}
 
-	err := conn.workflows.start(ctx, log)
+	outbox := events.NewOutbox(conn.db.For("events"))
+	outboxRelay := relay.New(outbox, prog.bus, log)
+
+	err := conn.workflows.start(ctx, log, outboxRelay)
 	if err != nil {
 		return listeners{}, errors.Join(err, stopStarted(ctx, started))
 	}
