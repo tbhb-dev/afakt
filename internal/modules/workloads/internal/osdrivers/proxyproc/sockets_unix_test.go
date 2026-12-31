@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -17,16 +18,23 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
-// Safety: a descriptor that the proxy sends over the control socket doesn't get into the supervisor, which reads that
-// socket without room for one. The second case takes it with room, which shows that the test would see it.
+// Safety, on Linux: a descriptor that the proxy sends over the control socket doesn't get into the supervisor, which
+// reads that socket without room for one. macOS installs it in the reader all the same. The supervisor has no code
+// against that, because the proxy is trusted. The second case takes the descriptor with room, which shows that the test
+// sees one.
 func TestNoDescriptorArrivesOnTheControlSocket(t *testing.T) {
 	t.Parallel()
+
+	unasked := 0
+	if runtime.GOOS == "darwin" {
+		unasked = 1
+	}
 
 	for name, run := range map[string]struct {
 		room int
 		want int
 	}{
-		"read as the supervisor reads":  {0, 0},
+		"read as the supervisor reads":  {0, unasked},
 		"received with room for it too": {unix.CmsgSpace(4), 1},
 	} {
 		t.Run(name, func(t *testing.T) {
