@@ -20,6 +20,8 @@ import (
 // The whole program takes a launch, runs its workflow, and answers with its result.
 // Workloads can give a workload no input yet, so the launch ends as failed.
 func TestAgentLaunchWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+
 	t.Setenv("TMPDIR", "/tmp")
 
 	dir := t.TempDir()

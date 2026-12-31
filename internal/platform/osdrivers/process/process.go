@@ -63,6 +63,19 @@ func Paused(ctx context.Context, pid int) bool { return paused(ctx, pid) }
 // It works after its context has ended.
 func Terminate(_ context.Context, target *os.Process) error { return terminate(target) }
 
+// Interrupt asks a process as Ctrl-C does, which a program catches to stop cleanly. On
+// Windows, it sends Ctrl-Break, which Go programs get as an interrupt. There it only
+// reaches a process whose command went through [Interruptible]. A nil error means that
+// the signal was sent, so wait for the process to end. It works after its context has
+// ended.
+func Interrupt(_ context.Context, target *os.Process) error { return interrupt(target) }
+
+// Interruptible lets [Interrupt] reach the process of command. Call it before the start.
+// It does nothing on Linux and macOS. On Windows, the child leads a process group of its
+// own, so that a Ctrl-C at this program's console no longer reaches it. A program
+// without a console gets one.
+func Interruptible(command *exec.Cmd) { interruptible(command) }
+
 // KillGroup ends the command that pid names, and all that it started. It treats a
 // command that's already gone as success, rejects an ID that can't lead a group with
 // [os.ErrInvalid], and works after its context has ended.
