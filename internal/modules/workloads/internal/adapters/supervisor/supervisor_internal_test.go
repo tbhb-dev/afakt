@@ -5,16 +5,13 @@ package supervisor
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -22,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -165,6 +161,12 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, instance.Receipt)
+
+	// An empty workspace takes no call, so an image without it boots too.
+	if len(fixture.guest.hydrated) != 0 {
+		t.Error("the guest was asked to hydrate an empty workspace")
+	}
+
 	verifySidecar(ctx, t, fixture, sessionState, instance.Create)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
@@ -347,7 +349,8 @@ type world struct {
 	guest      *testGuest
 	host       bootfiles.Identity
 	peer       guestapi.Identity
-	dialed     net.Conn // the guest's end of the connection of the latest instance
+	recorded   chan string // the bodies of the records of a workspace
+	dialed     net.Conn    // the guest's end of the connection of the latest instance
 	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
 	stray, silent bool
 }
@@ -388,10 +391,14 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			input:       new(testInput),
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
+			workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
+			refusal:     nil,
+			hydrated:    make(chan workloads.GuestHydration, 1),
 		},
-		host:   bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		peer:   guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
-		dialed: nil, stray: false, silent: false,
+		recorded: make(chan string, 1),
+		host:     bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
+		peer:     guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
+		dialed:   nil, stray: false, silent: false,
 	}
 }
 
@@ -440,6 +447,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
+			Workspace:  nil,
 
 			StdinContent: nil,
 		},
@@ -477,6 +485,8 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 		switch request.URL.Path {
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
+		case "/v1/workload-instances/instance-1/workspace":
+			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
@@ -554,26 +564,6 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 	}
 
 	verifyTrust(t, create)
-}
-
-type testGuest struct {
-	guestapi.Operations
-
-	created     chan workloads.GuestContainer
-	started     chan struct{} // has one value for each start
-	exited      chan struct{}
-	output      *testOutput
-	input       *testInput
-	connections chan *testConnection
-	accepted    chan *testConnection
-}
-
-func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
-	var process testProcess
-
-	process.exited, process.input = g.exited, g.input
-
-	return workloads.GuestTask{Process: process, Output: g.output}, nil
 }
 
 func (g *testGuest) Hello(context.Context) error               { return nil }
@@ -896,65 +886,6 @@ func (d fixtureDialer) Dial(
 	_ = conn.Close()
 
 	return nil, errFixtureConnection
-}
-
-func (fixture *world) noSecretInProcess(pid int) {
-	fixture.t.Helper()
-
-	processes, err := os.OpenRoot("/proc")
-	if errors.Is(err, fs.ErrNotExist) {
-		return // This system does not expose process arguments through procfs.
-	}
-
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	defer func() { _ = processes.Close() }()
-
-	for _, process := range []int{pid, os.Getpid()} {
-		for _, name := range []string{"cmdline", "environ"} {
-			data, err := processes.ReadFile(filepath.Join(strconv.Itoa(process), name))
-			if err != nil || leaks(data) {
-				fixture.t.Fatalf(
-					"could not verify token absence from %s of a running process",
-					name,
-				)
-			}
-		}
-	}
-}
-
-func (fixture *world) noSecretInFiles() {
-	fixture.t.Helper()
-
-	files, err := os.OpenRoot(fixture.dir)
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	defer func() { _ = files.Close() }()
-
-	err = fs.WalkDir(files.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || !entry.Type().IsRegular() {
-			return err
-		}
-
-		data, err := files.ReadFile(path)
-		if leaks(data) {
-			return errFixtureSecret
-		}
-
-		return err
-	})
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-}
-
-func leaks(data []byte) bool {
-	return bytes.Contains(data, []byte(testToken)) ||
-		bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(testToken))))
 }
 
 // receive returns what comes next on from.

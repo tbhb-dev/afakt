@@ -548,10 +548,12 @@ STUB
 cat >bin/oras <<'STUB'
 #!/usr/bin/env bash
 echo "oras $*" >>"$CALLS"
-if [[ $1 == manifest ]]; then echo "$MANIFEST"; fi
+[[ $1 == manifest ]] || exit 0
+(($(grep -c '^oras manifest' "$CALLS") > ${MISSES:-0})) || exit 1
+echo "$MANIFEST"
 STUB
 chmod +x bin/cosign bin/oras
-export MANIFEST FAIL_STEP FAIL_DIGEST FAIL_TIMES FAIL_ERROR IMAGE=base-alpine
+export MISSES MANIFEST FAIL_STEP FAIL_DIGEST FAIL_TIMES FAIL_ERROR IMAGE=base-alpine
 list_versions "latest v0.1.0-dev.9_abcdef0"
 index=sha256:$(printf '%064d' 1)
 amd64=sha256:$(printf '%064d' 2)
@@ -610,6 +612,12 @@ for FAIL_ERROR in "no valid bundles exist in registry" "no signatures found"; do
   [[ $checks == 6 ]]
   if grep -q '^oras tag' calls; then exit 1; fi
 done
+case_name="read the pushed manifest again when the registry misses it"
+FAIL_STEP='' MISSES=1
+sign_image "$index"
+waited=$(pauses)
+[[ $waited == "2 " ]]
+MISSES=
 FAIL_STEP=sign FAIL_DIGEST=$index
 FAIL_ERROR="signing [$repo@$index]: accessing entity: entity not found in registry, error: GET https://ghcr.io/v2/: MANIFEST_UNKNOWN"
 case_name="sign once the registry has the pushed image"

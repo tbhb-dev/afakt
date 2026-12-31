@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"oras.land/oras-go/v2/errdef"
 
@@ -168,8 +169,8 @@ func (answer roundTrip) RoundTrip(request *http.Request) (*http.Response, error)
 }
 
 // Without a reference of its own, a workload gets the image that this system
-// boots. CI also runs this on Windows.
-func TestFetchVMPinnedImage(t *testing.T) {
+// boots. CI's Windows job picks this test by its name too.
+func TestInstanceFilesFromPinnedImage(t *testing.T) {
 	t.Parallel()
 
 	want, err := vmimage.Pinned(osdrivers.VMImageName(runtime.GOARCH))
@@ -191,10 +192,51 @@ func TestFetchVMPinnedImage(t *testing.T) {
 		return response, nil
 	})
 
-	err = fetchVM(t.Context(), t.TempDir(), "", "", fetcher)
+	synctest.Test(t, func(t *testing.T) {
+		err = fetchVM(t.Context(), t.TempDir(), "", "", fetcher)
+	})
+
 	if !errors.Is(err, errdef.ErrNotFound) || !strings.Contains(err.Error(), want) {
 		t.Fatalf("fetchVM = %v; want the registry's refusal of %s", err, want)
 	}
+}
+
+// ghcr.io can say for a while that a built-in base image's tag isn't there.
+func TestBuiltInTagComesBack(t *testing.T) {
+	t.Parallel()
+
+	reg := vmimagetest.New(t)
+	reg.Image(t, "tbhb-dev/afakt-base-alpine", runtime.GOARCH)
+
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			plan  boot
+			from  source
+			asked int
+		)
+
+		from.prefix, from.fetcher.Cache = publicImages, t.TempDir()
+		from.fetcher.Transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+			answer := httptest.NewRecorder()
+
+			asked++
+			if asked == 1 {
+				http.NotFound(answer, req)
+			} else {
+				reg.ServeHTTP(answer, req)
+			}
+
+			response := answer.Result()
+			response.Request = req
+
+			return response, nil
+		})
+
+		_, err := plan.fetchContainer(t.Context(), t.TempDir(), from)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestFetchVMLocalFile(t *testing.T) {
