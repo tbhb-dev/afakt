@@ -26,6 +26,14 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/modules/workloads/internal/adapters/supervisor/identitynever_internal_test.go#TestIdentityGivesNothingAfterTheEnd"
     shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/supervisor/live_renewal_internal_test.go#TestRenewalRunsADayAcrossRestarts"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/supervisor/live_ends_internal_test.go#TestEndedInstanceStopsCredentialsAndVM"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/supervisor/live_ends_internal_test.go#TestExpiredTokenEndsProxyAndMachineOnce"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/supervisor/live_ends_internal_test.go#TestStopNeverWaitsForOpenRenewal"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
@@ -33,19 +41,25 @@ x-afakt-code:
     names: [Identity, Run, Access]
   - file: internal/modules/workloads/internal/adapters/supervisor/identityworker.go
     names: [askWorker, told]
+  - file: internal/modules/workloads/internal/adapters/supervisor/renewal.go
+    names: [runIdentity, noWorker, grantOf]
+  - file: internal/modules/workloads/internal/adapters/supervisor/supervisor.go
+    names: [Supervise, boot, serve]
+  - file: internal/modules/workloads/internal/adapters/supervisor/session.go
+    names: [follow, run, identityOver]
 ---
 
 # The supervisor can't renew its token
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | Retry | 3 | 3 | 9 | Reproduced | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Retry | 3 | 3 | 9, critical | Reproduced | Stand in |
 
-A supervisor's token for the workload API lasts 15 minutes, and its proxy's tokens last 5. The supervisor renews them, as [RFC-0023](../../rfcs/0023-spiffe-identities/lifecycle.md#renewal) says. Nothing in afakt's programs starts this part yet.
+A supervisor's token for the workload API lasts 15 minutes, and its proxy's tokens last 5. A running supervisor in `afakt-workload-next` renews them, as [RFC-0023](../../rfcs/0023-spiffe-identities/lifecycle.md#renewal) says.
 
 ## Effect
 
-The workload's containers run on. Its model requests stop once the proxy's token has run out, and go on when the supervisor has a new one. Severity is 3, because an agent can give up in the meantime.
+While the supervisor's own token still works, the workload's containers run on, and renewal recovers once the server returns. If the server ends the instance or stays away until the supervisor's token runs out or is refused, the supervisor kills the proxy at once so credentials leave memory, ends the virtual machine without grace, and records `instance-ended` or `token-expired` for the worker. Severity is 3, because an agent can give up in the meantime or lose work after a long outage.
 
 ## Cause
 
@@ -63,7 +77,7 @@ The supervisor renews its token about halfway through its lifetime, and asks for
 
 ## Detection
 
-The supervisor writes a line that starts with `renew the workload's identity:` and says what failed, such as `the server didn't answer` or `the worker can't give a new token`. It never quotes a token or an answer. For a connection that fails, the line starts with `connect to the server:`, once for each outage.
+The supervisor writes a line that starts with `renew the workload's identity:` and says what failed, such as `the server didn't answer` or `the supervisor's token ran out or was refused`. It never quotes a token or an answer. For a connection that fails, the line starts with `connect to the server:`, once for each outage. When the token runs out, the instance's end record carries `token-expired`.
 
 ## Handling
 
@@ -71,12 +85,12 @@ The supervisor writes a line that starts with `renew the workload's identity:` a
 
 It tries again after 1 second, and then after twice as long each time, up to 1 minute, each with a random part. A new connection to the server, a new connection of the worker, and the first refusal after a success start these waits over. A new connection doesn't, if the server has refused each request and no connection attempt has failed.
 
-After a refusal, or when the token has run out, it asks its worker for a new one, and keeps the question open for each new worker. Once the server says that the instance has ended, it says `the instance has ended`, asks no more, and gives out no token.
+After a refusal, or when the token has run out, the supervisor logs `the supervisor's token ran out or was refused` once, kills the proxy at once, ends the virtual machine without grace, and records `token-expired`. Once the server says that the instance has ended, it kills the proxy, ends the virtual machine without grace, records `instance-ended`, asks no more, and gives out no token.
 
 ### What to do
 
-Start the server or the worker again. Nobody has to sign in.
+Start the server again before the supervisor's token runs out. Nobody has to sign in. If the instance ended with `token-expired`, start a new workload.
 
 ### Not built yet
 
-Nothing connects this to a running supervisor, and no worker answers its question yet.
+No worker answers the supervisor's reissue question over the control socket yet, so an outage longer than the supervisor's token ends the instance instead of continuing. On Windows, `proxyproc` can't pass connected server sockets yet, so the supervisor renews its own token without a proxy server link.

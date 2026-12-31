@@ -178,7 +178,7 @@ On `main`, the first iteration has these differences:
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
 - **The guest signs in.** For each boot, the supervisor makes two certificates and puts the guest's files into its initrd. [One connection for each boot](../../security/controls/one-connection-per-boot.md) says how they protect the connection and where the key stays.
 - **The supervisor of a local workload has no certificate.** On macOS and Linux, the server takes model requests on a Unix socket (`link.sock`) that only its own user can open. It treats every program of that user as a supervisor.
-- **Workers of the new programs have certificates.** `afakt-worker-next` joins over TLS, and no worker route is on `link.sock` anymore. Its supervisors and their proxies still use that socket until they have tokens, so it runs workloads only on the server's computer.
+- **Workers and supervisors of the new programs have identities.** `afakt-worker-next` joins over TLS, and no worker route is on `link.sock` anymore. It hands each `afakt-workload-next` supervisor its token and lifetime over a pipe; the supervisor renews its own token and its proxy's tokens over TLS against the workload API, and ends the proxy and virtual machine without grace when the instance ends or the token runs out. Model requests from guests still use `link.sock` until the next change moves them.
 - **SPIFFE IDs and certificates** come with the server. Commands in a local workload don't need them.
 
 ## Open questions
