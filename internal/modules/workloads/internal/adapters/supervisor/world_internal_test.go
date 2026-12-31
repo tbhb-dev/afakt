@@ -5,25 +5,12 @@ package supervisor
 
 import (
 	"crypto/x509"
-	"errors"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
-
-// needsPeerCheck skips a test of a whole boot where the server's socket can't say
-// who listens, which is Windows yet.
-func needsPeerCheck(t *testing.T) {
-	t.Helper()
-
-	_, err := sockets.Peer(0)
-	if errors.Is(err, errors.ErrUnsupported) {
-		t.Skip("the supervisor can't check the server's socket here: tbhb-dev/afakt#2500")
-	}
-}
 
 // linkIdentities are the two ends' certificates of one boot's link.
 func linkIdentities(t *testing.T) (guestclient.Identity, guestapi.Identity) {

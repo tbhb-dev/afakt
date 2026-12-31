@@ -63,7 +63,6 @@ go_test(
         "//internal/platform/cli",
         "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/osdrivers/process",
-        "//internal/platform/osdrivers/sockets",
         "//sdk/go",
     ],
 )

@@ -25,7 +25,6 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -133,16 +132,6 @@ func needsUnixPaths(t *testing.T) {
 
 	if !filepath.IsAbs("/tmp") {
 		t.Skip("the test's data folders and sockets are Unix paths")
-	}
-}
-
-// needsPeer skips a test that needs the worker to connect to a link socket.
-func needsPeer(t *testing.T) {
-	t.Helper()
-
-	_, err := sockets.Peer(0)
-	if errors.Is(err, errors.ErrUnsupported) {
-		t.Skip("a worker here can't check who's behind the link socket yet")
 	}
 }
 
@@ -606,7 +595,6 @@ func assertServerTransitions(
 
 func TestWorkerLifecycle(t *testing.T) {
 	t.Parallel()
-	needsPeer(t)
 
 	dataDir := filepath.Join(folderstest.ShortAbsolute(t), "d")
 	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
@@ -703,7 +691,6 @@ func newShutdownModule(
 
 func TestShutdownOrder(t *testing.T) {
 	t.Parallel()
-	needsPeer(t)
 
 	dataDir := t.TempDir()
 	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
@@ -956,7 +943,6 @@ func emptyEnv(string) (string, bool) { return "", false }
 
 func TestLinkClientRefusesNonSocketAndSymlink(t *testing.T) {
 	t.Parallel()
-	needsPeer(t)
 
 	dir := folderstest.ShortAbsolute(t)
 	regularFile := filepath.Join(dir, "not-a-socket")
