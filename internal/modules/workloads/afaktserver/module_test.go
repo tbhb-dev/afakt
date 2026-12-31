@@ -21,6 +21,7 @@ import (
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
@@ -126,6 +127,7 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
 		Content: objects{}, Project: project, Version: "test", Log: log,
+		Audit: new(audittest.Logger),
 	})
 	if err != nil {
 		panic(err)

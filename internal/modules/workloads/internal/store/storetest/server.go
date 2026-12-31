@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
@@ -43,6 +44,7 @@ func depending(records app.Store) app.Deps {
 	var deps app.Deps
 
 	deps.Store = records
+	deps.Audit = new(audittest.Logger)
 
 	return deps
 }
