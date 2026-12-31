@@ -123,20 +123,12 @@ func New(deps Deps) (*Module, error) {
 	certificate.Certificate, certificate.PrivateKey = [][]byte{document.HostCertificate}, key
 
 	module := &Module{
-		log:      deps.Log,
-		guests:   deps.Guests,
-		control:  deps.Control,
-		outside:  deps.Outside,
-		link:     deps.Link,
-		servers:  deps.Servers,
+		log: deps.Log, guests: deps.Guests, control: deps.Control,
+		outside: deps.Outside, link: deps.Link, servers: deps.Servers,
 		document: document,
 		identity: guestclient.Identity{Certificate: certificate, Guest: document.GuestCertificate},
-		brokered: map[string]http.Handler{},
-		models:   nil,
-		programs: nil,
-
-		containers: newContainers(),
-		supervisor: nil,
+		brokered: map[string]http.Handler{}, models: nil, programs: nil,
+		containers: newContainers(), supervisor: nil,
 	}
 
 	if module.outside == nil {

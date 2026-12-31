@@ -116,63 +116,65 @@ func passAndRead(t *testing.T, far net.Conn, listener net.Listener, text string)
 	write(t, connectionFar, got, text)
 }
 
-// Without the supervisor's or the server's socket, the proxy lets go of the
-// earlier sockets, and says which one it lacks.
-func TestOpenWithoutALaterSocket(t *testing.T) {
+// notASocket returns a duplicate of /dev/null's descriptor, which open closes.
+func notASocket(t *testing.T) uintptr {
+	t.Helper()
+
+	file, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = file.Close() }()
+
+	// A copy, because open closes the descriptor that it gets.
+	dup, err := syscall.Dup(int(file.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return uintptr(dup)
+}
+
+func expectClosed(t *testing.T, name string, conn net.Conn) {
+	t.Helper()
+
+	_, err := conn.Read(make([]byte, 1))
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("%s stayed open: %v", name, err)
+	}
+}
+
+// Without the supervisor's socket, the proxy lets go of the guest's connections,
+// and says which one it lacks.
+func TestOpenWithoutTheSupervisorsSocket(t *testing.T) {
 	t.Parallel()
 
-	for name, badServers := range map[string]bool{
-		"without the supervisor's socket": false,
-		"without the server's socket":     true,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	guestsAt, guestsFar := socket(t)
 
-			guestsAt, guestsFar := socket(t)
-
-			file, err := os.Open(os.DevNull)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			defer func() { _ = file.Close() }()
-
-			// A copy, because open closes the descriptor that it gets.
-			notASocket, err := syscall.Dup(int(file.Fd()))
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			var (
-				controlAt, serversAt uintptr
-				controlFar           net.Conn
-				want                 string
-			)
-
-			if badServers {
-				controlAt, controlFar = socket(t)
-				serversAt, want = uintptr(notASocket), "the server's connections"
-			} else {
-				controlAt, serversAt, want = uintptr(notASocket), 0, "the supervisor's socket"
-			}
-
-			guests, control, servers, err := open(guestsAt, controlAt, serversAt)
-			if guests != nil || control != nil || servers != nil || err == nil ||
-				!strings.Contains(err.Error(), want) {
-				t.Fatalf("got %v, %v, %v and %v", guests, control, servers, err)
-			}
-
-			_, err = guestsFar.Read(make([]byte, 1))
-			if !errors.Is(err, io.EOF) {
-				t.Errorf("the socket for the guest's connections stayed open: %v", err)
-			}
-
-			if controlFar != nil {
-				_, err = controlFar.Read(make([]byte, 1))
-				if !errors.Is(err, io.EOF) {
-					t.Errorf("the supervisor's socket stayed open: %v", err)
-				}
-			}
-		})
+	guests, control, servers, err := open(guestsAt, notASocket(t), 0)
+	if guests != nil || control != nil || servers != nil || err == nil ||
+		!strings.Contains(err.Error(), "the supervisor's socket") {
+		t.Fatalf("got %v, %v, %v and %v", guests, control, servers, err)
 	}
+
+	expectClosed(t, "the socket for the guest's connections", guestsFar)
+}
+
+// Without the server's socket, the proxy lets go of the guest's connections and
+// the supervisor's socket, and says which one it lacks.
+func TestOpenWithoutTheServersSocket(t *testing.T) {
+	t.Parallel()
+
+	guestsAt, guestsFar := socket(t)
+	controlAt, controlFar := socket(t)
+
+	guests, control, servers, err := open(guestsAt, controlAt, notASocket(t))
+	if guests != nil || control != nil || servers != nil || err == nil ||
+		!strings.Contains(err.Error(), "the server's connections") {
+		t.Fatalf("got %v, %v, %v and %v", guests, control, servers, err)
+	}
+
+	expectClosed(t, "the socket for the guest's connections", guestsFar)
+	expectClosed(t, "the supervisor's socket", controlFar)
 }

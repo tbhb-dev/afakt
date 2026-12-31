@@ -40,7 +40,9 @@ func open(guestsAt, controlAt, serversAt uintptr) (net.Listener, net.Conn, net.L
 
 	control, err := sockets.Inherited(controlAt, "supervisor")
 	if err != nil {
-		return nil, nil, nil, errors.Join(fmt.Errorf("the supervisor's socket: %w", err), guests.Close())
+		return nil, nil, nil, errors.Join(
+			fmt.Errorf("the supervisor's socket: %w", err), guests.Close(),
+		)
 	}
 
 	servers, err := passed(serversAt, "servers")

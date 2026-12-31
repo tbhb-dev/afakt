@@ -135,23 +135,27 @@ func TestLinksAreHandedOverOnce(t *testing.T) {
 	})
 
 	// Nothing has started with the proxy's ends, so all three connections have ended.
-	for name, conn := range map[string]net.Conn{
-		"guests": guests, "control": control, "servers": servers,
-	} {
-		_, err = conn.Read(make([]byte, 1))
-		if !errors.Is(err, io.EOF) {
-			t.Errorf("%s: got %v", name, err)
-		}
-	}
+	expectEOF(t, "guests", guests)
+	expectEOF(t, "control", control)
+	expectEOF(t, "servers", servers)
 
-	_, _, _, err = links.Describe(nil)
-	if err == nil {
+	again, _, _, err := links.Describe(nil)
+	if err == nil || again != nil {
 		t.Error("the links were handed over twice")
 	}
 
 	err = links.Close()
 	if err != nil {
 		t.Error(err)
+	}
+}
+
+func expectEOF(t *testing.T, name string, conn net.Conn) {
+	t.Helper()
+
+	_, err := conn.Read(make([]byte, 1))
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("%s: got %v", name, err)
 	}
 }
 
