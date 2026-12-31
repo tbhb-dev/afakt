@@ -27,9 +27,6 @@ const (
 	readPause  = 50 * time.Millisecond
 )
 
-// SubmitLimit is the longest that [Service.Submit] works.
-const SubmitLimit = 10*time.Second + models.LoadLimit + startLimit
-
 // Store keeps the launches.
 type Store interface {
 	InsertLaunch(ctx context.Context, record agents.LaunchRecord) error
