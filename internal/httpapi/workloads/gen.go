@@ -24,7 +24,7 @@ type ServerInterface interface {
 	// ListWorkloads List the workloads in the server's project.
 	// (GET /api/v1/workloads)
 	ListWorkloads(w http.ResponseWriter, r *http.Request, params ListWorkloadsParams)
-	// CreateWorkload Create a workload and record its first start.
+	// CreateWorkload Create a workload and record its first instance.
 	// (POST /api/v1/workloads)
 	CreateWorkload(w http.ResponseWriter, r *http.Request)
 	// CreateWorkloadInput Store an input of a workload, and get a reference to it.
@@ -33,15 +33,15 @@ type ServerInterface interface {
 	// GetWorkload Read one workload in the server's project.
 	// (GET /api/v1/workloads/{id})
 	GetWorkload(w http.ResponseWriter, r *http.Request, id WorkloadID)
-	// GetWorkloadStart Read one start of a workload: what it runs, its state and what became of it.
-	// (GET /api/v1/workloads/{id}/starts/{start})
-	GetWorkloadStart(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID)
-	// ReadWorkloadOutput Read one output stream of a workload start from an offset.
-	// (GET /api/v1/workloads/{id}/starts/{start}/output/{stream})
-	ReadWorkloadOutput(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params ReadWorkloadOutputParams)
-	// StopWorkloadStart Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
-	// (POST /api/v1/workloads/{id}/starts/{start}/stop)
-	StopWorkloadStart(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID)
+	// GetWorkloadInstance Read one instance of a workload: what it runs, its state and what became of it.
+	// (GET /api/v1/workloads/{id}/instances/{instance})
+	GetWorkloadInstance(w http.ResponseWriter, r *http.Request, id WorkloadID, instance InstanceID)
+	// ReadWorkloadOutput Read one output stream of a workload instance from an offset.
+	// (GET /api/v1/workloads/{id}/instances/{instance}/output/{stream})
+	ReadWorkloadOutput(w http.ResponseWriter, r *http.Request, id WorkloadID, instance InstanceID, stream ReadWorkloadOutputParamsStream, params ReadWorkloadOutputParams)
+	// StopWorkloadInstance Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+	// (POST /api/v1/workloads/{id}/instances/{instance}/stop)
+	StopWorkloadInstance(w http.ResponseWriter, r *http.Request, id WorkloadID, instance InstanceID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -185,8 +185,8 @@ func (siw *ServerInterfaceWrapper) GetWorkload(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
-// GetWorkloadStart operation middleware
-func (siw *ServerInterfaceWrapper) GetWorkloadStart(w http.ResponseWriter, r *http.Request) {
+// GetWorkloadInstance operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkloadInstance(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -200,17 +200,17 @@ func (siw *ServerInterfaceWrapper) GetWorkloadStart(w http.ResponseWriter, r *ht
 		return
 	}
 
-	// ------------- Path parameter "start" -------------
-	var start StartID
+	// ------------- Path parameter "instance" -------------
+	var instance InstanceID
 
-	err = runtime.BindStyledParameterWithOptions("simple", "start", r.PathValue("start"), &start, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instance, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "start", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetWorkloadStart(w, r, id, start)
+		siw.Handler.GetWorkloadInstance(w, r, id, instance)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -235,12 +235,12 @@ func (siw *ServerInterfaceWrapper) ReadWorkloadOutput(w http.ResponseWriter, r *
 		return
 	}
 
-	// ------------- Path parameter "start" -------------
-	var start StartID
+	// ------------- Path parameter "instance" -------------
+	var instance InstanceID
 
-	err = runtime.BindStyledParameterWithOptions("simple", "start", r.PathValue("start"), &start, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instance, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "start", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
 		return
 	}
 
@@ -283,7 +283,7 @@ func (siw *ServerInterfaceWrapper) ReadWorkloadOutput(w http.ResponseWriter, r *
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReadWorkloadOutput(w, r, id, start, stream, params)
+		siw.Handler.ReadWorkloadOutput(w, r, id, instance, stream, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -293,8 +293,8 @@ func (siw *ServerInterfaceWrapper) ReadWorkloadOutput(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
-// StopWorkloadStart operation middleware
-func (siw *ServerInterfaceWrapper) StopWorkloadStart(w http.ResponseWriter, r *http.Request) {
+// StopWorkloadInstance operation middleware
+func (siw *ServerInterfaceWrapper) StopWorkloadInstance(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -308,17 +308,17 @@ func (siw *ServerInterfaceWrapper) StopWorkloadStart(w http.ResponseWriter, r *h
 		return
 	}
 
-	// ------------- Path parameter "start" -------------
-	var start StartID
+	// ------------- Path parameter "instance" -------------
+	var instance InstanceID
 
-	err = runtime.BindStyledParameterWithOptions("simple", "start", r.PathValue("start"), &start, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "instance", r.PathValue("instance"), &instance, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "start", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instance", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.StopWorkloadStart(w, r, id, start)
+		siw.Handler.StopWorkloadInstance(w, r, id, instance)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -446,10 +446,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads", wrapper.ListWorkloads)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads", wrapper.CreateWorkload)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads/{id}", wrapper.GetWorkload)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads/{id}/starts/{start}", wrapper.GetWorkloadStart)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads/{id}/starts/{start}/stop", wrapper.StopWorkloadStart)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads/{id}/instances/{instance}", wrapper.GetWorkloadInstance)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads/{id}/instances/{instance}/stop", wrapper.StopWorkloadInstance)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads/inputs", wrapper.CreateWorkloadInput)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads/{id}/starts/{start}/output/{stream}", wrapper.ReadWorkloadOutput)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads/{id}/instances/{instance}/output/{stream}", wrapper.ReadWorkloadOutput)
 
 	return m
 }
@@ -990,18 +990,18 @@ func (response GetWorkloaddefaultApplicationProblemPlusJSONResponse) VisitGetWor
 	return err
 }
 
-type GetWorkloadStartRequestObject struct {
-	Id    WorkloadID `json:"id"`
-	Start StartID    `json:"start"`
+type GetWorkloadInstanceRequestObject struct {
+	Id       WorkloadID `json:"id"`
+	Instance InstanceID `json:"instance"`
 }
 
-type GetWorkloadStartResponseObject interface {
-	VisitGetWorkloadStartResponse(w http.ResponseWriter) error
+type GetWorkloadInstanceResponseObject interface {
+	VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error
 }
 
-type GetWorkloadStart200JSONResponse WorkloadStart
+type GetWorkloadInstance200JSONResponse WorkloadInstance
 
-func (response GetWorkloadStart200JSONResponse) VisitGetWorkloadStartResponse(w http.ResponseWriter) error {
+func (response GetWorkloadInstance200JSONResponse) VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1013,11 +1013,11 @@ func (response GetWorkloadStart200JSONResponse) VisitGetWorkloadStartResponse(w 
 	return err
 }
 
-type GetWorkloadStart400ApplicationProblemPlusJSONResponse struct {
+type GetWorkloadInstance400ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
 
-func (response GetWorkloadStart400ApplicationProblemPlusJSONResponse) VisitGetWorkloadStartResponse(w http.ResponseWriter) error {
+func (response GetWorkloadInstance400ApplicationProblemPlusJSONResponse) VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
@@ -1029,9 +1029,9 @@ func (response GetWorkloadStart400ApplicationProblemPlusJSONResponse) VisitGetWo
 	return err
 }
 
-type GetWorkloadStart403ApplicationProblemPlusJSONResponse Error
+type GetWorkloadInstance403ApplicationProblemPlusJSONResponse Error
 
-func (response GetWorkloadStart403ApplicationProblemPlusJSONResponse) VisitGetWorkloadStartResponse(w http.ResponseWriter) error {
+func (response GetWorkloadInstance403ApplicationProblemPlusJSONResponse) VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1043,9 +1043,9 @@ func (response GetWorkloadStart403ApplicationProblemPlusJSONResponse) VisitGetWo
 	return err
 }
 
-type GetWorkloadStart404ApplicationProblemPlusJSONResponse Error
+type GetWorkloadInstance404ApplicationProblemPlusJSONResponse Error
 
-func (response GetWorkloadStart404ApplicationProblemPlusJSONResponse) VisitGetWorkloadStartResponse(w http.ResponseWriter) error {
+func (response GetWorkloadInstance404ApplicationProblemPlusJSONResponse) VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1057,9 +1057,9 @@ func (response GetWorkloadStart404ApplicationProblemPlusJSONResponse) VisitGetWo
 	return err
 }
 
-type GetWorkloadStart500ApplicationProblemPlusJSONResponse Error
+type GetWorkloadInstance500ApplicationProblemPlusJSONResponse Error
 
-func (response GetWorkloadStart500ApplicationProblemPlusJSONResponse) VisitGetWorkloadStartResponse(w http.ResponseWriter) error {
+func (response GetWorkloadInstance500ApplicationProblemPlusJSONResponse) VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1071,9 +1071,9 @@ func (response GetWorkloadStart500ApplicationProblemPlusJSONResponse) VisitGetWo
 	return err
 }
 
-type GetWorkloadStart503ApplicationProblemPlusJSONResponse Error
+type GetWorkloadInstance503ApplicationProblemPlusJSONResponse Error
 
-func (response GetWorkloadStart503ApplicationProblemPlusJSONResponse) VisitGetWorkloadStartResponse(w http.ResponseWriter) error {
+func (response GetWorkloadInstance503ApplicationProblemPlusJSONResponse) VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1085,9 +1085,9 @@ func (response GetWorkloadStart503ApplicationProblemPlusJSONResponse) VisitGetWo
 	return err
 }
 
-type GetWorkloadStart503TextResponse ServerStopping
+type GetWorkloadInstance503TextResponse ServerStopping
 
-func (response GetWorkloadStart503TextResponse) VisitGetWorkloadStartResponse(w http.ResponseWriter) error {
+func (response GetWorkloadInstance503TextResponse) VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	w.Header().Set("Content-Type", "text/plain")
 	w.WriteHeader(503)
@@ -1096,9 +1096,9 @@ func (response GetWorkloadStart503TextResponse) VisitGetWorkloadStartResponse(w 
 	return err
 }
 
-type GetWorkloadStart504ApplicationProblemPlusJSONResponse Error
+type GetWorkloadInstance504ApplicationProblemPlusJSONResponse Error
 
-func (response GetWorkloadStart504ApplicationProblemPlusJSONResponse) VisitGetWorkloadStartResponse(w http.ResponseWriter) error {
+func (response GetWorkloadInstance504ApplicationProblemPlusJSONResponse) VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1110,12 +1110,12 @@ func (response GetWorkloadStart504ApplicationProblemPlusJSONResponse) VisitGetWo
 	return err
 }
 
-type GetWorkloadStartdefaultApplicationProblemPlusJSONResponse struct {
+type GetWorkloadInstancedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Error
 	StatusCode int
 }
 
-func (response GetWorkloadStartdefaultApplicationProblemPlusJSONResponse) VisitGetWorkloadStartResponse(w http.ResponseWriter) error {
+func (response GetWorkloadInstancedefaultApplicationProblemPlusJSONResponse) VisitGetWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -1128,10 +1128,10 @@ func (response GetWorkloadStartdefaultApplicationProblemPlusJSONResponse) VisitG
 }
 
 type ReadWorkloadOutputRequestObject struct {
-	Id     WorkloadID                     `json:"id"`
-	Start  StartID                        `json:"start"`
-	Stream ReadWorkloadOutputParamsStream `json:"stream"`
-	Params ReadWorkloadOutputParams
+	Id       WorkloadID                     `json:"id"`
+	Instance InstanceID                     `json:"instance"`
+	Stream   ReadWorkloadOutputParamsStream `json:"stream"`
+	Params   ReadWorkloadOutputParams
 }
 
 type ReadWorkloadOutputResponseObject interface {
@@ -1314,19 +1314,19 @@ func (response ReadWorkloadOutputdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
-type StopWorkloadStartRequestObject struct {
-	Id    WorkloadID `json:"id"`
-	Start StartID    `json:"start"`
-	Body  *StopWorkloadStartJSONRequestBody
+type StopWorkloadInstanceRequestObject struct {
+	Id       WorkloadID `json:"id"`
+	Instance InstanceID `json:"instance"`
+	Body     *StopWorkloadInstanceJSONRequestBody
 }
 
-type StopWorkloadStartResponseObject interface {
-	VisitStopWorkloadStartResponse(w http.ResponseWriter) error
+type StopWorkloadInstanceResponseObject interface {
+	VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error
 }
 
-type StopWorkloadStart200JSONResponse WorkloadStart
+type StopWorkloadInstance200JSONResponse WorkloadInstance
 
-func (response StopWorkloadStart200JSONResponse) VisitStopWorkloadStartResponse(w http.ResponseWriter) error {
+func (response StopWorkloadInstance200JSONResponse) VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1338,11 +1338,11 @@ func (response StopWorkloadStart200JSONResponse) VisitStopWorkloadStartResponse(
 	return err
 }
 
-type StopWorkloadStart400ApplicationProblemPlusJSONResponse struct {
+type StopWorkloadInstance400ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
 
-func (response StopWorkloadStart400ApplicationProblemPlusJSONResponse) VisitStopWorkloadStartResponse(w http.ResponseWriter) error {
+func (response StopWorkloadInstance400ApplicationProblemPlusJSONResponse) VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
@@ -1354,9 +1354,9 @@ func (response StopWorkloadStart400ApplicationProblemPlusJSONResponse) VisitStop
 	return err
 }
 
-type StopWorkloadStart403ApplicationProblemPlusJSONResponse Error
+type StopWorkloadInstance403ApplicationProblemPlusJSONResponse Error
 
-func (response StopWorkloadStart403ApplicationProblemPlusJSONResponse) VisitStopWorkloadStartResponse(w http.ResponseWriter) error {
+func (response StopWorkloadInstance403ApplicationProblemPlusJSONResponse) VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1368,9 +1368,9 @@ func (response StopWorkloadStart403ApplicationProblemPlusJSONResponse) VisitStop
 	return err
 }
 
-type StopWorkloadStart404ApplicationProblemPlusJSONResponse Error
+type StopWorkloadInstance404ApplicationProblemPlusJSONResponse Error
 
-func (response StopWorkloadStart404ApplicationProblemPlusJSONResponse) VisitStopWorkloadStartResponse(w http.ResponseWriter) error {
+func (response StopWorkloadInstance404ApplicationProblemPlusJSONResponse) VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1382,9 +1382,9 @@ func (response StopWorkloadStart404ApplicationProblemPlusJSONResponse) VisitStop
 	return err
 }
 
-type StopWorkloadStart500ApplicationProblemPlusJSONResponse Error
+type StopWorkloadInstance500ApplicationProblemPlusJSONResponse Error
 
-func (response StopWorkloadStart500ApplicationProblemPlusJSONResponse) VisitStopWorkloadStartResponse(w http.ResponseWriter) error {
+func (response StopWorkloadInstance500ApplicationProblemPlusJSONResponse) VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1396,9 +1396,9 @@ func (response StopWorkloadStart500ApplicationProblemPlusJSONResponse) VisitStop
 	return err
 }
 
-type StopWorkloadStart503ApplicationProblemPlusJSONResponse Error
+type StopWorkloadInstance503ApplicationProblemPlusJSONResponse Error
 
-func (response StopWorkloadStart503ApplicationProblemPlusJSONResponse) VisitStopWorkloadStartResponse(w http.ResponseWriter) error {
+func (response StopWorkloadInstance503ApplicationProblemPlusJSONResponse) VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1410,9 +1410,9 @@ func (response StopWorkloadStart503ApplicationProblemPlusJSONResponse) VisitStop
 	return err
 }
 
-type StopWorkloadStart503TextResponse ServerStopping
+type StopWorkloadInstance503TextResponse ServerStopping
 
-func (response StopWorkloadStart503TextResponse) VisitStopWorkloadStartResponse(w http.ResponseWriter) error {
+func (response StopWorkloadInstance503TextResponse) VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	w.Header().Set("Content-Type", "text/plain")
 	w.WriteHeader(503)
@@ -1421,9 +1421,9 @@ func (response StopWorkloadStart503TextResponse) VisitStopWorkloadStartResponse(
 	return err
 }
 
-type StopWorkloadStart504ApplicationProblemPlusJSONResponse Error
+type StopWorkloadInstance504ApplicationProblemPlusJSONResponse Error
 
-func (response StopWorkloadStart504ApplicationProblemPlusJSONResponse) VisitStopWorkloadStartResponse(w http.ResponseWriter) error {
+func (response StopWorkloadInstance504ApplicationProblemPlusJSONResponse) VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1435,12 +1435,12 @@ func (response StopWorkloadStart504ApplicationProblemPlusJSONResponse) VisitStop
 	return err
 }
 
-type StopWorkloadStartdefaultApplicationProblemPlusJSONResponse struct {
+type StopWorkloadInstancedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Error
 	StatusCode int
 }
 
-func (response StopWorkloadStartdefaultApplicationProblemPlusJSONResponse) VisitStopWorkloadStartResponse(w http.ResponseWriter) error {
+func (response StopWorkloadInstancedefaultApplicationProblemPlusJSONResponse) VisitStopWorkloadInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -1457,7 +1457,7 @@ type StrictServerInterface interface {
 	// ListWorkloads List the workloads in the server's project.
 	// (GET /api/v1/workloads)
 	ListWorkloads(ctx context.Context, request ListWorkloadsRequestObject) (ListWorkloadsResponseObject, error)
-	// CreateWorkload Create a workload and record its first start.
+	// CreateWorkload Create a workload and record its first instance.
 	// (POST /api/v1/workloads)
 	CreateWorkload(ctx context.Context, request CreateWorkloadRequestObject) (CreateWorkloadResponseObject, error)
 	// CreateWorkloadInput Store an input of a workload, and get a reference to it.
@@ -1466,15 +1466,15 @@ type StrictServerInterface interface {
 	// GetWorkload Read one workload in the server's project.
 	// (GET /api/v1/workloads/{id})
 	GetWorkload(ctx context.Context, request GetWorkloadRequestObject) (GetWorkloadResponseObject, error)
-	// GetWorkloadStart Read one start of a workload: what it runs, its state and what became of it.
-	// (GET /api/v1/workloads/{id}/starts/{start})
-	GetWorkloadStart(ctx context.Context, request GetWorkloadStartRequestObject) (GetWorkloadStartResponseObject, error)
-	// ReadWorkloadOutput Read one output stream of a workload start from an offset.
-	// (GET /api/v1/workloads/{id}/starts/{start}/output/{stream})
+	// GetWorkloadInstance Read one instance of a workload: what it runs, its state and what became of it.
+	// (GET /api/v1/workloads/{id}/instances/{instance})
+	GetWorkloadInstance(ctx context.Context, request GetWorkloadInstanceRequestObject) (GetWorkloadInstanceResponseObject, error)
+	// ReadWorkloadOutput Read one output stream of a workload instance from an offset.
+	// (GET /api/v1/workloads/{id}/instances/{instance}/output/{stream})
 	ReadWorkloadOutput(ctx context.Context, request ReadWorkloadOutputRequestObject) (ReadWorkloadOutputResponseObject, error)
-	// StopWorkloadStart Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
-	// (POST /api/v1/workloads/{id}/starts/{start}/stop)
-	StopWorkloadStart(ctx context.Context, request StopWorkloadStartRequestObject) (StopWorkloadStartResponseObject, error)
+	// StopWorkloadInstance Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+	// (POST /api/v1/workloads/{id}/instances/{instance}/stop)
+	StopWorkloadInstance(ctx context.Context, request StopWorkloadInstanceRequestObject) (StopWorkloadInstanceResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1630,26 +1630,26 @@ func (sh *strictHandler) GetWorkload(w http.ResponseWriter, r *http.Request, id 
 	}
 }
 
-// GetWorkloadStart operation middleware
-func (sh *strictHandler) GetWorkloadStart(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID) {
-	var request GetWorkloadStartRequestObject
+// GetWorkloadInstance operation middleware
+func (sh *strictHandler) GetWorkloadInstance(w http.ResponseWriter, r *http.Request, id WorkloadID, instance InstanceID) {
+	var request GetWorkloadInstanceRequestObject
 
 	request.Id = id
-	request.Start = start
+	request.Instance = instance
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.GetWorkloadStart(ctx, request.(GetWorkloadStartRequestObject))
+		return sh.ssi.GetWorkloadInstance(ctx, request.(GetWorkloadInstanceRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetWorkloadStart")
+		handler = middleware(handler, "GetWorkloadInstance")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetWorkloadStartResponseObject); ok {
-		if err := validResponse.VisitGetWorkloadStartResponse(w); err != nil {
+	} else if validResponse, ok := response.(GetWorkloadInstanceResponseObject); ok {
+		if err := validResponse.VisitGetWorkloadInstanceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -1658,11 +1658,11 @@ func (sh *strictHandler) GetWorkloadStart(w http.ResponseWriter, r *http.Request
 }
 
 // ReadWorkloadOutput operation middleware
-func (sh *strictHandler) ReadWorkloadOutput(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params ReadWorkloadOutputParams) {
+func (sh *strictHandler) ReadWorkloadOutput(w http.ResponseWriter, r *http.Request, id WorkloadID, instance InstanceID, stream ReadWorkloadOutputParamsStream, params ReadWorkloadOutputParams) {
 	var request ReadWorkloadOutputRequestObject
 
 	request.Id = id
-	request.Start = start
+	request.Instance = instance
 	request.Stream = stream
 	request.Params = params
 
@@ -1686,14 +1686,14 @@ func (sh *strictHandler) ReadWorkloadOutput(w http.ResponseWriter, r *http.Reque
 	}
 }
 
-// StopWorkloadStart operation middleware
-func (sh *strictHandler) StopWorkloadStart(w http.ResponseWriter, r *http.Request, id WorkloadID, start StartID) {
-	var request StopWorkloadStartRequestObject
+// StopWorkloadInstance operation middleware
+func (sh *strictHandler) StopWorkloadInstance(w http.ResponseWriter, r *http.Request, id WorkloadID, instance InstanceID) {
+	var request StopWorkloadInstanceRequestObject
 
 	request.Id = id
-	request.Start = start
+	request.Instance = instance
 
-	var body StopWorkloadStartJSONRequestBody
+	var body StopWorkloadInstanceJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
 		if !errors.Is(err, io.EOF) {
 			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
@@ -1704,18 +1704,18 @@ func (sh *strictHandler) StopWorkloadStart(w http.ResponseWriter, r *http.Reques
 	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.StopWorkloadStart(ctx, request.(StopWorkloadStartRequestObject))
+		return sh.ssi.StopWorkloadInstance(ctx, request.(StopWorkloadInstanceRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "StopWorkloadStart")
+		handler = middleware(handler, "StopWorkloadInstance")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(StopWorkloadStartResponseObject); ok {
-		if err := validResponse.VisitStopWorkloadStartResponse(w); err != nil {
+	} else if validResponse, ok := response.(StopWorkloadInstanceResponseObject); ok {
+		if err := validResponse.VisitStopWorkloadInstanceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

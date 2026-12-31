@@ -31,8 +31,8 @@ func (s Service) Create(
 		return s.createWithRepository(ctx, opts, command, stderr)
 	}
 
-	return s.create(ctx, opts, command, func(boot Boot, start Start) error {
-		_, err := boot.Launch(ctx, start)
+	return s.create(ctx, opts, command, func(boot Boot, instance Instance) error {
+		_, err := boot.Launch(ctx, instance)
 
 		return errors.Join(err)
 	})
@@ -62,23 +62,28 @@ func (s Service) Run(
 	launching, stop, _ := s.Signals.Hangup(ctx)
 	defer stop()
 
-	_, err := s.create(launching, opts.Options, opts.Command, func(boot Boot, start Start) error {
-		workloadID = start.Spec.Labels[workloadLabel]
-		start.Spec.Streams, start.Remove = opts.Streams, opts.Remove
+	_, err := s.create(
+		launching,
+		opts.Options,
+		opts.Command,
+		func(boot Boot, instance Instance) error {
+			workloadID = instance.Spec.Labels[workloadLabel]
+			instance.Spec.Streams, instance.Remove = opts.Streams, opts.Remove
 
-		// The ID must be out before anything can take the terminal away.
-		if !opts.Remove {
-			_, err := fmt.Fprintln(stderr, workloadID)
-			if err != nil {
-				return errors.Join(err)
+			// The ID must be out before anything can take the terminal away.
+			if !opts.Remove {
+				_, err := fmt.Fprintln(stderr, workloadID)
+				if err != nil {
+					return errors.Join(err)
+				}
 			}
-		}
 
-		launched, err := boot.Run(launching, start)
-		attached = launched
+			launched, err := boot.Run(launching, instance)
+			attached = launched
 
-		return errors.Join(err)
-	})
+			return errors.Join(err)
+		},
+	)
 
 	interrupted := context.Cause(launching) != nil
 	// From here on a hangup ends afakt, and the supervisor sees it go.
@@ -140,10 +145,10 @@ func (s Service) runMain(
 		workloadID string
 	)
 
-	_, err := s.create(ctx, opts, command, func(boot Boot, start Start) error {
-		workloadID = start.Spec.Labels[workloadLabel]
-		start.Spec.Streams.Input, start.Remove, start.Worker = true, true, opts.Worker
-		launched, err := boot.Run(ctx, start)
+	_, err := s.create(ctx, opts, command, func(boot Boot, instance Instance) error {
+		workloadID = instance.Spec.Labels[workloadLabel]
+		instance.Spec.Streams.Input, instance.Remove, instance.Worker = true, true, opts.Worker
+		launched, err := boot.Run(ctx, instance)
 		attached = launched
 
 		return errors.Join(err)
@@ -160,7 +165,7 @@ func (s Service) runMain(
 // create prepares a new workload that runs command, and launch boots it. The boot gets
 // the images first, so the workload's folder says what it uses of them.
 func (s Service) create(ctx context.Context, opts workloads.LocalOptions, command []string,
-	launch func(Boot, Start) error,
+	launch func(Boot, Instance) error,
 ) (string, error) {
 	err := domain.CheckCommand(command)
 	if err != nil {
@@ -174,16 +179,16 @@ func (s Service) create(ctx context.Context, opts workloads.LocalOptions, comman
 
 	workloadID := rand.Text()
 
-	var start Start
+	var instance Instance
 
-	start.Profile = opts.LLMProfile
-	start.Spec.Labels = map[string]string{workloadLabel: workloadID}
-	start.Spec.ImageRef = ready.image
-	start.Spec.Command = command
-	start.Spec.AllowPrivate = slices.Clone(opts.AllowPrivate)
-	start.Spec.Resources.Disks = opts.Disks
+	instance.Profile = opts.LLMProfile
+	instance.Spec.Labels = map[string]string{workloadLabel: workloadID}
+	instance.Spec.ImageRef = ready.image
+	instance.Spec.Command = command
+	instance.Spec.AllowPrivate = slices.Clone(opts.AllowPrivate)
+	instance.Spec.Resources.Disks = opts.Disks
 
-	err = DeletionAdvice(workloadID, launch(ready.boot, start))
+	err = DeletionAdvice(workloadID, launch(ready.boot, instance))
 	if errors.Is(err, workloads.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
 		return "", fmt.Errorf("stopped while booting: if the log doesn't say why, "+

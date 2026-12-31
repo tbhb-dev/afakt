@@ -118,10 +118,10 @@ func wait(
 		select {
 		case <-state.done:
 			return state.finish()
-		case startErr := <-state.started:
+		case instanceErr := <-state.started:
 			state.started = nil
 
-			attachErr := state.attach(startErr == nil)
+			attachErr := state.attach(instanceErr == nil)
 			if attachErr != nil {
 				return 0, false, attachErr
 			}
@@ -168,11 +168,11 @@ func (m *mainWait) run(start func() error) {
 	// A panic here would end afakt with the terminal still in raw mode.
 	defer func() { m.panicked = recover() }()
 
-	startErr := start()
-	m.started <- startErr
+	instanceErr := start()
+	m.started <- instanceErr
 
-	if startErr != nil {
-		m.waitErr = startErr
+	if instanceErr != nil {
+		m.waitErr = instanceErr
 
 		return
 	}

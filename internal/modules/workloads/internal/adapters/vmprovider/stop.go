@@ -280,7 +280,7 @@ func (handle *guest) health(ctx context.Context) error {
 	return control.Call(ctx, conn, "health", params, &result)
 }
 
-// ready waits for the first answer of the supervisor. A start can end before
+// ready waits for the first answer of the supervisor. An instance can end before
 // that, and the supervisor with it. Then the launch has worked, too.
 func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 	timeout := time.NewTimer(limit)
