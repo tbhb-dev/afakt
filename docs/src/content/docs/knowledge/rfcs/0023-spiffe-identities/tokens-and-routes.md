@@ -44,13 +44,14 @@ A token is for one service, which is its audience. The name is below the deploym
 | Audience | Accepted by | Who has the token |
 | --- | --- | --- |
 | `spiffe://prod.example.com/service/worker-api` | The worker API. It takes a join token or a signed statement there | A joining worker |
-| `spiffe://prod.example.com/service/workload-api` | The workload API, apart from the route for models | The supervisor |
+| `spiffe://prod.example.com/service/workload-api` | The workload API, apart from the routes for models and signatures | The supervisor |
 | `spiffe://prod.example.com/service/llm` | The route for models on the workload API | The proxy |
 | `spiffe://prod.example.com/service/api` | The REST API | The proxy |
+| `spiffe://prod.example.com/service/signing` | The route for signatures on the workload API | The proxy of an instance with a [`gitSigning`](../0009-credential-brokering/signing.md#gitsigning) entry |
 
 - **The form is the same everywhere,** and code builds it in one place from the trust domain and the service. The standard [recommends](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/JWT-SVID.md#32-audience) an audience for one service, and one per token.
 - **The trust domain is in it,** so a token of one deployment has the wrong audience in another.
-- **Model requests have one of their own.** The proxy may not have the token for the workload API. With one for the REST API, a workload without an `afaktAPI` entry could call that.
+- **Model requests and signatures each have one of their own.** The proxy may not have the token for the workload API, which also gets the values of all credentials. With one for the REST API, a workload without an `afaktAPI` entry could call that. The token for signatures comes with `gitSigning`, and not in the first version.
 - **No certificate and no token has a subject below `/service/`.** These names are only audiences.
 
 ## Claims
@@ -131,14 +132,14 @@ A signature costs far more to check than a wrong form. These hold before the fir
 | Time for the encrypted handshake | 5 seconds |
 | Connections that haven't proven anything yet | 64 at a time |
 | A token or a signed statement | 4 KiB |
-| A part of the output, at `/v1/starts/{id}/output` | 128 KiB, as on `main` |
+| A part of the output, at `/v1/workload-instances/{id}/output` | 128 KiB, as on `main` |
 | Any other body | 64 KiB. `main` has that for `/v1/worker-reports`, `/claim`, `/refusal`, `/outcome`, and `/end`, and the new routes get it too. Model requests keep [their own](../0019-workload-trust-boundary/attack-surface.md) |
 
 Limits for each network address come [later](changes-and-plan.md#later). On one processor, the server in the trial checked thousands of tokens a second.
 
 ## Worker API
 
-`main` has the routes for starts and reports, and each takes the worker's ID from the request. **From now on, the ID comes from the certificate,** and the field goes.
+`main` has the routes below `/v1/starts/{id}/` and `/v1/worker-reports`, and each takes the worker's ID from the request. **From now on, the ID comes from the certificate,** the field goes, and the routes for one boot are below `/v1/workload-instances/{id}/`.
 
 | Route | Does |
 | --- | --- |
@@ -146,11 +147,11 @@ Limits for each network address come [later](changes-and-plan.md#later). On one 
 | `POST /v1/token` | [Gives a new certificate](joining.md#renewal), with the trust bundle |
 | `GET /v1/whoami` | Answers with the `Worker` of the certificate |
 | `POST /v1/worker-reports` | As today |
-| `POST /v1/starts/{id}/claim` | As today. The answer also has a token for the workload API, the trust bundle, and [two addresses](#services-and-addresses) |
-| `POST /v1/starts/{id}/reissue` | The same three with a new token, for an instance that this worker has claimed |
-| The other routes below `/v1/starts/{id}/` | As today |
+| `POST /v1/workload-instances/{id}/claim` | As today. The answer also has a token for the workload API, the trust bundle, and [two addresses](#services-and-addresses) |
+| `POST /v1/workload-instances/{id}/reissue` | The same three with a new token, for an instance that this worker has claimed |
+| The other routes below `/v1/workload-instances/{id}/` | As today, below the new path |
 
-**There's no route `POST /v1/claims`** beside `POST /v1/starts/{id}/claim`, because `main` has the second one already.
+**There's no route `POST /v1/claims`** beside `POST /v1/workload-instances/{id}/claim`, because `main` already claims one at a time, at `POST /v1/starts/{id}/claim`.
 
 ### Rights of a hostile worker
 
@@ -161,12 +162,12 @@ A worker whose computer somebody has taken over still has its certificate. For e
 | `POST /v1/token` | Stay a worker until somebody removes it | Get another ID |
 | `GET /v1/whoami` | See itself | See other workers |
 | `POST /v1/worker-reports` | Claim to have much free room, and get more work. Hide what runs | Report for another worker, or change a label that a person set |
-| `GET /v1/starts/{id}/preparation` and `/input` | Read the spec and the files of its own starts | Read others |
-| `POST /v1/starts/{id}/claim` and `/refusal` | Take or refuse what's reserved for it | Take a claim from another worker. The reservation has the worker's ID |
-| `POST /v1/starts/{id}/output`, `/outcome`, and `/end` | Send false output and a false result for its own starts | Do that for others |
-| `POST /v1/starts/{id}/reissue` | Get tokens for its own instances, and with them their credentials | Get one for an instance that has ended, or that runs elsewhere |
+| `GET /v1/workload-instances/{id}/preparation` and `/input` | Read the spec and the files of its own instances | Read others |
+| `POST /v1/workload-instances/{id}/claim` and `/refusal` | Take or refuse what's reserved for it | Take a claim from another worker. The reservation has the worker's ID |
+| `POST /v1/workload-instances/{id}/output`, `/outcome`, and `/end` | Send false output and a false result for its own instances | Do that for others |
+| `POST /v1/workload-instances/{id}/reissue` | Get tokens for its own instances, and with them their credentials | Get one for an instance that has ended, or that runs elsewhere |
 
-- **A start of another worker gets 404,** the same as one that doesn't exist. IDs contain a time and random text, so nobody learns of others by trying.
+- **An instance of another worker gets 404,** the same as one that doesn't exist. IDs contain a time and random text, so nobody learns of others by trying.
 - **After a workload has moved,** the old worker's tokens have the number of an old instance, and fail at the next request.
 
 ### The run of a worker
@@ -184,8 +185,10 @@ A workload's token doesn't have the worker's run. Otherwise, each restart of a w
 | Route | Token for | Does |
 | --- | --- | --- |
 | `POST /v1/token` | `workload-api` | Gives a new token, a new certificate, or both |
-| `GET /v1/starts/{id}/credentials` | `workload-api` | The [values for the proxy](../0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy). The worker's ID and claim leave the address |
+| `GET /v1/workload-instances/{id}/credentials` | `workload-api` | The [values for the proxy](../0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy). The worker's ID and claim leave the address |
 | `POST /v1/llm/requests` | `llm` | Passes a model request to the [LLM gateway](../../engineering/architecture/workloads/network-credentials.md#a-model-request) |
+
+The route for signatures comes with [`gitSigning`](../0009-credential-brokering/signing.md#gitsigning), and takes only the token for `signing`.
 
 `POST /v1/token` takes a list of audiences and perhaps a certificate request:
 
@@ -193,11 +196,11 @@ A workload's token doesn't have the worker's run. Otherwise, each restart of a w
 {"audiences": ["workload-api", "api", "llm"], "certificateRequest": "-----BEGIN CERTIFICATE REQUEST-----\n…"}
 ```
 
-- **Each audience gets a token of its own.** `api` needs an `afaktAPI` entry in the workload's spec. `llm` needs a model account.
+- **Each audience gets a token of its own.** `api` needs an `afaktAPI` entry in the workload's spec. `llm` needs a model account, and `signing` a `gitSigning` entry.
 - **The certificate has the workload's ID,** from the token. The server takes only the public key from the request.
 - **Each answer has the trust bundle** and has `Cache-Control: no-store`.
 
-**A start ID in an address that isn't the token's own gets 404,** the same as one that doesn't exist.
+**An instance ID in an address that isn't the token's own gets 404,** the same as one that doesn't exist.
 
 ## A program in the workload
 

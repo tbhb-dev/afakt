@@ -27,6 +27,9 @@ sidebar: {label: The entry, order: 1}
 | `githubAppInstallationToken` | Reading Git repositories on GitHub, with short-lived tokens that the server requests | `github-app` |
 | [`gitSigning`](signing.md#gitsigning) | Signatures for commits and tags | `ssh-key` |
 | [`gitPush`](signing.md#gitpush) | One push of one commit to one branch | `github-token`, `github-app`, or `http-basic` |
+| [`afaktAPI`](../0023-spiffe-identities/tokens-and-routes.md#a-program-in-the-workload) | afakt's own API, at `api.afakt.internal` | None |
+
+**`afaktAPI` has no settings and no secret.** [RFC-0023](../0023-spiffe-identities/tokens-and-routes.md#a-program-in-the-workload) has it, with a placeholder of its own in `AFAKT_TOKEN`. The [first build](proxy.md#first-build) says which kinds get built first.
 
 The `name` is unique in the list. It has lowercase letters, digits, and hyphens, starts with a letter, and is up to 63 characters long. Records and errors use it.
 
@@ -114,10 +117,10 @@ credentials:
 
 1. Before the workload starts, the server signs a short statement with the App's key. GitHub then tells it the App's installation at that owner, which is an organization or a person.
 2. The next step [requests a token](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) with only `contents: read`, and only for the listed repositories. With `OWNER/*`, the token covers what the installation covers.
-3. GitHub gets the token as `Basic` with the user `x-access-token`. A token works for an hour, and the server gets the next one 10 minutes before the end (proposed).
+3. GitHub gets the token as `Basic` with the user `x-access-token`. A token works for an hour, and the server gets the next one 10 minutes before the end.
 4. When the instance ends, or somebody removes the entry or one of its repositories, the server [revokes the token](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token).
 
-An installation belongs to one owner. For a list with two owners, the server requests two tokens. Server and proxy have them only in memory, and after a restart the server requests new ones. The old ones run out. A renewal doesn't revoke the old token, because a clone may still use it. Step 4 revokes each token that hasn't run out.
+An installation belongs to one owner. For a list with two owners, the server requests two tokens. Server and proxy have them only in memory, and after a restart the server requests new ones. The old ones run out. A renewal doesn't revoke the old token, because a clone may still use it. Step 4 revokes each token that hasn't run out. Only the module for GitHub uses the App's key, and each token is for one instance's entry, as [RFC-0020](../0020-secret-providers/index.md#renewals-and-tokens) has it.
 
 ## Placeholders
 
@@ -155,7 +158,7 @@ The server refuses a spec with one of these:
 
 ### Generated placeholders
 
-The secret's provider makes the text, through the optional interface `Placeholderer` in the [provider interface](../0010-secret-types/types.md#the-provider-interface) of RFC-0010. `github-token` and `github-app` get it first. `http-basic` and `http-token` have no vendor, so their entries need `value`. The server makes a new text for each instance, and sends it to the supervisor with the values (proposed).
+The secret's provider makes the text, through the optional interface `Placeholderer` in the [provider interface](../0010-secret-types/types.md#the-provider-interface) of RFC-0010. `github-token` and `github-app` get it first. `http-basic` and `http-token` have no vendor, so their entries need `value`. The server makes a new text for each instance, and sends it to the supervisor with the values. The supervisor sets each name in `envNames` to it.
 
 ## Limits of each part
 
@@ -175,10 +178,10 @@ This adds five [types](../../engineering/architecture/secrets/types.md#types):
 | `github-app` | `appID` and `privateKey` | The same |
 | [`ssh-key`](signing.md#the-secret-type-ssh-key) | One private key: Ed25519, ECDSA, or RSA | None. The server signs with it, and never sends it |
 
-- **`http-basic` and `http-token` need their host names** when a person creates them, for example `--host npm.example.com` (the option's name is open). Nobody can change them afterward, so the value can't go to another site later.
+- **`http-basic` and `http-token` need their host names** when a person creates them. The option [comes from the schema](../0010-secret-types/create.md#the-command), once for each name, for example `--host npm.example.com`. Nobody can change the list afterward, so the value can't go to another site later.
 - **A `github-token` doesn't say what its token may do,** and afakt doesn't ask GitHub. For Git, the entry is the limit, also for [a token that could write](security.md#a-token-with-more-rights). For the API, the token's rights are.
 - **A `github-app` doesn't have a client ID or client secret.** For the signed statement, the App's ID is enough. The client secret is for signing people in, which afakt doesn't do with the App.
-- **afakt refuses a secret of any other type.** The types for models stay with the [LLM gateway](#model-accounts-and-llmprofile), the one for the image pull stays with the pull, and the types for tools stay with their gateway.
+- **afakt refuses a secret of any other type.** The types for models stay with the [LLM gateway](#model-accounts-and-llmprofile), the one for the image pull stays with the pull, and the types for tools stay with their gateway. [RFC-0020](../0020-secret-providers/index.md#image-registries) later gives image pulls an `http-basic`, and [keeps a workload's secrets apart](../0020-secret-providers/index.md#secrets-that-workloads-cant-use) from those of a registry or of an MCP server.
 
 ## Overlaps
 
@@ -214,9 +217,12 @@ credentials:
         - {pathType: Exact, path: /repositories/123456789/issues, methods: [GET]}
       auth:
         header: {scheme: Bearer, secretName: github-reader}
+    placeholder:
+      envNames: [GH_TOKEN]
+      generate: true
 ```
 
-Note the numbers. **The second path is for the next pages of the list.** GitHub links them by the repository's number. In a trial, the list at `/repos/OWNER/REPO/issues` linked to `/repositories/NUMBER/issues` as its next page. The query isn't part of the match, so `?page=2` works.
+The placeholder lets `gh` start. Note the numbers. **The second path is for the next pages of the list.** GitHub links them by the repository's number. In a trial, the list at `/repos/OWNER/REPO/issues` linked to `/repositories/NUMBER/issues` as its next page. The query isn't part of the match, so `?page=2` works.
 
 With this entry, `gh api repos/acme/widgets/issues` works. Some other commands of `gh` use GitHub's GraphQL address, which it doesn't cover. An entry for `POST /graphql` would allow each query and change that the token allows.
 
@@ -257,4 +263,4 @@ A model account needs more than a credential in a header. The harness connects t
 | [Agent Substrate](https://github.com/agent-substrate/substrate/pull/1751) | Patterns of host names, ports, and effects | None in this change | Denied without a matching rule | Replaced only if the request already has the header |
 | [Envoy's credential injector](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/credential_injector_filter) | One credential for each filter | From the rest of Envoy's configuration | Depends on that configuration | An `overwrite` setting |
 
-This proposal is closest to Vercel and Freestyle. The choice is for each host name, and a request that doesn't match goes on. Like Freestyle, it compares the raw path, and it adds prefixes. It leaves out expressions, and a header's free text. The entry has a scheme, and the value comes from the secret.
+afakt's entry is closest to Vercel and Freestyle. The choice is for each host name, and a request that doesn't match goes on. Like Freestyle, it compares the raw path, and it adds prefixes. It leaves out expressions, and a header's free text. The entry has a scheme, and the value comes from the secret.

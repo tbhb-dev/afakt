@@ -29,7 +29,7 @@ These ran in October and November 2026, for a design with other parts.
 
 ## Trials for this RFC
 
-These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. The ones for signing and pushing ran on one Mac against local servers, and the others on one Linux host.
+These ran on 2026-12-29, with neither a virtual machine nor afakt's proxy. The ones for signing and pushing ran on one Mac against local servers, and the others on one Linux host.
 
 | Trial | Result |
 | --- | --- |
@@ -40,7 +40,16 @@ These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. 
 | Git 2.56.0 signs a commit through a filter in front of an SSH agent, and through a small program with Go's package | Both signatures passed `git verify-commit`. Both programs refused another namespace, and the removal of keys |
 | `ssh` with OpenSSH 10.5 logs in to two hosts through that filter, which allows one | The login to that host worked, and the filter refused the other. The request had the host's key in it |
 | Pushes through a small proxy that allows one change | Only the right one passed. The proxy refused another commit, another branch, two changes at once, a tag, a deletion, an option, and a way back with `--force` |
-| A push to a new branch and one to an existing branch, from a shallow clone, through the same proxy | It refused both, because Git sent a `shallow` line first. The [rules](signing.md#the-start-of-a-push) now accept such lines, and nobody has tried them yet |
+| A push to a new branch and one to an existing branch, from a shallow clone, through the same proxy | It refused both, because Git sent a `shallow` line first. The [rules](signing.md#the-start-of-a-push) now accept such lines, and a [later trial](#later-trials) passed them |
+
+## Later trials
+
+These used stand-ins, without a virtual machine, the real GitHub, or a real credential.
+
+| Trial | Result |
+| --- | --- |
+| Pushes of a new branch and an existing one, from full and shallow clones, through a stand-in with the [rules for the start of a push](signing.md#the-start-of-a-push) | The right ones passed. Among others, it refused another commit, another branch, a second change, a compressed body, and a `shallow` line after the change |
+| Git's hooks on a finished commit | The [build workflow](../../engineering/architecture/workloads/snapshots.md#the-build-workflow) has the procedure that came out of it |
 
 ## Unknowns
 
@@ -58,5 +67,5 @@ These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. 
 | Whether GitHub shows a commit as verified that a workload signed this way | `gitSigning` |
 | Whether programs and hooks in both base images find the socket and Git's options, and whether the images have `ssh-keygen` | `gitSigning` |
 | A push to the real GitHub through the proxy, also of a new branch, from a shallow clone, and with large files | `gitPush` |
-| Running a `pre-commit` hook on a finished commit. It reads the staged files, so the branch has to go back to the start commit first, with the files unchanged | The workload for the hooks |
+| The whole build workflow with real workloads, snapshots, and credentials: signing, the hooks, and the push | `gitSigning` and `gitPush` |
 | What GitHub answers when a commit changes a file in `.github/workflows` and the App's token doesn't have the Workflows permission | `gitPush` with a `github-app` |

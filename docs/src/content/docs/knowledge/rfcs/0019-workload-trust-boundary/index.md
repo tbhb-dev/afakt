@@ -4,7 +4,7 @@ title: The trust boundary of a workload
 description: Secures the boundary between a hostile guest and afakt-workload with its proxy. Says how a credential gets to the proxy, and lists the whole attack surface.
 x-afakt-id: 01mb38ej1mfq7tnh1fczm3abbh
 x-afakt-label: RFC-0019
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T10:38:04Z"
@@ -48,9 +48,9 @@ The operator decided on 2026-12-30:
 - An entry can have a [placeholder](../0009-credential-brokering/rules.md#placeholders). An answer that repeats the credential still goes to the program, and the proxy [redacts it](../0009-credential-brokering/requests.md#answers). People can [set the limits](denial-of-service.md#limits-of-a-workload).
 - Fewer parts are better.
 
-The work starts with [one small version](steps.md#the-first-version), and everything else can come later. Private clones went through the server in an older decision, which this replaces. `githubPersonalAccessToken` also covers GitHub's API now. RFC-0009's other decisions still apply. No credential that the proxy adds enters the guest. Callers write `credentials`, and one proxy brokers for all services. Limits to paths apply to each credential, and an `http` secret has a fixed list of host names. Each connection to the server uses HTTP/2 with Transport Layer Security (TLS). As before, the operator trusts [their computers and every account on them](../../engineering/security/assumptions/trusted-computers.md).
+The work starts with [one small version](steps.md#the-first-version), and everything else can come later. Private clones went through the server in an older decision, which this replaces. `githubPersonalAccessToken` also covers GitHub's API now. RFC-0009's other decisions still apply. afakt puts no credential that the proxy adds into the guest. Callers write `credentials`, and one proxy brokers for all services. Limits to paths apply to each credential, apart from [GitHub's API with a stored token](../0009-credential-brokering/rules.md#githubs-api), and an `http` secret has a fixed list of host names. Each connection to the server uses HTTP/2 with Transport Layer Security (TLS). As before, the operator trusts [their computers and every account on them](../../engineering/security/assumptions/trusted-computers.md).
 
-**Everything else in these pages is a proposal.** Nobody has built any of it.
+**The operator approved the rest of these pages with this RFC,** apart from the choices that stay open [below](#first-version). What a step brings doesn't work until somebody has built it.
 
 ## First version
 

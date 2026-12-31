@@ -23,7 +23,7 @@ afakt's threat model [relies on](../../engineering/security/assumptions/trusted-
 | Who | How the server knows them | What keeps them out here |
 | --- | --- | --- |
 | A worker | The certificate of its connection | Its API doesn't take tokens, and the routes for people don't take its certificate |
-| A workload, and an agent in it | The supervisor's connection, and the server's own records | The same. The server never takes a request over that connection for a person's |
+| A workload, and an agent in it | Its [token](../0023-spiffe-identities/tokens-and-routes.md#checks-of-a-token) and the server's own records. Until the token is built, the supervisor's connection stands in for it | The same. The server never takes such a request for a person's |
 | A program that runs without a person | Not yet | It gets a grant of its own when there's a need |
 
 **A person's token never gets to a guest:**

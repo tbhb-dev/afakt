@@ -20,12 +20,12 @@ The private key of a worker's or workload's certificate stays in the process tha
 
 ## The start of a workload
 
-![With its certificate, the worker claims a start on the worker API. It gets the receipt, a token for the workload API, the trust bundle, and the addresses of the workload API and the REST API. All but the receipt go to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, the trust bundle, and the tokens for the API and the models. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent sends hello and opens the control stream. The proxy's first call on it sets the clock, and all others follow.](./issuing.d2)
+![With its certificate, the worker claims an instance on the worker API. It gets the receipt, a token for the workload API, the trust bundle, and the addresses of the workload API and the REST API. All but the receipt go to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, the trust bundle, and its own tokens. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent sends hello and opens the control stream. The proxy's first call on it sets the clock, and all others follow.](./issuing.d2)
 
-1. **The worker claims the start** with `POST /v1/starts/{id}/claim`. If the worker has the reservation, the answer has the receipt. Beside it are a token for the workload API, the trust bundle, and [two addresses](tokens-and-routes.md#services-and-addresses).
+1. **The worker claims the instance** with `POST /v1/workload-instances/{id}/claim`. If the worker has the reservation, the answer has the receipt. Beside it are a token for the workload API, the trust bundle, and [two addresses](tokens-and-routes.md#services-and-addresses).
 2. **The worker starts the supervisor** and passes these three and the [control key](../../engineering/security/controls/control-key.md) through a pipe. The token and the control key are never in an argument or a variable. Only the control key is also in a file, in the workload's folder.
 3. **A new key comes next.** With it, the supervisor sends a certificate request to the workload API, and the server signs a certificate for the token's workload.
-4. **Then it starts the proxy** and passes it the certificate with its key, the trust bundle for checking the server, the two addresses, and the tokens for the API and the models if the spec allows them. It deletes its own copy of the key.
+4. **Then it starts the proxy** and passes it the certificate with its key, the trust bundle for checking the server, the two addresses, and the tokens for the API, the models, and signatures if the spec allows them. It deletes its own copy of the key.
 5. **The guest boots** with [two files that aren't secret](authority.md#the-guests-files). The guest agent dials the host and checks the certificate.
 6. **As [today](../../engineering/architecture/workloads/vm-control-api.md#setup), the guest agent sends `hello`** and opens the control stream. Then the port closes. The first call on the stream is `syncClock`, and all others follow.
 
@@ -39,7 +39,7 @@ A repeated claim gets the same receipt with a new token. The server never stores
 | Worker's certificate | The worker | `POST /v1/token`, worker API | About halfway |
 | Token for the workload API | The supervisor | `POST /v1/token`, workload API | About halfway |
 | Workload's certificate | The supervisor, with a new key each time | The same | About halfway |
-| Tokens for the API and the models | The supervisor | The same | With less than 90 seconds left, or when the proxy needs one |
+| Tokens of the proxy | The supervisor | The same | With less than 90 seconds left, or when the proxy needs one |
 
 - **About halfway means a random moment** between 40% and 60% of the lifetime. Otherwise, all workers that start together would also renew together.
 - **A supervisor renews by itself for 24 hours at most.** At a claim and at `reissue`, the server writes its own time into the token's claim `vouched_at`. A renewal copies that time, and never moves it. When it's more than 24 hours ago by the server's clock, `POST /v1/token` answers 401. From then on, the way is the same as after a sleep, through the worker. A stolen token can't go on for as long as the instance runs.
@@ -71,7 +71,7 @@ If the check fails, because [somebody replaced the authority](authority.md#a-gue
 **The server restarts.** Certificates still work, and workers connect again. Tokens don't, because the server [makes a new token key](authority.md#keys) at each start:
 
 1. A supervisor's next request gets 401.
-2. It asks its worker through the control socket, and the worker sends `POST /v1/starts/{id}/reissue`.
+2. It asks its worker through the control socket, and the worker sends `POST /v1/workload-instances/{id}/reissue`.
 3. With the new token, it gets new ones for the proxy. A program's request waits in the proxy for that long.
 
 **The proxy's own request may get the 401 first.** Then it requests new tokens from its supervisor, which goes through the same steps. It doesn't send its request again, because it hasn't kept the body. The program gets 503 with `Retry-After: 1`, and `af` or the harness tries again. No program sees the 401, which a harness could take for a failed sign-in. For models, the header `Afakt-Llm-Gateway-Error` tells the server's own 401 from [a provider's](../../engineering/architecture/workloads/network-credentials.md#errors), which goes on to the harness.
@@ -89,7 +89,7 @@ A laptop with a worker and a running agent sleeps for three hours.
 1. During the sleep, every certificate and every token runs out.
 2. After the laptop wakes up, the worker's requests fail. It proves its [lasting key](joining.md#the-signed-statement) and gets a new certificate.
 3. A supervisor can't renew with a token that has run out, so it asks its worker through the control socket.
-4. On `POST /v1/starts/{id}/reissue`, the server checks that the instance is still on this worker and hasn't ended. The answer has a new token.
+4. On `POST /v1/workload-instances/{id}/reissue`, the server checks that the instance is still on this worker and hasn't ended. The answer has a new token.
 5. With that, the supervisor gets a new certificate and new tokens for the proxy.
 6. The guest's connection never closed. Its clock is late, and the supervisor corrects that, [as today](../../engineering/faults/mac-sleeps.md).
 
@@ -111,7 +111,7 @@ These are constants in one file of the module `identity`. They can become settin
 | Worker's signed statement | 10 minutes |
 | Certificate of the server, a worker, or a workload | 1 hour, valid from 10 minutes before its issue |
 | Token for the workload API | 15 minutes |
-| Token for the API or the models | 5 minutes |
+| A token of the proxy | 5 minutes |
 | Renewals of a supervisor without its worker | 24 hours |
 | Difference of clocks that a token's check allows | 1 minute |
 | Authority's certificate | 10 years |
