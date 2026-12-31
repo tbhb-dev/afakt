@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
@@ -28,6 +29,30 @@ func (fixture *world) takeRecord(writer http.ResponseWriter, request *http.Reque
 	fixture.recorded <- string(body)
 
 	writer.WriteHeader(http.StatusNoContent)
+}
+
+type testGuest struct {
+	guestapi.Operations
+
+	created     chan workloads.GuestContainer
+	exited      chan struct{}
+	output      *testOutput
+	input       *testInput
+	connections chan *testConnection
+	accepted    chan *testConnection
+
+	// What the guest answers to workspace.hydrate, and what it was asked.
+	workspace workloads.WorkspaceStatus
+	refusal   error
+	hydrated  chan workloads.GuestHydration
+}
+
+func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
+	var process testProcess
+
+	process.exited, process.input = g.exited, g.input
+
+	return workloads.GuestTask{Process: process, Output: g.output}, nil
 }
 
 func (g *testGuest) Hydrate(
