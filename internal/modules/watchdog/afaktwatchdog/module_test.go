@@ -212,7 +212,7 @@ func TestMain(t *testing.T) {
 		{
 			[]string{"--address=localhost"},
 			1, "",
-			"error: usage: invalid argument \"localhost\" for \"--address\" flag: not an ip:port\n",
+			"error: usage: invalid value for --address, which takes the server's IP address and port\n",
 		},
 	} {
 		var stdout, stderr strings.Builder
