@@ -341,9 +341,10 @@ A [published port](network-ingress.md) needs a request that connects to a port i
 
 ## From the guest to the server
 
-A workload on a server needs one more hop. A command or a port has to get from the host to the server, and on to a person. On the [proxy-server connection](../../../terms/proxy-server-connection.md), **the proxy is the HTTP/2 client and opens every stream.** The supervisor opens the socket and [passes it on](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on), and the proxy encrypts it. In the first version, it's the server's Unix socket, without TLS, and only model requests go over it. Nobody has designed how the server requests a command or a port there (see [Open questions](#open-questions)). The rules that hold:
+A workload on a server needs one more hop. A command or a port has to get from the host to the server, and on to a person. On the [proxy-server connection](../../../terms/proxy-server-connection.md), **the proxy is the HTTP/2 client and opens every stream.** The supervisor opens the socket and [passes it on](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on), and the proxy encrypts it. In the first version, it's the server's Unix socket, without TLS, and only model requests go over it. For commands and ports there, the earlier plan has the proxy open a control stream for JSON-RPC 2.0, on which the server calls. Nobody has built it, and it's [open](#open-questions) whether it stays. The rules that hold:
 
 - **The proxy checks each piece from the guest** before the server's parser gets it.
+- **The server is the one writer of each task,** and sends its output to all clients.
 - **Requests for models, signatures, and lookups of names** are ordinary HTTP requests on this connection. The lookups go this way from the step for [the resolver in the server](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).
 - **What comes from afakt itself,** such as the values of credentials, network rules, and audit records, travels on the [supervisor-server connection](../../../terms/supervisor-server-connection.md). A guest that fills the proxy-server connection doesn't hold it up.
 - **The proxy gives the content of an audit record,** and the [supervisor numbers, stores, and sends it](../../../rfcs/0019-workload-trust-boundary/processes.md#records-and-logs). The server is the one party that signs, and it signs its own chain.
@@ -529,6 +530,6 @@ The [test of RFC-0019](../../../rfcs/0019-workload-trust-boundary/denial-of-serv
 - **Are the limits right for slow, honest guests?** Recommendation: keep them, and measure with a busy guest and a slow reader before the first release.
 - **Does the host check the guest's build?** The hello has no field. Recommendation: no, as long as each build boots its own image.
 - **How does the guest show that it's the same boot?** The step for a second session has to add a way.
-- **How does the server request a command or a port from the proxy?** The proxy is the client there, so the server can't start a request. Nobody has designed it.
+- **Does the connection to the server keep its control stream?** That plan is older than the guest's HTTP API. Because the proxy is the client there, a command or a port from the server needs some such channel.
 - **How do events from an agent's harness get to the host?** Recommendation: as another kind of event in the output of the launch, so that the log keeps them in order with the output. The schema has to be there before the server reads them.
 - **How does the server learn which input reached an agent's program before a break?** Sending input twice could repeat a request. Recommendation: answer it together with the events, before the first agent session.

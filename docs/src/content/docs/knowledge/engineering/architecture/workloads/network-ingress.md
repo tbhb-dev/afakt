@@ -155,7 +155,7 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 | Step | What happens | Who |
 | --- | --- | --- |
 | 1 | Check that this person may open the published port | Server |
-| 2 | Ask the proxy over the [proxy-server connection](../../../terms/proxy-server-connection.md) for a connection to the published port, with the generation. How the server asks isn't [designed](vm-control-api.md#from-the-guest-to-the-server) | Server |
+| 2 | Ask the proxy over the [proxy-server connection](../../../terms/proxy-server-connection.md) for a connection to the published port, with the generation. The form of this request is an [open question](vm-control-api.md#open-questions) | Server |
 | 3 | [Check](#check-on-the-host) the published port and its generation | Proxy |
 | 4 | Ask the guest to connect | Proxy |
 | 5 | Connect to the program within 1 second, and answer | Guest agent |
