@@ -6,3 +6,5 @@
 package osdrivers
 
 func checkWorkloads() error { return nil }
+
+func vmImageName(arch string) string { return arch }
