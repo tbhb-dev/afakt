@@ -39,7 +39,10 @@ go_test(
     name = "afakt-workload-proxy-next_test",
     srcs = ["main_test.go"],
     embed = [":afakt-workload-proxy-next_lib"],
-    deps = ["//internal/platform/cli"],
+    deps = [
+        "//internal/platform/cli",
+        "//internal/platform/osdrivers/files",
+    ],
 )
 
 # The proxy reads what a guest sends, and it has the guest's token, so it links only what this list names (M28).

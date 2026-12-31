@@ -11,14 +11,13 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
-	"errors"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
 const madeUp = "a-made-up-value"
@@ -57,19 +56,15 @@ func started(t *testing.T, stdin string, args ...string) (int, string, string) {
 
 // startedAlone is started in a process of its own, with descriptors 3 and 4 taken, as
 // the supervisor leaves them. The proxy closes them, and in the test's own process they
-// can belong to the Go runtime, which then ends the tests.
+// can belong to the Go runtime, which then ends the tests. Two shared locks on the
+// test's own file take them, because a lock can be handed down on every system.
 func startedAlone(t *testing.T, stdin string) (int, string, string) {
 	t.Helper()
 
-	self, selfErr := os.Executable()
-	null, openErr := os.Open(os.DevNull)
-
-	err := errors.Join(selfErr, openErr)
+	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	defer func() { _ = null.Close() }()
 
 	var out, errs bytes.Buffer
 
@@ -77,8 +72,17 @@ func startedAlone(t *testing.T, stdin string) (int, string, string) {
 	command.Env = []string{played + "=proxy"}
 	command.Stdin, command.Stdout, command.Stderr = strings.NewReader(stdin), &out, &errs
 
-	if runtime.GOOS != "windows" { // Windows hands down no descriptors.
-		command.ExtraFiles = []*os.File{null, null}
+	for range 2 {
+		lock, err := files.TryLock(self, files.Shared)
+		if err != nil {
+			t.Fatal(err)
+
+			return 0, "", "" // nilaway needs it.
+		}
+
+		defer func() { _ = lock.Close() }()
+
+		lock.ShareWith(command)
 	}
 
 	err = command.Run()
