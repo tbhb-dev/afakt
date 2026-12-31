@@ -16,17 +16,17 @@ x-afakt-verification:
   join-and-renewal:
     method: test
     level: part
-    shows: "`TestWorkerAPINoSecretInARecord` of `cmd/afakt-server-next` joins and renews, and lets each of the two fail. It then searches the debug log, the audit records, and the answers."
+    shows: "`TestWorkerAPINoSecretInARecord` of `cmd/afakt-server-next` joins and renews, and lets each of the two fail. Then comes the search, through the debug log, the audit records, and the answers."
   worker-program:
     method: test
     level: part
     platforms: [macOS, Linux, Windows]
-    shows: "`TestWorkerAPINoSecretOfAProgramInARecord` joins a running worker to a running server, renews, leaves, joins again, and removes it. It searches the logs of both, the audit records, and the answers for each token, statement, and certificate request that went over the wire, and for the worker's lasting key."
+    shows: "`TestWorkerAPINoSecretOfAProgramInARecord` joins a running worker to a running server, renews, leaves, joins again, and removes it. Its search covers the logs of both, the audit records, the answers, and the records in the worker's folder. It looks there for each token, statement, and certificate request that went over the wire, and for the worker's lasting key."
   launch:
     method: test
     level: part
-    shows: "The same search covers a launch and a failed one. Later changes give workloads their identities, and the worker and the supervisor need the same test."
+    shows: "A launch needs the same search, also one that fails, and it comes when later changes give workloads their identities. The worker needs it then. The supervisor needs it too, for each thing that it writes down."
   core-dumps:
     method: test
     level: part
-    shows: "The server turns core dumps off. It doesn't do that yet, and a later change adds it."
+    shows: "`afakt-server-next` doesn't turn core dumps off yet, and a later change does that."

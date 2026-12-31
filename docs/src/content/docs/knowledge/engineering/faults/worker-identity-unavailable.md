@@ -40,7 +40,7 @@ x-afakt-code:
 
 A named `afakt worker` keeps its ID and run number in [its state folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#files). It needs to read the file and save the next run number before it can use the ID.
 
-The new program, `afakt-worker-next`, keeps only its run number in `worker.json` in its data folder, because its ID comes from the [join](../../rfcs/0023-spiffe-identities/joining.md). Until it has saved the next run number, it neither reports nor runs what it has, and logs this fault. A damaged file stays as it is.
+The new program, `afakt-worker-next`, is different. Its ID comes from the [join](../../rfcs/0023-spiffe-identities/joining.md), so `worker.json` in its data folder has only the run number. Without a saved next run number, it neither reports nor runs what it has. It logs this fault, and leaves a damaged file alone.
 
 ## Effect
 

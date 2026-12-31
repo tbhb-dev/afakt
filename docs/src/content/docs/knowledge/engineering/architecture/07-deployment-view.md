@@ -18,7 +18,7 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-In the new programs, `afakt-worker-next` [joins](../../rfcs/0023-spiffe-identities/joining.md) `afakt-server-next` over the worker API, also when both run on one computer, and nothing in its settings names a server. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
+In the new programs, `afakt-worker-next` [joins](../../rfcs/0023-spiffe-identities/joining.md) `afakt-server-next` over the worker API, also when both run on one computer. Its settings have no address of a server. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
 
 ## Embedded mode
 
