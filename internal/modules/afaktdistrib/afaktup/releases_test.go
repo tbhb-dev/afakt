@@ -20,7 +20,9 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktdistribtest"
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktup"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/installation"
 	release "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 )
 
 func run(t *testing.T, site *afaktdistribtest.Site, code int, want string, args ...string) string {
@@ -72,8 +74,14 @@ func must(t *testing.T, errs ...error) {
 
 const afakt = "afakt"
 
-func command(home, name string) string {
-	return filepath.Join(home, "afaktup-next", "bin", name)
+// command returns the path of a command's link, which each system puts elsewhere.
+func command(t *testing.T, name string) string {
+	t.Helper()
+
+	folders, err := installation.NextDriver(programs.New()).Folders(os.LookupEnv)
+	must(t, err)
+
+	return filepath.Join(folders.Commands, name)
 }
 
 func setHome(t *testing.T, home string) {
@@ -101,7 +109,7 @@ func installs(t *testing.T, site *afaktdistribtest.Site, home, version string) (
 	t.Helper()
 
 	told := run(t, site, 0, version+"\n", "install")
-	program, err := filepath.EvalSymlinks(command(home, afakt))
+	program, err := filepath.EvalSymlinks(command(t, afakt))
 	must(t, err)
 
 	for file, want := range bundle(version) {
@@ -215,9 +223,9 @@ func TestInstallAndUpdate(t *testing.T) {
 	installs(t, site, home, second)
 
 	moved := filepath.Join(t.TempDir(), "moved")
-	must(t, os.Remove(filepath.Join(folder, "in-use")), os.Rename(home, moved),
-		os.RemoveAll(command(moved, "")))
+	must(t, os.Remove(filepath.Join(folder, "in-use")), os.Rename(home, moved))
 	setHome(t, moved)
+	must(t, os.RemoveAll(command(t, "")))
 
 	folder, told := installs(t, site, moved, second)
 	for _, want := range []string{"downloading " + second, "warning: keep", "isn't on PATH"} {
