@@ -19,7 +19,7 @@ import (
 // The size of the virtual machine of a launch.
 const (
 	launchCPUs   = 4
-	launchMemory = "6GiB"
+	launchMemory = "2GiB"
 )
 
 // lookPause is how long [Runner.Follow] waits between two looks at an instance.
