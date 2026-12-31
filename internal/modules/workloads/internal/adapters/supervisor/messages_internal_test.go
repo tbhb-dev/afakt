@@ -168,8 +168,10 @@ func run(sent []workloads.ProxyMessage, why error) followed {
 	close(received.messages)
 
 	got.failed = state.run(context.Background(), received)
+
 	state.closeOutput()
 	state.report()
+
 	got.log = log.String()
 
 	return got

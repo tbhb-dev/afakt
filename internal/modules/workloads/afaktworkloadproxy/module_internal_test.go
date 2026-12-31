@@ -577,7 +577,9 @@ func TestOrdersEndWithoutAGuest(t *testing.T) {
 	containers.watch(func() { t.Error("a proxy that ends sends nothing more") })
 
 	err := <-failed
-	if got, ok := errors.AsType[*workloads.GuestError](err); !ok || got.Reason != "session_ended" {
+
+	got, ok := errors.AsType[*workloads.GuestError](err)
+	if !ok || got.Reason != "session_ended" {
 		t.Errorf("got %v", err)
 	}
 

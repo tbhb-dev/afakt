@@ -156,14 +156,18 @@ func (o *orders) judge(status int, body []byte, into any) error {
 	case status == http.StatusBadGateway:
 		var said api.Refusal
 
-		if decodes(body, &said) && said.Kind.Valid() &&
-			len(said.Reason) <= workloads.MaxProxyReason &&
-			len(said.Message) <= workloads.MaxProxyProblem {
+		if decodes(body, &said) && fits(said) {
 			return refusal(said)
 		}
 	}
 
 	return o.breaks(errUnknown)
+}
+
+// fits says whether a refusal is of a known kind, within its limits.
+func fits(said api.Refusal) bool {
+	return said.Kind.Valid() && len(said.Reason) <= workloads.MaxProxyReason &&
+		len(said.Message) <= workloads.MaxProxyProblem
 }
 
 func decodes(body []byte, into any) bool {
