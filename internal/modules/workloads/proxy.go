@@ -22,6 +22,9 @@ const (
 	// ProxyExited says that the main process has ended. It has the Code, or a Problem, or neither if the guest lost
 	// the code.
 	ProxyExited ProxyMessageKind = "exited"
+	// ProxyDisconnected says that the guest's connection has ended, and comes last. It has a Problem if the guest
+	// broke the protocol, or never signed in.
+	ProxyDisconnected ProxyMessageKind = "disconnected"
 )
 
 // The limits on a message.

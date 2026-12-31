@@ -609,41 +609,173 @@ func TestOrdersEndWithoutAGuest(t *testing.T) {
 	}
 }
 
-// The proxy ends when the supervisor's socket ends, and when the guest's connection does.
-func TestEndsWithEitherConnection(t *testing.T) {
+// The proxy ends when the supervisor's socket ends.
+func TestEndsWithTheSupervisor(t *testing.T) {
 	t.Parallel()
 
-	for name, end := range map[string]func(*world){
-		"the supervisor's socket": func(around *world) { _ = around.control.Close() },
-		"the guest's connection":  func(around *world) { _ = around.guestEnd.Close() },
+	around := start(t, nil)
+	// A connection that's still open doesn't keep the proxy.
+	conn, _ := around.programs.connect(t.Context(), t, "echo.test", 7)
+
+	_ = around.control.Close()
+	around.ends(t)
+
+	_ = conn.SetReadDeadline(time.Now().Add(time.Minute))
+
+	_, err := io.ReadAll(conn)
+	if errors.Is(err, net.ErrClosed) {
+		t.Error(err)
+	}
+}
+
+// ends waits for the proxy to end without an error.
+func (w *world) ends(t *testing.T) {
+	t.Helper()
+
+	select {
+	case err := <-w.done:
+		w.done <- err // The cleanup waits for it too.
+
+		if err != nil {
+			t.Errorf("want no error, got %v", err)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("the proxy didn't end")
+	}
+}
+
+// stays fails the test if the proxy ends within a moment.
+func (w *world) stays(t *testing.T) {
+	t.Helper()
+
+	select {
+	case err := <-w.done:
+		t.Fatalf("the proxy ended by itself: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// createHeld creates and starts a main container that doesn't end, and reads its output to the end.
+func (w *world) createHeld(t *testing.T) {
+	t.Helper()
+
+	created := sent(t, func() (*http.Response, error) {
+		return w.supervisor.CreateContainer(t.Context(), api.Container{
+			Name: "held", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
+			Args: new([]string{"sleep"}), ExecLandlock: api.ContainerExecLandlockNone,
+			MainLandlock: new(api.ContainerMainLandlockLaunch), WorkingDir: new("/workspace"),
+			Env: nil, ImageEnv: nil, CaCertificate: nil, Names: nil,
+		})
+	})
+	started := sent(
+		t,
+		func() (*http.Response, error) { return w.supervisor.StartContainer(t.Context()) },
+	)
+
+	if created != done || started != done {
+		t.Fatalf("the create got %q, and the start %q", created, started)
+	}
+
+	for w.message().Type != api.MessageTypeOutputEnd {
+		continue
+	}
+}
+
+// Safety: a guest whose connection ends doesn't end the proxy, which says so and stays for the supervisor to decide
+// what it was. It says nothing about an exit that it doesn't know. Liveness: it says so, refuses orders for the guest,
+// and ends with the supervisor.
+func TestStaysWithoutItsGuest(t *testing.T) {
+	t.Parallel()
+
+	for name, before := range map[string]func(*world, *testing.T){
+		"before the container":        func(*world, *testing.T) {},
+		"while the main process runs": (*world).createHeld,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			around := start(t, nil)
-			// A connection that's still open doesn't keep the proxy.
-			conn, _ := around.programs.connect(t.Context(), t, "echo.test", 7)
+			before(around, t)
 
-			end(around)
+			_ = around.guestEnd.Close()
 
-			select {
-			case err := <-around.done:
-				around.done <- err // The cleanup waits for it too.
-
-				if err != nil {
-					t.Errorf("want no error, got %v", err)
-				}
-			case <-time.After(time.Minute):
-				t.Fatal("the proxy didn't end")
+			said := around.message()
+			if said.Type != api.MessageTypeDisconnected || said.Problem != nil {
+				t.Fatalf("the proxy said %+v", said)
 			}
 
-			_ = conn.SetReadDeadline(time.Now().Add(time.Minute))
+			around.stays(t)
 
-			_, err := io.ReadAll(conn)
-			if errors.Is(err, net.ErrClosed) {
-				t.Error(err)
+			health := sent(t, func() (*http.Response, error) {
+				return around.supervisor.GetHealth(t.Context())
+			})
+			if !strings.HasPrefix(health, "502 ") || !strings.Contains(health, "session_ended") {
+				t.Errorf("an order without a guest got %q", health)
 			}
+
+			_ = around.control.Close()
+			around.ends(t)
 		})
+	}
+}
+
+// Liveness: the proxy says why, in place of the sign-in or after it, if the guest never signed in or broke the
+// protocol. It stays then, too.
+func TestSaysWhatWentWrongWithItsGuest(t *testing.T) {
+	t.Parallel()
+
+	for name, run := range map[string]struct {
+		world func(*testing.T) *world
+		want  string
+	}{
+		"no sign-in": {
+			func(t *testing.T) *world { t.Helper(); return launch(t, nil, true) },
+			"connect to the guest",
+		},
+		"a broken protocol": {
+			func(t *testing.T) *world {
+				t.Helper()
+
+				around := start(t, nil)
+				close(around.programs)
+
+				return around
+			}, guestclient.ErrViolation.Error(),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			around := run.world(t)
+
+			said := around.message()
+			if said.Type != api.MessageTypeDisconnected || said.Problem == nil ||
+				!strings.Contains(*said.Problem, run.want) {
+				t.Fatalf("the proxy said %+v", said)
+			}
+
+			around.stays(t)
+		})
+	}
+}
+
+// Why the guest's connection ended is what says that it broke the protocol, if something does.
+func TestLossOf(t *testing.T) {
+	t.Parallel()
+
+	ended, broke := guestclient.ErrSessionEnded, guestclient.ErrViolation
+
+	for name, loss := range map[string]struct{ session, reports, want error }{
+		"the session": {ended, errNoSite, ended},
+		"its own":     {broke, errNoSite, broke},
+		"the reports": {ended, broke, broke},
+		"only them":   {nil, errNoSite, errNoSite},
+		"neither":     {nil, nil, ended},
+	} {
+		got := lossOf(loss.session, loss.reports)
+		if !errors.Is(got, loss.want) {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }
 

@@ -7,8 +7,10 @@ get:
   summary: Get what the proxy has to say about its workload, as it happens.
   description: >-
     One JSON object to a line, each of at most 64 KiB with its newline, until the proxy ends. The first one is
-    signedIn. After the start of the main container come its output, the end of its output, and its end. The guest
-    writes the text in them, so the supervisor refuses a line that isn't one of these messages, and ends the instance.
+    signedIn. After the start of the main container come its output, the end of its output, and its end. Once the
+    guest's connection has ended, disconnected comes last, also in place of signedIn, and the proxy stays until the
+    supervisor ends it. The guest writes the text in them, so the supervisor refuses a line that isn't one of these
+    messages, and ends the instance.
   responses:
     '200':
       description: The messages, one to a line.

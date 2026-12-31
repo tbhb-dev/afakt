@@ -253,8 +253,15 @@ func (g fakeGuest) Shutdown(context.Context, time.Duration) ([]string, error) {
 	return []string{"workspace"}, nil
 }
 
-func (fakeGuest) ContainerExit(context.Context, string) (workloads.GuestExitWaiter, error) {
-	return func(context.Context) (workloads.GuestContainerExit, error) {
+// A container with the name "held" doesn't end.
+func (fakeGuest) ContainerExit(_ context.Context, name string) (workloads.GuestExitWaiter, error) {
+	return func(ctx context.Context) (workloads.GuestContainerExit, error) {
+		if name == "held" {
+			<-ctx.Done()
+
+			return workloads.GuestContainerExit{}, context.Cause(ctx)
+		}
+
 		return workloads.GuestContainerExit{
 			Reason: "exited", Code: new(7), Started: time.Now(), Finished: time.Now(),
 		}, nil
@@ -552,7 +559,11 @@ type programs chan connections.Program
 
 func (p programs) Next(ctx context.Context) (connections.Program, error) {
 	select {
-	case made := <-p:
+	case made, open := <-p:
+		if !open { // The test makes the guest break the protocol.
+			return made, fmt.Errorf("%w: a report of the test", guestclient.ErrViolation)
+		}
+
 		return made, nil
 	case <-ctx.Done():
 		var none connections.Program
@@ -610,10 +621,18 @@ type world struct {
 	orders      chan string    // what the guest was asked
 	guestEnd    net.Conn
 	done        chan error // what Run returned
+	early       bool
 }
 
 // start runs a proxy with the world around it. Change may change the handover before the proxy reads it.
 func start(t *testing.T, change func(*handover.Document)) *world {
+	t.Helper()
+
+	return launch(t, change, false)
+}
+
+// launch is [start]. With early, the guest's connection is gone before the guest signs in.
+func launch(t *testing.T, change func(*handover.Document), early bool) *world {
 	t.Helper()
 
 	around := new(world)
@@ -625,7 +644,7 @@ func start(t *testing.T, change func(*handover.Document)) *world {
 		synced,
 	)
 	around.github, around.server, around.done = new(asked), new(asked), make(chan error, 1)
-	around.orders = make(chan string, 8)
+	around.orders, around.early = make(chan string, 8), early
 
 	roots := newAuthority(t)
 	around.outside = new(outside)
@@ -709,6 +728,10 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	orders.RegisterHTTP(routes)
 	module.RegisterSupervisor(routes)
 
+	if w.early && guestEnd != nil {
+		_ = guestEnd.Close()
+	}
+
 	w.serve(module, guestEnd, guestIdentity)
 	w.supervise()
 }
@@ -753,6 +776,10 @@ func (w *world) supervise() {
 
 	w.messages = bufio.NewScanner(response.Body)
 	w.messages.Buffer(nil, workloads.MaxProxyLine)
+
+	if w.early {
+		return
+	}
 
 	first := w.message()
 	if first.Type != api.MessageTypeSignedIn || first.Certificate == nil {

@@ -20,9 +20,11 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/modules/workloads/internal/adapters/supervisor/fakeproxy_internal_test.go#TestABadMessageEndsTheInstance"
     shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/supervisor/disconnect_internal_test.go#TestTheSessionSaysWhyItEnded"
+    shows: stand-in
 x-afakt-code:
   - file: internal/modules/workloads/internal/adapters/supervisor/session.go
-    names: [follow, run, lost]
+    names: [follow, run, lost, disconnected]
   - file: internal/modules/workloads/internal/adapters/supervisor/messages.go
     names: [nextMessage, decodeMessage]
 x-afakt-relations:
@@ -53,13 +55,17 @@ None.
 
 ## Detection
 
-The supervisor's log says why it ends the virtual machine. It has `read the container's exit` if the proxy ended, and `the workload proxy broke its API` if a message wasn't one of the set.
+The supervisor's log says why it ends the virtual machine. It has `the workload proxy ended` if the proxy ended, and `the workload proxy broke its API` if a message wasn't one of the set.
+
+The end of the guest's connection doesn't end the proxy, so it [shows as what it is](guest-connection-breaks.md#detection).
 
 ## Handling
 
 ### What afakt does
 
-The supervisor ends the virtual machine, and the start ends with an error. It kills a proxy that broke its API. An exit code that the proxy had sent before still counts.
+The supervisor ends the virtual machine, and the instance ends as `lost`. It kills a proxy that broke its API. An exit code that the proxy had sent before still counts.
+
+The proxy's own lines go into the supervisor's log up to 8 MiB. Then the log says once that `the rest is dropped`, and the workload runs on.
 
 ### What to do
 

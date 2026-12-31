@@ -4,7 +4,8 @@
 ---
 description: >-
   One message of the proxy. Each type has its own fields, and no other ones: signedIn has certificate, output has stream
-  and data, outputGap has none, outputEnd may have problem, and exited may have code or problem.
+  and data, outputGap has none, outputEnd may have problem, exited may have code or problem, and disconnected may
+  have problem.
 type: object
 additionalProperties: false
 required: [type]
@@ -12,7 +13,7 @@ properties:
   type:
     description: What happened.
     type: string
-    enum: [signedIn, output, outputGap, outputEnd, exited]
+    enum: [signedIn, output, outputGap, outputEnd, exited, disconnected]
   certificate:
     description: The certificate of the workload's own authority in PEM, which the main container has to trust.
     type: string
@@ -31,6 +32,6 @@ properties:
     minimum: 0
     maximum: 255
   problem:
-    description: Why the output or the exit code is lost. It can have the guest's words.
+    description: Why the output, the exit code, or the guest's connection is lost. It can have the guest's words.
     type: string
     maxLength: 1024

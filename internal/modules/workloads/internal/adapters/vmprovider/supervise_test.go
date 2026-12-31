@@ -5,6 +5,7 @@ package vmprovider //nolint:testpackage // Exercise private supervision and stre
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -41,10 +42,11 @@ type standIn struct {
 
 	ended chan struct{}
 	save  func(context.Context) error
+	why   error // Nil means [errGone].
 }
 
 func (s standIn) Ended() <-chan struct{} { return s.ended }
-func (standIn) Err() error               { return errGone }
+func (s standIn) Err() error             { return cmp.Or(s.why, errGone) }
 func (s standIn) Save(ctx context.Context) error {
 	return s.save(ctx)
 }
@@ -54,7 +56,7 @@ func (standIn) MainOutputDone() <-chan struct{}                         { return
 func (standIn) Close()                                                  {}
 
 func guestThat(save func(context.Context) error) standIn {
-	return standIn{Backend: nil, ended: make(chan struct{}), save: save}
+	return standIn{Backend: nil, ended: make(chan struct{}), save: save, why: nil}
 }
 
 func saves(context.Context) error { return nil }
@@ -161,6 +163,114 @@ func (test superviseCase) run(t *testing.T) {
 	if got != test.want || !machine.destroyed.Load() || stopping.saved != test.saved ||
 		log.String() != test.log {
 		t.Fatalf("%v, saved %v: %s", err, stopping.saved, log.String())
+	}
+}
+
+// Safety: a guest's connection that ends is reported as what it was, and never leaves the machine running: the
+// hypervisor's end, which the proxy can see first, a stop, or a connection that broke while the machine ran.
+func TestSuperviseDecidesWhyTheConnectionEnded(t *testing.T) {
+	t.Parallel()
+
+	const soon = lastLimit / 100
+
+	for name, test := range map[string]struct {
+		then func(*endingVM, *halt)
+		want string
+		took time.Duration
+	}{
+		"the hypervisor failed": {
+			func(machine *endingVM, _ *halt) {
+				time.AfterFunc(soon, func() {
+					machine.exited <- workloads.VMExit{Status: 137, Reason: workloads.VMFailed}
+				})
+			}, "the workload ended: " + errVMFailed.Error(), soon,
+		},
+		"the VM powered off": {
+			func(machine *endingVM, _ *halt) {
+				machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+			}, "the workload ended: the VM ended by itself", 0,
+		},
+		"a stop": {
+			func(_ *endingVM, stopping *halt) { time.AfterFunc(soon, stopping.stop) },
+			"", lastLimit,
+		},
+		"a broken connection": {
+			func(*endingVM, *halt) {},
+			"the workload ended: the guest's connection ended", lastLimit,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				machine, stopping := newEndingVM(), newHalt()
+				guest := guestThat(fails)
+				guest.why = ErrDisconnected
+
+				close(guest.ended)
+				test.then(machine, stopping)
+
+				began := time.Now()
+				err := supervise(machine, guest, stopping, io.Discard)
+
+				got := ""
+				if err != nil {
+					got = err.Error()
+				}
+
+				if got != test.want || !machine.destroyed.Load() || time.Since(began) != test.took {
+					t.Fatalf("%q after %s", got, time.Since(began))
+				}
+			})
+		})
+	}
+}
+
+// Liveness: after the VM has ended, the proxy gets until lastLimit to send the last that it has, and no longer.
+func TestSuperviseWaitsForTheProxysLastWords(t *testing.T) {
+	t.Parallel()
+
+	const soon = lastLimit / 100
+
+	for name, test := range map[string]struct {
+		ends bool
+		took time.Duration
+	}{
+		"a proxy that's done":   {true, soon},
+		"a proxy that says on":  {false, lastLimit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				machine, stopping := newEndingVM(), newHalt()
+				guest := guestThat(saves)
+				machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+
+				if test.ends {
+					time.AfterFunc(soon, func() { close(guest.ended) })
+				}
+
+				var stopped atomic.Bool
+
+				context.AfterFunc(stopping.forced, func() { stopped.Store(true) })
+
+				began := time.Now()
+				time.AfterFunc(test.took/2, func() {
+					if stopped.Load() {
+						t.Error("the session was cut before its end")
+					}
+				})
+
+				_ = supervise(machine, guest, stopping, io.Discard)
+
+				if time.Since(began) != test.took {
+					t.Fatalf("it took %s", time.Since(began))
+				}
+
+				synctest.Wait()
+			})
+		})
 	}
 }
 

@@ -5,6 +5,7 @@ package vmprovider
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -14,6 +15,10 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 )
+
+// ErrDisconnected is why a [Session] ended whose guest's connection ended without a fault that's known. The
+// supervisor then finds out what it was.
+var ErrDisconnected = errors.New("the guest's connection ended")
 
 // Model is how a workload's guest gets to its model. The boot record has it, so
 // it has no secret.
