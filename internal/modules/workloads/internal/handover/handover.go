@@ -95,7 +95,7 @@ func (d Document) Encode(writer io.Writer) error {
 	return nil
 }
 
-// Decode reads the one document at the instance of from, and checks that it has each value that the proxy needs. It
+// Decode reads the one document at the start of from, and checks that it has each value that the proxy needs. It
 // doesn't wait for the end of from.
 func Decode(from io.Reader) (Document, error) {
 	var got wire

@@ -187,13 +187,7 @@ func checkLateReports(t *testing.T, fixture *lifecycle) {
 	fixture.ran(ctx, t, mine, instance)
 	fixture.wantState(ctx, t, instance, workloads.WorkloadExited)
 
-	next := fixture.instance(ctx, t)
-	_, err := fixture.database.ExecContext(ctx,
-		"UPDATE workload_instances SET workload_id=$1 WHERE id=$2",
-		fixture.key("workload", fixture.parents[instance]), fixture.key("workload_instance", next))
-	must(t, err)
-
-	fixture.parents[next] = fixture.parents[instance]
+	next := fixture.next(ctx, t, fixture.parents[instance])
 	fixture.reserve(ctx, t, next, mine, claimNumber)
 	fixture.claimReserved(ctx, t, mine, next)
 
