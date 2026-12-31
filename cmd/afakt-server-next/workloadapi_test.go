@@ -271,12 +271,6 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 		}
 	}
 
-	// Where the server can't name a caller, it refuses each one before it looks for a
-	// route.
-	if !server.namesCallers() {
-		return
-	}
-
 	link := unixClient(server.dir + "/" + linkSocketFile)
 
 	status, body := doRequest(t, link, http.MethodPost, "http://unix"+tokenPath)

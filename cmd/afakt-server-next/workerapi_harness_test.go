@@ -22,8 +22,6 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
-	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -37,8 +35,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/database"
-	"go.tbhb.dev/afakt/internal/platform/httpserver"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
@@ -124,16 +120,12 @@ type testServer struct {
 	args    []string // Beside the data folder and the health address.
 
 	// Set by the server's wiring before it listens.
-	keys    secrets.ServerKeys
-	db      *database.DB
-	issuer  authorityIssuer
-	apiMux  *http.ServeMux
-	linkMux *http.ServeMux
+	keys   secrets.ServerKeys
+	db     *database.DB
+	issuer authorityIssuer
 
 	address   string // Of the worker API, as https://host:port.
 	workloads string // Of the workload API, in the same form.
-	operator  string // Of the stand-in for the API socket, on a system that needs one.
-	link      string // Of the stand-in for link.sock, on such a system.
 	cancel    context.CancelFunc
 	done      chan int
 	code      int
@@ -221,7 +213,6 @@ func (s *testServer) modules() moduleSet {
 		}
 
 		s.keys, s.db = module.ForIdentity(), deps.db
-		s.apiMux, s.linkMux = deps.apiMux, deps.linkMux
 
 		if hooks.workerAPI != nil {
 			found, ok := hooks.workerAPI.trust.issuer.(authorityIssuer)
@@ -374,108 +365,7 @@ func newAnswer(status int, header http.Header, body []byte) answer {
 	return got
 }
 
-// namesCallers says whether this system can tell who is at the other end of a Unix
-// socket. Windows can't yet, so the server there refuses every caller of its sockets.
-func (s *testServer) namesCallers() bool {
-	s.t.Helper()
-
-	// Beside the server's own sockets, whose paths are short enough.
-	path := filepath.Join(s.dir, "probe.sock")
-
-	listener, err := new(net.ListenConfig).Listen(s.t.Context(), "unix", path)
-	if err != nil || listener == nil {
-		s.t.Fatal(err)
-
-		return false
-	}
-
-	defer func() { _ = listener.Close() }()
-
-	dialed, err := new(net.Dialer).DialContext(s.t.Context(), "unix", path)
-	if err != nil || dialed == nil {
-		s.t.Fatal(err)
-
-		return false
-	}
-
-	defer func() { _ = dialed.Close() }()
-
-	accepted, err := listener.Accept()
-	if err != nil || accepted == nil {
-		s.t.Fatal(err)
-
-		return false
-	}
-
-	defer func() { _ = accepted.Close() }()
-
-	return sockets.SameUser(accepted)
-}
-
-// standIn serves the routes of the API socket on loopback, where every caller counts
-// as the operator, and returns its address.
-func (s *testServer) standIn() string {
-	s.t.Helper()
-
-	if s.operator == "" {
-		s.operator = s.serveOnLoopback("operator", s.apiMux)
-	}
-
-	return s.operator
-}
-
-// serveOnLoopback serves the routes of one of the server's Unix sockets on loopback,
-// without a check of a caller, and returns its address.
-func (s *testServer) serveOnLoopback(
-	name string, mux *http.ServeMux, streams ...string,
-) string {
-	s.t.Helper()
-
-	log := new(serverLog)
-	server := httpserver.New(
-		slog.New(slog.NewJSONHandler(log, nil)).With("listener", name), mux,
-		httpserver.Options{
-			Addresses: []string{"127.0.0.1:0"},
-			Streams:   streams,
-			Caller: func(*http.Request) (httpserver.Caller, error) {
-				return httpserver.Caller{Actor: "uid:0"}, nil
-			},
-		},
-	)
-
-	err := server.Start(s.t.Context())
-	if err != nil {
-		s.t.Fatal(err)
-	}
-
-	done := make(chan error, 1)
-
-	go func() { done <- server.Run(s.t.Context()) }()
-
-	s.t.Cleanup(func() {
-		err := <-done
-		if err != nil {
-			s.t.Error(err)
-		}
-	})
-
-	line := regexp.MustCompile(`"address":"([^"]+)"`)
-
-	for deadline := time.Now().Add(startLimit); time.Now().Before(deadline); {
-		if found := line.FindStringSubmatch(log.String()); found != nil {
-			return "http://" + found[1]
-		}
-
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	s.t.Fatal("no listener for " + name)
-
-	return ""
-}
-
-// admin sends a request of the operator, on the server's Unix socket. A system that
-// can't name a socket's caller sends it to the socket's routes on another listener.
+// admin sends a request of the operator, on the server's Unix socket.
 func (s *testServer) admin(method, path string, header ...string) answer {
 	s.t.Helper()
 
@@ -490,13 +380,10 @@ func (s *testServer) adminWith(
 
 	s.t.Helper()
 
-	client, base := unixClient(filepath.Join(s.dir, apiSocketFile)), "http://unix"
-	if !s.namesCallers() {
-		client, base = tcpClient(), s.standIn()
-	}
+	client := unixClient(filepath.Join(s.dir, apiSocketFile))
 
 	request, err := http.NewRequestWithContext(
-		s.t.Context(), method, base+path, bytes.NewReader(content),
+		s.t.Context(), method, "http://unix"+path, bytes.NewReader(content),
 	)
 	if err != nil || request == nil {
 		s.t.Fatal(err)
