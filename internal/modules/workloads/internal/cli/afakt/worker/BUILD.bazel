@@ -21,7 +21,6 @@ go_library(
         "//internal/modules/workloads/internal/cli/afakt/worker/cordon",
         "//internal/modules/workloads/internal/cli/afakt/worker/join",
         "//internal/modules/workloads/internal/cli/afakt/worker/label",
-        "//internal/modules/workloads/internal/cli/afakt/worker/leave",
         "//internal/modules/workloads/internal/cli/afakt/worker/list",
         "//internal/modules/workloads/internal/cli/afakt/worker/remove",
         "//internal/modules/workloads/internal/cli/afakt/worker/token",

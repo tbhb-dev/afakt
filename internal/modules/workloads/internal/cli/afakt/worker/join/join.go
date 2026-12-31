@@ -395,8 +395,7 @@ func failed(err error, name string) error {
 	if has, ok := errors.AsType[*workloads.WorkerHasServerError](err); ok {
 		return cli.NewCodeError("worker-has-server", "The worker has a server already, "+
 			cli.EscapeASCII(has.Server.Address)+" of the trust domain "+
-			cli.EscapeASCII(has.Server.TrustDomain)+", and keeps it. To join another, "+
-			"first run: afakt worker leave")
+			cli.EscapeASCII(has.Server.TrustDomain)+", and keeps it.")
 	}
 
 	if used, ok := errors.AsType[*workloads.WorkerTokenUsedError](err); ok {

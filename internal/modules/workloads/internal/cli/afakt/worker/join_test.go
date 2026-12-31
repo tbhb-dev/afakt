@@ -4,7 +4,6 @@
 package worker_test
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
@@ -37,7 +36,6 @@ const (
 	planted  = "not-a-real-join-token"
 	noun     = "worker"
 	joining  = "join"
-	leaving  = "leave"
 	asJSON   = "--json"
 	ahead    = "--yes"
 	asPlain  = "--plain"
@@ -72,8 +70,6 @@ func pasted(t *testing.T) string {
 // standIn answers for a worker on its socket, and notes every request.
 type standIn struct {
 	folder string
-	// leaveStatus answers a leave instead of 204, if it isn't 0, with an empty object.
-	leaveStatus int
 	// joins, if it isn't nil, closes once a join arrives, which then gets no answer.
 	joins chan struct{}
 
@@ -93,25 +89,14 @@ func (s *standIn) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 	writer.Header().Set("Content-Type", "application/json")
 
-	switch request.URL.Path {
-	case "/api/v1/admin/server":
-		_, _ = io.WriteString(writer, `{"server":`+server+`}`)
-	case "/api/v1/admin/join":
-		if s.joins != nil {
-			close(s.joins)
-			<-request.Context().Done() // The command went away.
+	if s.joins != nil {
+		close(s.joins)
+		<-request.Context().Done() // The command went away.
 
-			return
-		}
-
-		_, _ = io.WriteString(writer, server)
-	default:
-		writer.WriteHeader(cmp.Or(s.leaveStatus, http.StatusNoContent))
-
-		if s.leaveStatus != 0 {
-			_, _ = io.WriteString(writer, "{}")
-		}
+		return
 	}
+
+	_, _ = io.WriteString(writer, server)
 }
 
 func (s *standIn) got() []string {
@@ -438,66 +423,42 @@ func TestNobodyToAsk(t *testing.T) {
 		"--format plain":  {nil, unwanted, []string{byFormat, "plain"}},
 		"plain by a name": {map[string]string{"AFAKT_TEST_OUTPUT": "plain"}, unwanted, nil},
 	} {
-		for _, verb := range []string{joining, leaving} {
-			t.Run(name+" "+verb, func(t *testing.T) {
-				t.Parallel()
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-				nobodyAnswers(t, test, verb)
-			})
-		}
+			nobodyAnswers(t, test)
+		})
 	}
 }
 
-// nobodyAnswers fails unless the command with verb refuses the run that test says.
-func nobodyAnswers(t *testing.T, test unasked, verb string) {
+// nobodyAnswers fails unless a join refuses the run that test says.
+func nobodyAnswers(t *testing.T, test unasked) {
 	t.Helper()
 
 	stand := start(t)
-	args := []string{noun, verb}
-
-	if verb == joining {
-		args = append(args, "-")
-	}
-
-	command := run(t, stand, test.env, pasted(t), test.terminal, append(args, test.args...)...)
+	command := run(t, stand, test.env, pasted(t), test.terminal,
+		append([]string{noun, joining, "-"}, test.args...)...)
 
 	err := <-command.done
 	if code, _ := cli.ErrorCode(err); code != "interactive-required" {
 		t.Fatalf("got %v", err)
 	}
 
-	// leave reads which server there is, to name it.
-	for _, request := range stand.got() {
-		if request != "GET /api/v1/admin/server" {
-			t.Errorf("the worker got %q", request)
-		}
-	}
-
-	if verb == joining && stand.got() != nil {
+	if stand.got() != nil {
 		t.Errorf("the worker got %q", stand.got())
 	}
 }
 
-// With --json, a failure of either command is a JSON object on standard error.
+// With --json, a failure of a join is a JSON object on standard error.
 func TestErrorsAsJSON(t *testing.T) {
 	t.Parallel()
 
 	none := func() (*os.File, *os.File, error) { return nil, nil, errNoTerminal }
+	command := run(t, start(t), nil, pasted(t), none, noun, joining, "-", asJSON)
 
-	for verb, args := range map[string][]string{
-		joining: {noun, joining, "-", asJSON},
-		leaving: {noun, leaving, asJSON},
-	} {
-		t.Run(verb, func(t *testing.T) {
-			t.Parallel()
-
-			command := run(t, start(t), nil, pasted(t), none, args...)
-
-			status, problem := diagnosed(t, command, <-command.done)
-			if status != 1 || problem.Code != "interactive-required" {
-				t.Errorf("got %d, %+v", status, problem)
-			}
-		})
+	status, problem := diagnosed(t, command, <-command.done)
+	if status != 1 || problem.Code != "interactive-required" {
+		t.Errorf("got %d, %+v", status, problem)
 	}
 }
 
@@ -659,64 +620,19 @@ func TestWrongOutputFlags(t *testing.T) {
 		"--json --plain":    {asJSON, asPlain},
 		"an unknown format": {byFormat, "yaml"},
 	} {
-		for verb, args := range map[string][]string{
-			joining: {noun, joining, "-", ahead},
-			leaving: {noun, leaving, ahead},
-		} {
-			t.Run(name+" "+verb, func(t *testing.T) {
-				t.Parallel()
-
-				stand := start(t)
-				command := run(t, stand, nil, pasted(t), nil, append(args, flags...)...)
-				err := <-command.done
-
-				_, usage := errors.AsType[*cli.FlagError](err)
-				if !usage || stand.got() != nil || command.out.String() != "" {
-					t.Errorf("got %v, and the worker got %q", err, stand.got())
-				}
-			})
-		}
-	}
-}
-
-// Only 204 says that the worker forgot its server.
-func TestLeaveOtherAnswer(t *testing.T) {
-	t.Parallel()
-
-	for _, status := range []int{http.StatusOK, http.StatusAccepted, http.StatusFound} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			stand := start(t)
-			stand.leaveStatus = status
-			command := run(t, stand, nil, "", nil, noun, leaving, ahead)
+			command := run(t, stand, nil, pasted(t), nil,
+				append([]string{noun, joining, "-", ahead}, flags...)...)
 			err := <-command.done
 
-			code, _ := cli.ErrorCode(err)
-			if code != "worker-answer" || command.out.String() != "" {
-				t.Errorf("got %v, and said %q", err, command.out.String())
+			_, usage := errors.AsType[*cli.FlagError](err)
+			if !usage || stand.got() != nil || command.out.String() != "" {
+				t.Errorf("got %v, and the worker got %q", err, stand.got())
 			}
 		})
-	}
-}
-
-// leave asks at the terminal, also when standard input has something else.
-func TestLeaveAtTheTerminal(t *testing.T) {
-	t.Parallel()
-
-	stand, someone := start(t), sit(t)
-	command := run(t, stand, nil, "y\n", someone.open, noun, leaving, "--new-key")
-	someone.waitFor(t, "Leave it? [y/N] ")
-	someone.types(t, "y")
-
-	err := <-command.done
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	requests := stand.got()
-	if len(requests) != 2 || requests[1] != `POST /api/v1/admin/leave {"newKey":true}` {
-		t.Errorf("the worker got %q", requests)
 	}
 }
 
@@ -741,16 +657,11 @@ func TestSocket(t *testing.T) {
 		"no folder":    {"", trusted, "worker-folder-required"},
 		"relative":     {"here", trusted, "worker-folder-not-absolute"},
 	} {
-		for _, args := range [][]string{
-			{noun, joining, ahead, "--token", text},
-			{noun, leaving, ahead},
-		} {
-			t.Run(name+" "+args[1], func(t *testing.T) {
-				t.Parallel()
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-				reachesNothing(t, test, args, text)
-			})
-		}
+			reachesNothing(t, test, text)
+		})
 	}
 
 	// The subtests run once this function returns, so look after them.
@@ -761,14 +672,15 @@ func TestSocket(t *testing.T) {
 	})
 }
 
-// reachesNothing fails unless the command of args fails as test says.
-func reachesNothing(t *testing.T, test unreached, args []string, text string) {
+// reachesNothing fails unless a join of text fails as test says.
+func reachesNothing(t *testing.T, test unreached, text string) {
 	t.Helper()
 
 	var out strings.Builder
 
 	process := cli.Process{
-		Args: append(args, "--data-dir", test.folder), Stdin: strings.NewReader(""),
+		Args:   []string{noun, joining, ahead, "--token", text, "--data-dir", test.folder},
+		Stdin:  strings.NewReader(""),
 		Stdout: &out, Stderr: &out, Version: release,
 		LookupEnv: func(string) (string, bool) { return "", false },
 	}
@@ -783,7 +695,7 @@ func reachesNothing(t *testing.T, test unreached, args []string, text string) {
 	}
 
 	if test.code == "no-worker" && (!strings.Contains(err.Error(), "afakt worker start") ||
-		args[1] == joining && !strings.Contains(err.Error(), "token still works")) {
+		!strings.Contains(err.Error(), "token still works")) {
 		t.Errorf("got %v", err)
 	}
 }
