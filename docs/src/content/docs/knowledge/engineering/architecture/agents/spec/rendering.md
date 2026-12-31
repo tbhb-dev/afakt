@@ -28,7 +28,7 @@ How far can you trust a way of rendering? These labels say:
 | Documented | The vendor's documentation, or the source of the harness or its adapter, says so. Nobody has tried it here |
 | Unknown | Neither |
 
-One kind of setting matters most here. A *restriction* is a setting that takes something away: `allowedCommands`, `deniedTools`, and `repositorySettings` with `None` or `Text`. **For those, none of the labels is enough.** afakt accepts one for a harness and mode only after a test in a workload, with the harness of the [image](../execution.md#the-image-with-the-harnesses), has shown it (proposed). Until then, a spec with it gets an error that has the name of the field. A new version of the harness needs the test again. For a setting that only expresses a wish, such as `model`, documentation is enough.
+One kind of setting matters most here. A *restriction* is a setting that takes something away: `allowedCommands`, `deniedTools`, and `repositorySettings` with `None` or `Text`. **For those, none of the labels is enough.** afakt accepts one for a harness and mode only after a test in a workload has shown that the combination supports it (proposed). Until then, a spec with it gets an error that has the name of the field. afakt repeats the test when it updates that harness. For a setting that only expresses a wish, such as `model`, documentation is enough.
 
 As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravity (`agy`) 1.6.4, without an ACP adapter yet.
 
@@ -94,7 +94,7 @@ If the spec leaves a value out, afakt passes nothing. The harness then picks its
 
 `--effort` works in the image's Codex, 0.180.0. Older versions may refuse it, as 0.177.4 does.
 
-`CLAUDE_CODE_EFFORT_LEVEL` wins over `--effort`, and `ANTHROPIC_MODEL` may win over a session option. afakt sets neither, and a spec has no field for variables. The [rule for images](fields.md#restrictions-and-the-image) says what happens with those of an image.
+`CLAUDE_CODE_EFFORT_LEVEL` wins over `--effort`, and `ANTHROPIC_MODEL` may win over a session option. afakt sets neither, and a spec has no field for variables. See [how an image can affect settings](fields.md#restrictions-and-the-image).
 
 If a model doesn't accept the effort, the launch ends with `HarnessFailed`.
 
@@ -119,7 +119,7 @@ One hook calls [`af agent check-command`](allowed-commands.md) before each shell
 | Codex headless | `-c 'hooks.PreToolUse=[…]'` with matcher `Bash` and the same command and `onFailure`, `-c 'projects={"/workspace"={trust_level="untrusted"}}'`, and `--dangerously-bypass-hook-trust` |
 | Claude ACP, Codex ACP, agy | Refused |
 
-The list limits the shell commands that the harness starts. It doesn't limit what an allowed program starts itself, edits of files, or web access. It prevents mistakes, and the workload stays the security boundary. In `agy`, a hook that fails lets the command run, so this design has no way for it.
+The hook checks the shell commands that the harness starts. A cooperating agent uses the list as guidance. afakt treats the entire VM as hostile and enforces access outside it. [Gaps in the list](allowed-commands.md#gaps-in-the-list) shows what the hook leaves to the harness and the programs it runs. In `agy`, a hook that fails lets the command run, so this design has no way for it.
 
 `--dangerously-bypass-hook-trust` lets every hook that Codex finds run. Without it, Codex skips afakt's own hook with no message, and every command runs. The repository is untrusted, and at the first launch the home folder is new, so the only hook is afakt's. A later launch can find hooks that an earlier one left there, and with the bypass they run. The list is [guidance, and no security boundary](../../workloads/kept-files.md#restrictions-inside-the-guest). What if the agent writes another hook? In [trial 2](steps.md#trials), Codex still refused commands outside the list with planted hooks and settings in the repository.
 

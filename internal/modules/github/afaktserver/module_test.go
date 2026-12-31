@@ -240,13 +240,13 @@ func TestNewRefuses(t *testing.T) {
 			func(built *afaktserver.Deps) {
 				built.Config.WebhookSecretFile = filepath.Dir(built.Config.WebhookSecretFile)
 			},
-			"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: ",
+			"AFAKT_NEXT_WEBHOOKS_GITHUB_SECRET_FILE: ",
 		},
 		"a secret of 31 bytes": {
 			func(built *afaktserver.Deps) {
 				built.Config.WebhookSecretFile = secretFile(t, key[1:]+"\n")
 			},
-			"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: the secret has fewer than 32 bytes",
+			"AFAKT_NEXT_WEBHOOKS_GITHUB_SECRET_FILE: the secret has fewer than 32 bytes",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

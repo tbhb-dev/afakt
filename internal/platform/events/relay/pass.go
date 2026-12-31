@@ -59,10 +59,22 @@ func (r Relay) relayOutbox(ctx context.Context) error {
 func (r Relay) report(ctx context.Context, failed bool, err error) {
 	switch {
 	case err != nil && !failed:
-		r.log.ErrorContext(ctx, "the outbox relay failed, and tries again", "error", err)
+		r.log.ErrorContext(ctx, r.failure(), "error", err)
 	case err == nil && failed:
 		r.log.InfoContext(ctx, "the outbox relay works again")
 	}
+}
+
+// failure is what report says about a relay that starts to fail. The embedded
+// NATS keeps the first error of turning on JetStream, so no later try helps
+// after one.
+func (r Relay) failure() string {
+	if r.bus.EnableStreams() != nil {
+		return "the outbox relay failed, and its events wait until you repair the cause " +
+			"and restart the server"
+	}
+
+	return "the outbox relay failed, and tries again"
 }
 
 // turn makes one pass. After a failure it first sets up the stream if NATS
