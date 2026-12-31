@@ -10,6 +10,7 @@ go_library(
     name = "dns",
     srcs = [
         "doc.go",
+        "relay.go",
         "server.go",
         "table.go",
     ],
@@ -23,7 +24,10 @@ go_library(
 
 go_test(
     name = "dns_test",
-    srcs = ["server_test.go"],
+    srcs = [
+        "relay_test.go",
+        "server_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":dns",

@@ -3,20 +3,19 @@
 
 shape: sequence_diagram
 
-guest: afakt-guest-agent
-proxy: afakt-workload-proxy
-supervisor: afakt-workload
-worker: Worker
 server: afakt server
+worker: Worker
+supervisor: afakt-workload
+proxy: afakt-workload-proxy
+guest: afakt-guest-agent
 
-worker -> supervisor: control key, workload configuration
-supervisor -> proxy: host certificate and key
+worker -> server: claim of the instance
+server -> worker: "token for the workload API,\ntrust bundle, addresses"
+worker -> supervisor: "control key, token,\ntrust bundle, addresses"
 supervisor -> supervisor: make a key
-supervisor -> worker: certificate request
-worker -> server: certificate request
-server -> supervisor: certificate, through the worker
-supervisor -> server: supervisor-server connection, with the certificate
-One TLS handshake: {
-  proxy -> guest: host certificate
-  guest -> guest: accept only the workload's ID
-}
+supervisor -> server: "certificate request,\nwith the token"
+server -> supervisor: "workload's certificate,\nproxy's tokens"
+supervisor -> proxy: "certificate with its key,\ntokens,\ntrust bundle, addresses"
+guest -> proxy: "connect, TLS 1.3"
+proxy -> guest: "workload's certificate"
+guest -> guest: "check the authority\nand the ID"

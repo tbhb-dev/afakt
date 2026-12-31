@@ -70,7 +70,12 @@ bazel() {
   *) return 1 ;;
   esac
 }
-export -f bazel
+# Git stays real, but a case can make it fail to read a file.
+git() {
+  [[ -z ${FAIL_SHOW:-} || $1 != show ]] || return 1
+  command git "$@"
+}
+export -f bazel git
 
 checks=(binary mac amd64_image arm_image hostile boot agents)
 git init -q "$scratch/repo"
@@ -282,6 +287,62 @@ change internal/leaf/leaf.go
 FAIL_QUERY=1 chosen binary mac amd64_image arm_image hostile boot agents
 BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null
 
+# edit SCRIPT CHECK...: this sed script for ci.yml picks these checks. It edits the
+# lines after the first Bazel test of the job binary, which starts a list of targets.
+list='/^  binary:$/,$ { /^          bazel test --config=ci$/'
+edit() {
+  sed -i "$1" .github/workflows/ci.yml
+  git diff --quiet -- .github/workflows/ci.yml && { echo "no edit: $1" >&2 && exit 1; }
+  git commit -qam edit
+  chosen "${@:2}"
+}
+# add LINE CHECK...: a new line in that list picks these checks.
+add() {
+  edit "$list a\\          $1
+}" "${@:2}"
+}
+# Every check but mac, as another change of ci.yml picks in a merge group.
+others=(binary amd64_image arm_image hostile boot agents)
+add '//internal/new:new_test' "${others[@]}"
+edit '/^          \/\/internal\/new:new_test$/d' "${others[@]}"
+add '//internal/new/... //internal/other:other_test' "${others[@]}"
+windows="\${{ runner.os == 'Windows' \&\& '//internal/new:windows_test' || '' }}"
+add "$windows" "${others[@]}"
+add "${windows/Windows/macOS}" "${checks[@]}"
+# Every other line picks mac, also beside a test target.
+add '# A comment.' "${checks[@]}"
+add '//internal/new:new' "${checks[@]}"
+add '-//internal/new:new_test' "${checks[@]}"
+edit "$list"' { a\          //internal/beside:beside_test
+}; }; s/^      - name: Set up cosign$/& again/' "${checks[@]}"
+# So does a test target in another job.
+edit '/^  checks:$/a\          //internal/elsewhere:elsewhere_test' "${checks[@]}"
+# A new package with its test in the list.
+mkdir -p internal/new
+touch internal/new/BUILD.bazel internal/new/new.go internal/new/new_test.go
+git add internal/new
+add '//internal/new:new_test' "${others[@]}"
+# Another workflow, without ci.yml and with it.
+echo changed >.github/workflows/other.yml
+git add .github/workflows/other.yml
+git commit -qm workflow
+chosen binary mac
+echo changed >>.github/workflows/other.yml
+git add .github/workflows/other.yml
+add '//internal/workflow:workflow_test' "${checks[@]}"
+# A push to main still picks everything, and so does a failed Git call.
+add '//internal/pushed:pushed_test' "${others[@]}"
+GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
+  chosen binary mac hostile boot agents
+FAIL_SHOW=1 chosen "${checks[@]}"
+# A test that moves from the Linux list to the one for macOS and Windows picks mac.
+moved='//internal/new:moved_test'
+move="\\|^          $moved\$|d; /^          --flaky_test_attempts=1\$/a\\          $moved"
+add "$moved" "${others[@]}"
+GITHUB_EVENT_NAME=merge_group edit "$move" "${checks[@]}"
+# So does one that becomes Windows's alone in its list.
+edit "s#^          $moved\$#          ${windows/new:windows_test/new:moved_test}#" "${checks[@]}"
+
 # A pull request leaves these jobs to its merge group, unless it changes files of their
 # own. That needs no query.
 checks=(binary mac arm_image agents)
@@ -313,5 +374,22 @@ change images/base-alpine/BUILD.bazel agents
 change images/workload-agents/BUILD.bazel agents
 change .github/workflows/ci.yml "${checks[@]}"
 change ci/select/choose-jobs.sh "${checks[@]}"
+# A pull request leaves mac out for test targets in ci.yml too.
+cat "$workflow" >.github/workflows/ci.yml
+git commit -qam restore
+add '//internal/new:new_test' binary arm_image agents
+edit '/^          \/\/internal\/new:new_test$/d' binary arm_image agents
+add "$windows" binary arm_image agents
+add "${windows/Windows/macOS}" "${checks[@]}"
+add '# A comment.' "${checks[@]}"
+echo changed >>.github/workflows/other.yml
+git add .github/workflows/other.yml
+add '//internal/workflow:workflow_test' "${checks[@]}"
+add "$moved" binary arm_image agents
+edit "$move" "${checks[@]}"
+# Its own Mac files still count.
+echo changed >>internal/byname/shared_darwin.go
+git add internal/byname/shared_darwin.go
+add '//internal/byname:byname_test' binary mac arm_image agents
 BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null
 echo 'choose-jobs: every choice matched'
