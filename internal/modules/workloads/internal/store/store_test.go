@@ -4,14 +4,17 @@
 package store_test
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"io/fs"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest"
+	platform "go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/postgres"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/testutil/pgtest"
@@ -54,21 +57,7 @@ func sqliteDatabase(t *testing.T) storetest.Database {
 	// Nothing here has to survive a failure of the machine.
 	path := sqlitetest.Path(t) + "?_pragma=busy_timeout(5000)&_synchronous=off"
 
-	return storetest.Database{
-		Driver: "sqlite", Path: path,
-		Open: func(t *testing.T) *storetest.Server {
-			t.Helper()
-
-			opened, err := sqlite.Open(t.Context(), path, store.Migrations())
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			t.Cleanup(func() { _ = opened.Close() })
-
-			return storetest.NewServer(opened)
-		},
-	}
+	return database("sqlite", path, sqlite.Open)
 }
 
 func TestPostgres(t *testing.T) {
@@ -94,19 +83,33 @@ func postgresDatabase(t *testing.T) storetest.Database {
 
 	path := pgtest.Address(t) + " synchronous_commit=off"
 
+	return database("pgx", path, postgres.Open)
+}
+
+// database opens servers on the database at path with open.
+func database(
+	driver, path string,
+	open func(context.Context, string, ...fs.FS) (*platform.DB, error),
+) storetest.Database {
+	openSet := func(t *testing.T, set fs.FS) *storetest.Server {
+		t.Helper()
+
+		opened, err := open(t.Context(), path, set)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() { _ = opened.Close() })
+
+		return storetest.NewServer(opened)
+	}
+
 	return storetest.Database{
-		Driver: "pgx", Path: path,
+		Driver: driver, Path: path, OpenSet: openSet,
 		Open: func(t *testing.T) *storetest.Server {
 			t.Helper()
 
-			opened, err := postgres.Open(t.Context(), path, store.Migrations())
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			t.Cleanup(func() { _ = opened.Close() })
-
-			return storetest.NewServer(opened)
+			return openSet(t, store.Migrations())
 		},
 	}
 }

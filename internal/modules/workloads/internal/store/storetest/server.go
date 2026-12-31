@@ -6,6 +6,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"testing"
 	"time"
 
@@ -101,6 +102,24 @@ func (s *Server) Claim(
 	return answer, errors.Join(err)
 }
 
+// Vouch is [app.Claims.Vouch].
+func (s *Server) Vouch(
+	ctx context.Context, workerID string, run int64, instanceID string,
+) (workloads.Vouched, error) {
+	vouched, err := s.claims.Vouch(ctx, workerID, run, instanceID)
+
+	return vouched, errors.Join(err)
+}
+
+// Current is [app.Claims.Current].
+func (s *Server) Current(
+	ctx context.Context, workloadID string, number int64,
+) (workloads.CurrentInstance, error) {
+	current, err := s.claims.Current(ctx, workloadID, number)
+
+	return current, errors.Join(err)
+}
+
 // Preparation is [app.Claims.Preparation].
 func (s *Server) Preparation(
 	ctx context.Context, claim workloads.Claim,
@@ -173,6 +192,8 @@ func (s *Server) WithdrawStale(ctx context.Context, now, watching time.Time) err
 type Database struct {
 	// Open returns another server on the database.
 	Open func(t *testing.T) *Server
+	// OpenSet opens one with another set of the module's migrations.
+	OpenSet func(t *testing.T, set fs.FS) *Server
 	// Driver and Path open a second connection to it, with database/sql.
 	Driver, Path string
 }
