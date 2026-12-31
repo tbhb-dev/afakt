@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package process checks and ends another process of the host.
+// Package process checks and ends another process of the host, and says whether
+// this one has an administrator's rights.
 package process
 
 import (
@@ -20,6 +21,21 @@ var ErrGone = errors.New("process is gone")
 
 // The errortype analyzer needs this to know how syscall.Errno is used.
 var _ error = syscall.Errno(0)
+
+// ErrElevated means that this process has an administrator's rights.
+var ErrElevated = errors.New("this process has an administrator's rights")
+
+// Token is the access token of a process, as Windows has one.
+type Token interface{ IsElevated() bool }
+
+// RefuseElevated fails with [ErrElevated] if token is elevated. Nothing turns it off.
+func RefuseElevated(token Token) error {
+	if token.IsElevated() {
+		return ErrElevated
+	}
+
+	return nil
+}
 
 // Identity tells a process apart from a later one with the same ID. The error wraps
 // [ErrGone] if no process with the ID is running. It works after its context has ended
@@ -46,6 +62,19 @@ func Paused(ctx context.Context, pid int) bool { return paused(ctx, pid) }
 // up, so ask the process through a channel of your own first if it has state to save.
 // It works after its context has ended.
 func Terminate(_ context.Context, target *os.Process) error { return terminate(target) }
+
+// Interrupt asks a process as Ctrl-C does, which a program catches to stop cleanly. On
+// Windows, it sends Ctrl-Break, which Go programs get as an interrupt. There it only
+// reaches a process whose command went through [Interruptible]. A nil error means that
+// the signal was sent, so wait for the process to end. It works after its context has
+// ended.
+func Interrupt(_ context.Context, target *os.Process) error { return interrupt(target) }
+
+// Interruptible lets [Interrupt] reach the process of command. Call it before the start.
+// It does nothing on Linux and macOS. On Windows, the child leads a process group of its
+// own, so that a Ctrl-C at this program's console no longer reaches it. A program
+// without a console gets one.
+func Interruptible(command *exec.Cmd) { interruptible(command) }
 
 // KillGroup ends the command that pid names, and all that it started. It treats a
 // command that's already gone as success, rejects an ID that can't lead a group with

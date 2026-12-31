@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What a worker needs to join a server.
+type: object
+additionalProperties: false
+required: [joinString, name]
+properties:
+  joinString: {description: The pasted string. It's a secret., type: string, maxLength: 16384}
+  name: {description: The name that the worker gets., type: string, maxLength: 63, pattern: "^[a-z][a-z0-9-]{0,62}$"}

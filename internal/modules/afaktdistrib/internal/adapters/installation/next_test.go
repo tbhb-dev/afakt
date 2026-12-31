@@ -34,7 +34,9 @@ func (s *stubPrograms) Point(link, target string) error {
 	return nil
 }
 
-func (s *stubPrograms) Explain(err error) error { return err }
+func (s *stubPrograms) IsLink(string) (bool, error) { return false, nil }
+func (s *stubPrograms) LocksHoldFolders() bool      { return false }
+func (s *stubPrograms) Explain(err error) error     { return err }
 
 func (s *stubPrograms) Sync(folder string) error {
 	s.synced = folder

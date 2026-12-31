@@ -4,9 +4,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +20,10 @@ import (
 )
 
 // CreateWorkload records the workload and its first instance, then offers waiting
-// work to an available worker. The IDs are present after creation commits, even
-// if the scheduling attempt fails. A retry with the same key recovers the IDs.
+// work to an available worker. It records nothing if it can't tell whether a
+// worker has weaker isolation, because the person has to hear that. The IDs are
+// present after creation commits, even if the scheduling attempt fails. A retry
+// with the same key recovers the IDs.
 func (s *ReportService) CreateWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest,
 ) (workloads.CreatedWorkload, error) {
@@ -44,15 +48,17 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
+	workers, err := s.store.ListWorkers(ctx)
+	if err != nil {
+		return none, err
+	}
+
 	created, err := s.store.CreateWorkload(ctx, record, instance, imageDigest)
 	if err != nil {
 		return none, err
 	}
 
-	workers, err := s.store.ListWorkers(ctx)
-	if err != nil {
-		return created, err
-	}
+	created.WeakerIsolation = weakerIsolation(workers)
 
 	for _, worker := range workers {
 		if !hasRoom(worker, time.Now(), s.version) {
@@ -66,6 +72,17 @@ func (s *ReportService) CreateWorkload(
 	}
 
 	return created, nil
+}
+
+// weakerIsolation is the level that a new workload's warning names, or empty. Any worker may get the start, now or
+// after a failed try.
+func weakerIsolation(workers []workloads.WorkerRecord) string {
+	level := ""
+	for _, worker := range workers {
+		level = cmp.Or(level, worker.IsolationLevel)
+	}
+
+	return level
 }
 
 func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
@@ -85,7 +102,7 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", err
 	}
 
-	return digest, nil
+	return digest, workloads.CheckWorkspace(request.Spec.Workspace)
 }
 
 func checkCredentialReferences(refs []workloads.CredentialReference) error {
@@ -162,14 +179,15 @@ func waitingWorkload(
 	)
 
 	spec, specErr := json.Marshal(request.Spec)
+	asked, askedErr := json.Marshal(asRequested(request.Spec))
 	command, commandErr := json.Marshal(request.Spec.Containers[0].Command)
 
 	envelope, envelopeErr := json.Marshal(struct {
 		Name string
 		TTL  int64
 		Spec string
-	}{Name: request.Name, TTL: int64(request.TTL), Spec: string(spec)})
-	if specErr != nil || commandErr != nil || envelopeErr != nil {
+	}{Name: request.Name, TTL: int64(request.TTL), Spec: string(asked)})
+	if errors.Join(specErr, askedErr, commandErr, envelopeErr) != nil {
 		// A decoder or encoder error can quote a command or credential reference.
 		return record, instance, workloads.ErrInvalidWorkload
 	}
@@ -189,4 +207,20 @@ func waitingWorkload(
 	instance.State, instance.Revision = workloads.InstanceWaiting, 1
 
 	return record, instance, nil
+}
+
+// asRequested is a spec as a retry of its request has it. A caller that stores the same
+// input again gets another ID for it, so only the input's size and digest count.
+func asRequested(spec workloads.JobSpec) workloads.JobSpec {
+	spec.Containers = slices.Clone(spec.Containers)
+
+	for i, container := range spec.Containers {
+		if container.StdinContent != nil {
+			same := *container.StdinContent
+			same.ID = ""
+			spec.Containers[i].StdinContent = &same
+		}
+	}
+
+	return spec
 }

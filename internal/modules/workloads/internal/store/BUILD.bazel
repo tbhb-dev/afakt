@@ -48,6 +48,8 @@ go_library(
         "migrate/postgresql/20261231190001_add_workload_instance_number.sql",
         "migrate/postgresql/20261231190002_number_workload_instances.sql",
         "migrate/postgresql/20261231190003_key_workload_instance_numbers.sql",
+        "migrate/postgresql/20261231190004_add_workload_workspace.sql",
+        "migrate/postgresql/20261231190005_add_isolation_levels.sql",
         "migrate/sqlite/20261230122001_create_workers.sql",
         "migrate/sqlite/20261230122002_create_workloads.sql",
         "migrate/sqlite/20261230122003_create_workload_instances.sql",
@@ -58,6 +60,8 @@ go_library(
         "migrate/sqlite/20261231190001_add_workload_instance_number.sql",
         "migrate/sqlite/20261231190002_number_workload_instances.sql",
         "migrate/sqlite/20261231190003_key_workload_instance_numbers.sql",
+        "migrate/sqlite/20261231190004_add_workload_workspace.sql",
+        "migrate/sqlite/20261231190005_add_isolation_levels.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/store",
     visibility = ["//internal/modules/workloads:__subpackages__"],
@@ -71,6 +75,8 @@ go_library(
 
 go_test(
     name = "store_test",
+    # Pure-Go SQLite contract tests take up to 238s locally under --config=race.
+    timeout = "eternal",
     srcs = [
         "migrate_test.go",
         "ordinary_use_test.go",

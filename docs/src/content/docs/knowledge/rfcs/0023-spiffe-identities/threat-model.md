@@ -6,6 +6,15 @@ x-afakt-id: 01mb47922kexv8nd74cfjft96c
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T20:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T20:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [security, workloads]
 sidebar: {label: Threat model, order: 6}
@@ -82,7 +91,7 @@ The operator, their computers, and their accounts aren't actors ([A1](../../engi
 | ID | Asset | Class | Made and kept | Travels | Ends |
 | --- | --- | --- | --- | --- | --- |
 | AF16 | Authority's key | Restricted | Server, secret store | Never | After 10 years, or when somebody replaces it |
-| AF17 | Token key | Restricted | Server, memory only | Never | With the server's process, or after a day |
+| AF17 | Token key | Restricted | Server. The private half in the secret store | Never | Signs for a day and checks for an hour more, or ends with a new authority |
 | AF18 | Lasting key of a worker | Restricted | Worker. In the keychain, or in a file | Never | When somebody removes the worker |
 | AF19 | Pasted string | Confidential | Server, and not stored | Terminal, clipboard, shell history, worker API | At its first use, or after 5 minutes |
 | AF20 | Keys of certificates | Confidential | The process that uses it, memory only. The supervisor makes the proxy's | Through a pipe to the proxy | After an hour |
@@ -117,9 +126,9 @@ These old threats change, and keep their names:
 
 | Threat | Attack | Answer | Decision |
 | --- | --- | --- | --- |
-| R22 | A backup or a copy of the disk has the authority's key | It's in the secret store. The token key is in no store at all | [Fixed](authority.md#keys) |
+| R22 | A backup or a copy of the disk has the authority's key | It's in the secret store. The token key is there too, and can do less. `afakt admin authority create` replaces both | [Fixed](authority.md#keys) |
 | R22 | Somebody signs a certificate for a worker with the stolen key | The server knows each certificate that it issued. It refuses this one and raises an alarm | [Fixed](authority.md#certificates-that-the-server-knows) |
-| R22 | Somebody passes for the server toward a worker | They also need a place in the network between the two. Only a new authority helps | Accepted, with [steps for the operator](security.md#after-a-stolen-authority-key) |
+| R22 | Somebody passes for the server toward a worker | They also need a place in the network between the two. Only a new authority helps, which replaces the token key too | Accepted, with [steps for the operator](security.md#after-a-stolen-authority-key) |
 | R22 | Somebody steals an intermediate, and not the root | The design doesn't have one. It would have worked on until its end | [Fixed](authority.md#one-key-and-no-intermediate) |
 | R23 | Somebody finds the string in a chat, a history, or a list of processes, and uses it first | It works once, for 5 minutes. The operator's own paste then fails with `WorkerTokenUsed`, and says to remove the other worker | [Fixed](joining.md#a-token-works-once) |
 | R23 | Somebody with a stolen sign-in of the operator creates a token | A record with the sign-in, and the list of workers | Accepted. Later, an approval with a passkey |
@@ -143,7 +152,7 @@ These old threats change, and keep their names:
 | R29 | A hundred joins at once with one token | One transaction | [Fixed](joining.md#a-token-works-once) |
 | R30 | An open connection goes on after its certificate has ended, or after somebody has removed its worker | Each request checks both | [Fixed](tokens-and-routes.md#checks-of-a-certificate) |
 | R30 | A client resumes an old encrypted session, and the server skips its check | No session tickets, and the check at each request | [Fixed](tokens-and-routes.md#checks-of-a-certificate) |
-| R30 | A backup of the database brings a removed worker or an ended instance back | Tokens die with each start of the server. The operator goes through the list of workers | Fixed for tokens, and [accepted](security.md#after-a-restore) for workers |
+| R30 | A backup of the database brings a removed worker or an ended instance back | A token ends after 15 minutes at the latest. The operator goes through the list of workers | Fixed for tokens, and [accepted](security.md#after-a-restore) for workers |
 | R31 | Thousands of handshakes or wrong tokens | [Limits](tokens-and-routes.md#limits) on size, time, and open connections, and the cheap checks first | First build |
 | R31 | A guest floods the API through its proxy | The [limits of a workload](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) | Later, with those |
 | R31 | A hundred workers wake up at once | Each waits for a random time. A hundred signatures take under a second | [Fixed](lifecycle.md#renewal) |
@@ -203,12 +212,12 @@ A check that takes one proof for another is the likeliest mistake here. Each cel
 | C28 | A question before a join | Preventive | R24 |
 | C29 | A statement that works only with its certificate request | Preventive | R25 |
 | C30 | A list of the certificates that the server issued | Detective and preventive | R22, R29 |
-| C31 | A token key that never leaves memory | Preventive | R22, R30 |
+| C31 | A token key that changes each day, with its private half only in the secret store | Preventive | R22 |
 | C32 | The kinds of caller on each route | Preventive | R21, R28 |
 | C33 | A record of each identity, without its secret part | Detective | R22, R23, R25, R28, R29, R32 |
 | C34 | Limits before the first signature | Preventive | R31 |
 
-A new authority is the corrective control for R22, and `afakt worker remove` is the one for R23, R25, and R26. Each threat with the risk High has a preventive and a detective control.
+A new authority, which also replaces the token key, is the corrective control for R22, and `afakt worker remove` is the one for R23, R25, and R26. Each threat with the risk High has a preventive and a detective control.
 
 These controls change with the build: [C5](../../engineering/security/controls/one-connection-per-boot.md), where the guest no longer shows a certificate, and [C8](../../engineering/security/controls/minimal-supervisor-environment.md), which also covers tokens in a pipe.
 
@@ -235,7 +244,7 @@ These are proposals for `docs/src/requirements/`. Each gets its file with the st
 
 ## Code on main (phase 8)
 
-Nothing of this design is on `main`. Each control counts as not implemented. This is there:
+The model found nothing of this design on `main`, and counted each control as not implemented. Since then, `afakt-server-next` got the server's part of the join, of renewal and, with the workload API and `reissue`, of a supervisor's tokens, although no worker or supervisor calls these routes yet, and the ratings below leave them out. This was there:
 
 | Part | Today | For this design |
 | --- | --- | --- |
@@ -252,7 +261,7 @@ The owner of each risk is the operator. High risks get a new look every three mo
 
 | ID | Before the controls | After them | State |
 | --- | --- | --- | --- |
-| R22 | High | High | Accepted. A new authority repairs it, and [each worker joins again](security.md#after-a-stolen-authority-key) |
+| R22 | High | High | Accepted. A new authority repairs it, with a new token key, and [each worker joins again](security.md#after-a-stolen-authority-key) |
 | R28 | High | Medium | Mitigated, once each pair has its test |
 | R29 | High | High | Mitigated. The rating stays, because one mistake there would be critical |
 | R21 | High | High | Accepted, as in RFC-0019. The policies limit it |

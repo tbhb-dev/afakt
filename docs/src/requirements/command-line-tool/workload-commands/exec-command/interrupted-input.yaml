@@ -5,7 +5,8 @@ tags:
 x-afakt-id: 01manpwtn2ey8vcdzyf568p5j3
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: a person interrupts `exec` with Ctrl-C, or ends it with a `SIGTERM`, while its input is still open
+  where: a person leaves out `-t`
+  when: a person interrupts `exec` with Ctrl-C, or ends it with a `SIGTERM` that isn't a closing console on Windows, while its input is still open
   system: exec command
   shall: pass the signal to the command without an end of the input
 x-afakt-reason: A command can catch the interrupt and read on. An end of the input, before the interrupt or after it, would tell the command that half a file is the whole one.

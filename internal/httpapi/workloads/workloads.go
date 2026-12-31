@@ -39,7 +39,7 @@ var errRecord = errors.New("a stored workload record can't be read")
 func (h *Handler) CreateWorkload(
 	ctx context.Context, request CreateWorkloadRequestObject,
 ) (CreateWorkloadResponseObject, error) {
-	record, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
+	record, weaker, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
 		ProjectID: "", Name: "", TTL: lifetime, Spec: jobOf(*request.Body),
 		// The API has no request key yet, so each request is a new one.
 		RequestKey: typeid.Suffix(time.Now(), idbytes.New()),
@@ -51,6 +51,10 @@ func (h *Handler) CreateWorkload(
 	view, err := workloadView(record)
 	if err != nil {
 		return nil, err
+	}
+
+	if weaker != "" {
+		view.WeakerIsolationLevel = new(api.IsolationLevel(weaker))
 	}
 
 	return CreateWorkload201JSONResponse{
@@ -258,10 +262,21 @@ func invalid() error {
 		"the request isn't valid")
 }
 
+// detailedFailure answers an error that carries the detail of its own answer. It
+// returns nil for any other error.
+func detailedFailure(err error) error {
+	answer := badField(err)
+	if answer == nil {
+		answer = credentialFailure(err)
+	}
+
+	return answer
+}
+
 // failure answers an error of the module. An error without an answer here is a
 // failure of the server.
 func failure(err error) error {
-	answer := credentialFailure(err)
+	answer := detailedFailure(err)
 	if answer != nil {
 		return answer
 	}
@@ -330,6 +345,7 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 			VCPUs: spec.Resources.Vcpus, Memory: spec.Resources.Memory,
 		},
 		Containers: nil, LLMProfile: "", Credentials: nil,
+		Workspace: workspaceOf(spec.Workspace),
 	}
 	if spec.LlmProfile != nil {
 		job.LLMProfile = *spec.LlmProfile
@@ -368,6 +384,7 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	view.Id, view.FirstInstanceID = record.ID, record.FirstInstanceID
 	view.Name, view.Reason = optional(record.Name), optional(apiwire.Code(record.Reason))
 	view.State = api.WorkloadState(apiwire.Code(string(record.State)))
+	view.Status, view.Spec.Workspace = statusView(record), workspaceView(job.Workspace)
 	view.Spec.Type = api.WorkloadSpecType(apiwire.Code(job.Type))
 	view.Spec.Resources = api.WorkloadResources{
 		Vcpus: job.Resources.VCPUs, Memory: job.Resources.Memory,

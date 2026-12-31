@@ -89,7 +89,7 @@ class Registry:
             HEAD_PIN_FILE: "",
         }
 
-    def __call__(self, *args: str) -> str:
+    def __call__(self, *args: str, **_: object) -> str:
         answer = self.answers.get(args, self.answer(args))
         if answer is None:
             raise subprocess.CalledProcessError(1, args)

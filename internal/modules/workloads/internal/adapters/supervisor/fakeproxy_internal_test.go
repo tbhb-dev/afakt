@@ -24,8 +24,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -206,12 +205,13 @@ func signedInLine() ([]byte, error) {
 
 // serveBroken is the broken proxy.
 func serveBroken(how string) error {
-	_, err := handover.Decode(os.Stdin)
+	document, err := handover.Decode(os.Stdin)
 	if err != nil {
 		return err
 	}
 
-	conn, err := sockets.Inherited(handover.ControlDescriptor, "supervisor")
+	// The guest's connections stay unread, so no guest of this proxy signs in by itself.
+	_, conn, _, err := proxyinherit.Inherit(document.Inherited)
 	if err != nil {
 		return err
 	}
@@ -288,7 +288,7 @@ func newBrokenWorld(t *testing.T, how string) (context.Context, *world) {
 		}
 
 		authority := pem.EncodeToMemory(&pem.Block{
-			Type: "CERTIFICATE", Headers: nil,
+			Type: certificatePEM, Headers: nil,
 			Bytes: certificate(t, "authority.test", 0).Certificate[0],
 		})
 
@@ -388,17 +388,7 @@ func TestABadAnswerEndsTheInstance(t *testing.T) {
 func silentProxy(ctx context.Context, t *testing.T) *orders {
 	t.Helper()
 
-	near, far, err := proxyproc.SocketPair()
-	if err != nil || near == nil || far == nil {
-		panic(err) // nilaway doesn't know that t.Fatal ends the test.
-	}
-
-	proxy, err := net.FileConn(far)
-	_ = far.Close()
-
-	if err != nil || proxy == nil {
-		panic(err)
-	}
+	near, proxy := net.Pipe()
 
 	silent := http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
 		<-request.Context().Done()

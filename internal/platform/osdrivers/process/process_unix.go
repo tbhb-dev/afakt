@@ -55,6 +55,18 @@ func terminate(target *os.Process) error {
 	return nil
 }
 
+func interrupt(target *os.Process) error {
+	err := target.Signal(os.Interrupt)
+	if err != nil {
+		return fmt.Errorf("interrupt process %d: %w", target.Pid, err)
+	}
+
+	return nil
+}
+
+// Every process takes a signal.
+func interruptible(*exec.Cmd) {}
+
 func attributes(command *exec.Cmd) *syscall.SysProcAttr {
 	if command.SysProcAttr == nil {
 		command.SysProcAttr = new(syscall.SysProcAttr)
@@ -69,3 +81,12 @@ func paused(ctx context.Context, pid int) bool {
 
 	return err == nil && bytes.ContainsAny(state, "TtX")
 }
+
+// Unelevated stands for a token, which these systems don't have.
+type Unelevated struct{}
+
+// IsElevated is false: only Windows has elevated tokens, so root doesn't count.
+func (Unelevated) IsElevated() bool { return false }
+
+// Self returns this process's token.
+func Self() Unelevated { return Unelevated{} }

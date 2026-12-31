@@ -106,4 +106,16 @@ wip
 microreboots?
 [Oo]bjectives?
 [Mm]ockups?
+Claessen
+Featonby
+Felleisen
+Findler
+Hofstede
+Koen
+Lamport
+Mavin
+Mulyar
+Plotkin
+Redex
+Tretmans
 Konva

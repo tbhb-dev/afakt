@@ -6,6 +6,9 @@ x-afakt-id: 01mb1aay5je2jvehh22terxntc
 x-afakt-architecture-status: draft
 x-afakt-relations:
   derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
+  describes:
+    - ../../../../../../requirements/server/interrupted-turn.yaml
+    - ../../../../../../requirements/server/agent-goes-on.yaml
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"

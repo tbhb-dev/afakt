@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb2danj1fmwafyncf7vjmf8m
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an update of an agent arrives in a conversation
+  system: server
+  shall: store the update before a viewer gets it
+x-afakt-reason: A person may already have acted on a reply that a restart would otherwise erase.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0016-conversations-screen/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  crash-after-update:
+    method: test
+    level: part
+    shows: The server ends right after a viewer got an update. After its restart, the transcript has that update.

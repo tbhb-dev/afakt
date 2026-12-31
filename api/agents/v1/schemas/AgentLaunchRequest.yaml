@@ -33,5 +33,7 @@ properties:
     type: integer
     minimum: 60
     maximum: 7200
-  repository: {$ref: ./AgentLaunchRepository.yaml, description: 'The repository and commit to start in. A workload
-      can''t have a repository yet, so the server refuses a request with one.'}
+  workspace:
+    $ref: ../../../workloads/v1/schemas/WorkloadWorkspace.yaml
+    description: Where the files that the agent starts in come from, as in a workload's spec. Without it, the workspace
+      starts empty.

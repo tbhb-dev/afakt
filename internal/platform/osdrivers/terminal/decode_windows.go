@@ -61,14 +61,15 @@ func decode(from queue, wait time.Duration, buf []byte) (int, error) {
 	return len(text.out), nil
 }
 
-// batch waits for events and takes all that are there. It returns true if half of a
-// character is left, which needs another batch.
+// batch waits for events and takes all that are there, also with no time to wait. It
+// returns true if half of a character is left, which needs another batch.
 func (d *decoder) batch(wait time.Duration) (bool, error) {
-	ready := wait > 0
+	// A first half whose time is over gets no second one, also not one from the queue.
+	ready := wait > 0 || d.first == 0
 	if ready {
 		var err error
 
-		ready, err = d.from.wait(wait)
+		ready, err = d.from.wait(max(wait, 0))
 		if err != nil {
 			return false, err
 		}

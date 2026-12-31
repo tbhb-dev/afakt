@@ -6,7 +6,7 @@ x-afakt-id: 01maka347yfswr1d31h5w5q6w3
 x-afakt-requirement-status: approved
 x-afakt-ears:
   where: a person leaves out `-t`
-  when: a person interrupts `run` with `Ctrl+C` or ends it with a `SIGTERM`
+  when: a person interrupts `run` with `Ctrl+C`, or ends it with a `SIGTERM` that isn't a closing console on Windows
   system: run command
   shall: pass the signal to the command, and end the command within 15 seconds
 x-afakt-reason: The command is the first process in its container, and Linux lets that process ignore an interrupt.
@@ -26,4 +26,7 @@ x-afakt-verification:
   terminate:
     method: test
     level: whole
+    platforms:
+      - macOS
+      - Linux
     shows: A script writes a file when it gets a `SIGTERM`, and goes on. After a `SIGTERM` to `run`, the file is there, and the script ends within 15 seconds.

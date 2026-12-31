@@ -22,6 +22,9 @@ type Caller struct {
 	ID string //exhaustruct:optional
 	// Instance is the number of a workload's instance, from 1 up, or 0 for another caller.
 	Instance uint64 //exhaustruct:optional
+	// Detail is what else Options.Caller found out about the caller, for the handlers
+	// of its routes. Nil means nothing.
+	Detail any //exhaustruct:optional
 }
 
 type (
