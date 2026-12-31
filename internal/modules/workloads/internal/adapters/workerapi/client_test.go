@@ -417,3 +417,27 @@ func reply(t *testing.T, writer http.ResponseWriter, body string) {
 		t.Errorf("send response: %v", err)
 	}
 }
+
+// Safety: the worker takes a receipt's private targets, and refuses a receipt
+// with any other address, because the supervisor allows what it gets.
+func TestClaimPrivateTargets(t *testing.T) {
+	t.Parallel()
+
+	for target, want := range map[string]bool{
+		"10.0.0.5:5432": true, "192.168.1.9:80": true,
+		"8.8.8.8:53": false, "127.0.0.1:80": false, "169.254.169.254:80": false,
+		"10.0.0.5:0": false, "[fd00::1]:80": false,
+	} {
+		client := serving(t, func(writer http.ResponseWriter, _ *http.Request) {
+			reply(t, writer, `{"receipt":{"control":6,"run":1,"claimedAt":"`+stamp+
+				`","command":[],"stopped":false,"allowPrivate":["`+target+`"]}}`)
+		})
+
+		answer, err := client.Claim(t.Context(), testClaim())
+		if got := answer.Receipt.AllowPrivate; want &&
+			(err != nil || len(got) != 1 || got[0].String() != target) ||
+			!want && (!errors.Is(err, workloads.ErrPrivateTarget) || len(got) != 0) {
+			t.Errorf("%s: %v, %v", target, got, err)
+		}
+	}
+}

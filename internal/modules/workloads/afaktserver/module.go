@@ -17,9 +17,11 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	contentnats "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/nats"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/secretgrants"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/platform/database"
@@ -34,6 +36,9 @@ var errIncomplete = errors.New(
 // ContentStore is the object store that holds the bytes of output.
 type ContentStore = app.ContentStore
 
+// ImageDigests names the digest of an image's tag.
+type ImageDigests = app.ImageDigests
+
 // Deps is what the module needs from the server.
 type Deps struct {
 	DB *database.Handle // bound to this module
@@ -44,6 +49,9 @@ type Deps struct {
 	Secrets secrets.WorkloadGrants
 	// Content holds the bytes of the output of instances.
 	Content ContentStore
+	// Images names the digest of an image's tag. Nil asks the registry of the
+	// image, without a sign-in.
+	Images ImageDigests
 	// Project is the ID of the server's project.
 	Project string
 	// Version is the server's.
@@ -85,6 +93,14 @@ func New(server Deps) (*Module, error) {
 	deps.Store = saved
 	deps.CredentialTokens = secretgrants.New(server.Secrets)
 	deps.Content = server.Content
+	deps.Digests = server.Images
+
+	if deps.Digests == nil {
+		var registry vmimage.Fetcher // It has no credential.
+
+		registry.Reporter = faults.LogReporter{Log: server.Log}
+		deps.Digests = registry
+	}
 
 	stopped := make(chan struct{})
 	reports := app.NewReportService(deps, server.Version)

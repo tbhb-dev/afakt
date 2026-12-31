@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +31,7 @@ import (
 const (
 	anInstanceID = "workload_instance_01kc000000e008000000000001"
 	profileOwner = "one"
-	fixtureImage = "alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+	fixtureImage = "fixtures.invalid/alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 )
 
 func anInstance() ManagedInstance {
@@ -881,5 +882,43 @@ func checkDropInput(t *testing.T, provider Provider, instance workloads.Folder) 
 		!errors.Is(provider.DropInput(other), errOtherInstance) ||
 		!errors.Is(provider.Input(other, nil), errOtherInstance) {
 		t.Errorf("dropped: %v", err)
+	}
+}
+
+// Safety: the boot gets the private targets of its receipt and no others, and
+// pulls the image that the caller wrote at the recorded digest, never its tag.
+func TestBootOfTargetsAndTag(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	intent := anIntent()
+	intent.Image = "alpine:3.22"
+
+	err := provider.Intend(intent)
+	answer := aReceipt(time.Time{})
+	answer.Receipt.AllowPrivate = []netip.AddrPort{netip.MustParseAddrPort("10.0.0.5:5432")}
+
+	err = errors.Join(err, provider.Received(onlyInstance(t, provider), answer))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	other := answer
+	other.Receipt.AllowPrivate = []netip.AddrPort{netip.MustParseAddrPort("10.0.0.6:5432")}
+
+	err = provider.Received(onlyInstance(t, provider), other)
+	if !errors.Is(err, errOtherReceipt) {
+		t.Errorf("the driver took other targets: %v", err)
+	}
+
+	ready, err := readDue(onlyInstance(t, provider))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	spec, err := ready.spec()
+	if err != nil || !slices.Equal(spec.AllowPrivate, answer.Receipt.AllowPrivate) ||
+		spec.ImageRef != "docker.io/library/alpine@"+intent.ImageDigest {
+		t.Errorf("boot of %q with %v, %v", spec.ImageRef, spec.AllowPrivate, err)
 	}
 }

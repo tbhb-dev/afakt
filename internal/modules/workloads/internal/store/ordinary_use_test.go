@@ -140,6 +140,7 @@ func TestOrdinaryUse(t *testing.T) {
 	var deps app.Deps
 
 	deps.Store, deps.CredentialTokens = server.Store, trialTokens{}
+	deps.Digests = storetest.Digests{}
 	reports, claims := app.NewReportService(deps, "test"), app.NewClaims(deps)
 	created, report := createOn(t, reports)
 	claim := workloads.Claim{

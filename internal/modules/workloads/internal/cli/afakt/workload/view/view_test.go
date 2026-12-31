@@ -124,7 +124,7 @@ func sampleFake() *fakeServer {
 
 	container := new(workloads.WorkloadContainer)
 	container.Name = "main"
-	container.Image = "img@sha256:abc"
+	container.Image = new("img@sha256:abc")
 
 	found := new(workloads.Workload)
 	found.Id = testWorkloadID
@@ -135,8 +135,10 @@ func sampleFake() *fakeServer {
 		Resources:   workloads.WorkloadResources{Vcpus: 4, Memory: "6GiB"},
 		Containers:  []workloads.WorkloadContainer{*container},
 		LlmProfile:  &profile,
-		Credentials: &creds,
+		Credentials:  &creds,
+		AllowPrivate: &[]string{"10.0.0.5:5432"},
 	}
+	found.Status.Images = []workloads.WorkloadImage{{Name: "main", Digest: "sha256:fed"}}
 
 	instance := new(workloads.WorkloadInstance)
 	instance.Id = testInstanceID
@@ -165,6 +167,7 @@ func TestRunPlain(t *testing.T) {
 	for _, want := range []string{
 		testWorkloadID, "Exited", testInstanceID, "Ended", "Succeeded",
 		"0", "4 vCPU, 6GiB", "claude-code:primary", "github=work", "Complete", "Empty",
+		"img@sha256:abc", "Image digest:", "sha256:fed", "10.0.0.5:5432",
 	} {
 		if !strings.Contains(plainOut.String(), want) {
 			t.Errorf("plain output missing %q: %s", want, plainOut.String())

@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"oras.land/oras-go/v2/errdef"
@@ -38,8 +37,13 @@ func (p Provider) Prepare(
 ) error {
 	var plan boot
 
+	ref, err := vmimage.ByDigest(needs.Image, needs.ImageDigest)
+	if err != nil {
+		return errors.Join(err)
+	}
+
 	plan.Assets, plan.Cache, plan.Managed = p.Assets, p.Cache, p.Managed
-	plan.Spec.ImageRef = pinned(needs.Image, needs.ImageDigest)
+	plan.Spec.ImageRef = ref
 
 	for _, folder := range []string{p.State, p.Cache} {
 		if folder == "" {
@@ -54,7 +58,7 @@ func (p Provider) Prepare(
 
 	// A worker prepares one instance at a time, so a part that's there was left by one
 	// that crashed.
-	err := removeParts(p.State)
+	err = removeParts(p.State)
 	if err != nil {
 		return err
 	}
@@ -113,16 +117,6 @@ func removeParts(state string) error {
 	}
 
 	return err
-}
-
-// pinned returns the image reference by exactly its digest.
-func pinned(image, digest string) string {
-	name, _, _ := strings.Cut(image, "@")
-	if digest == "" {
-		return name
-	}
-
-	return name + "@" + digest
 }
 
 // intentOf is the record of the intent to claim start.
@@ -258,7 +252,8 @@ func (p Provider) Received(instance workloads.Folder, answer workloads.ClaimAnsw
 	}
 
 	if !stored.Deadline.Equal(record.Deadline) || !stored.ExpiresAt.Equal(record.ExpiresAt) ||
-		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) {
+		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) ||
+		!slices.Equal(stored.AllowPrivate, record.AllowPrivate) {
 		return fmt.Errorf("folder %s: %w", instance.Dir, errOtherReceipt)
 	}
 
@@ -285,12 +280,12 @@ func claimedOf(instance ManagedInstance, answer workloads.ClaimAnswer) (claimed,
 	}
 
 	receipt := answer.Receipt
-	record.LLMProfile = receipt.LLMProfile
 	record.Control, record.Run, record.Stopped = receipt.Control, receipt.Run, receipt.Stopped
 	record.ClaimedAt = receipt.ClaimedAt.UTC().Round(0)
 	record.Deadline = receipt.Deadline.UTC().Round(0)
 	record.ExpiresAt = receipt.ExpiresAt.UTC().Round(0)
 	record.Command, record.LLMProfile = receipt.Command, receipt.LLMProfile
+	record.AllowPrivate = receipt.AllowPrivate
 
 	if receipt.Stopped {
 		return record, workloads.StoppedReason

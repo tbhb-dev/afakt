@@ -118,7 +118,7 @@ func createPlainWorkload(t *testing.T, socket string) workloads.Workload {
 	spec.Type = workloads.WorkloadSpecTypeJob
 	spec.Resources = workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"}
 	spec.Containers = []workloads.WorkloadContainer{{
-		Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
+		Name: "main", Image: new("alpine@sha256:" + strings.Repeat("1", 64)),
 		Command: []string{"true"},
 	}}
 

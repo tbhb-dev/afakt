@@ -189,7 +189,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		HostCertificate:  cert.Certificate[0],
 		HostKey:          handover.NewKey(key),
 		GuestCertificate: instance.Identity.Guest,
-		AllowPrivate:     nil,
+		AllowPrivate:     instance.AllowPrivate,
 		Credentials:      nil,
 	}, nil
 }

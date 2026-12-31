@@ -22,6 +22,7 @@ import (
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	domainworkloads "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
@@ -85,8 +86,16 @@ type server struct {
 func start(t *testing.T) *server {
 	t.Helper()
 
+	srv, _ := startWith(t, nil)
+
+	return srv
+}
+
+func startWith(t *testing.T, images afaktserver.ImageDigests) (*server, *afaktserver.Module) {
+	t.Helper()
+
 	log := slog.New(slog.DiscardHandler)
-	module, stop := run(t, log)
+	module, stop := run(t, log, images)
 
 	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
 	if err != nil {
@@ -107,11 +116,14 @@ func start(t *testing.T) *server {
 	srv := connect(t, link, serve(t, log, apiMux, "afakt.sock"))
 	srv.stop = stop
 
-	return srv
+	return srv, module
 }
 
 // run starts the module on a database of its own, and returns how to stop it.
-func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
+// Without images, it asks registries itself.
+func run(
+	t *testing.T, log *slog.Logger, images afaktserver.ImageDigests,
+) (*afaktserver.Module, func()) {
 	t.Helper()
 
 	opened, err := sqlite.Open(
@@ -125,7 +137,7 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: objects{}, Project: project, Version: "test", Log: log,
+		Content: objects{}, Images: images, Project: project, Version: "test", Log: log,
 	})
 	if err != nil {
 		panic(err)
@@ -262,7 +274,7 @@ func spec() workloads.WorkloadSpec {
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
-			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
+			Name: "main", Image: new(image), Command: []string{"claude", "--print", "hello"},
 		}},
 		LlmProfile: new("claude-code:primary"),
 		Credentials: new([]workloads.WorkloadCredential{{
@@ -837,7 +849,7 @@ func (srv *server) post(t *testing.T, path, body string) (common.Error, string) 
 func TestCreateRefusals(t *testing.T) {
 	t.Parallel()
 
-	srv := start(t)
+	srv, _ := startWith(t, &tags{digests: nil, err: domainworkloads.ErrImageNotFound, asked: nil})
 
 	const (
 		head      = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},`
@@ -854,9 +866,9 @@ func TestCreateRefusals(t *testing.T) {
 		"another case":         {head + container + `}],"Credentials":[]}`, invalidRequest},
 		"no resources":         {`{"type":"Job",` + container + `}]}`, invalidRequest},
 		"not JSON":             {`private`, invalidRequest},
-		"no digest": {
-			head + `"containers":[{"name":"main","command":[],"image":"private"}]}`,
-			"ImageDigestRequired",
+		"a tag that no registry has": {
+			head + `"containers":[{"name":"main","command":[],"image":"nowhere"}]}`,
+			"ImageNotResolved",
 		},
 		"one credential name twice": {
 			head + container + `}],"credentials":[` + reference + `,` + reference + `]}`,

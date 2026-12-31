@@ -11,8 +11,10 @@ go_library(
     srcs = [
         "archive.go",
         "cache.go",
+        "digest.go",
         "fetch.go",
         "image.go",
+        "name.go",
         "pinned.go",
         "private.go",
         "progress.go",
@@ -32,6 +34,7 @@ go_library(
         "//internal/platform/osdrivers/files",
         "//internal/platform/registryhttp",
         "//internal/platform/retry",
+        "//vendor/github.com/distribution/reference",
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
         "//vendor/oras.land/oras-go/v2/content",
@@ -46,6 +49,7 @@ go_test(
     srcs = [
         "archive_test.go",
         "cache_test.go",
+        "digest_test.go",
         "failure_test.go",
         "fetch_test.go",
         "image_test.go",
@@ -57,6 +61,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/modules/faults",
+        "//internal/modules/workloads",
         "//internal/modules/workloads/faults",
         "//internal/platform/registryhttp",
         "//internal/platform/retry",

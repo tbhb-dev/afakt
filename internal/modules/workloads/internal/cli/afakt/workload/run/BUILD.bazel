@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/platform/cli",
         "//sdk/go",
+        "//sdk/go/models",
         "//sdk/go/workloads",
         "//vendor/github.com/spf13/cobra",
     ],
@@ -27,6 +28,7 @@ go_test(
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
         "//sdk/go",
+        "//sdk/go/models",
         "//sdk/go/workloads",
     ],
 )

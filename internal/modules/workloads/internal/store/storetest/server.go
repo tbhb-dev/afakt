@@ -38,11 +38,25 @@ func NewServer(opened *database.DB) *Server {
 	}
 }
 
-// depending has what the use cases of these contracts call: the store.
+// Digests stands for the registries of these contracts: it has no tag, and knows
+// only the digest that a reference already has.
+type Digests struct{}
+
+// Digest returns the digest in the reference.
+func (Digests) Digest(_ context.Context, written string) (string, error) {
+	if digest, ok := workloads.ImageDigest(written); ok {
+		return digest, nil
+	}
+
+	return "", workloads.ErrImageNotFound
+}
+
+// depending has what the use cases of these contracts call: the store, and the
+// registries.
 func depending(records app.Store) app.Deps {
 	var deps app.Deps
 
-	deps.Store = records
+	deps.Store, deps.Digests = records, Digests{}
 
 	return deps
 }

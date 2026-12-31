@@ -13,6 +13,9 @@ type CreateWorkloadRequest struct {
 	Spec                        JobSpec
 }
 
+// DefaultImage is the image of a workload whose caller names none.
+const DefaultImage = "ghcr.io/tbhb-dev/afakt-base-alpine:latest"
+
 // CreatedWorkload identifies a workload and its first instance.
 type CreatedWorkload struct{ WorkloadID, InstanceID string }
 
@@ -23,6 +26,9 @@ type JobSpec struct {
 	Containers  []JobContainer        `json:"containers"`
 	LLMProfile  string                `json:"llmProfile"`
 	Credentials []CredentialReference `json:"credentials"`
+	// AllowPrivate lists private IPv4 targets, each as ADDRESS:PORT, that every
+	// instance of the workload may reach.
+	AllowPrivate []string `json:"allowPrivate,omitempty"`
 }
 
 // JobResources is the size of the workload's virtual machine.

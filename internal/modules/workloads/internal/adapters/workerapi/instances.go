@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
@@ -125,11 +127,37 @@ func readReceipt(wire worker.InstanceClaimReceipt) (workloads.Receipt, error) {
 		return workloads.Receipt{}, fmt.Errorf("invalid time in claim receipt: %w", err)
 	}
 
+	targets, err := privateTargets(wire.AllowPrivate)
+	if err != nil {
+		return workloads.Receipt{}, err
+	}
+
 	return workloads.Receipt{
 		Control: int64(wire.Control), Run: int64(wire.Run), ClaimedAt: claimed,
 		Deadline: deadline, ExpiresAt: expires, Stopped: wire.Stopped,
-		Command: wire.Command, LLMProfile: value(wire.LlmProfile),
+		Command: wire.Command, LLMProfile: value(wire.LlmProfile), AllowPrivate: targets,
 	}, nil
+}
+
+// privateTargets reads the private targets of a receipt. The worker checks each
+// one again, because the supervisor allows what it gets.
+func privateTargets(wire *[]string) ([]netip.AddrPort, error) {
+	if wire == nil {
+		return nil, nil
+	}
+
+	targets := make([]netip.AddrPort, 0, len(*wire))
+
+	for _, text := range *wire {
+		target, err := domain.ParsePrivateTarget(text)
+		if err != nil {
+			return nil, fmt.Errorf("invalid target in claim receipt: %w", err)
+		}
+
+		targets = append(targets, target)
+	}
+
+	return targets, nil
 }
 
 func value(text *string) string {

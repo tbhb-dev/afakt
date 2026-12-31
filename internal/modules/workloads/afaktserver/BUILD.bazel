@@ -15,10 +15,12 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/faults",
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/nats",
         "//internal/modules/workloads/internal/adapters/secretgrants",
+        "//internal/modules/workloads/internal/adapters/vmimage",
         "//internal/modules/workloads/internal/app",
         "//internal/modules/workloads/internal/store",
         "//internal/platform/database",
@@ -29,12 +31,16 @@ go_library(
 go_test(
     name = "afaktserver_test",
     size = "small",
-    srcs = ["module_test.go"],
+    srcs = [
+        "module_test.go",
+        "options_test.go",
+    ],
     deps = [
         ":afaktserver",
         "//internal/httpapi/worker",
         "//internal/httpapi/workloads",
         "//internal/modules/secrets",
+        "//internal/modules/workloads",
         "//internal/modules/workloads/internal/app",
         "//internal/platform/database/sqlite",
         "//internal/platform/httpserver",

@@ -150,6 +150,11 @@ type SchedulingStore interface {
 		instance workloads.Instance,
 		imageDigest string,
 	) (workloads.CreatedWorkload, error)
+	// CreatedBefore returns the IDs that an earlier request with the key of
+	// instance got, and false without one. It fails with
+	// [workloads.ErrWorkloadRequestConflict] if that one asked for something else.
+	CreatedBefore(ctx context.Context, instance workloads.Instance) (
+		workloads.CreatedWorkload, bool, error)
 	ListWorkers(ctx context.Context) ([]workloads.WorkerRecord, error)
 	ReadWorker(ctx context.Context, ref string) (workloads.WorkerRecord, error)
 	OpenInstances(ctx context.Context, workerID string) ([]domain.InstanceRecord, error)

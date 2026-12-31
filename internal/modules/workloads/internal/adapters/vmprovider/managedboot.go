@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
@@ -222,12 +223,17 @@ func (d due) spec() (workloads.WorkloadSpec, error) {
 		return spec, fmt.Errorf("read the memory of the instance: %w", err)
 	}
 
-	spec.ImageRef = pinned(d.intent.Image, d.intent.ImageDigest)
+	spec.ImageRef, err = vmimage.ByDigest(d.intent.Image, d.intent.ImageDigest)
+	if err != nil {
+		return spec, errors.Join(err)
+	}
+
 	spec.Resources.VCPUs, spec.Resources.MemoryBytes = d.intent.VCPUs, memory
 	spec.Resources.Disks.Workspace = d.intent.Workspace
 	spec.Resources.Disks.Scratch = d.intent.Scratch
 	spec.Labels = map[string]string{idLabel: d.intent.Workload}
 	spec.Command = d.claim.Command
+	spec.AllowPrivate = d.claim.AllowPrivate
 	spec.ImageCommand = len(d.claim.Command) == 0
 
 	return spec, nil

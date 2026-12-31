@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
+	"go.tbhb.dev/afakt/sdk/go/models"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
@@ -28,8 +29,23 @@ const (
 	defaultPollInterval = 200 * time.Millisecond
 )
 
-// Server is what the command asks the server. The client of the API group workloads has it.
+// Server is what the command asks the server.
 type Server interface {
+	Workloads
+	Profiles
+}
+
+// Profiles is what the command asks about an LLM profile. The client of the API
+// group models has it.
+type Profiles interface {
+	GetLLMProfileWithResponse(
+		ctx context.Context, ref models.LLMProfileRef, editors ...models.RequestEditorFn,
+	) (*models.GetLLMProfileResponse, error)
+}
+
+// Workloads is what the command asks about workloads. The client of the API group
+// workloads has it.
+type Workloads interface {
 	CreateWorkloadWithResponse(
 		ctx context.Context, body workloads.CreateWorkloadJSONRequestBody,
 		editors ...workloads.RequestEditorFn,
@@ -56,7 +72,9 @@ type Spec struct {
 	Memory      string
 	LLMProfile  string
 	GitHubToken string // Name of a stored github-token secret, never a value.
-	Command     []string
+	// AllowPrivate lists private targets, each as ADDRESS:PORT.
+	AllowPrivate []string
+	Command      []string
 }
 
 // Operations holds the workload actions reused from create, logs, view, and stop.
@@ -96,8 +114,8 @@ type Runner func(context.Context, Server, Request) error
 // NewCmdRun constructs the run command.
 func NewCmdRun(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] " +
-		"[--github-token SECRET] [-- COMMAND [ARG...]]"
+	cmd.Use = "run [--image REF] [--vcpus N] [--memory SIZE] [--llm-profile NAME] " +
+		"[--github-token SECRET] [--allow-private ADDRESS:PORT]... [-- COMMAND [ARG...]]"
 	cmd.Short = "Run a command in a new workload"
 	cmd.Long = "Create a workload on the server, stream its standard output and standard error " +
 		"as they arrive, and exit with the command's exit status. A command after -- is the " +
@@ -108,9 +126,9 @@ func NewCmdRun(opts Options, run Runner) *cobra.Command {
 		"direction of text as text, other than line breaks, tabs and colors. A file or a " +
 		"pipe gets the bytes as they are.\n\n" +
 		"Exit status: the command's status when it runs, 2 on an interrupt, 125 for afakt's own failures."
-	cmd.Example = "  afakt workload run --image example.test/agent@sha256:0123... -- echo hello\n" +
-		"  afakt workload run --image example.test/agent@sha256:0123... " +
-		"--llm-profile claude-code:primary --github-token work -- agent"
+	cmd.Example = "  afakt workload run --llm-profile work -- claude -p hello\n" +
+		"  afakt workload run --image debian:stable --allow-private 10.0.0.5:5432 " +
+		"-- sh -c 'echo hello'"
 	// A usage error is afakt's own failure too, or it would read as the command's.
 	cmd.Args = func(command *cobra.Command, args []string) error {
 		return tool(cli.WrapArgs(opts.Ops.CheckArgs)(command, args))
@@ -190,7 +208,15 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 		return tool(fmt.Errorf("make the client of workloads: %w", err))
 	}
 
-	return run(ctx, server, request)
+	profiles, err := models.NewClientWithResponses(client.URL(), models.WithHTTPClient(client))
+	if err != nil {
+		return tool(fmt.Errorf("make the client of models: %w", err))
+	}
+
+	return run(ctx, struct {
+		Workloads
+		Profiles
+	}{server, profiles}, request)
 }
 
 // Run creates the workload, streams its output, stops it if interrupted or disconnected,

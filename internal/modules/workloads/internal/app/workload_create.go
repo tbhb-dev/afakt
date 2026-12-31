@@ -6,6 +6,9 @@ package app
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,15 +18,32 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
+// resolveLimit is how long the server waits for a registry to name the digest of
+// a tag, its tries included.
+const resolveLimit = 20 * time.Second
+
+var errRegistryAnswer = errors.New("the registry named no sha256 digest")
+
+// ImageDigests names the digest that the image a caller wrote stands for now,
+// without a sign-in, and pulls nothing. It fails with
+// [workloads.ErrImageReference], [workloads.ErrImageNotFound] or
+// [workloads.ErrImageRefused] when one of those is why.
+type ImageDigests interface {
+	Digest(ctx context.Context, written string) (string, error)
+}
+
 // CreateWorkload records the workload and its first instance, then offers waiting
 // work to an available worker. The IDs are present after creation commits, even
-// if the scheduling attempt fails. A retry with the same key recovers the IDs.
+// if the scheduling attempt fails. A retry with the same key recovers the IDs,
+// also after the image's tag has moved.
 func (s *ReportService) CreateWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest,
 ) (workloads.CreatedWorkload, error) {
 	var none workloads.CreatedWorkload
 
-	imageDigest, err := checkCreate(request)
+	request.Spec = withDefaults(request.Spec)
+
+	err := checkCreate(request)
 	if err != nil {
 		return none, err
 	}
@@ -33,7 +53,7 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
-	created, err := s.store.CreateWorkload(ctx, record, instance, imageDigest)
+	created, err := s.record(ctx, record, instance, request.Spec.Containers[0].Image)
 	if err != nil {
 		return none, err
 	}
@@ -57,23 +77,93 @@ func (s *ReportService) CreateWorkload(
 	return created, nil
 }
 
-func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
+// record writes a new workload with the digest of its image. A request that was
+// recorded before asks no registry, so that it gets the same workload back.
+func (s *ReportService) record(
+	ctx context.Context, record workloads.WorkloadRecord, instance workloads.Instance,
+	image string,
+) (workloads.CreatedWorkload, error) {
+	created, found, err := s.store.CreatedBefore(ctx, instance)
+	if err != nil || found {
+		return created, err
+	}
+
+	digest, err := s.imageDigest(ctx, image)
+	if err != nil {
+		return workloads.CreatedWorkload{}, err
+	}
+
+	return s.store.CreateWorkload(ctx, record, instance, digest)
+}
+
+// withDefaults writes the fixed defaults into a copy of spec, once, so that a
+// later afakt with other ones doesn't change the workload.
+func withDefaults(spec workloads.JobSpec) workloads.JobSpec {
+	spec.Containers = slices.Clone(spec.Containers)
+
+	for i := range spec.Containers {
+		if spec.Containers[i].Image == "" {
+			spec.Containers[i].Image = workloads.DefaultImage
+		}
+	}
+
+	return spec
+}
+
+func checkCreate(request workloads.CreateWorkloadRequest) error {
 	if request.Spec.Type != "job" || len(request.Spec.Containers) != 1 ||
 		request.TTL <= 0 || request.RequestKey == "" ||
-		request.Spec.Resources.VCPUs < 1 || request.Spec.Resources.Memory == "" {
-		return "", workloads.ErrInvalidWorkload
+		request.Spec.Resources.VCPUs < 1 || request.Spec.Resources.Memory == "" ||
+		!validCredentialReferences(request.Spec.Credentials) {
+		return workloads.ErrInvalidWorkload
 	}
 
-	digest, pinned := workloads.ImageDigest(request.Spec.Containers[0].Image)
-	if !pinned {
-		return "", workloads.ErrImageNotResolved
+	// The server checks each target again, whatever the caller has checked.
+	for _, target := range request.Spec.AllowPrivate {
+		_, err := domain.ParsePrivateTarget(target)
+		if err != nil {
+			return errors.Join(err)
+		}
 	}
 
-	if !validCredentialReferences(request.Spec.Credentials) {
-		return "", workloads.ErrInvalidWorkload
+	return nil
+}
+
+// imageDigest asks which digest the image that a caller wrote stands for now.
+func (s *ReportService) imageDigest(ctx context.Context, written string) (string, error) {
+	waiting, cancel := context.WithTimeout(ctx, resolveLimit)
+	defer cancel()
+
+	digest, err := s.digests.Digest(waiting, written)
+	// Whatever a registry answers has to be a sha256 digest before it's recorded.
+	if err == nil {
+		if _, ok := workloads.ImageDigest("image@" + digest); ok {
+			return digest, nil
+		}
+
+		err = errRegistryAnswer
 	}
 
-	return digest, nil
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("resolve the image: %w", ctx.Err())
+	}
+
+	// A reference that can't be read may hold a password, so nothing repeats it.
+	if errors.Is(err, workloads.ErrImageReference) {
+		return "", errors.Join(err)
+	}
+
+	reason := "the registry can't be asked, so try again once it answers"
+
+	switch {
+	case errors.Is(err, workloads.ErrImageNotFound):
+		reason = "the registry doesn't have it"
+	case errors.Is(err, workloads.ErrImageRefused):
+		reason = "the registry doesn't show it without a sign-in, " +
+			"so it's private or doesn't exist"
+	}
+
+	return "", &workloads.ImageUnresolvedError{Image: written, Reason: reason, Cause: err}
 }
 
 // validCredentialReferences says whether each reference names a secret, under

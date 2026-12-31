@@ -26,6 +26,13 @@ const (
 	lifetime = 24 * time.Hour
 	// maxRead is the most bytes of output that one read returns.
 	maxRead = 1 << 20
+	// imageField names the image of a create in a problem.
+	imageField = "containers[0].image"
+)
+
+const (
+	// allowPrivateField names the private targets of a create in a problem.
+	allowPrivateField = "allowPrivate"
 )
 
 // errRecord means that a stored record can't be read. The decoder's own error
@@ -244,13 +251,28 @@ func invalid() error {
 // failure answers an error of the module. An error without an answer here is a
 // failure of the server.
 func failure(err error) error {
+	if unresolved, ok := errors.AsType[*workloads.ImageUnresolvedError](err); ok {
+		return problemdetails.New(http.StatusUnprocessableEntity, "ImageNotResolved",
+			unresolved.Error(), problemdetails.Field{Name: imageField, Detail: unresolved.Reason})
+	}
+
+	if errors.Is(err, workloads.ErrImageReference) {
+		return problemdetails.New(http.StatusBadRequest, "InvalidRequest", err.Error(),
+			problemdetails.Field{Name: imageField, Detail: "can't be read"})
+	}
+
+	if errors.Is(err, workloads.ErrPrivateTarget) {
+		return problemdetails.New(http.StatusBadRequest, "InvalidRequest",
+			allowPrivateField+" "+err.Error(),
+			problemdetails.Field{Name: allowPrivateField, Detail: "isn't such a target"})
+	}
+
 	for _, known := range []struct {
 		err          error
 		status       int
 		code, detail string
 	}{
 		{workloads.ErrInvalidWorkload, http.StatusBadRequest, "InvalidRequest", err.Error()},
-		{workloads.ErrImageNotResolved, http.StatusBadRequest, "ImageDigestRequired", err.Error()},
 		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such workload or instance"},
 		{workloads.ErrWorkloadNameInUse, http.StatusConflict, "NameInUse", "the name is in use"},
 		{
@@ -283,16 +305,25 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 		Resources: workloads.JobResources{
 			VCPUs: spec.Resources.Vcpus, Memory: spec.Resources.Memory,
 		},
-		Containers: nil, LLMProfile: "", Credentials: nil,
+		Containers: nil, LLMProfile: "", Credentials: nil, AllowPrivate: nil,
 	}
 	if spec.LlmProfile != nil {
 		job.LLMProfile = *spec.LlmProfile
 	}
 
 	for _, container := range spec.Containers {
+		var image string // The module writes the default.
+		if container.Image != nil {
+			image = *container.Image
+		}
+
 		job.Containers = append(job.Containers, workloads.JobContainer{
-			Name: container.Name, Image: container.Image, Command: container.Command,
+			Name: container.Name, Image: image, Command: container.Command,
 		})
+	}
+
+	if spec.AllowPrivate != nil {
+		job.AllowPrivate = *spec.AllowPrivate
 	}
 
 	if spec.Credentials != nil {
@@ -328,11 +359,20 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 		Vcpus: job.Resources.VCPUs, Memory: job.Resources.Memory,
 	}
 	view.Spec.LlmProfile = optional(job.LLMProfile)
+	view.Status.Images = make([]api.WorkloadImage, 0, len(job.Containers))
+
+	if len(job.AllowPrivate) > 0 {
+		view.Spec.AllowPrivate = &job.AllowPrivate
+	}
+
 	view.Spec.Containers = make([]api.WorkloadContainer, 0, len(job.Containers))
 
 	for _, container := range job.Containers {
 		view.Spec.Containers = append(view.Spec.Containers, api.WorkloadContainer{
-			Name: container.Name, Image: container.Image, Command: container.Command,
+			Name: container.Name, Image: new(container.Image), Command: container.Command,
+		})
+		view.Status.Images = append(view.Status.Images, api.WorkloadImage{
+			Name: container.Name, Digest: record.ImageDigest,
 		})
 	}
 

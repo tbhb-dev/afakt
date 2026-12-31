@@ -160,6 +160,11 @@ func writeText(
 	row("Instance state", cli.Escape(string(instance.State)))
 	writeInstanceStatus(row, instance)
 	writeSpec(row, found.Spec)
+
+	for _, image := range found.Status.Images {
+		row("Image digest", cli.Escape(image.Digest))
+	}
+
 	row("Stdout", cli.Escape(string(instance.Stdout)))
 	row("Stderr", cli.Escape(string(instance.Stderr)))
 
@@ -187,8 +192,8 @@ func writeInstanceStatus(row func(string, string), instance *workloads.WorkloadI
 }
 
 func writeSpec(row func(string, string), spec workloads.WorkloadSpec) {
-	if len(spec.Containers) > 0 {
-		row("Image", cli.Escape(spec.Containers[0].Image))
+	if len(spec.Containers) > 0 && spec.Containers[0].Image != nil {
+		row("Image", cli.Escape(*spec.Containers[0].Image))
 	}
 
 	row("Resources", fmt.Sprintf("%d vCPU, %s", spec.Resources.Vcpus,
@@ -198,6 +203,10 @@ func writeSpec(row func(string, string), spec workloads.WorkloadSpec) {
 		row("LLM profile", cli.Escape(*spec.LlmProfile))
 	} else {
 		row("LLM profile", "none")
+	}
+
+	if spec.AllowPrivate != nil {
+		row("Allowed private", cli.Escape(strings.Join(*spec.AllowPrivate, ", ")))
 	}
 
 	if spec.Credentials != nil && len(*spec.Credentials) > 0 {

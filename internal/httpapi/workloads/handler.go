@@ -5,12 +5,10 @@ package workloads
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"go.tbhb.dev/afakt/api"
@@ -61,11 +59,7 @@ func New(deps Deps) (*Handler, error) {
 	const schemas = "workloads/v1/schemas/"
 
 	guard, err := apiwire.Guard(api.Schemas, map[string]apiwire.Route{
-		"POST /api/v1/workloads": {
-			Schema:  schemas + "WorkloadSpec.yaml",
-			Limit:   0,
-			Refusal: unpinned,
-		},
+		createRoute: {Schema: schemas + "WorkloadSpec.yaml", Limit: 0, Refusal: nil},
 		"POST /api/v1/workloads/{id}/instances/{instance}/stop": {
 			Schema: schemas + "WorkloadStopRequest.yaml", Limit: 0, Refusal: nil,
 		},
@@ -86,35 +80,27 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	})
 
 	_ = HandlerWithOptions(strict, StdHTTPServerOptions{
-		BaseURL: "", BaseRouter: mux, Middlewares: []MiddlewareFunc{h.guard},
+		BaseURL: "", BaseRouter: mux,
+		Middlewares:      []MiddlewareFunc{h.guard, waitForRegistry},
 		ErrorHandlerFunc: h.problems.Request,
 	})
 }
 
-// unpinned names the image without a digest in a spec that fails its schema,
-// because a caller can correct that one.
-func unpinned(body []byte) error {
-	var spec struct {
-		Containers []struct {
-			Image string `json:"image"`
-		} `json:"containers"`
-	}
+// createRoute is the route that asks a registry about an image, which can take
+// longer than the server gives a request.
+const createRoute = "POST /api/v1/workloads"
 
-	// Whatever doesn't decode leaves the list short, and gets the usual answer.
-	_ = json.Unmarshal(body, &spec)
+// createLimit is how long the answer to a create may take.
+const createLimit = 30 * time.Second
 
-	for i, container := range spec.Containers {
-		_, pinned := workloads.ImageDigest(container.Image)
-		if container.Image != "" && !pinned {
-			return imageDigestRequired("containers[" + strconv.Itoa(i) + "].image")
+// waitForRegistry gives the answer to a create more time than other answers get.
+func waitForRegistry(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Pattern == createRoute {
+			// Without a deadline to move, the server's own limit stands.
+			_ = http.NewResponseController(writer).SetWriteDeadline(time.Now().Add(createLimit))
 		}
-	}
 
-	return nil
-}
-
-func imageDigestRequired(field string) error {
-	return problemdetails.New(http.StatusBadRequest, "ImageDigestRequired",
-		"the image reference needs a digest, such as @sha256:...",
-		problemdetails.Field{Name: field, Detail: "has no digest"})
+		next.ServeHTTP(writer, request)
+	})
 }

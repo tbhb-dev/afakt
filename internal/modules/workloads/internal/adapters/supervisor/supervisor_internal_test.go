@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -989,5 +990,25 @@ func receive[T any](ctx context.Context, t *testing.T, from <-chan T) *T {
 		t.Fatal(ctx.Err())
 
 		return nil
+	}
+}
+
+// Safety: the proxy is handed the private targets of the boot, and no others.
+func TestDescribeHandsOnPrivateTargets(t *testing.T) {
+	t.Parallel()
+
+	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
+	target := netip.MustParseAddrPort("10.0.0.5:5432")
+
+	for _, allowed := range [][]netip.AddrPort{nil, {target}} {
+		var boot vmprovider.Boot
+
+		boot.Identity = guestclient.Identity{Certificate: host, Guest: host.Certificate[0]}
+		boot.AllowPrivate = allowed
+
+		document, err := describe(boot)
+		if err != nil || !slices.Equal(document.AllowPrivate, allowed) {
+			t.Errorf("handed %v for %v: %v", document.AllowPrivate, allowed, err)
+		}
 	}
 }

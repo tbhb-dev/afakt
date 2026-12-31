@@ -44,3 +44,8 @@ properties:
     description: The LLM profile for this instance, as PROVIDER:NAME. Missing if the instance has none.
     type: string
     maxLength: 75
+  allowPrivate:
+    description: Private IPv4 targets, each as ADDRESS:PORT, that the instance may reach. Missing if it has none.
+    type: array
+    maxItems: 32
+    items: {description: A private IPv4 address and a port., type: string, maxLength: 21}

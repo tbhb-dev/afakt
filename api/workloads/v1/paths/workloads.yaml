@@ -27,9 +27,10 @@ post:
           schema: {$ref: ../schemas/Workload.yaml}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'InvalidRequest: the body is invalid, including duplicate credential names. ImageDigestRequired:
-        the image reference has no digest. SecretTypeMismatch: a named secret is not of type github-token, and
-        the problem names the field. For the other codes, the problem identifies the field when known.'
+      description: 'InvalidRequest: the body is invalid, including duplicate credential names, an image reference
+        that Docker can''t read, and an allowPrivate value that isn''t a private IPv4 address and port.
+        SecretTypeMismatch: a named secret is not of type github-token, and the problem names the field. For the
+        other codes, the problem identifies the field when known.'
     '403':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
@@ -40,6 +41,8 @@ post:
     '422':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-
+        ImageNotResolved: the server can't turn the image's tag into a digest, because the registry doesn't have
+        it, refuses a request without a sign-in, or can't be asked. The server records nothing.
         ProfileNotReady: the profile is unavailable. NoWorkerFits: no registered worker can meet the workload's
         requirements after accounting for worker overhead. The problem says what is missing. The server
         refuses the request without creating a workload or an instance.

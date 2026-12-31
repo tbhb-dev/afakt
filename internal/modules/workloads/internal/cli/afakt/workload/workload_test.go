@@ -66,12 +66,12 @@ func TestRunUsageErrorsExit125(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct{ args, want string }{
-		{"", "--image is required"},
 		{"--unknown", "unknown flag"},
-		{"--image example.test/agent:latest", "digest"},
+		{"--image=", "--image must be an image reference"},
+		{"--allow-private 8.8.8.8:53", "private IPv4 address"},
 		{"--image " + testImage + " --vcpus 0", "--vcpus"},
 		{"--image " + testImage + " --memory 6GBx", "--memory"},
-		{"--image " + testImage + " --llm-profile bad", "--llm-profile"},
+		{"--image " + testImage + " --llm-profile Bad", "--llm-profile"},
 		{"--image " + testImage + " --github-token " + marker, "--github-token"},
 		{"--image " + testImage + " echo hi", "put -- before the command"},
 	} {

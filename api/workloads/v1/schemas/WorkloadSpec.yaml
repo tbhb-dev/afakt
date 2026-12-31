@@ -24,6 +24,17 @@ properties:
     type: string
     maxLength: 75
     pattern: '^[a-z][a-z0-9-]*:[a-z][a-z0-9-]{0,62}$'
+  allowPrivate:
+    description: >-
+      Private IPv4 targets, each as ADDRESS:PORT, that the workload may reach, beside public addresses. Every
+      instance of the workload gets them. The host's own addresses stay refused.
+    type: array
+    maxItems: 32
+    items:
+      description: A private IPv4 address (RFC 1918) and a nonzero port.
+      type: string
+      maxLength: 21
+      pattern: '^[0-9.]{7,15}:[0-9]{1,5}$'
   credentials:
     description: Credential references for the workload. Each name must be unique in this list.
     type: array

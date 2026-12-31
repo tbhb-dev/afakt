@@ -70,6 +70,24 @@ func (e *ImageError) Error() string {
 
 func (e *ImageError) Unwrap() error { return e.Kind }
 
+// ErrImageReference reports an image reference that Docker can't read. It never
+// repeats the reference, which may hold a password.
+const ErrImageReference Error = "the image reference isn't one that Docker reads"
+
+// ImageUnresolvedError says why the server couldn't turn the tag of an image into
+// a digest. Image parsed as a reference, so it holds no password.
+type ImageUnresolvedError struct {
+	Image  string // As the caller wrote it, or the default.
+	Reason string // In afakt's own words.
+	Cause  error  // What the registry said, for the server's log alone.
+}
+
+func (e *ImageUnresolvedError) Error() string {
+	return "the server can't resolve the image " + e.Image + " to a digest: " + e.Reason
+}
+
+func (e *ImageUnresolvedError) Unwrap() error { return e.Cause }
+
 // ErrPrivateTarget reports a value that isn't a plain private IPv4 address
 // and nonzero port.
 const ErrPrivateTarget Error = "needs a private IPv4 address (10.0.0.0/8, 172.16.0.0/12, " +

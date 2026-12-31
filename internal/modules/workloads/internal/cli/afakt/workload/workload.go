@@ -69,14 +69,15 @@ func runOps() run.Operations {
 			ctx context.Context, server run.Server, spec run.Spec,
 		) (*workloads.Workload, error) {
 			return create.Create(ctx, server, create.Request{
-				Image:       spec.Image,
-				VCPUs:       spec.VCPUs,
-				Memory:      spec.Memory,
-				LLMProfile:  spec.LLMProfile,
-				GitHubToken: spec.GitHubToken,
-				Command:     spec.Command,
-				Format:      "",
-				Out:         nil,
+				Image:        spec.Image,
+				VCPUs:        spec.VCPUs,
+				Memory:       spec.Memory,
+				LLMProfile:   spec.LLMProfile,
+				GitHubToken:  spec.GitHubToken,
+				AllowPrivate: spec.AllowPrivate,
+				Command:      spec.Command,
+				Format:       "",
+				Out:          nil,
 			})
 		},
 		Screen: logs.Screen,
@@ -118,12 +119,13 @@ func bindRunFlags(cmd *cobra.Command) func(*cobra.Command, []string) (run.Spec, 
 		}
 
 		return run.Spec{
-			Image:       req.Image,
-			VCPUs:       req.VCPUs,
-			Memory:      req.Memory,
-			LLMProfile:  req.LLMProfile,
-			GitHubToken: req.GitHubToken,
-			Command:     append([]string{}, args...),
+			Image:        req.Image,
+			VCPUs:        req.VCPUs,
+			Memory:       req.Memory,
+			LLMProfile:   req.LLMProfile,
+			GitHubToken:  req.GitHubToken,
+			AllowPrivate: req.AllowPrivate,
+			Command:      append([]string{}, args...),
 		}, nil
 	}
 }

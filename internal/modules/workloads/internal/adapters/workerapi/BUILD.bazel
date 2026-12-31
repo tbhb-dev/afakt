@@ -18,6 +18,7 @@ go_library(
     deps = [
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/domain",
         "//internal/platform/bytesize",
         "//sdk/go",
         "//sdk/go/worker",

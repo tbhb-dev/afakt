@@ -122,7 +122,7 @@ func checkCreate(
 	bad := createRequest("without-digest")
 	bad.Spec.Containers[0].Image = "example.test/tools:latest"
 	_, err := service.CreateWorkload(ctx, bad)
-	wantError(t, err, workloads.ErrImageNotResolved)
+	wantError(t, err, workloads.ErrImageNotFound)
 
 	bad = createRequest("without-key")
 	bad.RequestKey = ""

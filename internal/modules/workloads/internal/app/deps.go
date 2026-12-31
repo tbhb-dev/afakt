@@ -24,6 +24,8 @@ type Deps struct {
 	CredentialTokens CredentialTokens
 	//exhaustruct:optional
 	Images Images
+	//exhaustruct:optional
+	Digests ImageDigests
 
 	// The computer that runs workloads.
 	//exhaustruct:optional

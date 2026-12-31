@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
+	"go.tbhb.dev/afakt/sdk/go/models"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
@@ -123,6 +124,12 @@ func (f *fakeServer) CreateWorkloadWithResponse(
 	return resp, nil
 }
 
+func (*fakeServer) GetLLMProfileWithResponse(
+	context.Context, models.LLMProfileRef, ...models.RequestEditorFn,
+) (*models.GetLLMProfileResponse, error) {
+	return new(models.GetLLMProfileResponse), nil
+}
+
 func (f *fakeServer) ReadWorkloadOutput(
 	context.Context, workloads.WorkloadID, workloads.InstanceID,
 	workloads.ReadWorkloadOutputParamsStream, *workloads.ReadWorkloadOutputParams,
@@ -188,10 +195,11 @@ func fakeCreate(
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: spec.VCPUs, Memory: spec.Memory},
 		Containers: []workloads.WorkloadContainer{
-			{Name: "main", Image: spec.Image, Command: spec.Command},
+			{Name: "main", Image: &spec.Image, Command: spec.Command},
 		},
-		LlmProfile:  nil,
-		Credentials: nil,
+		LlmProfile:   nil,
+		Credentials:  nil,
+		AllowPrivate: nil,
 	})
 	if err != nil {
 		return nil, serverfailure.ServerError(err)

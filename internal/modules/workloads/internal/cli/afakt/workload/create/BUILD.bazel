@@ -8,13 +8,18 @@ repo_files()
 
 go_library(
     name = "create",
-    srcs = ["create.go"],
+    srcs = [
+        "create.go",
+        "profile.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/create",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
+        "//internal/modules/workloads/internal/domain",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
         "//sdk/go",
+        "//sdk/go/models",
         "//sdk/go/workloads",
         "//vendor/github.com/spf13/cobra",
     ],
@@ -27,6 +32,7 @@ go_test(
         ":create",
         "//internal/platform/cli",
         "//sdk/go",
+        "//sdk/go/models",
         "//sdk/go/workloads",
         "//vendor/github.com/spf13/cobra",
     ],
