@@ -388,29 +388,6 @@ func (s *Server) route(response *answer, writer http.ResponseWriter, request *ht
 	s.mux.ServeHTTP(response, request)
 }
 
-// check asks Caller about a request. It returns the caller, or nil for a stranger on an open
-// route, and false once it has refused the request.
-func (s *Server) check(response *answer, request *http.Request, open bool) (*Caller, bool) {
-	caller, err := s.opts.Caller(request)
-
-	switch {
-	case err == nil:
-		if kept := visitOf(request.Context()); kept != nil {
-			kept.prove()
-		}
-
-		return &caller, true
-	case open:
-		return nil, true
-	default:
-		// Unlike refuse, this logs a failure of the server, such as an error without a status.
-		closeUnproven(response, request)
-		s.problems.Response(response, request, err)
-
-		return nil, false
-	}
-}
-
 // limit gives a request the limits of the route with pattern: it takes off the time limit of
 // a stream, and reads the body up to the route's limit.
 func (s *Server) limit(writer http.ResponseWriter, request *http.Request, pattern string) error {
