@@ -55,3 +55,13 @@ func TestShareLife(t *testing.T) {
 		t.Fatal("no error became one:", err)
 	}
 }
+
+func TestVMImageName(t *testing.T) {
+	t.Parallel()
+
+	for arch, want := range map[string]string{"amd64": "amd64", "arm64": "arm64"} {
+		if got := osdrivers.VMImageName(arch); got != want {
+			t.Errorf("VMImageName(%q) = %q; want %q", arch, got, want)
+		}
+	}
+}

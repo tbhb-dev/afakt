@@ -9,8 +9,8 @@ repo_files()
 go_library(
     name = "jobobject",
     srcs = [
-        "doc_windows.go",
         "job_windows.go",
+        "limit_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/windows/jobobject",
     target_compatible_with = ["@platforms//os:windows"],
@@ -25,7 +25,7 @@ go_library(
 
 go_test(
     name = "jobobject_test",
-    srcs = ["job_windows_test.go"],
+    srcs = ["limit_windows_test.go"],
     tags = ["windows"],
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__pkg__"],

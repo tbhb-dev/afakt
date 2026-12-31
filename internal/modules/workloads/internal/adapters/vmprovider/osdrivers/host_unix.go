@@ -15,6 +15,8 @@ const lifeDescriptor = 4
 
 func checkWorkloads() error { return nil }
 
+func vmImageName(arch string) string { return arch }
+
 func shareLife(command *exec.Cmd, life *os.File) {
 	command.ExtraFiles = append(command.ExtraFiles, life)
 }

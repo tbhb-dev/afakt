@@ -30,6 +30,9 @@ var _ error = syscall.Errno(0)
 
 func checkWorkloads() error { return errWorkloads }
 
+// Only an image for Hyper-V has its drivers.
+func vmImageName(arch string) string { return "hyperv-" + arch }
+
 func shareLife(command *exec.Cmd, life *os.File) {
 	handle := windows.Handle(life.Fd())
 	// A handle that can't be marked makes the start fail.

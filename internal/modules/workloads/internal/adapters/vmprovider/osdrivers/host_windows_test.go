@@ -146,7 +146,7 @@ func TestLife(t *testing.T) {
 func TestStartError(t *testing.T) {
 	t.Parallel()
 
-	job, err := jobobject.New(jobobject.Limits{Memory: 0, Processes: 0})
+	job, err := jobobject.NewLimited(jobobject.Limits{Memory: 0, Processes: 0})
 	check(t, err)
 
 	t.Cleanup(func() { check(t, job.Close()) })
@@ -164,5 +164,15 @@ func TestStartError(t *testing.T) {
 
 	if err := osdrivers.StartError(nil); err != nil {
 		t.Error("no error became one:", err)
+	}
+}
+
+func TestVMImageName(t *testing.T) {
+	t.Parallel()
+
+	for arch, want := range map[string]string{"amd64": "hyperv-amd64", "arm64": "hyperv-arm64"} {
+		if got := osdrivers.VMImageName(arch); got != want {
+			t.Errorf("VMImageName(%q) = %q; want %q", arch, got, want)
+		}
 	}
 }

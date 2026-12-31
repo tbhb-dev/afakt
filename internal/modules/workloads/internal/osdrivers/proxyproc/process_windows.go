@@ -31,7 +31,7 @@ func KillWithParent(cmd *exec.Cmd) {
 
 // Limit is the job object of a started proxy.
 type Limit struct {
-	job    *jobobject.Job
+	job    *jobobject.Limited
 	closed chan struct{}
 }
 
@@ -40,7 +40,7 @@ type Limit struct {
 // before the proxy gets any secret. A supervisor that ends before this call ends the proxy too: the proxy then gets
 // no handover.
 func LimitMemory(proxy *os.Process) (*Limit, error) {
-	job, err := jobobject.New(jobobject.Limits{Memory: MemoryLimit, Processes: 1})
+	job, err := jobobject.NewLimited(jobobject.Limits{Memory: MemoryLimit, Processes: 1})
 	if err != nil {
 		return nil, err
 	}

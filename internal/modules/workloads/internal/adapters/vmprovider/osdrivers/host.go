@@ -2,8 +2,8 @@
 // Copyright Tony Burns
 
 // Package osdrivers has what this host system does in its own way for the VM
-// provider: whether it can run workloads from the server, and how a supervisor
-// starts.
+// provider: whether it can run workloads from the server, the VM image that it
+// boots, and how a supervisor starts.
 package osdrivers
 
 import (
@@ -24,3 +24,7 @@ func Life() *os.File { return life() }
 // StartError says what a refused start of a detached program means, where the
 // system's own words don't. It returns nil for nil.
 func StartError(err error) error { return startError(err) }
+
+// VMImageName returns the name of the VM image that this system boots on a
+// processor of the architecture arch.
+func VMImageName(arch string) string { return vmImageName(arch) }

@@ -48,7 +48,7 @@ func TestMain(m *testing.M) {
 }
 
 // helper starts this program again in a job with limits, and lets it go on.
-func helper(t *testing.T, mode string, job *jobobject.Job) (*exec.Cmd, io.WriteCloser, *bufio.Reader) {
+func helper(t *testing.T, mode string, job *jobobject.Limited) (*exec.Cmd, io.WriteCloser, *bufio.Reader) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
@@ -91,7 +91,7 @@ func check(t *testing.T, err error) {
 func TestExceededTellsOfMoreMemory(t *testing.T) {
 	t.Parallel()
 
-	job, err := jobobject.New(jobobject.Limits{Memory: limit, Processes: 1})
+	job, err := jobobject.NewLimited(jobobject.Limits{Memory: limit, Processes: 1})
 	if err != nil || job == nil {
 		t.Fatal(err)
 
@@ -113,7 +113,7 @@ func TestExceededTellsOfMoreMemory(t *testing.T) {
 func TestCloseEndsTheProcess(t *testing.T) {
 	t.Parallel()
 
-	job, err := jobobject.New(jobobject.Limits{Memory: limit, Processes: 1})
+	job, err := jobobject.NewLimited(jobobject.Limits{Memory: limit, Processes: 1})
 	if err != nil || job == nil {
 		t.Fatal(err)
 
