@@ -47,6 +47,15 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
+// IssuedPlaceholder The generated substitute and the names that the supervisor sets in the main container.
+type IssuedPlaceholder struct {
+	// EnvNames The names of the main container's variables for a credential placeholder.
+	EnvNames PlaceholderEnvNames `json:"envNames"`
+
+	// Value The substitute to put in each variable.
+	Value string `json:"value"`
+}
+
 // IssuedToken One new token.
 type IssuedToken struct {
 	// Audience The service that a token is for.
@@ -58,6 +67,9 @@ type IssuedToken struct {
 	// Token A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
 	Token SignedToken `json:"token"`
 }
+
+// PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
+type PlaceholderEnvNames = common.PlaceholderEnvNames
 
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping

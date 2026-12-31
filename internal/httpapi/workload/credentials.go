@@ -48,11 +48,19 @@ func (h *Handler) GetInstanceCredentials(
 func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResponse {
 	list := make(sdk.CredentialList, 0, len(credentials))
 	for _, credential := range credentials {
-		list = append(list, sdk.Credential{
-			Name:  credential.Name,
-			Kind:  credential.Kind,
-			Token: sdk.Token(credential.Token.Reveal()),
-		})
+		entry := sdk.Credential{
+			Name:        credential.Name,
+			Kind:        credential.Kind,
+			Token:       sdk.Token(credential.Token.Reveal()),
+			Placeholder: nil,
+		}
+		if credential.Placeholder != nil {
+			entry.Placeholder = &sdk.IssuedPlaceholder{
+				EnvNames: credential.Placeholder.EnvNames, Value: credential.Placeholder.Value,
+			}
+		}
+
+		list = append(list, entry)
 	}
 
 	return GetInstanceCredentials200JSONResponse{

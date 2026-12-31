@@ -55,7 +55,7 @@ func sqliteDatabase(t *testing.T) storetest.Database {
 	t.Helper()
 
 	// Nothing here has to survive a failure of the machine.
-	path := sqlitetest.Path(t) + "?_pragma=busy_timeout(5000)&_synchronous=off"
+	path := sqlitetest.FastPath(t)
 
 	return database("sqlite", path, sqlite.Open)
 }

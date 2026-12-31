@@ -47,9 +47,11 @@ func (Resolver) HostConfigFiles(lookup Lookup, family string) ([]string, error) 
 func (Resolver) AllowRelativeAssets() bool { return allowRelativeAssets }
 
 // PrepareDirectory creates a private directory. Linux and macOS also refuse a
-// symbolic link or another user's directory, and set the mode to 0700.
+// symbolic link or another user's directory, and set the mode to 0700. Windows gives the
+// directory that it creates an access list of its own, and leaves one that's there as it
+// is, so whoever relies on the list reads it back with files.CheckPrivate.
 func PrepareDirectory(path string) error {
-	err := os.MkdirAll(path, privateMode)
+	err := makeDirectory(path)
 	if err != nil {
 		return fmt.Errorf("create directory: %w", err)
 	}

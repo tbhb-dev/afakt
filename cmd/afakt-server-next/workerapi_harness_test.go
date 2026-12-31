@@ -438,7 +438,7 @@ func (s *testServer) serveOnLoopback(
 			Addresses: []string{"127.0.0.1:0"},
 			Streams:   streams,
 			Caller: func(*http.Request) (httpserver.Caller, error) {
-				return httpserver.Caller{UID: 0}, nil
+				return httpserver.Caller{Actor: "uid:0"}, nil
 			},
 		},
 	)
