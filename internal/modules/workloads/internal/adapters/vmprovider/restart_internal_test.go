@@ -30,6 +30,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
+// socketsFolder is a relative folder of control sockets.
+const socketsFolder = "sockets"
+
 // aWorker is the worker of anIntent in its run with this number.
 func aWorker(run int64) workloads.Claim {
 	var worker workloads.Claim
@@ -55,7 +58,7 @@ func supervise3(t *testing.T) supervised {
 	provider, instance := claimedInstance(t, time.Time{})
 	// A whole path can be too long for a socket, so this one is relative to the
 	// folder that the test is in.
-	provider.Sockets = "sockets"
+	provider.Sockets = socketsFolder
 
 	var plan boot
 
@@ -289,17 +292,23 @@ func (test limitCase) run(t *testing.T) {
 
 	var ended []time.Duration
 
-	done := make(chan struct{})
-	defer close(done)
+	done, failed := make(chan struct{}), make(chan error, 1)
 
-	go endAtLimit(done, rec, func(grace time.Duration) {
-		if grace == workloads.DefaultTerminationGrace {
-			ended = append(ended, time.Since(start))
-		}
-	})
+	go func() {
+		failed <- endAtLimit(done, rec, func(grace time.Duration) {
+			if grace == workloads.DefaultTerminationGrace {
+				ended = append(ended, time.Since(start))
+			}
+		})
+	}()
 
 	time.Sleep(3 * time.Hour)
 	synctest.Wait()
+	close(done)
+
+	if failure := <-failed; failure != nil {
+		t.Error(failure)
+	}
 
 	var record caused
 

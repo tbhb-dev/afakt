@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -56,18 +55,26 @@ func (r *recorder) adopt(worker string, run int64) bool {
 
 	if run > r.run {
 		r.run = run
-
-		// The supervisor's memory decides, so a full disk can't stop a stop.
-		err := r.writer.Replace(
+		// The supervisor's memory decides, so a full disk can't stop a stop. The
+		// failure shows when the supervisor ends.
+		r.unrecorded = r.writer.Replace(
 			filepath.Join(r.dir, runRecord), []byte(strconv.FormatInt(run, 10)),
 		)
-		// ast-grep-ignore: fault-handling-002 -- The supervisor keeps the run in memory too.
-		if err != nil {
-			slog.Warn("the worker's run not recorded", "folder", r.dir, "reason", err)
-		}
 	}
 
 	return true
+}
+
+// runFailure is why the record of the newest run isn't on the disk, or nil.
+func (r *recorder) runFailure() error {
+	if r == nil {
+		return nil
+	}
+
+	r.owner.Lock()
+	defer r.owner.Unlock()
+
+	return errors.Join(r.unrecorded)
 }
 
 func (r *recorder) newestRun() int64 {

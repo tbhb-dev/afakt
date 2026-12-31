@@ -14,21 +14,16 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 )
 
-// fakeSystemdRun puts a systemd-run on the PATH that ends with status.
-func fakeSystemdRun(t *testing.T, status string) string {
+// fakeSystemdRun makes a folder whose systemd-run is program, which ends at once.
+func fakeSystemdRun(t *testing.T, program string) string {
 	t.Helper()
 
-	dir := t.TempDir()
-	path := filepath.Join(dir, "systemd-run")
+	path := filepath.Join(t.TempDir(), "systemd-run")
 
-	//nolint:gosec // A test's own program, which it has to run.
-	err := os.WriteFile(path, []byte("#!/bin/sh\nexit "+status+"\n"), 0o700)
+	err := os.Symlink(program, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	t.Setenv("PATH", dir)
-	t.Setenv("XDG_RUNTIME_DIR", dir)
 
 	return path
 }
@@ -36,7 +31,10 @@ func fakeSystemdRun(t *testing.T, status string) string {
 // Liveness: with a user manager, the program starts in a scope of its own, which
 // keeps running when the kernel ends one of its processes for its memory.
 func TestLeaveService(t *testing.T) {
-	systemdRun := fakeSystemdRun(t, "0")
+	systemdRun := fakeSystemdRun(t, "/bin/true")
+	t.Setenv("PATH", filepath.Dir(systemdRun))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Dir(systemdRun))
+
 	command := exec.CommandContext(t.Context(), "/opt/afakt-workload", "--flag")
 
 	err := osdrivers.LeaveService(t.Context(), command, "afakt-instance-one")
@@ -60,7 +58,10 @@ func TestLeaveService(t *testing.T) {
 
 // Safety: without a user manager, the program starts as it would have.
 func TestLeaveServiceWithoutUserManager(t *testing.T) {
-	fakeSystemdRun(t, "1")
+	systemdRun := fakeSystemdRun(t, "/bin/false")
+	t.Setenv("PATH", filepath.Dir(systemdRun))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Dir(systemdRun))
+
 	command := exec.CommandContext(t.Context(), "/opt/afakt-workload")
 
 	err := osdrivers.LeaveService(t.Context(), command, "afakt-instance-one")

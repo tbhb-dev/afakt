@@ -125,14 +125,6 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 	}
 
 	gate := new(mainGate)
-
-	// The limits of the receipt hold also while no worker runs.
-	if plan.records != nil {
-		go endAtLimit(stopping.stopped.Done(), plan.records, func(grace time.Duration) {
-			gate.endMain(stopping, grace)
-		})
-	}
-
 	room := newReception()
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
@@ -147,9 +139,37 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	finish := plan.finish(room, stopping)
 
-	return stopping.see(room, func(ctx context.Context) error {
+	limited, unwatch := watchLimit(stopping, gate, plan.records)
+
+	err = stopping.see(room, func(ctx context.Context) error {
 		return plan.run(ctx, room, gate, superviseFn, driver, finish)
 	})
+
+	unwatch()
+
+	return errors.Join(err, <-limited, plan.records.runFailure())
+}
+
+// watchLimit holds the limits of the receipt also while no worker runs, until
+// unwatch. The channel then gets what failed.
+func watchLimit(stopping *halt, gate *mainGate, records *recorder) (<-chan error, func()) {
+	failed := make(chan error, 1)
+
+	if records == nil {
+		failed <- nil
+
+		return failed, func() {}
+	}
+
+	watching, unwatch := context.WithCancel(stopping.stopped)
+
+	go func() {
+		failed <- endAtLimit(watching.Done(), records, func(grace time.Duration) {
+			go gate.endMain(stopping, grace)
+		})
+	}()
+
+	return failed, unwatch
 }
 
 // reception is where a supervisor's clients get to the guest.

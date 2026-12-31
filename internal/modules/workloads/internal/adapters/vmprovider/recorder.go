@@ -29,7 +29,8 @@ type recorder struct {
 	owner sync.Mutex // Guards run, and the write of its record.
 	// run is the highest one of the worker's program that the workload has heard
 	// of: at first that of the boot.
-	run int64
+	run        int64
+	unrecorded error // Why the record of run isn't on the disk.
 
 	ran       chan struct{} // Closes once startedAt is set.
 	once      sync.Once

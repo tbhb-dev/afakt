@@ -42,12 +42,8 @@ func (r Reporter) adoptAll(ctx context.Context, log *slog.Logger) {
 			continue
 		}
 
-		err := r.adoptOne(ctx, log, instance)
-		// ast-grep-ignore: fault-handling-002 -- The work on the folders tries again.
-		if err != nil {
-			log.WarnContext(ctx, "supervisor not adopted yet",
-				"instance", instance.InstanceID, "error", err)
-		}
+		// What fails here, the work on the folders tries again, and logs then.
+		_ = r.adoptOne(ctx, log, instance)
 	}
 }
 

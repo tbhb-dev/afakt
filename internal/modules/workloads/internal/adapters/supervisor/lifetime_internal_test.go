@@ -17,9 +17,11 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/httpapi/guest"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
@@ -293,6 +295,32 @@ func TestSuperviseImageCommand(t *testing.T) {
 	if create == nil || !slices.Equal(create.Args, []string{"/usr/bin/image-default"}) {
 		t.Fatalf("the guest got %+v", create)
 	}
+}
+
+func TestReceiptDeadlineWithoutServer(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var receipt workloads.Receipt
+
+		receipt.Deadline = time.Now().Add(time.Second)
+
+		ctx, cancel := lifetime(t.Context(), receipt)
+		defer cancel()
+
+		select {
+		case <-ctx.Done():
+			t.Fatal("the workload ended before its deadline")
+		default:
+		}
+
+		<-ctx.Done()
+
+		end := receipt.Deadline.Add(limitBackstop)
+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) || !time.Now().Equal(end) {
+			t.Fatal("the session did not end a backstop after the receipt's deadline")
+		}
+	})
 }
 
 func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {

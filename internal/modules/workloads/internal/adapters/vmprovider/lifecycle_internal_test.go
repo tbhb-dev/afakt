@@ -71,7 +71,7 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	defer cancel()
 
 	provider, instance := claimedInstance(t, time.Time{})
-	provider.Sockets = "sockets"
+	provider.Sockets = socketsFolder
 
 	plan := claimedBootPlan(t, instance, provider.controlSocket(instance.Dir))
 	t.Chdir(instance.Dir)
@@ -121,7 +121,7 @@ func TestSupervisorEndsItsWorkloadAtTheDeadline(t *testing.T) {
 	defer cancel()
 
 	provider, instance := claimedInstance(t, time.Now().Add(2*time.Second).UTC().Round(0))
-	provider.Sockets = "sockets"
+	provider.Sockets = socketsFolder
 
 	claimedBootPlan(t, instance, provider.controlSocket(instance.Dir))
 	t.Chdir(instance.Dir)

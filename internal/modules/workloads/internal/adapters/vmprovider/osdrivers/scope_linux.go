@@ -14,26 +14,18 @@ import (
 	"time"
 )
 
-// probeLimit is how long the user manager has to make a scope for nothing.
-const probeLimit = 5 * time.Second
-
-// scopeArguments make a scope that may have cgroups of its own, and in which the
-// kernel's end of one process for its memory doesn't end the others.
-func scopeArguments() []string {
-	return []string{
-		"--user", "--scope", "--quiet", "--collect",
-		"--property=Delegate=yes", "--property=OOMPolicy=continue",
-	}
-}
+const (
+	// probeLimit is how long the user manager has to make a scope for nothing.
+	probeLimit = 5 * time.Second
+	// A scope may have cgroups of its own, and the kernel's end of one process in
+	// it for its memory doesn't end the others.
+	delegate  = "--property=Delegate=yes"
+	oomPolicy = "--property=OOMPolicy=continue"
+)
 
 // leaveService starts command through systemd-run, which makes the scope, keeps the
 // inherited files, and then becomes the command with the same process ID.
 func leaveService(ctx context.Context, command *exec.Cmd, unit string) error {
-	systemdRun, err := exec.LookPath("systemd-run")
-	if err != nil {
-		return fmt.Errorf("no systemd: %w", err)
-	}
-
 	runtime := os.Getenv("XDG_RUNTIME_DIR")
 	if runtime == "" {
 		runtime = filepath.Join("/run/user", strconv.Itoa(os.Getuid()))
@@ -45,8 +37,8 @@ func leaveService(ctx context.Context, command *exec.Cmd, unit string) error {
 	ctx, cancel := context.WithTimeout(ctx, probeLimit)
 	defer cancel()
 
-	//nolint:gosec // The program is systemd-run, with fixed arguments.
-	probe := exec.CommandContext(ctx, systemdRun, append(scopeArguments(), "--", "true")...)
+	probe := exec.CommandContext(ctx, "systemd-run",
+		"--user", "--scope", "--quiet", "--collect", delegate, oomPolicy, "--", "true")
 	probe.Env = append(probe.Environ(), manager)
 
 	output, err := probe.CombinedOutput()
@@ -54,10 +46,12 @@ func leaveService(ctx context.Context, command *exec.Cmd, unit string) error {
 		return fmt.Errorf("no systemd user manager: %w: %s", err, bytes.TrimSpace(output))
 	}
 
-	args := append([]string{systemdRun}, scopeArguments()...)
-	args = append(args, "--unit="+unit, "--", command.Path)
+	args := []string{
+		probe.Path, "--user", "--scope", "--quiet", "--collect", delegate, oomPolicy,
+		"--unit=" + unit, "--", command.Path,
+	}
 	command.Args = append(args, command.Args[1:]...)
-	command.Path = systemdRun
+	command.Path = probe.Path
 	command.Env = append(command.Environ(), manager)
 
 	return nil

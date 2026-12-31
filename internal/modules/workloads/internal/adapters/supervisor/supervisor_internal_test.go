@@ -28,7 +28,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -261,32 +260,6 @@ func TestSuperviseRefusesStart(t *testing.T) {
 			fixture.noSecretInFiles()
 		})
 	}
-}
-
-func TestReceiptDeadlineWithoutServer(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		var receipt workloads.Receipt
-
-		receipt.Deadline = time.Now().Add(time.Second)
-
-		ctx, cancel := lifetime(t.Context(), receipt)
-		defer cancel()
-
-		select {
-		case <-ctx.Done():
-			t.Fatal("the workload ended before its deadline")
-		default:
-		}
-
-		<-ctx.Done()
-
-		end := receipt.Deadline.Add(limitBackstop)
-		if !errors.Is(ctx.Err(), context.DeadlineExceeded) || !time.Now().Equal(end) {
-			t.Fatal("the session did not end a backstop after the receipt's deadline")
-		}
-	})
 }
 
 type observedListener struct {
