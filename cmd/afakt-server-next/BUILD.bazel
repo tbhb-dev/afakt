@@ -18,6 +18,10 @@ go_binary(
         "@platforms//os:macos": "off",
         "//conditions:default": "on",
     }),
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
@@ -29,10 +33,6 @@ go_binary(
     embed = [":afakt-server-next_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
     pure = "on",
-    visibility = [
-        "//:__pkg__",
-        "//test/e2e/bundle:__pkg__",
-    ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
