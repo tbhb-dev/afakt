@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+delete:
+  operationId: deleteWorkerToken
+  summary: End a worker token that nobody has used.
+  description: >-
+    Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+  parameters:
+    - {$ref: ../parameters/WorkerTokenID.yaml}
+  responses:
+    '204':
+      description: The token works no longer.
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no worker token has this ID.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerTokenUsed: a worker has joined with it. To end that worker, remove it.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: >-
+      The server writes no audit record yet. Planned: worker-tokens.delete, with the token's ID and who ended it.
