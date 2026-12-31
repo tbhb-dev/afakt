@@ -59,4 +59,9 @@ type WorkloadGrants interface {
 	// doesn't have, [ErrNotAllowed] for another type, and [ErrUnusable] for a secret whose
 	// state rules out its value.
 	GrantWorkload(ctx context.Context, projectID string, names []string) (map[string]Data, error)
+	// CheckWorkloadPlaceholder checks the named secret's type and provider without opening it.
+	CheckWorkloadPlaceholder(ctx context.Context, projectID, name string) error
+	// WorkloadPlaceholder generates a substitute for the type. It returns empty
+	// when the type's provider cannot generate one.
+	WorkloadPlaceholder(kind Type) string
 }

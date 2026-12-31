@@ -87,7 +87,9 @@ func (d *delivery) sendOutput(
 			return fmt.Errorf("send %s: %w", stream, err)
 		}
 
-		output.Missing = output.Missing || (instance.Marker && result.ExitCode == nil)
+		// The result has no exit code after a stop, so the folder's record says
+		// whether a command that may have run ended with all its output.
+		output.Missing = output.Missing || (instance.Marker && instance.ExitCode == nil)
 
 		if stream == workloads.Stdout {
 			result.Stdout = output
