@@ -8,6 +8,7 @@ import re
 import runpy
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path("ci/release").resolve()))
 
-import prune  # noqa: F401  # coverage measures the module by this name
+import prune  # coverage measures the module by this name
 
 BASE = "/orgs/tbhb-dev/packages/container"
 OTHERS = ("afakt", "afakt-workload", "afakt-guest-init")
@@ -335,6 +336,38 @@ def test_a_dry_run_shows_what_the_ceiling_takes_and_leaves_behind(
         "afakt-server: 1 leftover versions with 2000000000 bytes",
     ):
         assert any(line.startswith(expected) for line in lines), expected
+
+
+@pytest.mark.parametrize(
+    ("answer", "misses", "pauses"),
+    [
+        ("not found", 1, [2]),
+        ("not found", 6, [2, 4, 8, 16, 32]),
+        ("unauthorized", 1, []),  # Only "not found" gets another try.
+    ],
+)
+def test_a_manifest_that_is_not_found_is_read_again(
+    answer: str, misses: int, pauses: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited: list[float] = []
+    reads: list[str] = []
+
+    def oras(command: tuple[str, ...], **_: object) -> str:
+        reads.append(command[-1])
+        if len(reads) <= misses:
+            stderr = f"{command[-1]}: {answer}"
+            raise subprocess.CalledProcessError(1, command, stderr=stderr)
+        return "{}"
+
+    monkeypatch.setattr(subprocess, "check_output", oras)
+    monkeypatch.setattr(time, "sleep", waited.append)
+    if len(pauses) < misses:
+        with pytest.raises(subprocess.CalledProcessError):
+            prune.read_manifests("afakt", ["sha256:1"])
+    else:
+        assert prune.read_manifests("afakt", ["sha256:1"]) == {"sha256:1": {}}
+    assert waited == pauses
+    assert len(reads) == len(pauses) + 1
 
 
 @pytest.mark.parametrize(
