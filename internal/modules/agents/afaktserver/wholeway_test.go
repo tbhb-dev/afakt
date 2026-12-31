@@ -291,7 +291,7 @@ func TestRefusedLaunch(t *testing.T) {
 	t.Parallel()
 
 	for reason, refusal := range map[string]error{
-		"workload-not-started":       workloads.ErrInvalidWorkload,
+		"workload-not-started": workloads.ErrInvalidWorkload,
 	} {
 		t.Run(reason, func(t *testing.T) {
 			t.Parallel()

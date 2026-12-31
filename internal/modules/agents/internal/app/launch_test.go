@@ -161,7 +161,7 @@ func TestSubmitWorkspace(t *testing.T) {
 
 	launch := asked()
 	launch.Workspace = &workloads.JobWorkspace{Git: &workloads.JobGit{
-		Repository: "http://example.test/widgets.git",
+		Repository: "http://example.test/widgets.git", Ref: "", Branch: "", CreateBranch: false,
 	}}
 	found := &profiles{state: models.StateReady, err: nil, reads: 0}
 
