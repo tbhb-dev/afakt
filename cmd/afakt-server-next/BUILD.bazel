@@ -178,7 +178,6 @@ go_test(
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
         "//internal/platform/events/nats",
-        "//internal/platform/httpserver",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/spiffe",
         "//internal/platform/temporalserver",

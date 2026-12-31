@@ -220,12 +220,6 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 		}
 	}
 
-	// Where the server can't name a caller, it refuses each one before it looks for a
-	// route.
-	if !server.namesCallers() {
-		return
-	}
-
 	link := unixClient(filepath.Join(server.dir, linkSocketFile))
 
 	for _, route := range []string{
