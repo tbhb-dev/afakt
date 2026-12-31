@@ -137,6 +137,15 @@ func needsPeer(t *testing.T) {
 	}
 }
 
+// needsUnelevated skips a test that runs the whole worker with this process's token.
+func needsUnelevated(t *testing.T) {
+	t.Helper()
+
+	if process.Self().IsElevated() {
+		t.Skip("this process is elevated, and the worker refuses that")
+	}
+}
+
 func TestCLI(t *testing.T) {
 	t.Parallel()
 	needsUnixPaths(t)
@@ -732,6 +741,7 @@ func TestShutdownOrder(t *testing.T) {
 }
 
 func TestModuleErrorStopsWorker(t *testing.T) {
+	needsUnelevated(t)
 	t.Setenv("TMPDIR", "/tmp")
 
 	dataDir := t.TempDir()

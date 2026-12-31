@@ -68,10 +68,11 @@ func paused(ctx context.Context, pid int) bool {
 	return err == nil && bytes.ContainsAny(state, "TtX")
 }
 
-// unelevated stands for a token, which these systems don't have.
-type unelevated struct{}
+// Unelevated stands for a token, which these systems don't have.
+type Unelevated struct{}
 
-func (unelevated) IsElevated() bool { return false }
+// IsElevated is false: only Windows has elevated tokens, so root doesn't count.
+func (Unelevated) IsElevated() bool { return false }
 
-//nolint:ireturn // Each system has a token of its own.
-func self() Token { return unelevated{} }
+// Self returns this process's token.
+func Self() Unelevated { return Unelevated{} }

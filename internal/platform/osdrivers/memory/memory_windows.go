@@ -19,10 +19,9 @@ type status struct {
 func total() (uint64, error) {
 	var memory status
 
-	memory.length = uint32(unsafe.Sizeof(memory)) //nolint:gosec // The function takes the size.
+	memory.length = uint32(unsafe.Sizeof(memory))
 	read := windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
 
-	//nolint:gosec // The function takes a pointer to the structure.
 	done, _, err := read.Call(uintptr(unsafe.Pointer(&memory)))
 	if done == 0 {
 		return 0, fmt.Errorf("GlobalMemoryStatusEx: %w", err)

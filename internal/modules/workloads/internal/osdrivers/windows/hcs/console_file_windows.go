@@ -5,6 +5,7 @@ package hcs
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -37,7 +38,7 @@ func (c *consoleFile) Write(data []byte) (int, error) {
 	if !c.begun {
 		err := os.WriteFile(c.path, nil, privateFile)
 		if err != nil {
-			return 0, err //nolint:wrapcheck // It names the path, and capture adds "write".
+			return 0, fmt.Errorf("empty the console file: %w", err)
 		}
 
 		c.begun = true
@@ -45,7 +46,7 @@ func (c *consoleFile) Write(data []byte) (int, error) {
 
 	file, err := os.OpenFile(c.path, os.O_WRONLY|os.O_APPEND, privateFile)
 	if err != nil {
-		return 0, err //nolint:wrapcheck // It names the path, and capture adds "write".
+		return 0, fmt.Errorf("open the console file: %w", err)
 	}
 
 	written, err := file.Write(data)

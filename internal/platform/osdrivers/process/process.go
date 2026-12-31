@@ -28,10 +28,6 @@ var ErrElevated = errors.New("this process has an administrator's rights")
 // Token is the access token of a process, as Windows has one.
 type Token interface{ IsElevated() bool }
 
-// Self returns this process's token. Only on Windows can it be elevated, so
-// root on Linux or macOS doesn't count.
-func Self() Token { return self() }
-
 // RefuseElevated fails with [ErrElevated] if token is elevated. Nothing turns it off.
 func RefuseElevated(token Token) error {
 	if token.IsElevated() {
