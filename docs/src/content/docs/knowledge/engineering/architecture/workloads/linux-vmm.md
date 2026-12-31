@@ -173,7 +173,7 @@ The sandbox around the proxy comes in a [later step](../../../rfcs/0019-workload
 | Time | `clock_gettime`, `timer_create`, `timer_settime`, `timer_delete`, `setitimer` |
 | Go's runtime | `sched_yield`, `sched_getaffinity`, `getpid`, `getppid`, `gettid`, `rt_sigaction`, `rt_sigprocmask`, `rt_sigreturn`, `sigaltstack`, `munmap`, `madvise`, `exit`, `exit_group` |
 | Socket details | `getsockopt`, `getsockname`, `getpeername` |
-| Network | `connect`, `sendto`, `sendmsg` |
+| Network | `connect` |
 
 Some calls depend on their arguments:
 
@@ -182,18 +182,23 @@ Some calls depend on their arguments:
 | `mmap`, `mprotect` | Without `PROT_EXEC` |
 | `clone` | Threads only. `clone3` gets `ENOSYS` |
 | `tgkill` | Only the proxy's own process |
-| `socket` | TCP and UDP over IPv4 and IPv6 only |
+| `socket` | TCP and UDP over IPv4 and IPv6 only, and the protocol has to be 0, TCP, or UDP |
 | `fcntl` | `F_GETFL`, `F_SETFL`, `F_GETFD`, `F_SETFD`, `F_DUPFD_CLOEXEC` |
-| `setsockopt` | The levels `SOL_SOCKET` and `IPPROTO_TCP` |
+| `setsockopt` | The levels `SOL_SOCKET` and `IPPROTO_TCP`. At the level `IPPROTO_IPV6`, only `IPV6_V6ONLY` |
 | `prctl` | `PR_SET_VMA`, which names memory. The proxy can't clear its parent-death signal |
 
 - **It's an allow list because a deny list failed.** In a test, the filter only refused `connect` and the calls that send. `io_uring` then sent data to another address.
-- **Still refused are** files, programs, Unix sockets, `netlink`, `vsock`, raw sockets, and `io_uring`.
+- **The protocol needs a check of its own.** With only the family and the type, a socket for pings got through in a trial.
+- **`connect` is the only call of the network.** No connection in a trial called `sendto` or `sendmsg`. With them, a hostile program got a UDP listener in the full sandbox. Without them, the filter killed it.
+- **Go sets `IPV6_V6ONLY` on every IPv6 socket.** In a trial without that option, the first such socket killed the proxy.
+- **Still refused are** files, programs, Unix sockets, `netlink`, `vsock`, raw sockets, sockets for pings, and `io_uring`.
 - **The filter doesn't sort addresses.** It can't read them, and the proxy checks each one itself.
-- **Landlock comes on top,** with a rule set that doesn't grant any file. From version 8, it applies [to all threads at once](https://docs.kernel.org/userspace-api/landlock.html). The filter does the same with `SECCOMP_FILTER_FLAG_TSYNC`.
-- **The filter exists for x86_64 only.**
+- **Landlock comes on top.** It handles the rights on files, listening on TCP, abstract Unix sockets, and signals, and doesn't allow any of them. It doesn't handle outgoing TCP, because the filter allows that. From version 8, it applies [to all threads at once](https://docs.kernel.org/userspace-api/landlock.html). The filter does the same with `SECCOMP_FILTER_FLAG_TSYNC`.
+- **The filter exists for x86_64 only.** Nobody has tried `arm64`.
 - **There's no self-test,** unlike on the other systems. The kernel reports a filter that it can't install.
-- **Nobody has tried the list with a network.** A [trial with a hostile program](../../../rfcs/0019-workload-trust-boundary/steps.md#trials) has to show that the proxy connects, and that the program still can't open a file or start a program.
+- **A trial on Linux used the list with a network,** and ran a hostile program in the proxy's place. The sandbox refused everything on the list of what it has to refuse. Raw sockets, `unshare`, and `vsock` also failed without the sandbox. Those three don't prove anything.
+- **The proxy has to do some work [before the filter is on](../../../rfcs/0019-workload-trust-boundary/processes.md#before-the-proxy-locks-itself-in),** or a later call kills the proxy.
+- **The trial didn't try** the supervisor's own unit against a hostile hypervisor process.
 
 ### Supervisor
 
@@ -368,3 +373,4 @@ The driver links to the initrd that has the guest's key. When the guest has sign
 - **A pause doesn't exist.** A guest that has to go gets killed.
 - **The driver has no use for the API socket yet,** because all disks are there at boot.
 - **There's no proxy.** The supervisor reads the guest's messages itself.
+- **The proxy of the new tree, `afakt-workload-proxy-next`, hasn't run in this filter.** It looks up names with the host's file and lists the network interfaces. It also dials the server by itself. In this filter, each of these would end it. It still has to take the server's connection, and the host's networks and name servers, [from the supervisor](../../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor). It also has to do the [steps before it locks itself in](../../../rfcs/0019-workload-trust-boundary/processes.md#before-the-proxy-locks-itself-in).
