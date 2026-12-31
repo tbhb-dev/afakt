@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[Unit]
+Description=Afakt server (next)
+StartLimitIntervalSec=0
+
+[Service]
+Environment=AFAKT_NEXT_CONFIG=%h/afakt-next/server.toml
+ExecStart=%h/.local/share/afaktup-next/current/afakt-server-next --data-dir %h/afakt-next/server --secrets-key-file %h/afakt-next/secrets.key --health-address 127.0.0.1:9450
+Restart=always
+RestartSec=10s
+UMask=0077
+SyslogIdentifier=afakt-server-next
+
+[Install]
+WantedBy=default.target
