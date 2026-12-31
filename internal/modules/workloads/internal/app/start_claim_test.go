@@ -69,6 +69,7 @@ func TestClaim(t *testing.T) {
 			Run:        2,
 			ClaimedAt:  time.Now(),
 			Deadline:   time.Now().Add(time.Hour),
+			ExpiresAt:  time.Time{},
 			Stopped:    false,
 			Command:    []string{"claude", "--print"},
 			LLMProfile: "claude-code:primary",
@@ -335,11 +336,13 @@ func TestPreparation(t *testing.T) {
 	}
 
 	want := workloads.Preparation{
-		WorkloadID:  "a",
-		Image:       "i",
-		ImageDigest: "d",
-		VCPUs:       2,
-		Memory:      "8GiB",
+		WorkloadID:     "a",
+		Image:          "i",
+		ImageDigest:    "d",
+		VCPUs:          2,
+		Memory:         "8GiB",
+		WorkspaceBytes: 0,
+		ScratchBytes:   0,
 	}
 
 	var none workloads.Preparation

@@ -13,6 +13,7 @@ go_library(
     visibility = ["//internal/modules/models:__subpackages__"],
     deps = [
         "//internal/platform/cli",
+        "//internal/platform/cli/serverfailure",
         "//sdk/go",
         "//sdk/go/models",
         "//sdk/go/secrets",

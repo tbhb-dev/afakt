@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
@@ -51,7 +52,7 @@ func run(ctx context.Context, process cli.Process) int {
 
 	// A failed request can be from another version of the server.
 	if err != nil && server != nil {
-		err = cli.ExplainVersion(ctx, server, process.Version, err)
+		err = serverfailure.ExplainVersion(ctx, server, process.Version, err)
 	}
 
 	// A command that ran has its own format in the error. This is for the errors before that.

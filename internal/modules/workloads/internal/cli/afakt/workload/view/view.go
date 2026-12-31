@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -98,22 +99,22 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 func Run(ctx context.Context, server Server, request Request) error {
 	workloadResp, err := server.GetWorkloadWithResponse(ctx, request.ID)
 	if err != nil {
-		return cli.ServerError(err)
+		return serverfailure.ServerError(err)
 	}
 
 	found := workloadResp.JSON200
 	if found == nil {
-		return cli.AnswerError()
+		return serverfailure.AnswerError()
 	}
 
 	startResp, err := server.GetWorkloadStartWithResponse(ctx, found.Id, found.FirstStartID)
 	if err != nil {
-		return cli.ServerError(err)
+		return serverfailure.ServerError(err)
 	}
 
 	start := startResp.JSON200
 	if start == nil {
-		return cli.AnswerError()
+		return serverfailure.AnswerError()
 	}
 
 	if request.Format == cli.ModeJSON {

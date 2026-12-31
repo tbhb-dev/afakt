@@ -105,6 +105,101 @@ func TestFolderResult(t *testing.T) {
 	})
 }
 
+// A virtual machine that's gone without an exit code or a marker never got to
+// the point where a command may run.
+func TestFolderResultNotStarted(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Gone = true
+
+	result, decided := folder.Result()
+	if !decided || result.Reason != workloads.NotStartedReason {
+		t.Errorf("decided %t with reason %q", decided, result.Reason)
+	}
+}
+
+// A marker without an exit code means that the main process is lost, and an exit
+// code needs no reason.
+func TestFolderResultAfterMarker(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Marker = true
+
+	if _, decided := folder.Result(); decided {
+		t.Error("decided before the virtual machine is gone")
+	}
+
+	folder.Gone = true
+
+	result, decided := folder.Result()
+	if !decided || result.Reason != workloads.LostReason {
+		t.Errorf("without an exit code: decided %t with reason %q", decided, result.Reason)
+	}
+
+	folder.ExitCode = new(3)
+
+	result, decided = folder.Result()
+	if !decided || result.Reason != "" || result.ExitCode != folder.ExitCode {
+		t.Errorf("with an exit code: decided %t, result %+v", decided, result)
+	}
+}
+
+// A held start is preparing, then starting at its marker, running once its start
+// time is known, and ending once it has an exit code.
+func TestFolderEntryPhases(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Held = true
+
+	if got := folder.Entry().Phase; got != workloads.PhasePreparing {
+		t.Errorf("without a marker: %q", got)
+	}
+
+	folder.Marker = true
+
+	if got := folder.Entry().Phase; got != workloads.PhaseStarting {
+		t.Errorf("with a marker: %q", got)
+	}
+
+	folder.StartedAt = time.Unix(100, 0)
+
+	if got := folder.Entry().Phase; got != workloads.PhaseRunning {
+		t.Errorf("with a start time: %q", got)
+	}
+
+	folder.ExitCode = new(3)
+
+	if got := folder.Entry().Phase; got != workloads.PhaseEnding {
+		t.Errorf("with an exit code: %q", got)
+	}
+}
+
+// A start whose virtual machine is gone stays listed until the server has had its
+// last word.
+func TestFolderListedUntilAnswered(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Gone = true
+
+	if !folder.Listed() {
+		t.Error("not listed without an answer")
+	}
+
+	folder.Answer = "ended"
+
+	if folder.Listed() {
+		t.Error("listed after the answer")
+	}
+}
+
 // Only a stop with a number beyond the known one is new.
 func TestNewSince(t *testing.T) {
 	t.Parallel()
@@ -217,4 +312,36 @@ func TestJudgeKeeps(t *testing.T) {
 			)
 		}
 	})
+}
+
+// The earlier limit ends the workload. A zero time sets no limit.
+func TestExpired(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(100, 0)
+	before, after := now.Add(-time.Second), now.Add(time.Second)
+	zero := time.Time{}
+
+	for _, trial := range []struct {
+		deadline, expiry time.Time
+		reason           string
+	}{
+		{zero, zero, ""},
+		{after, after, ""},
+		{now, zero, workloads.DeadlineReason},
+		{zero, now, workloads.ExpiredReason},
+		{before, now, workloads.DeadlineReason},
+		{now, before, workloads.ExpiredReason},
+		{now, now, workloads.DeadlineReason},
+	} {
+		if got := workloads.Expired(now, trial.deadline, trial.expiry); got != trial.reason {
+			t.Errorf(
+				"deadline %v, expiry %v: got %q, want %q",
+				trial.deadline,
+				trial.expiry,
+				got,
+				trial.reason,
+			)
+		}
+	}
 }

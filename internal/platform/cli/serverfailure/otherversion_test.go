@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package cli_test
+package serverfailure_test
 
 import (
 	"context"
@@ -18,6 +18,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -238,9 +239,9 @@ func TestOtherVersion(t *testing.T) {
 
 		synctest.Test(t, func(t *testing.T) {
 			start := time.Now()
-			got := shownFailure(
-				cli.ExplainVersion(t.Context(), &use, ours, cli.ServerError(failure.err)),
-			)
+			got := shownFailure(serverfailure.ExplainVersion(
+				t.Context(), &use, ours, serverfailure.ServerError(failure.err),
+			))
 			after := time.Since(start)
 
 			if got != want || after != took || !slices.Equal(use.asked, asked) {
@@ -260,12 +261,12 @@ func TestOtherVersionKeepsTheCommand(t *testing.T) {
 	versions := "The running afakt server (v1.0.0) is older than this afakt (v1.2.3). " +
 		"Stop the server and start it again: afakt-server-next --data-dir DIR."
 	failure := &cli.ModeError{
-		Err:  &commanded{cause: cli.UnreadError("unknown-result", "Run: afakt-next run")},
+		Err:  &commanded{cause: serverfailure.UnreadError("unknown-result", "Run: afakt-next run")},
 		Mode: cli.OutputMode{Format: cli.ModeJSON, Agent: false},
 	}
 	use := running{reply: reply{http.StatusOK, older}, after: 0, asked: nil}
 
-	got := shownFailure(cli.ExplainVersion(t.Context(), &use, "v1.2.3", failure))
+	got := shownFailure(serverfailure.ExplainVersion(t.Context(), &use, "v1.2.3", failure))
 	want := `{"code":"unknown-result","exit_code":1,"hint":"afakt-next run","message":"` +
 		versions + ` Run: afakt-next run","schema_version":"v1"}` + "\n"
 
@@ -294,33 +295,15 @@ func TestRestate(t *testing.T) {
 		failure error
 		want    string
 	}{
-		{cli.AnswerError(), "error: version-mismatch: It exists." + update + "\n"},
+		{serverfailure.AnswerError(), "error: version-mismatch: It exists." + update + "\n"},
 		{cli.NewCodeError("gone", "no"), "error: gone: It exists.\n"},
 		{io.ErrUnexpectedEOF, "error: failure: unexpected EOF\n"},
 	} {
-		restated := cli.Restate(test.failure, "It exists.")
+		restated := serverfailure.Restate(test.failure, "It exists.")
 
-		got := shownFailure(cli.ExplainVersion(t.Context(), &use, "v1.2.3", restated))
+		got := shownFailure(serverfailure.ExplainVersion(t.Context(), &use, "v1.2.3", restated))
 		if got != test.want {
 			t.Errorf("got %q, want %q", got, test.want)
-		}
-	}
-}
-
-// A shell reads each word back as it was.
-func TestShellWord(t *testing.T) {
-	t.Parallel()
-
-	for word, want := range map[string]string{
-		"afakt-next":         "afakt-next",
-		"/run/a.b/s_1.sock":  "/run/a.b/s_1.sock",
-		"":                   "''",
-		"/Application Sup/s": "'/Application Sup/s'",
-		"it's $HOME;`x`":     "'it'\\''s $HOME;`x`'",
-		"~/s":                "'~/s'",
-	} {
-		if got := cli.ShellWord(word); got != want {
-			t.Errorf("%q: got %s, want %s", word, got, want)
 		}
 	}
 }

@@ -26,6 +26,8 @@ exclude:
   - cmd/afakt-release
   - cmd/afakt-server-next
   - cmd/afakt-watchdog-next
+  - cmd/afakt-workload-next
+  - cmd/afakt-workload-proxy-next
   - cmd/afaktup-next
   - internal/httpapi/system
   - test/e2e/afakt-release
@@ -67,6 +69,7 @@ components:
   af_e2e: {in: test/e2e/af}
   afakt_e2e: {in: test/e2e/afakt}
   workload_e2e: {in: test/e2e/workload}
+  workload_next_e2e: {in: test/e2e/afakt-workload-next}  # it runs the built program
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
   layers_test: {in: test/layers}

@@ -36,6 +36,16 @@ func Listen(ctx context.Context, path string) (net.Listener, error) {
 	return listen(ctx, path)
 }
 
+// Dial opens a local Unix socket within the caller's context.
+func Dial(ctx context.Context, path string) (*net.UnixConn, error) {
+	//nolint:forbidigo // Local sockets use the caller's deadline and fault policy.
+	var dialer net.Dialer
+
+	conn, err := dialer.DialUnix(ctx, "unix", nil, &net.UnixAddr{Net: "unix", Name: path})
+
+	return conn, errors.Join(err)
+}
+
 // Peer returns the user ID of the process at the other end of the Unix socket fd. It
 // always fails on Windows, which can't say who connects.
 func Peer(fd uintptr) (int, error) { return peer(fd) }

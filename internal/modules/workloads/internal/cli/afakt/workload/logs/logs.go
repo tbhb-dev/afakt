@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -180,7 +181,7 @@ func (s *streamReader) readOnce(
 		},
 	)
 	if err != nil {
-		return false, cli.ServerError(err)
+		return false, serverfailure.ServerError(err)
 	}
 
 	defer func() { _ = resp.Body.Close() }()
@@ -195,7 +196,7 @@ func (s *streamReader) readOnce(
 	// What arrived before a failure is written, and the next read goes on after it.
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, want+1))
 	if int64(len(body)) > want {
-		return false, cli.AnswerError()
+		return false, serverfailure.AnswerError()
 	}
 
 	if len(body) > 0 {
@@ -227,7 +228,7 @@ func (s *streamReader) answerHead(
 	end, err := strconv.ParseInt(resp.Header.Get("Afakt-Output-End"), 10, 64)
 	if err != nil || resp.StatusCode != http.StatusOK || !state.Valid() ||
 		end < s.offset || end-s.offset > maxChunk {
-		return "", 0, cli.AnswerError()
+		return "", 0, serverfailure.AnswerError()
 	}
 
 	return state, end, nil
@@ -263,12 +264,12 @@ func (s *streamReader) updateState(state workloads.WorkloadOutputState, atEnd bo
 func Run(ctx context.Context, server Server, request Request) error {
 	workloadResp, err := server.GetWorkloadWithResponse(ctx, request.ID)
 	if err != nil {
-		return cli.ServerError(err)
+		return serverfailure.ServerError(err)
 	}
 
 	found := workloadResp.JSON200
 	if found == nil {
-		return cli.AnswerError()
+		return serverfailure.AnswerError()
 	}
 
 	stdout := &streamReader{

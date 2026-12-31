@@ -56,16 +56,12 @@ func (s *Store) ReadPreparation(
 		return none, err
 	}
 
+	var empty workloads.Preparation
+
 	row := app.PreparationRow{
-		Start:  record,
-		Worker: worker.row(claim.WorkerID),
-		Needs: workloads.Preparation{
-			WorkloadID:  "",
-			Image:       "",
-			ImageDigest: "",
-			VCPUs:       0,
-			Memory:      "",
-		},
+		Start:      record,
+		Worker:     worker.row(claim.WorkerID),
+		Needs:      empty,
 		Unreadable: nil,
 	}
 	row.Needs, row.Unreadable = needs(spec)
