@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"io"
 	"log/slog"
 	"os"
@@ -44,6 +45,24 @@ func capturedModules(captured *moduleDeps) moduleSet {
 	}
 
 	return mods
+}
+
+// temporalFolder returns a new folder for a test that runs the built-in Temporal in it.
+// Temporal keeps its database open until the process ends, and Windows can't remove an
+// open file. So the removal may fail there, which t.TempDir would report as a failure.
+func temporalFolder(t *testing.T) string {
+	t.Helper()
+
+	dir := filepath.Join(os.TempDir(), "server-"+rand.Text())
+
+	err := os.Mkdir(dir, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
 }
 
 // startModuleWorkflow starts the module's workflow on the server's queue, and returns its
@@ -141,7 +160,7 @@ func TestOutsideTemporal(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
 	outside, err := temporalserver.Start(
-		t.Context(), "test", t.TempDir(), slog.New(slog.DiscardHandler),
+		t.Context(), "test", temporalFolder(t), slog.New(slog.DiscardHandler),
 	)
 	if err != nil || outside == nil {
 		t.Fatal(err)

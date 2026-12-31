@@ -315,7 +315,7 @@ func browse(t *testing.T, method, address, target string) webAnswer {
 func TestWebListenerAnswersHealthAndVersionOnly(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	dir := t.TempDir()
+	dir := temporalFolder(t)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -408,7 +408,7 @@ func TestNoWebListenerWithoutOrigin(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	args := []string{"--data-dir=" + t.TempDir(), testHealthFlag}
+	args := []string{"--data-dir=" + temporalFolder(t), testHealthFlag}
 	logs, done := startServerWithLogs(ctx, t, args, defaultModules())
 
 	cancel()
@@ -443,7 +443,7 @@ func TestNoStartWithoutTheWebListener(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dir := t.TempDir()
+	dir := temporalFolder(t)
 	args := []string{"--data-dir=" + dir, testHealthFlag, "--web-origin=" + testOrigin}
 
 	for _, test := range []struct {
