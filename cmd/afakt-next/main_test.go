@@ -19,7 +19,6 @@ import (
 	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
@@ -196,21 +195,9 @@ func TestSocket(t *testing.T) {
 	}
 }
 
-// skipWhileCallersAreRefused skips a test whose command calls the server. On Windows, the
-// client can't name the user at the other end of a socket yet, so it sends nothing.
-func skipWhileCallersAreRefused(t *testing.T) {
-	t.Helper()
-
-	if !callerstest.Named {
-		t.Skip("tbhb-dev/afakt#2500: the client refuses every server on Windows")
-	}
-}
-
 // A request can hold a secret, so it goes only to a process of the same user.
 func TestSameUser(t *testing.T) {
 	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
 	folder, err := testutil.ShortFolder(shortName)
 	if err != nil {
 		t.Fatal(err)
@@ -615,8 +602,6 @@ func assertValueOnce(t *testing.T, requests []recordedRequest, runner *e2eRunner
 // the single secret-create request body.
 func TestEndToEnd(t *testing.T) {
 	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
 	standIn, socketPath := startStandIn(t)
 	runner := &e2eRunner{t: t, socket: socketPath, output: strings.Builder{}, args: nil}
 

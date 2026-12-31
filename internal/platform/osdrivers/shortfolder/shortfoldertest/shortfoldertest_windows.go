@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder"
 )
 
@@ -24,6 +25,17 @@ func Data(t *testing.T) string {
 	// The embedded Temporal keeps its database open until its process ends, so Windows
 	// can't remove all of the folder of a server that ran in this one.
 	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+
+	// A server takes only a folder with its access list, which PrepareDirectory sets
+	// only on a folder that it creates.
+	err = os.Remove(folder)
+	if err == nil {
+		err = folders.PrepareDirectory(folder)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	return folder
 }

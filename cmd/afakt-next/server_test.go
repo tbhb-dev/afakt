@@ -92,8 +92,6 @@ func TestInvocation(t *testing.T) {
 // recommends reaches the same server when a person pastes it.
 func TestRecommendedCommands(t *testing.T) {
 	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
 	const value = "made-up-value-for-this-test"
 
 	standIn := new(standInServer)
@@ -187,8 +185,6 @@ func failsWith(t *testing.T, server otherServer, stdin string, args ...string) s
 // A failed command says both versions and what to do, if the versions differ.
 func TestOtherServerVersion(t *testing.T) {
 	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
 	view := []string{workloadWord, "view", e2eWorkloadID}
@@ -244,8 +240,6 @@ func accepted(then http.HandlerFunc) http.HandlerFunc {
 // The command that goes on from an unread answer stays at the end.
 func TestOtherVersionOfSecretCreate(t *testing.T) {
 	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
 	stderr := failsWith(t, otherServer{newVersion, accepted(unreadable)}, "value",
 		"secret", "create", "github-token", "work")
 
@@ -268,8 +262,6 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 // JSON output stays JSON.
 func TestOtherVersionInJSON(t *testing.T) {
 	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
 	stderr := failsWith(t, otherServer{oldVersion, unknownRoute}, "",
 		"--json", workloadWord, "view", e2eWorkloadID)
 
@@ -281,8 +273,6 @@ func TestOtherVersionInJSON(t *testing.T) {
 // A version mismatch on workload run preserves afakt's exit status 125.
 func TestOtherVersionWorkloadRun(t *testing.T) {
 	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
 	socket := serve(t, shortName, otherServer{oldVersion, unknownRoute})
 
 	status, stdout, stderr := invoke(t, "",
@@ -297,8 +287,6 @@ func TestOtherVersionWorkloadRun(t *testing.T) {
 // TestWorkloadRunEndToEnd exercises workload run over a Unix socket stand-in server.
 func TestWorkloadRunEndToEnd(t *testing.T) {
 	t.Parallel()
-	skipWhileCallersAreRefused(t)
-
 	standIn := new(standInServer)
 	socket := serve(
 		t,

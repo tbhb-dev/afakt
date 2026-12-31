@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/secrets"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 )
 
 const (
@@ -30,11 +31,9 @@ const (
 // launch's repository. A stand-in worker claims it, reads the prompt as the input of its main process, and
 // sends the answer, which the launch's result has.
 func TestAgentLaunchWholeProgram(t *testing.T) {
-	skipWhileCallersAreRefused(t)
-
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 	apiSocket := filepath.Join(dir, apiSocketFile)
 	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
 	transport := unixClient(apiSocket)

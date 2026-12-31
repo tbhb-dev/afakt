@@ -142,8 +142,6 @@ func checkWorkloadResponse(t *testing.T, body []byte, got, want int) {
 }
 
 func TestWorkloadsWholeProgram(t *testing.T) {
-	skipWhileCallersAreRefused(t)
-
 	t.Setenv("TMPDIR", "/tmp")
 
 	dir := shortfoldertest.Data(t)

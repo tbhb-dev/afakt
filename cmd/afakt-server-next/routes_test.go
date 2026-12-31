@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process/processtest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
@@ -58,8 +57,6 @@ func writeTestKeyFile(t *testing.T, dir string) string {
 }
 
 func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
-	skipWhileCallersAreRefused(t)
-
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
 	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
@@ -142,16 +139,12 @@ func TestSecretRoutesRefuseUnknownCaller(t *testing.T) {
 		}
 	}
 
-	// tbhb-dev/afakt#2500: on Windows, the link refuses every caller before it looks for
-	// a route.
-	if callerstest.Named {
-		status, body := doRequest(
-			t, unixClient(filepath.Join(dir, linkSocketFile)), http.MethodGet,
-			testAPI+"/api/v1/secrets",
-		)
-		if status != http.StatusNotFound {
-			t.Errorf("link.sock GET /api/v1/secrets = %d %q, want 404", status, body)
-		}
+	status, body := doRequest(
+		t, unixClient(filepath.Join(dir, linkSocketFile)), http.MethodGet,
+		testAPI+"/api/v1/secrets",
+	)
+	if status != http.StatusNotFound {
+		t.Errorf("link.sock GET /api/v1/secrets = %d %q, want 404", status, body)
 	}
 
 	cancel()

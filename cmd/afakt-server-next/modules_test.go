@@ -18,7 +18,6 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 )
 
@@ -234,10 +233,7 @@ func TestSystemStatusRefusedOnHealthAndLink(t *testing.T) {
 		t.Errorf("health listener GET /api/v1/system/status = %d %q, want 403", status, body)
 	}
 
-	// tbhb-dev/afakt#2500: on Windows, both sockets refuse every caller.
-	if callerstest.Named {
-		assertStatusOnSockets(t, dir)
-	}
+	assertStatusOnSockets(t, dir)
 
 	cancel()
 

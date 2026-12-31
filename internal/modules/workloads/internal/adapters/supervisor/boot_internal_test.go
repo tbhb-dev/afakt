@@ -33,7 +33,7 @@ var errRecord = errors.New("the server's record can't be written")
 
 // bootStandIn returns what the test binary does under the name that it has, or nil.
 func bootStandIn() func() error {
-	switch filepath.Base(os.Args[0]) {
+	switch standInName() {
 	case silentFixture:
 		return silentProxy
 	case dyingFixture:
@@ -78,7 +78,7 @@ func standIn(name string) func(*testing.T, string) string {
 			t.Fatal(err)
 		}
 
-		path := filepath.Join(dir, name)
+		path := standInPath(dir, name)
 
 		err = os.Symlink(self, path)
 		if err != nil {

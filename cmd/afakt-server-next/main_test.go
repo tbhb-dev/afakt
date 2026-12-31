@@ -29,7 +29,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/database"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 )
@@ -547,10 +546,6 @@ func assertReady(t *testing.T, client *http.Client, healthAddr string) {
 func assertRoutes(t *testing.T, apiSocket, linkSocket string) {
 	t.Helper()
 
-	if !callerstest.Named {
-		return // tbhb-dev/afakt#2500: these are protected routes.
-	}
-
 	status, body := doRequest(t, unixClient(apiSocket), http.MethodGet, "http://unix/probe/note")
 	if status != http.StatusOK || body != "hello" {
 		t.Fatalf("GET /probe/note = %d %q, want 200 hello", status, body)
@@ -565,10 +560,6 @@ func assertRoutes(t *testing.T, apiSocket, linkSocket string) {
 // saveNote stores a note in the database over the API's socket, and reads it back.
 func saveNote(t *testing.T, apiSocket, linkSocket string) {
 	t.Helper()
-
-	if !callerstest.Named {
-		return // tbhb-dev/afakt#2500: this is a protected route.
-	}
 
 	status, body := doRequest(
 		t, unixClient(apiSocket), http.MethodPost, "http://unix/probe/note?text=hello",
@@ -695,8 +686,6 @@ func awaitStopping503(ctx context.Context, t *testing.T, apiSocket string) {
 }
 
 func TestShutdownOrder(t *testing.T) {
-	skipWhileCallersAreRefused(t)
-
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 

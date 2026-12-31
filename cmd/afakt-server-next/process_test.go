@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process/processtest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
@@ -212,10 +211,6 @@ func awaitProcess(
 	defer cancel()
 
 	awaitHealthy(ctx, t, system, finished)
-
-	if !callerstest.Named {
-		return // tbhb-dev/afakt#2500: the status is a protected route.
-	}
 
 	status, err := system.GetStatusWithResponse(ctx)
 	if err != nil || status == nil || status.JSON200 == nil {

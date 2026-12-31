@@ -38,6 +38,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
@@ -56,17 +57,28 @@ var (
 	errFixtureSecret     = errors.New("a workload file contained the token")
 )
 
+// standInName is the name of the stand-in that this process runs as. Windows runs only a
+// file with an ending, so the name comes without the one that the file has.
+func standInName() string {
+	return strings.TrimSuffix(filepath.Base(os.Args[0]), filepath.Ext(os.Args[0]))
+}
+
+// standInPath is where a stand-in goes: a link to this program has this program's ending.
+func standInPath(dir, name string) string {
+	return filepath.Join(dir, name+filepath.Ext(os.Args[0]))
+}
+
 func TestMain(m *testing.M) {
 	var run func() error
 
 	switch {
-	case filepath.Base(os.Args[0]) == proxyFixture:
+	case standInName() == proxyFixture:
 		run = githubProxy
 	case bootStandIn() != nil:
 		run = bootStandIn()
 	case os.Getenv(proxyLifetimeMode) != "":
 		run = runFixtureParent
-	case filepath.Base(os.Args[0]) == restartFixture:
+	case standInName() == restartFixture:
 		run = runRestartSupervisor
 	default:
 		os.Exit(m.Run())
@@ -483,13 +495,8 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
 	t.Helper()
 
-	// Keep the Unix socket path short under Bazel's long test temporary paths.
-	dir, err := os.MkdirTemp("/tmp", "afakt-")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	// A socket's path is short, and on Windows only a private folder keeps others from it.
+	dir := folderstest.ShortAbsolute(t)
 
 	listener, err := new(net.ListenConfig).Listen(ctx, "unix", filepath.Join(dir, name))
 	if err != nil || listener == nil {
@@ -804,7 +811,7 @@ func fixtureProxy(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 
-	path := filepath.Join(dir, proxyFixture)
+	path := standInPath(dir, proxyFixture)
 
 	err = os.Symlink(self, path)
 	if err != nil {

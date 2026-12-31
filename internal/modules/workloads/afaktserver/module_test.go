@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -176,23 +176,13 @@ func connect(t *testing.T, link, api sdk.Config) *server {
 	}
 }
 
-// shortFolder is a folder for a socket, whose path has a short limit that a
-// test's own folder is over.
-func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "wl") }
-
 // serve serves mux on a Unix socket to this user, and returns how to reach it.
 func serve(
 	t *testing.T, log *slog.Logger, mux *http.ServeMux, name string, streams ...string,
 ) sdk.Config {
 	t.Helper()
 
-	folder, err := shortFolder()
-	if err != nil {
-		panic(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(folder) })
-
+	folder := folderstest.ShortAbsolute(t)
 	socket := filepath.Join(folder, name)
 	served := httpserver.New(log, mux, httpserver.Options{
 		Socket: socket, Runtime: folder, Streams: streams, Uncounted: streams,

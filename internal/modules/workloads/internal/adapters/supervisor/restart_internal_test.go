@@ -43,6 +43,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
@@ -83,6 +84,13 @@ type restartCase struct {
 // refused, and no command runs for them.
 func TestSuperviseAfterWorkerRestart(t *testing.T) {
 	t.Parallel()
+
+	// Where each disk gets all of its size at once, a case takes 96 GiB, and this test's
+	// empty boot files aren't whole blocks.
+	if vmfiles.Host() != vmfiles.Raw {
+		t.Skip("a boot here makes 96 GiB of disks a case, and takes no empty boot file")
+	}
+
 	for name, test := range map[string]restartCase{
 		"the new run with a token":     {token: true, stopped: false, run: 2, ran: true},
 		"the new run without a token":  {token: false, stopped: false, run: 2, ran: true},
@@ -199,7 +207,7 @@ func (world *restart) provider(link string) vmprovider.Provider {
 
 	var worker vmprovider.Provider
 
-	worker.Binary = filepath.Join(world.dir, restartFixture)
+	worker.Binary = standInPath(world.dir, restartFixture)
 	worker.State, worker.Assets = filepath.Join(
 		world.dir,
 		"state",

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -28,11 +29,9 @@ const (
 // TestProgramManagesWorkers runs the built afakt-next against the server's Unix socket.
 // A report over link.sock stands in for a worker, and needs no virtual machine.
 func TestProgramManagesWorkers(t *testing.T) {
-	skipWhileCallersAreRefused(t)
-
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
