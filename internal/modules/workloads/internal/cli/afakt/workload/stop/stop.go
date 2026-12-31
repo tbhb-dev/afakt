@@ -18,15 +18,20 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
+// Starter stops one start of a workload.
+type Starter interface {
+	StopWorkloadStartWithResponse(
+		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+		body workloads.StopWorkloadStartJSONRequestBody, editors ...workloads.RequestEditorFn,
+	) (*workloads.StopWorkloadStartResponse, error)
+}
+
 // Server is what the command asks the server.
 type Server interface {
 	GetWorkloadWithResponse(
 		ctx context.Context, id workloads.WorkloadID, editors ...workloads.RequestEditorFn,
 	) (*workloads.GetWorkloadResponse, error)
-	StopWorkloadStartWithResponse(
-		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
-		body workloads.StopWorkloadStartJSONRequestBody, editors ...workloads.RequestEditorFn,
-	) (*workloads.StopWorkloadStartResponse, error)
+	Starter
 }
 
 // Options is what the command gets from its program.
@@ -87,6 +92,26 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	return run(ctx, server, request)
 }
 
+// Start stops one start of a workload and returns its updated state.
+func Start(
+	ctx context.Context, server Starter, workloadID, startID string,
+) (*workloads.WorkloadStart, error) {
+	stoppedResp, err := server.StopWorkloadStartWithResponse(
+		ctx, workloadID, startID,
+		workloads.StopWorkloadStartJSONRequestBody{TerminationGrace: nil},
+	)
+	if err != nil {
+		return nil, serverfailure.ServerError(err)
+	}
+
+	stopped := stoppedResp.JSON200
+	if stopped == nil {
+		return nil, serverfailure.AnswerError()
+	}
+
+	return stopped, nil
+}
+
 // Run stops the workload's first start.
 func Run(ctx context.Context, server Server, request Request) error {
 	workloadResp, err := server.GetWorkloadWithResponse(ctx, request.ID)
@@ -99,17 +124,9 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return serverfailure.AnswerError()
 	}
 
-	stoppedResp, err := server.StopWorkloadStartWithResponse(
-		ctx, found.Id, found.FirstStartID,
-		workloads.StopWorkloadStartJSONRequestBody{TerminationGrace: nil},
-	)
+	stopped, err := Start(ctx, server, found.Id, found.FirstStartID)
 	if err != nil {
-		return serverfailure.ServerError(err)
-	}
-
-	stopped := stoppedResp.JSON200
-	if stopped == nil {
-		return serverfailure.AnswerError()
+		return err
 	}
 
 	_, err = fmt.Fprintf(
