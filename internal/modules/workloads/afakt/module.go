@@ -15,6 +15,9 @@ type Deps struct {
 	Client  func() (*sdk.Client, error)
 	Process cli.Process
 	Output  *cli.OutputFlags
+	// ServerFlags returns the flags that a person gave to name the server, as a shell
+	// reads them and with a space before them, or nothing.
+	ServerFlags func() string
 }
 
 // Module is the commands for workloads and workers.
