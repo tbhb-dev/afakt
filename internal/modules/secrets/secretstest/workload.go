@@ -84,7 +84,7 @@ func (g *WorkloadGrants) CheckWorkloadPlaceholder(_ context.Context, projectID, 
 // WorkloadPlaceholder returns the fixture's generated substitute.
 func (*WorkloadGrants) WorkloadPlaceholder(kind secrets.Type) string {
 	if kind == secrets.GitHubToken {
-		return "ghp_afakt_test_fixture"
+		return "ghp_fixture"
 	}
 
 	return ""

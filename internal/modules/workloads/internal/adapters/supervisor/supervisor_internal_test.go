@@ -542,7 +542,7 @@ func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, 
 	_, _ = fmt.Fprintf(
 		writer,
 		`{"credentials":[{"name":"github","kind":"github-token","token":%q,`+
-			`"placeholder":{"envNames":["GH_TOKEN","GITHUB_TOKEN"],"value":"ghp_afakt_test_fixture"}}]}`,
+			`"placeholder":{"envNames":["GH_TOKEN","GITHUB_TOKEN"],"value":"ghp_fixture"}}]}`,
 		testToken,
 	)
 }
@@ -595,7 +595,7 @@ func verifyTrust(t *testing.T, create workloads.GuestContainer) {
 		"ANTHROPIC_BASE_URL=https://llm.afakt.internal", "CLAUDE_CODE_OAUTH_TOKEN=placeholder",
 		"NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem", "CURL_CA_BUNDLE=/.afakt/ca/bundle.pem",
 		"SSL_CERT_FILE=/.afakt/ca/bundle.pem", "GIT_SSL_CAINFO=/.afakt/ca/bundle.pem",
-		"GH_TOKEN=ghp_afakt_test_fixture", "GITHUB_TOKEN=ghp_afakt_test_fixture",
+		"GH_TOKEN=ghp_fixture", "GITHUB_TOKEN=ghp_fixture",
 	} {
 		if !slices.Contains(create.Env, entry) {
 			t.Errorf("the guest is missing %s", entry)

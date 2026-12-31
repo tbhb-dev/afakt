@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -180,6 +181,48 @@ func TestWorkloadGetsAStoredToken(t *testing.T) {
 	}
 }
 
+// Safety: only a GitHub token's secret gets a placeholder, and it's never the token.
+// Liveness: each request for one gets a new text in the form of a classic token.
+func TestWorkloadPlaceholder(t *testing.T) {
+	t.Parallel()
+
+	module := newServer(t).start(t)
+
+	_, err := create(t, module, secrets.GitHubToken, "work", pasted)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = create(t, module, secrets.ClaudeCodeOAuthToken, "claude",
+		"sk-ant-oat01-"+strings.Repeat("MADEUP", 8))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	grants := module.ForWorkloads()
+
+	for name, want := range map[string]error{
+		"work": nil, "claude": secrets.ErrNotAllowed, "nobody": secrets.ErrNotFound,
+	} {
+		err = grants.CheckWorkloadPlaceholder(t.Context(), project, name)
+		if !errors.Is(err, want) {
+			t.Errorf("a placeholder for %s: %v, want %v", name, err, want)
+		}
+	}
+
+	form := regexp.MustCompile(`^ghp_[A-Za-z0-9]{36}$`)
+	first := grants.WorkloadPlaceholder(secrets.GitHubToken)
+	second := grants.WorkloadPlaceholder(secrets.GitHubToken)
+
+	if !form.MatchString(first) || !form.MatchString(second) || first == second {
+		t.Errorf("the placeholders %q and %q aren't two new texts of the form", first, second)
+	}
+
+	if value := grants.WorkloadPlaceholder(secrets.ClaudeCodeOAuthToken); value != "" {
+		t.Errorf("a type without a placeholder got %q", value)
+	}
+}
+
 func TestCreateLooksAtTheFormOfAToken(t *testing.T) {
 	t.Parallel()
 
@@ -251,8 +294,13 @@ func TestBeforeStart(t *testing.T) {
 	_, grantErr := module.ForGateway().GrantForProfile(t.Context(), "id")
 	_, workloadErr := module.ForWorkloads().GrantWorkload(t.Context(), project, nil)
 
+	if value := module.ForWorkloads().WorkloadPlaceholder(secrets.GitHubToken); value != "" {
+		t.Errorf("a placeholder before the start: %q", value)
+	}
+
 	for _, err := range []error{
 		readErr, grantErr, workloadErr, module.ForGateway().Refresh(t.Context(), "id", 1),
+		module.ForWorkloads().CheckWorkloadPlaceholder(t.Context(), project, "work"),
 		module.Run(t.Context()),
 	} {
 		if !errors.Is(err, secrets.ErrSecretStoreUnavailable) {

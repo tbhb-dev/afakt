@@ -42,7 +42,7 @@ func (reader tokenReader) GitHubToken(
 
 func (tokenReader) CheckGitHubPlaceholder(context.Context, string, string) error { return nil }
 
-func (tokenReader) GitHubPlaceholder() string { return "ghp_afakt_test_fixture" }
+func (tokenReader) GitHubPlaceholder() string { return "ghp_fixture" }
 
 func TestStartCredentials(t *testing.T) {
 	t.Parallel()

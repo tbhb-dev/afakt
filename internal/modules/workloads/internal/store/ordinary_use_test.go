@@ -49,7 +49,7 @@ type trialTokens struct{}
 
 func (trialTokens) CheckGitHubPlaceholder(context.Context, string, string) error { return nil }
 
-func (trialTokens) GitHubPlaceholder() string { return "ghp_afakt_test_fixture" }
+func (trialTokens) GitHubPlaceholder() string { return "ghp_fixture" }
 
 func (trialTokens) GitHubToken(
 	_ context.Context,
