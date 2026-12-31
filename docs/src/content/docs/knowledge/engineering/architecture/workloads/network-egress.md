@@ -102,11 +102,11 @@ A wider range would make each start of a task slower: with Linux's usual range o
 
 **The DNS stub** is part of the guest agent. It listens on port 53, with UDP as well as TCP. Its addresses are `127.0.0.53` and `afakt0`'s own. `resolv.conf` names the second one, because Docker [removes a loopback address](https://github.com/moby/moby/blob/95b2ac732bf79019685a8bf3461d5d2095f2f281/daemon/libnetwork/internal/resolvconf/resolvconf.go) there on its default bridge network, and uses public resolvers if no other address is left. If a program asks another resolver, such as `8.8.8.8`, the capture rules send that query to the stub as well.
 
-**The query goes over the guest-proxy connection** on one stream that the proxy opens, because the guest serves that connection and can't send requests on it. The stream is `POST /v1/dns` of the guest's API. Its answer carries the queries, and its request body the proxy's answers, each as DNS over TCP frames a message. The guest answers only the names that the host gave it, such as `llm.afakt.internal`, and passes every other query on whole.
+**The query goes over the guest-proxy connection** on one stream that the proxy opens, because the guest serves that connection and can't send requests on it. The stream is `POST /v1/dns` of the guest's API. Its response body has the queries, and its request body has the proxy's answers, each as DNS over TCP frames a message. The guest answers only the names that the host gave it, such as `llm.afakt.internal`, and passes every other query on whole.
 
-1. The proxy reads the question of the message, and nothing else of it.
+1. The proxy reads the header and the question of the message. It skips the rest.
 2. A name under `afakt.internal`, `localhost`, or `local`, and one that isn't a host name, doesn't exist. Nobody else hears of it. Once a workload has [rules](network-policies.md), a name that they refuse stops here too.
-3. An answer comes from the ones that the proxy keeps for this workload, or else from the name servers of the host. The proxy asks for both `A` and `AAAA`. A sandboxed proxy can't read files, so the supervisor gives it the servers at the start, and again when they change.
+3. An answer comes from the ones that the proxy keeps for this workload, or else from the name servers of the host. The proxy requests both `A` and `AAAA`. A sandboxed proxy can't read files. The supervisor gives it the servers at the start, and again when they change.
 4. The proxy checks **all** addresses in the answer against the [built-in deny list](#built-in-deny-list). If one of them is on it, the name fails.
 5. It picks a virtual IP address for the name, and keeps which real addresses belong to it.
 6. It answers with the virtual IP address only.
