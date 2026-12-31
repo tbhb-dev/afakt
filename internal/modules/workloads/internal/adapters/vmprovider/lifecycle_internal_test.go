@@ -628,11 +628,14 @@ func TestSignalKeyMismatch(t *testing.T) {
 	assertCatAlive(t, cmd, stdin, out)
 }
 
+// shortFolder is a new folder with a short path, which the test's own folder doesn't have.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "afakt-") }
+
 // shortDir is a new folder whose sockets fit a path on macOS. Those of t.TempDir are too long there.
 func shortDir(t *testing.T) string {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "afakt-")
+	dir, err := shortFolder()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,8 +23,9 @@ const (
 	mostDescriptors = 254
 )
 
-// passer is a Unix socket that can send a descriptor.
+// passer is a Unix socket that can send a descriptor, and read the receipt for it.
 type passer interface {
+	io.Reader
 	WriteMsgUnix(data, control []byte, to *net.UnixAddr) (int, int, error)
 }
 
@@ -44,7 +45,7 @@ func Pass(to net.Conn, file *os.File) error {
 	}
 
 	// The other end's receipt. It ends with an error if that end closes, or at a deadline of to.
-	_, err = io.ReadFull(to, make([]byte, 1))
+	_, err = io.ReadFull(socket, make([]byte, 1))
 	if err != nil {
 		return fmt.Errorf("wait for the receipt of a passed socket: %w", err)
 	}
