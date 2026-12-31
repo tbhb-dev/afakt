@@ -40,6 +40,14 @@ func Escape(text string) string {
 	return quoted[1 : len(quoted)-1]
 }
 
+// EscapeASCII is [Escape] for a name that has only ASCII, such as a host's. It also
+// spells out every other character, because one can look like another.
+func EscapeASCII(text string) string {
+	quoted := strconv.QuoteToASCII(text)
+
+	return quoted[1 : len(quoted)-1]
+}
+
 // WriteJSON writes value as one line of compact JSON that's safe for a terminal.
 func WriteJSON(out io.Writer, value any) error {
 	data, err := json.Marshal(value)

@@ -35,7 +35,7 @@ func (c *Config) Validate() error {
 	}
 	if len(name) > maxTrustDomain || strings.ContainsFunc(name, other) ||
 		slices.Contains(strings.Split(name, "."), "") {
-		return fmt.Errorf("%w: identity.trust_domain %q must be a name such as prod.example.com,"+
+		return fmt.Errorf("%w: server.trust_domain %q must be a name such as prod.example.com,"+
 			" in lowercase and without a scheme or a path", ErrInvalid, name)
 	}
 

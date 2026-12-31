@@ -75,6 +75,8 @@ go_library(
 
 go_test(
     name = "store_test",
+    # Pure-Go SQLite contract tests take up to 238s locally under --config=race.
+    timeout = "eternal",
     srcs = [
         "migrate_test.go",
         "ordinary_use_test.go",

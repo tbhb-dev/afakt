@@ -132,7 +132,7 @@ func TestWebSettingsRefuses(t *testing.T) {
 		want string
 	}{
 		{"", missing, configEnv},
-		{"", inFile("[server]\nport = 1"), `unknown key "server"`},
+		{"", inFile("[server]\nport = 1"), `unknown key "server.port"`},
 		{"", inFile("port = 1"), `unknown key "port"`},
 		{"", inFile("[web]\nweb_port = 1"), `unknown key "web.web_port"`},
 		{"", inFile("[web]\nport = 'x'"), badValue},
@@ -214,11 +214,16 @@ key = 1
 	}
 }
 
-// M38 of RFC 0018: the full name of a module's key starts with the module's name.
+// M38 of RFC 0018: the full name of a module's key starts with the module's name. A
+// key of the program, such as server.worker_api_port, stays in the program's table.
 func TestModuleKeysStartWithTheModulesName(t *testing.T) {
 	t.Parallel()
 
 	for table := range reflect.TypeFor[configFile]().Fields() {
+		if table.Type == reflect.TypeFor[serverSettings]() && table.Tag.Get("toml") == "server" {
+			continue
+		}
+
 		if module := path.Base(table.Type.PkgPath()); table.Tag.Get("toml") != module {
 			t.Errorf("the table of the module %s is %q", module, table.Tag.Get("toml"))
 		}

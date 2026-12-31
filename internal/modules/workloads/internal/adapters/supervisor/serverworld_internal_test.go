@@ -3,9 +3,9 @@
 
 package supervisor
 
-// The world of a test of the way to the server: the supervisor's code for it, a workload proxy in this process, a
-// server over real TLS on loopback, a network between the two that the test can break, a renewal of tokens, and clocks
-// that the test sets.
+// The world of a test of the way to the server: the supervisor's code for it, a workload proxy in this process with a
+// stand-in for its model proxy, a server over real TLS on loopback, a network between the two that the test can break,
+// a renewal of tokens, and clocks that the test sets.
 
 import (
 	"bytes"
@@ -25,7 +25,6 @@ import (
 	"time"
 
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
-	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
@@ -45,10 +44,7 @@ const (
 	loopback = "127.0.0.1:0"
 )
 
-var (
-	errNoModelSocket = errors.New("the test has no socket for model requests")
-	errAway          = errors.New("the server is away")
-)
+var errAway = errors.New("the server is away")
 
 // record keeps what's written to it, for a search.
 type record struct {
@@ -597,22 +593,17 @@ func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, ne
 		return control, servers
 	}
 
-	l.run(module, log)
+	l.run(module)
 
 	return control, servers
 }
 
-// run gives the proxy its model proxy and its orders, and runs it until the test ends.
-func (l *linked) run(module *afaktworkloadproxy.Module, log *slog.Logger) {
+// run gives the proxy a stand-in for its model proxy and its orders, and runs it until the test ends.
+func (l *linked) run(module *afaktworkloadproxy.Module) {
 	t := l.t
 	t.Helper()
 
-	_, profile, _ := module.Workload()
-
-	model, err := modelproxy.New(modelproxy.Deps{
-		Log: log, WorkloadID: "wl_linked", Profile: profile, Hosts: module.Hosts(),
-		Server: func(context.Context) (net.Conn, error) { return nil, errNoModelSocket },
-	})
+	model, err := newStandInModels(module.Hosts())
 	if err != nil {
 		t.Fatal(err)
 	}

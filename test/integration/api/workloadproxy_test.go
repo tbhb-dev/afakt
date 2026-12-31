@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -427,31 +428,49 @@ func TestWorkloadProxyRefusesAWrongAccess(t *testing.T) {
 	}
 }
 
-// There's no place for another service's token.
+// There's no place for another service's token: an order that's taken without one is refused with one.
 func TestWorkloadProxyTakesNoOtherToken(t *testing.T) {
 	t.Parallel()
 
 	taken := newLink()
 	address, _ := accessClient(t, taken)
 
-	request, err := http.NewRequestWithContext(
-		t.Context(),
-		http.MethodPut,
-		address+"/v1/access",
-		strings.NewReader(
-			`{"origin":"https://a","trustDomain":"b","trustBundle":"c","workloadApi":{}}`,
-		),
-	)
-	if err != nil || request == nil {
-		t.Fatal(err)
+	send := func(order any) string {
+		body, err := json.Marshal(order)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-		return
+		request, err := http.NewRequestWithContext(
+			t.Context(), http.MethodPut, address+"/v1/access", bytes.NewReader(body),
+		)
+		if err != nil || request == nil {
+			t.Fatal(err)
+
+			return ""
+		}
+
+		request.Header.Set("Content-Type", "application/json")
+
+		return answerOf(
+			t,
+			func() (*http.Response, error) { return http.DefaultClient.Do(request) },
+		)
+	}
+	good := goodAccess(t)
+
+	if got := send(good); got != orderDone || len(taken.sets) != 1 {
+		t.Fatalf("the order without another token got %q and %d sets", got, len(taken.sets))
 	}
 
-	got := answerOf(t, func() (*http.Response, error) { return http.DefaultClient.Do(request) })
+	another := struct {
+		api.Access
 
-	if got != refusedOrder || len(taken.sets) != 0 {
-		t.Errorf("a token for the workload API got %q", got)
+		WorkloadAPI *api.AccessToken `json:"workloadApi"`
+	}{Access: good, WorkloadAPI: &api.AccessToken{Token: modelToken, ExpiresInMs: 1500}}
+
+	if got := send(another); got != refusedOrder || len(taken.sets) != 1 {
+		t.Errorf("a token for the workload API got %q and %d sets", got, len(taken.sets))
 	}
 }
 

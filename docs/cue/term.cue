@@ -10,7 +10,7 @@ import (
 )
 
 // One closed list. Add an area here in the same change as its first term.
-#TermArea: "agents" | "connections" | "credentials" | "deployment" | "events" | "gateways" | "health" | "images" | "network-policy" | "programs" | "sessions" | "work" | "workloads"
+#TermArea: "agents" | "connections" | "credentials" | "deployment" | "events" | "gateways" | "health" | "images" | "network-policy" | "programs" | "sessions" | "work" | "workflows" | "workloads"
 
 // Text that shows as written: no Markdown characters and no line breaks.
 // An underscore inside a name such as AFAKT_EVENTS is fine. At the edge of a word it's emphasis.

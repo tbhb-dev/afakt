@@ -343,7 +343,11 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. Windows can't run a workload with the present `afakt`. Both new programs, `afakt-worker-next` and `afakt-workload-next`, include this driver, and each console goes to the file `console` in the folder of its virtual machine, up to 1 MiB. The driver's boot test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer. In the new programs, the supervisor makes such files with the package `vmfiles`. The present driver has `AddFooter`, which only its boot test calls. Nobody has booted a virtual machine from the files of `vmfiles`. As on macOS, the guest signs in with the certificates from its `initrd`.
+On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. Windows can't run a workload with the present `afakt`. Both new programs, `afakt-worker-next` and `afakt-workload-next`, include this driver. A worker uses it at its start to check whether the computer can run virtual machines, and a supervisor uses it to start them. Each console goes to the file `console` in the folder of its virtual machine, up to 1 MiB.
+
+Nobody has started a whole workload on Windows. In the new programs, the supervisor gives each virtual machine files of its own, with their footer, which the package `vmfiles` makes. Nobody has booted a virtual machine from those files.
+
+The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the present driver's package writes to a raw disk, and only that boot test calls it. As on macOS, the guest signs in with the certificates from its `initrd`.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **The proxy's sandbox is in the new module tree only.** Its programs aren't the ones in use yet.

@@ -15,7 +15,7 @@ x-afakt-reason: Whoever reads one of them in a record can become the worker or t
 x-afakt-relations:
   derived-from:
     - ../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md
-    - ../needs/unattended-without-risk.yaml
+    - "../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   worker:
     method: test

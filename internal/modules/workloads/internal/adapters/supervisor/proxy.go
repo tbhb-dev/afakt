@@ -127,7 +127,7 @@ func (s Supervisor) start(
 func startProxy(
 	ctx context.Context, path string, log io.Writer, instance string, document handover.Document,
 ) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
-	links, control, servers, err := proxyproc.NewLinks()
+	links, control, err := proxyproc.NewLinks()
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("open the workload proxy's connections: %w", err)
 	}
@@ -144,10 +144,9 @@ func startProxy(
 	links.Attach(cmd)
 	proxyproc.KillWithParent(cmd)
 
-	proxy, guests, err := launchProxy(ctx, cmd, instance, links, control, document)
+	proxy, guests, servers, err := launchProxy(ctx, cmd, instance, links, control, document)
 	if err != nil {
 		_ = control.Close()
-		_ = servers.Close()
 
 		return nil, nil, nil, err
 	}
@@ -162,10 +161,10 @@ func launchProxy(
 	links *proxyproc.Links,
 	control net.Conn,
 	document handover.Document,
-) (*proxyProcess, *proxyproc.Guests, error) {
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
 	fromSupervisor, toChild, err := os.Pipe()
 	if err != nil {
-		return nil, nil, fmt.Errorf("open the workload proxy's input: %w", err)
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's input: %w", err)
 	}
 
 	defer func() { _ = fromSupervisor.Close() }()
@@ -181,29 +180,33 @@ func launchProxy(
 
 	err = <-started
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	// Close the supervisor's copy, so that a write fails once the proxy is gone.
 	_ = fromSupervisor.Close()
 
-	described, guests, err := links.Describe(proxy.process)
+	described, guests, servers, err := links.Describe(proxy.process)
 	if err == nil {
 		document.Inherited = described
 
 		err = handOver(toChild, document)
 		if err != nil {
 			_ = guests.Close()
+
+			if servers != nil {
+				_ = servers.Close()
+			}
 		}
 	}
 
 	if err != nil {
 		_ = proxy.process.Kill()
 
-		return nil, nil, proxy.why(err)
+		return nil, nil, nil, proxy.why(err)
 	}
 
-	return proxy, guests, nil
+	return proxy, guests, servers, nil
 }
 
 func handOver(input io.WriteCloser, document handover.Document) error {

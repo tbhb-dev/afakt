@@ -27,7 +27,6 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
-	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
@@ -784,7 +783,7 @@ func fixtureProxy(t *testing.T, dir string) string {
 	t.Cleanup(server.Close)
 
 	ca := pem.EncodeToMemory(
-		&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: server.Certificate().Raw},
+		&pem.Block{Type: certificatePEM, Headers: nil, Bytes: server.Certificate().Raw},
 	)
 	for name, data := range map[string][]byte{
 		"github.pem": ca, "github.addr": []byte(server.Listener.Addr().String()),
@@ -850,11 +849,7 @@ func githubProxy() error {
 		return err
 	}
 
-	id, profile, server := proxy.Workload()
-
-	model, err := modelproxy.New(modelproxy.Deps{
-		Log: slog.Default(), WorkloadID: id, Profile: profile, Server: server, Hosts: proxy.Hosts(),
-	})
+	model, err := newStandInModels(proxy.Hosts())
 	if err != nil {
 		return err
 	}

@@ -53,6 +53,7 @@ go_test(
     deps = [
         "//api",
         "//internal/httpapi/apiwire",
+        "//internal/modules/audit/audittest",
         "//internal/modules/identity",
         "//internal/modules/secrets",
         "//internal/modules/workloads",

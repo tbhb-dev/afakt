@@ -25,19 +25,19 @@ func TestCheckWorkloads(t *testing.T) {
 
 const lifeReader = "AFAKT_TEST_LIFE_READER"
 
-// With the variable set, the test binary stands in for a supervisor: it copies
-// what it reads from the worker's pipe.
-func runHostHelper() (bool, int) {
+// actAsHost stands in for a supervisor with the variable set: it copies what it
+// reads from the worker's pipe. It returns the exit code, and whether it did.
+func actAsHost() (int, bool) {
 	if os.Getenv(lifeReader) == "" {
-		return false, 0
+		return 0, false
 	}
 
 	_, err := io.Copy(os.Stdout, osdrivers.Life())
 	if err != nil {
-		return true, 1
+		return 1, true
 	}
 
-	return true, 0
+	return 0, true
 }
 
 // A supervisor reads the worker's pipe at the descriptor after the owner lock.

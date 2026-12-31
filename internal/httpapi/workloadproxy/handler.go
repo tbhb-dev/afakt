@@ -146,6 +146,41 @@ func wire(message workloads.ProxyMessage) api.Message {
 	return sent
 }
 
+// HydrateWorkspace puts the files of a repository into the workspace.
+func (h *Handler) HydrateWorkspace(writer http.ResponseWriter, request *http.Request) {
+	var order api.Hydrate
+
+	if !accept(writer, request, &order) {
+		return
+	}
+
+	status, err := h.containers.Hydrate(request.Context(), hydration(order))
+	if err != nil {
+		refuse(writer, err)
+
+		return
+	}
+
+	said := api.Hydrated{Commit: cut(status.Commit, workloads.MaxProxyCommit), Branch: nil}
+	if status.Branch != "" {
+		said.Branch = new(cut(status.Branch, workloads.MaxProxyBranch))
+	}
+
+	answer(writer, http.StatusOK, said)
+}
+
+func hydration(order api.Hydrate) workloads.GuestHydration {
+	return workloads.GuestHydration{
+		UID: order.Uid, GID: order.Gid, Names: list(order.Names),
+		Git: &workloads.JobGit{
+			Repository:   order.Git.Repository,
+			Ref:          text(order.Git.Ref),
+			Branch:       text(order.Git.Branch),
+			CreateBranch: order.Git.CreateBranch,
+		},
+	}
+}
+
 // ReplaceAccess takes a new set for the link to the server. Its answers quote nothing of the set, which has tokens.
 func (h *Handler) ReplaceAccess(writer http.ResponseWriter, request *http.Request) {
 	var order api.Access
@@ -199,41 +234,6 @@ func serverToken(given *api.AccessToken) *serverlink.Token {
 			given.Token,
 		),
 		Left: time.Duration(given.ExpiresInMs) * time.Millisecond,
-	}
-}
-
-// HydrateWorkspace puts the files of a repository into the workspace.
-func (h *Handler) HydrateWorkspace(writer http.ResponseWriter, request *http.Request) {
-	var order api.Hydrate
-
-	if !accept(writer, request, &order) {
-		return
-	}
-
-	status, err := h.containers.Hydrate(request.Context(), hydration(order))
-	if err != nil {
-		refuse(writer, err)
-
-		return
-	}
-
-	said := api.Hydrated{Commit: cut(status.Commit, workloads.MaxProxyCommit), Branch: nil}
-	if status.Branch != "" {
-		said.Branch = new(cut(status.Branch, workloads.MaxProxyBranch))
-	}
-
-	answer(writer, http.StatusOK, said)
-}
-
-func hydration(order api.Hydrate) workloads.GuestHydration {
-	return workloads.GuestHydration{
-		UID: order.Uid, GID: order.Gid, Names: list(order.Names),
-		Git: &workloads.JobGit{
-			Repository:   order.Git.Repository,
-			Ref:          text(order.Git.Ref),
-			Branch:       text(order.Git.Branch),
-			CreateBranch: order.Git.CreateBranch,
-		},
 	}
 }
 

@@ -268,6 +268,40 @@ func (w *world) arrivedOnce(token string) {
 	}
 }
 
+// A guest can put an Authorization header into the trailer of its request, too. The rest of the trailer arrives.
+func TestAnAuthorizationInTheTrailerNeverArrives(t *testing.T) {
+	t.Parallel()
+
+	world := newWorld(t)
+	go world.supervise()
+
+	trailers := make(chan http.Header, 1)
+
+	world.server.Answer(func(_ http.ResponseWriter, request *http.Request) {
+		_, _ = io.Copy(io.Discard, request.Body) // The trailer follows the body.
+
+		trailers <- request.Trailer.Clone()
+	})
+	world.replace(world.access("the-model-token"))
+
+	sent := request(t)
+	sent.Trailer = http.Header{
+		"Authorization": {"Bearer the-guest's"},
+		"authorization": {"Bearer also-the-guest's"},
+		"X-Kept":        {"in-the-trailer"},
+	}
+
+	got := <-world.send(sent)
+	if got.err != nil || got.status != http.StatusOK {
+		t.Fatalf("got %+v", got)
+	}
+
+	arrived := <-trailers
+	if len(arrived["Authorization"]) != 0 || arrived.Get("X-Kept") != "in-the-trailer" {
+		t.Errorf("the server got the trailer %v", arrived)
+	}
+}
+
 // A redirect is an answer like any other.
 func TestARedirectIsNotFollowed(t *testing.T) {
 	t.Parallel()

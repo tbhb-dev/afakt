@@ -77,26 +77,28 @@ func TestHandoverToTheSandbox(t *testing.T) {
 	stray, _ := loopback(t, "Hyper-V")
 	accepted, client := loopback(t, "Hyper-V")
 
-	links, control, servers, err := proxyproc.NewLinks()
+	links, control, err := proxyproc.NewLinks()
 	if err != nil || links == nil {
 		t.Fatal(err)
 
 		return
 	}
 
-	t.Cleanup(func() { _, _, _ = links.Close(), control.Close(), servers.Close() })
+	t.Cleanup(func() { _, _ = links.Close(), control.Close() })
 
 	process, input, output := started(t, links)
 	if process == nil {
 		return
 	}
 
-	described, guests, err := links.Describe(process)
+	described, guests, servers, err := links.Describe(process)
 	if err != nil || guests == nil {
 		t.Fatal(err)
 
 		return
 	}
+
+	t.Cleanup(func() { _ = servers.Close() })
 
 	_, err = io.WriteString(input, base64.StdEncoding.EncodeToString(described)+"\n")
 	check(t, err)

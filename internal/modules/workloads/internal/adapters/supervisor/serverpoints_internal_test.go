@@ -329,7 +329,7 @@ func TestRefusalsAreNoStorm(t *testing.T) {
 	}
 }
 
-// Point 4: a proxy that asks again and again causes one dial at a time, after 100 ms at first and then after up to 5 s.
+// Point 4: a proxy that asks again and again causes one dial at a time, after 100 ms at first and then after up to 2 s.
 func TestDialsStayWithinTheirWaits(t *testing.T) {
 	t.Parallel()
 
@@ -388,7 +388,7 @@ func verifyDialWaits(t *testing.T, serverless bool) {
 	}
 }
 
-// verifyBackoff checks that the supervisor waits twice as long before each dial, up to 5 s, and that no dial comes
+// verifyBackoff checks that the supervisor waits twice as long before each dial, up to 2 s, and that no dial comes
 // before its wait is over. A dial can come later, after a handshake that fails.
 func verifyBackoff(t *testing.T, waits, times []time.Duration) {
 	t.Helper()
@@ -411,7 +411,7 @@ func verifyBackoff(t *testing.T, waits, times []time.Duration) {
 			)
 		}
 
-		want = min(2*want, 5*time.Second)
+		want = min(2*want, 2*time.Second)
 	}
 }
 
@@ -648,9 +648,9 @@ func TestRequestsWorkAgainAfterASilentBreak(t *testing.T) {
 	untilItWorks(t, world)
 	talk()
 
-	// The 10 seconds of the requirement, and one for a busy computer.
+	// The 10 seconds of the requirement.
 	took := time.Since(start)
-	if took > 11*time.Second {
+	if took > 10*time.Second {
 		t.Errorf("requests worked again %s after the break", took)
 	}
 
@@ -859,6 +859,52 @@ func verifyRenewal(t *testing.T, sleep, awake time.Duration) {
 	}
 
 	eventually(t, 500*time.Millisecond, func() bool { return sets() == 2 }, clock)
+}
+
+// getWhile makes a request, and moves the clocks on until it has its answer.
+func getWhile(
+	t *testing.T, world *linked, step time.Duration, clocks ...serverlink.Clock,
+) outcome {
+	t.Helper()
+
+	answered := make(chan outcome, 1)
+
+	go func() { answered <- world.get(nil) }()
+
+	var got outcome
+
+	eventually(t, step, func() bool {
+		select {
+		case got = <-answered:
+			return true
+		default:
+			return false
+		}
+	}, clocks...)
+
+	return got
+}
+
+// Point 6: after the computer has slept, which moves the clocks of both processes on, a request works again.
+func TestARequestWorksAgainAfterASleep(t *testing.T) {
+	t.Parallel()
+
+	options, supervisorClock, proxyClock := fakeClocks()
+	world := newLinked(t, options)
+
+	// The proxy's clock stands, so that the request doesn't give up while the first socket is on its way.
+	first := getWhile(t, world, 100*time.Millisecond, supervisorClock)
+	if first.err != nil || first.number != 1 {
+		t.Fatalf("got %+v", first)
+	}
+
+	// Both sleep for longer than the token lasts.
+	advance(3*time.Hour, supervisorClock, proxyClock)
+
+	got := getWhile(t, world, time.Second, supervisorClock)
+	if got.err != nil || got.status != http.StatusOK || got.number <= first.number {
+		t.Errorf("after the sleep, got %+v", got)
+	}
 }
 
 // hang never returns, and doesn't watch its context.

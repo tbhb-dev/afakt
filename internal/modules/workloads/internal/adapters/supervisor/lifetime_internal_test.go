@@ -277,12 +277,12 @@ func runFixtureParent() error {
 	}
 	defer func() { _ = guest.Close() }()
 
-	links, control, servers, err := proxyproc.NewLinks()
+	links, control, err := proxyproc.NewLinks()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = links.Close() }()
-	defer func() { _, _ = control.Close(), servers.Close() }()
+	defer func() { _ = control.Close() }()
 
 	path := os.Getenv(proxyPathVariable)
 	cmd := new(exec.Cmd)
@@ -297,11 +297,15 @@ func runFixtureParent() error {
 	// The two cases run at once, so each names a sandbox of its own, as each instance does.
 	instance := "lifetime-" + strconv.Itoa(os.Getpid())
 
-	proxy, guests, err := launchProxy(ctx, cmd, instance, links, control, document)
+	proxy, guests, servers, err := launchProxy(ctx, cmd, instance, links, control, document)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = guests.Close() }()
+
+	if servers != nil {
+		_ = servers.Close()
+	}
 
 	err = signInThrough(ctx, guests, guest, control)
 	if err != nil {
