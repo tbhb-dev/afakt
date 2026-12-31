@@ -632,6 +632,8 @@ jobs:
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/app:app_test' || '' }}
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
@@ -699,7 +701,7 @@ jobs:
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 10
         run: >-
-          bazel test --config=ci --test_filter=TestRemove
+          bazel test --config=ci "--test_filter=TestRemove|TestReportOpensAgain"
           //internal/modules/workloads/internal/app:app_test
       # The log shows that TestLaunchd and TestSchtasks ran against the real service managers.
       - name: Test the service driver with its log
