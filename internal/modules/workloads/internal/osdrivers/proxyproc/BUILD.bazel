@@ -71,6 +71,7 @@ go_test(
         "links_windows_test.go",
         "pipe_internal_windows_test.go",
         "process_linux_test.go",
+        "sandbox_windows_test.go",
         "sockets_unix_test.go",
     ],
     embed = [":proxyproc"],

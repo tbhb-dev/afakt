@@ -37,6 +37,8 @@ var _ error = syscall.Errno(0)
 // AppContainer may read, but not a less privileged one.
 type tries struct {
 	Home, Instance, Shared, Program string
+	// What the supervisor has, and the computer's own loopback. Zero asks for no try.
+	Of supervisorsOwn
 }
 
 // found is what the helper could do, and where it ran.
@@ -45,6 +47,7 @@ type found struct {
 	Why                             string
 	Variables                       []string
 	Folder                          string
+	Of                              reached
 }
 
 func TestMain(m *testing.M) {
@@ -75,6 +78,7 @@ func try() error {
 		Why:       "",
 		Variables: nil,
 		Folder:    "",
+		Of:        reach(asked.Of),
 	}
 	_, err = os.ReadFile(asked.Home)
 	said.Home = err == nil
@@ -156,11 +160,14 @@ func files(t *testing.T) tries {
 	system, err := windows.GetSystemDirectory()
 	check(t, err)
 
+	var none supervisorsOwn
+
 	return tries{
 		Home:     secret.Name(),
 		Instance: instance,
 		Shared:   shared(t),
 		Program:  filepath.Join(system, "cmd.exe"),
+		Of:       none,
 	}
 }
 
@@ -352,7 +359,9 @@ func TestSandboxSaysWhyItFails(t *testing.T) {
 	check(t, err)
 	t.Cleanup(func() { _ = log.Close() })
 
-	_, err = sandbox.Start(asked(t, tries{Home: "", Instance: "", Shared: "", Program: ""}), log)
+	var nothing tries
+
+	_, err = sandbox.Start(asked(t, nothing), log)
 	if err == nil || !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
 		t.Errorf("a program that's missing: %v", err)
 	}
