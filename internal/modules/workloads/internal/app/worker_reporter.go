@@ -185,8 +185,8 @@ func (r Reporter) describe(workerID string, run int64) workloads.Report {
 
 // platformOf is what a report and a join call the system and the architecture of a
 // platform that a release names such as darwin_arm64.
-func platformOf(platform string) (system, architecture string) {
-	system, architecture, _ = strings.Cut(platform, "_")
+func platformOf(platform string) (string, string) {
+	system, architecture, _ := strings.Cut(platform, "_")
 	if system == "darwin" {
 		system = macOS
 	}

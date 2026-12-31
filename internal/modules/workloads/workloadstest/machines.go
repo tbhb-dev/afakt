@@ -68,21 +68,6 @@ func (m *Machines) Answer(instanceID string) string {
 	return ""
 }
 
-func (m *Machines) having(has func(*machine) bool) []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	var found []string
-
-	for _, id := range slices.Sorted(maps.Keys(m.instances)) {
-		if one := m.instances[id]; one != nil && has(one) {
-			found = append(found, id)
-		}
-	}
-
-	return found
-}
-
 // Write adds to what the main process of a running instance has written.
 func (m *Machines) Write(instanceID, text string) {
 	m.mu.Lock()
@@ -120,32 +105,21 @@ func (m *Machines) Scan(context.Context) workloads.Folders {
 }
 
 func (one *machine) folder() workloads.Folder {
-	folder := workloads.Folder{
-		Dir: one.intent.InstanceID, WorkloadID: one.intent.WorkloadID,
-		InstanceID: one.intent.InstanceID, Reservation: one.intent.Reservation,
-		Held: one.running, Gone: !one.running, Marker: one.booted,
-		StartedAt: one.started, FinishedAt: one.finished, ExitCode: one.exit,
-		Answer: one.answer, Cause: one.cause,
-		Unclaimed: one.receipt == nil && !one.ended, Claimed: one.receipt != nil,
-		Unbooted: one.receipt != nil && !one.booted,
-	}
+	var folder workloads.Folder
+
+	folder.Dir, folder.InstanceID = one.intent.InstanceID, one.intent.InstanceID
+	folder.WorkloadID, folder.Reservation = one.intent.WorkloadID, one.intent.Reservation
+	folder.Held, folder.Gone, folder.Marker = one.running, !one.running, one.booted
+	folder.StartedAt, folder.FinishedAt, folder.ExitCode = one.started, one.finished, one.exit
+	folder.Answer, folder.Cause = one.answer, one.cause
+	folder.Unclaimed = one.receipt == nil && !one.ended
+	folder.Claimed, folder.Unbooted = one.receipt != nil, one.receipt != nil && !one.booted
+
 	if one.receipt != nil {
 		folder.Deadline, folder.ExpiresAt = one.receipt.Deadline, one.receipt.ExpiresAt
 	}
 
 	return folder
-}
-
-// change does something with the machine of a folder.
-func (m *Machines) change(instance workloads.Folder, do func(*machine)) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if one := m.instances[instance.InstanceID]; one != nil {
-		do(one)
-	}
-
-	return nil
 }
 
 // Clean has nothing to delete.
@@ -217,10 +191,11 @@ func (m *Machines) Intend(_ context.Context, intent workloads.Intent) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	m.instances[intent.InstanceID] = &machine{
-		intent: intent,
-		output: map[workloads.Stream][]byte{}, parts: map[workloads.Stream][]int64{},
-	}
+	made := new(machine)
+	made.intent = intent
+	made.output = make(map[workloads.Stream][]byte)
+	made.parts = make(map[workloads.Stream][]int64)
+	m.instances[intent.InstanceID] = made
 
 	return nil
 }
@@ -259,4 +234,31 @@ func (m *Machines) Boot(
 			one.booted, one.running, one.started = true, true, time.Now()
 		}
 	})
+}
+
+func (m *Machines) having(has func(*machine) bool) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var found []string
+
+	for _, id := range slices.Sorted(maps.Keys(m.instances)) {
+		if one := m.instances[id]; one != nil && has(one) {
+			found = append(found, id)
+		}
+	}
+
+	return found
+}
+
+// change does something with the machine of a folder.
+func (m *Machines) change(instance workloads.Folder, do func(*machine)) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if one := m.instances[instance.InstanceID]; one != nil {
+		do(one)
+	}
+
+	return nil
 }

@@ -73,7 +73,7 @@ func run(
 			return answer, noAnswer
 		},
 		FolderVariable: "AFAKT_TEST_FOLDER", Output: output,
-		Process: cli.Process{LookupEnv: func(string) (string, bool) { return "", false }},
+		Process: unset(),
 	}, leave.Run))
 	root.SilenceErrors, root.SilenceUsage = true, true
 	root.SetArgs(append([]string{"leave"}, args...))
@@ -215,4 +215,13 @@ func TestLeaveFailures(t *testing.T) {
 			}
 		})
 	}
+}
+
+// unset is a process without any variable.
+func unset() cli.Process {
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+
+	return process
 }

@@ -84,7 +84,7 @@ func TestReport(t *testing.T) {
 
 func testReport() workloads.Report {
 	return workloads.Report{
-		ID: workerID, Version: "dev", Run: 2, Sequence: 5,
+		ID: workerID, Name: "", Version: "dev", Run: 2, Sequence: 5,
 		OS: "macos", Architecture: "arm64", Hypervisor: "vz",
 		Capacity:            workloads.WorkerResources{CPUs: 4, MemoryBytes: 8 << 30, Workloads: 1},
 		Allocatable:         workloads.WorkerResources{CPUs: 2, MemoryBytes: 7 << 30, Workloads: 1},

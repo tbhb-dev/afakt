@@ -116,25 +116,7 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 		"Exit status: 0 on success or help, 1 on failure or without a yes, 2 on an interrupt."
 	cmd.Example = "  afakt worker join - < token.txt\n" +
 		"  afakt worker join --token-file token.txt --name studio"
-	cmd.Args = func(command *cobra.Command, args []string) error {
-		// Never the argument itself, which can be the string.
-		if len(args) > 1 || len(args) == 1 && args[0] != "-" {
-			return cli.FlagErrorFunc(command, errArgument)
-		}
-
-		return nil
-	}
-	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
-		return cli.FlagErrorFunc(command, flagTextError(withoutString(err.Error())))
-	})
-
-	flags := cmd.Flags()
-	flags.StringVar(&request.Token, "token", "", "The string to join with")
-	flags.StringVar(&request.TokenFile, "token-file", "", "A file with the string to join with")
-	flags.StringVar(&request.Name, "name", "", "The worker's name (default the computer's)")
-	flags.BoolVar(&request.Yes, "yes", false, "Join without asking")
-	flags.StringVar(&request.DataDir, "data-dir", "",
-		"Absolute folder of the running worker ("+opts.FolderVariable+")")
+	addInput(cmd, &request, opts.FolderVariable)
 
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		// Before anything is read or sent, so that wrong output flags stop the command.
@@ -147,7 +129,8 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 		ways := 0
 
 		for _, given := range []bool{
-			request.FromStdin, flags.Changed("token"), flags.Changed("token-file"),
+			request.FromStdin, command.Flags().Changed("token"),
+			command.Flags().Changed("token-file"),
 		} {
 			if given {
 				ways++
@@ -169,6 +152,30 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 	}
 
 	return cmd
+}
+
+// addInput registers what a person can say on the command line, and how a mistake
+// in it is refused.
+func addInput(cmd *cobra.Command, request *Request, folderVariable string) {
+	cmd.Args = func(command *cobra.Command, args []string) error {
+		// Never the argument itself, which can be the string.
+		if len(args) > 1 || len(args) == 1 && args[0] != "-" {
+			return cli.FlagErrorFunc(command, errArgument)
+		}
+
+		return nil
+	}
+	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
+		return cli.FlagErrorFunc(command, flagTextError(withoutString(err.Error())))
+	})
+
+	flags := cmd.Flags()
+	flags.StringVar(&request.Token, "token", "", "The string to join with")
+	flags.StringVar(&request.TokenFile, "token-file", "", "A file with the string to join with")
+	flags.StringVar(&request.Name, "name", "", "The worker's name (default the computer's)")
+	flags.BoolVar(&request.Yes, "yes", false, "Join without asking")
+	flags.StringVar(&request.DataDir, "data-dir", "",
+		"Absolute folder of the running worker ("+folderVariable+")")
 }
 
 var joinString = regexp.MustCompile(`afakt_wt_[A-Za-z0-9_-]+`)
@@ -262,6 +269,9 @@ func read(opts Options, request Request) (string, error) {
 }
 
 // unmarked returns the text of data, without the white space around it. Windows
+// unitBytes is the size of one unit of UTF-16.
+const unitBytes = 2
+
 // PowerShell 5.1 writes files with a byte order mark, and with > in UTF-16. The mark goes,
 // and UTF-16 becomes UTF-8. Text without a mark stays as it is.
 func unmarked(data []byte) (string, error) {
@@ -277,10 +287,10 @@ func unmarked(data []byte) (string, error) {
 	}
 
 	data = data[len(markLittle):]
-	units := make([]uint16, len(data)/2)
+	units := make([]uint16, len(data)/unitBytes)
 
 	for i := range units {
-		units[i] = order.Uint16(data[2*i:])
+		units[i] = order.Uint16(data[unitBytes*i:])
 	}
 
 	// Decode puts [utf8.RuneError] for half of a pair, and no string has that.

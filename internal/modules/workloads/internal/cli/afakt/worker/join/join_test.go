@@ -80,7 +80,7 @@ func (attempt *trial) run(t *testing.T, args ...string) error {
 		Stdin:          strings.NewReader(attempt.stdin),
 		Hostname:       func() (string, error) { return attempt.hostname, nil },
 		FolderVariable: "AFAKT_TEST_FOLDER", Output: output,
-		Process: cli.Process{LookupEnv: func(string) (string, bool) { return "", false }},
+		Process: unset(),
 	}, join.Run))
 	root.SilenceErrors, root.SilenceUsage = true, true
 	root.SetArgs(append([]string{"join"}, args...))
@@ -89,6 +89,9 @@ func (attempt *trial) run(t *testing.T, args ...string) error {
 
 	return errors.Join(root.ExecuteContext(t.Context()))
 }
+
+// invalidString is the code for a string that the command can't use.
+const invalidString = "invalid-join-string"
 
 // newTrial is a run with stdin on standard input, on a computer whose name is studio, by a
 // person who says yes.
@@ -268,7 +271,7 @@ func refusesHidden(t *testing.T, text string) {
 		attempt.stdin = text
 		err := attempt.run(t, args...)
 
-		if code(err) != "invalid-join-string" || attempt.asked != nil || attempt.worker.got != nil {
+		if code(err) != invalidString || attempt.asked != nil || attempt.worker.got != nil {
 			t.Fatalf("asked %q, sent %d, %v", attempt.asked, len(attempt.worker.got), err)
 		}
 
@@ -362,7 +365,7 @@ func TestJoinFailures(t *testing.T) {
 		"keychain-unavailable": {workloads.ErrWorkerKeychain, []string{"Unlock it"}},
 		"no-key-store":         {workloads.ErrWorkerNoKeyStore, []string{"--key-in-file"}},
 		"server-unavailable":   {workloads.ErrWorkerServerAway, []string{"can reach it"}},
-		"invalid-join-string":  {workloads.ErrInvalidJoinString, []string{"Copy the whole"}},
+		invalidString:          {workloads.ErrInvalidJoinString, []string{"Copy the whole"}},
 		"worker-failed":        {cli.NewCodeError("worker-failed", "boom"), []string{"boom"}},
 	} {
 		t.Run(want, func(t *testing.T) {
@@ -438,40 +441,61 @@ func TestJoinByteOrderMarks(t *testing.T) {
 
 				args, stdin := []string{way}, test.content
 				if way == byFile {
-					file := filepath.Join(t.TempDir(), "string")
-
-					err := os.WriteFile(file, []byte(test.content), 0o600)
-					if err != nil {
-						t.Fatal(err)
-					}
-
-					args, stdin = []string{way, file}, ""
+					args, stdin = []string{way, stringFile(t, test.content)}, ""
 				}
 
 				attempt := newTrial(stdin)
 				err := attempt.run(t, args...)
 
-				if !test.joins {
-					if code(err) != "invalid-join-string" || attempt.worker.got != nil {
-						t.Fatalf("sent %d, %q: %v", len(attempt.worker.got), code(err), err)
-					}
-
-					if broken := strings.HasPrefix(name, "half"); broken !=
-						strings.Contains(err.Error(), "UTF-16") {
-						t.Errorf("said %v", err)
-					}
-
-					noSecret(t, attempt.said(err), text)
+				if test.joins {
+					sent(t, attempt, err, text)
 
 					return
 				}
 
-				if err != nil || len(attempt.worker.got) != 2 || attempt.worker.got[0] != text {
-					t.Fatalf("the worker got %d values: %v", len(attempt.worker.got), err)
-				}
+				// Half of a unit or of a pair is said to be broken UTF-16.
+				notSent(t, attempt, err, text, strings.HasPrefix(name, "half"))
 			})
 		}
 	}
+}
+
+// stringFile writes content to a file of the test, and returns its path.
+func stringFile(t *testing.T, content string) string {
+	t.Helper()
+
+	file := filepath.Join(t.TempDir(), "string")
+
+	err := os.WriteFile(file, []byte(content), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return file
+}
+
+// sent wants the worker to have got the string and a name.
+func sent(t *testing.T, attempt *trial, err error, text string) {
+	t.Helper()
+
+	if err != nil || len(attempt.worker.got) != 2 || attempt.worker.got[0] != text {
+		t.Fatalf("the worker got %d values: %v", len(attempt.worker.got), err)
+	}
+}
+
+// notSent wants a refusal that shows no part of the string.
+func notSent(t *testing.T, attempt *trial, err error, text string, broken bool) {
+	t.Helper()
+
+	if code(err) != invalidString || attempt.worker.got != nil {
+		t.Fatalf("sent %d, %q: %v", len(attempt.worker.got), code(err), err)
+	}
+
+	if broken != strings.Contains(err.Error(), "UTF-16") {
+		t.Errorf("said %v", err)
+	}
+
+	noSecret(t, attempt.said(err), text)
 }
 
 // An interrupt while the worker joins says that the worker goes on.
@@ -517,4 +541,13 @@ func TestJoinUsage(t *testing.T) {
 			noSecret(t, attempt.said(err), text)
 		})
 	}
+}
+
+// unset is a process without any variable.
+func unset() cli.Process {
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+
+	return process
 }

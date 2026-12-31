@@ -42,6 +42,7 @@ func TestWorkerAPIRemovedProgramStops(t *testing.T) {
 
 	// No request follows, over more than the pause between two reports.
 	asked := server.requests()
+
 	time.Sleep(12 * time.Second)
 
 	if now := server.requests(); len(now) != len(asked) {
@@ -105,7 +106,7 @@ func TestWorkerAPINothingLostOverRenewal(t *testing.T) {
 	worker.running(workload.FirstInstanceID)
 
 	before := server.count("audit", "SELECT count(*) FROM audit_events")
-	renewals := server.asked("POST /v1/token")
+	renewals := server.renewalsAsked()
 
 	var written strings.Builder
 
@@ -124,7 +125,7 @@ func TestWorkerAPINothingLostOverRenewal(t *testing.T) {
 		time.Sleep(time.Second)
 	}
 
-	if got := server.asked("POST /v1/token") - renewals; got < 3 {
+	if got := server.renewalsAsked() - renewals; got < 3 {
 		t.Errorf("%d renewals, after %d records", got, before)
 	}
 
@@ -150,7 +151,7 @@ func TestWorkerAPIRestartsKeepWorkloads(t *testing.T) {
 
 	server := startReachable(t)
 	worker := server.workerProgram()
-	id := worker.join()
+	workerID := worker.join()
 	worker.ready()
 
 	workload := server.createWorkload()
@@ -192,11 +193,24 @@ func TestWorkerAPIRestartsKeepWorkloads(t *testing.T) {
 		}
 	}
 
-	if got := worker.joinedServer(); got == nil || got.WorkerID == nil || *got.WorkerID != id {
+	if got := worker.joinedServer(); got == nil || got.WorkerID == nil ||
+		*got.WorkerID != workerID {
 		t.Errorf("after the restarts, the server is %+v", got)
 	}
 
-	// After a leave, the machine runs on. The same worker reports it after a join.
+	checkLeaveKeepsMachine(t, worker, workload, workerID)
+	worker.ready()
+	worker.machines.Exit(workload.FirstInstanceID, 0)
+	server.succeeded(workload)
+}
+
+// checkLeaveKeepsMachine has a worker leave and join again. After a leave, the
+// machine runs on. The same worker reports it after a join.
+func checkLeaveKeepsMachine(
+	t *testing.T, worker *workerProgram, workload people.Workload, workerID string,
+) {
+	t.Helper()
+
 	worker.leave()
 	time.Sleep(time.Second)
 
@@ -204,13 +218,9 @@ func TestWorkerAPIRestartsKeepWorkloads(t *testing.T) {
 		t.Error("a leave ended the machine")
 	}
 
-	if again := worker.join(); again != id {
-		t.Errorf("after a leave, the same key joined as %s, not %s", again, id)
+	if again := worker.join(); again != workerID {
+		t.Errorf("after a leave, the same key joined as %s, not %s", again, workerID)
 	}
-
-	worker.ready()
-	worker.machines.Exit(workload.FirstInstanceID, 0)
-	server.succeeded(workload)
 }
 
 // Never: a worker without a server that breaks.
@@ -235,13 +245,13 @@ func TestWorkerAPIWithoutAServer(t *testing.T) {
 	var first string
 
 	for round := range 10 {
-		id := worker.join()
+		workerID := worker.join()
 		if round == 0 {
-			first = id
+			first = workerID
 		}
 
-		if id != first {
-			t.Fatalf("join %d gave %s, not %s", round, id, first)
+		if workerID != first {
+			t.Fatalf("join %d gave %s, not %s", round, workerID, first)
 		}
 
 		worker.leave()
@@ -286,13 +296,17 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 
 	join()
 	worker.ready()
+
+	workload := server.createWorkload()
+	worker.running(workload.FirstInstanceID)
 	// A renewal, a leave, a join with a used key, and a removal.
-	renewals := server.asked("POST /v1/token")
+	renewals := server.renewalsAsked()
+
 	worker.clock.set(30 * time.Minute)
 	// A request has the certificate renewed. Without one, the session looks at the
 	// clock only once a minute, and a report that waits for news sends nothing.
-	server.createWorkload()
-	eventually(t, "a renewal", func() bool { return server.asked("POST /v1/token") > renewals })
+	worker.machines.Write(workload.FirstInstanceID, "a line\n")
+	eventually(t, "a renewal", func() bool { return server.renewalsAsked() > renewals })
 	worker.clock.set(0)
 	worker.leave()
 	join()

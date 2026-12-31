@@ -379,8 +379,8 @@ func offerTestInstance(
 		Sequence: 1,
 		Version:  "test",
 		Labels: worker.WorkerReportLabels{
-			Os:           "linux",
-			Architecture: "amd64",
+			Os:           testOS,
+			Architecture: testArch,
 			Hypervisor:   "cloud-hypervisor",
 		},
 		Capacity:         size,

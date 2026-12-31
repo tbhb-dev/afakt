@@ -85,7 +85,7 @@ func noTakeover(t *testing.T, suite *joining) {
 	live := suite.join(t, joinRequest(suite.token(t).ID, key, "studio"))
 
 	other := joinRequest(suite.token(t).ID, suite.newKey(t), "studio")
-	other.Version, other.OS, other.Architecture, other.Hypervisor = "v9", "linux", "amd64", "kvm"
+	other.Version, other.OS, other.Architecture, other.Hypervisor = "v9", testOS, testArch, "kvm"
 	suite.refused(t, other, workloads.ErrNameInUse)
 
 	got, err := suite.first.ReadWorker(ctx, live.ID)

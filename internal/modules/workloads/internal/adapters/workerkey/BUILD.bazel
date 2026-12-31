@@ -29,8 +29,6 @@ go_test(
     srcs = [
         "export_test.go",
         "key_test.go",
-        "others_unix_test.go",
-        "others_windows_test.go",
         "setting_test.go",
     ],
     embed = [":workerkey"],
@@ -40,11 +38,7 @@ go_test(
         "//internal/modules/secrets/secretstest",
         "//internal/modules/workloads/internal/adapters/workerrecord",
         "//internal/platform/atomicfile",
+        "//internal/platform/osdrivers/files/filestest",
         "//internal/platform/spiffe",
-    ] + select({
-        "@rules_go//go/platform:windows": [
-            "//vendor/golang.org/x/sys/windows",
-        ],
-        "//conditions:default": [],
-    }),
+    ],
 )

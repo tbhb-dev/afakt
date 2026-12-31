@@ -31,6 +31,8 @@ const (
 	notFound      = "NotFound"
 	reportRoute   = "/v1/worker-reports"
 	unknownID     = "workload_instance_01kc000000e00800000000000f"
+	testOS        = "linux"
+	testArch      = "amd64"
 	partDigest    = "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
 )
 
@@ -105,6 +107,14 @@ func target(route, instance string, run, reservation int) (string, string) {
 	return method, address
 }
 
+// Who calls a route with a certificate that isn't one of a worker that works.
+const (
+	nobody        = "no certificate"
+	aWorkload     = "a workload's certificate"
+	theServer     = "the server's certificate"
+	removedMember = "a removed worker's certificate"
+)
+
 // Never: a route that forgets the certificate.
 func TestWorkerAPIEveryRouteChecksItsCaller(t *testing.T) {
 	t.Parallel()
@@ -120,54 +130,15 @@ func TestWorkerAPIEveryRouteChecksItsCaller(t *testing.T) {
 	server.remove(gone.id)
 
 	callers := map[string]*tls.Certificate{
-		"no certificate": nil,
-		"a workload's":   server.workloadCertificate(),
-		"the server's":   server.ownCertificate(),
-		"removed":        gone.certificate,
+		nobody:        nil,
+		aWorkload:     server.workloadCertificate(),
+		theServer:     server.ownCertificate(),
+		removedMember: gone.certificate,
 	}
 
 	for _, route := range routes {
-		method, address := target(route, testInstance, 1, 1)
-
-		var body any
-		if method == http.MethodPost {
-			body = map[string]any{}
-		}
-
 		for _, name := range slices.Sorted(maps.Keys(callers)) {
-			certificate := callers[name]
-			client := server.client(member.token.bundle, certificate)
-
-			got, err := server.send(client, method, address, body)
-			if err != nil {
-				// The server ends the handshake of a certificate that isn't a worker's.
-				// TLS 1.3 judges a client's certificate after the client is done, so the
-				// client sees an alert or a closed connection.
-				if name != "a workload's" && name != "the server's" {
-					t.Errorf("%s with %s certificate: %v", route, name, err)
-				}
-
-				continue
-			}
-
-			want := map[string]answer{
-				"no certificate": refusalOf(http.StatusUnauthorized, invalidCertificate),
-				"a workload's":   refusalOf(http.StatusUnauthorized, invalidCertificate),
-				"the server's":   refusalOf(http.StatusUnauthorized, invalidCertificate),
-				"removed":        refusalOf(http.StatusForbidden, workerRemoved),
-			}[name]
-
-			// The two routes with proofs of their own ask for those.
-			switch {
-			case route == "POST "+joinPath && (name == "no certificate" || name == "removed"):
-				want = refusalOf(http.StatusUnauthorized, invalidToken)
-			case route == "POST "+renewPath && name == "no certificate":
-				want = refusalOf(http.StatusUnauthorized, invalidStatement)
-			}
-
-			if !got.is(want.status, want.code) {
-				t.Errorf("%s with %s certificate: %s, want %s", route, name, got, want)
-			}
+			server.refusedCaller(server.client(member.token.bundle, callers[name]), route, name)
 		}
 	}
 
@@ -175,6 +146,50 @@ func TestWorkerAPIEveryRouteChecksItsCaller(t *testing.T) {
 	got := server.must(member.held(), http.MethodGet, whoamiPath, nil)
 	if got.status != http.StatusOK {
 		t.Errorf("a worker's own certificate: %s %s", got, got.body)
+	}
+}
+
+// refusedCaller calls a route with the client of this caller, which has to fail.
+func (s *testServer) refusedCaller(client *http.Client, route, caller string) {
+	s.t.Helper()
+
+	method, address := target(route, testInstance, 1, 1)
+
+	var body any
+	if method == http.MethodPost {
+		body = map[string]any{}
+	}
+
+	got, err := s.send(client, method, address, body)
+	if err != nil {
+		// The server ends the handshake of a certificate that isn't a worker's. TLS 1.3
+		// judges a client's certificate after the client is done, so the client sees an
+		// alert or a closed connection.
+		if caller != aWorkload && caller != theServer {
+			s.t.Errorf("%s with %s: %v", route, caller, err)
+		}
+
+		return
+	}
+
+	want := refusalFor(route, caller)
+	if !got.is(want.status, want.code) {
+		s.t.Errorf("%s with %s: %s, want %s", route, caller, got, want)
+	}
+}
+
+// refusalFor is the answer to a caller. The two routes with proofs of their own ask
+// for those.
+func refusalFor(route, caller string) answer {
+	switch {
+	case route == "POST "+joinPath && (caller == nobody || caller == removedMember):
+		return refusalOf(http.StatusUnauthorized, invalidToken)
+	case route == "POST "+renewPath && caller == nobody:
+		return refusalOf(http.StatusUnauthorized, invalidStatement)
+	case caller == removedMember:
+		return refusalOf(http.StatusForbidden, workerRemoved)
+	default:
+		return refusalOf(http.StatusUnauthorized, invalidCertificate)
 	}
 }
 
@@ -226,13 +241,14 @@ func (s *testServer) ownCertificate() *tls.Certificate {
 // reportOf is a ready worker's report of this run.
 func reportOf(run, sequence int, instances ...worker.WorkerReportInstance) worker.WorkerReport {
 	size := worker.WorkerResources{Cpus: 4, Memory: "16GiB", Workloads: 1}
+
 	listed := append([]worker.WorkerReportInstance{}, instances...)
 	complete := true
 
 	return worker.WorkerReport{
 		Run: run, Sequence: sequence, Version: testVersion,
 		Labels: worker.WorkerReportLabels{
-			Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
+			Os: testOS, Architecture: testArch, Hypervisor: "cloud-hypervisor",
 		},
 		Capacity: size, Allocatable: size,
 		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
@@ -273,38 +289,41 @@ func claimPath(instance string) string { return "/v1/workload-instances/" + inst
 func (s *testServer) rows() string {
 	s.t.Helper()
 
+	return s.textRows(`SELECT id || state || COALESCE(worker_id,'') || reservation_no ||
+			revision || COALESCE(claimed_at,'') || COALESCE(outcome,'') || COALESCE(exit_code,-1)
+			FROM workload_instances ORDER BY id`) +
+		s.textRows(`SELECT instance_id || stream || complete_size || is_missing ||
+			COALESCE(sealed_at,'') FROM workload_outputs ORDER BY instance_id, stream`)
+}
+
+// textRows is each row of a query of one column.
+func (s *testServer) textRows(query string) string {
+	s.t.Helper()
+
+	rows, err := s.querier("workloads").QueryContext(s.t.Context(), query)
+	if err != nil || rows == nil {
+		s.t.Fatal(err)
+
+		return ""
+	}
+
+	defer func() { _ = rows.Close() }()
+
 	var all strings.Builder
 
-	for _, query := range []string{
-		`SELECT id || state || COALESCE(worker_id,'') || reservation_no || revision ||
-			COALESCE(claimed_at,'') || COALESCE(outcome,'') || COALESCE(exit_code,-1)
-			FROM workload_instances ORDER BY id`,
-		`SELECT instance_id || stream || complete_size || is_missing || COALESCE(sealed_at,'')
-			FROM workload_outputs ORDER BY instance_id, stream`,
-	} {
-		rows, err := s.querier("workloads").QueryContext(s.t.Context(), query)
-		if err != nil || rows == nil {
+	for rows.Next() {
+		var row string
+
+		err = rows.Scan(&row)
+		if err != nil {
 			s.t.Fatal(err)
-
-			return ""
 		}
 
-		for rows.Next() {
-			var row string
+		all.WriteString(row + "\n")
+	}
 
-			err = rows.Scan(&row)
-			if err != nil {
-				s.t.Fatal(err)
-			}
-
-			all.WriteString(row + "\n")
-		}
-
-		if rows.Err() != nil {
-			s.t.Fatal(rows.Err())
-		}
-
-		_ = rows.Close()
+	if rows.Err() != nil {
+		s.t.Fatal(rows.Err())
 	}
 
 	return all.String()
@@ -377,34 +396,9 @@ func (s *testServer) strangers(
 			continue
 		}
 
-		answers := []string{}
-
-		for _, id := range []string{instance, unknownID} {
-			method, address := target(route, id, 1, reservation)
-			body := bodies[path.Base(route)]
-
-			// A field that names the owner does nothing.
-			got := s.must(client, method, address+"&id="+owner, body)
-			if path.Base(route) == "output" {
-				got = s.raw(client, address, "hello")
-			}
-
-			var problem struct{ Title, Detail string }
-
-			decode(s.t, got, &problem)
-
-			answers = append(answers, got.String()+" "+problem.Title+" "+problem.Detail)
-
-			if !got.is(http.StatusNotFound, notFound) {
-				s.t.Errorf("%s for %s: %s %s", route, id, got, got.body)
-			}
-		}
-
-		if len(slices.Compact(slices.Clone(answers))) != 1 {
-			s.t.Errorf("%s tells the two apart: %q", route, answers)
-		}
-
-		s.ownerInBody(client, route, owner, instance, bodies[path.Base(route)])
+		body := bodies[path.Base(route)]
+		s.asUnknown(client, route, owner, instance, reservation, body)
+		s.ownerInBody(client, route, owner, instance, body)
 	}
 
 	// A report can't name another worker.
@@ -413,6 +407,42 @@ func (s *testServer) strangers(
 	got := s.must(client, http.MethodPost, reportRoute, report)
 	if got.status != http.StatusBadRequest {
 		s.t.Errorf("a report with another worker's ID: %s", got)
+	}
+}
+
+// asUnknown calls a route for another worker's instance and for one that doesn't
+// exist, and wants the same 404 for both.
+func (s *testServer) asUnknown(
+	client *http.Client, route, owner, instance string, reservation int, body any,
+) {
+	s.t.Helper()
+
+	var answers [2]string
+
+	for index, named := range []string{instance, unknownID} {
+		method, address := target(route, named, 1, reservation)
+
+		var got answer
+		// A field that names the owner does nothing.
+		if path.Base(route) == "output" {
+			got = s.raw(client, address+"&id="+owner, "hello")
+		} else {
+			got = s.must(client, method, address+"&id="+owner, body)
+		}
+
+		var problem struct{ Title, Detail string }
+
+		decode(s.t, got, &problem)
+
+		answers[index] = got.String() + " " + problem.Title + " " + problem.Detail
+
+		if !got.is(http.StatusNotFound, notFound) {
+			s.t.Errorf("%s for %s: %s %s", route, named, got, got.body)
+		}
+	}
+
+	if answers[0] != answers[1] {
+		s.t.Errorf("%s tells the two apart: %q", route, answers)
 	}
 }
 

@@ -46,12 +46,14 @@ type unanswered struct {
 }
 
 func (u *unanswered) LockWorker(context.Context, string) (domain.WorkerRow, error) {
+	var row domain.WorkerRow
+
 	u.looks++
 	if u.looks%2 == 0 {
-		return domain.WorkerRow{}, workloads.ErrWorkerNotFound
+		return row, workloads.ErrWorkerNotFound
 	}
 
-	return domain.WorkerRow{}, nil
+	return row, nil
 }
 
 func reportService(store app.Store) *app.ReportService {

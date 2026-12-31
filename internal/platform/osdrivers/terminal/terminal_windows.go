@@ -43,7 +43,10 @@ func open() (*os.File, *os.File, error) {
 
 	screen, err := os.OpenFile("CONOUT$", os.O_RDWR, 0)
 	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("open the console's output: %w", err), keyboard.Close())
+		return nil, nil, errors.Join(
+			fmt.Errorf("open the console's output: %w", err),
+			keyboard.Close(),
+		)
 	}
 
 	return keyboard, screen, nil

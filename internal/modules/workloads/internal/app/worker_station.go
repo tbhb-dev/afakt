@@ -96,11 +96,13 @@ func (s *Station) Ready() bool { return s.ready.Load() }
 func (s *Station) Server(context.Context) (workloads.WorkerServer, bool, error) {
 	record, err := s.member.Records.Read()
 
+	var none workloads.WorkerServer
+
 	switch {
 	case errors.Is(err, ErrNoServer):
-		return workloads.WorkerServer{}, false, nil
+		return none, false, nil
 	case err != nil:
-		return workloads.WorkerServer{}, false, err
+		return none, false, err
 	default:
 		return serverOfRecord(record), true, nil
 	}
@@ -148,42 +150,6 @@ func (s *Station) Join(
 	}, nil
 }
 
-// refusedJoin is why a join failed, as the worker's own API says it.
-func (s *Station) refusedJoin(err error) error {
-	var cause error
-
-	switch {
-	case errors.Is(err, ErrHasServer):
-		record, failed := s.member.Records.Read()
-		if failed != nil {
-			return errors.Join(err, failed)
-		}
-
-		return &workloads.WorkerHasServerError{Server: serverOfRecord(record)}
-	case errors.Is(err, ErrTokenUsed):
-		used, _ := errors.AsType[*TokenUsedError](err)
-		if used == nil {
-			return err
-		}
-
-		return &workloads.WorkerTokenUsedError{TokenID: used.TokenID}
-	case errors.Is(err, ErrWrongServer):
-		cause = workloads.ErrWorkerWrongServer
-	case errors.Is(err, ErrTokenEnded):
-		cause = workloads.ErrWorkerTokenEnded
-	case errors.Is(err, ErrServerAway):
-		cause = workloads.ErrWorkerServerAway
-	case errors.Is(err, secrets.ErrNoSecretStore):
-		cause = workloads.ErrWorkerNoKeyStore
-	case errors.Is(err, ErrKeyUnavailable):
-		cause = workloads.ErrWorkerKeychain
-	default:
-		return err
-	}
-
-	return fmt.Errorf("%w: %w", cause, err)
-}
-
 // Leave makes the worker forget its server, and with newKey its lasting key too.
 // The worker takes no new work then, and its virtual machines run on until they end.
 func (s *Station) Leave(ctx context.Context, newKey bool) error {
@@ -204,30 +170,13 @@ func (s *Station) Leave(ctx context.Context, newKey bool) error {
 
 	err := s.joiner.Leave(ctx, newKey)
 	if err != nil {
-		if errors.Is(err, secrets.ErrNoSecretStore) {
-			return fmt.Errorf("%w: %w", workloads.ErrWorkerNoKeyStore, err)
-		}
-
-		if errors.Is(err, ErrKeyUnavailable) {
-			return fmt.Errorf("%w: %w", workloads.ErrWorkerKeychain, err)
-		}
-
-		return err
+		return keyRefusal(err)
 	}
 
 	s.log.InfoContext(ctx, "the worker has left its server")
 	s.signal()
 
 	return nil
-}
-
-// signal tells [Station.Serve] to look at the records again.
-func (s *Station) signal() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	close(s.changed)
-	s.changed = make(chan struct{})
 }
 
 // Serve has a session while the worker has a server, until ctx ends. Report runs for
@@ -240,7 +189,13 @@ func (s *Station) Serve(ctx context.Context, report func(context.Context, Attach
 		changed := s.changed
 		s.mu.Unlock()
 
-		session, server, err := s.open(ctx)
+		var server WorkerServer
+
+		session, err := s.open(ctx)
+		if err == nil {
+			server, err = s.dial(session)
+		}
+
 		if err == nil {
 			said = ""
 
@@ -249,60 +204,57 @@ func (s *Station) Serve(ctx context.Context, report func(context.Context, Attach
 			continue
 		}
 
-		var again <-chan time.Time
-
-		switch {
-		case errors.Is(err, ErrNoServer):
-			if said != err.Error() {
-				s.log.InfoContext(ctx, "the worker has no server, and waits for afakt worker join")
-			}
-		default:
-			if said != err.Error() {
-				s.log.WarnContext(ctx, "the worker can't use its server, and tries again",
-					"error", err)
-			}
-
-			again = time.After(interval)
-		}
-
-		said = err.Error()
-
-		select {
-		case <-ctx.Done():
-		case <-changed:
-		case <-again:
-		}
+		said = s.wait(ctx, err, said, changed)
 	}
 }
 
-// open returns a session of the worker's server, and its client. It fails with
-// [ErrNoServer] without a server. A server that has removed the worker is forgotten
-// first.
-func (s *Station) open(ctx context.Context) (*Session, WorkerServer, error) {
+// wait logs why the worker has no session, if that's new, and returns it. It waits
+// for a join or a leave. With a server, it waits only until the next try.
+func (s *Station) wait(
+	ctx context.Context, why error, said string, changed <-chan struct{},
+) string {
+	var again <-chan time.Time
+
+	switch {
+	case errors.Is(why, ErrNoServer):
+		if said != why.Error() {
+			s.log.InfoContext(ctx, "the worker has no server, and waits for afakt worker join")
+		}
+	default:
+		if said != why.Error() {
+			s.log.WarnContext(ctx, "the worker can't use its server, and tries again",
+				"error", why)
+		}
+
+		again = time.After(interval)
+	}
+
+	select {
+	case <-ctx.Done():
+	case <-changed:
+	case <-again:
+	}
+
+	return why.Error()
+}
+
+// open returns a session of the worker's server. It fails with [ErrNoServer]
+// without a server. A server that has removed the worker is forgotten first.
+func (s *Station) open(ctx context.Context) (*Session, error) {
 	s.turn.Lock()
 	defer s.turn.Unlock()
 
 	if s.gone != "" {
 		err := s.forget(ctx, s.gone)
 		if err != nil {
-			return nil, nil, fmt.Errorf("the removed worker couldn't end each virtual "+
+			return nil, fmt.Errorf("the removed worker couldn't end each virtual "+
 				"machine: %w", err)
 		}
 
 		s.gone = ""
 	}
 
-	session, err := NewSession(s.member, s.log)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	server, err := s.dial(session)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return session, server, nil
+	return NewSession(s.member, s.log)
 }
 
 // serve reports with one session until it ends.
@@ -414,4 +366,58 @@ func (s *Station) forsake(ctx context.Context) error {
 	}
 
 	return errors.Join(failed...)
+}
+
+// refusedJoin is why a join failed, as the worker's own API says it.
+func (s *Station) refusedJoin(err error) error {
+	var cause error
+
+	switch {
+	case errors.Is(err, ErrHasServer):
+		record, failed := s.member.Records.Read()
+		if failed != nil {
+			return errors.Join(err, failed)
+		}
+
+		return &workloads.WorkerHasServerError{Server: serverOfRecord(record)}
+	case errors.Is(err, ErrTokenUsed):
+		used, _ := errors.AsType[*TokenUsedError](err)
+		if used == nil {
+			return err
+		}
+
+		return &workloads.WorkerTokenUsedError{TokenID: used.TokenID}
+	case errors.Is(err, ErrWrongServer):
+		cause = workloads.ErrWorkerWrongServer
+	case errors.Is(err, ErrTokenEnded):
+		cause = workloads.ErrWorkerTokenEnded
+	case errors.Is(err, ErrServerAway):
+		cause = workloads.ErrWorkerServerAway
+	default:
+		return keyRefusal(err)
+	}
+
+	return fmt.Errorf("%w: %w", cause, err)
+}
+
+// signal tells [Station.Serve] to look at the records again.
+func (s *Station) signal() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	close(s.changed)
+	s.changed = make(chan struct{})
+}
+
+// keyRefusal is why the lasting key didn't work, as the worker's own API says it.
+// Any other error stays as it is.
+func keyRefusal(err error) error {
+	switch {
+	case errors.Is(err, secrets.ErrNoSecretStore):
+		return fmt.Errorf("%w: %w", workloads.ErrWorkerNoKeyStore, err)
+	case errors.Is(err, ErrKeyUnavailable):
+		return fmt.Errorf("%w: %w", workloads.ErrWorkerKeychain, err)
+	default:
+		return err
+	}
 }

@@ -27,6 +27,9 @@ const (
 	savedValues  = "$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16"
 )
 
+// nameArgument is where [Store.reportArgs] has the name, which only a join writes.
+const nameArgument = 1
+
 // SaveWorker writes a newer report on a locked worker. It leaves the name alone,
 // which only a join and a person change.
 func (s *Store) SaveWorker(ctx context.Context, report workloads.Report) error {
@@ -38,8 +41,8 @@ func (s *Store) SaveWorker(ctx context.Context, report workloads.Report) error {
 	const refresh = "UPDATE workers SET (" + reportFields + ") = (" + savedValues +
 		") WHERE id=$1 RETURNING id"
 
-	// The second argument is the name, which only a join writes.
-	return s.writeOne(ctx, workloads.ErrWorkerNotFound, refresh, slices.Delete(args, 1, 2)...)
+	return s.writeOne(ctx, workloads.ErrWorkerNotFound, refresh,
+		slices.Delete(args, nameArgument, nameArgument+1)...)
 }
 
 func (s *Store) reportArgs(report workloads.Report, reportedAt time.Time) ([]any, error) {

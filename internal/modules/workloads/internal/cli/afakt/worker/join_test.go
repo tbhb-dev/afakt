@@ -31,6 +31,8 @@ import (
 )
 
 const (
+	jsonFlag = "--json"
+	yesFlag  = "--yes"
 	variable = "AFAKT_TEST_WORKER_FOLDER"
 	address  = "https://worker-api.example.com:8443"
 	domain   = "prod.example.com"
@@ -166,7 +168,7 @@ func command(
 	output := cli.RegisterOutputFlags(root, "AFAKT_TEST_")
 	root.AddCommand(worker.NewCmdWorker(worker.Options{
 		Client: nil, Process: process, Output: output, Worker: client(check),
-		FolderVariable: variable, Terminal: terminal,
+		FolderVariable: variable, Terminal: terminal, ServerFlags: nil,
 	}))
 
 	return root
@@ -417,7 +419,7 @@ func TestNobodyToAsk(t *testing.T) {
 			map[string]string{"CLAUDECODE": "1", "AFAKT_TEST_OUTPUT": "human"}, unwanted, nil,
 		},
 		"CI":     {map[string]string{"CI": "true"}, unwanted, nil},
-		"--json": {nil, unwanted, []string{"--json"}},
+		jsonFlag: {nil, unwanted, []string{jsonFlag}},
 	} {
 		for _, verb := range []string{joining, leaving} {
 			t.Run(name+" "+verb, func(t *testing.T) {
@@ -466,8 +468,8 @@ func TestErrorsAsJSON(t *testing.T) {
 	none := func() (*os.File, *os.File, error) { return nil, nil, errNoTerminal }
 
 	for verb, args := range map[string][]string{
-		joining: {noun, joining, "-", "--json"},
-		leaving: {noun, leaving, "--json"},
+		joining: {noun, joining, "-", jsonFlag},
+		leaving: {noun, leaving, jsonFlag},
 	} {
 		t.Run(verb, func(t *testing.T) {
 			t.Parallel()
@@ -498,12 +500,12 @@ func TestWrongOutputFlags(t *testing.T) {
 	t.Parallel()
 
 	for name, flags := range map[string][]string{
-		"--json --plain":    {"--json", "--plain"},
+		"--json --plain":    {jsonFlag, "--plain"},
 		"an unknown format": {"--format", "yaml"},
 	} {
 		for verb, args := range map[string][]string{
-			joining: {noun, joining, "-", "--yes"},
-			leaving: {noun, leaving, "--yes"},
+			joining: {noun, joining, "-", yesFlag},
+			leaving: {noun, leaving, yesFlag},
 		} {
 			t.Run(name+" "+verb, func(t *testing.T) {
 				t.Parallel()
@@ -531,10 +533,13 @@ func TestLeaveOtherAnswer(t *testing.T) {
 
 			stand := start(t)
 			stand.leaveStatus = status
-			command := run(t, stand, nil, "", nil, noun, leaving, "--yes")
+			command := run(t, stand, nil, "", nil, noun, leaving, yesFlag)
 			err := <-command.done
 
-			if code, _ := cli.ErrorCode(err); code != "worker-answer" || command.out.String() != "" {
+			if code, _ := cli.ErrorCode(
+				err,
+			); code != "worker-answer" ||
+				command.out.String() != "" {
 				t.Errorf("got %v, and said %q", err, command.out.String())
 			}
 		})
@@ -583,8 +588,8 @@ func TestSocket(t *testing.T) {
 		"relative":     {"here", trusted, "worker-folder-not-absolute"},
 	} {
 		for _, args := range [][]string{
-			{noun, joining, "--yes", "--token", text},
-			{noun, leaving, "--yes"},
+			{noun, joining, yesFlag, "--token", text},
+			{noun, leaving, yesFlag},
 		} {
 			t.Run(name+" "+args[1], func(t *testing.T) {
 				t.Parallel()

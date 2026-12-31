@@ -126,6 +126,7 @@ func newRoot(t *testing.T, address string, process cli.Process, serverFlags stri
 	output := cli.RegisterOutputFlags(root, "AFAKT_NEXT_")
 
 	root.AddCommand(worker.NewCmdWorker(worker.Options{
+		Worker: nil, FolderVariable: "", Terminal: nil,
 		Client: func() (*sdk.Client, error) {
 			var config sdk.Config
 

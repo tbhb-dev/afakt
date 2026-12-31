@@ -223,7 +223,7 @@ func refusedClaims() []refusedCase {
 		{"another number", change(func(c *workloads.Claim) { c.Reservation++ })},
 		{"an older run", change(func(c *workloads.Claim) { c.Run-- })},
 		{"a run without a report", change(func(c *workloads.Claim) { c.Run++ })},
-		{"another worker", func(t *testing.T, fixture reservations, _ string, c *workloads.Claim) {
+		{anotherWorker, func(t *testing.T, fixture reservations, _ string, c *workloads.Claim) {
 			t.Helper()
 
 			c.WorkerID = fixture.worker(t).id
@@ -258,7 +258,7 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 		switch row.name {
 		case "an older run":
 			want = workloads.ErrRunSuperseded
-		case "another worker":
+		case anotherWorker:
 			want = workloads.ErrWorkloadNotFound
 		}
 
