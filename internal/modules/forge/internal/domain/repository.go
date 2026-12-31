@@ -7,19 +7,7 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/modules/forge"
-	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
-
-// ProjectID returns a project's ID in the form with the prefix. No project has
-// an ID that isn't one.
-func ProjectID(value string) (string, error) {
-	identifier, err := typeid.Parse("project", value)
-	if err != nil {
-		return "", forge.ErrProjectNotFound
-	}
-
-	return identifier, nil
-}
 
 // NormalizeRepository checks a new repository, and returns it with the forge's
 // address in its one spelling, also at the start of the repository's address.

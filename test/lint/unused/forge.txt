@@ -26,7 +26,6 @@ internal/modules/forge/internal/app/repository.go NewRepositories
 internal/modules/forge/internal/app/repository.go Repositories.Add
 internal/modules/forge/internal/app/repository.go Repositories.Find
 internal/modules/forge/internal/app/repository.go Repositories.add
-internal/modules/forge/internal/app/repository.go Repositories.project
 internal/modules/forge/internal/app/attribution.go newAttribution
 internal/modules/forge/internal/domain/address.go ParseAddress
 internal/modules/forge/internal/domain/address.go canonicalHost
@@ -38,7 +37,6 @@ internal/modules/forge/internal/domain/fields.go isName
 internal/modules/forge/internal/domain/fields.go isPrintable
 internal/modules/forge/internal/domain/connection.go CheckConnection
 internal/modules/forge/internal/domain/repository.go NormalizeRepository
-internal/modules/forge/internal/domain/repository.go ProjectID
 internal/modules/forge/internal/domain/repository.go rebase
 internal/modules/forge/internal/store/connection_repo.go Store.LockConnection
 internal/modules/forge/internal/store/integration_repo.go Store.AddIntegration

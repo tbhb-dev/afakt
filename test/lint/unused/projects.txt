@@ -12,3 +12,6 @@ internal/modules/projects/internal/store/project_repo.go Store.ListProjects
 internal/modules/projects/internal/store/project_repo.go Store.ReadProject
 internal/modules/projects/internal/store/project_repo.go Store.RenameProject
 internal/modules/projects/internal/store/project_repo.go Store.update
+
+# Forge will use the server's project lookup when it is wired in: tbhb-dev/afakt#3008.
+internal/modules/projects/afaktserver/module.go Module.Project

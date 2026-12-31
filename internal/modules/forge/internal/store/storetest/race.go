@@ -25,9 +25,9 @@ func checkAddsAtOnce(t *testing.T, env world) {
 	env.first.saveConnection(t, forgeAddress, "2", forge.ConnectionActive)
 
 	for round := range rounds {
-		one := env.projects.add()
+		one := env.projects.add().ID
 		for index, race := range []struct{ project, connection string }{
-			{one, "1"}, {env.projects.add(), "1"}, {env.projects.add(), "2"},
+			{one, "1"}, {env.projects.add().ID, "1"}, {env.projects.add().ID, "2"},
 		} {
 			external := external(adds*round + index)
 			checkRace(t, env, [2]string{one, race.project}, [2]forge.NewRepository{

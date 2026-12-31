@@ -33,7 +33,7 @@ func checkModel(t *testing.T, env world) {
 
 	model := repositoryModel{
 		env:          env,
-		projects:     []string{env.projects.add(), env.projects.add()},
+		projects:     []string{env.projects.add().ID, env.projects.add().ID},
 		repositories: map[string]string{},
 		integrations: map[string]bool{},
 		runs:         0,

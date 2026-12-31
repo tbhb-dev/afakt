@@ -4,6 +4,8 @@
 package afaktserver_test
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/projects"
@@ -14,6 +16,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 )
 
+const defaultProjectName = "default"
+
 func TestNewValidation(t *testing.T) {
 	t.Parallel()
 
@@ -21,6 +25,71 @@ func TestNewValidation(t *testing.T) {
 	if err == nil {
 		t.Error("New with nil db succeeded")
 	}
+}
+
+func TestProject(t *testing.T) {
+	t.Parallel()
+
+	mod := openProjectModule(t)
+	if mod == nil {
+		t.Fatal("project module did not open")
+
+		return
+	}
+
+	ctx := t.Context()
+
+	err := mod.EnsureDefault(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, ref := range []string{defaultProjectName, projects.DefaultID} {
+		got, err := mod.Project(ctx, ref)
+		if err != nil || got.ID != projects.DefaultID || got.Name != defaultProjectName ||
+			got.Revision != 1 {
+			t.Errorf("Project(%q) = %+v, %v, want the default project", ref, got, err)
+		}
+	}
+
+	for _, ref := range []string{"missing", strings.TrimPrefix(projects.DefaultID, "project_")} {
+		_, err := mod.Project(ctx, ref)
+		if !errors.Is(err, projects.ErrNotFound) {
+			t.Errorf("Project(%q) returned %v, want %v", ref, err, projects.ErrNotFound)
+		}
+	}
+}
+
+func openProjectModule(t *testing.T) *afaktserver.Module {
+	t.Helper()
+
+	opened, err := sqlite.Open(
+		t.Context(),
+		sqlitetest.Path(t),
+		events.Migrations(),
+		afaktserver.Migrations(),
+	)
+	if err != nil || opened == nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	t.Cleanup(func() {
+		err := opened.Close()
+		if err != nil {
+			t.Error(err)
+		}
+	})
+
+	mod, err := afaktserver.New(opened.For("projects"))
+	if err != nil || mod == nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	return mod
 }
 
 func ensureDefaultOnce(t *testing.T, path string) {
@@ -86,7 +155,13 @@ func TestEnsureDefaultAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if projectID != projects.DefaultID || name != "default" {
-		t.Errorf("got (%q, %q), want (%q, %q)", projectID, name, projects.DefaultID, "default")
+	if projectID != projects.DefaultID || name != defaultProjectName {
+		t.Errorf(
+			"got (%q, %q), want (%q, %q)",
+			projectID,
+			name,
+			projects.DefaultID,
+			defaultProjectName,
+		)
 	}
 }

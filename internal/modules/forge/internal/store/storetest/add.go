@@ -5,6 +5,7 @@ package storetest
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,11 +22,11 @@ func byOperator(projectID string, fields map[string]string) stored {
 
 // add adds a repository through the first server.
 func (env world) add(
-	test reporter, projectID string, wanted forge.NewRepository,
+	test reporter, projectRef string, wanted forge.NewRepository,
 ) (forge.Repository, error) {
 	test.Helper()
 
-	return env.first.repositories.Add(test.Context(), projectID, wanted)
+	return env.first.repositories.Add(test.Context(), projectRef, wanted)
 }
 
 func checkAdd(t *testing.T, env world) {
@@ -34,26 +35,26 @@ func checkAdd(t *testing.T, env world) {
 	project := env.projects.add()
 	provider, connection := env.first.saveConnection(t, forgeAddress, "1", forge.ConnectionActive)
 
-	added, err := env.add(t, project, newRepository("HTTPS://Forge.Test:443/", "1", "10"))
+	added, err := env.add(t, project.Name, newRepository("HTTPS://Forge.Test:443/", "1", "10"))
 	// The repository's own address has the forge's address in its one spelling.
 	must(t, err)
-	checkAdded(t, added, project, provider, connection)
+	checkAdded(t, added, project.ID, provider, connection)
 	env.first.wantRows(t, "1 1 1 1 4 4")
 	env.first.wantRevision(t, forge.IntegrationKind, added.IntegrationID, 1,
-		byOperator(project, map[string]string{
+		byOperator(project.ID, map[string]string{
 			"forgeProviderID": provider.ID, "forgeConnectionID": connection.ID,
 		}))
 	env.first.wantRevision(t, forge.RepositoryKind, added.ID, 1,
-		byOperator(project, map[string]string{
+		byOperator(project.ID, map[string]string{
 			"integrationID": added.IntegrationID, "externalID": "10",
 			"name": repoName, "address": added.Address,
 		}))
-	env.first.wantEvents(t, project, forge.IntegrationKind, added.IntegrationID, "1")
-	env.first.wantEvents(t, project, forge.RepositoryKind, added.ID, "1")
+	env.first.wantEvents(t, project.ID, forge.IntegrationKind, added.IntegrationID, "1")
+	env.first.wantEvents(t, project.ID, forge.RepositoryKind, added.ID, "1")
 	checkFound(t, env, added)
 
 	// A second repository of the connection has the same integration.
-	next, err := env.add(t, project, newRepository(forgeAddress, "1", "11"))
+	next, err := env.add(t, project.ID, newRepository(forgeAddress, "1", "11"))
 	must(t, err)
 
 	if next.IntegrationID != added.IntegrationID || next.Connection != added.Connection {
@@ -115,7 +116,7 @@ type refusal struct {
 func checkRefusedAdds(t *testing.T, env world) {
 	t.Helper()
 
-	first, second := env.projects.add(), env.projects.add()
+	first, second := env.projects.add().ID, env.projects.add().ID
 	env.first.saveConnection(t, forgeAddress, "1", forge.ConnectionActive)
 	env.first.saveConnection(t, forgeAddress, "2", forge.ConnectionActive)
 	env.first.saveConnection(t, forgeAddress, "3", forge.ConnectionRemoved)
@@ -134,6 +135,7 @@ func checkRefusedAdds(t *testing.T, env world) {
 		{first, newRepository(forgeAddress, "3", "12"), forge.ErrConnectionRemoved},
 		{first, newRepository(forgeAddress, "2", "012"), forge.ErrInvalid},
 		{"project_missing", free, forge.ErrProjectNotFound},
+		{strings.TrimPrefix(first, "project_"), free, forge.ErrProjectNotFound},
 		{typeid.New("project", time.Now(), idbytes.New()), free, forge.ErrProjectNotFound},
 	} {
 		_, err = env.add(t, attempt.project, attempt.add)
@@ -155,7 +157,7 @@ func checkRefusedAdds(t *testing.T, env world) {
 func checkRefusedAddEvents(t *testing.T, env world) {
 	t.Helper()
 
-	project := env.projects.add()
+	project := env.projects.add().ID
 	env.first.saveConnection(t, forgeAddress, "1", forge.ConnectionActive)
 	before := env.first.rows(t)
 	wanted := newRepository(forgeAddress, "1", "10")

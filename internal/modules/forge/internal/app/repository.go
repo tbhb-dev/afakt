@@ -5,18 +5,20 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/forge"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/platform/history"
 )
 
 // Projects is what forge asks of the module projects.
 type Projects interface {
-	// Exists says whether there's a project with this ID.
-	Exists(ctx context.Context, projectID string) (bool, error)
+	// Project reads a project by name or ID.
+	Project(ctx context.Context, ref string) (projects.Project, error)
 }
 
 // RepositoryStore keeps the repositories and the integrations that they come
@@ -61,16 +63,20 @@ func NewRepositories(
 // Add adds a repository to a project, with the project's integration with the
 // connection if it isn't there yet. A refused add leaves nothing.
 func (r *Repositories) Add(
-	ctx context.Context, projectID string, newRepository forge.NewRepository,
+	ctx context.Context, projectRef string, newRepository forge.NewRepository,
 ) (forge.Repository, error) {
 	wanted, err := domain.NormalizeRepository(newRepository)
 	if err != nil {
 		return forge.Repository{}, fmt.Errorf("add repository: %w", err)
 	}
 
-	projectID, err = r.project(ctx, projectID)
-	if err != nil {
-		return forge.Repository{}, fmt.Errorf("add repository: %w", err)
+	// Ask before opening the transaction, which only covers forge.
+	project, err := r.projects.Project(ctx, projectRef)
+	switch {
+	case errors.Is(err, projects.ErrNotFound):
+		return forge.Repository{}, fmt.Errorf("add repository: %w", forge.ErrProjectNotFound)
+	case err != nil:
+		return forge.Repository{}, fmt.Errorf("add repository: find project: %w", err)
 	}
 
 	var repository forge.Repository
@@ -79,7 +85,7 @@ func (r *Repositories) Add(
 	change := newAttribution(r.now, history.Operator)
 
 	err = r.store.InTx(ctx, func(ctx context.Context) error {
-		repository, err = r.add(ctx, projectID, wanted, change)
+		repository, err = r.add(ctx, project.ID, wanted, change)
 
 		return err
 	})
@@ -106,26 +112,6 @@ func (r *Repositories) Find(
 	}
 
 	return repository, nil
-}
-
-// project checks that there's such a project, and returns its ID. It asks before
-// the transaction, because no transaction covers two modules.
-func (r *Repositories) project(ctx context.Context, projectID string) (string, error) {
-	identifier, err := domain.ProjectID(projectID)
-	if err != nil {
-		return "", err
-	}
-
-	exists, err := r.projects.Exists(ctx, identifier)
-
-	switch {
-	case err != nil:
-		return "", fmt.Errorf("find project: %w", err)
-	case !exists:
-		return "", forge.ErrProjectNotFound
-	default:
-		return identifier, nil
-	}
 }
 
 // add runs inside the transaction. The integration comes before the repository

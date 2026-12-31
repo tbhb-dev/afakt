@@ -54,7 +54,7 @@ func checkMixedRows(t *testing.T, env world) {
 
 	const otherAddress = "https://other.test"
 
-	first, second := env.projects.add(), env.projects.add()
+	first, second := env.projects.add().ID, env.projects.add().ID
 	env.first.saveConnection(t, forgeAddress, "1", forge.ConnectionActive)
 	_, connection := env.first.saveConnection(t, otherAddress, "1", forge.ConnectionActive)
 	added, err := env.add(t, first, newRepository(forgeAddress, "1", "10"))

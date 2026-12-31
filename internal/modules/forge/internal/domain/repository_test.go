@@ -4,29 +4,12 @@
 package domain_test
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/forge"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/domain"
 )
-
-func TestProjectID(t *testing.T) {
-	t.Parallel()
-
-	for _, spelled := range []string{suffix, "project_" + suffix} {
-		got, err := domain.ProjectID(spelled)
-		if err != nil || got != "project_"+suffix {
-			t.Errorf("ProjectID(%q) = %q, %v", spelled, got, err)
-		}
-	}
-
-	_, err := domain.ProjectID("project_missing")
-	if !errors.Is(err, forge.ErrProjectNotFound) {
-		t.Errorf("got %v, want %v", err, forge.ErrProjectNotFound)
-	}
-}
 
 func TestNormalizeRepository(t *testing.T) {
 	t.Parallel()

@@ -22,6 +22,7 @@ go_library(
     deps = [
         "//internal/modules/forge",
         "//internal/modules/forge/internal/domain",
+        "//internal/modules/projects",
         "//internal/platform/history",
     ],
 )

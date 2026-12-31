@@ -8,8 +8,6 @@ package storetest
 
 import (
 	"context"
-	"errors"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/forge"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/store"
+	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
@@ -48,11 +47,14 @@ func Run(t *testing.T, postgres bool, open Open) {
 			t.Parallel()
 
 			first, second := open(t)
-			projects := &projectsFake{mutex: sync.Mutex{}, known: nil, failure: nil, meet: nil}
+			fake := &projectsFake{
+				mutex: sync.Mutex{}, known: make(map[string]projects.Project),
+				failure: nil, meet: nil,
+			}
 			check(t, world{
-				first:    newServer(first, projects),
-				second:   newServer(second, projects),
-				projects: projects,
+				first:    newServer(first, fake),
+				second:   newServer(second, fake),
+				projects: fake,
 				postgres: postgres,
 			})
 		})
@@ -89,17 +91,18 @@ type world struct {
 // projectsFake stands for the module projects.
 type projectsFake struct {
 	mutex   sync.Mutex
-	known   []string
+	known   map[string]projects.Project
 	failure error
 	// meet holds each question until as many others have come, so that the adds
 	// after them run at once.
 	meet *sync.WaitGroup
 }
 
-// Exists implements app.Projects.
-func (p *projectsFake) Exists(_ context.Context, projectID string) (bool, error) {
+// Project implements app.Projects.
+func (p *projectsFake) Project(_ context.Context, ref string) (projects.Project, error) {
 	p.mutex.Lock()
-	found, failure, meet := slices.Contains(p.known, projectID), p.failure, p.meet
+	record, found := p.known[ref]
+	failure, meet := p.failure, p.meet
 	p.mutex.Unlock()
 
 	if meet != nil {
@@ -107,18 +110,29 @@ func (p *projectsFake) Exists(_ context.Context, projectID string) (bool, error)
 		meet.Wait()
 	}
 
-	return found, errors.Join(failure)
+	switch {
+	case failure != nil:
+		return projects.Project{}, failure
+	case !found:
+		return projects.Project{}, projects.ErrNotFound
+	default:
+		return record, nil
+	}
 }
 
 // add makes a project that exists.
-func (p *projectsFake) add() string {
+func (p *projectsFake) add() projects.Project {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 
 	identifier := typeid.New("project", time.Now(), idbytes.New())
-	p.known = append(p.known, identifier)
+	record := projects.Project{
+		ID: identifier, Name: "example-" + strings.TrimPrefix(identifier, "project_"),
+		Revision: 1, CreatedAt: time.Time{}, UpdatedAt: time.Time{},
+	}
+	p.known[record.ID], p.known[record.Name] = record, record
 
-	return identifier
+	return record
 }
 
 const (
@@ -128,8 +142,7 @@ const (
 	repoName     = "repo"
 )
 
-// saveConnection saves a provider to the forge at an address, and a connection
-// of it.
+// saveConnection saves a provider at an address and a connection to it.
 func (s server) saveConnection(
 	test reporter, address, externalID string, state forge.ConnectionState,
 ) (forge.Provider, forge.Connection) {
