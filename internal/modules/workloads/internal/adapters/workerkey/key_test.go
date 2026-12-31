@@ -1,0 +1,804 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workerkey_test
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/afaktworker"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerrecord"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+)
+
+// The worker's program passes the module of secrets in as the store.
+var _ workerkey.Store = (*afaktworker.Module)(nil)
+
+// store is a worker's store on the fake of the module of secrets, which a server
+// can share. It keeps what it got, so that a test can search for it.
+type store struct {
+	fake  *secretstest.Fake
+	wrote [][]byte
+	names []string
+}
+
+func newStore() *store {
+	return &store{fake: secretstest.NewFake(0), wrote: nil, names: nil}
+}
+
+func (s *store) Write(ctx context.Context, name string, value []byte) error {
+	s.wrote, s.names = append(s.wrote, bytes.Clone(value)), append(s.names, name)
+
+	_, err := s.fake.Put(ctx, name, value)
+
+	return err
+}
+
+func (s *store) Read(ctx context.Context, name string) ([]byte, error) {
+	return s.fake.Get(ctx, name)
+}
+
+func (s *store) Delete(ctx context.Context, name string) error { return s.fake.Delete(ctx, name) }
+
+// items returns the names in the store.
+func (s *store) items(t *testing.T) []string {
+	t.Helper()
+	s.fake.Fail(nil)
+
+	names, err := s.fake.List(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return names
+}
+
+func folder(t *testing.T) workerrecord.Folder {
+	t.Helper()
+
+	return workerrecord.Folder{Path: t.TempDir(), Writer: atomicfile.Writer{Fail: nil}}
+}
+
+func join(t *testing.T, in workerrecord.Folder) {
+	t.Helper()
+
+	err := in.Write(workerrecord.Server{
+		Address: "https://worker-api.example.com", TrustDomain: "prod.example.com",
+		TrustBundle: jsontext.Value(`{"keys":[]}`), WorkerID: "made-up-worker",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// files returns the names in the folder.
+func files(t *testing.T, in workerrecord.Folder) []string {
+	t.Helper()
+
+	entries, err := os.ReadDir(in.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := []string{}
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+
+	return names
+}
+
+// signs checks that the key signs, and returns its public half.
+func signs(t *testing.T, key crypto.Signer) *ecdsa.PublicKey {
+	t.Helper()
+
+	if key == nil {
+		t.Fatal("no key")
+
+		return nil
+	}
+
+	digest := sha256.Sum256([]byte("statement"))
+	signature, err := key.Sign(rand.Reader, digest[:], crypto.SHA256)
+	public, isECDSA := key.Public().(*ecdsa.PublicKey)
+
+	if err != nil || !isECDSA || public.Curve != elliptic.P256() ||
+		!ecdsa.VerifyASN1(public, digest[:], signature) {
+		t.Fatalf("the key doesn't sign with ECDSA on P-256: %v", err)
+	}
+
+	return public
+}
+
+func onlyUnix(t *testing.T) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("a worker on Windows keeps no key in a file, which has no mode 0600 there")
+	}
+}
+
+// each runs a test with the key in the store and, where there are file modes, in a file.
+func each(t *testing.T, test func(t *testing.T, inFile bool)) {
+	t.Helper()
+
+	t.Run("store", func(t *testing.T) {
+		t.Parallel()
+		test(t, false)
+	})
+	t.Run("file", func(t *testing.T) {
+		t.Parallel()
+		onlyUnix(t)
+		test(t, true)
+	})
+}
+
+// The key is the same after a restart, is read once, and another one comes only
+// after a delete.
+func TestKeyStays(t *testing.T) {
+	t.Parallel()
+
+	each(t, func(t *testing.T, inFile bool) {
+		t.Helper()
+
+		ctx, in, kept := t.Context(), folder(t), newStore()
+		keeper := workerkey.New(in, kept).KeepInFile(inFile)
+
+		first, err := keeper.Key(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		join(t, in)
+
+		again, err := workerkey.New(in, kept).KeepInFile(inFile).Key(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		public := signs(t, first)
+		if !public.Equal(signs(t, again)) {
+			t.Fatal("the key changed at a restart")
+		}
+
+		// A store that locks later doesn't matter.
+		kept.fake.Fail(secrets.ErrSecretStoreLocked)
+
+		cached, err := keeper.Key(ctx)
+		if err != nil || !public.Equal(signs(t, cached)) {
+			t.Fatalf("the key isn't in memory: %v", err)
+		}
+
+		kept.fake.Fail(nil)
+
+		err = errors.Join(in.Remove(), keeper.Delete(ctx), keeper.Delete(ctx))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if public.Equal(key(t, keeper)) {
+			t.Fatal("the deleted key is still there")
+		}
+
+		checkPlace(t, in, kept, inFile)
+	})
+}
+
+// checkPlace finds the key in its own place, and nothing in the other one.
+func checkPlace(t *testing.T, in workerrecord.Folder, kept *store, inFile bool) {
+	t.Helper()
+
+	names, items := files(t, in), kept.items(t)
+
+	if inFile {
+		info, err := os.Lstat(filepath.Join(in.Path, "lasting.key"))
+		if err != nil || info.Mode() != 0o600 || len(items) != 0 || len(kept.names) != 0 {
+			t.Fatalf("the key in a file: %v, store %v, %v", info, items, err)
+		}
+
+		return
+	}
+
+	id, err := in.KeyID()
+	if err != nil || !slices.Equal(items, []string{"afakt-worker/" + id}) ||
+		!slices.Equal(names, []string{"server.json"}) {
+		t.Fatalf("the key in the store: %v, folder %v, %v", items, names, err)
+	}
+}
+
+// Two workers of one user don't share a key.
+func TestTwoWorkers(t *testing.T) {
+	t.Parallel()
+
+	kept := newStore()
+
+	one := key(t, workerkey.New(folder(t), kept).KeepInFile(false))
+	if one.Equal(key(t, workerkey.New(folder(t), kept).KeepInFile(false))) || len(kept.items(t)) != 2 {
+		t.Fatal("two workers share a key")
+	}
+}
+
+// failures are the ways that a store fails, and what a person reads about each.
+func failures() map[string]struct {
+	err    error
+	advice string
+} {
+	return map[string]struct {
+		err    error
+		advice string
+	}{
+		"locked":      {secrets.ErrSecretStoreLocked, "unlock the store of secrets"},
+		"refused":     {secrets.ErrSecretStoreDenied, "Always Allow"},
+		"unanswered":  {secrets.ErrSecretStoreUnanswered, "without a desktop session"},
+		"unavailable": {secrets.ErrSecretStoreUnavailable, "unavailable"},
+		"no store":    {secrets.ErrNoSecretStore, "none for this system"},
+	}
+}
+
+// A key that should be there and can't be read is an error that says which, and no
+// new key, whether the worker has joined or not. No other place takes over.
+func TestNoSecondKey(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range failures() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, joined := range []bool{false, true} {
+				in, kept := folder(t), newStore()
+				made := key(t, workerkey.New(in, kept).KeepInFile(false))
+
+				if joined {
+					join(t, in)
+				}
+
+				kept.fake.Fail(test.err)
+
+				keeper := workerkey.New(in, kept).KeepInFile(false)
+				got, err := keeper.Key(t.Context())
+				refused(t, got, err, test.err, test.advice)
+
+				gone := keeper.Delete(t.Context())
+				if !errors.Is(gone, test.err) {
+					t.Errorf("delete: %v", gone)
+				}
+
+				if len(kept.wrote) != 1 || len(kept.items(t)) != 1 ||
+					slices.Contains(files(t, in), "lasting.key") {
+					t.Fatalf("after a failure: %d writes, folder %v", len(kept.wrote), files(t, in))
+				}
+
+				if !made.Equal(key(t, keeper)) {
+					t.Fatal("another key after the failure")
+				}
+			}
+		})
+	}
+}
+
+func key(t *testing.T, keeper *workerkey.Keeper) *ecdsa.PublicKey {
+	t.Helper()
+
+	made, err := keeper.Key(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return signs(t, made)
+}
+
+func refused(t *testing.T, got crypto.Signer, err, want error, says string) {
+	t.Helper()
+
+	if got != nil || !errors.Is(err, want) || !strings.Contains(err.Error(), says) {
+		t.Errorf("got a key: %t, %v; want %v that says %q", got != nil, err, want, says)
+	}
+}
+
+func TestMissingKeyAfterAJoin(t *testing.T) {
+	t.Parallel()
+
+	each(t, func(t *testing.T, inFile bool) {
+		t.Helper()
+
+		in, kept := folder(t), newStore()
+		join(t, in)
+
+		got, err := workerkey.New(in, kept).KeepInFile(inFile).Key(t.Context())
+		refused(t, got, err, workerkey.ErrKeyLost, "join again")
+
+		if len(kept.wrote) != 0 || slices.Contains(files(t, in), "lasting.key") {
+			t.Fatal("made a key for a worker that has joined")
+		}
+	})
+}
+
+// A broken key stays as it is.
+func TestBrokenKey(t *testing.T) {
+	t.Parallel()
+
+	other, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wrongCurve, err := x509.MarshalPKCS8PrivateKey(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, content := range map[string][]byte{
+		"empty": {}, "garbage": []byte("made-up"), "another curve": wrongCurve,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			each(t, func(t *testing.T, inFile bool) {
+				t.Helper()
+				checkBroken(t, inFile, content)
+			})
+		})
+	}
+}
+
+func checkBroken(t *testing.T, inFile bool, content []byte) {
+	t.Helper()
+
+	in, kept := folder(t), newStore()
+	path := filepath.Join(in.Path, "lasting.key")
+
+	id, err := in.KeyID()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, putErr := kept.fake.Put(t.Context(), "afakt-worker/"+id, content)
+
+	err = errors.Join(putErr, os.WriteFile(path, content, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := workerkey.New(in, kept).KeepInFile(inFile).Key(t.Context())
+	refused(t, got, err, workerkey.ErrKeyBroken, "P-256")
+
+	stored, storedErr := kept.fake.Get(t.Context(), "afakt-worker/"+id)
+	left, leftErr := os.ReadFile(filepath.Clean(path))
+
+	if errors.Join(storedErr, leftErr) != nil || !bytes.Equal(stored, content) ||
+		!bytes.Equal(left, content) || len(kept.wrote) != 0 {
+		t.Error("a broken key changed")
+	}
+}
+
+// With a broken record, the worker can't tell its key's name, so it makes none.
+func TestBrokenRecord(t *testing.T) {
+	t.Parallel()
+
+	each(t, func(t *testing.T, inFile bool) {
+		t.Helper()
+
+		in, kept := folder(t), newStore()
+
+		err := os.WriteFile(filepath.Join(in.Path, "server.json"), []byte("{"), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		keeper := workerkey.New(in, kept).KeepInFile(inFile)
+		got, err := keeper.Key(t.Context())
+
+		if got != nil || err == nil || !strings.Contains(err.Error(), "server.json") ||
+			len(kept.wrote) != 0 || len(files(t, in)) != 1 {
+			t.Fatalf("a broken record: %v, folder %v", err, files(t, in))
+		}
+
+		// Only the name of an item is in the record.
+		deleted := keeper.Delete(t.Context())
+		if (deleted == nil) != inFile {
+			t.Fatalf("delete with a broken record: %v", deleted)
+		}
+	})
+}
+
+// A key that the store didn't take reaches no caller.
+func TestKeyThatIsNotStored(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range failures() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			in, kept := folder(t), newStore()
+			kept.fake.FailAfter(1, test.err) // The read works, and the write fails.
+			keeper := workerkey.New(in, kept).KeepInFile(false)
+
+			got, err := keeper.Key(t.Context())
+			refused(t, got, err, test.err, test.advice)
+
+			got, err = keeper.Key(t.Context())
+			refused(t, got, err, test.err, test.advice)
+
+			if len(kept.items(t)) != 0 || slices.Contains(files(t, in), "lasting.key") {
+				t.Fatal("a failed store has a key")
+			}
+
+			// The next try writes the same key, because a late write can still
+			// finish.
+			made := key(t, keeper)
+
+			last := kept.wrote[len(kept.wrote)-1]
+			if !bytes.Equal(kept.wrote[0], last) {
+				t.Fatal("a second new key")
+			}
+
+			stored := key(t, workerkey.New(in, kept).KeepInFile(false))
+			if !made.Equal(stored) {
+				t.Fatal("the key isn't the stored one")
+			}
+		})
+	}
+}
+
+// A write without an answer can finish later. That key is then the worker's.
+func TestLateWrite(t *testing.T) {
+	t.Parallel()
+
+	in, kept := folder(t), newStore()
+	kept.fake.FailAfter(1, secrets.ErrSecretStoreUnanswered)
+	keeper := workerkey.New(in, kept).KeepInFile(false)
+
+	_, err := keeper.Key(t.Context())
+	if err == nil {
+		t.Fatal("a key from a write without an answer")
+	}
+
+	kept.fake.Fail(nil)
+
+	_, err = kept.fake.Put(t.Context(), kept.names[0], kept.wrote[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	key(t, keeper)
+
+	if len(kept.wrote) != 1 {
+		t.Fatal("wrote over the late key")
+	}
+}
+
+// A server of the same user can share the store. Its start keeps the worker's key.
+func TestServerStartKeepsTheKey(t *testing.T) {
+	t.Parallel()
+
+	in, kept := folder(t), newStore()
+	made := key(t, workerkey.New(in, kept).KeepInFile(false))
+	orphan := secretstest.Key("made-up", 1)
+
+	_, err := kept.fake.Put(t.Context(), orphan, []byte("made-up"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = secretstest.Recover(t.Context(), kept.fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if slices.Contains(kept.items(t), orphan) {
+		t.Fatal("the server's start deleted nothing, so this shows nothing")
+	}
+
+	after := key(t, workerkey.New(in, kept).KeepInFile(false))
+	if !made.Equal(after) || len(kept.wrote) != 1 {
+		t.Fatal("the server's start deleted the worker's key")
+	}
+}
+
+// A file that others can read, a link, and what isn't a file are errors with the
+// path, and nothing writes through them.
+func TestKeyFileThatIsNotPrivate(t *testing.T) {
+	t.Parallel()
+	onlyUnix(t)
+
+	other := func(t *testing.T) []byte {
+		t.Helper()
+
+		in := folder(t)
+		key(t, workerkey.New(in, newStore()).KeepInFile(true))
+
+		der, err := atomicfile.Read(filepath.Join(in.Path, "lasting.key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return der
+	}
+	valid := other(t)
+
+	for name, plant := range map[string]func(path, target string) error{
+		"the group can read it": func(path, _ string) error {
+			return errors.Join(os.WriteFile(path, valid, 0o600), os.Chmod(path, 0o640))
+		},
+		"all can write it": func(path, _ string) error {
+			return errors.Join(os.WriteFile(path, valid, 0o600), os.Chmod(path, 0o602))
+		},
+		"a link to a key": func(path, target string) error {
+			return errors.Join(os.WriteFile(target, valid, 0o600), os.Symlink(target, path))
+		},
+		"a link to nothing": func(path, target string) error { return os.Symlink(target, path) },
+		"a folder":          func(path, _ string) error { return os.Mkdir(path, 0o700) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			in := folder(t)
+			path, target := filepath.Join(in.Path, "lasting.key"), filepath.Join(in.Path, "target")
+
+			err := plant(path, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			before, beforeErr := os.ReadFile(filepath.Clean(target))
+			got, err := workerkey.New(in, newStore()).KeepInFile(true).Key(t.Context())
+
+			if got != nil || err == nil || !strings.Contains(err.Error(), path) {
+				t.Fatalf("got a key: %t, %v", got != nil, err)
+			}
+
+			after, afterErr := os.ReadFile(filepath.Clean(target))
+			if !bytes.Equal(before, after) || errors.Is(beforeErr, fs.ErrNotExist) !=
+				errors.Is(afterErr, fs.ErrNotExist) {
+				t.Error("something wrote through the link")
+			}
+		})
+	}
+}
+
+// The program can stop at each step of the write. The next start then has no key,
+// or all of it.
+func TestStopAtEachStep(t *testing.T) {
+	t.Parallel()
+	onlyUnix(t)
+
+	in := folder(t)
+
+	var stops []string
+
+	in.Writer.Fail = func(step atomicfile.Step, path string) error {
+		if filepath.Base(path) != "lasting.key" {
+			return nil
+		}
+
+		stops = append(stops, copyFolder(t, in.Path, false))
+		if step == atomicfile.Sync {
+			stops = append(stops, copyFolder(t, in.Path, true))
+		}
+
+		return nil
+	}
+
+	made := key(t, workerkey.New(in, newStore()).KeepInFile(true))
+
+	if len(stops) != 5 {
+		t.Fatalf("%d places to stop at, want 5", len(stops))
+	}
+
+	whole := 0
+
+	for i, stopped := range stops {
+		next := workerrecord.Folder{Path: stopped, Writer: atomicfile.Writer{Fail: nil}}
+
+		if slices.Contains(files(t, next), "lasting.key") {
+			whole++
+
+			if !made.Equal(key(t, workerkey.New(next, newStore()).KeepInFile(true))) {
+				t.Errorf("stop %d left another key", i)
+			}
+
+			continue
+		}
+
+		if made.Equal(key(t, workerkey.New(next, newStore()).KeepInFile(true))) {
+			t.Errorf("stop %d has the key without its file", i)
+		}
+	}
+
+	if whole != 1 {
+		t.Errorf("the key was whole at %d stops, want only after the rename", whole)
+	}
+}
+
+func copyFolder(t *testing.T, dir string, half bool) string {
+	t.Helper()
+
+	to := t.TempDir()
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, entry := range entries {
+		data, err := atomicfile.Read(filepath.Join(dir, entry.Name()))
+		if half && data != nil && strings.HasPrefix(entry.Name(), ".new-") {
+			data = data[:len(data)/2]
+		}
+
+		err = errors.Join(err, os.WriteFile(filepath.Join(to, entry.Name()), data, 0o600))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return to
+}
+
+// A failed step of the write leaves no file, so no later start takes a key that
+// may not last.
+func TestFailedWrite(t *testing.T) {
+	t.Parallel()
+	onlyUnix(t)
+
+	full := errors.New("the disk is full")
+
+	for _, step := range []atomicfile.Step{
+		atomicfile.Write, atomicfile.Sync, atomicfile.Rename, atomicfile.SyncFolder,
+	} {
+		t.Run(string(step), func(t *testing.T) {
+			t.Parallel()
+
+			in := folder(t)
+			in.Writer.Fail = func(at atomicfile.Step, _ string) error {
+				if at == step {
+					return full
+				}
+
+				return nil
+			}
+
+			got, err := workerkey.New(in, newStore()).KeepInFile(true).Key(t.Context())
+			refused(t, got, err, full, "store the worker's lasting key")
+
+			if left := files(t, in); len(left) != 0 {
+				t.Errorf("left %v", left)
+			}
+		})
+	}
+}
+
+func TestMissingFolder(t *testing.T) {
+	t.Parallel()
+
+	each(t, func(t *testing.T, inFile bool) {
+		t.Helper()
+
+		in, kept := folder(t), newStore()
+		in.Path = filepath.Join(in.Path, "no")
+
+		got, err := workerkey.New(in, kept).KeepInFile(inFile).Key(t.Context())
+		if got != nil || err == nil || len(kept.wrote) != 0 {
+			t.Fatalf("a missing folder: %v", err)
+		}
+	})
+}
+
+// The key never prints, and no error or log of a failure has it.
+func TestKeyIsNotInText(t *testing.T) {
+	t.Parallel()
+
+	in, kept := folder(t), newStore()
+
+	var printed bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&printed, nil))
+	note := func(keeper *workerkey.Keeper) {
+		got, err := keeper.Key(t.Context())
+		gone := keeper.Delete(t.Context())
+		logger.Info("key", "error", err, "key", got, "keeper", keeper, "delete", gone)
+		fmt.Fprintln(&printed, err, gone)
+		printAll(t, &printed, got, keeper)
+	}
+
+	for _, test := range failures() {
+		// The read works, and the write fails, so the keeper holds a new key.
+		kept.fake.FailAfter(1, test.err)
+		keeper := workerkey.New(in, kept).KeepInFile(false)
+		note(keeper)
+		printAll(t, &printed, keeper)
+		kept.fake.Fail(test.err)
+		note(keeper)
+	}
+
+	kept.fake.Fail(nil)
+
+	keeper := workerkey.New(in, kept).KeepInFile(false)
+	made, err := keeper.Key(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	logger.Info("key", "key", made, "held", struct{ hidden crypto.Signer }{made})
+	printAll(t, &printed, made, struct{ Key, hidden crypto.Signer }{made, made}, keeper)
+
+	for _, der := range kept.wrote {
+		search(t, printed.String(), der)
+	}
+
+	if !strings.Contains(printed.String(), `"key":"[secret]"`) || fmt.Sprint(made) != "[secret]" {
+		t.Error("the key doesn't print as [secret]")
+	}
+}
+
+func printAll(t *testing.T, to *bytes.Buffer, values ...any) {
+	t.Helper()
+
+	for _, value := range values {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%d", "%x", "%p", "%t"} {
+			fmt.Fprintf(to, verb+"\n", value)
+		}
+
+		encoded, err := json.Marshal(value)
+		// A struct without a field to show has nothing to leak.
+		if err == nil {
+			to.Write(encoded)
+		}
+	}
+}
+
+// search looks for a key in each form that could reach text.
+func search(t *testing.T, text string, der []byte) {
+	t.Helper()
+
+	decoded, err := x509.ParsePKCS8PrivateKey(der)
+
+	private, isECDSA := decoded.(*ecdsa.PrivateKey)
+	if err != nil || !isECDSA {
+		t.Fatal("not a key", err)
+	}
+
+	scalar, err := private.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// D is what fmt prints of an ecdsa.PrivateKey.
+	forms := []string{private.D.String(), private.D.Text(16)} //nolint:staticcheck
+	for _, secret := range [][]byte{der, scalar} {
+		forms = append(forms, string(secret), hex.EncodeToString(secret),
+			base64.StdEncoding.EncodeToString(secret),
+			base64.RawURLEncoding.EncodeToString(secret),
+			strings.Trim(fmt.Sprint(secret), "[]"))
+	}
+
+	for _, form := range forms {
+		if strings.Contains(text, form) {
+			t.Errorf("the key is in the text as %.12q…", form)
+		}
+	}
+}
