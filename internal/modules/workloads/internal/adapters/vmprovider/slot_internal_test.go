@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package vmprovider //nolint:testpackage // Exercise the private start of a supervisor.
+package vmprovider
 
 import (
 	"context"
@@ -82,10 +82,16 @@ func TestStartSupervisorKeepsTheSlot(t *testing.T) {
 
 	stop()
 
+	waitForFreeSlot(t, provider)
+}
+
+func waitForFreeSlot(t *testing.T, provider Provider) {
+	t.Helper()
+
 	// A program that another test starts has a copy of each open file until it runs,
 	// so the slot may come free a moment later.
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(retryDelay) {
-		held, err = provider.HeldSlots()
+		held, err := provider.HeldSlots()
 		if err == nil && len(held) == 0 {
 			return
 		}
@@ -109,7 +115,8 @@ func startHolder(t *testing.T, provider *Provider, lock *files.Lock, input *os.F
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(ctx, self)
+	cmd := exec.CommandContext(ctx, self) //nolint:gosec // This test's own binary, started again.
+
 	cmd.Env = append(os.Environ(), slotHolder+"=1")
 
 	cmd.Stdin = input

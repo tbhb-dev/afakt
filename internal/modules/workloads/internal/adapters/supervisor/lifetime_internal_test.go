@@ -32,6 +32,8 @@ const (
 	proxyPathVariable = "AFAKT_TEST_PROXY_PATH"
 )
 
+var errControlLost = errors.New("the control connection ended")
+
 func TestKilledProxyEndsSession(t *testing.T) {
 	t.Parallel()
 
@@ -89,7 +91,8 @@ func verifyParentDeath(t *testing.T, mode string) {
 	host, peer := linkIdentities(t)
 
 	boot := new(vmprovider.Boot)
-	boot.ID, boot.Identity, boot.ServerSocket = "wl_death", host, filepath.Join(t.TempDir(), "unused.sock")
+	boot.ID, boot.Identity = "wl_death", host
+	boot.ServerSocket = filepath.Join(t.TempDir(), "unused.sock")
 
 	document, err := describe(*boot)
 	if err != nil {
@@ -108,8 +111,10 @@ func verifyParentDeath(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(ctx, self)
-	cmd.Env = append(os.Environ(), proxyLifetimeMode+"="+mode, proxyPathVariable+"="+realProxy(t, ""))
+	cmd := exec.CommandContext(ctx, self) //nolint:gosec // This test's own binary, started again.
+
+	cmd.Env = append(os.Environ(),
+		proxyLifetimeMode+"="+mode, proxyPathVariable+"="+realProxy(t, ""))
 	cmd.Stdin, cmd.Stderr = &config, os.Stderr
 
 	stdout, err := cmd.StdoutPipe()
@@ -139,7 +144,9 @@ func verifyParentDeath(t *testing.T, mode string) {
 }
 
 // dialAsGuest connects to the address on the supervisor's first line, and serves the guest's API there.
-func dialAsGuest(ctx context.Context, t *testing.T, lines *bufio.Reader, peer guest.Identity) <-chan struct{} {
+func dialAsGuest(
+	ctx context.Context, t *testing.T, lines *bufio.Reader, peer guest.Identity,
+) <-chan struct{} {
 	t.Helper()
 
 	address, err := lines.ReadString('\n')
@@ -227,6 +234,7 @@ func runFixtureParent() error {
 	defer func() { _ = links.Close() }()
 	defer func() { _ = control.Close() }()
 
+	//nolint:gosec // The proxy that this test's own setup built.
 	cmd := exec.CommandContext(ctx, os.Getenv(proxyPathVariable))
 
 	cmd.Env, cmd.Stderr = []string{}, os.Stdout
@@ -241,12 +249,7 @@ func runFixtureParent() error {
 		return err
 	}
 
-	session, err := guestclient.ConnectPlain(ctx, control)
-	if err != nil {
-		return err
-	}
-
-	_, err = session.SyncClockWithResponse(ctx, guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)})
+	err = sendAcross(ctx, control)
 	if err != nil {
 		return err
 	}
@@ -259,6 +262,19 @@ func runFixtureParent() error {
 	return err
 }
 
+// sendAcross sends one request to the guest through the proxy.
+func sendAcross(ctx context.Context, control net.Conn) error {
+	session, err := guestclient.ConnectPlain(ctx, control)
+	if err != nil {
+		return err
+	}
+
+	now := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
+	_, err = session.SyncClockWithResponse(ctx, now)
+
+	return err
+}
+
 // A proxy that went over its memory limit is the session's reason, and another one's end isn't.
 func TestProxyEndNamesMemory(t *testing.T) {
 	t.Parallel()
@@ -266,13 +282,11 @@ func TestProxyEndNamesMemory(t *testing.T) {
 	ended := make(chan struct{})
 	close(ended)
 
-	lost := errors.New("the control connection ended")
-
 	for over, want := range map[bool]bool{true: true, false: false} {
 		proxy := &proxyProcess{control: nil, done: ended, process: nil, overMemory: over}
 
-		err := proxy.why(lost)
-		if !errors.Is(err, lost) || errors.Is(err, vmprovider.ErrProxyMemory) != want {
+		err := proxy.why(errControlLost)
+		if !errors.Is(err, errControlLost) || errors.Is(err, vmprovider.ErrProxyMemory) != want {
 			t.Errorf("over its limit %v: got %v", over, err)
 		}
 	}

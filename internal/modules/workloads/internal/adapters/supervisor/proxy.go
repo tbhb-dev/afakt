@@ -66,6 +66,7 @@ func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
 	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
+
 		started <- fmt.Errorf("limit the workload proxy: %w", err)
 
 		return
@@ -126,7 +127,9 @@ func launchProxy(
 
 	cmd.Stdout = writeReady
 
-	proxy := &proxyProcess{control: control, done: make(chan struct{}), process: nil, overMemory: false}
+	proxy := &proxyProcess{
+		control: control, done: make(chan struct{}), process: nil, overMemory: false,
+	}
 	started := make(chan error, 1)
 
 	go proxy.run(cmd, started)

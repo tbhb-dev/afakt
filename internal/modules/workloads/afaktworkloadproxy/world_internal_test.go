@@ -193,6 +193,7 @@ func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
 				{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 			},
 			AllowPrivate: nil,
+			Inherited:    nil,
 		},
 		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
 }

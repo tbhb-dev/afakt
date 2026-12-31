@@ -5,7 +5,6 @@ package vmprovider //nolint:testpackage // Exercise private supervision and stre
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,7 +46,15 @@ type standIn struct {
 }
 
 func (s standIn) Ended() <-chan struct{} { return s.ended }
-func (s standIn) Err() error             { return cmp.Or(s.err, errGone) }
+
+func (s standIn) Err() error {
+	if s.err != nil {
+		return s.err
+	}
+
+	return errGone
+}
+
 func (s standIn) Save(ctx context.Context) error {
 	return s.save(ctx)
 }
@@ -271,7 +278,8 @@ func TestSuperviseWaitsForTheExit(t *testing.T) {
 				err := supervise(machine, guest, newHalt(), io.Discard)
 				took := time.Since(began)
 
-				if !errors.Is(err, test.want) || errors.Is(err, errGone) != test.keepsCause || took != test.took {
+				kept := errors.Is(err, errGone)
+				if !errors.Is(err, test.want) || kept != test.keepsCause || took != test.took {
 					t.Fatalf("after %v: %v", took, err)
 				}
 			})

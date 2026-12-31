@@ -61,7 +61,9 @@ func (l *Lock) Unlock() error { return errors.Join(flock(l.file, unix.LOCK_UN), 
 
 // Replace gives the file of an [Exclusive] lock the content data.
 func (l *Lock) Replace(data []byte) error {
-	return errors.Join(os.WriteFile(l.file.Name(), data, 0o600)) // The file is there, with its mode.
+	const private = 0o600 // Unused: the file is there, and keeps its mode.
+
+	return errors.Join(os.WriteFile(l.file.Name(), data, private))
 }
 
 // ShareWith passes the lock to command, which then holds it for as long as it
