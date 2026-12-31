@@ -17,7 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// claimedStored is a store whose start s the worker w has claimed.
+// claimedStored is a store whose instance s the worker w has claimed.
 func claimedStored(t *testing.T) *stored {
 	t.Helper()
 
@@ -33,7 +33,7 @@ func claimedStored(t *testing.T) *stored {
 
 func part(offset int64, data string) workloads.OutputPart {
 	return workloads.OutputPart{
-		StartID: "s", WorkerID: "w", Run: 2, Reservation: 1, Stream: workloads.Stdout,
+		InstanceID: "s", WorkerID: "w", Run: 2, Reservation: 1, Stream: workloads.Stdout,
 		Offset: offset, Size: int64(len(data)), Digest: domain.Digest([]byte(data)),
 	}
 }
@@ -80,7 +80,7 @@ func checkRead(t *testing.T, service *app.ContentService) {
 	t.Helper()
 
 	query := workloads.OutputQuery{
-		ProjectID: projectID, WorkloadID: "a", StartID: "s", Stream: workloads.Stdout,
+		ProjectID: projectID, WorkloadID: "a", InstanceID: "s", Stream: workloads.Stdout,
 		Offset: 2, Size: 100,
 	}
 
@@ -109,7 +109,7 @@ func TestOutputFails(t *testing.T) {
 	service := contentService(store, objects)
 
 	for _, fails := range []string{
-		"DeploymentID", callLockStart, "OutputPart", "OutputUsage", "BeginContent", "CompleteContent",
+		"DeploymentID", callLockInstance, "OutputPart", "OutputUsage", "BeginContent", "CompleteContent",
 		"AppendPart",
 	} {
 		store.fail = fails
@@ -149,12 +149,13 @@ func TestOutputRefused(t *testing.T) {
 		t.Errorf("another worker: %v, %d records", err, len(store.content))
 	}
 
-	store.usage.Stored = domain.MaxOutputStartSize
+	store.usage.Stored = domain.MaxOutputInstanceSize
 
 	answer, err := sendPart(t, service, part(0, sentData), sentData)
 	want := workloads.OutputAnswer{NextOffset: 0, Stop: true}
 
-	if err != nil || answer != want || !store.start("s").OutputMissing || len(store.content) != 0 {
+	if err != nil || answer != want || !store.instance("s").OutputMissing ||
+		len(store.content) != 0 {
 		t.Errorf("over the limit: %+v, %v", answer, err)
 	}
 }

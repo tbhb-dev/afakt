@@ -13,7 +13,7 @@ import (
 )
 
 // bundleLimit is how long a worker can ask for a repository: the hour in which a
-// launch can start, and some time for the start itself.
+// launch can start, and some time for the instance itself.
 const bundleLimit = time.Hour + 2*time.Minute
 
 // Git reads the repositories on this computer.

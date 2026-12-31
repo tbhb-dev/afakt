@@ -55,10 +55,10 @@ type Sender interface {
 	Report(ctx context.Context, report workloads.Report) (workloads.Answer, error)
 }
 
-// WorkerServer is the server port used by a named worker for its starts.
+// WorkerServer is the server port used by a named worker for its instances.
 type WorkerServer interface {
 	Sender
-	Starts
+	Instances
 	Ends
 }
 
@@ -84,7 +84,7 @@ type Reporter struct {
 	Busy func(context.Context) bool
 
 	//exhaustruct:optional
-	Starts Starts
+	Instances Instances
 	//exhaustruct:optional
 	Gate *Gate
 
@@ -222,7 +222,7 @@ func (r Reporter) send(
 }
 
 // claimAs says who the worker is to the server after a report with the outcome
-// err: the server takes messages about starts only of the run that it has saved.
+// err: the server takes messages about instances only of the run that it has saved.
 func claimAs(claim *atomic.Pointer[workloads.Claim], report workloads.Report, err error) {
 	switch {
 	case errors.Is(err, workloads.ErrRemoved) || errors.Is(err, errReportReplaced):
@@ -288,7 +288,7 @@ func (r Reporter) renew(ctx context.Context, log *slog.Logger, identity *Identit
 
 // attempt measures the computer, reads the folders and sends the next report.
 // Without a measurement, it sends none, so that the server never gets invented
-// room. It returns why the list of starts isn't complete. The control number of
+// room. It returns why the list of instances isn't complete. The control number of
 // the answer stays in report, stored before the folders are read for the next one.
 func (r Reporter) attempt(
 	ctx context.Context,
@@ -304,8 +304,8 @@ func (r Reporter) attempt(
 	// its folder stays in the report.
 	preparing := r.taken.entries()
 	found := r.Folders.Scan(ctx)
-	report.Starts, report.Complete = entries(found)
-	report.Starts = merge(report.Starts, preparing)
+	report.Instances, report.Complete = entries(found)
+	report.Instances = merge(report.Instances, preparing)
 	report.NotReadyReason = r.notReady(ctx, report.Complete)
 	report.Capacity.MemoryBytes = int64(min(total, math.MaxInt64))
 	report.Allocatable = report.Capacity.Less(r.Reserve)
@@ -351,7 +351,7 @@ func (r Reporter) acknowledge(
 	return nil
 }
 
-// notReady says why the worker takes no start now, or nothing.
+// notReady says why the worker takes no instance now, or nothing.
 func (r Reporter) notReady(ctx context.Context, complete bool) string {
 	switch {
 	case !complete:
