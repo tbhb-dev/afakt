@@ -37,7 +37,7 @@ In this design, the agents layer uses one Temporal workflow on the server to run
 
 ## Pauses, stops, and cancellation
 
-To stop an agent, afakt marks the row of its launch. If somebody cancels a calling workflow, its code stops the agent this way and then waits. The [page of the workflow](agent-dispatcher/faults.md#stop-cancellation-restarts-and-upgrades) has each case.
+When a caller cancels a task or interrupts a conversation's current turn, afakt sets the stop mark in the launch's row. A workflow that's cancelled makes the corresponding request and waits for the result. The [page of the workflow](agent-dispatcher/faults.md#stop-cancellation-restarts-and-upgrades) has each case.
 
 ## Time limits
 

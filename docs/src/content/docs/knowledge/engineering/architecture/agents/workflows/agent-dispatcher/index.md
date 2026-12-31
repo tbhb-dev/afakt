@@ -35,7 +35,7 @@ These pages have the rest:
 
 ## States
 
-![The agent dispatcher starts in checking. From there, an account at its limit leads to account-wait, and a reset leads back to checking. Once the checks pass, the launch goes through preparing and binding to queued. It's running while the harness runs. Whenever the start ends, queued or running leads to collecting, also after a stop, and collecting leads to finished. For another account, queued leads to switching, and from there back to binding. If a worker has claimed the workload already, switching leads back to queued. After a stop, it leads to collecting. A hold leaves the launch in queued. Before queued, a stop or a refusal leads straight to finished. A dashed line leads from finished to a box with the faults that can be behind it, such as an incomplete result.](./states.d2)
+![The agent dispatcher starts in checking. From there, an account at its limit leads to account-wait, and a reset leads back to checking. Once the checks pass, the launch goes through preparing and binding to queued. It's running while the harness runs. Whenever the instance ends, queued or running leads to collecting, also after a stop, and collecting leads to finished. For another account, queued leads to switching, and from there back to binding. If a worker has claimed the workload already, switching leads back to queued. After a stop, it leads to collecting. A hold leaves the launch in queued. Before queued, a stop or a refusal leads straight to finished. A dashed line leads from finished to a box with the faults that can be behind it, such as an incomplete result.](./states.d2)
 
 A state here is a step of the workflow. The launch's row has only `Queued`, `Running`, and the end with its outcome.
 
@@ -54,7 +54,7 @@ A state here is a step of the workflow. The launch's row has only `Queued`, `Run
 | `switching` | `Queued` | A stop | `collecting` | Waits for the end of the old instance, and doesn't start another |
 | `queued` | `Queued` | The account reaches its limit, and no other one is free | `queued` | Nothing. The agents layer in the server sets the hold, and releases it after the reset. The dispatcher only reads the result (proposed) |
 | `queued` | `Queued` | The instance ends before the harness runs, as for a guest that doesn't boot | `collecting` | `WaitRunning` returns `false`, and `Wait` has the end with its reason. The launch is never `Running`, and ends with that reason |
-| `running` | `Running` | The workload ends, also after a stop | `collecting` | Waits in `Wait` |
+| `running` | `Running` | The instance ends, including after a cancellation or interruption | `collecting` | Waits in `Wait` |
 | `collecting` | `Queued` or `Running`, then ended | The server has the result | finished | Reads the output, and the state of the [output folder](../../../workloads/input-output.md#for-agents). After that, it ends the access to the gateway and stores one outcome. [An incomplete result](../../../../faults/agent-result-incomplete.md) or [a failed output](faults.md#faults) can end the workflow here |
 | Any before `queued` | ended | A stop, or a refusal | finished | Stops a held workload, and stores `Cancelled` or `Refused` |
 

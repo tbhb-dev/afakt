@@ -216,8 +216,8 @@ On `main`, `OutputReader` in `internal/app/agent/output.go` applies these rules 
 | What the limit counts | Planned | Next to try |
 | --- | --- | --- |
 | Bytes of one stream | 8 MiB | 16 MiB |
-| Bytes of both streams of one start | 12 MiB | 24 MiB |
-| Parts of one start | 320 | 576 |
+| Bytes of both streams of one instance | 12 MiB | 24 MiB |
+| Parts of one instance | 320 | 576 |
 
 **Whether real audits and reviews keep their answers within the planned limits is unproven.** The comparisons so far used synthetic streams. `ci/run/agent-streams.py compare` counts and hashes a stored copy beside its complete stream, and tests in `internal/app/agent` replay both through today's reader. A turn after the first 8 MiB of events isn't in the copy. And today's reader can call a cut copy a success, when the copy ends with an earlier turn that succeeded. A successful reading doesn't show that a copy is complete. The adapter needs other evidence for that.
 

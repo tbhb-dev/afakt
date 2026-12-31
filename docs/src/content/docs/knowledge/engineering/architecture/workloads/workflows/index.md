@@ -17,7 +17,7 @@ The server's [Workload workflow](workload/index.md) follows one workload from cr
 
 [Workload scheduling](../scheduling.md) describes placement and worker recovery. [What workloads offer to launchers](../launchers.md) describes how callers start, stop, and wait for workloads.
 
-On `main`, the server keeps rows, states, and stored content for instances, and no worker takes a start yet.
+On `main`, the server keeps rows, states, and stored content for instances, and no worker claims an instance yet.
 
 ## Earlier workflows
 

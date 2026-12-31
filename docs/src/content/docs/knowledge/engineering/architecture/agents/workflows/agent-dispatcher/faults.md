@@ -22,9 +22,9 @@ This page says what stops the [agent dispatcher](index.md), what can go wrong in
 
 | What happens | What the agent dispatcher does |
 | --- | --- |
-| A stop of the agent | The stop is a mark in the launch's row, which each step checks. For a bound launch, whoever sets the mark also stops the instance right away, since the dispatcher is busy waiting for its end. After that end, it collects what's there, and stores `Cancelled` |
+| The task's owner cancels it, or the conversation's owner interrupts its current turn | Each step checks the stop mark in the launch's row. For a bound launch, the server also stops the instance right away, since the dispatcher is waiting for it to end. The dispatcher collects what's there and records the launch as `Cancelled`. Cancellation ends the task. For a conversation, the server records the turn as `Interrupted`, and the conversation can take another message |
 | A stop during a wait without an instance, as for an account | The design doesn't say how the wait learns of it. The wait reads the mark with each heartbeat (proposed) |
-| Somebody cancels a calling workflow | The caller's code asks the server to stop the agent and waits for the result in a context that remains active after cancellation |
+| Somebody cancels a calling workflow | The caller's code asks the server to cancel the task or interrupt the conversation's current turn. It waits for the result in a context that remains active after cancellation |
 | Somebody cancels the agent dispatcher | It treats this as a stop: it sets the mark, and stops a bound instance (proposed) |
 | The calling workflow fails or is terminated | The launch goes on, and the result stays with the agent |
 | The server restarts | The history is still there. A `Headless` launch doesn't notice. Over the Agent Client Protocol (ACP), the restart [interrupts the turn](../../execution.md#a-lost-session-owner), and the launch ends as `Failed` with `SessionOwnerLost` (proposed) |
@@ -74,4 +74,4 @@ These are proposals, apart from the requirements that they name.
 - An account that reaches its limit at each point before the claim. The launch waits or switches, and keeps its age.
 - A silent worker never leads to a second agent.
 - Somebody terminates the agent dispatcher, and a new one brings the launch to its end.
-- The dispatcher vanishes after it has created the workload and before it binds, and then somebody stops the agent. The launch ends only after the workload has.
+- The dispatcher vanishes after it has created the workload and before it binds, and then the owner cancels the task or interrupts the conversation's current turn. The launch ends only after the instance has.

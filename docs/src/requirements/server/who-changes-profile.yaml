@@ -22,3 +22,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: The server refuses anybody else who didn't create the conversation and isn't the operator.
+  creator-adds-rights:
+    method: test
+    level: part
+    shows: The conversation's creator adds a right they can grant and an LLM account they can allow. The server retains the new profile version. The running instance keeps its earlier version, and the next instance gets the added right and can use the added account.
