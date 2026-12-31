@@ -56,6 +56,10 @@ func (memoryObjects) RemoveLeftovers(context.Context, string, time.Time, app.Rec
 // trialTokens stands in for the secrets module.
 type trialTokens struct{}
 
+func (trialTokens) CheckGitHubPlaceholder(context.Context, string, string) error { return nil }
+
+func (trialTokens) GitHubPlaceholder() string { return "ghp_fixture" }
+
 func (trialTokens) GitHubToken(
 	_ context.Context,
 	project, name string,
@@ -103,6 +107,7 @@ func createOn(
 					GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 						SecretName: "demo-token",
 					},
+					Placeholder: nil,
 				},
 			},
 		},

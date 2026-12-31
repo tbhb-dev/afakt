@@ -133,6 +133,8 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	instance := fixture.instance(ctx, http.StatusOK)
 	exits := make(chan int, 1)
 	instance.Exited = func(code int) { exits <- code }
+	// A list of its own, so that a write into the boot's shared one would show.
+	instance.Create.Env = new([]string{"FIXTURE=1"})
 
 	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
@@ -162,6 +164,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 		t.Error("the guest was asked to hydrate an empty workspace")
 	}
 
+	verifySidecar(ctx, t, fixture, sessionState, instance.Create)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -175,6 +178,40 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 
 	verifySession(ctx, t, fixture, sessionState, create.Name, exits)
 	fixture.noSecretInFiles()
+}
+
+func verifySidecar(
+	ctx context.Context,
+	t *testing.T,
+	fixture *world,
+	sessionState *session,
+	raw guestclient.ContainerCreate,
+) {
+	t.Helper()
+
+	raw.Name = "sidecar"
+
+	_, err := sessionState.guest.CreateContainerWithResponse(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sidecar := receive(ctx, t, fixture.guest.created)
+	if sidecar == nil || sidecar.Name != raw.Name {
+		t.Fatal("the guest did not create the other container")
+
+		return
+	}
+
+	for _, setting := range sidecar.Env {
+		if strings.HasPrefix(setting, "GH_TOKEN=") || strings.HasPrefix(setting, "GITHUB_TOKEN=") {
+			t.Fatal("the other container received a credential placeholder")
+		}
+	}
+
+	if leaks(fmt.Append(nil, sidecar)) {
+		t.Fatal("the other container received a token")
+	}
 }
 
 func verifySession(
@@ -508,25 +545,6 @@ func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
 	return listener
 }
 
-func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, status int) {
-	query := request.URL.Query()
-	if request.Method != http.MethodGet || query.Get("id") != "worker-1" ||
-		query.Get("run") != "13" || query.Get("reservation") != "31" {
-		writer.WriteHeader(http.StatusBadRequest)
-
-		return
-	}
-
-	writer.Header().Set("Content-Type", "application/json")
-	writer.Header().Set("Cache-Control", "no-store")
-	writer.WriteHeader(status)
-	_, _ = fmt.Fprintf(
-		writer,
-		`{"credentials":[{"name":"github","kind":"github-token","token":%q}]}`,
-		testToken,
-	)
-}
-
 func answerModel(writer http.ResponseWriter, request *http.Request) {
 	head := request.Header
 
@@ -560,30 +578,6 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 	}
 
 	verifyTrust(t, create)
-}
-
-func verifyTrust(t *testing.T, create workloads.GuestContainer) {
-	t.Helper()
-
-	ca := x509.NewCertPool()
-	if !ca.AppendCertsFromPEM([]byte(create.CACertificate)) ||
-		!slices.Contains(create.Names, egress.ModelName) {
-		t.Fatal("the guest did not receive the model name and proxy authority")
-	}
-
-	for _, entry := range []string{
-		"ANTHROPIC_BASE_URL=https://llm.afakt.internal", "CLAUDE_CODE_OAUTH_TOKEN=placeholder",
-		"NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem", "CURL_CA_BUNDLE=/.afakt/ca/bundle.pem",
-		"SSL_CERT_FILE=/.afakt/ca/bundle.pem", "GIT_SSL_CAINFO=/.afakt/ca/bundle.pem",
-	} {
-		if !slices.Contains(create.Env, entry) {
-			t.Errorf("the guest is missing %s", entry)
-		}
-	}
-
-	if leaks(fmt.Append(nil, create)) {
-		t.Fatal("the guest's container definition exposed a token")
-	}
 }
 
 type testGuest struct {

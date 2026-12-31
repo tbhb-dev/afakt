@@ -104,7 +104,7 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 
 // refusedSpec names what's wrong with a spec that fails its schema.
 func refusedSpec(body []byte) error {
-	err := unpinned(body)
+	err := specRefusal(body)
 	if err != nil {
 		return err
 	}
