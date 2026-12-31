@@ -5,9 +5,11 @@ package vmprovider
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
@@ -77,5 +79,20 @@ func TestSameContent(t *testing.T) {
 		if got := sameContent(test.a, test.b); got != test.want {
 			t.Errorf("%+v and %+v: got %t", test.a, test.b, got)
 		}
+	}
+}
+
+// A refused USER says why in words that the person who started the workload gets.
+func TestRefusedUserSaysWhy(t *testing.T) {
+	t.Parallel()
+
+	var image imagedisk.Image
+
+	image.User = "101"
+
+	refused, ok := errors.AsType[*workloads.ImageError](checkImageConfig(image))
+	if !ok || !errors.Is(refused, workloads.ErrUnsupported) ||
+		!strings.Contains(refused.Reason, "USER is 101") {
+		t.Errorf("got %+v", refused)
 	}
 }

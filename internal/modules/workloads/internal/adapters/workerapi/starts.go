@@ -179,11 +179,30 @@ func (c Client) Input(ctx context.Context, claim workloads.Claim) ([]byte, error
 		return nil, fmt.Errorf("read the input: %w", err)
 	}
 
-	if reply == nil || reply.HTTPResponse == nil || reply.StatusCode() != http.StatusOK {
+	if reply == nil {
 		return nil, errUnexpectedResponse
 	}
 
-	return reply.Body, nil
+	return readInputReply(*reply)
+}
+
+// readInputReply returns the bytes of an answer, or the error of its problem. A
+// transport without the SDK's gives the problem in the answer.
+func readInputReply(reply worker.ReadWorkloadInstanceInputResponse) ([]byte, error) {
+	var problem *worker.Problem
+
+	switch reply.StatusCode() {
+	case http.StatusOK:
+		return reply.Body, nil
+	case http.StatusNotFound:
+		problem = reply.ApplicationproblemJSON404
+	case http.StatusConflict:
+		problem = reply.ApplicationproblemJSON409
+	case http.StatusGone:
+		problem = reply.ApplicationproblemJSON410
+	}
+
+	return nil, problemError(reply.StatusCode(), problem)
 }
 
 // Refuse says why a worker cannot take a reserved start.

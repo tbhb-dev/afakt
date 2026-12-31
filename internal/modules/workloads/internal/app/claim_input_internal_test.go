@@ -143,8 +143,10 @@ func TestWorkerDeletesTheInputOnceTheMachineIsGone(t *testing.T) {
 		t.Fatalf("while the machine runs: %d boots, %+v", disk.boots, record.Folder)
 	}
 
+	// The server has had the end. The fixture writes one file for each start, so
+	// nothing else may write it during the pass.
 	record := stored(t, disk)
-	record.Folder.Held, record.Folder.Gone = false, true
+	record.Folder.Held, record.Folder.Gone, record.Folder.Answer = false, true, "ended"
 	saveWorkerRecords(t, record)
 
 	workerPass(t, loop, &sender)
