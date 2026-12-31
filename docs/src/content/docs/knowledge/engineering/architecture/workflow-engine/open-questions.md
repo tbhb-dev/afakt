@@ -6,7 +6,7 @@ x-afakt-id: 01mb743sd9fgcvgg103cedsnfn
 x-afakt-architecture-status: wip
 generated:
   by: codex/gpt-6.3-astra
-  at: "2026-12-31T23:06:32Z"
+  at: "2026-12-31T23:33:59Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Open questions, order: 0.75}
 ---
@@ -36,7 +36,10 @@ Keep one entry here for each choice that affects more than one part of the desig
 
 ## What must carry over between runs?
 
-- **[Identity and replay](replay.md).** Which definition, operation contracts, pending commands and receipts must the interpreter keep across restarts and runs? Send two different answers with the same request ID on either side of the handoff.
+- **[Instance identity](instance-lifecycle.md).** When does a new run continue an instance? Start the same definition twice and deliver an answer for only one instance.
+- **[Configuration](configuration.md).** Can the interpreter resume a join after two checks finish and a third branch starts waiting? Compare the possible next steps on both sides of the handoff.
+- **[History](instance-history.md).** Which decisions can a reader reconstruct from Temporal events alone? Try two pure steps between calls to an Activity.
+- **[Persistence and replay](replay.md).** Which definition, operation contracts, pending commands and receipts must the interpreter keep across restarts and runs? Send two different answers with the same request ID on either side of the handoff.
 - **[Effects](effects.md).** Who resolves an uncertain write? Delay the original request until after a retry succeeds. Can an operator find both receipts and see the risk before authorizing another attempt?
 - **[Concurrency](concurrency.md).** When may a winner reply and when may the next task reuse a workspace? Let the losing task acknowledge cancellation and then write again.
 - **[Recovery](failure-and-cancellation.md).** What must the caller learn when cleanup also fails? Cancel a task after it creates a file and deny the removal twice. Can a replacement worker find the remaining work?
