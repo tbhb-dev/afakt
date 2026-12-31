@@ -11,18 +11,15 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/admin"
 	"go.tbhb.dev/afakt/sdk/go/workers"
 )
 
-const (
-	// joinTime is how long a test's join gets.
-	joinTime = time.Minute
-	// ownFolder lets only the test's user in.
-	ownFolder = 0o700
-)
+// joinTime is how long a test's join gets.
+const joinTime = time.Minute
 
 // OwnUser returns a client of a Unix socket whose server runs as this user.
 func OwnUser(t *testing.T, socket string) *sdk.Client {
@@ -110,17 +107,7 @@ func Join(t *testing.T, apiSocket, workerSocket, name string) string {
 func Folder(t *testing.T) string {
 	t.Helper()
 
-	// A test's own folder is too long for a socket. Windows may have no /tmp yet.
-	root, err := filepath.Abs("/tmp")
-	if err == nil {
-		err = os.MkdirAll(root, ownFolder)
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	parent, err := os.MkdirTemp(root, "a") //nolint:usetesting // It has to be short.
+	parent, err := folderstest.Absolute()
 	if err != nil {
 		t.Fatal(err)
 	}

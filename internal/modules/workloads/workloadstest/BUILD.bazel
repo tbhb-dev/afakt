@@ -21,6 +21,7 @@ go_library(
         "//internal/modules/workloads",
         "//internal/modules/workloads/afaktworker",
         "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/osdrivers/sockets",
         "//sdk/go",
         "//sdk/go/admin",
