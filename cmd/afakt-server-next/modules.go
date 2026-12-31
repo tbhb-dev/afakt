@@ -18,6 +18,7 @@ import (
 
 	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
+	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/github"
 	githubserver "go.tbhb.dev/afakt/internal/modules/github/afaktserver"
@@ -26,6 +27,7 @@ import (
 	projectsserver "go.tbhb.dev/afakt/internal/modules/projects/afaktserver"
 	secretsactions "go.tbhb.dev/afakt/internal/modules/secrets/actions"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
+	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
 	"go.tbhb.dev/afakt/internal/platform/health"
@@ -84,6 +86,7 @@ func defaultModules() moduleSet {
 			projectsserver.Migrations(),
 			secretsserver.Migrations(),
 			modelsserver.Migrations(),
+			workloadsserver.Migrations(),
 		},
 		register: registerModules,
 	}
@@ -96,26 +99,9 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		return moduleHooks{}, fmt.Errorf("build projects module: %w", err)
 	}
 
-	auditLog, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
-		Created: secretsactions.Created(),
-		Granted: secretsactions.Granted(),
-	})
+	secretsMod, err := buildSecretsModule(deps)
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build audit module: %w", err)
-	}
-
-	secretsMod, err := secretsserver.New(secretsserver.Deps{
-		DB:           deps.db.For("secrets"),
-		DeploymentID: deps.db.DeploymentID,
-		Audit:        auditLog,
-		Hold:         deps.hold,
-		KeyFile:      deps.secretKeyFile,
-		Folder:       deps.folder,
-		Home:         deps.home,
-		Log:          deps.log.With("module", "secrets"),
-	})
-	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
+		return moduleHooks{}, err
 	}
 
 	modelsMod, err := modelsserver.New(modelsserver.Deps{
@@ -129,6 +115,11 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 	}
 
 	err = registerAPIRoutes(deps.log, deps.apiMux, secretsMod, modelsMod)
+	if err != nil {
+		return moduleHooks{}, err
+	}
+
+	err = registerWorkloadRoutes(deps.log, deps.db, deps.apiMux)
 	if err != nil {
 		return moduleHooks{}, err
 	}
@@ -150,6 +141,32 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 	}
 
 	return hooks, nil
+}
+
+func buildSecretsModule(deps moduleDeps) (*secretsserver.Module, error) {
+	auditLog, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
+		Created: secretsactions.Created(),
+		Granted: secretsactions.Granted(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build audit module: %w", err)
+	}
+
+	secretsMod, err := secretsserver.New(secretsserver.Deps{
+		DB:           deps.db.For("secrets"),
+		DeploymentID: deps.db.DeploymentID,
+		Audit:        auditLog,
+		Hold:         deps.hold,
+		KeyFile:      deps.secretKeyFile,
+		Folder:       deps.folder,
+		Home:         deps.home,
+		Log:          deps.log.With("module", "secrets"),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build secrets module: %w", err)
+	}
+
+	return secretsMod, nil
 }
 
 func registerGitHub(hooks *moduleHooks, deps moduleDeps) error {
@@ -199,6 +216,21 @@ func registerAPIRoutes(
 
 	secretsHandler.RegisterHTTP(mux)
 	modelsHandler.RegisterHTTP(mux)
+
+	return nil
+}
+
+func registerWorkloadRoutes(log *slog.Logger, db *database.DB, mux *http.ServeMux) error {
+	workloads := workloadsserver.New(db, projects.DefaultID)
+
+	handler, err := workloadapi.New(
+		workloadapi.Deps{Workloads: workloads, Log: log.With("api", "workloads")},
+	)
+	if err != nil {
+		return fmt.Errorf("build workload routes: %w", err)
+	}
+
+	handler.RegisterHTTP(mux)
 
 	return nil
 }

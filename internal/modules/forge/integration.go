@@ -8,10 +8,10 @@ import "go.tbhb.dev/afakt/internal/platform/history"
 // IntegrationKind is the kind of an integration in the history and the events.
 const IntegrationKind history.Kind = "integration"
 
-// Integration joins a project to an installation.
+// Integration joins a project to a connection.
 type Integration struct {
-	ID             string
-	ProjectID      string
-	ConnectionID   string
-	InstallationID string
+	ID           string
+	ProjectID    string
+	ProviderID   string
+	ConnectionID string
 }

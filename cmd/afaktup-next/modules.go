@@ -10,15 +10,16 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
-func registerModules(root *cobra.Command, process cli.Process) (func() bool, error) {
+func registerModules(
+	root *cobra.Command,
+	process cli.Process,
+) (*cli.OutputFlags, func() bool, error) {
 	mod, err := afaktup.New(afaktup.Deps{
 		Process: process, List: "", Root: nil, Transport: nil, Verifier: nil, Limit: 0,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	mod.RegisterCLI(root)
-
-	return mod.Expired, nil
+	return mod.RegisterCLI(root), mod.Expired, nil
 }

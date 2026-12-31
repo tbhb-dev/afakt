@@ -15,13 +15,13 @@ import (
 // shortly is how long a save gets to show that it doesn't wait.
 const shortly = 200 * time.Millisecond
 
-// checkLock removes an installation while an add has it, so that no add can get
-// a repository through an installation that was removed before it committed.
+// checkLock removes a connection while an add has it, so that no add can get
+// a repository through a connection that was removed before it committed.
 func checkLock(t *testing.T, env world) {
 	t.Helper()
 
-	_, installation := env.first.installed(t, forgeAddress, "1", forge.InstallationActive)
-	installation.ID, installation.State = "", forge.InstallationRemoved
+	_, connection := env.first.saveConnection(t, forgeAddress, "1", forge.ConnectionActive)
+	connection.ID, connection.State = "", forge.ConnectionRemoved
 	records := store.New(env.first.handle)
 
 	var (
@@ -31,12 +31,12 @@ func checkLock(t *testing.T, env world) {
 
 	// The save's context isn't that of the transaction, which it would join.
 	remove := func() {
-		_, failure := env.second.installations.Save(t.Context(), installation)
+		_, failure := env.second.connections.Save(t.Context(), connection)
 		saved <- failure
 	}
 
 	must(t, records.InTx(t.Context(), func(ctx context.Context) error {
-		_, err := records.LockInstallation(ctx, forgeAddress, "1")
+		_, err := records.LockConnection(ctx, forgeAddress, "1")
 
 		go remove()
 
@@ -53,6 +53,6 @@ func checkLock(t *testing.T, env world) {
 	must(t, <-saved)
 
 	if tooSoon {
-		t.Error("a save didn't wait for the transaction that locked the installation")
+		t.Error("a save didn't wait for the transaction that locked the connection")
 	}
 }

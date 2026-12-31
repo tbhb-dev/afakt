@@ -42,7 +42,7 @@ func TestParseAddress(t *testing.T) {
 	}
 }
 
-// Each spelling of one address has the same result, so a forge has one connection.
+// Each spelling of one address has the same result, so a forge has one provider.
 func TestParseAddressSpellings(t *testing.T) {
 	t.Parallel()
 
