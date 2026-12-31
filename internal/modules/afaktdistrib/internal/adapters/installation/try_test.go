@@ -38,17 +38,20 @@ func newPlayer(t *testing.T) player {
 	content, err := os.ReadFile(filepath.Clean(self))
 	check(t, err)
 
-	master := filepath.Join(t.TempDir(), "master")
+	folder := t.TempDir()
+	root, err := os.OpenRoot(folder)
+	check(t, err)
+
+	defer func() { _ = root.Close() }()
 
 	// A program that another test starts meanwhile would keep this file open for
 	// writing, and then Linux can refuse to run it: "text file busy".
 	syscall.ForkLock.RLock()
 	defer syscall.ForkLock.RUnlock()
 
-	//nolint:gosec // A program has to be executable.
-	check(t, os.WriteFile(master, content, 0o700))
+	check(t, root.WriteFile("master", content, programMode))
 
-	return player{self, master}
+	return player{self, filepath.Join(folder, "master")}
 }
 
 // put makes the program name in folder.

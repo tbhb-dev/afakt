@@ -22,7 +22,8 @@ func TestResolveShare(t *testing.T) {
 
 	// The share that each drive has for administrators, as CI's runner is one.
 	drive := filepath.VolumeName(local)
-	share := `\\localhost\` + strings.TrimSuffix(drive, ":") + "$" + strings.TrimPrefix(local, drive)
+	letter, rest := strings.TrimSuffix(drive, ":"), strings.TrimPrefix(local, drive)
+	share := `\\localhost\` + letter + "$" + rest
 
 	got, err := files.Resolve(share)
 	if err != nil || !strings.EqualFold(got, share) {

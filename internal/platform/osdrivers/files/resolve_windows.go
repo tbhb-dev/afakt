@@ -30,21 +30,22 @@ func resolve(path string) (string, error) {
 
 	defer func() { _ = windows.CloseHandle(handle) }()
 
-	buffer := make([]uint16, windows.MAX_PATH)
+	size := uint32(windows.MAX_PATH)
 
 	for {
-		//nolint:gosec // The buffer is as short as a path.
-		length, err := windows.GetFinalPathNameByHandle(handle, &buffer[0], uint32(len(buffer)), 0)
+		buffer := make([]uint16, size)
+
+		length, err := windows.GetFinalPathNameByHandle(handle, &buffer[0], size, 0)
 		if err != nil {
 			return "", fmt.Errorf("%s %q: %w", doing, path, err)
 		}
 
 		// A longer name gives the room that it needs.
-		if int(length) < len(buffer) {
+		if length < size {
 			return plainPath(windows.UTF16ToString(buffer[:length])), nil
 		}
 
-		buffer = make([]uint16, length)
+		size = length
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,25 +41,30 @@ type world struct {
 }
 
 // built reads the program that Bazel names in variable.
-func built(t *testing.T, variable string) ([]byte, error) {
+func built(t *testing.T, variable string) string {
 	t.Helper()
 
-	//nolint:gosec // Bazel names it.
-	return os.ReadFile(testutil.Runfile(t, os.Getenv(variable)))
+	path := testutil.Binary(t, os.Getenv(variable))
+
+	content, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(content)
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
 
 	site, home, folder := afaktdistribtest.New(t), t.TempDir(), t.TempDir()
-	standin, err := built(t, "STANDIN")
-	played, playedErr := built(t, "PROGRAM")
+	standin, played := built(t, "STANDIN"), built(t, "PROGRAM")
 
 	env := map[string]string{
 		"HOME": home, "XDG_DATA_HOME": "", "LOCALAPPDATA": home,
 		"STANDIN_FOLDER": folder, "STANDIN_LIST": site.List,
 	}
-	folders, foldersErr := hostprograms.New().Folders(func(name string) (string, bool) {
+	folders, err := hostprograms.New().Folders(func(name string) (string, bool) {
 		return env[name], env[name] != ""
 	})
 	nextRoot := filepath.Join(filepath.Dir(folders.Root), filepath.Base(folders.Root)+"-next")
@@ -70,7 +76,7 @@ func newWorld(t *testing.T) *world {
 		nextBin = filepath.Join(nextRoot, filepath.Base(folders.Commands))
 	}
 
-	err = errors.Join(err, playedErr, foldersErr, os.Mkdir(filepath.Join(folder, "starts"), 0o700),
+	err = errors.Join(err, os.Mkdir(filepath.Join(folder, "starts"), 0o700),
 		os.WriteFile(filepath.Join(folder, "root.json"), site.Root, 0o600),
 		os.WriteFile(filepath.Join(folder, "ca.pem"), site.Authority, 0o600))
 	if err != nil {
@@ -78,7 +84,7 @@ func newWorld(t *testing.T) *world {
 	}
 
 	here := &world{
-		T: t, site: site, standin: string(standin), played: string(played),
+		T: t, site: site, standin: standin, played: played,
 		home: home, root: nextRoot, bin: nextBin, inPlace: inPlace,
 		present: folders, folder: folder, env: os.Environ(),
 	}

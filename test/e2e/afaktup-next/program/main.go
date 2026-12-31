@@ -12,6 +12,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -60,7 +61,7 @@ func play(folder string) error {
 
 	version, _, _ := strings.Cut(string(content), " ")
 
-	err = misbehave(filepath.Join(folder, version+"."+name))
+	err = misbehave(folder, version+"."+name)
 	if err != nil {
 		return err
 	}
@@ -84,10 +85,10 @@ func count(folder, name string) error {
 	return nil
 }
 
-// misbehave plays the fault that the file at path names, if there's one.
-func misbehave(path string) error {
-	fault, err := os.ReadFile(path) //nolint:gosec // In the test's own folder.
-	if errors.Is(err, os.ErrNotExist) {
+// misbehave plays the fault that the file name in folder names, if there's one.
+func misbehave(folder, name string) error {
+	fault, err := fs.ReadFile(os.DirFS(folder), name)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 

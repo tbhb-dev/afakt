@@ -68,7 +68,8 @@ func versions(t *testing.T) (link, first, second string) {
 
 	for _, folder := range []string{first, second} {
 		want(t, os.Mkdir(folder, 0o700), nil)
-		want(t, os.WriteFile(filepath.Join(folder, "name"), []byte(filepath.Base(folder)), 0o600), nil)
+		name, content := filepath.Join(folder, "name"), []byte(filepath.Base(folder))
+		want(t, os.WriteFile(name, content, 0o600), nil)
 	}
 
 	return filepath.Join(root, "current"), first, second
@@ -79,7 +80,7 @@ func leads(t *testing.T, link, target string) {
 	t.Helper()
 
 	got, err := os.Readlink(link)
-	content, readErr := os.ReadFile(filepath.Join(link, "name")) //nolint:gosec // The test's own.
+	content, readErr := os.ReadFile(filepath.Join(link, "name"))
 
 	info, statErr := os.Lstat(link)
 	if err != nil || readErr != nil || statErr != nil || got != target ||
@@ -123,7 +124,7 @@ func TestPoint(t *testing.T) {
 	want(t, os.Remove(link), nil)
 
 	for _, folder := range []string{first, second} {
-		content, err := os.ReadFile(filepath.Join(folder, "name")) //nolint:gosec // The test's own.
+		content, err := os.ReadFile(filepath.Join(folder, "name"))
 		if err != nil || string(content) != filepath.Base(folder) {
 			t.Errorf("%s has %q: %v", folder, content, err)
 		}
@@ -171,7 +172,7 @@ func TestPointKeepsWhatIsInTheWay(t *testing.T) {
 				}
 
 				if kept != "" {
-					content, err := os.ReadFile(kept) //nolint:gosec // The test's own.
+					content, err := os.ReadFile(kept)
 					if err != nil || string(content) != theirs {
 						t.Errorf("%s has %q: %v", kept, content, err)
 					}
@@ -214,7 +215,7 @@ func TestPointNeverLeavesTheLinkMissing(t *testing.T) {
 	})
 
 	for len(moved) == 0 {
-		content, err := os.ReadFile(filepath.Join(link, "name")) //nolint:gosec // The test's own.
+		content, err := os.ReadFile(filepath.Join(link, "name"))
 		if err != nil || string(content) != "1" && string(content) != "2" {
 			t.Fatalf("while it moves, a reader gets %q: %v", content, err)
 		}

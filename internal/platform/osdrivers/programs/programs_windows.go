@@ -165,13 +165,14 @@ func setTarget(name, target string) error {
 		return fmt.Errorf("set target: %w", err)
 	}
 
-	//nolint:exhaustruct_v5 // A junction is a mount point and no other kind.
-	data := winio.EncodeReparsePoint(&winio.ReparsePoint{Target: target, IsMountPoint: true})
+	data := winio.EncodeReparsePoint(&winio.ReparsePoint{
+		Target: target, IsMountPoint: true, IsLxSymlink: false,
+	})
 
 	var size uint32
 
 	err = windows.DeviceIoControl(handle, windows.FSCTL_SET_REPARSE_POINT,
-		&data[0], uint32(len(data)), nil, 0, &size, nil) //nolint:gosec // A path is short.
+		&data[0], uint32(len(data)), nil, 0, &size, nil)
 
 	err = errors.Join(err, windows.CloseHandle(handle))
 	if err != nil {

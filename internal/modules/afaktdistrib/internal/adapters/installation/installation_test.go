@@ -155,14 +155,19 @@ func TestCleanReportsWhatItCannotMove(t *testing.T) {
 	inst := install(t, "v1")
 	folder := inst.Folder("v1")
 
-	name := filepath.Join(folder, exe(mainProgram))
-	open, err := os.Open(name) //nolint:gosec // The test's own file.
+	root, err := os.OpenRoot(folder)
+	check(t, err)
+
+	defer func() { _ = root.Close() }()
+
+	open, err := root.Open(exe(mainProgram))
 	check(t, err)
 
 	defer func() { _ = open.Close() }()
 
-	//nolint:gosec // A folder needs search rights, and nobody writes there.
-	check(t, os.Chmod(filepath.Dir(folder), 0o500))
+	// Search rights stay, so the lock can still be found.
+	closed := os.FileMode(0o500)
+	check(t, os.Chmod(filepath.Dir(folder), closed))
 	t.Cleanup(func() { check(t, files.MakePrivate(filepath.Dir(folder))) })
 
 	err = inst.Clean(t.Context(), "")

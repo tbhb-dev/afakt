@@ -109,13 +109,18 @@ func copyTest(t *testing.T, path string) {
 	self, err := os.Executable()
 	content, readErr := os.ReadFile(filepath.Clean(self))
 
+	root, rootErr := os.OpenRoot(filepath.Dir(path))
+
 	// A program that another test starts meanwhile would keep this file open for
 	// writing, and then Linux can refuse to run it: "text file busy".
 	syscall.ForkLock.RLock()
 	defer syscall.ForkLock.RUnlock()
 
-	//nolint:gosec // A program has to be executable.
-	err = errors.Join(err, readErr, os.WriteFile(path, content, 0o700))
+	err = errors.Join(err, readErr, rootErr)
+	if err == nil {
+		err = errors.Join(root.WriteFile(filepath.Base(path), content, 0o700), root.Close())
+	}
+
 	if err != nil {
 		t.Fatal(err)
 	}
