@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"testing/iotest"
 
@@ -30,6 +31,16 @@ func (i *inputs) SendInput(_ context.Context, data []byte) error {
 	i.got = append(i.got, data)
 
 	return nil
+}
+
+// unheard takes the name servers, which no test here looks at.
+type unheard struct{}
+
+func (unheard) SetServers([]netip.AddrPort) {}
+
+// ordering is what a handler of the orders on containers needs.
+func ordering(containers workloadproxy.Containers) workloadproxy.Deps {
+	return workloadproxy.Deps{Containers: containers, NameServers: unheard{}}
 }
 
 // Safety: the containers get an input only whole, within its limit, and with the length that the order declares.
@@ -63,7 +74,7 @@ func TestSendInputTakesOnlyAWholeInput(t *testing.T) {
 
 			containers := &inputs{GuestContainers: nil, got: nil}
 
-			handler, err := workloadproxy.New(workloadproxy.Deps{Containers: containers})
+			handler, err := workloadproxy.New(ordering(containers))
 			if err != nil || handler == nil {
 				t.Fatal(err)
 

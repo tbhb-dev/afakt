@@ -195,3 +195,133 @@ func TestCheckAnswer(t *testing.T) {
 		}
 	}
 }
+
+// nameServer is a name server on loopback over UDP, with the A record of each name that it knows.
+type nameServer struct {
+	address netip.AddrPort
+	asked   chan string
+}
+
+func startNameServer(t *testing.T, names map[string]netip.Addr) *nameServer {
+	t.Helper()
+
+	var config net.ListenConfig
+
+	packets, err := config.ListenPacket(t.Context(), "udp", "127.0.0.1:0")
+	if err != nil || packets == nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	server := &nameServer{
+		address: netip.MustParseAddrPort(packets.LocalAddr().String()),
+		asked:   make(chan string, 64),
+	}
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		data := make([]byte, 512)
+
+		for {
+			count, from, err := packets.ReadFrom(data)
+			if err != nil {
+				return
+			}
+
+			if reply := server.reply(data[:count], names); reply != nil {
+				_, _ = packets.WriteTo(reply, from)
+			}
+		}
+	}()
+
+	t.Cleanup(func() {
+		_ = packets.Close()
+
+		<-done
+	})
+
+	return server
+}
+
+func (s *nameServer) reply(data []byte, names map[string]netip.Addr) []byte {
+	message := new(dns.Msg)
+
+	message.Data = append(make([]byte, dns.MsgPrefixSize), data...)
+
+	if message.Unpack() != nil || len(message.Question) != 1 {
+		return nil
+	}
+
+	asked := message.Question[0].Header().Name
+	kind := dns.RRToType(message.Question[0])
+	address, known := names[strings.TrimSuffix(asked, ".")]
+
+	select {
+	case s.asked <- asked:
+	default:
+	}
+
+	reply := new(dns.Msg)
+	reply.ID, reply.Response, reply.Question = message.ID, true, message.Question
+
+	if !known {
+		reply.Rcode = dns.RcodeNameError
+	} else if kind == dns.TypeA {
+		reply.Answer = []dns.RR{&dns.A{
+			Hdr: dns.Header{Name: asked, Class: dns.ClassINET, TTL: 60}, Addr: address,
+		}}
+	}
+
+	if reply.Pack() != nil {
+		return nil
+	}
+
+	return reply.Data[dns.MsgPrefixSize:]
+}
+
+// lookUp is a program's lookup in the guest: the code of the proxy's answer, and its address.
+func (w *world) lookUp(t *testing.T, name string) (uint16, string) {
+	t.Helper()
+
+	query := dns.NewMsg(name+".", dns.TypeA)
+	if query == nil {
+		panic("no such type") // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	query.ID = 7
+
+	err := query.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w.queries <- query.Data[dns.MsgPrefixSize:]
+
+	reply := new(dns.Msg)
+
+	select {
+	case answer := <-w.answers:
+		reply.Data = append(make([]byte, dns.MsgPrefixSize), answer...)
+	case <-time.After(time.Minute):
+		t.Fatal("no answer to the lookup")
+	}
+
+	err = reply.Unpack()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(reply.Answer) != 1 {
+		return reply.Rcode, ""
+	}
+
+	record, ok := reply.Answer[0].(*dns.A)
+	if !ok {
+		t.Fatalf("got %v", reply.Answer[0])
+
+		return 0, ""
+	}
+
+	return reply.Rcode, record.Addr.String()
+}

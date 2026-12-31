@@ -29,7 +29,6 @@ func (m *Module) RegisterSupervisor(
 		return err
 	}
 
-
 	m.supervisor = handler
 
 	return nil
