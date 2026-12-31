@@ -32,7 +32,7 @@ printf 'AFAKT_NEXT_LINK_SOCKET=%s\nAFAKT_NEXT_WORKER_NAME=%s\n' "$HOME/afakt-nex
 
 ## A restart of the worker
 
-A stop, a crash, or a restart of the worker still ends its running workloads, after about 10 seconds. No service setting prevents that, because the worker's own supervisors end them. [tbhb-dev/afakt#3242](https://github.com/tbhb-dev/afakt/pull/3242) is to change the worker. Until a release has that, restart the worker only when no workload runs that you care about.
+A stop, a crash, or a restart of the worker still ends its running workloads, within about 10 seconds. No service setting prevents that, because the worker's own supervisors end them. [tbhb-dev/afakt#3242](https://github.com/tbhb-dev/afakt/pull/3242) is to change the worker. Until a release has that, restart the worker only when no workload runs that you care about.
 
 ## Linux
 
