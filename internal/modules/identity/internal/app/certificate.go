@@ -52,8 +52,12 @@ func (i *Issuer) ServerCertificate() (*tls.Certificate, error) {
 		return nil, fmt.Errorf("make the server's certificate: %w", err)
 	}
 
-	certificate, err := i.leaf(authority, domain.ServerID(authority.trustDomain),
-		signer.Public(), now)
+	named, err := domain.ServerID(authority.trustDomain)
+	if err != nil {
+		return nil, fmt.Errorf("make the server's certificate: %w", err)
+	}
+
+	certificate, err := i.leaf(authority, named, signer.Public(), now)
 	if err != nil {
 		return nil, fmt.Errorf("make the server's certificate: %w", err)
 	}

@@ -9,18 +9,19 @@ repo_files()
 
 go_library(
     name = "domain",
-    srcs = ["names.go"],
+    srcs = ["claims.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/identity/internal/domain",
     visibility = ["//internal/modules/identity:__subpackages__"],
     deps = [
         "//internal/modules/identity",
+        "//internal/platform/spiffe",
         "//internal/platform/typeid",
     ],
 )
 
 go_test(
     name = "domain_test",
-    srcs = ["names_test.go"],
+    srcs = ["claims_test.go"],
     deps = [
         ":domain",
         "//internal/modules/identity",

@@ -202,7 +202,12 @@ func (i *Issuer) create(ctx context.Context) (loaded, error) {
 
 	now := i.deps.Now()
 
-	certificate, err := i.deps.PKI.Authority(key, domain.TrustDomainID(trustDomain),
+	named, err := domain.TrustDomainID(trustDomain)
+	if err != nil {
+		return loaded{}, err
+	}
+
+	certificate, err := i.deps.PKI.Authority(key, named,
 		now.Add(-identity.AuthorityBackdate), now.AddDate(identity.AuthorityYears, 0, 0))
 	if err != nil {
 		return loaded{}, fmt.Errorf("%w: %w", identity.ErrKeyBroken, err)

@@ -31,11 +31,19 @@ func TestIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	root, rootErr := domain.TrustDomainID(trustDomain)
+	server, serverErr := domain.ServerID(trustDomain)
+
+	err = errors.Join(rootErr, serverErr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	base := "spiffe://" + trustDomain
 
 	for want, got := range map[string]*url.URL{
-		base:                     domain.TrustDomainID(trustDomain),
-		base + "/server":         domain.ServerID(trustDomain),
+		base:                     root,
+		base + "/server":         server,
 		base + "/worker/w_1":     worker,
 		base + "/workload/W-2.x": workload,
 	} {
@@ -48,6 +56,19 @@ func TestIDs(t *testing.T) {
 		_, err = domain.WorkerID(trustDomain, id)
 		if !errors.Is(err, identity.ErrInvalid) {
 			t.Errorf("ID %q: %v", id, err)
+		}
+	}
+
+	const badDomain = "spiffe://prod.example.com"
+
+	_, rootErr = domain.TrustDomainID(badDomain)
+	_, serverErr = domain.ServerID(badDomain)
+	_, workerErr = domain.WorkerID(badDomain, "w")
+	_, joinErr := domain.JoinClaims(badDomain, "t", "jti", time.Unix(1, 0))
+
+	for _, err := range []error{rootErr, serverErr, workerErr, joinErr} {
+		if !errors.Is(err, identity.ErrInvalid) {
+			t.Error("a trust domain with a scheme:", err)
 		}
 	}
 }
