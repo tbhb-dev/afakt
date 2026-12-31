@@ -118,17 +118,35 @@ func TestCheckNamesTheFirstWrongPart(t *testing.T) {
 func TestNames(t *testing.T) {
 	t.Parallel()
 
-	change := valid()
-	change.Kind, change.RecordID, change.ProjectID = "forge-provider", "forge_provider_x", ""
-
-	for got, want := range map[string]string{
-		change.Kind.IDPrefix(): "forge_provider",
-		change.EventType():     "dev.afakt.forge-provider.changed",
-		change.Subject():       "afakt.events._operator.forge-provider.forge_provider_x",
-		valid().Subject():      "afakt.events." + projectID + ".project." + projectID,
+	for _, names := range []struct {
+		kind                 history.Kind
+		prefix, event, topic string
+	}{
+		{
+			"forge-provider", "forge_provider", "dev.afakt.forge-provider.changed",
+			"afakt.events._operator.forge-provider.forge_provider_x",
+		},
+		{
+			"forge-connection", "forge_connection", "dev.afakt.forge-connection.changed",
+			"afakt.events._operator.forge-connection.forge_connection_x",
+		},
 	} {
-		if got != want {
-			t.Errorf("got %q, want %q", got, want)
+		change := valid()
+		change.Kind, change.RecordID, change.ProjectID = names.kind, names.prefix+"_x", ""
+
+		for got, want := range map[string]string{
+			change.Kind.IDPrefix(): names.prefix,
+			change.EventType():     names.event,
+			change.Subject():       names.topic,
+		} {
+			if got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
 		}
+	}
+
+	if got, want := valid().Subject(),
+		"afakt.events."+projectID+".project."+projectID; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
