@@ -56,6 +56,57 @@ func (e WorkloadState) Valid() bool {
 	}
 }
 
+// Defines values for WorkloadInstanceOutcome.
+const (
+	WorkloadInstanceOutcomeFailed    WorkloadInstanceOutcome = "Failed"
+	WorkloadInstanceOutcomeLost      WorkloadInstanceOutcome = "Lost"
+	WorkloadInstanceOutcomeStopped   WorkloadInstanceOutcome = "Stopped"
+	WorkloadInstanceOutcomeSucceeded WorkloadInstanceOutcome = "Succeeded"
+)
+
+// Valid indicates whether the value is a known member of the WorkloadInstanceOutcome enum.
+func (e WorkloadInstanceOutcome) Valid() bool {
+	switch e {
+	case WorkloadInstanceOutcomeFailed:
+		return true
+	case WorkloadInstanceOutcomeLost:
+		return true
+	case WorkloadInstanceOutcomeStopped:
+		return true
+	case WorkloadInstanceOutcomeSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkloadInstanceState.
+const (
+	WorkloadInstanceStateClaimed  WorkloadInstanceState = "Claimed"
+	WorkloadInstanceStateEnded    WorkloadInstanceState = "Ended"
+	WorkloadInstanceStateHeld     WorkloadInstanceState = "Held"
+	WorkloadInstanceStateReserved WorkloadInstanceState = "Reserved"
+	WorkloadInstanceStateWaiting  WorkloadInstanceState = "Waiting"
+)
+
+// Valid indicates whether the value is a known member of the WorkloadInstanceState enum.
+func (e WorkloadInstanceState) Valid() bool {
+	switch e {
+	case WorkloadInstanceStateClaimed:
+		return true
+	case WorkloadInstanceStateEnded:
+		return true
+	case WorkloadInstanceStateHeld:
+		return true
+	case WorkloadInstanceStateReserved:
+		return true
+	case WorkloadInstanceStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkloadOutputState.
 const (
 	WorkloadOutputStateComplete WorkloadOutputState = "Complete"
@@ -89,57 +140,6 @@ const (
 func (e WorkloadSpecType) Valid() bool {
 	switch e {
 	case WorkloadSpecTypeJob:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for WorkloadStartOutcome.
-const (
-	WorkloadStartOutcomeFailed    WorkloadStartOutcome = "Failed"
-	WorkloadStartOutcomeLost      WorkloadStartOutcome = "Lost"
-	WorkloadStartOutcomeStopped   WorkloadStartOutcome = "Stopped"
-	WorkloadStartOutcomeSucceeded WorkloadStartOutcome = "Succeeded"
-)
-
-// Valid indicates whether the value is a known member of the WorkloadStartOutcome enum.
-func (e WorkloadStartOutcome) Valid() bool {
-	switch e {
-	case WorkloadStartOutcomeFailed:
-		return true
-	case WorkloadStartOutcomeLost:
-		return true
-	case WorkloadStartOutcomeStopped:
-		return true
-	case WorkloadStartOutcomeSucceeded:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for WorkloadStartState.
-const (
-	WorkloadStartStateClaimed  WorkloadStartState = "Claimed"
-	WorkloadStartStateEnded    WorkloadStartState = "Ended"
-	WorkloadStartStateHeld     WorkloadStartState = "Held"
-	WorkloadStartStateReserved WorkloadStartState = "Reserved"
-	WorkloadStartStateWaiting  WorkloadStartState = "Waiting"
-)
-
-// Valid indicates whether the value is a known member of the WorkloadStartState enum.
-func (e WorkloadStartState) Valid() bool {
-	switch e {
-	case WorkloadStartStateClaimed:
-		return true
-	case WorkloadStartStateEnded:
-		return true
-	case WorkloadStartStateHeld:
-		return true
-	case WorkloadStartStateReserved:
-		return true
-	case WorkloadStartStateWaiting:
 		return true
 	default:
 		return false
@@ -202,8 +202,8 @@ type ServerStopping = common.ServerStopping
 
 // Workload One workload in the server's project, including one that has ended.
 type Workload struct {
-	// FirstStartID The permanent ID of the start recorded when the workload was created. Use it to read output and the exit code.
-	FirstStartID string `json:"firstStartID"`
+	// FirstInstanceID The permanent ID of the instance recorded when the workload was created. Use it to read output and the exit code.
+	FirstInstanceID string `json:"firstInstanceID"`
 
 	// Id The permanent ID.
 	Id string `json:"id"`
@@ -260,6 +260,108 @@ type WorkloadCredential struct {
 	Name string `json:"name"`
 }
 
+// WorkloadInstance One instance of a workload: what it runs, its state and what became of it.
+type WorkloadInstance struct {
+	// ActiveDeadline How long the command may run from the worker's claim, for example 1h30m.
+	ActiveDeadline *string `json:"activeDeadline,omitempty"`
+
+	// ClaimedAt When the worker claimed the instance in RFC 3339.
+	ClaimedAt *string `json:"claimedAt,omitempty"`
+
+	// Command The program and arguments for this instance.
+	Command WorkloadCommand `json:"command"`
+
+	// CreatedAt When the server recorded the instance, in RFC 3339.
+	CreatedAt string `json:"createdAt"`
+
+	// EndedAt When the instance ended, in RFC 3339, on an ended instance.
+	EndedAt *string `json:"endedAt,omitempty"`
+
+	// Exclusive Whether one launcher uses the workload alone.
+	Exclusive bool `json:"exclusive"`
+
+	// ExclusiveText Why the launcher needs the workload to itself.
+	ExclusiveText *string `json:"exclusiveText,omitempty"`
+
+	// ExitCode The exit status of the main process, when it came with the outcome.
+	ExitCode *int `json:"exitCode,omitempty"`
+
+	// FinishedAt When the main process ended, in RFC 3339, once it has.
+	FinishedAt *string `json:"finishedAt,omitempty"`
+
+	// Id The ID of this instance.
+	Id string `json:"id"`
+
+	// Outcome How the instance ended, once that's known.
+	Outcome *WorkloadInstanceOutcome `json:"outcome,omitempty"`
+
+	// OutputMissing Whether some output of the instance is gone for good.
+	OutputMissing bool `json:"outputMissing"`
+
+	// Reason Why the outcome is what it is, when a reason came with it.
+	Reason *string `json:"reason,omitempty"`
+
+	// Refusal The last time that a worker didn't take the instance.
+	Refusal *WorkloadInstanceRefusal `json:"refusal,omitempty"`
+
+	// Reservation The number of the reservation, once there is one.
+	Reservation *int `json:"reservation,omitempty"`
+
+	// ReservedAt When the worker got the reservation in RFC 3339.
+	ReservedAt *string `json:"reservedAt,omitempty"`
+
+	// RetryAfter When the next try is due, in RFC 3339, while an instance waits after a failed one.
+	RetryAfter *string `json:"retryAfter,omitempty"`
+
+	// StartedAt When the main process started, in RFC 3339, once it has.
+	StartedAt *string `json:"startedAt,omitempty"`
+
+	// State Where the instance is. Only Ended is final. One whose reservation the server took back is Waiting.
+	State WorkloadInstanceState `json:"state"`
+
+	// Stderr What became of the output that the main process wrote to standard error.
+	Stderr WorkloadOutputState `json:"stderr"`
+
+	// Stdout What became of the output that the main process wrote to standard output.
+	Stdout WorkloadOutputState `json:"stdout"`
+
+	// StopReason Why the instance has to stop, after a request to stop it.
+	StopReason *string `json:"stopReason,omitempty"`
+
+	// StopRequestedAt When someone asked to stop the instance, in RFC 3339, after such a request.
+	StopRequestedAt *string `json:"stopRequestedAt,omitempty"`
+
+	// Unreachable The worker has claimed the instance and hasn't reported for a minute. Nothing else changes: the instance keeps its room.
+	Unreachable *bool `json:"unreachable,omitempty"`
+
+	// WorkerID The worker of the reservation, once there is one.
+	WorkerID *string `json:"workerID,omitempty"`
+
+	// WorkloadID The ID of its workload.
+	WorkloadID string `json:"workloadID"`
+}
+
+// WorkloadInstanceOutcome How the instance ended, once that's known.
+type WorkloadInstanceOutcome string
+
+// WorkloadInstanceState Where the instance is. Only Ended is final. One whose reservation the server took back is Waiting.
+type WorkloadInstanceState string
+
+// WorkloadInstanceRefusal Why a worker didn't take an instance.
+type WorkloadInstanceRefusal struct {
+	// Count How many tries have failed, which sets the delay.
+	Count int `json:"count"`
+
+	// Message The worker's own text.
+	Message *string `json:"message,omitempty"`
+
+	// Reason The worker's reason, or NoProgress from the server.
+	Reason string `json:"reason"`
+
+	// WorkerName The name that the worker had then.
+	WorkerName string `json:"workerName"`
+}
+
 // WorkloadOutputBytes Raw bytes that a workload wrote. They're data from a guest, and nothing about them is checked.
 type WorkloadOutputBytes = string
 
@@ -308,109 +410,7 @@ type WorkloadSpec struct {
 // WorkloadSpecType The purpose of the workload.
 type WorkloadSpecType string
 
-// WorkloadStart One start of a workload: what it runs, its state and what became of it.
-type WorkloadStart struct {
-	// ActiveDeadline How long the command may run from the worker's claim, for example 1h30m.
-	ActiveDeadline *string `json:"activeDeadline,omitempty"`
-
-	// ClaimedAt When the worker claimed the start in RFC 3339.
-	ClaimedAt *string `json:"claimedAt,omitempty"`
-
-	// Command The program and arguments for this start.
-	Command WorkloadCommand `json:"command"`
-
-	// CreatedAt When the server recorded the start, in RFC 3339.
-	CreatedAt string `json:"createdAt"`
-
-	// EndedAt When the start ended, in RFC 3339, on an ended start.
-	EndedAt *string `json:"endedAt,omitempty"`
-
-	// Exclusive Whether one launcher uses the workload alone.
-	Exclusive bool `json:"exclusive"`
-
-	// ExclusiveText Why the launcher needs the workload to itself.
-	ExclusiveText *string `json:"exclusiveText,omitempty"`
-
-	// ExitCode The exit status of the main process, when it came with the outcome.
-	ExitCode *int `json:"exitCode,omitempty"`
-
-	// FinishedAt When the main process ended, in RFC 3339, once it has.
-	FinishedAt *string `json:"finishedAt,omitempty"`
-
-	// Id The ID of this start.
-	Id string `json:"id"`
-
-	// Outcome How the start ended, once that's known.
-	Outcome *WorkloadStartOutcome `json:"outcome,omitempty"`
-
-	// OutputMissing Whether some output of the start is gone for good.
-	OutputMissing bool `json:"outputMissing"`
-
-	// Reason Why the outcome is what it is, when a reason came with it.
-	Reason *string `json:"reason,omitempty"`
-
-	// Refusal The last time that a worker didn't take the start.
-	Refusal *WorkloadStartRefusal `json:"refusal,omitempty"`
-
-	// Reservation The number of the reservation, once there is one.
-	Reservation *int `json:"reservation,omitempty"`
-
-	// ReservedAt When the worker got the reservation in RFC 3339.
-	ReservedAt *string `json:"reservedAt,omitempty"`
-
-	// RetryAfter When the next try is due, in RFC 3339, while a start waits after a failed one.
-	RetryAfter *string `json:"retryAfter,omitempty"`
-
-	// StartedAt When the main process started, in RFC 3339, once it has.
-	StartedAt *string `json:"startedAt,omitempty"`
-
-	// State Where the start is. Only Ended is final. A start whose reservation the server took back is Waiting.
-	State WorkloadStartState `json:"state"`
-
-	// Stderr What became of the output that the main process wrote to standard error.
-	Stderr WorkloadOutputState `json:"stderr"`
-
-	// Stdout What became of the output that the main process wrote to standard output.
-	Stdout WorkloadOutputState `json:"stdout"`
-
-	// StopReason Why the start has to stop, after a request to stop it.
-	StopReason *string `json:"stopReason,omitempty"`
-
-	// StopRequestedAt When someone asked to stop the start, in RFC 3339, after such a request.
-	StopRequestedAt *string `json:"stopRequestedAt,omitempty"`
-
-	// Unreachable The worker has claimed the start and hasn't reported for a minute. Nothing else changes: the start keeps its room.
-	Unreachable *bool `json:"unreachable,omitempty"`
-
-	// WorkerID The worker of the reservation, once there is one.
-	WorkerID *string `json:"workerID,omitempty"`
-
-	// WorkloadID The ID of its workload.
-	WorkloadID string `json:"workloadID"`
-}
-
-// WorkloadStartOutcome How the start ended, once that's known.
-type WorkloadStartOutcome string
-
-// WorkloadStartState Where the start is. Only Ended is final. A start whose reservation the server took back is Waiting.
-type WorkloadStartState string
-
-// WorkloadStartRefusal Why a worker didn't take a start.
-type WorkloadStartRefusal struct {
-	// Count How many tries have failed, which sets the delay.
-	Count int `json:"count"`
-
-	// Message The worker's own text.
-	Message *string `json:"message,omitempty"`
-
-	// Reason The worker's reason, or NoProgress from the server.
-	Reason string `json:"reason"`
-
-	// WorkerName The name that the worker had then.
-	WorkerName string `json:"workerName"`
-}
-
-// WorkloadStopRequest How a start stops.
+// WorkloadStopRequest How an instance stops.
 type WorkloadStopRequest struct {
 	// TerminationGrace The time between TERM and KILL, in whole seconds from 0s to 60s. Without it, 10s.
 	TerminationGrace *string `json:"terminationGrace,omitempty"`
@@ -434,8 +434,8 @@ type WorkloadSummary struct {
 // WorkloadSummaryPhase Whether the workload is waiting for its main process, active, or finished.
 type WorkloadSummaryPhase string
 
-// StartID defines model for StartID.
-type StartID = string
+// InstanceID defines model for InstanceID.
+type InstanceID = string
 
 // WorkloadID defines model for WorkloadID.
 type WorkloadID = string
@@ -476,8 +476,8 @@ type ReadWorkloadOutputParamsStream string
 // CreateWorkloadJSONRequestBody defines body for CreateWorkload for application/json ContentType.
 type CreateWorkloadJSONRequestBody = WorkloadSpec
 
-// StopWorkloadStartJSONRequestBody defines body for StopWorkloadStart for application/json ContentType.
-type StopWorkloadStartJSONRequestBody = WorkloadStopRequest
+// StopWorkloadInstanceJSONRequestBody defines body for StopWorkloadInstance for application/json ContentType.
+type StopWorkloadInstanceJSONRequestBody = WorkloadStopRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -560,18 +560,18 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/workloads (the `ListWorkloads` operationId).
 	ListWorkloads(ctx context.Context, params *ListWorkloadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateWorkloadWithBody Create a workload and record its first start.
+	// CreateWorkloadWithBody Create a workload and record its first instance.
 	//
-	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
+	// The server picks the worker that will run the instance. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
 	CreateWorkloadWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateWorkload Create a workload and record its first start.
+	// CreateWorkload Create a workload and record its first instance.
 	//
-	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
+	// The server picks the worker that will run the instance. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -590,31 +590,31 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/workloads/{id} (the `GetWorkload` operationId).
 	GetWorkload(ctx context.Context, id WorkloadID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetWorkloadStart Read one start of a workload: what it runs, its state and what became of it.
+	// GetWorkloadInstance Read one instance of a workload: what it runs, its state and what became of it.
 	//
-	// Corresponds with GET /api/v1/workloads/{id}/starts/{start} (the `GetWorkloadStart` operationId).
-	GetWorkloadStart(ctx context.Context, id WorkloadID, start StartID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /api/v1/workloads/{id}/instances/{instance} (the `GetWorkloadInstance` operationId).
+	GetWorkloadInstance(ctx context.Context, id WorkloadID, instance InstanceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReadWorkloadOutput Read one output stream of a workload start from an offset.
+	// ReadWorkloadOutput Read one output stream of a workload instance from an offset.
 	//
 	// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output from the store and has a 30-second write deadline that includes that read. Set a request context deadline that allows for these limits when using the Go SDK.
 	//
-	// Corresponds with GET /api/v1/workloads/{id}/starts/{start}/output/{stream} (the `ReadWorkloadOutput` operationId).
-	ReadWorkloadOutput(ctx context.Context, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /api/v1/workloads/{id}/instances/{instance}/output/{stream} (the `ReadWorkloadOutput` operationId).
+	ReadWorkloadOutput(ctx context.Context, id WorkloadID, instance InstanceID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StopWorkloadStartWithBody Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+	// StopWorkloadInstanceWithBody Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
-	StopWorkloadStartWithBody(ctx context.Context, id WorkloadID, start StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
+	StopWorkloadInstanceWithBody(ctx context.Context, id WorkloadID, instance InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// StopWorkloadStart Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+	// StopWorkloadInstance Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
-	StopWorkloadStart(ctx context.Context, id WorkloadID, start StartID, body StopWorkloadStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
+	StopWorkloadInstance(ctx context.Context, id WorkloadID, instance InstanceID, body StopWorkloadInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ListWorkloads List the workloads in the server's project.
@@ -634,9 +634,9 @@ func (c *Client) ListWorkloads(ctx context.Context, params *ListWorkloadsParams,
 	return c.Client.Do(req)
 }
 
-// CreateWorkloadWithBody Create a workload and record its first start.
+// CreateWorkloadWithBody Create a workload and record its first instance.
 //
-// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
+// The server picks the worker that will run the instance. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 //
 // Takes any type of body and a specified content type.
 //
@@ -653,9 +653,9 @@ func (c *Client) CreateWorkloadWithBody(ctx context.Context, contentType string,
 	return c.Client.Do(req)
 }
 
-// CreateWorkload Create a workload and record its first start.
+// CreateWorkload Create a workload and record its first instance.
 //
-// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
+// The server picks the worker that will run the instance. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -704,11 +704,11 @@ func (c *Client) GetWorkload(ctx context.Context, id WorkloadID, reqEditors ...R
 	return c.Client.Do(req)
 }
 
-// GetWorkloadStart Read one start of a workload: what it runs, its state and what became of it.
+// GetWorkloadInstance Read one instance of a workload: what it runs, its state and what became of it.
 //
-// Corresponds with GET /api/v1/workloads/{id}/starts/{start} (the `GetWorkloadStart` operationId).
-func (c *Client) GetWorkloadStart(ctx context.Context, id WorkloadID, start StartID, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetWorkloadStartRequest(c.Server, id, start)
+// Corresponds with GET /api/v1/workloads/{id}/instances/{instance} (the `GetWorkloadInstance` operationId).
+func (c *Client) GetWorkloadInstance(ctx context.Context, id WorkloadID, instance InstanceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkloadInstanceRequest(c.Server, id, instance)
 	if err != nil {
 		return nil, err
 	}
@@ -719,13 +719,13 @@ func (c *Client) GetWorkloadStart(ctx context.Context, id WorkloadID, start Star
 	return c.Client.Do(req)
 }
 
-// ReadWorkloadOutput Read one output stream of a workload start from an offset.
+// ReadWorkloadOutput Read one output stream of a workload instance from an offset.
 //
 // The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output from the store and has a 30-second write deadline that includes that read. Set a request context deadline that allows for these limits when using the Go SDK.
 //
-// Corresponds with GET /api/v1/workloads/{id}/starts/{start}/output/{stream} (the `ReadWorkloadOutput` operationId).
-func (c *Client) ReadWorkloadOutput(ctx context.Context, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewReadWorkloadOutputRequest(c.Server, id, start, stream, params)
+// Corresponds with GET /api/v1/workloads/{id}/instances/{instance}/output/{stream} (the `ReadWorkloadOutput` operationId).
+func (c *Client) ReadWorkloadOutput(ctx context.Context, id WorkloadID, instance InstanceID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReadWorkloadOutputRequest(c.Server, id, instance, stream, params)
 	if err != nil {
 		return nil, err
 	}
@@ -736,13 +736,13 @@ func (c *Client) ReadWorkloadOutput(ctx context.Context, id WorkloadID, start St
 	return c.Client.Do(req)
 }
 
-// StopWorkloadStartWithBody Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+// StopWorkloadInstanceWithBody Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
-func (c *Client) StopWorkloadStartWithBody(ctx context.Context, id WorkloadID, start StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewStopWorkloadStartRequestWithBody(c.Server, id, start, contentType, body)
+// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
+func (c *Client) StopWorkloadInstanceWithBody(ctx context.Context, id WorkloadID, instance InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopWorkloadInstanceRequestWithBody(c.Server, id, instance, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -753,13 +753,13 @@ func (c *Client) StopWorkloadStartWithBody(ctx context.Context, id WorkloadID, s
 	return c.Client.Do(req)
 }
 
-// StopWorkloadStart Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+// StopWorkloadInstance Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
-func (c *Client) StopWorkloadStart(ctx context.Context, id WorkloadID, start StartID, body StopWorkloadStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewStopWorkloadStartRequest(c.Server, id, start, body)
+// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
+func (c *Client) StopWorkloadInstance(ctx context.Context, id WorkloadID, instance InstanceID, body StopWorkloadInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopWorkloadInstanceRequest(c.Server, id, instance, body)
 	if err != nil {
 		return nil, err
 	}
@@ -970,8 +970,8 @@ func NewGetWorkloadRequest(server string, id WorkloadID) (*http.Request, error) 
 	return req, nil
 }
 
-// NewGetWorkloadStartRequest constructs an http.Request for the GetWorkloadStart method
-func NewGetWorkloadStartRequest(server string, id WorkloadID, start StartID) (*http.Request, error) {
+// NewGetWorkloadInstanceRequest constructs an http.Request for the GetWorkloadInstance method
+func NewGetWorkloadInstanceRequest(server string, id WorkloadID, instance InstanceID) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -983,7 +983,7 @@ func NewGetWorkloadStartRequest(server string, id WorkloadID, start StartID) (*h
 
 	var pathParam1 string
 
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "start", start, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "instance", instance, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -993,7 +993,7 @@ func NewGetWorkloadStartRequest(server string, id WorkloadID, start StartID) (*h
 		return nil, err
 	}
 
-	operationPath := "/api/v1/workloads/" + pathParam0 + "/starts/" + pathParam1
+	operationPath := "/api/v1/workloads/" + pathParam0 + "/instances/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1012,7 +1012,7 @@ func NewGetWorkloadStartRequest(server string, id WorkloadID, start StartID) (*h
 }
 
 // NewReadWorkloadOutputRequest constructs an http.Request for the ReadWorkloadOutput method
-func NewReadWorkloadOutputRequest(server string, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams) (*http.Request, error) {
+func NewReadWorkloadOutputRequest(server string, id WorkloadID, instance InstanceID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -1024,7 +1024,7 @@ func NewReadWorkloadOutputRequest(server string, id WorkloadID, start StartID, s
 
 	var pathParam1 string
 
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "start", start, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "instance", instance, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -1041,7 +1041,7 @@ func NewReadWorkloadOutputRequest(server string, id WorkloadID, start StartID, s
 		return nil, err
 	}
 
-	operationPath := "/api/v1/workloads/" + pathParam0 + "/starts/" + pathParam1 + "/output/" + pathParam2
+	operationPath := "/api/v1/workloads/" + pathParam0 + "/instances/" + pathParam1 + "/output/" + pathParam2
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1090,19 +1090,19 @@ func NewReadWorkloadOutputRequest(server string, id WorkloadID, start StartID, s
 	return req, nil
 }
 
-// NewStopWorkloadStartRequest calls the generic StopWorkloadStart builder with application/json body
-func NewStopWorkloadStartRequest(server string, id WorkloadID, start StartID, body StopWorkloadStartJSONRequestBody) (*http.Request, error) {
+// NewStopWorkloadInstanceRequest calls the generic StopWorkloadInstance builder with application/json body
+func NewStopWorkloadInstanceRequest(server string, id WorkloadID, instance InstanceID, body StopWorkloadInstanceJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewStopWorkloadStartRequestWithBody(server, id, start, "application/json", bodyReader)
+	return NewStopWorkloadInstanceRequestWithBody(server, id, instance, "application/json", bodyReader)
 }
 
-// NewStopWorkloadStartRequestWithBody constructs an http.Request for the StopWorkloadStart method, with any body, and a specified content type
-func NewStopWorkloadStartRequestWithBody(server string, id WorkloadID, start StartID, contentType string, body io.Reader) (*http.Request, error) {
+// NewStopWorkloadInstanceRequestWithBody constructs an http.Request for the StopWorkloadInstance method, with any body, and a specified content type
+func NewStopWorkloadInstanceRequestWithBody(server string, id WorkloadID, instance InstanceID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -1114,7 +1114,7 @@ func NewStopWorkloadStartRequestWithBody(server string, id WorkloadID, start Sta
 
 	var pathParam1 string
 
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "start", start, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "instance", instance, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -1124,7 +1124,7 @@ func NewStopWorkloadStartRequestWithBody(server string, id WorkloadID, start Sta
 		return nil, err
 	}
 
-	operationPath := "/api/v1/workloads/" + pathParam0 + "/starts/" + pathParam1 + "/stop"
+	operationPath := "/api/v1/workloads/" + pathParam0 + "/instances/" + pathParam1 + "/stop"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1197,18 +1197,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/workloads (the `ListWorkloads` operationId).
 	ListWorkloadsWithResponse(ctx context.Context, params *ListWorkloadsParams, reqEditors ...RequestEditorFn) (*ListWorkloadsResponse, error)
 
-	// CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
+	// CreateWorkloadWithBodyWithResponse Create a workload and record its first instance.
 	//
-	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
+	// The server picks the worker that will run the instance. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
 	CreateWorkloadWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkloadResponse, error)
 
-	// CreateWorkloadWithResponse Create a workload and record its first start.
+	// CreateWorkloadWithResponse Create a workload and record its first instance.
 	//
-	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
+	// The server picks the worker that will run the instance. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1229,35 +1229,35 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/workloads/{id} (the `GetWorkload` operationId).
 	GetWorkloadWithResponse(ctx context.Context, id WorkloadID, reqEditors ...RequestEditorFn) (*GetWorkloadResponse, error)
 
-	// GetWorkloadStartWithResponse Read one start of a workload: what it runs, its state and what became of it.
+	// GetWorkloadInstanceWithResponse Read one instance of a workload: what it runs, its state and what became of it.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /api/v1/workloads/{id}/starts/{start} (the `GetWorkloadStart` operationId).
-	GetWorkloadStartWithResponse(ctx context.Context, id WorkloadID, start StartID, reqEditors ...RequestEditorFn) (*GetWorkloadStartResponse, error)
+	// Corresponds with GET /api/v1/workloads/{id}/instances/{instance} (the `GetWorkloadInstance` operationId).
+	GetWorkloadInstanceWithResponse(ctx context.Context, id WorkloadID, instance InstanceID, reqEditors ...RequestEditorFn) (*GetWorkloadInstanceResponse, error)
 
-	// ReadWorkloadOutputWithResponse Read one output stream of a workload start from an offset.
+	// ReadWorkloadOutputWithResponse Read one output stream of a workload instance from an offset.
 	//
 	// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output from the store and has a 30-second write deadline that includes that read. Set a request context deadline that allows for these limits when using the Go SDK.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /api/v1/workloads/{id}/starts/{start}/output/{stream} (the `ReadWorkloadOutput` operationId).
-	ReadWorkloadOutputWithResponse(ctx context.Context, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*ReadWorkloadOutputResponse, error)
+	// Corresponds with GET /api/v1/workloads/{id}/instances/{instance}/output/{stream} (the `ReadWorkloadOutput` operationId).
+	ReadWorkloadOutputWithResponse(ctx context.Context, id WorkloadID, instance InstanceID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*ReadWorkloadOutputResponse, error)
 
-	// StopWorkloadStartWithBodyWithResponse Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+	// StopWorkloadInstanceWithBodyWithResponse Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
-	StopWorkloadStartWithBodyWithResponse(ctx context.Context, id WorkloadID, start StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopWorkloadStartResponse, error)
+	// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
+	StopWorkloadInstanceWithBodyWithResponse(ctx context.Context, id WorkloadID, instance InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopWorkloadInstanceResponse, error)
 
-	// StopWorkloadStartWithResponse Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+	// StopWorkloadInstanceWithResponse Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
-	StopWorkloadStartWithResponse(ctx context.Context, id WorkloadID, start StartID, body StopWorkloadStartJSONRequestBody, reqEditors ...RequestEditorFn) (*StopWorkloadStartResponse, error)
+	// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
+	StopWorkloadInstanceWithResponse(ctx context.Context, id WorkloadID, instance InstanceID, body StopWorkloadInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*StopWorkloadInstanceResponse, error)
 }
 
 type ListWorkloadsResponse struct {
@@ -1620,11 +1620,11 @@ func (r GetWorkloadResponse) ContentType() string {
 	return ""
 }
 
-type GetWorkloadStartResponse struct {
+type GetWorkloadInstanceResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *WorkloadStart
+	JSON200 *WorkloadInstance
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -1642,52 +1642,52 @@ type GetWorkloadStartResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetWorkloadStartResponse) GetJSON200() *WorkloadStart {
+func (r GetWorkloadInstanceResponse) GetJSON200() *WorkloadInstance {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r GetWorkloadStartResponse) GetApplicationproblemJSON400() *Problem {
+func (r GetWorkloadInstanceResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r GetWorkloadStartResponse) GetApplicationproblemJSON403() *Problem {
+func (r GetWorkloadInstanceResponse) GetApplicationproblemJSON403() *Problem {
 	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r GetWorkloadStartResponse) GetApplicationproblemJSON404() *Problem {
+func (r GetWorkloadInstanceResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r GetWorkloadStartResponse) GetApplicationproblemJSON500() *Problem {
+func (r GetWorkloadInstanceResponse) GetApplicationproblemJSON500() *Problem {
 	return r.ApplicationproblemJSON500
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r GetWorkloadStartResponse) GetApplicationproblemJSON503() *Error {
+func (r GetWorkloadInstanceResponse) GetApplicationproblemJSON503() *Error {
 	return r.ApplicationproblemJSON503
 }
 
 // GetApplicationproblemJSON504 returns the response for an HTTP 504 `application/problem+json` response
-func (r GetWorkloadStartResponse) GetApplicationproblemJSON504() *Problem {
+func (r GetWorkloadInstanceResponse) GetApplicationproblemJSON504() *Problem {
 	return r.ApplicationproblemJSON504
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r GetWorkloadStartResponse) GetApplicationproblemJSONDefault() *Problem {
+func (r GetWorkloadInstanceResponse) GetApplicationproblemJSONDefault() *Problem {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r GetWorkloadStartResponse) GetBody() []byte {
+func (r GetWorkloadInstanceResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r GetWorkloadStartResponse) Status() string {
+func (r GetWorkloadInstanceResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -1695,7 +1695,7 @@ func (r GetWorkloadStartResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r GetWorkloadStartResponse) StatusCode() int {
+func (r GetWorkloadInstanceResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -1703,7 +1703,7 @@ func (r GetWorkloadStartResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetWorkloadStartResponse) ContentType() string {
+func (r GetWorkloadInstanceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -1809,11 +1809,11 @@ func (r ReadWorkloadOutputResponse) ContentType() string {
 	return ""
 }
 
-type StopWorkloadStartResponse struct {
+type StopWorkloadInstanceResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *WorkloadStart
+	JSON200 *WorkloadInstance
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -1831,52 +1831,52 @@ type StopWorkloadStartResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r StopWorkloadStartResponse) GetJSON200() *WorkloadStart {
+func (r StopWorkloadInstanceResponse) GetJSON200() *WorkloadInstance {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r StopWorkloadStartResponse) GetApplicationproblemJSON400() *Problem {
+func (r StopWorkloadInstanceResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r StopWorkloadStartResponse) GetApplicationproblemJSON403() *Problem {
+func (r StopWorkloadInstanceResponse) GetApplicationproblemJSON403() *Problem {
 	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r StopWorkloadStartResponse) GetApplicationproblemJSON404() *Problem {
+func (r StopWorkloadInstanceResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r StopWorkloadStartResponse) GetApplicationproblemJSON500() *Problem {
+func (r StopWorkloadInstanceResponse) GetApplicationproblemJSON500() *Problem {
 	return r.ApplicationproblemJSON500
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r StopWorkloadStartResponse) GetApplicationproblemJSON503() *Error {
+func (r StopWorkloadInstanceResponse) GetApplicationproblemJSON503() *Error {
 	return r.ApplicationproblemJSON503
 }
 
 // GetApplicationproblemJSON504 returns the response for an HTTP 504 `application/problem+json` response
-func (r StopWorkloadStartResponse) GetApplicationproblemJSON504() *Problem {
+func (r StopWorkloadInstanceResponse) GetApplicationproblemJSON504() *Problem {
 	return r.ApplicationproblemJSON504
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r StopWorkloadStartResponse) GetApplicationproblemJSONDefault() *Problem {
+func (r StopWorkloadInstanceResponse) GetApplicationproblemJSONDefault() *Problem {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r StopWorkloadStartResponse) GetBody() []byte {
+func (r StopWorkloadInstanceResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r StopWorkloadStartResponse) Status() string {
+func (r StopWorkloadInstanceResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -1884,7 +1884,7 @@ func (r StopWorkloadStartResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r StopWorkloadStartResponse) StatusCode() int {
+func (r StopWorkloadInstanceResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -1892,7 +1892,7 @@ func (r StopWorkloadStartResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r StopWorkloadStartResponse) ContentType() string {
+func (r StopWorkloadInstanceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -1914,9 +1914,9 @@ func (c *ClientWithResponses) ListWorkloadsWithResponse(ctx context.Context, par
 	return ParseListWorkloadsResponse(rsp)
 }
 
-// CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
+// CreateWorkloadWithBodyWithResponse Create a workload and record its first instance.
 //
-// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
+// The server picks the worker that will run the instance. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1929,9 +1929,9 @@ func (c *ClientWithResponses) CreateWorkloadWithBodyWithResponse(ctx context.Con
 	return ParseCreateWorkloadResponse(rsp)
 }
 
-// CreateWorkloadWithResponse Create a workload and record its first start.
+// CreateWorkloadWithResponse Create a workload and record its first instance.
 //
-// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
+// The server picks the worker that will run the instance. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1970,58 +1970,58 @@ func (c *ClientWithResponses) GetWorkloadWithResponse(ctx context.Context, id Wo
 	return ParseGetWorkloadResponse(rsp)
 }
 
-// GetWorkloadStartWithResponse Read one start of a workload: what it runs, its state and what became of it.
+// GetWorkloadInstanceWithResponse Read one instance of a workload: what it runs, its state and what became of it.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /api/v1/workloads/{id}/starts/{start} (the `GetWorkloadStart` operationId).
-func (c *ClientWithResponses) GetWorkloadStartWithResponse(ctx context.Context, id WorkloadID, start StartID, reqEditors ...RequestEditorFn) (*GetWorkloadStartResponse, error) {
-	rsp, err := c.GetWorkloadStart(ctx, id, start, reqEditors...)
+// Corresponds with GET /api/v1/workloads/{id}/instances/{instance} (the `GetWorkloadInstance` operationId).
+func (c *ClientWithResponses) GetWorkloadInstanceWithResponse(ctx context.Context, id WorkloadID, instance InstanceID, reqEditors ...RequestEditorFn) (*GetWorkloadInstanceResponse, error) {
+	rsp, err := c.GetWorkloadInstance(ctx, id, instance, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetWorkloadStartResponse(rsp)
+	return ParseGetWorkloadInstanceResponse(rsp)
 }
 
-// ReadWorkloadOutputWithResponse Read one output stream of a workload start from an offset.
+// ReadWorkloadOutputWithResponse Read one output stream of a workload instance from an offset.
 //
 // The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output from the store and has a 30-second write deadline that includes that read. Set a request context deadline that allows for these limits when using the Go SDK.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /api/v1/workloads/{id}/starts/{start}/output/{stream} (the `ReadWorkloadOutput` operationId).
-func (c *ClientWithResponses) ReadWorkloadOutputWithResponse(ctx context.Context, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*ReadWorkloadOutputResponse, error) {
-	rsp, err := c.ReadWorkloadOutput(ctx, id, start, stream, params, reqEditors...)
+// Corresponds with GET /api/v1/workloads/{id}/instances/{instance}/output/{stream} (the `ReadWorkloadOutput` operationId).
+func (c *ClientWithResponses) ReadWorkloadOutputWithResponse(ctx context.Context, id WorkloadID, instance InstanceID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*ReadWorkloadOutputResponse, error) {
+	rsp, err := c.ReadWorkloadOutput(ctx, id, instance, stream, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseReadWorkloadOutputResponse(rsp)
 }
 
-// StopWorkloadStartWithBodyWithResponse Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+// StopWorkloadInstanceWithBodyWithResponse Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
-func (c *ClientWithResponses) StopWorkloadStartWithBodyWithResponse(ctx context.Context, id WorkloadID, start StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopWorkloadStartResponse, error) {
-	rsp, err := c.StopWorkloadStartWithBody(ctx, id, start, contentType, body, reqEditors...)
+// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
+func (c *ClientWithResponses) StopWorkloadInstanceWithBodyWithResponse(ctx context.Context, id WorkloadID, instance InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopWorkloadInstanceResponse, error) {
+	rsp, err := c.StopWorkloadInstanceWithBody(ctx, id, instance, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseStopWorkloadStartResponse(rsp)
+	return ParseStopWorkloadInstanceResponse(rsp)
 }
 
-// StopWorkloadStartWithResponse Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+// StopWorkloadInstanceWithResponse Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
-func (c *ClientWithResponses) StopWorkloadStartWithResponse(ctx context.Context, id WorkloadID, start StartID, body StopWorkloadStartJSONRequestBody, reqEditors ...RequestEditorFn) (*StopWorkloadStartResponse, error) {
-	rsp, err := c.StopWorkloadStart(ctx, id, start, body, reqEditors...)
+// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
+func (c *ClientWithResponses) StopWorkloadInstanceWithResponse(ctx context.Context, id WorkloadID, instance InstanceID, body StopWorkloadInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*StopWorkloadInstanceResponse, error) {
+	rsp, err := c.StopWorkloadInstance(ctx, id, instance, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseStopWorkloadStartResponse(rsp)
+	return ParseStopWorkloadInstanceResponse(rsp)
 }
 
 // ParseListWorkloadsResponse parses an HTTP response from a ListWorkloadsWithResponse call
@@ -2339,22 +2339,22 @@ func ParseGetWorkloadResponse(rsp *http.Response) (*GetWorkloadResponse, error) 
 	return response, nil
 }
 
-// ParseGetWorkloadStartResponse parses an HTTP response from a GetWorkloadStartWithResponse call
-func ParseGetWorkloadStartResponse(rsp *http.Response) (*GetWorkloadStartResponse, error) {
+// ParseGetWorkloadInstanceResponse parses an HTTP response from a GetWorkloadInstanceWithResponse call
+func ParseGetWorkloadInstanceResponse(rsp *http.Response) (*GetWorkloadInstanceResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &GetWorkloadStartResponse{
+	response := &GetWorkloadInstanceResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest WorkloadStart
+		var dest WorkloadInstance
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2522,22 +2522,22 @@ func ParseReadWorkloadOutputResponse(rsp *http.Response) (*ReadWorkloadOutputRes
 	return response, nil
 }
 
-// ParseStopWorkloadStartResponse parses an HTTP response from a StopWorkloadStartWithResponse call
-func ParseStopWorkloadStartResponse(rsp *http.Response) (*StopWorkloadStartResponse, error) {
+// ParseStopWorkloadInstanceResponse parses an HTTP response from a StopWorkloadInstanceWithResponse call
+func ParseStopWorkloadInstanceResponse(rsp *http.Response) (*StopWorkloadInstanceResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &StopWorkloadStartResponse{
+	response := &StopWorkloadInstanceResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest WorkloadStart
+		var dest WorkloadInstance
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

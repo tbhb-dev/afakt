@@ -27,7 +27,7 @@ type looks struct {
 	err error
 }
 
-func (l *looks) ReservedStarts(context.Context) ([]domain.StartRecord, error) {
+func (l *looks) ReservedInstances(context.Context) ([]domain.InstanceRecord, error) {
 	l.at = append(l.at, time.Now())
 
 	return nil, l.err
@@ -64,21 +64,21 @@ func TestWatch(t *testing.T) {
 	app.Watch(t.Context(), slog.Default(), app.Deps{})()
 }
 
-// watched is one reservation that a watcher judges a while after its start.
+// watched is one reservation that a watcher judges a while after its instance.
 type watched struct {
 	name string
 	// after is when the watcher looks, counted from the reservation.
 	after time.Duration
 	// change sets up the reservation, at the time of the look.
 	change   func(*memory, time.Time)
-	state    workloads.StartState
+	state    workloads.InstanceState
 	refusals int
 }
 
 func listed(store *memory, at time.Time) {
-	start := store.starts["s"]
-	start.ListedReservation, start.ProgressedAt = 1, at
-	store.starts["s"] = start
+	instance := store.instances["s"]
+	instance.ListedReservation, instance.ProgressedAt = 1, at
+	store.instances["s"] = instance
 }
 
 func watchedReservations() []watched {
@@ -93,30 +93,30 @@ func watchedReservations() []watched {
 	return []watched{
 		{"a worker that reports", time.Second, func(m *memory, now time.Time) {
 			reports(m, now)
-		}, workloads.StartReserved, 0},
+		}, workloads.InstanceReserved, 0},
 		{
 			"a silent worker",
 			late,
 			func(*memory, time.Time) {},
-			workloads.StartWithdrawn,
+			workloads.InstanceWithdrawn,
 			0,
 		},
-		{"an unlisted start", late, func(m *memory, now time.Time) {
+		{"an unlisted instance", late, func(m *memory, now time.Time) {
 			reports(m, now)
-		}, workloads.StartWithdrawn, 1},
+		}, workloads.InstanceWithdrawn, 1},
 		{"a stalled preparation", late, func(m *memory, now time.Time) {
 			reports(m, now)
 			listed(m, now.Add(-late))
-		}, workloads.StartWithdrawn, 1},
+		}, workloads.InstanceWithdrawn, 1},
 		{"a preparation that goes on", late, func(m *memory, now time.Time) {
 			reports(m, now)
 			listed(m, now)
-		}, workloads.StartReserved, 0},
+		}, workloads.InstanceReserved, 0},
 		{"a removed worker", late, func(m *memory, _ time.Time) {
 			row := m.rows["w"]
 			row.Removed = true
 			m.rows["w"] = row
-		}, workloads.StartReserved, 0},
+		}, workloads.InstanceReserved, 0},
 	}
 }
 
@@ -127,14 +127,14 @@ func TestWatcherWithdraws(t *testing.T) {
 
 	for _, test := range watchedReservations() {
 		synctest.Test(t, func(t *testing.T) {
-			store, since := oneStart(), time.Now()
+			store, since := oneInstance(), time.Now()
 			watcher := app.NewWatcher(app.Deps{Store: store}, since)
 
 			time.Sleep(test.after)
 			test.change(store, time.Now())
 
 			err := watcher.Look(t.Context(), time.Now())
-			got := store.start("s")
+			got := store.instance("s")
 
 			if err != nil || got.State != test.state || got.Refusals != test.refusals ||
 				len(store.broken) != 0 {
@@ -142,7 +142,7 @@ func TestWatcherWithdraws(t *testing.T) {
 					"%s: %v, %+v, %v",
 					test.name,
 					err,
-					got.Start,
+					got.Instance,
 					store.broken,
 				)
 			}
@@ -154,9 +154,9 @@ func TestWatcherWithdraws(t *testing.T) {
 func TestWatcherFails(t *testing.T) {
 	t.Parallel()
 
-	for _, fails := range []string{"ReservedStarts", callLockWorker, callSaveStart} {
+	for _, fails := range []string{"ReservedInstances", callLockWorker, callSaveInstance} {
 		synctest.Test(t, func(t *testing.T) {
-			store := oneStart()
+			store := oneInstance()
 			watcher := app.NewWatcher(app.Deps{Store: store}, time.Now())
 
 			time.Sleep(domain.ContentWriteTime)
@@ -167,7 +167,7 @@ func TestWatcherFails(t *testing.T) {
 			store.fail = fails
 
 			err := watcher.Look(t.Context(), time.Now())
-			if !errors.Is(err, errDown) || store.start("s").State != workloads.StartReserved {
+			if !errors.Is(err, errDown) || store.instance("s").State != workloads.InstanceReserved {
 				t.Errorf("failing %s: %v", fails, err)
 			}
 		})
@@ -178,17 +178,17 @@ func TestWatcherFails(t *testing.T) {
 func TestWatcherLeavesReplacement(t *testing.T) {
 	t.Parallel()
 
-	store := oneStart()
-	seen := store.starts["s"]
+	store := oneInstance()
+	seen := store.instances["s"]
 	replacement := seen
 	replacement.Reservation++
-	store.starts["s"] = replacement
+	store.instances["s"] = replacement
 
 	watcher := app.NewWatcher(app.Deps{Store: earlierReservation{store, seen}}, time.Time{})
 	err := watcher.Look(t.Context(), time.Now().Add(time.Hour))
 
-	got := store.start("s")
-	if err != nil || got.State != workloads.StartReserved ||
+	got := store.instance("s")
+	if err != nil || got.State != workloads.InstanceReserved ||
 		got.Reservation != replacement.Reservation {
 		t.Errorf("the earlier sweep affected the replacement: %+v, %v", got, err)
 	}
@@ -197,9 +197,9 @@ func TestWatcherLeavesReplacement(t *testing.T) {
 type earlierReservation struct {
 	*memory
 
-	seen domain.StartRecord
+	seen domain.InstanceRecord
 }
 
-func (s earlierReservation) ReservedStarts(context.Context) ([]domain.StartRecord, error) {
-	return []domain.StartRecord{s.seen}, nil
+func (s earlierReservation) ReservedInstances(context.Context) ([]domain.InstanceRecord, error) {
+	return []domain.InstanceRecord{s.seen}, nil
 }

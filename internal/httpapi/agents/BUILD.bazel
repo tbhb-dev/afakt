@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -20,11 +20,31 @@ go_library(
     srcs = [
         "doc.go",
         "gen.go",
+        "handler.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/agents",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//api",
+        "//internal/httpapi/apiwire",
+        "//internal/modules/agents",
+        "//internal/modules/models",
+        "//internal/modules/secrets",
+        "//internal/platform/apiroute",
+        "//internal/platform/problemdetails",
         "//sdk/go/agents",
         "//vendor/github.com/oapi-codegen/runtime",
+    ],
+)
+
+go_test(
+    name = "agents_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":agents",
+        "//internal/modules/agents",
+        "//internal/modules/models",
+        "//internal/platform/httpserver",
+        "//internal/platform/testutil/apitest",
     ],
 )

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  The claim that the server has stored. A repeated claim gets the same one, also after a restart of the server.
+  Only stopped can change.
+type: object
+additionalProperties: false
+required: [control, run, claimedAt, stopped, command]
+properties:
+  control:
+    description: >-
+      The claim's number in the worker's sequence of reservations, claims, and stops, for the next report to
+      repeat.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  run:
+    description: The run of the worker's program that claimed.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  claimedAt:
+    description: When the server stored the claim, in RFC 3339.
+    type: string
+    maxLength: 35
+  deadline:
+    description: >-
+      When the command has to end, in RFC 3339, by the server's clock. It's missing for an instance without a limit.
+    type: string
+    maxLength: 35
+  expiresAt:
+    description: When the instance's time to live ends, in RFC 3339, by the server's clock.
+    type: string
+    maxLength: 35
+  stopped:
+    description: Whether somebody has stopped the instance. The answer to a report says how.
+    type: boolean
+  command:
+    $ref: ../../../workloads/v1/schemas/WorkloadCommand.yaml
+    description: The program and its arguments, without a shell or PID 1 wrapper. Empty runs the image's own command.
+  llmProfile:
+    description: The LLM profile for this instance, as PROVIDER:NAME. Missing if the instance has none.
+    type: string
+    maxLength: 75

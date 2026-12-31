@@ -59,3 +59,9 @@ func CheckForWorkload(record secrets.Secret) error {
 func Key(deploymentID, secretID string, version uint64) string {
 	return "afakt/" + deploymentID + "/" + secretID + "/" + strconv.FormatUint(version, 10)
 }
+
+// ServerKey is the key of one of the server's own keys. It starts apart from [Key], so that
+// nothing that goes through the values of secrets, such as Recover, ever sees one.
+func ServerKey(deploymentID, name string) string {
+	return "afakt-server/" + deploymentID + "/" + name
+}
