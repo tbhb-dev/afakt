@@ -17,6 +17,8 @@ type Deps struct {
 	//exhaustruct:optional
 	Content ContentStore
 	//exhaustruct:optional
+	Git Git
+	//exhaustruct:optional
 	Secrets Secrets
 	//exhaustruct:optional
 	CredentialTokens CredentialTokens

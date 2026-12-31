@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
 # RFC 0018 platform, driver, and workloads root code waits for the module switch
 # to call it: tbhb-dev/afakt#3008.
 internal/modules/workloads/claim.go Result.Verdict
@@ -417,6 +420,10 @@ internal/modules/workloads/internal/app/workload_record.go NewWorkloadReader
 internal/modules/workloads/internal/app/workload_record.go WorkloadReader.GetInstance
 internal/modules/workloads/internal/app/workload_record.go WorkloadReader.GetWorkload
 internal/modules/workloads/internal/app/workload_record.go WorkloadReader.GetWorkloadsByIDs
+internal/modules/workloads/internal/app/workload_repository_bundles.go NewRepositories
+internal/modules/workloads/internal/app/workload_repository_bundles.go Repositories.Add
+internal/modules/workloads/internal/app/workload_repository_bundles.go Repositories.Bundle
+internal/modules/workloads/internal/app/workload_repository_bundles.go Repositories.take
 
 # Use cases of a named worker that the module's afaktworker package will call:
 # tbhb-dev/afakt#2758.
