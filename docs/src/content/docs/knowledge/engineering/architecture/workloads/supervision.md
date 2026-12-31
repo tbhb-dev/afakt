@@ -60,7 +60,7 @@ A hostile guest attacks the program that reads its messages first. For that reas
 | --- | --- | --- | --- |
 | Worker | One for each host | Gets reservations and stops in the answers to its reports. Downloads images and prepares disks for a supervisor and starts it, or adopts a running one | Read guest data |
 | Supervisor | One for each instance | Starts and ends the virtual machine. Keeps the keys, the time limits, and the files. Gets the credentials from the server, and passes sockets to the proxy | Keep a credential. Start any program but the proxy, and the hypervisor process on Linux. Read a byte from the guest, once the proxy has its sandbox |
-| Proxy | One for each virtual machine | Reads everything from the guest. Runs the reconcile loop. Checks names, addresses, and rules, connects, and adds credentials | With its sandbox: open a file, such as the control socket, or start a program |
+| Proxy | One for each virtual machine | Reads everything from the guest. Runs the reconcile loop. Checks names, addresses, and rules, connects, and adds credentials | With its sandbox: open a file or start a program. That covers the control socket |
 | Hypervisor process | One for each virtual machine | Runs the guest's CPUs and devices | Reach the files of other workloads |
 
 On macOS and Windows, the hypervisor process is part of the system. On Linux, it's [`cloud-hypervisor`](https://www.cloudhypervisor.org/). [macOS](macos-vmm.md), [Linux](linux-vmm.md), and [Windows](windows-vmm.md) have the details, including how each system confines the processes.
