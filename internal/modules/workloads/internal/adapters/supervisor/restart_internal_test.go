@@ -11,7 +11,6 @@ package supervisor
 import (
 	"bytes"
 	"context"
-	"crypto/x509"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -34,10 +33,10 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
@@ -46,6 +45,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
@@ -703,15 +703,16 @@ func runRestartSupervisor() error {
 func standInGuest(
 	ctx context.Context, folder *os.Root, machine *restartMachine, boot *vmprovider.Boot,
 ) error {
-	host, hostErr := newCertificate("host.test", x509.ExtKeyUsageServerAuth)
-	guest, guestErr := newCertificate("guest.test", x509.ExtKeyUsageClientAuth)
+	identity, files, errBoot := bootfiles.New("wl_1")
 
-	err := errors.Join(hostErr, guestErr)
+	host, errHost := guestcheck.Parse(files.Authorities, files.WorkloadID)
+
+	err := errors.Join(errBoot, errHost)
 	if err != nil {
 		return err
 	}
 
-	boot.Identity = guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]}
+	boot.Identity = identity
 
 	fake := &testGuest{
 		Operations:  nil,
@@ -740,9 +741,7 @@ func standInGuest(
 	handler.RegisterHTTP(mux)
 
 	go func() {
-		_ = handler.Serve(
-			ctx, peer, guestapi.Identity{Certificate: guest, Host: host.Certificate[0]}, mux,
-		)
+		_ = handler.Serve(ctx, peer, host, mux)
 	}()
 
 	go noteBoot(folder, fake)
