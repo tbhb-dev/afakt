@@ -51,6 +51,7 @@ go_library(
         "//internal/modules/workloads/internal/controlwire",
         "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        "//internal/modules/workloads/internal/osdrivers/vmfiles",
         "//internal/platform/atomicfile",
         "//internal/platform/bytesize",
         "//internal/platform/errs",
@@ -69,6 +70,7 @@ go_test(
     srcs = [
         "disks_test.go",
         "images_internal_test.go",
+        "instance_internal_test.go",
         "lifecycle_internal_test.go",
         "managed_internal_test.go",
         "supervise_test.go",
@@ -76,7 +78,12 @@ go_test(
     args = [
         "-rapid.checks=30",
         "-rapid.nofailfile",
-    ],
+    ] + select({
+        # Workloads don't run on Windows yet, and nobody has run the supervisor's
+        # tests there. The tests of the files that HCS takes do.
+        "@rules_go//go/platform:windows": ["-test.run=InstanceFiles"],
+        "//conditions:default": [],
+    }),
     embed = [":vmprovider"],
     deps = [
         "//api/guest/v1",
@@ -89,6 +96,7 @@ go_test(
         "//internal/modules/workloads/internal/controlwire",
         "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        "//internal/modules/workloads/internal/osdrivers/vmfiles",
         "//internal/platform/atomicfile",
         "//internal/platform/osdrivers/files",
         "//internal/platform/testutil/vmimagetest",

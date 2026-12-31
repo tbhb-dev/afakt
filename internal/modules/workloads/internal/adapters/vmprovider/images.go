@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/errs"
 )
@@ -30,6 +31,8 @@ const (
 	privateFile = 0o600
 	privateDir  = 0o700
 	bootDir     = "boot"
+	// vmDir, in the boot folder, has the copies that only one VM gets.
+	vmDir       = "vm"
 	imageFile   = "image"
 	vmImageFile = "vm-image"
 	scratchDisk = "scratch"
@@ -59,6 +62,8 @@ type boot struct {
 	records *recorder // The supervisor's, for a managed one.
 	//exhaustruct:optional
 	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
+	//exhaustruct:optional
+	files vmfiles.Shape // What the hypervisor takes, as the supervisor's system has it.
 }
 
 // Client says what a supervisor owes the worker that started it.

@@ -197,7 +197,7 @@ This table compares macOS, Linux, and Windows. The page of each system has the d
 | The guest connects to | A socket object of the framework | A Unix socket | A Hyper-V socket |
 | Disk file | Raw | Raw | Raw, with the footer of a Virtual Hard Disk (VHD) |
 | The guest finds a disk by | Serial number | Serial number | Number on the controller |
-| Copy of a disk | Clone | Clone, or a copy without holes | Clone on ReFS, or a copy without holes |
+| Copy of a disk | Clone | Clone, or a copy without holes | A whole copy |
 | Adding a disk while running | 1,334 ms, over USB | 106 ms at most | 53 ms |
 | Pause | 6.5 ms at most | 1.2 ms at most | 11 ms at most, and it cuts the connection |
 | Destroy | 11 ms at most | 76 ms at most | 31 ms at most |

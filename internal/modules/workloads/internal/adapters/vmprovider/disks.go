@@ -4,6 +4,7 @@
 package vmprovider
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -165,81 +166,116 @@ func growDisk(path string, size int64) error {
 	return errors.Join(os.Truncate(path, size))
 }
 
+// storage makes the disks of an instance. It returns them, the kernel's
+// arguments for them, and what has to end the command line.
 func (plan boot) storage(
 	ctx context.Context, scratchBytes, workBytes int64,
-) ([]workloads.Disk, string, error) {
+) ([]workloads.Disk, string, string, error) {
 	var disks []workloads.Disk
 
 	var diskArgs strings.Builder
 
+	var first string
+
 	for _, serial := range []string{baseDisk, scratchDisk, workDisk} {
 		path, err := plan.clone(ctx, serial)
 		if err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 
-		err = plan.growCopy(serial, path, scratchBytes, workBytes)
-		if err != nil {
-			return nil, "", err
+		// Before the disk grows: on Windows, reading it takes as long as it's large.
+		var blank string
+
+		if serial == scratchDisk {
+			blank, err = scratchArgument(path)
+			if err != nil {
+				return nil, "", "", err
+			}
 		}
+
+		script, err := plan.growCopy(serial, path, scratchBytes, workBytes)
+		if err != nil {
+			return nil, "", "", err
+		}
+
+		first = cmp.Or(first, script) // Only one disk has one.
 
 		info, err := os.Stat(path)
 		if err != nil {
-			return nil, "", errors.Join(err)
+			return nil, "", "", errors.Join(err)
 		}
 
-		fmt.Fprintf(&diskArgs, " afakt.%s=%d", serial, info.Size())
-
-		if serial == scratchDisk {
-			argument, err := scratchArgument(path)
-			if err != nil {
-				return nil, "", err
-			}
-
-			diskArgs.WriteString(argument)
-		}
+		fmt.Fprintf(&diskArgs, " afakt.%s=%d%s", serial, info.Size(), blank)
 
 		disks = append(
 			disks, workloads.Disk{Name: serial, Path: path, ReadOnly: serial == baseDisk},
 		)
 	}
 
-	// The cache's own file: no VM writes to it, so workloads share it.
+	// The cache's own file: no VM writes to it, so workloads share it where the
+	// hypervisor takes raw files.
 	disks = append(disks, workloads.Disk{Name: "image", Path: plan.Image.Disk, ReadOnly: true})
 
-	return disks, diskArgs.String(), nil
+	return disks, diskArgs.String(), first, nil
 }
 
-func (plan boot) growCopy(serial, path string, scratchBytes, workBytes int64) error {
+// growCopy grows a new disk to its size, and returns the script that formats it
+// if it needs one.
+func (plan boot) growCopy(serial, path string, scratchBytes, workBytes int64) (string, error) {
 	switch serial {
 	case scratchDisk:
-		return growDisk(path, scratchBytes)
+		return "", growDisk(path, scratchBytes)
 	case workDisk:
-		format, err := plan.formatsWork(path)
-		if err != nil || !format {
-			return err
+		script, err := plan.firstBoot("", path)
+		if err != nil || script == "" {
+			return "", err
 		}
 
-		return growDisk(path, workBytes)
+		return script, growDisk(path, workBytes)
 	default:
-		return nil
+		return "", nil
 	}
 }
 
+// clone returns the file of an instance's disk. The base disk is the one in the
+// assets. A workload keeps its workspace disk for its next instance, and each
+// instance starts with an empty scratch disk.
 func (plan boot) clone(ctx context.Context, serial string) (string, error) {
 	if serial == baseDisk {
 		return filepath.Join(plan.Assets, serial), nil
 	}
 
-	name := serial
+	name, dest := serial, plan.files.DiskName(serial)
+
 	if serial == workDisk {
 		name = workspaceDisk
+
+		// A VM that ended with its supervisor left the disk as its VM had it.
+		err := plan.files.Cut(dest)
+		if err == nil {
+			_, err = os.Stat(dest)
+		}
+
+		if !errors.Is(err, os.ErrNotExist) {
+			return dest, errors.Join(err)
+		}
 	}
 
-	err := cow.Clone(ctx, filepath.Join(plan.Templates, name), serial)
+	// A disk gets its name only once it's whole.
+	partial := dest + ".partial"
+
+	err := os.Remove(partial)
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		err = cow.Clone(ctx, filepath.Join(plan.Templates, name), partial)
+	}
+
+	if err == nil {
+		err = os.Rename(partial, dest)
+	}
+
 	if err != nil {
 		return "", fmt.Errorf("clone %s: %w", serial, err)
 	}
 
-	return serial, nil
+	return dest, nil
 }
