@@ -10,6 +10,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/agylogin"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 )
 
 // wholeFile is a made-up file of agy's sign-in.
@@ -62,7 +63,7 @@ func TestCompleteRefuses(t *testing.T) {
 }
 
 // A check always fails, because afakt can't check an agy sign-in yet. Only a request that
-// skips the check saves one.
+// skips the check saves one, and a dry run with a check says so before anybody signs in.
 func TestCheckFails(t *testing.T) {
 	t.Parallel()
 
@@ -74,5 +75,10 @@ func TestCheckFails(t *testing.T) {
 
 	if text != "afakt can't check an agy sign-in yet" {
 		t.Errorf("the check says %q", text)
+	}
+
+	_, err = app.Prepare(t.Context(), provider, "")
+	if before := detail(t, err, secrets.CheckFailed); before != text {
+		t.Errorf("before the sign-in, the server says %q", before)
 	}
 }

@@ -44,12 +44,23 @@ func client(t *testing.T, address string) *secrets.ClientWithResponses {
 	return server
 }
 
-// silent is a server that takes a whole request and then does what after says, without an
-// answer.
+// silent is a server that says yes to a dry run. Then it takes a whole request and does
+// what after says, without an answer.
 func silent(t *testing.T, after func(*http.Request)) string {
 	t.Helper()
 
-	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(out http.ResponseWriter, req *http.Request) {
+		if req.URL.Query().Has("dryRun") {
+			out.Header().Set("Content-Type", "application/json")
+
+			_, err := io.WriteString(out, `{"tool":""}`)
+			if err != nil {
+				t.Error(err)
+			}
+
+			return
+		}
+
 		body, err := io.ReadAll(req.Body)
 		if err != nil || !strings.Contains(string(body), marker) {
 			t.Errorf("the server got %q, %v", body, err)
