@@ -1,0 +1,807 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider //nolint:testpackage // Exercise the private supervisor launch record.
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"oras.land/oras-go/v2/errdef"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagecache"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
+	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+)
+
+const (
+	builtInImage = "alpine"
+	ubuntuImage  = "ubuntu"
+	vmRepository = "test/vm"
+	// runUser is the user and group of every request.
+	runUser = "1000:1000"
+)
+
+// checkUses wants the VM image's manifest and layer named, for the cache's cleanup.
+func checkUses(t *testing.T, cache, assets string) {
+	t.Helper()
+
+	//nolint:gosec // The test's own folder.
+	uses, err := os.ReadFile(filepath.Join(assets, imagecache.UsesFile))
+	if err != nil || len(strings.Fields(string(uses))) != 2 {
+		t.Fatalf("uses: %q, %v", uses, err)
+	}
+
+	for name := range strings.FieldsSeq(string(uses)) {
+		_, err = os.Stat(filepath.Join(cache, filepath.Clean(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// fixtureRegistry is a registry inside the test with an assets folder that uses
+// it.
+type fixtureRegistry struct {
+	*vmimagetest.Registry
+
+	assets, cache string
+	from          source
+}
+
+func newFixtureRegistry(t *testing.T) *fixtureRegistry {
+	t.Helper()
+
+	var reg fixtureRegistry
+
+	reg.Registry, reg.assets = vmimagetest.New(t), filepath.Join(t.TempDir(), "assets")
+	reg.from.prefix = reg.Host() + "/test/afakt"
+	reg.from.fetcher.Transport = reg.Transport()
+	reg.cache = filepath.Join(t.TempDir(), "cache")
+
+	err := os.MkdirAll(reg.assets, privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{scratchDisk, "workspace.ext4"} {
+		err := os.WriteFile(filepath.Join(reg.assets, name), nil, privateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	reg.publish(t, runtime.GOARCH)
+	layer := reg.Put("application/vnd.oci.image.layer.v1.tar", vmimagetest.Tar(t, nil))
+	config := reg.Put("application/vnd.oci.image.config.v1+json", fmt.Appendf(nil,
+		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":[%q]}}`,
+		runtime.GOARCH, layer.Digest))
+	reg.Tag("test/afakt-base-alpine", "latest", reg.Manifest(t, config, layer))
+
+	return &reg
+}
+
+// publish pins a VM archive that claims to be built for arch.
+func (reg *fixtureRegistry) publish(t *testing.T, arch string) {
+	t.Helper()
+
+	manifest, _ := reg.Archive(t, vmRepository, vmimagetest.Tar(t, vmimagetest.VMFiles(arch)))
+	reg.from.vm = reg.Host() + "/" + vmRepository + "@" + manifest.Digest.String()
+}
+
+func (reg *fixtureRegistry) plan() boot {
+	var plan boot
+
+	plan.Assets, plan.Cache = reg.assets, reg.cache
+	plan.Spec.ImageRef = builtInImage
+
+	return plan
+}
+
+// The built-in images come from the registry once, then from the cache.
+func TestPrepareBuiltInImage(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	manifest, layer := reg.Image(t, "test/afakt-base-ubuntu", runtime.GOARCH)
+	plan := reg.plan()
+	plan.Spec.ImageRef = ubuntuImage
+
+	for range 2 {
+		workload := t.TempDir()
+
+		err := prepareAssets(t.Context(), workload, plan, reg.from)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ready, err := plan.finished(workload)
+		if err != nil || ready.Spec.ImageRef != ubuntuImage+"@"+manifest.Digest.String() {
+			t.Fatalf("image: %q, %v", ready.Spec.ImageRef, err)
+		}
+
+		checkUses(t, plan.Cache, ready.Assets)
+
+		_, err = os.Stat(filepath.Join(ready.Assets, "oci/blobs/sha256", layer.Digest.Encoded()))
+		index, indexErr := os.ReadFile(filepath.Join(ready.Assets, "oci/index.json"))
+
+		if errors.Join(err, indexErr) != nil ||
+			!strings.Contains(string(index), manifest.Digest.String()) {
+			t.Fatal(err, indexErr, string(index))
+		}
+
+		got, err := os.ReadFile(filepath.Join(ready.Assets, vmImageFile))
+		if string(got) != reg.from.vm {
+			t.Fatalf("VM image record: %q, %v", got, err)
+		}
+	}
+
+	// The VM manifest and archive, then the index, manifest, config and layer.
+	if got := reg.Downloads(); len(got) != 6 {
+		t.Fatalf("downloads: %v", got)
+	}
+}
+
+// An installed afakt boots its own VM image, whatever is published later.
+func TestNewerImageIgnored(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	files := vmimagetest.VMFiles(runtime.GOARCH)
+	files[2].Data = "newer kernel"
+	files[4].Data = vmimagetest.Sums(files[:4])
+	reg.Archive(t, vmRepository, vmimagetest.Tar(t, files)) // This moves latest.
+
+	dir := t.TempDir()
+
+	err := prepareAssets(t.Context(), dir, reg.plan(), reg.from)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	//nolint:gosec // Inside the test directory.
+	kernel, err := os.ReadFile(filepath.Join(dir, bootDir, "kernel"))
+	//nolint:gosec // Inside the test directory.
+	record, recordErr := os.ReadFile(filepath.Join(dir, bootDir, vmImageFile))
+
+	if errors.Join(err, recordErr) != nil || string(kernel) != "kernel image" ||
+		string(record) != reg.from.vm {
+		t.Fatalf("kernel %q, record %q, %v, %v", kernel, record, err, recordErr)
+	}
+}
+
+// emptyRegistry has no image, and records what it's asked for.
+type emptyRegistry struct{ asked []string }
+
+func (reg *emptyRegistry) RoundTrip(req *http.Request) (*http.Response, error) {
+	reg.asked = append(reg.asked, req.URL.Host+req.URL.Path)
+	answer := httptest.NewRecorder()
+	http.NotFound(answer, req)
+
+	response := answer.Result()
+	response.Request = req
+
+	return response, nil
+}
+
+// Without a test's own image, afakt asks for the pinned one and nothing else.
+// When that's gone, a person learns what to do.
+func TestPinnedImageGone(t *testing.T) {
+	t.Parallel()
+
+	pin, err := vmimage.Pinned(runtime.GOARCH)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		reg     emptyRegistry
+		fetcher vmimage.Fetcher
+	)
+
+	fetcher.Cache, fetcher.Transport = t.TempDir(), &reg
+
+	const missing = "the registry no longer has the VM image that this afakt boots, "
+
+	err = fetchVM(t.Context(), t.TempDir(), "", "", fetcher)
+	if err == nil || !errors.Is(err, errdef.ErrNotFound) ||
+		!strings.HasPrefix(err.Error(), missing+pin+": install a newer afakt: ") {
+		t.Fatal(err)
+	}
+
+	host, path, _ := strings.Cut(pin, "/")
+	want := host + "/v2/" + strings.Replace(path, "@", "/manifests/", 1)
+
+	if !slices.Equal(reg.asked, []string{want}) {
+		t.Fatalf("asked for %v, want %s", reg.asked, want)
+	}
+}
+
+// A newer afakt doesn't bring back a container image.
+func TestContainerImageGone(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	plan := reg.plan()
+	plan.Spec.ImageRef = "ubuntu"
+
+	err := prepareAssets(t.Context(), t.TempDir(), plan, reg.from)
+	if err == nil || !errors.Is(err, errdef.ErrNotFound) ||
+		strings.Contains(err.Error(), "newer afakt") {
+		t.Fatal(err)
+	}
+}
+
+func TestInvalidImageDoesNotUseLocalLayout(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	plan := reg.plan()
+	plan.Spec.ImageRef = "fixture"
+	dir := t.TempDir()
+
+	err := os.Mkdir(filepath.Join(reg.assets, "oci"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = prepareAssets(t.Context(), dir, plan, reg.from)
+	if !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("invalid image accepted: %v", err)
+	}
+
+	checkNoFolder(t, dir)
+}
+
+func TestHalfWrittenFolder(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	plan := reg.plan()
+	workload := t.TempDir()
+
+	// A failed preparation leaves neither a final folder nor a partial one.
+	reg.publish(t, "other")
+
+	err := prepareAssets(t.Context(), workload, plan, reg.from)
+	if err == nil || !strings.Contains(err.Error(), "failed verification") {
+		t.Fatalf("failed fetch accepted: %v", err)
+	}
+
+	checkNoFolder(t, workload)
+
+	// A partial folder is never what the supervisor reads.
+	err = os.Mkdir(filepath.Join(workload, bootDir+"-dead"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = plan.finished(workload)
+	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "not finished") {
+		t.Fatalf("partial folder accepted: %v", err)
+	}
+
+	reg.publish(t, runtime.GOARCH)
+
+	err = prepareAssets(t.Context(), workload, plan, reg.from)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkMissingFiles(t, plan, workload)
+
+	// The end of the disk counts too.
+	err = os.WriteFile(filepath.Join(reg.assets, scratchDisk),
+		append(make([]byte, 3<<20), 'x'), privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, err = plan.imageDisk(t.Context(), workload)
+	if !errors.Is(err, errUsed) || !strings.Contains(err.Error(), "assets/"+scratchDisk) {
+		t.Fatalf("used scratch disk accepted: %v", err)
+	}
+}
+
+// Neither registry question gets an answer until both have arrived.
+func TestFetchTogether(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	reg.Image(t, "test/afakt-base-ubuntu", runtime.GOARCH)
+
+	var asked sync.WaitGroup
+
+	asked.Add(2)
+
+	reg.SetIntercept(func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+		if req.Method == http.MethodHead {
+			asked.Done()
+			asked.Wait()
+		}
+
+		return false
+	})
+
+	plan := reg.plan()
+	plan.Spec.ImageRef = ubuntuImage
+
+	var out bytes.Buffer
+
+	reg.from.fetcher.Progress = new(vmimage.Progress)
+	reg.from.fetcher.Progress.Out = &out
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	err := prepareAssets(ctx, t.TempDir(), plan, reg.from)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Count(out.String(), "\n") != 1 || !strings.HasSuffix(out.String(), "\n") {
+		t.Fatalf("progress isn't one line: %q", out.String())
+	}
+}
+
+// An error from one image ends the fetch of the other, and is the one reported.
+func TestFetchFailsTogether(t *testing.T) {
+	t.Parallel()
+
+	const vm, base = vmRepository, "afakt-base-ubuntu"
+
+	for broken, waiting := range map[string]string{vm: base, base: vm} {
+		reg := newFixtureRegistry(t)
+		reg.Image(t, "test/"+base, runtime.GOARCH)
+
+		started := make(chan struct{})
+
+		reg.SetIntercept(func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
+			if strings.Contains(req.URL.Path, waiting) {
+				close(started)
+				<-req.Context().Done()
+
+				return true
+			}
+
+			<-started
+			http.NotFound(writer, req)
+
+			return true
+		})
+
+		plan := reg.plan()
+		plan.Spec.ImageRef = ubuntuImage
+		dir := t.TempDir()
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		err := prepareAssets(ctx, dir, plan, reg.from)
+		ended := ctx.Err()
+
+		cancel()
+
+		if err == nil || ended != nil || !strings.Contains(err.Error(), broken) ||
+			!strings.Contains(err.Error(), "not found") {
+			t.Fatalf("%s: %v, %v", broken, err, ended)
+		}
+
+		checkNoFolder(t, dir)
+	}
+}
+
+// The supervisor boots nothing from a folder that lacks a file. A command that the
+// guest can't take stops a launch even before that.
+func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
+	reg := newFixtureRegistry(t)
+	plan := reg.plan()
+	workload := t.TempDir()
+
+	err := prepareAssets(t.Context(), workload, plan, reg.from)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plan.Spec.Command = slices.Repeat([]string{"a"}, 4097)
+
+	_, _, err = plan.imageDisk(t.Context(), workload)
+	if err == nil || !strings.Contains(err.Error(), "the command, with ") {
+		t.Fatalf("too many words accepted: %v", err)
+	}
+
+	err = os.Remove(filepath.Join(workload, bootDir, "initrd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(workload)
+
+	_, err = plan.stageImages()
+	if err == nil || !strings.Contains(err.Error(), "is missing initrd") {
+		t.Fatalf("incomplete folder accepted: %v", err)
+	}
+}
+
+func TestConcurrentPrepare(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+
+	// Separate folders that share one cache.
+	prepareTogether(t, reg, []string{t.TempDir(), t.TempDir()})
+}
+
+func prepareTogether(t *testing.T, reg *fixtureRegistry, workloads []string) {
+	t.Helper()
+
+	plan := reg.plan()
+	results := make(chan error, len(workloads))
+
+	for _, workload := range workloads {
+		go func() {
+			results <- prepareAssets(t.Context(), workload, plan, reg.from)
+		}()
+	}
+
+	for range workloads {
+		err := <-results
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, workload := range workloads {
+		_, err := plan.finished(workload)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		entries, err := os.ReadDir(workload)
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("leftover folders: %v, %v", entries, err)
+		}
+	}
+}
+
+func checkMissingFiles(t *testing.T, plan boot, workload string) {
+	t.Helper()
+
+	assets := filepath.Join(workload, bootDir)
+	for _, name := range []string{scratchDisk, workspaceDisk} {
+		_, err := os.Lstat(filepath.Join(assets, name))
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("boot folder contains %s: %v", name, err)
+		}
+	}
+
+	for _, file := range []struct{ folder, name string }{
+		{assets, "kernel"},
+		{assets, "initrd"},
+		{assets, baseDisk},
+		{plan.Assets, scratchDisk},
+		{plan.Assets, workspaceDisk},
+	} {
+		path := filepath.Join(file.folder, file.name)
+
+		err := os.Rename(path, path+".gone")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = plan.finished(workload)
+		if err == nil || !strings.Contains(err.Error(), "is missing "+file.name) {
+			t.Fatalf("folder without %s: %v", file.name, err)
+		}
+
+		err = os.Rename(path+".gone", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func checkNoFolder(t *testing.T, workload string) {
+	t.Helper()
+
+	folders, err := filepath.Glob(filepath.Join(workload, bootDir+"*"))
+	if err != nil || len(folders) != 0 {
+		t.Fatalf("failed preparation left folders: %v, %v", folders, err)
+	}
+}
+
+// The caller's context ends a fetch at once.
+func TestFetchDeadline(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	reg.SetIntercept(func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
+		<-r.Context().Done()
+
+		return true
+	})
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+
+	dir := t.TempDir()
+	start := time.Now()
+
+	err := prepareAssets(ctx, dir, reg.plan(), reg.from)
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 5*time.Second {
+		t.Fatalf("expected fetch timeout, got %v", err)
+	}
+
+	checkNoFolder(t, dir)
+}
+
+func TestNormalizeImage(t *testing.T) {
+	t.Parallel()
+
+	sum := "sha256:" + strings.Repeat("a", 64)
+	for raw, want := range map[string]string{
+		"debian":                         "docker.io/library/debian:latest",
+		"debian:stable":                  "docker.io/library/debian:stable",
+		"myorg/app":                      "docker.io/myorg/app:latest",
+		"docker.io/debian":               "docker.io/library/debian:latest",
+		"index.docker.io/library/ubuntu": "docker.io/library/ubuntu:latest",
+		"ghcr.io/tbhb-dev/app":           "ghcr.io/tbhb-dev/app:latest",
+		"localhost:5000/app":             "localhost:5000/app:latest",
+		"debian@" + sum:                  "docker.io/library/debian@" + sum,
+		"debian:stable@" + sum:           "docker.io/library/debian@" + sum,
+	} {
+		got, err := NormalizeImage(raw)
+		if err != nil || got != want {
+			t.Errorf("NormalizeImage(%q) = %q, %v (want %q)", raw, got, err, want)
+		}
+	}
+
+	for _, bad := range []string{
+		"", "debian:stable ", "http://example.com/app:latest",
+		"user:hunter2@example.com/app:latest", "docker.io/library/debian@sha256:bad",
+	} {
+		_, err := NormalizeImage(bad)
+		if err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("NormalizeImage(%q) = %v", bad, err)
+		}
+	}
+}
+
+// Every way to write the private image that reaches its registry has to be seen as
+// one, or it would start without the check of who signed it.
+func TestNormalizedPrivateImage(t *testing.T) {
+	t.Parallel()
+
+	const path = "/tbhb-dev/afakt-workload-agents"
+
+	for raw, want := range map[string]string{
+		"ghcr.io" + path: latestTag, "GHCR.io" + path + ":v1": "v1",
+		"ghcr.io:443" + path: latestTag, "ghcr.io:8443" + path + ":latest": "",
+	} {
+		image, err := NormalizeImage(raw)
+
+		got, private := domain.PrivateReference(image)
+		if err != nil || got != want || private != (want != "") {
+			t.Errorf("%s: %q, %t, %v, want %q", raw, got, private, err, want)
+		}
+	}
+}
+
+func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	manifest, _ := reg.Image(t, "custom/debian", runtime.GOARCH)
+	newer, _ := reg.Image(t, "custom/debian", runtime.GOARCH)
+	tagRef := reg.Host() + "/custom/debian:stable"
+	digestRef := reg.Host() + "/custom/debian@" + manifest.Digest.String()
+	reg.Tag("custom/debian", "stable", newer)
+	reg.Tag("custom/debian", "latest", newer)
+	reg.from.pull = func(_ context.Context, reference string) (string, error) {
+		t.Errorf("a public image asked the server for %s", reference)
+
+		return "", errors.ErrUnsupported
+	}
+
+	for ref, digest := range map[string]string{
+		tagRef: newer.Digest.String(), digestRef: manifest.Digest.String(),
+	} {
+		plan := reg.plan()
+		plan.Spec.ImageRef = ref
+		dir := t.TempDir()
+
+		err := prepareAssets(t.Context(), dir, plan, reg.from)
+		if plan.offline() || err != nil {
+			t.Fatalf("%s: offline=%t, %v", ref, plan.offline(), err)
+		}
+
+		ready, err := plan.finished(dir)
+
+		want := strings.Split(ref, "@")[0] + "@" + digest
+		if err != nil || ready.Spec.ImageRef != want {
+			t.Fatalf("%s: got %q, %v (want %q)", ref, ready.Spec.ImageRef, err, want)
+		}
+	}
+
+	var fixture boot
+
+	fixture.Spec.ImageRef = "alpine@sha256:" + strings.Repeat("0", 64)
+	if !fixture.offline() {
+		t.Fatal("alpine offline fixture not recognized")
+	}
+}
+
+func TestCheckImageConfig(t *testing.T) {
+	t.Parallel()
+
+	const app, refused = "/app", "USER"
+
+	for _, testCase := range []struct {
+		entrypoint, cmd []string
+		user, want      string
+	}{
+		{nil, []string{"bash"}, "", ""},
+		{nil, nil, "1000", ""},
+		{nil, nil, runUser, ""},
+		{[]string{app}, nil, "", ""},
+		{[]string{app, "-v"}, []string{"x"}, "1000", ""},
+		{nil, nil, "root", ""},
+		{nil, nil, "0", ""},
+		{nil, nil, "root:root", ""},
+		{nil, nil, "0:0", ""},
+		{nil, nil, "65532", refused},
+		{nil, nil, "node", refused},
+		{[]string{app}, nil, "1000:0", refused},
+		{nil, nil, "0:1000", refused},
+		{nil, nil, "root:0", refused},
+	} {
+		var img imagedisk.Image
+
+		img.Entrypoint, img.Cmd, img.User = testCase.entrypoint, testCase.cmd, testCase.user
+
+		err := checkImageConfig(img)
+		if testCase.want == "" && err != nil {
+			t.Errorf("%+v: %v", testCase, err)
+		} else if testCase.want != "" && (err == nil || !errors.Is(err, workloads.ErrUnsupported) ||
+			!strings.Contains(err.Error(), testCase.want)) {
+			t.Errorf("%s: %v", testCase.want, err)
+		}
+	}
+}
+
+// Safety: only run asks for the image's own command, and it never holds the
+// container open. Without a command to run, it's refused.
+func TestImageCommand(t *testing.T) {
+	t.Parallel()
+
+	entry, cmd, words := []string{"/entry"}, []string{"serve"}, []string{"word"}
+
+	for _, test := range []struct {
+		entrypoint, cmd, given []string
+		imageCommand           bool
+		want                   []string // Nil holds the container open.
+		err                    error
+	}{
+		{nil, cmd, nil, true, cmd, nil},
+		{entry, cmd, nil, true, slices.Concat(entry, cmd), nil},
+		{entry, nil, nil, true, entry, nil},
+		{nil, nil, nil, true, nil, errNoImageCommand},
+		{entry, cmd, nil, false, nil, nil},
+		{nil, cmd, nil, false, nil, nil},
+		{entry, cmd, words, false, slices.Concat(entry, words), nil},
+		{entry, cmd, words, true, slices.Concat(entry, words), nil},
+	} {
+		var (
+			img  imagedisk.Image
+			spec workloads.WorkloadSpec
+			args []string
+		)
+
+		img.Entrypoint, img.Cmd = test.entrypoint, test.cmd
+		spec.Command, spec.ImageCommand = test.given, test.imageCommand
+
+		create, err := containerCreate(img, spec)
+		if create.Args != nil {
+			args = *create.Args
+		}
+
+		if !errors.Is(err, test.err) || !slices.Equal(args, test.want) ||
+			create.Hold != (test.want == nil && test.err == nil) {
+			t.Errorf("%+v: args %q, hold %t, %v", test, args, create.Hold, err)
+		}
+	}
+}
+
+// agents is the repository of the test's registry that stands for the private one.
+// Nobody signed what's in it.
+const agents = "test/agents"
+
+const latestTag = "latest"
+
+func (reg *fixtureRegistry) publishAgents(t *testing.T, cmd string) (string, string) {
+	t.Helper()
+
+	layer := reg.Put("application/vnd.oci.image.layer.v1.tar", make([]byte, 1024))
+	cfg := reg.Put("application/vnd.oci.image.config.v1+json", fmt.Appendf(nil,
+		`{"os":"linux","architecture":%q,"config":{"Cmd":[%q]},"rootfs":`+
+			`{"type":"layers","diff_ids":[%q]}}`, runtime.GOARCH, cmd, layer.Digest))
+	manifest := reg.Manifest(t, cfg, layer)
+	idx := reg.Put("application/vnd.oci.image.index.v1+json", fmt.Appendf(nil,
+		`{"schemaVersion":2,"manifests":[{"mediaType":%q,"digest":%q,"size":%d,`+
+			`"platform":{"os":"linux","architecture":%q}}]}`,
+		manifest.MediaType, manifest.Digest, manifest.Size, runtime.GOARCH))
+	reg.Tag(agents, latestTag, idx)
+
+	return idx.Digest.String(), manifest.Digest.String()
+}
+
+func (reg *fixtureRegistry) serverFills(
+	t *testing.T, cache string,
+) func(context.Context, string) (string, error) {
+	t.Helper()
+
+	return func(ctx context.Context, ref string) (string, error) {
+		if !strings.Contains(ref, ":") {
+			ref = reg.Tagged(agents, ref).Digest.String()
+		}
+
+		f := reg.from.fetcher
+		f.Cache, f.Transport = cache, reg.Transport()
+		_, err := f.Image(ctx, reg.Host()+"/"+agents+"@"+ref, runtime.GOARCH, t.TempDir())
+
+		return ref, errors.Join(err)
+	}
+}
+
+func TestPrivateImage(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	index, manifest := reg.publishAgents(t, "signed")
+	signed, fills := reg.Tagged(agents, latestTag), reg.serverFills(t, reg.cache)
+	entry, got := filepath.Join(reg.cache, cachedBlob(manifest)), ""
+	reg.from.pull = func(ctx context.Context, ref string) (string, error) {
+		got = ref
+		_, _ = os.Chmod(entry, privateFile), os.WriteFile(entry, nil, privateFile)
+		d, err := fills(ctx, ref)
+		other, _ := reg.publishAgents(t, "moved")
+		_, moved := fills(ctx, other)
+
+		return d, errors.Join(err, moved)
+	}
+
+	for _, test := range [][4]string{
+		{workloads.PrivateImage + ":latest", "", latestTag, ""},
+		{workloads.PrivateImage, "@" + index, index, ""},
+		{"ghcr.io:443/tbhb-dev/afakt-workload-agents", "@" + manifest, manifest, ""},
+		{workloads.PrivateImage, "@" + index, "", "studio"},
+	} {
+		reg.Tag(agents, latestTag, signed)
+
+		got = ""
+
+		plan, dir := reg.plan(), t.TempDir()
+		plan.Spec.ImageRef = test[0] + test[1]
+		plan.Client = &Client{Remove: true, Worker: test[3]}
+		err := plan.fillCache(t.Context(), dir, reg.from)
+		ready, fin := plan.finished(dir)
+
+		if errors.Join(err, fin) != nil || got != test[2] ||
+			ready.Spec.ImageRef != test[0]+"@"+manifest {
+			t.Fatalf("asked %q, image %s, %v, %v", got, ready.Spec.ImageRef, err, fin)
+		}
+	}
+}
