@@ -109,9 +109,9 @@ This page follows one launch from its start to its result. First comes the code 
 
 These steps come in this order. In each one, the agents layer uses the API of workloads. Calls only go down.
 
-### The command `afakt agent exec`
+### The command `afakt agent run`
 
-`afakt agent exec` creates an [agent task](tasks-and-conversations.md), whose first launch nobody steers. Its first version uses the request that a person sends with `curl` today. The [agent commands](../../../../../../systems/agent-commands.yaml) have draft requirements for it, and these rules follow from them:
+`afakt agent run` creates an [agent task](tasks-and-conversations.md), whose first launch nobody steers. Its first version uses the request that a person sends with `curl` today. The [agent commands](../../../../../../systems/agent-commands.yaml) have draft requirements for it, and these rules follow from them:
 
 - **The agent's needs are options:** `--harness`, and `--llm-profile` with a name such as `claude-code:primary`. The image is optional, and without it afakt takes its own image with the harnesses. If somebody gives one, it needs the digest. Workers only read the image cache of their own computer, so a tag has nothing to resolve against. Tags work once images come through the server.
 - **Nobody names a worker** once [the server chooses it](../workloads/scheduling.md). `--worker-selector`, `--priority`, `--cpus`, and `--memory` say what the workload needs, and each is optional. Until then, the command requires `--worker`.
@@ -120,7 +120,7 @@ These steps come in this order. In each one, the agents layer uses the API of wo
 - **Without `--wait`,** the command prints the launch's ID and ends with status 0 while the agent runs.
 - **With `--wait`,** the ID goes to standard error first. When the launch ends, the agent's own output goes to standard output and standard error. The status is 0 only for `Succeeded`, and 1 for any other outcome or failure.
 - **Ctrl+C during `--wait` ends only the wait,** with status 2. The agent goes on, and the message shows the command that reads its result.
-- **`afakt agent result LAUNCH`** comes in the same step. It shows what `exec --wait` would have shown, or says that the agent hasn't finished.
+- **`afakt agent result LAUNCH`** comes in the same step. It shows what `run --wait` would have shown, or says that the agent hasn't finished.
 - **If nobody knows whether the launch started,** the command doesn't send the request again. It warns that the agent may be running, with any ID that the server gave.
 - **Text from an agent or its workload,** on a terminal, shows each control character, each control sequence, and each character that turns the direction of text as visible text. Line breaks, tabs, and colors stay. Output to a file keeps the original bytes, as [control sequences](../../../../../../requirements/command-line-tool/agent-commands/agent-control-sequences.yaml) requires.
 

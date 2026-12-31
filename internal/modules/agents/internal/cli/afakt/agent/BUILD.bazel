@@ -13,6 +13,7 @@ go_library(
     visibility = ["//internal/modules/agents:__subpackages__"],
     deps = [
         "//internal/modules/agents/internal/cli/afakt/agent/result",
+        "//internal/modules/agents/internal/cli/afakt/agent/run",
         "//internal/platform/cli",
         "//sdk/go",
         "//vendor/github.com/spf13/cobra",
