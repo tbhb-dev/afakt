@@ -6,6 +6,7 @@ package osdrivers_test
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -14,13 +15,16 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host"
+	jobhost "go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
 
 const helperVariable = "AFAKT_TEST_HOST_HELPER"
 
-func TestMain(m *testing.M) {
+// actAsHost plays the part that the variable names. It returns the exit code, and
+// whether there was a part to play.
+func actAsHost() (int, bool) {
 	switch os.Getenv(helperVariable) {
 	case "life":
 		// The supervisor's side: the pipe reads until the worker's end closes.
@@ -28,7 +32,7 @@ func TestMain(m *testing.M) {
 
 		_, err := io.Copy(io.Discard, osdrivers.Life())
 		if err != nil {
-			os.Exit(1)
+			return 1, true
 		}
 
 		_, _ = os.Stdout.WriteString("gone\n")
@@ -36,10 +40,10 @@ func TestMain(m *testing.M) {
 		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 		_, _ = os.Stdout.WriteString(startDetached() + "\n")
 	default:
-		os.Exit(m.Run())
+		return 0, false
 	}
 
-	os.Exit(0)
+	return 0, true
 }
 
 // startDetached starts a program as a supervisor is started, and says what came of it.
@@ -117,11 +121,13 @@ func line(t *testing.T, output *bufio.Reader) string {
 	return strings.TrimSpace(got)
 }
 
+// The computer that runs this may lack Hyper-V, and then both say what's missing.
 func TestCheckWorkloads(t *testing.T) {
 	t.Parallel()
 
-	if err := osdrivers.CheckWorkloads(); err == nil {
-		t.Fatal("CheckWorkloads() = nil on windows; want error")
+	got, want := osdrivers.CheckWorkloads(), host.New("", "").CheckHost(t.Context())
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("CheckWorkloads() = %v; want the driver's %v", got, want)
 	}
 }
 
@@ -146,7 +152,7 @@ func TestLife(t *testing.T) {
 func TestStartError(t *testing.T) {
 	t.Parallel()
 
-	job, err := host.NewLimited(host.Limits{Memory: 0, Processes: 0})
+	job, err := jobhost.NewLimited(jobhost.Limits{Memory: 0, Processes: 0})
 	check(t, err)
 
 	t.Cleanup(func() { check(t, job.Close()) })

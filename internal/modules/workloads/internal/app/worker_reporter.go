@@ -168,7 +168,7 @@ func (r Reporter) describe(identity *Identity) workloads.Report {
 		report.OS = macOS
 	}
 
-	report.Hypervisor = r.Hypervisor.Name()
+	report.Hypervisor, report.IsolationLevel = r.Hypervisor.Name(), r.Hypervisor.IsolationLevel()
 
 	return report
 }

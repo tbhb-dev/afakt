@@ -5,8 +5,10 @@ package vmprovider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -54,8 +56,17 @@ func TestLaunchReachesTheVM(t *testing.T) {
 
 	provider := managedProvider(t)
 	provider.Logs, provider.Cache = t.TempDir(), t.TempDir()
-	provider.Sockets = folderstest.ShortAbsolute(t)
-	provider.VMImage = writeLocalVMArchive(t, vmimagetest.VMFiles(runtime.GOARCH))
+	provider.Sockets = folderstest.Short(t)
+
+	vmFiles := vmimagetest.VMFiles(runtime.GOARCH)
+	for i := range vmFiles {
+		if vmFiles[i].Name == baseDisk {
+			vmFiles[i].Data = strings.Repeat("b", templateSize)
+		}
+	}
+
+	vmFiles[len(vmFiles)-1].Data = vmimagetest.Sums(vmFiles[:len(vmFiles)-1])
+	provider.VMImage = writeLocalVMArchive(t, vmFiles)
 	provider.Assets = t.TempDir()
 
 	self, err := os.Executable()
@@ -65,12 +76,17 @@ func TestLaunchReachesTheVM(t *testing.T) {
 
 	provider.Binary = self
 
-	err = PrepareDisks(provider.Assets)
+	err = errors.Join(
+		writeSparse(filepath.Join(provider.Assets, scratchDisk), templateSize, true),
+		writeSparse(filepath.Join(provider.Assets, workspaceDisk), templateSize, true),
+		os.WriteFile(filepath.Join(provider.Assets, workspaceDisk)+newMark, nil, privateFile),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	intent := anIntent()
+	intent.WorkspaceBytes, intent.ScratchBytes = templateSize, templateSize
 	intent.Image, intent.ImageDigest = launchImage(t, &provider)
 
 	err = provider.Intend(intent)

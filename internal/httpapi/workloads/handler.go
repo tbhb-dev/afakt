@@ -37,8 +37,9 @@ const (
 // Workloads is what the module of workloads does for people and programs, in the
 // server's project.
 type Workloads interface {
+	// CreateWorkload also returns the weaker isolation level of a worker, or nothing.
 	CreateWorkload(ctx context.Context, request workloads.CreateWorkloadRequest) (
-		workloads.WorkloadRecord, error)
+		record workloads.WorkloadRecord, weakerIsolation string, err error)
 	ListWorkloads(ctx context.Context, after string, limit int) (workloads.WorkloadPage, error)
 	GetWorkload(ctx context.Context, id string) (workloads.WorkloadRecord, error)
 	GetInstance(ctx context.Context, workloadID, instanceID string) (workloads.Instance, error)
@@ -75,7 +76,7 @@ func New(deps Deps) (*Handler, error) {
 		"POST /api/v1/workloads": {
 			Schema:  schemas + "WorkloadSpec.yaml",
 			Limit:   0,
-			Refusal: unpinned,
+			Refusal: refusedSpec,
 		},
 		"POST /api/v1/workloads/{id}/instances/{instance}/stop": {
 			Schema: schemas + "WorkloadStopRequest.yaml", Limit: 0, Refusal: nil,
@@ -100,6 +101,16 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 		BaseURL: "", BaseRouter: mux, Middlewares: []MiddlewareFunc{h.guard},
 		ErrorHandlerFunc: h.problems.Request,
 	})
+}
+
+// refusedSpec names what's wrong with a spec that fails its schema.
+func refusedSpec(body []byte) error {
+	err := specRefusal(body)
+	if err != nil {
+		return err
+	}
+
+	return badWorkspace(body)
 }
 
 // unpinned names the image without a digest in a spec that fails its schema,

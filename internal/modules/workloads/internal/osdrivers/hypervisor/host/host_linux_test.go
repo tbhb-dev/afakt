@@ -52,12 +52,3 @@ func TestNewAndCommands(t *testing.T) {
 		t.Error("Commands() is empty on Linux")
 	}
 }
-
-// Safety: a worker whose computer can't run a workload takes no launch.
-func TestTakesLaunches(t *testing.T) {
-	t.Parallel()
-
-	if !TakesLaunches(nil) || TakesLaunches(hypervisor.ErrNone) {
-		t.Error("TakesLaunches doesn't follow the check of the host")
-	}
-}

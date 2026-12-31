@@ -184,9 +184,9 @@ func (i Installation) remove(version string) error {
 
 	if err == nil {
 		err = os.Rename(folder, away)
-		// Windows renames no folder with an open file below it, and the lock is
-		// one. A program that takes its lock in between keeps the folder.
-		if errors.Is(err, os.ErrPermission) {
+		// There, the lock is such an open file. A program that takes its own lock
+		// in between keeps the folder.
+		if errors.Is(err, os.ErrPermission) && i.driver.LocksHoldFolders() {
 			_, locked = lock.Unlock(), false
 			err = os.Rename(folder, away)
 		}

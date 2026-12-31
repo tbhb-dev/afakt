@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
@@ -50,7 +51,8 @@ func TestMain(m *testing.M) {
 	os.Exit(0)
 }
 
-// copyBetween opens the two connections that the handover names, and passes what arrives on each to the other.
+// copyBetween opens what the handover names, takes two connections of the guest, and passes what arrives on the
+// second and on the control pipe to each other.
 func copyBetween() error {
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil {
@@ -62,12 +64,39 @@ func copyBetween() error {
 		return err
 	}
 
-	guest, control, err := proxyinherit.Inherit(described)
+	guests, control, _, err := proxyinherit.Inherit(described)
+	if err != nil {
+		return err
+	}
+
+	// A stray connection comes first, which the proxy drops.
+	stray, err := guests.Accept()
+	if err != nil {
+		return err
+	}
+
+	err = stray.Close()
+	if err != nil {
+		return err
+	}
+
+	guest, err := guests.Accept()
 	if err != nil {
 		return err
 	}
 
 	_, err = os.Stdout.WriteString("ready\n")
+	if err != nil {
+		return err
+	}
+
+	// The supervisor closes its end once the guest has signed in.
+	_, err = guests.Accept()
+	if !errors.Is(err, io.EOF) {
+		return fmt.Errorf("after the last connection: %w", err)
+	}
+
+	err = guests.Close()
 	if err != nil {
 		return err
 	}
@@ -260,8 +289,24 @@ func expect(t *testing.T, from io.Reader, want string) {
 	}
 }
 
-// The accepted socket and the control pipe reach a process that inherits nothing, also once the supervisor has
-// closed its own socket.
+// pass gives the proxy the guest's connection, and closes the supervisor's own.
+func pass(t *testing.T, guests *proxyproc.Guests, accepted net.Conn) {
+	t.Helper()
+
+	socket, err := proxyproc.Export(accepted)
+	if err != nil || socket == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	check(t, guests.SetDeadline(time.Now().Add(limited)))
+	check(t, guests.Pass(socket))
+	check(t, socket.Close())
+}
+
+// Each connection of the guest and the control pipe reach a process that inherits nothing, also once the supervisor
+// has closed its own sockets.
 func TestHandover(t *testing.T) {
 	t.Parallel()
 
@@ -269,10 +314,15 @@ func TestHandover(t *testing.T) {
 		t.Run(network, func(t *testing.T) {
 			t.Parallel()
 
+			stray, _ := loopback(t, network)
 			accepted, client := loopback(t, network)
 
-			links, control, err := proxyproc.NewLinks(accepted)
-			check(t, err)
+			links, control, err := proxyproc.NewLinks()
+			if err != nil || links == nil {
+				t.Fatal(err)
+
+				return
+			}
 
 			t.Cleanup(func() { _ = control.Close() })
 
@@ -283,14 +333,20 @@ func TestHandover(t *testing.T) {
 			cmd, input, output := helper(t, "copy")
 			links.Attach(cmd) // It adds nothing, so it may come late.
 
-			described, err := links.Describe(cmd.Process)
-			check(t, err)
+			described, guests, _, err := links.Describe(cmd.Process)
+			if err != nil || guests == nil {
+				t.Fatal(err)
+
+				return
+			}
 
 			_, err = io.WriteString(input, base64.StdEncoding.EncodeToString(described)+"\n")
 			check(t, err)
+			pass(t, guests, stray)
+			pass(t, guests, accepted)
 			expect(t, output, "ready\n")
+			check(t, guests.Close())
 			check(t, links.Close())
-			check(t, accepted.Close())
 			check(t, control.SetDeadline(time.Now().Add(limited)))
 
 			_, err = io.WriteString(client, "from the guest")
@@ -322,8 +378,8 @@ func TestHandover(t *testing.T) {
 			check(t, <-sent)
 			check(t, <-sent)
 
-			_, err = links.Describe(cmd.Process)
-			if err == nil {
+			again, _, _, err := links.Describe(cmd.Process)
+			if err == nil || again != nil {
 				t.Error("the links were handed over twice")
 			}
 
@@ -336,7 +392,7 @@ func TestHandover(t *testing.T) {
 	}
 }
 
-func TestNewLinksNeedsASocket(t *testing.T) {
+func TestExportNeedsASocket(t *testing.T) {
 	t.Parallel()
 
 	one, other := net.Pipe()
@@ -345,13 +401,13 @@ func TestNewLinksNeedsASocket(t *testing.T) {
 		_ = other.Close()
 	})
 
-	_, _, err := proxyproc.NewLinks(one)
+	_, err := proxyproc.Export(one)
 	if err == nil {
 		t.Error("took a connection without a socket")
 	}
 
-	_, _, err = proxyinherit.Inherit(nil)
-	if err == nil {
+	guests, _, _, err := proxyinherit.Inherit(nil)
+	if err == nil || guests != nil {
 		t.Error("opened connections that nothing names")
 	}
 }

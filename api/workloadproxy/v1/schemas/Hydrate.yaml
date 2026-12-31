@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What the workspace gets from a repository, and whose it is.
+type: object
+additionalProperties: false
+required: [uid, gid, git]
+properties:
+  uid: {description: The user of the main process., type: integer, minimum: 0, maximum: 2147483647}
+  gid: {description: The group of the main process., type: integer, minimum: 0, maximum: 2147483647}
+  names:
+    description: The names of the container's order. Git needs the network before the first container.
+    type: array
+    maxItems: 64
+    items: {description: A host name., type: string, maxLength: 253}
+  git: {$ref: ./HydrateGit.yaml}

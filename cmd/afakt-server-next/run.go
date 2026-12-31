@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/events/relay"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	installed "go.tbhb.dev/afakt/internal/platform/program" // program is a type here
 	"go.tbhb.dev/afakt/internal/platform/webroutes"
 )
 
@@ -63,7 +64,8 @@ type listeners struct {
 	api    *httpserver.Server
 	link   *httpserver.Server
 	health *httpserver.Server
-	web    *webserver.Module // It opens no listener without an origin.
+	web    *webserver.Module  // It opens no listener without an origin.
+	worker *httpserver.Server // Of the worker API. Nil without an origin.
 }
 
 type listener interface {
@@ -74,12 +76,18 @@ type listener interface {
 func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	proc.Version = cmp.Or(proc.Version, "dev")
 
+	var mode cli.OutputMode
+
+	// First, so that afaktup keeps this version for as long as the program runs.
+	err := installed.Hold(proc.Version)
+	if err != nil {
+		return cli.Exit(err, proc.Stderr, mode)
+	}
+
 	cfg, showVersion, err := load(proc)
 	if errors.Is(err, errHelpShown) {
 		return 0
 	}
-
-	var mode cli.OutputMode
 
 	if err != nil {
 		return cli.Exit(err, proc.Stderr, mode)
@@ -258,7 +266,11 @@ func startListeners(
 			PortAdvice: "choose another with --health-address",
 			Open:       []string{"GET /healthz", "GET /readyz"},
 		}),
-		web: webUI,
+		web: webUI, worker: nil,
+	}
+
+	if prog.workerAPI != nil {
+		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener))
 	}
 
 	err = srv.start(ctx)
@@ -302,26 +314,52 @@ func registerSystemRoutes(
 func (srv listeners) start(ctx context.Context) error {
 	var started []listener
 
-	for _, entry := range []struct {
+	entries := []struct {
 		name string
 		s    listener
+		hint string // What a failure to listen is about.
 	}{
-		{"api", srv.api},
-		{"link", srv.link},
-		{"health", srv.health},
-		{"web", srv.web},
-	} {
+		{"api", srv.api, ""},
+		{"link", srv.link, ""},
+		{"health", srv.health, ""},
+		{"web", srv.web, ""},
+	}
+	if srv.worker != nil {
+		entries = append(entries, struct {
+			name string
+			s    listener
+			hint string
+		}{
+			workerAPIListener, srv.worker,
+			" (server.worker_api_addresses and server.worker_api_port)",
+		})
+	}
+
+	for _, entry := range entries {
 		err := entry.s.Start(ctx)
 		if err != nil {
 			closeStarted(ctx, started)
 
-			return fmt.Errorf("start %s listener: %w", entry.name, err)
+			return fmt.Errorf("start %s listener%s: %w", entry.name, entry.hint, err)
 		}
 
 		started = append(started, entry.s)
 	}
 
 	return nil
+}
+
+// forWorkers runs the listener of the worker API, or without one waits for the stop.
+func (srv listeners) forWorkers() runnerFunc {
+	if srv.worker != nil {
+		return srv.worker.Run
+	}
+
+	return func(ctx context.Context) error {
+		<-ctx.Done()
+
+		return nil
+	}
 }
 
 // closeStarted closes listeners opened by Start when a later Start fails.
@@ -336,8 +374,8 @@ func closeStarted(ctx context.Context, started []listener) {
 }
 
 // runAndStop runs listeners, modules, and the server's worker until ctx ends or any
-// runner returns, then stops in reverse dependency order: readiness off, API, web, and link
-// listeners drained, worker stopped, modules stopped, health listener stopped, event bus
+// runner returns, then stops in reverse dependency order: readiness off, API, web, link and
+// worker API listeners drained, worker stopped, modules stopped, health listener stopped, event bus
 // stopped, Temporal stopped, database closed, telemetry flushed, and folder lock
 // released. The worker stops before the modules, because its activities call them.
 func runAndStop(
@@ -359,6 +397,7 @@ func runAndStop(
 	linkRunner := startRunner(linkCtx, "link", srv.link.Run, early)
 	healthRunner := startRunner(healthCtx, "health", srv.health.Run, early)
 	webRunner := startRunner(apiCtx, "web", srv.web.Run, early) // It drains with the API.
+	workerRunner := startRunner(linkCtx, workerAPIListener, srv.forWorkers(), early)
 	workRunner := startRunner(workCtx, "temporal-worker", conn.workflows.worker.Run, early)
 
 	modRunners := make([]*runner, 0, len(prog.modules))
@@ -377,7 +416,9 @@ func runAndStop(
 	cancelAPI()
 	cancelLink()
 
-	runErr := errors.Join(apiRunner.wait(), webRunner.wait(), linkRunner.wait())
+	runErr := errors.Join(
+		apiRunner.wait(), webRunner.wait(), linkRunner.wait(), workerRunner.wait(),
+	)
 
 	cancelWork()
 

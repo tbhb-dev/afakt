@@ -129,7 +129,7 @@ func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error 
 
 	limits := p.limits("vmimage.signatures", resolveLimit, faults.ImageRegistryUnreachable)
 
-	err := faults.Retry(ctx, limits, func(ctx context.Context) error {
+	err := p.retry(ctx, limits, true, func(ctx context.Context) error {
 		var err error
 
 		bundles, err = p.bundles(ctx, image)

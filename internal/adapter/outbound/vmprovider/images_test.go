@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"oras.land/oras-go/v2/errdef"
@@ -271,7 +272,8 @@ func TestPinnedImageGone(t *testing.T) {
 
 	const missing = "the registry no longer has the VM image that this afakt boots, "
 
-	err = fetchVM(t.Context(), t.TempDir(), "", fetcher)
+	synctest.Test(t, func(t *testing.T) { err = fetchVM(t.Context(), t.TempDir(), "", fetcher) })
+
 	if err == nil || !errors.Is(err, errdef.ErrNotFound) ||
 		!strings.HasPrefix(err.Error(), missing+pin+": install a newer afakt: ") {
 		t.Fatal(err)
@@ -280,9 +282,52 @@ func TestPinnedImageGone(t *testing.T) {
 	host, path, _ := strings.Cut(pin, "/")
 	want := host + "/v2/" + strings.Replace(path, "@", "/manifests/", 1)
 
-	if !slices.Equal(reg.asked, []string{want}) {
+	// The pin is afakt's own, so "not found" gets more tries.
+	if !slices.Equal(reg.asked, slices.Repeat([]string{want}, 7)) {
 		t.Fatalf("asked for %v, want %s", reg.asked, want)
 	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (answer roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return answer(req) }
+
+// ghcr.io can say for a while that a built-in base image's tag isn't there.
+func TestBuiltInTagComesBack(t *testing.T) {
+	t.Parallel()
+
+	reg := vmimagetest.New(t)
+	reg.Image(t, "tbhb-dev/afakt-base-alpine", runtime.GOARCH)
+
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			plan  boot
+			from  source
+			asked int
+		)
+
+		from.prefix, from.fetcher.Cache = publicImages, t.TempDir()
+		from.fetcher.Transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+			answer := httptest.NewRecorder()
+
+			asked++
+			if asked == 1 {
+				http.NotFound(answer, req)
+			} else {
+				reg.ServeHTTP(answer, req)
+			}
+
+			response := answer.Result()
+			response.Request = req
+
+			return response, nil
+		})
+
+		_, err := plan.fetchContainer(t.Context(), t.TempDir(), from)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 // A newer afakt doesn't bring back a container image.

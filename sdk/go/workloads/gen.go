@@ -17,6 +17,21 @@ import (
 	common "go.tbhb.dev/afakt/sdk/go/common"
 )
 
+// Defines values for IsolationLevel.
+const (
+	IsolationLevelHyperVGroup IsolationLevel = "Hyper-V group"
+)
+
+// Valid indicates whether the value is a known member of the IsolationLevel enum.
+func (e IsolationLevel) Valid() bool {
+	switch e {
+	case IsolationLevelHyperVGroup:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkloadState.
 const (
 	WorkloadStateCreated      WorkloadState = "Created"
@@ -185,6 +200,15 @@ func (e ReadWorkloadOutputParamsStream) Valid() bool {
 	}
 }
 
+// CredentialPlaceholder A generated placeholder and the variables that receive it in the main container.
+type CredentialPlaceholder struct {
+	// EnvNames Environment variable names that receive the same placeholder.
+	EnvNames PlaceholderEnvNames `json:"envNames"`
+
+	// Generate Generate a fresh placeholder when the workload starts. Must be true.
+	Generate bool `json:"generate"`
+}
+
 // Error Why a request failed, as an RFC 9457 problem document.
 type Error = common.Error
 
@@ -196,6 +220,12 @@ type GitHubPersonalAccessToken struct {
 	// SecretName The name of an existing secret of type github-token.
 	SecretName string `json:"secretName"`
 }
+
+// IsolationLevel An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+type IsolationLevel string
+
+// PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
+type PlaceholderEnvNames = common.PlaceholderEnvNames
 
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
@@ -219,6 +249,12 @@ type Workload struct {
 
 	// State The current state. Only Terminated and Lost are final.
 	State WorkloadState `json:"state"`
+
+	// Status What the server has learned since it created the workload.
+	Status *WorkloadStatus `json:"status,omitempty"`
+
+	// WeakerIsolationLevel Only in the answer to a create: the weaker isolation level that a worker has reported. Without it, no worker has reported one.
+	WeakerIsolationLevel *IsolationLevel `json:"weakerIsolationLevel,omitempty"`
 }
 
 // WorkloadState The current state. Only Terminated and Lost are final.
@@ -261,6 +297,9 @@ type WorkloadCredential struct {
 
 	// Name The name of this credential within the workload.
 	Name string `json:"name"`
+
+	// Placeholder A generated token substitute for programs in the main container.
+	Placeholder *CredentialPlaceholder `json:"placeholder,omitempty"`
 }
 
 // WorkloadInstance One instance of a workload: what it runs, its state and what became of it.
@@ -408,10 +447,19 @@ type WorkloadSpec struct {
 
 	// Type The purpose of the workload.
 	Type WorkloadSpecType `json:"type"`
+
+	// Workspace Where the files at /workspace come from. Without it, the workspace starts empty.
+	Workspace *WorkloadWorkspace `json:"workspace,omitempty"`
 }
 
 // WorkloadSpecType The purpose of the workload.
 type WorkloadSpecType string
+
+// WorkloadStatus What the server has learned about the workload since it created it.
+type WorkloadStatus struct {
+	// Workspace What the workspace started with.
+	Workspace *WorkloadWorkspaceStatus `json:"workspace,omitempty"`
+}
 
 // WorkloadStopRequest How an instance stops.
 type WorkloadStopRequest struct {
@@ -436,6 +484,36 @@ type WorkloadSummary struct {
 
 // WorkloadSummaryPhase Whether the workload is waiting for its main process, active, or finished.
 type WorkloadSummaryPhase string
+
+// WorkloadWorkspace Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+type WorkloadWorkspace struct {
+	// Git A clone of a repository over HTTPS.
+	Git WorkloadWorkspaceGit `json:"git"`
+}
+
+// WorkloadWorkspaceGit A repository that the guest clones into the empty workspace, before the first container of the first instance. A later instance leaves the files alone.
+type WorkloadWorkspaceGit struct {
+	// Branch The branch to work on. If the repository has it, ref doesn't matter.
+	Branch *string `json:"branch,omitempty"`
+
+	// CreateBranch Create branch at ref, if the repository doesn't have it. It needs branch.
+	CreateBranch *bool `json:"createBranch,omitempty"`
+
+	// Ref A branch, a tag, or the whole ID of a commit. Without it, the default branch of the repository.
+	Ref *string `json:"ref,omitempty"`
+
+	// Repository The address, with https. It has no user name, password, query, or fragment.
+	Repository string `json:"repository"`
+}
+
+// WorkloadWorkspaceStatus What a workspace from a repository started with: the commit, and the branch if there is one.
+type WorkloadWorkspaceStatus struct {
+	// Branch The branch that the workspace started on. It's missing with a detached HEAD.
+	Branch *string `json:"branch,omitempty"`
+
+	// Commit The whole ID of the commit that the workspace started with.
+	Commit string `json:"commit"`
+}
 
 // InstanceID defines model for InstanceID.
 type InstanceID = string

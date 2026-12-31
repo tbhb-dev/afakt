@@ -2,6 +2,6 @@
 // Copyright Tony Burns
 
 // Package audit is the module of the audit log. A module registers its actions with a
-// Registry and gets a Logger for them. The module's store is its Writer and Reader. No
-// program builds it yet, and the program that builds the Registry chooses the Writer.
+// Registry and gets a Logger for them. The module's store is its Writer and Reader. The
+// server gets both from the module's afaktserver package.
 package audit

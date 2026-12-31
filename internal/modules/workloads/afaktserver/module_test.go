@@ -21,6 +21,7 @@ import (
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
@@ -36,6 +37,8 @@ const (
 	invalidRequest = "InvalidRequest"
 	project        = "project_01kc000000e008000000000001"
 	workerID       = "worker_01kc000000e008000000000004"
+	testVersion    = "test"
+	mainContainer  = "main"
 	image          = "example.test/tools@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	// answerNow is less than a report's hold, so only a report that something
@@ -69,6 +72,12 @@ func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]sec
 	return nil, secrets.ErrNotFound
 }
 
+func (noGrants) CheckWorkloadPlaceholder(context.Context, string, string) error {
+	return secrets.ErrNotAllowed
+}
+
+func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
+
 // server is the module behind its two sockets, with a client of each.
 type server struct {
 	people *workloads.ClientWithResponses
@@ -84,6 +93,10 @@ type server struct {
 
 func start(t *testing.T) *server {
 	t.Helper()
+
+	if !filepath.IsAbs("/tmp") {
+		t.Skip("the server's sockets here are Unix paths under /tmp")
+	}
 
 	log := slog.New(slog.DiscardHandler)
 	module, stop := run(t, log)
@@ -125,7 +138,8 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: objects{}, Project: project, Version: "test", Log: log,
+		Content: objects{}, Project: project, Version: testVersion, Log: log,
+		Audit: new(audittest.Logger),
 	})
 	if err != nil {
 		panic(err)
@@ -243,7 +257,8 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 	complete := true
 
 	return srv.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
-		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: "test",
+		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: testVersion,
+		IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
 			Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
 		},
@@ -262,14 +277,16 @@ func spec() workloads.WorkloadSpec {
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
-			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
+			Name: mainContainer, Image: image, Command: []string{"claude", "--print", "hello"},
 			StdinContent: nil,
 		}},
 		LlmProfile: new("claude-code:primary"),
 		Credentials: new([]workloads.WorkloadCredential{{
 			Name:                      "forge",
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "demo"},
+			Placeholder:               nil,
 		}}),
+		Workspace: nil,
 	}
 }
 
@@ -879,6 +896,64 @@ func TestCreateRefusals(t *testing.T) {
 	answer, err := srv.report(ctx)
 	if err == nil && answer.JSON200.Reservations != nil {
 		t.Errorf("a refused create left an instance: %+v", answer.JSON200.Reservations)
+	}
+}
+
+// Safety: an invalid credential reference is refused before an instance can be reserved.
+func TestCreateCredentialPlaceholderRefusals(t *testing.T) {
+	t.Parallel()
+
+	const (
+		head = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},` +
+			`"containers":[{"name":"main","command":[],"image":"` + image + `"}],"credentials":[`
+		ref           = `{"name":"git","githubPersonalAccessToken":{"secretName":"private"}`
+		ref2          = `{"name":"second","githubPersonalAccessToken":{"secretName":"private"}`
+		placeholder   = `,"placeholder":{"envNames":["GH_TOKEN"]`
+		good          = placeholder + `,"generate":true}}`
+		generateField = "credentials[0].placeholder.generate"
+		envField      = "credentials[0].placeholder.envNames[0]"
+	)
+
+	srv := start(t)
+
+	for name, test := range map[string]struct{ credentials, field string }{
+		"missing generate": {ref + placeholder + `}}`, generateField},
+		"false generate":   {ref + placeholder + `,"generate":false}}`, generateField},
+		"value": {
+			ref + placeholder + `,"generate":true,"value":"private"}}`,
+			"credentials[0].placeholder.value",
+		},
+		"required": {
+			ref + placeholder + `,"generate":true,"required":false}}`,
+			"credentials[0].placeholder.required",
+		},
+		"not an object":   {ref + `,"placeholder":5}`, "credentials[0].placeholder"},
+		"duplicate entry": {ref + `},` + ref + `}`, "credentials[1].name"},
+		"duplicate env":   {ref + good + "," + ref2 + good, "credentials[1].placeholder.envNames[0]"},
+		"certificate env": {ref + `,"placeholder":{"envNames":["SSL_CERT_FILE"],"generate":true}}`, envField},
+		"model env":       {ref + `,"placeholder":{"envNames":["CLAUDE_CODE_OAUTH_TOKEN"],"generate":true}}`, envField},
+		"malformed name":  {ref + `,"placeholder":{"envNames":["A=B"],"generate":true}}`, envField},
+		"too many names": {
+			ref + `,"placeholder":{"envNames":["A","B","C","D","E"],"generate":true}}`,
+			"credentials[0].placeholder.envNames",
+		},
+		"no provider": {ref + good, generateField},
+	} {
+		problem, answer := srv.post(t, "/api/v1/workloads", head+test.credentials+`]}`)
+		if problem.Code != invalidRequest || problem.Errors == nil || len(*problem.Errors) != 1 ||
+			(*problem.Errors)[0].Field != test.field || strings.Contains(answer, "private") {
+			t.Errorf("%s: got %s, want InvalidRequest for %s", name, answer, test.field)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
+	defer cancel()
+
+	go srv.stopAfter(ctx, time.Second)
+
+	answer, err := srv.report(ctx)
+	if err == nil && answer.JSON200.Reservations != nil {
+		t.Errorf("a refused placeholder left a reservation: %+v", answer.JSON200.Reservations)
 	}
 }
 

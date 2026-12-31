@@ -55,6 +55,7 @@ go_library(
 go_test(
     name = "vmimage_test",
     srcs = [
+        "absent_test.go",
         "archive_test.go",
         "cache_test.go",
         "failure_test.go",

@@ -4,6 +4,7 @@
 package proxyinherit
 
 import (
+	"encoding/binary"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -36,12 +37,13 @@ var _ error = syscall.Errno(0)
 
 var werSetFlags = windows.NewLazySystemDLL("kernel32.dll").NewProc("WerSetFlags")
 
-// Handed is what the handover says about the proxy's two connections.
+// Handed is what the handover says about the proxy's two connections: the handles of its ends of two pipes, in the
+// proxy's process.
 type Handed struct {
-	// Control is the handle of the pipe's end, in the proxy's process.
+	// Guests is the pipe that the guest's connections come over.
+	Guests uint64 `json:"guests"`
+	// Control is the supervisor's pipe.
 	Control uint64 `json:"control"`
-	// Guest describes the copy of the guest's socket that Windows keeps for the proxy.
-	Guest windows.WSAProtocolInfo `json:"guest"`
 }
 
 // DisableCoreDumps tells Windows Error Reporting to leave this process's heap out of a report. It does nothing
@@ -56,41 +58,61 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// Inherit opens the guest's connection and the supervisor's pipe in the proxy, from what the handover says. It also
-// keeps the proxy's heap out of error reports, which the supervisor can't do for it.
-func Inherit(described []byte) (net.Conn, net.Conn, error) {
-	err := DisableCoreDumps()
-	if err != nil {
-		return nil, nil, err
-	}
-
+// Inherit opens the guest's connections and the supervisor's pipe in the proxy, from what the handover says. Windows
+// passes no sockets to the server yet, so the third connection is nil.
+func Inherit(described []byte) (net.Listener, net.Conn, net.Listener, error) {
 	var said Handed
 
-	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Control == 0 {
-		return nil, nil, fmt.Errorf("the guest's connection: %w", errNoLinks)
+	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Guests == 0 ||
+		said.Control == 0 {
+		return nil, nil, nil, fmt.Errorf("the guest's connections: %w", errNoLinks)
 	}
 
+	guests := Pipe(windows.Handle(said.Guests), "guests")
 	control := Pipe(windows.Handle(said.Control), "supervisor")
 
 	var data windows.WSAData
 
-	err = windows.WSAStartup(winsockVersion, &data)
+	err := windows.WSAStartup(winsockVersion, &data)
 	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("the guest's connection: %w", err), control.Close())
+		return nil, nil, nil, errors.Join(
+			fmt.Errorf("the guest's connections: %w", err), guests.Close(), control.Close(),
+		)
 	}
 
-	handle, err := windows.WSASocket(fromInfo, fromInfo, fromInfo, &said.Guest, 0,
+	return passed{guests}, control, nil, nil
+}
+
+// passed are the guest's connections that the supervisor sends over its pipe.
+type passed struct{ pipe net.Conn }
+
+func (p passed) Close() error { return errors.Join(p.pipe.Close()) }
+func (passed) Addr() net.Addr { return address("guests") }
+
+// Accept receives the next connection. It returns an [io.EOF] once no more come.
+func (p passed) Accept() (net.Conn, error) {
+	var copied windows.WSAProtocolInfo
+
+	err := binary.Read(p.pipe, binary.LittleEndian, &copied)
+	if err != nil {
+		return nil, fmt.Errorf("receive a passed socket: %w", err)
+	}
+
+	handle, err := windows.WSASocket(fromInfo, fromInfo, fromInfo, &copied, 0,
 		windows.WSA_FLAG_OVERLAPPED|noInherit)
 	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("the guest's connection: %w", err), control.Close())
+		return nil, fmt.Errorf("open a passed socket: %w", err)
 	}
+
+	// The receipt, for which the sender waits. A sender that's gone needs none.
+	_, _ = p.pipe.Write([]byte{0})
 
 	guest, err := newSocket(handle)
 	if err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("the guest's connection: %w", err), control.Close())
+		return nil, fmt.Errorf("open a passed socket: %w", err)
 	}
 
-	return guest, control, nil
+	return guest, nil
 }
 
 // pipe is one end of the control pipe as a connection. Go's files do overlapped I/O with deadlines.

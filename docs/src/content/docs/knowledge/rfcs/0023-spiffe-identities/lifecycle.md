@@ -6,6 +6,15 @@ x-afakt-id: 01mb43qh9xej18b4dtcfz0ebw2
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T20:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T20:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security]
 sidebar: {label: Lifecycle, order: 3}
@@ -45,8 +54,12 @@ A repeated claim gets the same receipt with a new token. The server never stores
 - **A supervisor renews by itself for 24 hours at most.** At a claim and at `reissue`, the server writes its own time into the token's claim `vouched_at`. A renewal copies that time, and never moves it. When it's more than 24 hours ago by the server's clock, `POST /v1/token` answers 401. From then on, the way is the same as after a sleep, through the worker. A stolen token can't go on for as long as the instance runs.
 - **Clients count a token's time from its arrival,** so their clock doesn't matter for it.
 - **After a failure,** a client tries again after 1 second, and then after twice as long each time, up to 1 minute, each with a random part.
+- **The wait goes back to 1 second** when a new connection to the server opens, and when a request gets 401. A new worker on the control socket has the same effect. In trials with stand-ins for the server and the worker, a supervisor then had a new token about 2 seconds after the server was back. Without this rule, that took 17 to 45 seconds.
 - **With its new tokens, the proxy also gets the current trust bundle.** Otherwise, it couldn't check the server after a change of the authority.
 - **A new certificate doesn't disturb the guest's connection.** An open one goes on, and the next one gets the new certificate. A [trial](changes-and-plan.md#trial-results) showed that.
+- **A worker's new certificate needs a new connection,** because the two ends exchange certificates when a connection opens. After a renewal, new requests use a new connection, and the old one closes after its last answer. A supervisor or a proxy needs none for a new token, because the server checks a token at each request.
+- **A long request keeps its old proof in use.** For that reason, the supervisor opens its long request again with each new token, and a worker does so after its renewal. The server also [checks the end of a certificate at each request](tokens-and-routes.md#checks-of-a-certificate).
+- **An outage longer than a proof's life doesn't heal by itself.** For a supervisor and its proxy, the way is [through the worker](#three-hours-of-sleep), with `reissue`. A worker uses its lasting key. No person has to do anything.
 - **A stop never waits for a renewal.**
 
 ## Resume from saved memory
@@ -68,17 +81,24 @@ If the check fails, because [somebody replaced the authority](authority.md#a-gue
 2. With the lasting key, it gets a certificate.
 3. Each supervisor changes over to it through the control socket, as [today](../../engineering/architecture/workloads/supervision.md#adoption). A supervisor then refuses a worker with a lower run number.
 
-**The server restarts.** Certificates still work, and workers connect again. Tokens don't, because the server [makes a new token key](authority.md#keys) at each start:
+**The server restarts.** Certificates and tokens still work, because the server [keeps its token key](authority.md#keys). Workers, supervisors, and proxies only connect again. A restart within the life of a token doesn't need the worker.
 
-1. A supervisor's next request gets 401.
-2. It asks its worker through the control socket, and the worker sends `POST /v1/workload-instances/{id}/reissue`.
-3. With the new token, it gets new ones for the proxy. A program's request waits in the proxy for that long.
+**The worker is necessary after each outage that lasts longer than the token,** such as a sleep, or 20 minutes without the server. No 401 comes then, because a supervisor doesn't send a token that has run out. Without a request to the server first, it takes the way through the worker:
 
-**The proxy's own request may get the 401 first.** Then it requests new tokens from its supervisor, which goes through the same steps. It doesn't send its request again, because it hasn't kept the body. The program gets 503 with `Retry-After: 1`, and `af` or the harness tries again. No program sees the 401, which a harness could take for a failed sign-in. For models, the header `Afakt-Llm-Gateway-Error` tells the server's own 401 from [a provider's](../../engineering/architecture/workloads/network-credentials.md#errors), which goes on to the harness.
+1. The supervisor's question goes to its worker through the control socket, and the worker sends `POST /v1/workload-instances/{id}/reissue`.
+2. With the new token, the supervisor gets new ones for the proxy.
 
-If the worker is away too, its workloads have no models and no API until it's back. Their containers run on.
+**The question goes over a connection that the worker opened.** The worker keeps one connection open to each control socket, and the supervisor asks on it. Each question has an ID. A question without an answer goes to the next worker that connects. The supervisor drops a line that broke off.
 
-**Both restart at once.** The worker waits for the server, and gets a certificate with its lasting key. The supervisors wait for the worker, which then gets a new token for each.
+**A token can also be void before its end.** That happens when the server no longer has the public half of its key, for example after somebody [restored an older database](security.md#after-a-restore). A supervisor's next request that reaches the server then gets 401, and it takes the same way.
+
+**A program's request waits in the proxy for a new token only while the supervisor has a connection to the server,** and for 5 seconds at most (proposed). Then the program gets 503 with `Retry-After: 1`.
+
+**The proxy's own request may get the 401 first.** Then it requests new tokens from its supervisor, which goes through the same steps. It doesn't send its request again, because it hasn't kept the body. The program gets 503 with `Retry-After: 1` at once, and `af` or the harness tries again. No program sees the 401, which a harness could take for a failed sign-in. For models, the header `Afakt-Llm-Gateway-Error` tells the server's own 401 from [a provider's](../../engineering/architecture/workloads/network-credentials.md#errors), which goes on to the harness.
+
+If the worker is away too, a workload whose token has run out or is void has no models and no API until the worker is back. Its containers run on.
+
+**Both restart at once.** The worker waits for the server, and gets a certificate with its lasting key. Supervisors whose tokens still work only connect again. The others wait for the worker, which then gets a new token for each.
 
 **A supervisor crashes.** Its keys and tokens go with it, and the instance is `Lost`. Its successor has a new number.
 
@@ -88,18 +108,20 @@ A laptop with a worker and a running agent sleeps for three hours.
 
 1. During the sleep, every certificate and every token runs out.
 2. After the laptop wakes up, the worker's requests fail. It proves its [lasting key](joining.md#the-signed-statement) and gets a new certificate.
-3. A supervisor can't renew with a token that has run out, so it asks its worker through the control socket.
+3. A supervisor can't renew with a token that has run out, so it [asks its worker](#restarts) through the control socket, without a request to the server first.
 4. On `POST /v1/workload-instances/{id}/reissue`, the server checks that the instance is still on this worker and hasn't ended. The answer has a new token.
 5. With that, the supervisor gets a new certificate and new tokens for the proxy.
 6. The guest's connection never closed. Its clock is late, and the supervisor corrects that, [as today](../../engineering/faults/mac-sleeps.md).
 
-**Nobody signs in.** The first `af` after that may take some seconds, because a request waits in the proxy until there's a token.
+**Nobody signs in.** The first `af` after that may take some seconds, because a request waits up to 5 seconds (proposed) in the proxy for a token. Without one by then, it gets 503, and `af` tries again.
 
-**If the instance ended during the sleep,** for example at its time limit, step 4 gets 403 with `InstanceEnded`. The worker stops the virtual machine.
+**If the instance ended during the sleep,** for example at its time limit, step 4 gets 403 with `InstanceEnded`. The worker passes that answer to the supervisor, which [ends everything](#the-end-of-an-instance).
 
 ## The end of an instance
 
 **An instance's tokens stop working when the server records its end,** whatever their expiry says. That goes for a stop, a quarantine, a crash, and a newer instance. The server also closes the instance's open requests.
+
+**Values that are already in the proxy don't stop with the tokens.** The proxy goes on using them at outside sites until it forgets them, which trials on Linux, macOS, and Windows showed. For that reason, when the server answers `InstanceEnded` or `InstanceSuperseded`, the supervisor tells the proxy to forget every value at once. Then it ends the proxy and the virtual machine itself, without waiting for its worker.
 
 ## Lifetimes
 
@@ -115,7 +137,7 @@ These are constants in one file of the module `identity`. They can become settin
 | Renewals of a supervisor without its worker | 24 hours |
 | Difference of clocks that a token's check allows | 1 minute |
 | Authority's certificate | 10 years |
-| Token key | 1 day, and its tokens work for 1 hour more. A restart ends it at once |
+| Token key | Signs for 1 day, also over restarts, and checks tokens for 1 hour more. It signs for a second day if the server can't make the next one |
 | Lasting key | Until somebody removes the worker |
 
 ## When something fails
@@ -124,7 +146,7 @@ These are constants in one file of the module `identity`. They can become settin
 | --- | --- |
 | A worker's clock is more than 10 minutes behind the server's, or about half an hour ahead | The worker refuses the server's certificate before it sends anything. It says so with its own time, and tries again |
 | The clock is so far behind that the statement ended more than the permitted minute ago, but the server's certificate is old enough to pass | The server refuses the [signed statement](joining.md#the-signed-statement) with 401 and `StatementExpired`. The worker says so with its own time, and tries again with a new statement. It never sets the computer's clock |
-| The server is away | Containers run on. Everything that needs the server fails, and works again after the next try |
-| The worker is away | Supervisors renew by themselves for up to 24 hours. After a sleep, or a restart of the server, they need the worker |
+| The server is away | Containers run on. Everything that needs the server fails, and works again after the next try. After an outage longer than a token, that's by way of the worker |
+| The worker is away | Supervisors renew by themselves for up to 24 hours. After an outage that lasts longer than their token, such as a sleep, they need the worker |
 | Somebody locked the keychain before the worker's start | The worker says so and tries again each minute. [Its supervisors run on](../../engineering/faults/keychain-locked.md) |
 | Somebody replaced the authority | It can't check the server anymore. It joins again with `afakt worker leave` and a new token, and [stays the same worker](joining.md#a-token-works-once) |

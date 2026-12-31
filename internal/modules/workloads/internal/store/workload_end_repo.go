@@ -11,13 +11,15 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
 // SaveInstance writes a locked instance with its output streams, and raises its
 // revision. What a caller asked for when the instance began never changes, and
-// neither does how far a stream is stored.
+// neither does how far a stream is stored. An instance that has ended can only be
+// saved inside [Store.InTx], which then cuts its open requests.
 func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord) error {
 	key, keyErr := s.db.ID("workload_instance", instance.ID)
 	worker, workerErr := s.db.OptionalID("worker", instance.WorkerID)
@@ -32,6 +34,15 @@ func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord
 		grace = sql.NullInt64{Int64: int64(*instance.Grace), Valid: true}
 	}
 
+	// Every end is written here, so no caller has to remember its requests. The
+	// note comes first: without a transaction that cuts, nothing is written.
+	if instance.State == workloads.InstanceEnded {
+		err = app.NoteEnd(ctx, instance.ID)
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
 	const update = `UPDATE workload_instances SET state=$2, worker_id=$3, reservation_no=$4,
 		reserved_at=$5, claimed_at=$6, started_at=$7, finished_at=$8, ended_at=$9,
 		stop_requested_at=$10, stop_reason=$11, outcome=$12, reason=$13, exit_code=$14,
@@ -39,7 +50,9 @@ func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord
 		refusal_worker_name=$19, claim_run=$20, claim_control_no=$21, deadline_at=$22,
 		stop_control_no=$23, termination_grace=$24, had_creation_marker=$25, listed_no=$26,
 		progress=$27, progressed_at=$28, is_output_missing=$29, reserve_control_no=$30,
-		revision=revision+1
+		revision=revision+1,
+		isolation_level=CASE WHEN claimed_at IS NULL
+			THEN (SELECT k.isolation_level FROM workers k WHERE k.id=$3) ELSE isolation_level END
 		WHERE id=$1`
 
 	err = s.exec(ctx, update, key, instance.State, worker, positive(instance.Reservation),

@@ -26,7 +26,7 @@ The web UI shows what afakt is doing, in a browser. It's a single-page app, and 
 - **The [backend for frontend](bff.md) is a part of `afakt-server`,** with a listener of its own. It sends the page and checks where each request comes from. It refuses every route that isn't on its list.
 - **[Nobody signs in](auth.md#without-a-sign-in) at first.** The web UI can't change anything, and people can open it on a private network only. Launches, secrets, and every change stay on the Unix socket.
 - **[A sign-in](auth.md) comes next.** It's designed here, so that the first version doesn't get in its way.
-- **The design of a screen comes first,** as an experience with its objects. These pages only say how it's built.
+- **The design of a screen comes first,** as an experience with its objects. These pages only say how it's built. [Propose a screen with a mockup](../../../processes/knowledge-management/web-ui-mockups.md) says when that design needs an RFC.
 
 ## Where it runs
 

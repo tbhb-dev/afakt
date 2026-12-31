@@ -18,6 +18,7 @@ go_binary(
     }),
     visibility = [
         "//:__pkg__",
+        "//deploy:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
@@ -42,10 +43,12 @@ go_library(
         "//internal/platform/health",
         "//internal/platform/httpserver",
         "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/process",
         "//internal/platform/osdrivers/signals",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/ownership",
         "//internal/platform/privatefolder",
+        "//internal/platform/program",
         "//internal/platform/telemetry",
         "//sdk/go",
         "//sdk/go/worker",
@@ -61,6 +64,7 @@ go_test(
     deps = [
         "//internal/platform/cli",
         "//internal/platform/osdrivers/folders/folderstest",
+        "//internal/platform/osdrivers/process",
         "//sdk/go",
     ],
 )

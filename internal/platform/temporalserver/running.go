@@ -21,7 +21,7 @@ type Running struct {
 	// Client is the SDK's client for this Temporal. Stop closes it.
 	Client             client.Client
 	address, namespace string
-	stop               func()
+	stop               func() error
 }
 
 // Open starts the embedded Temporal without an address, and dials the one at address
@@ -63,7 +63,12 @@ func Open(
 		return run, fmt.Errorf("dial Temporal: %w", err)
 	}
 
-	run.Client, run.stop = conn, conn.Close
+	run.Client = conn
+	run.stop = func() error {
+		conn.Close()
+
+		return nil
+	}
 	run.address, run.namespace = opts.HostPort, opts.Namespace
 
 	return run, nil
@@ -75,8 +80,8 @@ func (r Running) Address() string { return r.address }
 // Namespace is the one that the server's workflows run in.
 func (r Running) Namespace() string { return r.namespace }
 
-// Stop closes the client, and the embedded Temporal with it.
-func (r Running) Stop() { r.stop() }
+// Stop closes the client, and the embedded Temporal with it, see [Server.Stop].
+func (r Running) Stop() error { return r.stop() }
 
 // LastPoll returns when the poller with this identity last asked queue for a
 // task, or zero if Temporal knows of no such poller. Any other poller of the

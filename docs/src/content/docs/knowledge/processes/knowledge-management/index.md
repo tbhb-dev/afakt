@@ -20,6 +20,7 @@ People and agents build afakt from these docs. A program puts the pages about a 
 
 - What a page says about afakt is true today, or the page marks it as planned.
 - Each fact has one home, and other pages link to it.
+- Each word that afakt uses in a way of its own has one definition in [Terms](/knowledge/terms/).
 - Someone who changes code finds the pages about it.
 - A page that nobody needs goes away.
 
@@ -28,6 +29,8 @@ People and agents build afakt from these docs. A program puts the pages about a 
 | Event | What to do |
 | --- | --- |
 | A change alters something that a page describes | Correct the page in the same pull request |
+| A word needs a definition, a new name, a replacement, or retirement | [Manage terms](manage-terms.md) |
+| A change needs a new screen of the web UI, or changes the layout or the states of one | [Propose a screen with a mockup](web-ui-mockups.md) |
 | A new page describes code | Name the code in `x-afakt-paths`, or in `x-afakt-code` for a fault or a security control, as the [relations guide](../../engineering/guides/relations.md) explains |
 | A change adds a requirement, or changes how afakt meets one | Name the requirement under `describes` on the architecture page that explains how afakt meets it, in the same pull request. Remove the link where the page doesn't explain it anymore. Constraints and security controls work the same way. |
 | Every day | Audit the pages whose code changed most since the last check, and look through one area for repeated or needless pages |

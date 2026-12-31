@@ -5,8 +5,6 @@ package supervisor
 
 import (
 	"context"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -18,54 +16,30 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
 
-// The names under which the test binary stands in for a proxy that reads its
-// handover and ends: without a ready line, or right after one.
-const (
-	silentFixture = "proxy-without-ready-line"
-	dyingFixture  = "proxy-ending-after-ready-line"
-)
+// The name under which the test binary stands in for a proxy that reads its
+// handover and ends, before it says anything.
+const silentFixture = "proxy-without-a-message"
 
 var errRecord = errors.New("the server's record can't be written")
 
 // bootStandIn returns what the test binary does under the name that it has, or nil.
 func bootStandIn() func() error {
-	switch filepath.Base(os.Args[0]) {
-	case silentFixture:
-		return silentProxy
-	case dyingFixture:
-		return dyingProxy
-	default:
-		return nil
+	if filepath.Base(os.Args[0]) == silentFixture {
+		return silentStandIn
 	}
+
+	return nil
 }
 
-func silentProxy() error {
+func silentStandIn() error {
 	_, err := io.Copy(io.Discard, os.Stdin)
 	if err != nil {
 		return fmt.Errorf("read the handover: %w", err)
 	}
 
 	return nil
-}
-
-func dyingProxy() error {
-	cert, err := newCertificate("proxy.test", x509.ExtKeyUsageServerAuth)
-	if err != nil {
-		return err
-	}
-
-	err = silentProxy()
-	if err != nil {
-		return err
-	}
-
-	block := &pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: cert.Certificate[0]}
-
-	return handover.Ready{Certificate: string(pem.EncodeToMemory(block))}.Encode(os.Stdout)
 }
 
 // standIn returns a proxy program that is this test binary under name.
@@ -154,8 +128,7 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 		want   string
 	}{
 		{"no proxy program", absent, whole, "start the workload proxy"},
-		{"a proxy that says nothing", standIn(silentFixture), whole, "did not send its ready line"},
-		{"a proxy that ends once ready", standIn(dyingFixture), whole, "open the guest control session"},
+		{"a proxy that says nothing", standIn(silentFixture), whole, "did not report the guest's sign-in"},
 		{
 			"a guest's connection without a socket", realProxy,
 			func(l net.Listener) net.Listener { return opaque{l} },

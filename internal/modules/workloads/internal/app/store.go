@@ -49,7 +49,9 @@ type InstanceRows interface {
 	// [workloads.ErrWorkloadNotFound].
 	LockInstance(ctx context.Context, instanceID string) (domain.InstanceRecord, error)
 	// SaveInstance writes a locked instance with its output streams, and raises its
-	// revision. It creates the record of a stream that has none.
+	// revision. It creates the record of a stream that has none. It's the one call
+	// that writes an end, and after the commit the store cuts the open requests of
+	// an instance that it saved as ended, with [InstanceRequests].
 	SaveInstance(ctx context.Context, instance domain.InstanceRecord) error
 	// SaveWorkload writes a locked workload, and raises its revision.
 	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
@@ -75,6 +77,14 @@ type ClaimStore interface {
 	ReadPreparation(ctx context.Context, claim workloads.Claim) (PreparationRow, error)
 	// ReadCredentials takes one snapshot of the instance, its spec and the sender.
 	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+	// SaveWorkspace writes what the workspace of a locked workload started with,
+	// and raises the workload's revision.
+	SaveWorkspace(ctx context.Context, workloadID string, status workloads.WorkspaceStatus) error
+	// ReadCurrentInstance reads, without a lock, the instance with this number if
+	// it's the workload's newest, it hasn't ended, and a worker that nobody has
+	// removed has claimed it. It fails with [workloads.ErrInstanceNotCurrent].
+	ReadCurrentInstance(ctx context.Context, workloadID string, number int64) (
+		workloads.CurrentInstance, error)
 }
 
 // CredentialRow is the snapshot against which an instance's credentials are read.

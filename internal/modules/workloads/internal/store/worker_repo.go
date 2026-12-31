@@ -20,7 +20,7 @@ const (
 	workerColumns = `id,name,revision,is_unschedulable,user_labels,os,architecture,
 	hypervisor,version,capacity_cpus,capacity_memory_bytes,capacity_workloads,allocatable_cpus,
 	allocatable_memory_bytes,allocatable_workloads,overhead_memory_bytes,worker_not_ready_reason,
-	reported_at`
+	reported_at,isolation_level`
 	workerQuery = "SELECT " + workerColumns + " FROM workers WHERE removed_at IS NULL"
 )
 
@@ -96,7 +96,7 @@ func (r *workerScan) targets() []any {
 		&r.key, &record.Name, &record.Revision, &record.Unschedulable, &r.labels,
 		&record.OS, &record.Architecture, &record.Hypervisor, &record.Version,
 		&all.CPUs, &all.MemoryBytes, &all.Workloads, &free.CPUs, &free.MemoryBytes, &free.Workloads,
-		&record.OverheadMemoryBytes, &record.NotReadyReason, &r.reported,
+		&record.OverheadMemoryBytes, &record.NotReadyReason, &r.reported, &record.IsolationLevel,
 	}
 }
 

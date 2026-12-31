@@ -6,9 +6,11 @@ package storetest
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
@@ -24,17 +26,19 @@ type Server struct {
 	reports   *app.ReportService
 	directory *app.Directory
 	database  *database.DB
+	requests  *app.InstanceRequests
 }
 
 // NewServer returns a server on an open database.
 func NewServer(opened *database.DB) *Server {
-	records := store.New(opened.For("workloads"), opened)
+	requests := app.NewInstanceRequests()
+	records := store.New(opened.For("workloads"), opened, requests)
 	deps := depending(records)
 	reports := app.NewReportService(deps, "test")
 
 	return &Server{
 		Store: records, claims: app.NewClaims(deps), reports: reports,
-		directory: app.NewDirectory(deps, "test", reports), database: opened,
+		directory: app.NewDirectory(deps, "test", reports), database: opened, requests: requests,
 	}
 }
 
@@ -43,9 +47,15 @@ func depending(records app.Store) app.Deps {
 	var deps app.Deps
 
 	deps.Store = records
+	deps.Audit = unrecorded{}
 
 	return deps
 }
+
+// unrecorded takes every audit record, for contracts that don't look at them.
+type unrecorded struct{}
+
+func (unrecorded) Log(context.Context, audit.Record) error { return nil }
 
 // Close closes the server's database.
 func (s *Server) Close() error { return errors.Join(s.database.Close()) }
@@ -92,6 +102,24 @@ func (s *Server) Claim(
 	answer, err := s.claims.Claim(ctx, claim)
 
 	return answer, errors.Join(err)
+}
+
+// Vouch is [app.Claims.Vouch].
+func (s *Server) Vouch(
+	ctx context.Context, workerID string, run int64, instanceID string,
+) (workloads.Vouched, error) {
+	vouched, err := s.claims.Vouch(ctx, workerID, run, instanceID)
+
+	return vouched, errors.Join(err)
+}
+
+// Current is [app.Claims.Current].
+func (s *Server) Current(
+	ctx context.Context, workloadID string, number int64,
+) (workloads.CurrentInstance, error) {
+	current, err := s.claims.Current(ctx, workloadID, number)
+
+	return current, errors.Join(err)
 }
 
 // Preparation is [app.Claims.Preparation].
@@ -166,6 +194,8 @@ func (s *Server) WithdrawStale(ctx context.Context, now, watching time.Time) err
 type Database struct {
 	// Open returns another server on the database.
 	Open func(t *testing.T) *Server
+	// OpenSet opens one with another set of the module's migrations.
+	OpenSet func(t *testing.T, set fs.FS) *Server
 	// Driver and Path open a second connection to it, with database/sql.
 	Driver, Path string
 }

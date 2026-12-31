@@ -81,6 +81,7 @@ func (computer) TotalMemory() (uint64, error) { return memory.Total() }
 
 type hypervisor struct {
 	name  string
+	level string
 	ready bool
 }
 
@@ -97,11 +98,12 @@ func checkHypervisor(ctx context.Context) hypervisor {
 		name = ""
 	}
 
-	return hypervisor{name: name, ready: host.TakesLaunches(err)}
+	return hypervisor{name: name, level: host.IsolationLevel(), ready: err == nil}
 }
 
-func (h hypervisor) Name() string        { return h.name }
-func (h hypervisor) RunsWorkloads() bool { return h.ready }
+func (h hypervisor) Name() string           { return h.name }
+func (h hypervisor) RunsWorkloads() bool    { return h.ready }
+func (h hypervisor) IsolationLevel() string { return h.level }
 
 type workerFaults struct{}
 

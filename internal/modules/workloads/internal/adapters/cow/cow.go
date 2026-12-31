@@ -2,8 +2,10 @@
 // Copyright Tony Burns
 
 // Package cow makes private copies of disk images, and tells whether one is empty.
-// A copy takes little room: it either uses the same storage as its source until one
-// of them changes, or gets only the parts of the source that hold data.
+// A clone uses the same storage as its source until one of them changes. Without a
+// clone, the copy has the source's size and gets the parts that hold data. That
+// takes little room on Linux and macOS, where the rest are holes. On Windows, the
+// copy takes all of its size, because HCS attaches no disk with holes.
 package cow
 
 import (
@@ -66,11 +68,6 @@ func duplicate(ctx context.Context, source *os.File, dest string) (err error) {
 		return errors.Join(err)
 	}
 
-	err = files.MarkSparse(target)
-	if err != nil {
-		return errors.Join(err)
-	}
-
 	err = target.Truncate(info.Size())
 	if err != nil {
 		return errors.Join(err)
@@ -124,22 +121,22 @@ func copyData(ctx context.Context, source, target *os.File) error {
 	}
 }
 
-// Blank reports whether file reads as zeros. It doesn't read what lies before the
-// first data.
+// Blank reports whether file reads as zeros. It reads only the data, because a
+// hole reads as zeros, and a disk that was grown can be nearly all holes.
 func Blank(file *os.File) (bool, error) {
-	offset, err := files.NextData(file, 0)
-	if errors.Is(err, io.EOF) {
-		return true, nil
-	}
-
-	if err != nil {
-		return false, errors.Join(err)
-	}
-
 	buffer, zeros := make([]byte, block), make([]byte, block)
 
-	for {
-		count, err := file.ReadAt(buffer, offset)
+	for offset := int64(0); ; {
+		next, err := files.NextData(file, offset)
+		if errors.Is(err, io.EOF) {
+			return true, nil
+		}
+
+		if err != nil {
+			return false, errors.Join(err)
+		}
+
+		count, err := file.ReadAt(buffer, next)
 		if !bytes.Equal(buffer[:count], zeros[:count]) {
 			return false, nil
 		}
@@ -152,6 +149,6 @@ func Blank(file *os.File) (bool, error) {
 			return false, errors.Join(err)
 		}
 
-		offset += int64(count)
+		offset = next + int64(count)
 	}
 }

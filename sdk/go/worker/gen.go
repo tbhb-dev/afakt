@@ -179,6 +179,9 @@ type InstanceClaimReceipt struct {
 
 	// Stopped Whether somebody has stopped the instance. The answer to a report says how.
 	Stopped bool `json:"stopped"`
+
+	// Workspace Where the workspace's files come from. Missing if it starts empty.
+	Workspace *WorkloadWorkspace `json:"workspace,omitempty"`
 }
 
 // InstanceClaimRequest A worker claims a reserved instance. Only the receipt lets it boot.
@@ -300,7 +303,7 @@ type InstanceResult struct {
 	// Reason Why the instance ended. DeadlineExceeded, Stopped, and Lost are what the host saw, and count in place of an exit status.
 	Reason *string `json:"reason,omitempty"`
 
-	// StartedAt When the main process started, in RFC 3339. Without it, the worker saw no instance. That doesn't prove that the command never ran.
+	// StartedAt When the main process started, in RFC 3339. Without it, the worker saw no start. That doesn't prove that the command never ran.
 	StartedAt *string `json:"startedAt,omitempty"`
 
 	// Stderr What the server should have of one output stream.
@@ -318,6 +321,9 @@ type InstanceStreamResult struct {
 	// Size The number of bytes that the stream should have.
 	Size int `json:"size"`
 }
+
+// IsolationLevel An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+type IsolationLevel = workloads.IsolationLevel
 
 // JoinAnswer The worker that joined, with what it needs from then on.
 type JoinAnswer struct {
@@ -410,6 +416,9 @@ type WorkerReport struct {
 
 	// Instances An entry for each instance on this worker, from its preparation until the server has confirmed its end.
 	Instances *[]WorkerReportInstance `json:"instances,omitempty"`
+
+	// IsolationLevel The weaker isolation level of the worker's workloads. A worker without one sends none.
+	IsolationLevel *IsolationLevel `json:"isolationLevel,omitempty"`
 
 	// Labels The labels the worker supplies about its computer.
 	Labels WorkerReportLabels `json:"labels"`
@@ -555,6 +564,12 @@ type WorkloadOutputAnswer struct {
 
 // WorkloadResources The size of the virtual machine.
 type WorkloadResources = workloads.WorkloadResources
+
+// WorkloadWorkspace Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+type WorkloadWorkspace = workloads.WorkloadWorkspace
+
+// WorkloadWorkspaceGit A repository that the guest clones into the empty workspace, before the first container of the first instance. A later instance leaves the files alone.
+type WorkloadWorkspaceGit = workloads.WorkloadWorkspaceGit
 
 // InstanceID defines model for InstanceID.
 type InstanceID = string

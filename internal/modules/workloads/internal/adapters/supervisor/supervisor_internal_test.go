@@ -5,40 +5,34 @@ package supervisor
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/guestclient"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
-	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
+	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
@@ -69,7 +63,12 @@ func TestMain(m *testing.M) {
 	case filepath.Base(os.Args[0]) == restartFixture:
 		run = runRestartSupervisor
 	default:
-		os.Exit(m.Run())
+		how, broken := strings.CutPrefix(filepath.Base(os.Args[0]), brokenProxy)
+		if !broken {
+			os.Exit(m.Run())
+		}
+
+		run = func() error { return serveBroken(how) }
 	}
 
 	err := run()
@@ -140,6 +139,8 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	instance := fixture.instance(ctx, http.StatusOK)
 	exits := make(chan int, 1)
 	instance.Exited = func(code int) { exits <- code }
+	// A list of its own, so that a write into the boot's shared one would show.
+	instance.Create.Env = []string{"FIXTURE=1"}
 
 	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
@@ -163,6 +164,13 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, instance.Receipt)
+
+	// An empty workspace takes no call, so an image without it boots too.
+	if len(fixture.guest.hydrated) != 0 {
+		t.Error("the guest was asked to hydrate an empty workspace")
+	}
+
+	verifySidecar(ctx, t, fixture, sessionState, instance.Create)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -176,6 +184,40 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 
 	verifySession(ctx, t, fixture, sessionState, create.Name, exits)
 	fixture.noSecretInFiles()
+}
+
+func verifySidecar(
+	ctx context.Context,
+	t *testing.T,
+	fixture *world,
+	sessionState *session,
+	raw workloads.GuestContainer,
+) {
+	t.Helper()
+
+	raw.Name = "sidecar"
+
+	err := sessionState.orders.create(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sidecar := receive(ctx, t, fixture.guest.created)
+	if sidecar == nil || sidecar.Name != raw.Name {
+		t.Fatal("the guest did not create the other container")
+
+		return
+	}
+
+	for _, setting := range sidecar.Env {
+		if strings.HasPrefix(setting, "GH_TOKEN=") || strings.HasPrefix(setting, "GITHUB_TOKEN=") {
+			t.Fatal("the other container received a credential placeholder")
+		}
+	}
+
+	if leaks(fmt.Append(nil, sidecar)) {
+		t.Fatal("the other container received a token")
+	}
 }
 
 func verifySession(
@@ -308,14 +350,18 @@ type world struct {
 	dir        string
 	supervisor Supervisor
 	guest      *testGuest
-	host       guestclient.Identity
+	host       bootfiles.Identity
 	peer       guestapi.Identity
+	recorded   chan string // the bodies of the records of a workspace
+	dialed     net.Conn    // the guest's end of the connection of the latest instance
+	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
+	stray, silent bool
 }
 
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
 	t.Helper()
 
-	needsUnixFixtures(t)
+	needsUnixPaths(t)
 
 	// Real Unix sockets and a subprocess require an external I/O deadline.
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
@@ -340,9 +386,10 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 
 	return ctx, &world{
 		t: t, dir: dir, supervisor: Supervisor{Proxy: proxy(t, dir), Stderr: log},
-		guest: newTestGuest(),
-		host:  host,
-		peer:  peer,
+		guest:    newTestGuest(),
+		recorded: make(chan string, 1),
+		host:     host,
+		peer:     peer, dialed: nil, stray: false, silent: false,
 	}
 }
 
@@ -391,6 +438,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
+			Workspace:  nil,
 
 			StdinContent: nil,
 		},
@@ -398,29 +446,20 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 	}
 }
 
-func containerCreate() guestclient.ContainerCreate {
-	return guestclient.ContainerCreate{
+func containerCreate() workloads.GuestContainer {
+	return workloads.GuestContainer{
 		Name:   "main",
 		Disk:   "image",
 		Digest: "sha256:" + strings.Repeat("a", 64),
 		User:   "1000",
-		Args: new(
-			[]string{"/bin/sh", "-c", "run the claimed command"},
-		),
-		CaCertificate: nil,
-		Env:           nil,
-		Hold:          false,
-		ImageEnv:      nil,
-		Names:         nil,
-		Security: guestclient.Security{
-			Exec: guestclient.TaskSecurity{
-				Landlock: "none",
-			},
-			Main: &guestclient.TaskSecurity{Landlock: "none"},
+		Args:   []string{"/bin/sh", "-c", "run the claimed command"},
+		Security: workloads.GuestSecurity{
+			Main: "none",
+			Exec: "none",
 		},
-		Stdin:      false,
-		Tty:        false,
-		WorkingDir: new("/workspace"),
+		WorkingDir: "/workspace",
+		Names:      nil, ImageEnv: nil, Env: nil, CACertificate: "",
+		Hold: false, TTY: false, Stdin: false,
 	}
 }
 
@@ -437,6 +476,8 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 		switch request.URL.Path {
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
+		case "/v1/workload-instances/instance-1/workspace":
+			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
@@ -453,12 +494,22 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 
 	dialer := new(net.Dialer)
 
+	if fixture.silent {
+		return
+	}
+
+	if fixture.stray {
+		mustDial(ctx, fixture.t, listener, "stray, not TLS\n")
+	}
+
 	peer, err := dialer.DialContext(ctx, "unix", listener.Addr().String())
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
 
 	fixture.t.Cleanup(func() { _ = peer.Close() })
+
+	fixture.dialed = peer
 
 	handler, err := guestapi.New(guestapi.Deps{Guest: fixture.guest})
 	if err != nil {
@@ -469,48 +520,6 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	handler.RegisterHTTP(mux)
 
 	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
-}
-
-func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
-	t.Helper()
-
-	// Keep the Unix socket path short under Bazel's long test temporary paths.
-	dir, err := os.MkdirTemp("/tmp", "afakt-")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
-	listener, err := new(net.ListenConfig).Listen(ctx, "unix", filepath.Join(dir, name))
-	if err != nil || listener == nil {
-		t.Fatal(err)
-
-		return nil
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
-
-	return listener
-}
-
-func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, status int) {
-	query := request.URL.Query()
-	if request.Method != http.MethodGet || query.Get("id") != "worker-1" ||
-		query.Get("run") != "13" || query.Get("reservation") != "31" {
-		writer.WriteHeader(http.StatusBadRequest)
-
-		return
-	}
-
-	writer.Header().Set("Content-Type", "application/json")
-	writer.Header().Set("Cache-Control", "no-store")
-	writer.WriteHeader(status)
-	_, _ = fmt.Fprintf(
-		writer,
-		`{"credentials":[{"name":"github","kind":"github-token","token":%q}]}`,
-		testToken,
-	)
 }
 
 func answerModel(writer http.ResponseWriter, request *http.Request) {
@@ -548,49 +557,6 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 	verifyTrust(t, create)
 }
 
-func verifyTrust(t *testing.T, create workloads.GuestContainer) {
-	t.Helper()
-
-	ca := x509.NewCertPool()
-	if !ca.AppendCertsFromPEM([]byte(create.CACertificate)) ||
-		!slices.Contains(create.Names, egress.ModelName) {
-		t.Fatal("the guest did not receive the model name and proxy authority")
-	}
-
-	for _, entry := range []string{
-		"ANTHROPIC_BASE_URL=https://llm.afakt.internal", "CLAUDE_CODE_OAUTH_TOKEN=placeholder",
-		"NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem", "CURL_CA_BUNDLE=/.afakt/ca/bundle.pem",
-		"SSL_CERT_FILE=/.afakt/ca/bundle.pem", "GIT_SSL_CAINFO=/.afakt/ca/bundle.pem",
-	} {
-		if !slices.Contains(create.Env, entry) {
-			t.Errorf("the guest is missing %s", entry)
-		}
-	}
-
-	if leaks(fmt.Append(nil, create)) {
-		t.Fatal("the guest's container definition exposed a token")
-	}
-}
-
-type testGuest struct {
-	guestapi.Operations
-
-	created     chan workloads.GuestContainer
-	exited      chan struct{}
-	output      *testOutput
-	input       *testInput
-	connections chan *testConnection
-	accepted    chan *testConnection
-}
-
-func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
-	var process testProcess
-
-	process.exited, process.input = g.exited, g.input
-
-	return workloads.GuestTask{Process: process, Output: g.output}, nil
-}
-
 func (g *testGuest) Hello(context.Context) error               { return nil }
 func (g *testGuest) SetClock(context.Context, time.Time) error { return nil }
 func (g *testGuest) Health(context.Context) (workloads.GuestHealth, error) {
@@ -611,6 +577,8 @@ func (g *testGuest) CreateContainer(
 }
 
 func (g *testGuest) StartContainer(context.Context, workloads.GuestStart) (bool, error) {
+	g.started <- struct{}{}
+
 	return true, nil
 }
 
@@ -798,7 +766,7 @@ func fixtureProxy(t *testing.T, dir string) string {
 	t.Cleanup(server.Close)
 
 	ca := pem.EncodeToMemory(
-		&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: server.Certificate().Raw},
+		&pem.Block{Type: certificatePEM, Headers: nil, Bytes: server.Certificate().Raw},
 	)
 	for name, data := range map[string][]byte{
 		"github.pem": ca, "github.addr": []byte(server.Listener.Addr().String()),
@@ -847,26 +815,53 @@ func githubProxy() error {
 		return errFixtureCA
 	}
 
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: slog.Default()})
+
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: os.Stdin, Ready: os.Stdout, Log: slog.Default(),
-		Guest: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
+		Handover: os.Stdin,
+		Log:      slog.Default(),
+		Link:     link,
+		Guests:   nil,
+		Control:  nil,
+		Servers:  nil,
+		Outside:  fixtureDialer{address: string(address)},
+		Roots:    roots,
+		Shield:   nil,
 	})
 	if err != nil {
 		return err
 	}
 
-	id, profile, server := proxy.Workload()
-
-	model, err := modelproxy.New(modelproxy.Deps{
-		Log: slog.Default(), WorkloadID: id, Profile: profile, Server: server, Hosts: proxy.Hosts(),
-	})
+	model, err := newStandInModels(proxy.Hosts())
 	if err != nil {
 		return err
 	}
 
 	proxy.RegisterModels(model)
 
+	err = proxy.RegisterSupervisor(serveOrders(link))
+	if err != nil {
+		return err
+	}
+
 	return proxy.Run(context.Background())
+}
+
+// serveOrders serves the supervisor's orders on the containers in the guest.
+func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
+	return func(containers workloads.GuestContainers) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(
+			workloadproxyapi.Deps{Containers: containers, Server: link},
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		mux := http.NewServeMux()
+		orders.RegisterHTTP(mux)
+
+		return mux, nil
+	}
 }
 
 type fixtureDialer struct{ address string }
@@ -897,104 +892,6 @@ func (d fixtureDialer) Dial(
 	_ = conn.Close()
 
 	return nil, errFixtureConnection
-}
-
-func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certificate {
-	t.Helper()
-
-	identity, err := newCertificate(name, usage)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return identity
-}
-
-// newCertificate is [certificate] for a fixture that runs as its own program.
-func newCertificate(name string, usage x509.ExtKeyUsage) (tls.Certificate, error) {
-	var identity tls.Certificate
-
-	public, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return identity, fmt.Errorf("make a key: %w", err)
-	}
-
-	cert := new(x509.Certificate)
-	cert.SerialNumber = big.NewInt(1)
-	cert.NotBefore, cert.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
-	cert.IsCA, cert.BasicConstraintsValid = true, true
-	cert.KeyUsage, cert.ExtKeyUsage = x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign, []x509.ExtKeyUsage{
-		usage,
-	}
-	cert.DNSNames = []string{name}
-
-	der, err := x509.CreateCertificate(rand.Reader, cert, cert, public, key)
-	if err != nil {
-		return identity, fmt.Errorf("sign a certificate: %w", err)
-	}
-
-	identity.Certificate, identity.PrivateKey = [][]byte{der}, key
-
-	return identity, nil
-}
-
-func (fixture *world) noSecretInProcess(pid int) {
-	fixture.t.Helper()
-
-	processes, err := os.OpenRoot("/proc")
-	if errors.Is(err, fs.ErrNotExist) {
-		return // This system does not expose process arguments through procfs.
-	}
-
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	defer func() { _ = processes.Close() }()
-
-	for _, process := range []int{pid, os.Getpid()} {
-		for _, name := range []string{"cmdline", "environ"} {
-			data, err := processes.ReadFile(filepath.Join(strconv.Itoa(process), name))
-			if err != nil || leaks(data) {
-				fixture.t.Fatalf(
-					"could not verify token absence from %s of a running process",
-					name,
-				)
-			}
-		}
-	}
-}
-
-func (fixture *world) noSecretInFiles() {
-	fixture.t.Helper()
-
-	files, err := os.OpenRoot(fixture.dir)
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	defer func() { _ = files.Close() }()
-
-	err = fs.WalkDir(files.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || !entry.Type().IsRegular() {
-			return err
-		}
-
-		data, err := files.ReadFile(path)
-		if leaks(data) {
-			return errFixtureSecret
-		}
-
-		return err
-	})
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-}
-
-func leaks(data []byte) bool {
-	return bytes.Contains(data, []byte(testToken)) ||
-		bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(testToken))))
 }
 
 // receive returns what comes next on from.

@@ -4,10 +4,14 @@
 // Package afaktworkloadproxy is what the module workloads gives afakt-workload-proxy, the process that holds the
 // connection of one boot of one workload's guest.
 //
-// The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, serves
-// the guest API to the supervisor, and gives each connection that a program of the workload makes its way. A request
-// to api.github.com gets the workload's token. The proxy ends when the guest's connection or the supervisor's socket
-// ends.
+// The supervisor connects each socket to the server and passes it on, with the server's address, trust bundle, and the
+// proxy's tokens. Package serverlink has the proxy's side of that.
+//
+// The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, and
+// reads everything that the guest sends. It starts and watches the containers on the supervisor's orders, and gives
+// each connection that a program of the workload makes its way. A request to api.github.com gets the workload's token.
+// When the guest's connection ends, the proxy says so and stays: only the supervisor knows why it ended, and ends the
+// proxy. It ends by itself when the supervisor's socket does, or when it can't go on.
 package afaktworkloadproxy
 
 import (
@@ -30,10 +34,11 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
 const (
-	// maxCalls is the most calls of the supervisor at once, which is what a session with a guest takes.
+	// maxCalls is the most orders of the supervisor at once, with the stream of the messages.
 	maxCalls = 144
 	// lastLimit is how long the answers that are on their way to the supervisor may still take once the proxy ends.
 	lastLimit = 2 * time.Second
@@ -44,41 +49,65 @@ var (
 	errModels = errors.New(
 		"the module models isn't registered, so the workload has no certificate authority",
 	)
+	errSupervisor = errors.New("nothing serves the supervisor's orders")
+	errLink       = errors.New("the workload proxy has no link to the server")
 )
 
 // Deps is what a Module needs.
 type Deps struct {
-	// Handover has the supervisor's document, and Ready gets the proxy's one line.
+	// Handover has the supervisor's document.
 	Handover io.Reader
-	Ready    io.Writer
 	Log      *slog.Logger
-	// Guest and Control are the guest's connection and the supervisor's socket. Nil for both means what the
-	// supervisor left.
-	Guest, Control net.Conn
+	// Guests gives the guest's connections, one for each Accept, and Control is the supervisor's socket. Nil for
+	// both means what the supervisor left.
+	Guests  net.Listener
+	Control net.Conn
+	// Link is the proxy's link to the server, which the supervisor's orders give what it needs.
+	Link *serverlink.Link
+	// Servers gives the sockets that are connected to the server. Nil means those that the supervisor passes on.
+	Servers net.Listener
 	// Outside connects to sites. Nil means the egress dialer with the policy and AllowPrivate targets.
 	Outside connections.Dialer
 	// Roots are the authorities of api.github.com. Nil means the system's.
 	Roots *x509.CertPool
+	// Shield keeps this process's memory out of crash reports. Nil means the system's way.
+	Shield func() error
 }
 
 // Module is the workload proxy of one boot of one workload.
 type Module struct {
-	ready          io.Writer
-	log            *slog.Logger
-	guest, control net.Conn
-	outside        connections.Dialer
+	log     *slog.Logger
+	guests  net.Listener
+	control net.Conn
+	outside connections.Dialer
+	link    *serverlink.Link
+	servers net.Listener
 
 	document handover.Document
 	identity guestclient.Identity
 	// brokered has the hosts that get a credential, each with what answers its requests.
 	brokered map[string]http.Handler
 	models   connections.Models
+	// containers carries out the supervisor's orders, which supervisor serves.
+	containers *containers
+	supervisor http.Handler
 	// programs supplies connection reports in tests. Run uses the guest session.
 	programs func(*guestclient.Session) connections.Programs
 }
 
-// New reads the supervisor's handover, and builds the proxy of that workload.
+// New reads the supervisor's handover, and builds the proxy of that workload. The handover has the credentials, so
+// New keeps the process's memory out of crash reports first, and reads nothing if that fails.
 func New(deps Deps) (*Module, error) {
+	shield := deps.Shield
+	if shield == nil {
+		shield = proxyinherit.DisableCoreDumps
+	}
+
+	err := shield()
+	if err != nil {
+		return nil, fmt.Errorf("keep the handover out of crash reports: %w", err)
+	}
+
 	document, err := handover.Decode(deps.Handover)
 	if err != nil {
 		return nil, err
@@ -94,16 +123,12 @@ func New(deps Deps) (*Module, error) {
 	certificate.Certificate, certificate.PrivateKey = [][]byte{document.HostCertificate}, key
 
 	module := &Module{
-		ready:    deps.Ready,
-		log:      deps.Log,
-		guest:    deps.Guest,
-		control:  deps.Control,
-		outside:  deps.Outside,
+		log: deps.Log, guests: deps.Guests, control: deps.Control,
+		outside: deps.Outside, link: deps.Link, servers: deps.Servers,
 		document: document,
 		identity: guestclient.Identity{Certificate: certificate, Guest: document.GuestCertificate},
-		brokered: map[string]http.Handler{},
-		models:   nil,
-		programs: nil,
+		brokered: map[string]http.Handler{}, models: nil, programs: nil,
+		containers: newContainers(), supervisor: nil,
 	}
 
 	if module.outside == nil {
@@ -131,12 +156,19 @@ func New(deps Deps) (*Module, error) {
 	return module, nil
 }
 
-// Run signs the guest in, serves the guest API to the supervisor, says that it's ready, and then carries the
-// connections of the workload's programs. It returns once the guest's connection or the supervisor's socket has ended,
-// or ctx has.
+// Run serves the supervisor's orders, signs the guest in, and then carries the connections of the workload's programs.
+// It returns once the supervisor's socket has ended, or ctx has, or with the error of a proxy that can't go on.
 func (m *Module) Run(ctx context.Context) error {
 	if m.models == nil {
 		return errModels
+	}
+
+	if m.supervisor == nil {
+		return errSupervisor
+	}
+
+	if m.link == nil {
+		return errLink
 	}
 
 	err := m.inherit()
@@ -149,60 +181,119 @@ func (m *Module) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	ready := make(chan struct{})
+	defer m.serveLink(ctx)()
 
-	var relay http.Handler
-
-	supervisor := serveOne(
-		m.control,
-		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			select {
-			case <-ready:
-				relay.ServeHTTP(writer, request)
-			case <-request.Context().Done():
-			case <-ctx.Done():
-			}
-		}),
-	)
+	supervisor := serveOne(m.control, m.supervisor)
 	defer supervisor.stop(context.WithoutCancel(ctx))
+
+	// The last messages go out before the server stops, and after the guest's session has ended.
+	defer m.containers.end()
 
 	// In particular, the supervisor can die during the guest's TLS handshake.
 	go func() {
 		select {
 		case <-supervisor.gone:
+			m.containers.abandon()
 			cancel()
 		case <-ctx.Done():
 		}
 	}()
 
-	session, err := guestclient.Connect(ctx, m.guest, m.identity)
-	if err != nil {
-		return fmt.Errorf("connect to the guest: %w", err)
+	session, err := signIn(ctx, m.guests, m.identity)
+	if err == nil {
+		defer func() { _ = session.Close() }()
+
+		err = m.serve(ctx, session)
+
+		if _, gone := errors.AsType[*lossError](err); gone {
+			_ = session.Close() // What still waits for the guest gets its answer.
+		}
+	} else {
+		// The supervisor gets the reason in place of the sign-in.
+		err = &lossError{why: fmt.Errorf("connect to the guest: %w", err), tell: true}
 	}
 
-	defer func() { _ = session.Close() }()
+	if gone, ok := errors.AsType[*lossError](err); ok {
+		m.lose(ctx, gone)
 
-	relay = session.Relay()
+		return nil
+	}
 
-	close(ready)
+	return err
+}
 
-	return m.serve(ctx, session)
+// serveLink serves the link to the server on a goroutine of its own, so that a server that hangs holds nothing else
+// back. It returns what ends it.
+func (m *Module) serveLink(ctx context.Context) func() {
+	if m.servers == nil {
+		return func() {}
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+
+	var linked sync.WaitGroup
+
+	linked.Go(func() { m.link.Serve(ctx, m.servers) })
+
+	return func() {
+		cancel()
+		linked.Wait()
+	}
+}
+
+// lossError is the end of the guest's connection. It isn't a failure of the proxy.
+type lossError struct {
+	why  error
+	tell bool // The supervisor gets why, too.
+}
+
+func (l *lossError) Error() string { return l.why.Error() }
+
+// lose says that the guest's connection has ended, and waits for the supervisor to end the proxy.
+func (m *Module) lose(ctx context.Context, gone *lossError) {
+	if ctx.Err() != nil {
+		return
+	}
+
+	m.log.LogAttrs(
+		ctx,
+		slog.LevelInfo,
+		"the guest's connection ended",
+		slog.Any("reason", gone.why),
+	)
+
+	problem := ""
+	if gone.tell {
+		problem = gone.why.Error()
+	}
+
+	m.containers.disconnected(ctx, problem)
+	<-ctx.Done()
+}
+
+// loss is the end of a session whose guest has signed in, from the session and the reports of its connections. The
+// supervisor gets the reason if the guest broke the protocol.
+func loss(session, reports error) error {
+	why := lossOf(session, reports)
+
+	return &lossError{why: why, tell: errors.Is(why, guestclient.ErrViolation)}
 }
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.
 func (m *Module) inherit() error {
-	if m.guest != nil && m.control != nil {
+	if m.guests != nil && m.control != nil {
 		return nil
 	}
 
 	var err error
 
-	m.guest, m.control, err = proxyinherit.Inherit(m.document.Inherited)
+	m.guests, m.control, m.servers, err = proxyinherit.Inherit(m.document.Inherited)
 
 	return err
 }
 
-// serve does the proxy's work on the guest's session until one of the two connections ends.
+// serve does the proxy's work on the guest's session. It returns a [*lossError] once the guest's connection has ended,
+// another error if the proxy can't go on, and nil once ctx has ended.
 func (m *Module) serve(ctx context.Context, session *guestclient.Session) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -214,7 +305,7 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 	} else {
 		reports, err := session.Connections(ctx)
 		if err != nil {
-			return fmt.Errorf("open the guest's connection reports: %w", err)
+			return loss(session.Err(), fmt.Errorf("open the guest's connection reports: %w", err))
 		}
 
 		defer func() { _ = reports.Close() }()
@@ -222,10 +313,7 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 		links = guestPrograms{session: session, reports: reports}
 	}
 
-	err := handover.Ready{Certificate: string(m.models.CertificatePEM())}.Encode(m.ready)
-	if err != nil {
-		return err
-	}
+	m.containers.open(session, string(m.models.CertificatePEM()))
 
 	router := connections.New(connections.Config{
 		Log: m.log, Proxy: m.models, ModelHosts: m.models.ModelHosts(), Brokered: m.brokeredHosts(),
@@ -234,35 +322,40 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 
 	var carrying sync.WaitGroup
 
-	const carriers = 2 // The model proxy, and the router of the connections.
+	served, routed := make(chan error, 1), make(chan error, 1)
 
-	stopped := make(chan error, carriers)
-
-	carrying.Go(func() { stopped <- m.models.Run(ctx) })
-	carrying.Go(func() { stopped <- router.Run(ctx, links) })
+	carrying.Go(func() { served <- m.models.Run(ctx) })
+	carrying.Go(func() { routed <- router.Run(ctx, links) })
 
 	defer carrying.Wait()
 	defer cancel()
 
 	select {
 	case <-ctx.Done():
+		return nil
 	case <-session.Done():
-	case err = <-stopped:
+		return loss(session.Err(), nil)
+	case err := <-routed: // The guest reports no more connections.
+		return loss(session.Err(), err)
+	case err := <-served:
+		return err
 	}
-
-	return outcome(session.Err(), err)
 }
 
-// outcome is what the proxy ends with, from why the guest's session ended and why the connections stopped. A guest
-// that broke the protocol is a failure. One that went away is the end of the workload.
-func outcome(session, connections error) error {
+// lossOf is why the guest's connection ended, from the session and from the reports of its connections. The one that
+// says that the guest broke the protocol counts.
+func lossOf(session, reports error) error {
 	switch {
 	case errors.Is(session, guestclient.ErrViolation):
-		return fmt.Errorf("the guest's session: %w", session)
-	case errors.Is(session, guestclient.ErrSessionEnded):
-		return nil
+		return session
+	case errors.Is(reports, guestclient.ErrViolation):
+		return reports
+	case session != nil:
+		return session
+	case reports != nil:
+		return reports
 	default:
-		return connections
+		return guestclient.ErrSessionEnded
 	}
 }
 

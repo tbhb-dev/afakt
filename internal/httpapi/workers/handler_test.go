@@ -18,12 +18,12 @@ import (
 	"time"
 
 	server "go.tbhb.dev/afakt/internal/httpapi/workers"
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/apitest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -186,16 +186,9 @@ func routes(t *testing.T, directory server.Directory) *http.ServeMux {
 	return mux
 }
 
-// owner serves the routes on a socket to the server's own user. A test that needs it
-// skips on Windows. The SDK's client takes only an absolute socket path, and a test there
-// has no folder whose whole path is sure to be short enough for a socket.
+// owner serves the routes on a socket to the server's own user.
 func owner(t *testing.T, directory server.Directory) *sdk.Client {
 	t.Helper()
-
-	// Only Windows has such a list, and [folderstest.Short] returns a relative path there.
-	if folderstest.ListDecides {
-		t.Skip("the SDK's client needs an absolute socket path, and a test has no short one")
-	}
 
 	var options httpserver.Options
 
@@ -398,6 +391,12 @@ func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]sec
 	return nil, secrets.ErrNotFound
 }
 
+func (noGrants) CheckWorkloadPlaceholder(context.Context, string, string) error {
+	return secrets.ErrNotAllowed
+}
+
+func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
+
 // noContent stands in for the store of output, which no route here calls.
 type noContent struct{ afaktserver.ContentStore }
 
@@ -416,7 +415,7 @@ func stored(t *testing.T) (*sdk.Client, string) {
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
 		Content: noContent{nil}, Project: project, Version: version,
-		Log: slog.New(slog.DiscardHandler),
+		Audit: new(audittest.Logger), Log: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test

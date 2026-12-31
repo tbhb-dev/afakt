@@ -5,17 +5,23 @@ package main
 
 import (
 	"log/slog"
+	"net/http"
 
+	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	models "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
 // build puts the proxy together from its modules.
-func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
+func build(process cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
+	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: log})
+
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: p.Stdin, Ready: p.Stdout, Log: log,
-		Guest: nil, Control: nil, Outside: nil, Roots: nil,
+		Handover: process.Stdin, Log: log, Link: link,
+		Guests: nil, Control: nil, Servers: nil, Outside: nil, Roots: nil, Shield: nil,
 	})
 	if err != nil {
 		return nil, err
@@ -32,5 +38,27 @@ func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) 
 
 	proxy.RegisterModels(model)
 
+	err = proxy.RegisterSupervisor(serveOrders(link))
+	if err != nil {
+		return nil, err
+	}
+
 	return proxy, nil
+}
+
+// serveOrders serves the supervisor's orders on the containers in the guest and on the link to the server.
+func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
+	return func(containers workloads.GuestContainers) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(
+			workloadproxyapi.Deps{Containers: containers, Server: link},
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		mux := http.NewServeMux()
+		orders.RegisterHTTP(mux)
+
+		return mux, nil
+	}
 }

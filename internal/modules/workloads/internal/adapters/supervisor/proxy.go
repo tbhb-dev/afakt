@@ -4,9 +4,7 @@
 package supervisor
 
 import (
-	"bufio"
 	"context"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -20,10 +18,36 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
-var (
-	errReady    = errors.New("the workload proxy did not send its ready line")
-	errHandover = errors.New("send the workload proxy its handover")
+var errHandover = errors.New("send the workload proxy its handover")
+
+// keptLog is the most bytes of the proxy's own lines in the supervisor's log. The guest can make the proxy write them.
+const (
+	logMiB  = 8
+	keptLog = logMiB << 20
 )
+
+// cappedLog passes on what the proxy writes, up to keptLog. It takes all of it, so that the proxy never waits.
+type cappedLog struct {
+	log  io.Writer
+	left int
+}
+
+func (c *cappedLog) Write(data []byte) (int, error) {
+	if c.left < 0 {
+		return len(data), nil
+	}
+
+	_, _ = c.log.Write(data[:min(len(data), c.left)])
+	c.left -= len(data)
+
+	if c.left < 0 {
+		logLine(
+			c.log, "\nthe workload proxy's log is over", logMiB, "MiB: the rest is dropped",
+		)
+	}
+
+	return len(data), nil
+}
 
 type proxyProcess struct {
 	control net.Conn
@@ -79,30 +103,36 @@ func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
 	p.overMemory, _ = limit.Close()
 }
 
+// startProxy starts the proxy, and hands it the document. It returns where the guest's connections go to it, and where
+// connections to the server go (nil on Windows, which passes none yet).
 func startProxy(
-	ctx context.Context, path string, log io.Writer, guest net.Conn, document handover.Document,
-) (*proxyProcess, string, error) {
-	links, control, err := proxyproc.NewLinks(guest)
+	ctx context.Context, path string, log io.Writer, document handover.Document,
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
+	links, control, err := proxyproc.NewLinks()
 	if err != nil {
-		return nil, "", fmt.Errorf("pass the guest's socket to the workload proxy: %w", err)
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's connections: %w", err)
 	}
 
 	defer func() { _ = links.Close() }()
 
 	cmd := exec.CommandContext(ctx, path)
 	cmd.Env = []string{} // In particular, inherit no server or harness credentials.
-	cmd.Stderr = log
+
+	if log != nil {
+		cmd.Stderr = &cappedLog{log: log, left: keptLog}
+	}
+
 	links.Attach(cmd)
 	proxyproc.KillWithParent(cmd)
 
-	proxy, certificate, err := launchProxy(cmd, links, control, document)
+	proxy, guests, servers, err := launchProxy(cmd, links, control, document)
 	if err != nil {
 		_ = control.Close()
 
-		return nil, "", err
+		return nil, nil, nil, err
 	}
 
-	return proxy, certificate, nil
+	return proxy, guests, servers, nil
 }
 
 func launchProxy(
@@ -110,23 +140,13 @@ func launchProxy(
 	links *proxyproc.Links,
 	control net.Conn,
 	document handover.Document,
-) (*proxyProcess, string, error) {
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
 	toChild, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, "", fmt.Errorf("open the workload proxy's input: %w", err)
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's input: %w", err)
 	}
 
 	defer func() { _ = toChild.Close() }()
-
-	fromChild, writeReady, err := os.Pipe()
-	if err != nil {
-		return nil, "", fmt.Errorf("open the workload proxy's ready pipe: %w", err)
-	}
-
-	defer func() { _ = fromChild.Close() }()
-	defer func() { _ = writeReady.Close() }()
-
-	cmd.Stdout = writeReady
 
 	proxy := &proxyProcess{
 		control: control, done: make(chan struct{}), process: nil, overMemory: false,
@@ -137,47 +157,41 @@ func launchProxy(
 
 	err = <-started
 	if err != nil {
-		return nil, "", err
+		return nil, nil, nil, err
 	}
 
-	// Close the supervisor's copy, so that the line's end shows the proxy's death.
-	_ = writeReady.Close()
-
-	certificate := ""
-
-	document.Inherited, err = links.Describe(proxy.process)
+	described, guests, servers, err := links.Describe(proxy.process)
 	if err == nil {
-		certificate, err = handOver(toChild, fromChild, document)
+		document.Inherited = described
+
+		err = handOver(toChild, document)
+		if err != nil {
+			_ = guests.Close()
+
+			if servers != nil {
+				_ = servers.Close()
+			}
+		}
 	}
 
 	if err != nil {
 		_ = proxy.process.Kill()
 
-		return nil, "", proxy.why(err)
+		return nil, nil, nil, proxy.why(err)
 	}
 
-	return proxy, certificate, nil
+	return proxy, guests, servers, nil
 }
 
-func handOver(input io.WriteCloser, output io.Reader, document handover.Document) (string, error) {
+func handOver(input io.WriteCloser, document handover.Document) error {
 	err := document.Encode(input)
 	closeErr := input.Close()
 
 	clear(document.Credentials)
 
 	if err != nil || closeErr != nil {
-		return "", errHandover
+		return errHandover
 	}
 
-	scanner := bufio.NewScanner(output)
-	if !scanner.Scan() {
-		return "", errReady
-	}
-
-	ready, err := handover.DecodeReady(scanner.Bytes())
-	if err != nil || !x509.NewCertPool().AppendCertsFromPEM([]byte(ready.Certificate)) {
-		return "", errReady
-	}
-
-	return ready.Certificate, nil
+	return nil
 }

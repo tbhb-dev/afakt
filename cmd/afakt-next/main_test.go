@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,9 @@ import (
 	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/callerstest"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
@@ -34,6 +38,7 @@ const (
 	e2eVersionLine  = e2eVersion + "\n"
 	versionWord     = "version"
 	workloadWord    = "workload"
+	createWord      = "create"
 	versionFlag     = "--" + versionWord
 	socketOption    = "--" + socketFlag
 	broken          = "broken"
@@ -116,7 +121,7 @@ func TestVariables(t *testing.T) {
 		args   string
 		status int
 		stdout string
-		stderr string // The instance of it.
+		stderr string // The start of it.
 	}{
 		{map[string]string{output: broken}, versionFlag, 0, e2eVersionLine, ""},
 		{map[string]string{output: broken}, versionWord, 0, e2eVersionLine, ""},
@@ -157,7 +162,10 @@ func TestVariables(t *testing.T) {
 func TestSocket(t *testing.T) {
 	t.Parallel()
 
-	const relative, absolute, refused = "server.sock", "/run/server.sock", "socket-not-absolute"
+	const relative, refused = "server.sock", "socket-not-absolute"
+
+	// Windows wants a drive in an absolute path.
+	absolute := filepath.VolumeName(t.TempDir()) + filepath.FromSlash("/run/server.sock")
 
 	for _, test := range []struct{ flag, variable, code string }{
 		{"", "", "socket-required"},
@@ -190,15 +198,66 @@ func TestSocket(t *testing.T) {
 	}
 }
 
-// shortFolder returns a folder for a Unix socket, whose name starts with prefix. Bazel's
-// test folder can be too long for one.
-func shortFolder(prefix string) (string, error) { return os.MkdirTemp("/tmp", prefix) }
+// skipWhileCallersAreRefused skips a test whose command calls the server. On Windows, the
+// client can't name the user at the other end of a socket yet, so it sends nothing.
+func skipWhileCallersAreRefused(t *testing.T) {
+	t.Helper()
+
+	if !callerstest.Named {
+		t.Skip("tbhb-dev/afakt#2500: the client refuses every server on Windows")
+	}
+}
+
+// A command that a hint names reaches the same server, so it has the --socket that the
+// person gave. The variable reaches it without one.
+func TestHintsHaveTheSocket(t *testing.T) {
+	t.Parallel()
+
+	// The server drops each request without an answer.
+	drop := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+	socketPath := serve(t, shortName, http.HandlerFunc(drop))
+	word := shellword.Quote(socketPath) // Windows can need it quoted.
+	create := strings.Fields("worker token create")
+
+	for _, test := range []struct {
+		args     []string
+		variable string
+		hint     string
+	}{
+		{
+			append([]string{socketOption, socketPath}, create...), "",
+			shortName + " " + socketOption + " " + word + " worker token list",
+		},
+		{
+			append(slices.Clone(create), socketOption+"="+socketPath), "",
+			shortName + " " + socketOption + " " + word + " worker token list",
+		},
+		{create, socketPath, shortName + " worker token list"},
+	} {
+		var stdout, stderr strings.Builder
+
+		status := run(t.Context(), cli.Process{
+			Args: test.args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
+			Version: e2eVersion, LookupEnv: func(key string) (string, bool) {
+				if key != "AFAKT_NEXT_SOCKET" || test.variable == "" {
+					return "", false
+				}
+
+				return test.variable, true
+			},
+		})
+		if status != 1 || !strings.HasSuffix(stderr.String(), "run: "+test.hint+"\n") {
+			t.Errorf("%q: exit %d, stderr %q", test.args, status, &stderr)
+		}
+	}
+}
 
 // A request can hold a secret, so it goes only to a process of the same user.
 func TestSameUser(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
-	folder, err := shortFolder(shortName)
+	folder, err := testutil.ShortFolder(shortName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,11 +321,18 @@ func (s *standInServer) ServeHTTP(writer http.ResponseWriter, req *http.Request)
 	http.Error(writer, "unexpected request: "+req.Method+" "+req.URL.Path, http.StatusNotFound)
 }
 
+func (s *standInServer) secretCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return len(s.secrets)
+}
+
 func (s *standInServer) handleMeta(
 	writer http.ResponseWriter, req *http.Request, body []byte,
 ) bool {
 	if req.URL.Path == e2eStorePath {
-		s.handleSecretRoute(writer, req.Method, body)
+		s.handleSecretRoute(writer, req, body)
 
 		return true
 	}
@@ -280,9 +346,11 @@ func (s *standInServer) handleMeta(
 	return false
 }
 
-func (s *standInServer) handleSecretRoute(writer http.ResponseWriter, method string, body []byte) {
-	if method == http.MethodPost {
-		s.createSecret(writer, body)
+func (s *standInServer) handleSecretRoute(
+	writer http.ResponseWriter, req *http.Request, body []byte,
+) {
+	if req.Method == http.MethodPost {
+		s.createSecret(writer, body, req.URL.Query().Has("dryRun"))
 
 		return
 	}
@@ -303,7 +371,7 @@ func (s *standInServer) handleProfileRoute(
 	}
 }
 
-func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte) {
+func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte, dryRun bool) {
 	var payload map[string]any
 
 	_ = json.Unmarshal(body, &payload)
@@ -314,6 +382,12 @@ func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte) {
 
 			return
 		}
+	}
+
+	if dryRun {
+		writeJSONResp(writer, http.StatusOK, map[string]any{"tool": ""})
+
+		return
 	}
 
 	id := "secret_01j000000000000000000000" + strconv.Itoa(len(s.secrets)+1)
@@ -517,7 +591,7 @@ func startStandIn(t *testing.T) (*standInServer, string) {
 func serve(t *testing.T, prefix string, handler http.Handler) string {
 	t.Helper()
 
-	folder, err := shortFolder(prefix)
+	folder, err := testutil.ShortFolder(prefix)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -594,6 +668,7 @@ func assertValueOnce(t *testing.T, requests []recordedRequest, runner *e2eRunner
 // the single secret-create request body.
 func TestEndToEnd(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	standIn, socketPath := startStandIn(t)
 	runner := &e2eRunner{t: t, socket: socketPath, output: strings.Builder{}, args: nil}

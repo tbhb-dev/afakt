@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/actions"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
@@ -66,7 +68,16 @@ func (d *Directory) remove(
 			return err
 		}
 
-		return errors.Join(d.registry.MarkWorkerRemoved(ctx, workerID, time.Now()))
+		err = d.registry.MarkWorkerRemoved(ctx, workerID, time.Now())
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		var record audit.Record
+
+		record.Action, record.WorkerID, record.Actor = actions.Removed(), workerID, d.actor
+
+		return errors.Join(d.audit.Log(ctx, record))
 	})
 	if err != nil {
 		return workloads.Held{}, errors.Join(err)

@@ -106,6 +106,7 @@ func (h *Handler) ClaimInstance(
 		Stopped: receipt.Stopped,
 		Command: receipt.Command, LlmProfile: optional(receipt.LLMProfile),
 		StdinContent: nil,
+		Workspace:    workspaceOf(receipt.Workspace),
 	}
 
 	if ref := receipt.StdinContent; ref != nil {
@@ -323,6 +324,10 @@ func reportOf(message api.WorkerReport) (workloads.Report, error) {
 	report.OverheadMemoryBytes, reserve = bytesize.ParseBytes(message.WorkloadOverhead.Memory)
 	report.Complete = message.Complete != nil && *message.Complete
 
+	if message.IsolationLevel != nil {
+		report.IsolationLevel = string(*message.IsolationLevel)
+	}
+
 	if message.Control != nil {
 		report.Control = new(int64(*message.Control))
 	}
@@ -406,7 +411,7 @@ func answerOf(answer workloads.Answer) ReportWorker200JSONResponse {
 }
 
 // resultOf reads a result with an exit code or a reason, and an end of the main
-// process only with its instance.
+// process only with its start.
 func resultOf(message api.InstanceResult) (workloads.Result, error) {
 	var startedErr, finishedErr error
 
@@ -463,4 +468,18 @@ func optional(text string) *string {
 	}
 
 	return &text
+}
+
+// workspaceOf is where a workspace's files come from, as the worker reads it.
+func workspaceOf(workspace *workloads.JobWorkspace) *api.WorkloadWorkspace {
+	if workspace == nil || workspace.Git == nil {
+		return nil
+	}
+
+	git := workspace.Git
+
+	return &api.WorkloadWorkspace{Git: api.WorkloadWorkspaceGit{
+		Repository: git.Repository, Ref: optional(git.Ref), Branch: optional(git.Branch),
+		CreateBranch: &git.CreateBranch,
+	}}
 }

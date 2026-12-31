@@ -6,6 +6,15 @@ x-afakt-id: 01mb38ej1wfd5s4e2nnyr4gnj5
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T10:38:04Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T10:38:04Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, secrets, security]
 sidebar: {label: Credentials, order: 2}
@@ -36,7 +45,7 @@ An older version of RFC-0009 had the server add each credential and call the sit
 
 ### From the server to the proxy
 
-1. **The supervisor sends one request.** It does that on the supervisor-server connection, after the proxy has reported its sandbox and before the virtual machine boots, while the [first version](steps.md#order-of-the-start) starts the machine first. A machine that boots ahead of its workload gets the values once it has one. The request lasts as long as the instance runs, and doesn't refer to an entry or a secret.
+1. **The supervisor sends one request.** It does that on the supervisor-server connection, after the proxy has reported its sandbox and before the virtual machine boots, while the [first version](steps.md#order-of-the-start) starts the machine first. A machine that boots ahead of its workload gets the values once it has one. The request lasts as long as the instance runs, and doesn't refer to an entry or a secret. With a token, the supervisor [opens it again with each new one](processes.md#connections-to-the-server).
 2. **The server decides by its own record.** The request shows which instance asks, with the worker's claim in the first version and a [token](../0023-spiffe-identities/tokens-and-routes.md#workload-api) later. The server's record has the entries. For each one, it checks the right to use the secret and the secret's state. The entry's host name also has to be one of the [secret's own](../0009-credential-brokering/rules.md#secret-types).
 3. **The server records it, and then sends it.** Each value that it gives out gets an [audit record](../0009-credential-brokering/requests.md#records) first, with the instance, entry, host name, secret, and version. Without the record, the value stays in the server.
 4. **Each message goes on to the proxy.** It has the entry's name, the version, the host names, and the value as a block of bytes with its length. The supervisor copies the block into the supervisor-proxy pipe without decoding it, and overwrites its buffer.
@@ -75,7 +84,7 @@ The next request uses the new value. Requests that run finish with the old one.
 | Change | What happens |
 | --- | --- |
 | Somebody removes an entry or the right to use the secret, or deletes the secret | The server sends the entry's name without a value. Within 1 second, the proxy forgets the value and closes each connection that used it, also in the middle of a request |
-| The instance ends | The proxy ends with it. The server revokes each token that it requested for the instance |
+| The instance ends | When the server answers `InstanceEnded` or `InstanceSuperseded`, the supervisor tells the proxy to forget every value at once. Then it ends the proxy and the virtual machine itself, without waiting for its worker. The server revokes each token that it requested for the instance |
 | The supervisor-server connection is down | The change waits for it. [After 5 minutes](#while-the-server-is-away), the proxy forgets the values anyway. To be faster, end the workload, with an order that needs the server but not this connection. Without the server, the worker and the supervisor end an instance only at its time limit |
 
 - **Each connection to a site belongs to one entry and one version of its value,** so the proxy can end the right ones. OpenShell [does the same](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-core/src/secrets.rs#L285).
@@ -91,7 +100,7 @@ The next request uses the new value. Requests that run finish with the old one.
 | Other connections | Go on. Once a workload has rules from the server, [they end after the same 5 minutes](../../engineering/architecture/workloads/network-policies.md#age-limit-of-the-rules) |
 | A new workload | Doesn't start |
 
-- **One timer serves both, and it's the supervisor's.** It starts when the supervisor-server connection breaks or stops answering HTTP/2's own `PING`, which `main` already sends to the server.
+- **One timer serves both, and it's the supervisor's.** It starts when the supervisor-server connection breaks or stops answering HTTP/2's own `PING`, which `main` already sends to the server. **It stops only when the server has sent the values again.** A connection that's back isn't enough, because a server that has restarted answers `PING` and may still refuse the supervisor's requests.
 - **Once the connection is back, the server sends every value again,** with a record for each. The proxy then replaces its whole set. That covers each change that it missed, without a list of changes.
 
 A restart of the server takes less than 5 minutes. A clone goes on through it.

@@ -13,6 +13,8 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"strings"
+	"unicode"
 )
 
 // The generated client checks neither lengths, ranges, enums nor missing members, so these do, for each answer that
@@ -26,6 +28,7 @@ const (
 	maxMessageText = 2048
 	maxNested      = 256
 	maxPath        = 4096
+	maxBranch      = 255
 	maxSaved       = 3
 )
 
@@ -34,6 +37,7 @@ var (
 	digestForm   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	taskIDForm   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	hostNameForm = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	objectForm   = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
 var (
@@ -100,6 +104,18 @@ func validCreated(created ContainerCreated) bool {
 }
 
 func validStarted(Started) bool { return true }
+
+// validHydrated takes a commit with or without a branch, or neither.
+func validHydrated(got Hydrated) bool {
+	if got.Commit == nil {
+		return got.Branch == nil
+	}
+
+	branch := got.Branch == nil || *got.Branch != "" && len(*got.Branch) <= maxBranch &&
+		!strings.ContainsFunc(*got.Branch, unicode.IsControl)
+
+	return objectForm.MatchString(*got.Commit) && branch
+}
 
 func validContainerExit(exit ContainerExit) bool {
 	if !exit.Reason.Valid() || !exitCode(exit.Code) ||

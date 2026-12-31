@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -24,44 +25,49 @@ const ListDecides = true
 // ErrNotPrivate reports a folder whose access list isn't the one of a private folder.
 var ErrNotPrivate = files.ErrNotPrivate
 
+// removeLimit is how long the cleanup of Short tries to delete its folder, and
+// removePause is the wait between two tries.
+const (
+	removeLimit = 5 * time.Second
+	removePause = 20 * time.Millisecond
+)
+
 // Short returns a new folder that only this user can open, with a path that's short enough
-// for a socket in it. It's relative to the working directory, because a whole path below a
-// test's folders can be too long.
+// for a socket in it. The path is absolute, and below this account's own folder for temporary
+// files. It isn't below TEMP or a test's folders, where a whole path can be too long.
 func Short(tb testing.TB) string {
 	tb.Helper()
 
-	return private(tb, ".")
-}
-
-// ShortAbsolute is Short with a whole path, for a program that takes no other. It's in the
-// temporary folder, or in the nearest folder above that which is short enough.
-func ShortAbsolute(tb testing.TB) string {
-	tb.Helper()
-
-	// A socket's path has 107 bytes, less the new folder's name and the socket's.
-	const longest = 80
-
-	parent := os.TempDir()
-	for len(parent) > longest && filepath.Dir(parent) != parent {
-		parent = filepath.Dir(parent)
+	local, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		tb.Fatal(err)
 	}
 
-	return private(tb, parent)
-}
-
-// private returns a new folder in parent that only this user can open.
-func private(tb testing.TB, parent string) string {
-	tb.Helper()
-
-	folder, err := os.MkdirTemp(parent, "a")
+	folder, err := os.MkdirTemp(filepath.Join(local, "Temp"), "a")
 	if err != nil {
 		tb.Fatal(err)
 	}
 
 	tb.Cleanup(func() {
-		err := os.RemoveAll(folder)
-		if err != nil {
-			tb.Error(err)
+		retry := time.NewTicker(removePause)
+		defer retry.Stop()
+
+		limit := time.After(removeLimit)
+
+		// Windows seems to hold a socket's file for a moment after its server closes.
+		for {
+			err := os.RemoveAll(folder)
+			if err == nil {
+				return
+			}
+
+			select {
+			case <-limit:
+				tb.Error(err)
+
+				return
+			case <-retry.C:
+			}
 		}
 	})
 

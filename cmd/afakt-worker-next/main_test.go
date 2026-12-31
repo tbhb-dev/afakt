@@ -24,6 +24,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -123,6 +124,15 @@ func newTestProcess(
 	proc.Version = version
 
 	return proc
+}
+
+// needsUnelevated skips a test that runs the whole worker with this process's token.
+func needsUnelevated(t *testing.T) {
+	t.Helper()
+
+	if process.Self().IsElevated() {
+		t.Skip("this process is elevated, and the worker refuses that")
+	}
 }
 
 func TestCLI(t *testing.T) {
@@ -572,9 +582,10 @@ func assertServerTransitions(
 
 func TestWorkerLifecycle(t *testing.T) {
 	t.Parallel()
+	needsUnelevated(t)
 
-	dataDir := filepath.Join(folderstest.ShortAbsolute(t), "d")
-	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
+	dataDir := filepath.Join(folderstest.Short(t), "d")
+	linkSocket := filepath.Join(folderstest.Short(t), "link.sock")
 
 	var gotLink sdk.Config
 
@@ -668,9 +679,10 @@ func newShutdownModule(
 
 func TestShutdownOrder(t *testing.T) {
 	t.Parallel()
+	needsUnelevated(t)
 
 	dataDir := t.TempDir()
-	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
+	linkSocket := filepath.Join(folderstest.Short(t), "link.sock")
 	stub := startStubLinkServer(t, linkSocket)
 
 	defer stub.stop()
@@ -728,9 +740,10 @@ func TestShutdownOrder(t *testing.T) {
 
 func TestModuleErrorStopsWorker(t *testing.T) {
 	t.Parallel()
+	needsUnelevated(t)
 
 	dataDir := t.TempDir()
-	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
+	linkSocket := filepath.Join(folderstest.Short(t), "link.sock")
 	stub := startStubLinkServer(t, linkSocket)
 
 	defer stub.stop()
@@ -782,7 +795,7 @@ func TestModuleStopTimeout(t *testing.T) {
 	t.Parallel()
 
 	dataDir := t.TempDir()
-	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
+	linkSocket := filepath.Join(folderstest.Short(t), "link.sock")
 
 	release := make(chan struct{})
 	defer close(release)
@@ -814,6 +827,7 @@ func TestModuleStopTimeout(t *testing.T) {
 
 	log := newLogger(&logBuf, 0, "json")
 	opts := runtimeOptions{
+		token: fakeToken(false),
 		probe: probeTiming{
 			initialBackoff: 20 * time.Millisecond,
 			maxBackoff:     50 * time.Millisecond,
@@ -834,6 +848,44 @@ func TestModuleStopTimeout(t *testing.T) {
 	err := <-done
 	if !errors.Is(err, errModuleStopTimeout) {
 		t.Fatalf("serve() err = %v, want %v", err, errModuleStopTimeout)
+	}
+}
+
+type fakeToken bool
+
+func (f fakeToken) IsElevated() bool { return bool(f) }
+
+// Safety: with an administrator's rights, the worker makes no folder and starts no
+// module, so nothing inherits the rights. AFAKT_ALLOW_ELEVATED doesn't change that.
+func TestElevatedRefused(t *testing.T) {
+	t.Parallel()
+
+	var cfg workerConfig
+
+	cfg.dataDir = filepath.Join(t.TempDir(), "worker")
+
+	opts := defaultRuntimeOptions()
+	opts.token = fakeToken(true)
+
+	var mods moduleSet
+
+	mods.register = func(context.Context, moduleDeps) ([]runnerFunc, error) {
+		t.Error("a module was built")
+
+		return nil, nil
+	}
+	allowed := func(string) (string, bool) { return "1", true }
+	log := slog.New(slog.DiscardHandler)
+
+	err := serve(t.Context(), log, cfg, "test", allowed, mods, opts)
+	if !errors.Is(err, process.ErrElevated) ||
+		!strings.Contains(err.Error(), "shell that isn't elevated") {
+		t.Errorf("serve() = %v; want %v and what to do", err, process.ErrElevated)
+	}
+
+	_, err = os.Lstat(cfg.dataDir)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the data folder: %v; want none", err)
 	}
 }
 
@@ -881,7 +933,7 @@ func emptyEnv(string) (string, bool) { return "", false }
 func TestLinkClientRefusesNonSocketAndSymlink(t *testing.T) {
 	t.Parallel()
 
-	dir := folderstest.ShortAbsolute(t)
+	dir := folderstest.Short(t)
 	regularFile := filepath.Join(dir, "not-a-socket")
 
 	err := os.WriteFile(regularFile, []byte("x"), 0o600)

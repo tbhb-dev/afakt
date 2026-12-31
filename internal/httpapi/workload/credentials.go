@@ -48,11 +48,19 @@ func (h *Handler) GetInstanceCredentials(
 func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResponse {
 	list := make(api.CredentialList, 0, len(credentials))
 	for _, credential := range credentials {
-		list = append(list, api.Credential{
-			Name:  credential.Name,
-			Kind:  credential.Kind,
-			Token: api.Token(credential.Token.Reveal()),
-		})
+		entry := api.Credential{
+			Name:        credential.Name,
+			Kind:        credential.Kind,
+			Token:       api.Token(credential.Token.Reveal()),
+			Placeholder: nil,
+		}
+		if credential.Placeholder != nil {
+			entry.Placeholder = &api.IssuedPlaceholder{
+				EnvNames: credential.Placeholder.EnvNames, Value: credential.Placeholder.Value,
+			}
+		}
+
+		list = append(list, entry)
 	}
 
 	return GetInstanceCredentials200JSONResponse{
@@ -64,17 +72,22 @@ func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResp
 // claimOf reads the claim that a request names.
 func claimOf(request GetInstanceCredentialsRequestObject) (workloads.Claim, bool) {
 	params := request.Params
-	instance, instanceErr := typeid.Parse("workload_instance", request.Id)
-	worker, workerErr := typeid.Parse("worker", params.Id)
+
+	return claimNamed(request.Id, params.Id, params.Run, params.Reservation)
+}
+
+// claimNamed reads a claim from its parts, each in the API's form.
+func claimNamed(instanceID, workerID string, run, reservation int) (workloads.Claim, bool) {
+	instance, instanceErr := typeid.Parse("workload_instance", instanceID)
+	worker, workerErr := typeid.Parse("worker", workerID)
 
 	claim := workloads.Claim{
-		InstanceID: instance, WorkerID: worker,
-		Run: int64(params.Run), Reservation: int64(params.Reservation),
+		InstanceID: instance, WorkerID: worker, Run: int64(run), Reservation: int64(reservation),
 	}
 
 	// The API wants the prefix, which Parse doesn't.
 	return claim, instanceErr == nil && workerErr == nil &&
-		instance == request.Id && worker == params.Id &&
+		instance == instanceID && worker == workerID &&
 		claim.Run >= 1 && claim.Run <= maxNumber &&
 		claim.Reservation >= 1 && claim.Reservation <= maxNumber
 }
@@ -115,7 +128,7 @@ func (r GetInstanceCredentials200JSONResponse) String() string {
 // GoString formats the server response as Go syntax without revealing any token.
 func (r GetInstanceCredentials200JSONResponse) GoString() string {
 	return fmt.Sprintf(
-		"workload.GetStartCredentials200JSONResponse{Body:%s, Headers:%#v}",
+		"workload.GetInstanceCredentials200JSONResponse{Body:%s, Headers:%#v}",
 		r.Body.GoString(),
 		r.Headers,
 	)

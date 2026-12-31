@@ -38,7 +38,7 @@ const (
 	deadline = 90 * time.Second
 )
 
-// ready is a profile that a launch can instance with.
+// ready is a profile that a launch can start with.
 type ready struct{}
 
 func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
@@ -49,8 +49,8 @@ func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
 	return view, nil
 }
 
-// fakeWorkloads stands in for the module of workloads, and takes the input that the real
-// one can't yet. It has one workload, whose worker claimed it claimedAgo ago.
+// fakeWorkloads stands in for the module of workloads. It has one workload, whose worker
+// claimed it claimedAgo ago.
 type fakeWorkloads struct {
 	refusal    error
 	claimedAgo time.Duration
@@ -159,7 +159,12 @@ func open(t *testing.T, work *fakeWorkloads) server {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(temporal.Stop)
+	t.Cleanup(func() {
+		err := temporal.Stop()
+		if err != nil {
+			t.Error(err)
+		}
+	})
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: saved.For("agents"), Temporal: temporal.Client, TaskQueue: queue, Profiles: ready{},
@@ -291,8 +296,7 @@ func TestRefusedLaunch(t *testing.T) {
 	t.Parallel()
 
 	for reason, refusal := range map[string]error{
-		"workload-not-started":       workloads.ErrInvalidWorkload,
-		"workload-input-unsupported": agents.ErrWorkloadInputUnsupported,
+		"workload-not-started": workloads.ErrInvalidWorkload,
 	} {
 		t.Run(reason, func(t *testing.T) {
 			t.Parallel()

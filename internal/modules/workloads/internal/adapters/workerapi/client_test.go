@@ -38,7 +38,7 @@ func TestReport(t *testing.T) {
 			checkRoute(t, req, http.MethodPost, reportPath)
 			checkJSON(t, req, `{
 			"id":"worker","name":"trial","version":"dev","run":2,"sequence":5,
-			"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
+			"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},"isolationLevel":"Hyper-V group",
 			"capacity":{"cpus":4,"memory":"8GiB","workloads":1},
 			"allocatable":{"cpus":2,"memory":"7GiB","workloads":1},"workloadOverhead":{"memory":"512MiB"},
 			"conditions":[{"type":"Ready","status":"True","reason":""}],
@@ -85,7 +85,7 @@ func TestReport(t *testing.T) {
 func testReport() workloads.Report {
 	return workloads.Report{
 		ID: workerID, Name: "trial", Version: "dev", Run: 2, Sequence: 5,
-		OS: "macos", Architecture: "arm64", Hypervisor: "vz",
+		OS: "macos", Architecture: "arm64", Hypervisor: "vz", IsolationLevel: workloads.HyperVGroup,
 		Capacity:            workloads.WorkerResources{CPUs: 4, MemoryBytes: 8 << 30, Workloads: 1},
 		Allocatable:         workloads.WorkerResources{CPUs: 2, MemoryBytes: 7 << 30, Workloads: 1},
 		OverheadMemoryBytes: 512 << 20, Complete: true, Control: new(int64(7)), NotReadyReason: "",
@@ -189,7 +189,8 @@ func TestClaim(t *testing.T) {
 			writer,
 			`{"receipt":{"control":6,"run":1,"claimedAt":"`+stamp+`","deadline":"`+stamp+`",
 			"expiresAt":"`+stamp+`","command":["printf","worker ready"],"llmProfile":"claude-code:primary",
-			"stopped":true}}`,
+			"workspace":{"git":{"repository":"https://example.test/widgets.git","ref":"v1",
+			"branch":"agent/fix","createBranch":true}},"stopped":true}}`,
 		)
 	})
 
@@ -198,6 +199,10 @@ func TestClaim(t *testing.T) {
 		Receipt: workloads.Receipt{
 			Control: 6, Run: 1, ClaimedAt: at, Deadline: at, ExpiresAt: at, Stopped: true,
 			Command: []string{"printf", "worker ready"}, LLMProfile: "claude-code:primary",
+			Workspace: &workloads.JobWorkspace{Git: &workloads.JobGit{
+				Repository: "https://example.test/widgets.git", Ref: "v1", Branch: "agent/fix",
+				CreateBranch: true,
+			}},
 			StdinContent: nil,
 		},
 		Ended: nil,
