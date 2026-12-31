@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+/* Layout, and stand-ins for parts that the design system lacks. Colors and fonts come from its tokens. */
+.scroll { overflow: auto; border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); border-radius: var(--afakt-shape-panel-corner); }
+.canvas { position: relative; width: 632px; height: 636px; margin-inline: auto; }
+.canvas > svg { display: block; overflow: visible; }
+.node {
+  position: absolute;
+  box-sizing: border-box;
+  width: 184px;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--afakt-space-2);
+  padding: var(--afakt-space-8);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
+  border-radius: var(--afakt-shape-panel-corner);
+  background: var(--afakt-color-surface-level-1);
+  font: var(--afakt-text-label-medium);
+}
+.node.selected {
+  outline: var(--afakt-stroke-selection-width) solid var(--afakt-color-border-selection-mark);
+  outline-offset: calc(-2 * var(--afakt-stroke-selection-width));
+}
+.node.failed { border: var(--afakt-stroke-emphasis-width) solid var(--afakt-color-border-emphasis); }
+.node ol { list-style: none; margin: 0; padding: 0; width: 100%; font: var(--afakt-text-label-small); }
+.node li { display: grid; margin: 0; padding-block: var(--afakt-space-2); border-block-start: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
+.pairing { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--afakt-space-4) var(--afakt-space-8); }
+.quiet { color: var(--afakt-color-fg-muted); }
+.rails, .gap, .preview polyline { fill: none; }
+.rails { stroke: var(--afakt-color-border-selected); stroke-width: var(--afakt-space-12); }
+.gap { stroke: var(--afakt-color-surface-canvas); stroke-width: var(--afakt-space-8); }
+.preview polyline { stroke: var(--afakt-color-border-focus); stroke-width: var(--afakt-stroke-selection-width); stroke-dasharray: var(--afakt-space-8) var(--afakt-space-4); }
+.preview text { font: var(--afakt-text-code-small); fill: var(--afakt-color-fg-default); stroke: var(--afakt-color-surface-canvas); stroke-width: var(--afakt-space-4); paint-order: stroke; }
+.key { display: flex; flex-wrap: wrap; gap: var(--afakt-space-8) var(--afakt-space-16); padding: 0; list-style: none; }
+.key li { display: flex; align-items: center; gap: var(--afakt-space-8); margin: 0; }
+.list { display: none; padding: 0; list-style: none; }
+.list > li { display: grid; justify-items: start; gap: var(--afakt-space-4); padding-block: var(--afakt-space-12); border-block-end: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
+.inspector { display: grid; gap: var(--afakt-space-8); padding: var(--afakt-space-8); overflow-wrap: anywhere; }
+.inspector :is(h2, h3, p) { margin: 0; }
+.change { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--afakt-space-16); }
+.change > div { display: grid; align-content: start; justify-items: start; gap: var(--afakt-space-8); }
+.work, .work > * { min-width: 0; }
+.split { display: grid; gap: var(--afakt-space-16); align-items: start; }
+.split .scroll { max-height: var(--afakt-layout-height-stream); }
+@media (min-width: 66rem) {
+  .split { grid-template-columns: minmax(0, 1fr) var(--afakt-layout-width-lane); }
+  .split .scroll { max-height: none; }
+}
+/* Narrower than the canvas, a run shows as a list. */
+@media (max-width: 40rem) {
+  .work:not(.edit) :is(.scroll, .key) { display: none; }
+  .work:not(.edit) .list { display: block; }
+}
