@@ -264,7 +264,7 @@ func TestBootRetryWaitsForTheMachine(t *testing.T) {
 	provider, instance := claimedInstance(t, time.Time{})
 	_ = provider.bootOnce(t.Context(), instance, 1, free, endsAt(nil))
 
-	left := []string{scratchDisk, workspaceDisk, imageFile, vmImageFile}
+	left := []string{scratchDisk, workDisk, imageFile, vmImageFile}
 	for _, name := range append(left, inputFile) {
 		write(t, instance.Dir, name, "used")
 	}

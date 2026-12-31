@@ -73,7 +73,7 @@ func clearFailedBoot(ctx context.Context, dir string) error {
 	}
 
 	// The next boot makes each of these, and none replaces one that's there.
-	for _, name := range []string{scratchDisk, workspaceDisk, imageFile, vmImageFile} {
+	for _, name := range []string{scratchDisk, workDisk, imageFile, vmImageFile} {
 		err = os.Remove(filepath.Join(dir, name))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return errors.Join(err)

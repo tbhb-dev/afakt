@@ -560,7 +560,7 @@ func supervisorInput(t *testing.T) {
 func failingSupervisor(t *testing.T) string {
 	t.Helper()
 
-	return scriptSupervisor(t, `for disk in scratch workspace.ext4; do
+	return scriptSupervisor(t, `for disk in scratch work; do
 	[ ! -e "$disk" ] || printf 'a disk of the boot before: %s\n' "$disk" >&2
 	echo used >"$disk"
 done
