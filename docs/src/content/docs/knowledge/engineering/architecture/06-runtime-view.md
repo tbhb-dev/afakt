@@ -32,7 +32,7 @@ Each piece of content has two parts: an object in the NATS object store, and a r
 
 Owners upload an input through `POST /api/v1/workload-inputs`, together with its size and SHA-256 digest, and receive a reference. Reading an input comes later, with a route that creates a workload on the server.
 
-Every start has two output streams, `stdout` and `stderr`, and each is in one of these states:
+Every instance has two output streams, `stdout` and `stderr`, and each is in one of these states:
 
 | State | Meaning |
 | --- | --- |
@@ -41,55 +41,55 @@ Every start has two output streams, `stdout` and `stderr`, and each is in one of
 | `empty` | As `complete`, with a size of zero. |
 | `missing` | Some of the stream can't come back anymore. |
 
-`GET /api/v1/workloads/{id}/starts/{start}` returns the state of both, and `outputMissing` for the whole start.
+`GET /api/v1/workloads/{id}/starts/{start}` (the route name on `main`) returns the state of both, and `outputMissing` for the whole instance.
 
-To send output, a worker posts one part at a time to `/v1/starts/{id}/output` on `link.sock`. It names itself, its run, and the reservation number, and it gives the stream, offset, and digest of the part. Only the worker that has claimed the start gets through, and each part has to follow directly on the last one. Sending the same part again gets the same answer.
+To send output, a worker posts one part at a time to `/v1/starts/{id}/output` (the route name on `main`) on `link.sock`. It names itself, its run, and the reservation number, and it gives the stream, offset, and digest of the part. Only the worker that has claimed the instance gets through, and each part has to follow directly on the last one. Sending the same part again gets the same answer.
 
 A part has at most 128 KiB. Streams take 320 parts and 8 MiB, and both of them together at most 12 MiB. Going beyond one of these marks the stream as `missing`, and the answer tells the worker to stop. Today's workers don't send output yet, and agent launches return their results another way.
 
 For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{stream}` with an offset and a size, also after the worker is gone. Each answer has at most 1 MiB of raw bytes and two headers. `Afakt-Output-End` says where it stops, and `Afakt-Output-State` names the state of the stream. Before the first byte leaves, the server checks the size and digest of every part. For a damaged or lost part, it returns `content-damaged` instead of a shorter answer. These bytes come from a guest. Their type is `application/octet-stream` with `nosniff`. Logs never contain them.
 
-## A claimed start
+## A claimed instance
 
 ### Entries in a report
 
-In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete and which `control` number the worker stored last. In the design, the server keeps each report open for up to 10 seconds and answers when that number changes. Its answer includes the full `reservations` and `stops` lists.
+In each report on `link.sock`, a named worker can list the instances that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete and which `control` number the worker stored last. In the design, the server keeps each report open for up to 10 seconds and answers when that number changes. Its answer includes the full `reservations` and `stops` lists.
 
-The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database keeps the progress of a preparation, and has no column for the phase yet.
+The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with an instance that it doesn't know, or that belongs to another worker. The database keeps the progress of a preparation, and has no column for the phase yet.
 
 ### Preparation
 
 Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare, with its ID, its run, and the reservation number. On `main`, the answer lists:
 
 - The image reference, as the workload's caller wrote it.
-- The digest that the start records for that image.
+- The digest that the instance records for that image.
 - The size of the guest.
 - The disks.
 
-Commands, environments, inputs, folders of repositories, and credentials stay on the server. In the design, the preparation answer also includes `workloadID`, the claim receipt includes `command` and any `llmProfile`, the worker fetches standard input after the claim, and instance credentials go directly to the supervisor when it requests them with its instance and claim. The server turns other senders away before it looks at the image. A start without a digest gets `image-not-resolved`, which today is every start, because the routes that create one don't exist yet.
+Commands, environments, inputs, folders of repositories, and credentials stay on the server. In the design, the preparation answer also includes `workloadID`, the claim receipt includes `command` and any `llmProfile`, the worker fetches standard input after the claim, and instance credentials go directly to the supervisor when it requests them with its instance and claim. The server turns other senders away before it looks at the image. An instance without a digest gets `image-not-resolved`, which today is every instance, because the routes that create one don't exist yet.
 
 ### Claim
 
-Before a worker boots anything, it claims the start on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In the design, it writes its intent to disk first and asks again every 10 seconds without an answer. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
+Before a worker boots anything, it claims the instance on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In the design, it writes its intent to disk first and asks again every 10 seconds without an answer. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
 
-A stored claim counts before any other check. If the answer got lost, the worker asks again and gets the same receipt, even from a server that restarted meanwhile. After a restart of the worker, its new run gets the receipt once it has registered with a report. The receipt also says whether somebody has stopped the start since. An ended start gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
+A stored claim counts before any other check. If the answer got lost, the worker asks again and gets the same receipt, even from a server that restarted meanwhile. After a restart of the worker, its new run gets the receipt once it has registered with a report. The receipt also says whether somebody has stopped the instance since. An ended instance gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
 
 Workers don't send claims yet.
 
 ### Refusal
 
-A worker that can't prepare a reserved start posts the reason and a short text to `/v1/starts/{id}/refusal`. What happens next depends on the reason:
+A worker that can't prepare a reserved instance posts the reason and a short text to `/v1/starts/{id}/refusal`. What happens next depends on the reason:
 
-- **The start can't run anywhere,** as with `image-not-found` or `image-invalid`. It ends as `failed` with that reason, and gives its room back.
-- **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. On `main`, the store records `retry_after` on the start, starting at a minute and doubling with each failure up to ten minutes. In the design, the scheduler can try another worker in its next pass. It leaves out the worker that refused until its retry time. The start keeps its age.
+- **The instance can't run anywhere,** as with `image-not-found` or `image-invalid`. It ends as `failed` with that reason, and gives its room back.
+- **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. On `main`, the store records `retry_after` on the instance row, starting at a minute and doubling with each failure up to ten minutes. In the design, the scheduler can try another worker in its next pass. It leaves out the worker that refused until its retry time. The instance keeps its age.
 
-`GET` on a withdrawn start shows it as `waiting`, with `refusal` and `retryAfter`. Sending the same refusal again doesn't change anything. After a claim, the server rejects it. In the design, a withdrawn start is eligible on the next pass. The worker that refused waits until its retry time.
+`GET` on a withdrawn instance shows it as `waiting`, with `refusal` and `retryAfter`. Sending the same refusal again doesn't change anything. After a claim, the server rejects it. In the design, a withdrawn instance is eligible on the next pass. The worker that refused waits until its retry time.
 
-### Input of a claimed start
+### Input of a claimed instance
 
-`GET /v1/starts/{id}/input` sends a worker the input of a start that it has claimed, after the same three values as above. Before the first byte leaves, the server reads the whole object from the content store and compares its size and digest with the record. Both travel in front of the content, as `Content-Length` and `Afakt-Content-Digest`.
+`GET /v1/starts/{id}/input` sends a worker the input of an instance that it has claimed, after the same three values as above. Before the first byte leaves, the server reads the whole object from the content store and compares its size and digest with the record. Both travel in front of the content, as `Content-Length` and `Afakt-Content-Digest`.
 
-- A start without an input gets 204.
+- An instance without an input gets 204.
 - Before the claim, for another worker or an old run, and after a stop or the end, the code is `input-not-accepted`.
 - A lost or damaged object is `input-damaged`.
 
@@ -105,27 +105,27 @@ A claim reserves room during silence. After a minute without a report, `GET` sho
 
 ### Outcome and end
 
-Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the start shows the outcome at once. Because the virtual machine may still exist, the start stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
+Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the instance shows the outcome at once. Because the virtual machine may still exist, the instance stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
 
-Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/end`. Beside what an outcome message has, it says whether a marker for the container existed. In one transaction, the server closes both output streams and ends the start, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `missing`, whatever the worker says.
+Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/end`. Beside what an outcome message has, it says whether a marker for the container existed. In one transaction, the server closes both output streams and ends the instance, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `missing`, whatever the worker says.
 
-A late or repeated end doesn't change anything, so a newer start of the same workload keeps its room.
+A late or repeated end doesn't change anything, so a newer instance of the same workload keeps its room.
 
 ### Stop
 
-To stop a start, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `terminationGrace` of up to 60 seconds in place of the default 10. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the start ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
+On `main`, to stop an instance, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `terminationGrace` of up to 60 seconds in place of the default 10. In the design, callers stop a one-off workload, cancel a task, or interrupt a conversation instead of stopping an instance directly. Internal stops sent to workers still identify the instance and reservation. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the instance ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
 
 ### Stops in the answer
 
-After ten seconds at the latest, each report gets its answer, with every pending stop of that worker. For each stop, it gives the start and the reservation number, and also why and with which `terminationGrace`. It also has the latest control number. The worker stores that number and repeats it in its next report. Until the server has the end, each answer has the stop again, so a lost answer doesn't lose a stop.
+After ten seconds at the latest, each report gets its answer, with every pending stop of that worker. For each stop, it gives the instance and the reservation number, and also why and with which `terminationGrace`. It also has the latest control number. The worker stores that number and repeats it in its next report. Until the server has the end, each answer has the stop again, so a lost answer doesn't lose a stop.
 
-Entries for a start that the server doesn't know get a stop as well, and so do entries for an ended start or another reservation. Each of these stops has the mark `unknown`. For one of them, the worker removes only the virtual machine of that start and reservation.
+Entries for an instance that the server doesn't know get a stop as well, and so do entries for an ended instance or another reservation. Each of these stops has the mark `unknown`. For one of them, the worker removes only the virtual machine of that instance and reservation.
 
 A new stop ends the wait of the open report at once. It doesn't if the report already repeats the stop's number, or has no number, so server and worker never go round in a quick loop. A replaced report gets an empty answer.
 
-### A lost start
+### A lost instance
 
-A report ends a claimed start as `lost` if it leaves the start out, but only under three conditions. Its list says that it's complete, it's the newest report of the worker's current run, and its control number is at least the one of the claim. In that case, an outcome that's already known stays, and each output stream that's still open becomes `missing`. To find out what the command did, somebody can still look at the files on the worker, because the server doesn't delete any. Silence isn't enough.
+A report ends a claimed instance as `lost` if it leaves the instance out, but only under three conditions. Its list says that it's complete, it's the newest report of the worker's current run, and its control number is at least the one of the claim. In that case, an outcome that's already known stays, and each output stream that's still open becomes `missing`. To find out what the command did, somebody can still look at the files on the worker, because the server doesn't delete any. Silence isn't enough.
 
 ## Model request
 
@@ -173,20 +173,20 @@ On `main`, a named worker also keeps the records of workloads from the server in
 
 1. It stores the control number of the last answer.
 2. It reads each of these folders: the lock first, then the records. Whatever it can't read, or finds contradicting another record, is no evidence, and the report then says that its list isn't complete and the worker isn't ready, with `WorkloadFoldersUnread`.
-3. It sends an entry for each start, until the server has had its last word and the virtual machine is gone. A virtual machine that isn't proven gone takes the worker's slot.
+3. It sends an entry for each instance, until the server has had its last word and the virtual machine is gone. A virtual machine that isn't proven gone takes the worker's slot.
 
 The supervisor of such a workload records what happens to its command, each record before the step that it allows:
 
-1. On `main`, the start and its reservation are in the folder before anything boots there. No worker launches such a workload yet. In the design, the reservation number and intent are on disk before the claim, and the receipt is on disk before the supervisor starts.
-2. Right after `container.create`, which doesn't start anything, the supervisor writes a marker with the start, the reservation, the attempt, and the identity of this boot. Without the marker on the disk, nothing starts, and nobody can attach. It says that a command may have run, and never that one has.
+1. On `main`, the instance and its reservation are in the folder before anything boots there. No worker launches such a workload yet. In the design, the reservation number and intent are on disk before the claim, and the receipt is on disk before the supervisor starts.
+2. Right after `container.create`, which doesn't start anything, the supervisor writes a marker with the instance, the reservation, the attempt, and the identity of this boot. Without the marker on the disk, nothing starts, and nobody can attach. It says that a command may have run, and never that one has.
 3. At the first successful answer to `container.start`, or at `container.exited` if that comes first, it takes the start time from the host's clock. It writes that once, and tries again after a failure.
 4. The exit status and the end time follow the start time onto the disk, once the main process has exited. The guest's own times don't count anywhere.
 
-Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. The worker then tells the server how each start ran, from the folders alone:
+Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. The worker then tells the server how each instance ran, from the folders alone:
 
-1. An exit status goes to the server at once, as an outcome. The server keeps the room of the start, because its virtual machine may still run.
+1. An exit status goes to the server at once, as an outcome. The server keeps the room of the instance, because its virtual machine may still run.
 2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. On `main`, with a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, it's `not-started`, because the command didn't run. In the design, without a marker the worker prepares the same instance again under the same number, and with a marker and no start time it reports `NotStarted` only if it can prove the command never ran and otherwise `Lost` ([Restart of a worker](workloads/scheduling.md#restart-of-a-worker)).
-3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the start out of its reports. The files stay.
+3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the instance out of its reports. The files stay.
 
 The design goes further:
 

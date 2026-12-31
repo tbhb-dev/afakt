@@ -28,7 +28,7 @@ Most of afakt's work runs in Temporal workflows. The [fault handling standard](.
 | Do only what can run twice | This goes for every activity. The server's Temporal worker can finish the activity and crash before Temporal hears about it. |
 | Notice silence | A [heartbeat](https://docs.temporal.io/encyclopedia/detecting-activity-failures) for long activities, and a time limit for each try of the others. |
 
-**A wait is the exception when its end isn't the activity's to decide.** For example, a start waits for a free worker, or a workflow waits for a workload that runs. A limit would give up on work that's still fine. The page of each workflow lists them. A message that has to arrive counts as work [that has to finish](#after-the-last-try).
+**A wait is the exception when its end isn't the activity's to decide.** For example, an instance waits for a free worker, or a workflow waits for a workload that runs. A limit would give up on work that's still fine. The page of each workflow lists them. A message that has to arrive counts as work [that has to finish](#after-the-last-try).
 
 ## Who reports
 
