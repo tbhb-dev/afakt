@@ -30,12 +30,6 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
-	// The spec keeps the sizes, so that every instance of the workload gets them.
-	request.Spec.Resources.Disks, err = domain.StoredDisks(request.Spec.Resources.Disks)
-	if err != nil {
-		return none, err
-	}
-
 	err = s.checkPlaceholderProviders(
 		ctx,
 		request.ProjectID,
@@ -166,6 +160,14 @@ func waitingWorkload(
 		record   workloads.WorkloadRecord
 		instance workloads.Instance
 	)
+
+	// The spec keeps the sizes, so that every instance of the workload gets them.
+	disks, err := domain.StoredDisks(request.Spec.Resources.Disks)
+	if err != nil {
+		return record, instance, err
+	}
+
+	request.Spec.Resources.Disks = disks
 
 	spec, specErr := json.Marshal(request.Spec)
 	command, commandErr := json.Marshal(request.Spec.Containers[0].Command)

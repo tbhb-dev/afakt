@@ -337,7 +337,9 @@ func (world *restart) create(ctx context.Context, token bool) {
 	request := workloads.CreateWorkloadRequest{
 		ProjectID: restartProject, Name: "demo", RequestKey: "key", TTL: time.Hour,
 		Spec: workloads.JobSpec{
-			Type: "job", Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
+			Type: "job", Resources: workloads.JobResources{
+				VCPUs: 1, Memory: "1GiB", Disks: workloads.JobDisks{Workspace: "", Scratch: ""},
+			},
 			Containers: []workloads.JobContainer{{
 				Name: containerCreate().Name, Image: "alpine@" + world.image(),
 				Command: []string{"agent"}, StdinContent: &input,
