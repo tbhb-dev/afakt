@@ -46,9 +46,9 @@ On Linux and Windows, the drivers are part of the programs that replace the old 
 
 On a Mac, the old job has ended, and nothing runs until someone tries again or signs in the next time. Severity is 2, because the job stays off until a person acts.
 
-A Linux timer stays stopped until someone tries again. If someone had enabled it before, it can also start at the next login. An interrupted removal can leave one of the job's two files behind.
+On Linux, the timer stops too. If someone had enabled it before, though, the user's manager can start it again at the next login, with whatever definition the files have by then. An interrupted removal can leave one of the job's two files behind.
 
-Windows keeps the old task if the change stops before Task Scheduler takes the new one. Either task runs again at its next time, so the job goes on. The temporary file with the definition can remain.
+Windows is different. It keeps the old task until Task Scheduler takes the new one, and either runs again at its next time. A temporary file can remain.
 
 ## Cause
 
@@ -69,7 +69,7 @@ None.
 
 ## Detection
 
-If the program takes too long, the error is `its last run hasn't ended after 10s: try again later`. On a full disk, it's the system's own error. If someone presses Control-C during the wait, the error ends in `end it: interrupt signal received`. A failed step on Linux shows its command, such as `systemctl --user restart`. A file that afakt can't write gives the system's own error. On Windows, look for `schtasks.exe /Create /TN` or `schtasks.exe /Run /TN`. After a crash, or if something ends the command by force, afakt doesn't report anything by itself, but the job's state says that it isn't on. No `afaktup` command shows that state yet. On a Mac, run `launchctl print gui/$(id -u)/dev.afakt.updater` to see it. For the job of `afaktup-next`, run `systemctl --user list-timers afakt-updater-next.timer` on Linux, or `schtasks /Query /TN \afakt\updater-next` on Windows.
+If the program takes too long, the error is `its last run hasn't ended after 10s: try again later`. On a full disk, it's the system's own error. If someone presses Control-C during the wait, the error ends in `end it: interrupt signal received`. A failed step on Linux shows its command, such as `systemctl --user restart`, and so does one on Windows, where you look for `schtasks.exe /Create /TN` or `schtasks.exe /Run /TN`. After a crash, or if something ends the command by force, afakt doesn't report anything by itself, but the job's state says that it isn't on. No `afaktup` command shows that state yet. On a Mac, run `launchctl print gui/$(id -u)/dev.afakt.updater` to see it. For the job of `afaktup-next`, run `systemctl --user list-timers afakt-updater-next.timer` on Linux, or `schtasks /Query /TN \afakt\updater-next` on Windows.
 
 ## Handling
 

@@ -40,7 +40,7 @@ afakt can have the system run one of its programs at an interval. Each system se
 
 - **macOS:** the job belongs to the session of its user at the screen. A login over the network isn't enough, and neither is another user at the screen.
 - **Linux:** the timer belongs to the user's `systemd` manager. That manager runs during a session of the user, also one over the network. With lingering, it doesn't need a session.
-- **Windows:** the task needs neither a session nor a stored password.
+- **Windows:** the task doesn't need a session. Task Scheduler runs it without a stored password.
 
 On Linux and Windows, the drivers are part of the programs that replace the old ones, such as `afaktup-next`. Those refuse `service enable updater` until they take over, so nothing turns such a job on yet.
 
@@ -82,7 +82,7 @@ On Linux, it enables the timer in the user's manager and reports what it found a
 
 Sign in at the screen of the Mac as the user who ran `afaktup service enable updater`. To drop the job instead, run `afaktup service disable updater`, which also works without that session.
 
-On Linux, run `loginctl enable-linger`, with `sudo` if it asks for that. If `afaktup` couldn't reach the user manager, sign in as that user over SSH or at the computer first.
+On Linux, run `loginctl enable-linger`. Add `sudo` if it asks. If `afaktup` couldn't reach the user manager at all, first sign in as that user, over SSH or at the computer, and then repeat the command that failed.
 
 If the message comes from `afakt-watchdog`, the server hangs, and signing in doesn't restart it. Follow [the steps for a server that stops answering](server-hangs.md#what-to-do) instead.
 

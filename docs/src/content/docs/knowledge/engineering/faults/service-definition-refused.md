@@ -48,11 +48,11 @@ x-afakt-code:
 
 `afaktup service enable updater` writes a per-user service definition and registers it with the system's service manager. On a Mac, that file is `~/Library/LaunchAgents/dev.afakt.updater.plist`, registered through `launchctl`. `afaktup service disable updater` unloads the job and deletes the file.
 
-On Linux and Windows, the drivers are part of the programs that replace the old ones, such as `afaktup-next`. There, the job is `updater-next`: the units `afakt-updater-next.service` and `afakt-updater-next.timer` for `systemd`, or the task `\afakt\updater-next` in Task Scheduler. Those programs refuse `service enable updater` until they take over, so today only `service disable updater` reaches the drivers.
+Linux and Windows get their drivers with the programs that replace the old ones, such as `afaktup-next`. There, the job is `updater-next`: the units `afakt-updater-next.service` and `afakt-updater-next.timer` for `systemd`, or the task `\afakt\updater-next` in Task Scheduler. That doesn't work yet. Until the new programs take over, they refuse `service enable updater`, so the one command that a person can run against either of these two drivers is `service disable updater`.
 
 ## Effect
 
-Unattended updates aren't enabled, or `afaktup service disable updater` stops without deleting the file. Existing installations keep working when updated by hand. Severity is 2, because unattended updates stay off until a person removes the conflict or fixes the cause.
+Unattended updates aren't enabled, or `afaktup service disable updater` stops without deleting the file. An existing installation still works, and a person can update it by hand at any time. That takes one command. Severity is 2, because unattended updates stay off until a person removes the conflict or fixes the cause.
 
 ## Cause
 
@@ -80,7 +80,7 @@ The `launchctl` messages go on with the arguments, the exit status, and the outp
 
 A foreign unit on Linux gives the same message as a foreign file. If a unit isn't a regular file, the error has its path and `invalid argument`. Without `systemd`, it starts with `systemd unavailable`. Look for `systemctl --user` in any other failure.
 
-For a foreign task on Windows, the message is `afaktup didn't write this task, so it stays: delete it first`. Any other failure shows the `schtasks.exe` command, its exit status, and its output in the system's language. Windows can refuse a process that isn't elevated. After a refused creation or removal, such a process adds `try it in an administrator's terminal`.
+For a foreign task on Windows, the message is `afaktup didn't write this task, so it stays: delete it first`. Any other failure shows the `schtasks.exe` command with its exit status. The output that follows uses the system's language. Windows can refuse a process that isn't elevated. After a refused creation or removal, such a process adds `try it in an administrator's terminal`.
 
 ## Handling
 
