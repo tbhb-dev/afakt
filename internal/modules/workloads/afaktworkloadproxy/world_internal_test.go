@@ -674,6 +674,20 @@ func launch(t *testing.T, change func(*handover.Values), early bool) *world {
 	return around
 }
 
+// handedOver is what the supervisor writes to the proxy, one document after the other.
+func handedOver(t *testing.T, document handover.Document, values handover.Values) *bytes.Buffer {
+	t.Helper()
+
+	sent := new(bytes.Buffer)
+
+	err := errors.Join(document.Encode(sent), values.Encode(sent))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return sent
+}
+
 // run starts the guest and the proxy, and waits for the proxy to say that the guest has signed in.
 func (w *world) run(
 	document handover.Document, values handover.Values,
@@ -682,13 +696,7 @@ func (w *world) run(
 	t := w.t
 	t.Helper()
 
-	var sent bytes.Buffer
-
-	err := errors.Join(document.Encode(&sent), values.Encode(&sent))
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	sent := handedOver(t, document, values)
 	hostEnd, guestEnd := socketPair(t.Context(), t)
 	supervisorEnd, controlEnd := socketPair(t.Context(), t)
 	w.control, w.guestEnd = supervisorEnd, guestEnd
@@ -697,8 +705,8 @@ func (w *world) run(
 	link := serverlink.New(serverlink.Config{Clock: serverlink.SystemClock{}, Log: log})
 
 	module, err := New(Deps{
-		Handover: &sent, Ready: io.Discard, Log: log, Link: link, Guests: only(hostEnd), Control: controlEnd,
-		Servers: noSockets(), Outside: w.outside, Roots: roots.pool(),
+		Handover: sent, Ready: io.Discard, Log: log, Link: link, Guests: only(hostEnd),
+		Control: controlEnd, Servers: noSockets(), Outside: w.outside, Roots: roots.pool(),
 	})
 	if err == nil {
 		err = module.ShutIn()

@@ -93,13 +93,18 @@ func (s onlySite) Dial(ctx context.Context, _ string, _ uint16) (interface {
 
 // document is the handover as the supervisor writes it on its proxy's standard input.
 type document struct {
-	WorkloadID       string       `json:"workloadId"`
-	LLMProfile       string       `json:"llmProfile"`
-	ServerSocket     string       `json:"serverSocket"`
-	HostCertificate  []byte       `json:"hostCertificate"`
-	HostKey          []byte       `json:"hostKey"`
-	GuestCertificate []byte       `json:"guestCertificate"`
-	Credentials      []credential `json:"credentials"`
+	WorkloadID       string   `json:"workloadId"`
+	LLMProfile       string   `json:"llmProfile"`
+	ServerSocket     string   `json:"serverSocket"`
+	HostCertificate  []byte   `json:"hostCertificate"`
+	HostKey          []byte   `json:"hostKey"`
+	GuestCertificate []byte   `json:"guestCertificate"`
+	Networks         []string `json:"networks"`
+}
+
+// values is what the supervisor writes after the document, once the proxy says that it's shut in.
+type values struct {
+	Credentials []credential `json:"credentials"`
 }
 
 type credential struct {
@@ -133,29 +138,31 @@ func workloadWithAToken(t *testing.T) *workloadsproxy.Module {
 	roots := x509.NewCertPool()
 	roots.AddCert(site.Certificate())
 
-	key, err := x509.MarshalPKCS8PrivateKey(identity.PrivateKey)
-	if err != nil {
+	// With all three connections given, nothing shuts this process in. The test uses none of them.
+	control, supervisor := net.Pipe()
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil || listener == nil {
 		t.Fatal(err)
+
+		return new(workloadsproxy.Module)
 	}
 
-	// What the supervisor gives its proxy. The keys of the link to the guest only have to be keys.
-	handover, err := json.Marshal(document{
-		WorkloadID: "wl_1", LLMProfile: "claude-code:main", ServerSocket: "/nowhere/link.sock",
-		HostCertificate: identity.Certificate[0], HostKey: key,
-		GuestCertificate: identity.Certificate[0],
-		Credentials: []credential{
-			{Name: "github", Kind: workloads.GitHubTokenKind, Token: githubToken},
-		},
+	t.Cleanup(func() {
+		_ = control.Close()
+		_ = supervisor.Close()
+		_ = listener.Close()
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	proxy, err := workloadsproxy.New(workloadsproxy.Deps{
-		Handover: bytes.NewReader(handover), Log: slog.New(slog.DiscardHandler),
-		Guests: nil, Control: nil, Link: nil, Servers: nil,
+		Handover: handedOver(t, identity), Ready: io.Discard, Log: slog.New(slog.DiscardHandler),
+		Guests: listener, Control: control, Link: nil, Servers: listener,
 		Outside: onlySite{address: site.Listener.Addr().String()}, Roots: roots,
 	})
+	if err == nil {
+		err = proxy.ShutIn()
+	}
+
 	if err != nil || proxy == nil {
 		t.Fatal(err)
 
@@ -163,6 +170,36 @@ func workloadWithAToken(t *testing.T) *workloadsproxy.Module {
 	}
 
 	return proxy
+}
+
+// handedOver is what the supervisor gives its proxy. The keys of the link to the guest only have to be keys, here
+// those of identity.
+func handedOver(t *testing.T, identity tls.Certificate) io.Reader {
+	t.Helper()
+
+	key, err := x509.MarshalPKCS8PrivateKey(identity.PrivateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	made, err := json.Marshal(document{
+		WorkloadID: "wl_1", LLMProfile: "claude-code:main", ServerSocket: "/nowhere/link.sock",
+		HostCertificate: identity.Certificate[0], HostKey: key,
+		GuestCertificate: identity.Certificate[0],
+		Networks:         []string{"127.0.0.1/8"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	given, err := json.Marshal(values{Credentials: []credential{
+		{Name: "github", Kind: workloads.GitHubTokenKind, Token: githubToken},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return bytes.NewReader(append(made, given...))
 }
 
 // The model proxy answers the host of a credential with what the module workloads gives it: the program's own
