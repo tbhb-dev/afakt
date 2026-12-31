@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -35,8 +36,8 @@ type Links struct {
 	theirGuests, theirControl, theirServers windows.Handle
 }
 
-// NewLinks makes the pipe that the guest's connections go over, the control pipe, and the pipe that those to the server
-// go over. It returns the supervisor's end of the control pipe.
+// NewLinks makes the pipe that the guest's connections go over, the control pipe, and the pipe that connections to the
+// server go over. It returns the supervisor's end of the control pipe, which the caller closes.
 func NewLinks() (*Links, net.Conn, error) {
 	var (
 		ours   [3]*sockets.Channel
@@ -87,7 +88,7 @@ func (*Links) Attach(*exec.Cmd) {}
 
 // Describe moves the proxy's ends of the pipes into the running proxy. It returns what the handover has to say about
 // them, where the guest's connections go, and where connections to the server go. Only from then on does sockets.Pass
-// make copies for that proxy, over either. Nothing is ever inheritable.
+// make copies for that proxy. Nothing is ever inheritable.
 func (l *Links) Describe(proxy *os.Process) ([]byte, *Guests, net.Conn, error) {
 	if l.guests == nil {
 		return nil, nil, nil, errLinksUsed
@@ -95,22 +96,22 @@ func (l *Links) Describe(proxy *os.Process) ([]byte, *Guests, net.Conn, error) {
 
 	var said proxyinherit.Handed
 
-	for _, end := range []struct {
-		handle *windows.Handle
-		moved  *uint64
-		what   string
-	}{
-		{&l.theirGuests, &said.Guests, "the pipe for the guest's connections"},
-		{&l.theirControl, &said.Control, "the control pipe"},
-		{&l.theirServers, &said.Servers, "the pipe for the server's connections"},
-	} {
-		moved, err := move(proxy, end.handle)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("give the proxy %s: %w", end.what, err)
-		}
-
-		*end.moved = uint64(moved)
+	guests, err := move(proxy, &l.theirGuests)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("give the proxy the pipe for the guest's connections: %w", err)
 	}
+
+	control, err := move(proxy, &l.theirControl)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("give the proxy the control pipe: %w", err)
+	}
+
+	servers, err := move(proxy, &l.theirServers)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("give the proxy the pipe for the server's connections: %w", err)
+	}
+
+	said.Guests, said.Control, said.Servers = uint64(guests), uint64(control), uint64(servers)
 
 	described, err := json.Marshal(said)
 	if err != nil {
@@ -120,10 +121,10 @@ func (l *Links) Describe(proxy *os.Process) ([]byte, *Guests, net.Conn, error) {
 	l.guests.To(proxy)
 	l.servers.To(proxy)
 
-	passer, servers := &Guests{Conn: l.guests}, l.servers
+	passer, serverPipe := &Guests{Conn: l.guests}, l.servers
 	l.guests, l.servers = nil, nil
 
-	return described, passer, servers, nil
+	return described, passer, serverPipe, nil
 }
 
 // move gives the handle at held to the running proxy, and returns its value there. It closes the supervisor's one,
@@ -186,30 +187,38 @@ func (l *Links) Close() error {
 	return failed
 }
 
-// SocketFile duplicates a connected socket, of the guest or of the server, without reading it. The caller closes the
-// copy. The connection stays the caller's.
+// Socket is a guest's accepted connection on its way to the proxy. It stays this process's until the caller closes
+// it.
+type Socket struct {
+	io.Closer
+
+	handle windows.Handle // The connection's own.
+}
+
+// Export takes over conn, the guest's connection, without reading it. It closes conn if it fails.
+func Export(conn net.Conn) (*Socket, error) {
+	handle, err := socketOf(conn)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("export the guest's socket: %w", err), conn.Close())
+	}
+
+	return &Socket{Closer: conn, handle: handle}, nil
+}
+
+// Guests is the supervisor's end of the pipe that the guest's connections go to the proxy over.
+type Guests struct{ net.Conn }
+
+// Pass sends socket to the proxy, and returns once the proxy has it. Only then may the caller close its own.
+func (g *Guests) Pass(socket *Socket) error { return sockets.PassHandle(g.Conn, socket.handle) }
+
+// SocketFile duplicates a connected socket, such as a TCP connection to the server, without reading it. The caller
+// closes the copy, which no child inherits. The connection stays the caller's.
 func SocketFile(conn net.Conn) (*os.File, error) {
-	socket, err := socketOf(conn)
-	if err != nil {
-		return nil, fmt.Errorf("export the socket: %w", err)
+	if socket, ok := conn.(interface{ File() (*os.File, error) }); ok {
+		return socket.File()
 	}
 
-	var copied windows.Handle
-
-	err = windows.DuplicateHandle(
-		windows.CurrentProcess(),
-		socket,
-		windows.CurrentProcess(),
-		&copied,
-		0,
-		false,
-		windows.DUPLICATE_SAME_ACCESS,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("export the socket: %w", err)
-	}
-
-	return os.NewFile(uintptr(copied), "socket"), nil
+	return nil, fmt.Errorf("export the socket: %w", os.ErrInvalid)
 }
 
 // socketOf returns the socket of conn, which stays conn's.

@@ -12,5 +12,8 @@ output-options:
   skip-prune: true
   # The formatter runs the go command, which a Bazel action doesn't have. apigen -generated does its work.
   skip-fmt: true
+  # signed_token.go defines this type so formatting or logging never reveals a token.
+  exclude-schemas:
+    - SignedToken
   # apigen writes it from the $ref lines that lead out of the group's folder.
   overlay: {path: overlay.yaml}

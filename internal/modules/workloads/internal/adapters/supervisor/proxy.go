@@ -193,10 +193,7 @@ func launchProxy(
 		err = handOver(toChild, document)
 		if err != nil {
 			_ = guests.Close()
-
-			if servers != nil {
-				_ = servers.Close()
-			}
+			_ = servers.Close()
 		}
 	}
 

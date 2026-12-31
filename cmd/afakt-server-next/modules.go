@@ -24,6 +24,7 @@ import (
 	agentsapi "go.tbhb.dev/afakt/internal/httpapi/agents"
 	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
+	workflowsapi "go.tbhb.dev/afakt/internal/httpapi/workflows"
 	agentsserver "go.tbhb.dev/afakt/internal/modules/agents/afaktserver"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
@@ -71,6 +72,10 @@ type moduleDeps struct {
 	server        serverSettings
 	// now is the clock of the authority, of joins and of the worker API's proofs.
 	now func() time.Time
+	// vouchClock is the clock of the 24 hours for which a supervisor renews without
+	// its worker. A test moves it alone, because the check of a token's own times
+	// reads the computer's clock, so a token can't be signed hours away from it.
+	vouchClock func() time.Time
 }
 
 // moduleStarter starts a module before listeners open. When a later start fails,
@@ -89,8 +94,10 @@ type moduleHooks struct {
 	linkWatches []string //exhaustruct:optional
 	// apiLimits has the API routes whose bodies can be over the usual limit.
 	apiLimits map[string]int64 //exhaustruct:optional
-	// workerAPI is what the address for workers serves. Nil without an origin.
-	workerAPI *workerAPI //exhaustruct:optional
+	// workerAPI and workloadAPI are what the addresses for workers and for
+	// supervisors serve. Both are nil without the origins.
+	workerAPI   *remoteAPI //exhaustruct:optional
+	workloadAPI *remoteAPI //exhaustruct:optional
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -295,6 +302,7 @@ func registerAPIRoutes(
 
 	secretsHandler.RegisterHTTP(mux)
 	modelsHandler.RegisterHTTP(mux)
+	workflowsapi.RegisterHTTP(mux, log.With("api", "workflows"))
 
 	return nil
 }
@@ -375,7 +383,8 @@ type program struct {
 	linkStreams []string
 	linkWatches []string
 	apiLimits   map[string]int64
-	workerAPI   *workerAPI // Nil without an origin.
+	workerAPI   *remoteAPI // Nil without the origins.
+	workloadAPI *remoteAPI
 }
 
 func build(
@@ -415,6 +424,7 @@ func build(
 			version:       version,
 			server:        cfg.server,
 			now:           time.Now,
+			vouchClock:    time.Now,
 		})
 		if err != nil {
 			bus.Stop()
@@ -434,5 +444,6 @@ func build(
 		linkWatches: hooks.linkWatches,
 		apiLimits:   hooks.apiLimits,
 		workerAPI:   hooks.workerAPI,
+		workloadAPI: hooks.workloadAPI,
 	}, nil
 }

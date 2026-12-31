@@ -49,6 +49,17 @@ func (a *workerAudit) Issued(
 	return a.identities.Log(ctx, record)
 }
 
+// Reissued records a token that a worker got for a supervisor. It has no token.
+func (a *workerAudit) Reissued(ctx context.Context, token workerapi.Reissued) error {
+	var record audit.Record
+
+	record.Action, record.WorkerID = identityactions.TokenReissued(), token.WorkerID
+	record.WorkloadInstanceID, record.TokenJTI = token.InstanceID, token.TokenJTI
+	record.Address = token.Address
+
+	return a.identities.Log(ctx, record)
+}
+
 // Refused records a refused proof, unless one like it has a record already.
 func (a *workerAudit) Refused(
 	ctx context.Context, route, address string, refusal workerapi.RefusalError,

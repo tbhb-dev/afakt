@@ -59,7 +59,7 @@ func TestProgramManagesWorkers(t *testing.T) {
 		status       int
 		output, note []string
 	}{
-		{listVerb, 0, []string{"NAME", standInName, "true", "linux", "amd64"}, nil},
+		{listVerb, 0, []string{"NAME", standInName, "true", guestOS, "amd64"}, nil},
 		{listVerb + " --json", 0, []string{`"schema_version":"v1"`, `"name":"stand-in"`}, nil},
 		{"label stand-in network=home", 0, []string{"network=home\n"}, nil},
 		{"cordon stand-in", 0, []string{"Cordoned the worker stand-in (" + fixtureWorker}, nil},
@@ -119,9 +119,9 @@ func createPlainWorkload(t *testing.T, socket string) workloads.Workload {
 	var spec workloads.WorkloadSpec
 
 	spec.Type = workloads.WorkloadSpecTypeJob
-	spec.Resources = workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"}
+	spec.Resources = workloads.WorkloadResources{Vcpus: 2, Memory: guestMemory}
 	spec.Containers = []workloads.WorkloadContainer{{
-		Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
+		Name: mainContainer, Image: "alpine@sha256:" + strings.Repeat("1", 64),
 		Command: []string{"true"}, StdinContent: nil,
 	}}
 

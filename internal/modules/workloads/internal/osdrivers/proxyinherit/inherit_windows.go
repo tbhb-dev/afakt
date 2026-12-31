@@ -31,13 +31,14 @@ var _ error = syscall.Errno(0)
 
 var werSetFlags = windows.NewLazySystemDLL("kernel32.dll").NewProc("WerSetFlags")
 
-// Handed is what the handover says about the proxy's three pipes, as handles in the proxy's process.
+// Handed is what the handover says about the proxy's three connections: the handles of its ends of three pipes, in the
+// proxy's process.
 type Handed struct {
-	// Guests is the end of the pipe that the guest's connections come over.
+	// Guests is the pipe that the guest's connections come over.
 	Guests uint64 `json:"guests"`
-	// Control is the end of the pipe to the supervisor.
+	// Control is the supervisor's pipe.
 	Control uint64 `json:"control"`
-	// Servers is the end of the pipe that the sockets connected to the server come over.
+	// Servers is the pipe that the sockets connected to the server come over.
 	Servers uint64 `json:"servers"`
 }
 
@@ -68,7 +69,8 @@ func Inherit(described []byte) (net.Listener, net.Conn, net.Listener, error) {
 	guests, err := passed(said.Guests, "guests")
 	if err != nil {
 		return nil, nil, nil, errors.Join(
-			fmt.Errorf("the guest's connections: %w", err), control.Close(),
+			fmt.Errorf("the guest's connections: %w", err),
+			control.Close(),
 		)
 	}
 

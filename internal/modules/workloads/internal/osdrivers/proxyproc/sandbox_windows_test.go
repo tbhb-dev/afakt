@@ -107,7 +107,7 @@ func TestHandoverToTheSandbox(t *testing.T) {
 	pass(t, guests, stray)
 	pass(t, guests, accepted)
 	expect(t, output, "ready\n")
-	passServer(t, servers, "tcp")
+	passServer(t, servers, "from the server")
 	check(t, guests.Close())
 	check(t, control.SetDeadline(time.Now().Add(limited)))
 

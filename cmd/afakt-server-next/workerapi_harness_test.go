@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A running server with its worker API on loopback, and a worker of the tests' own.
+// A running server with its worker API and workload API on loopback, and a worker of
+// the tests' own.
 
 package main
 
@@ -41,14 +42,16 @@ import (
 
 const (
 	pastedOrigin = "https://worker-api.example.test:9440"
-	testVersion  = "test"
-	joinPath     = "/v1/join"
-	renewPath    = "/v1/token"
-	whoamiPath   = "/v1/whoami"
-	grantsPath   = "/api/v1/worker-tokens"
-	workersPath  = "/api/v1/workers"
-	csrBlockType = "CERTIFICATE REQUEST"
-	startLimit   = 60 * time.Second
+	// The address that the server says supervisors use.
+	supervisorOrigin = "https://workload-api.example.test:9441"
+	testVersion      = "test"
+	joinPath         = "/v1/join"
+	renewPath        = "/v1/token"
+	whoamiPath       = "/v1/whoami"
+	grantsPath       = "/api/v1/worker-tokens"
+	workersPath      = "/api/v1/workers"
+	csrBlockType     = "CERTIFICATE REQUEST"
+	startLimit       = 60 * time.Second
 )
 
 // testClock is the computer's clock, moved by as much as a test says.
@@ -112,19 +115,22 @@ type testServer struct {
 	dir   string
 	key   string // The file of the secret store's key.
 	clock *testClock
-	log   *serverLog
-	args  []string // Beside the data folder and the health address.
+	// vouched is the clock of the 24 hours of a supervisor's renewals.
+	vouched *testClock
+	log     *serverLog
+	args    []string // Beside the data folder and the health address.
 
 	// Set by the server's wiring before it listens.
 	keys   secrets.ServerKeys
 	db     *database.DB
 	issuer authorityIssuer
 
-	address string // Of the worker API, as https://host:port.
-	cancel  context.CancelFunc
-	done    chan int
-	code    int
-	ended   bool
+	address   string // Of the worker API, as https://host:port.
+	workloads string // Of the workload API, in the same form.
+	cancel    context.CancelFunc
+	done      chan int
+	code      int
+	ended     bool
 
 	// Every answer of the server, apart from those that carry a pasted string.
 	answers []string
@@ -149,18 +155,22 @@ func newTestServer(t *testing.T) *testServer {
 	// The server has to make its folder itself: on Windows, it takes only one that afakt
 	// has made.
 	server.t, server.dir, server.key = t, filepath.Join(folder, "d"), key
-	server.clock, server.log = new(testClock), new(serverLog)
+	server.clock, server.vouched, server.log = new(testClock), new(testClock), new(serverLog)
 
 	return server
 }
 
-// workerAPIArgs are the flags of a server with a worker API on a free port.
+// workerAPIArgs are the flags of a server with a worker API and a workload API, each
+// on a free port.
 func (s *testServer) workerAPIArgs() []string {
 	return []string{
 		"--secrets-key-file=" + s.key,
 		"--worker-api-origin=" + pastedOrigin,
 		"--worker-api-address=127.0.0.1",
 		"--worker-api-port=0",
+		"--workload-api-origin=" + supervisorOrigin,
+		"--workload-api-address=127.0.0.1",
+		"--workload-api-port=0",
 	}
 }
 
@@ -179,7 +189,7 @@ func startWorkerAPI(t *testing.T) *testServer {
 func (s *testServer) modules() moduleSet {
 	mods := defaultModules()
 	mods.register = func(deps moduleDeps) (moduleHooks, error) {
-		deps.now = s.clock.Now
+		deps.now, deps.vouchClock = s.clock.Now, s.vouched.Now
 
 		module, hooks, err := wireModules(deps)
 		if err != nil {
@@ -230,13 +240,17 @@ func (s *testServer) start(args ...string) {
 
 	listeners := []string{"api", "link", "health"}
 	if s.hasOrigin() {
-		listeners = append(listeners, workerAPIListener)
+		listeners = append(listeners, workerAPIListener, workloadAPIListener)
 	}
 
 	for _, listener := range listeners {
 		address := s.await(listener)
-		if listener == workerAPIListener {
+
+		switch listener {
+		case workerAPIListener:
 			s.address = "https://" + address
+		case workloadAPIListener:
+			s.workloads = "https://" + address
 		}
 	}
 }
@@ -337,17 +351,32 @@ func newAnswer(status int, header http.Header, body []byte) answer {
 
 // admin sends a request of the operator, on the server's Unix socket.
 func (s *testServer) admin(method, path string, header ...string) answer {
+	s.t.Helper()
+
+	return s.adminWith(method, path, nil, header...)
+}
+
+// adminWith is [testServer.admin] with a JSON body, unless content is nil.
+func (s *testServer) adminWith(
+	method, path string, content []byte, header ...string,
+) answer {
 	var none answer
 
 	s.t.Helper()
 
 	client := unixClient(filepath.Join(s.dir, apiSocketFile))
 
-	request, err := http.NewRequestWithContext(s.t.Context(), method, "http://unix"+path, nil)
+	request, err := http.NewRequestWithContext(
+		s.t.Context(), method, "http://unix"+path, bytes.NewReader(content),
+	)
 	if err != nil || request == nil {
 		s.t.Fatal(err)
 
 		return none
+	}
+
+	if content != nil {
+		request.Header.Set("Content-Type", "application/json")
 	}
 
 	setHeaders(request, header)

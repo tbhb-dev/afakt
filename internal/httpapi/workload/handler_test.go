@@ -109,7 +109,7 @@ func TestCredentials(t *testing.T) {
 			module := &claims{nil, nil, row.credentials, nil}
 			answer, log := ask(t.Context(), t, module, target(instanceID, workerID, "3", "2"))
 
-			if answer.Code != http.StatusOK || answer.Header().Get("Cache-Control") != "no-store" ||
+			if answer.Code != http.StatusOK || answer.Header().Get("Cache-Control") != noStore ||
 				strings.TrimSpace(answer.Body.String()) != row.body {
 				t.Errorf("got %d, %q, %s", answer.Code, answer.Header(), answer.Body)
 			}
@@ -157,7 +157,7 @@ func TestRefusals(t *testing.T) {
 		"CredentialsNotAccepted": {workloads.ErrClaimRefused, http.StatusConflict, false},
 		"NotFound":               {workloads.ErrWorkloadNotFound, http.StatusNotFound, false},
 		"CredentialsUnavailable": {cause, http.StatusServiceUnavailable, false},
-		"DatabaseUnavailable":    {errLocked, http.StatusServiceUnavailable, true},
+		noDatabase:               {errLocked, http.StatusServiceUnavailable, true},
 	} {
 		t.Run(code, func(t *testing.T) {
 			t.Parallel()
@@ -311,7 +311,7 @@ func TestAnswerGoSyntax(t *testing.T) {
 		Body: api.Credentials{Credentials: api.CredentialList{
 			{Kind: workloads.GitHubTokenKind, Name: secretName, Token: madeUp, Placeholder: nil},
 		}},
-		Headers: workload.GetInstanceCredentials200ResponseHeaders{CacheControl: "no-store"},
+		Headers: workload.GetInstanceCredentials200ResponseHeaders{CacheControl: noStore},
 	}
 
 	got := fmt.Sprintf("%#v", answer)

@@ -8,12 +8,14 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -182,6 +184,74 @@ func TestThePortClosesWithoutAReceipt(t *testing.T) {
 	case <-done:
 	case <-ctx.Done():
 		t.Error("the port still waits for the workload proxy")
+	}
+}
+
+// Safety: the guest's connection gets closed when the boot ends before the handover, and when it ends during it. The
+// proxy of the second never takes the connection, so the race detector sees a close that doesn't wait for the handover.
+func TestABootThatFailsClosesTheGuestsConnection(t *testing.T) {
+	t.Parallel()
+
+	for name, broken := range map[string]struct {
+		proxy func(*world)
+		want  error
+		boots bool // Nothing of a guest exists before the machine boots.
+	}{
+		"before the handover": {
+			func(fixture *world) { fixture.supervisor.Proxy = fixture.dir + "/absent" }, os.ErrNotExist, false,
+		},
+		"during the handover": {func(*world) {}, vmprovider.ErrDisconnected, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, fixture := newBrokenWorld(t, "never-signed-in")
+			fixture.silent = true
+			broken.proxy(fixture)
+
+			instance := fixture.instance(ctx, http.StatusOK)
+			listener, booted := guestOf(t, instance), false
+			instance.PowerOn = func() (net.Listener, error) {
+				booted = true
+
+				return listener, nil
+			}
+
+			guest, err := dialPort(ctx, listener)
+			if err != nil || guest == nil {
+				panic(err) // nilaway doesn't know that t.Fatal ends the test.
+			}
+
+			t.Cleanup(func() { _ = guest.Close() })
+
+			session, err := fixture.supervisor.Supervise(ctx, instance)
+			if session != nil || !errors.Is(err, broken.want) {
+				t.Fatalf("got %v", err)
+			}
+
+			if booted != broken.boots {
+				t.Fatalf("the machine booted: %v", booted)
+			}
+
+			if booted {
+				guestConnectionCloses(t, guest)
+			}
+		})
+	}
+}
+
+// guestConnectionCloses fails the test unless the supervisor and its proxy close the other end of conn.
+func guestConnectionCloses(t *testing.T, conn net.Conn) {
+	t.Helper()
+
+	err := conn.SetReadDeadline(time.Now().Add(testLimit))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = conn.Read(make([]byte, 1))
+	if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+		t.Errorf("the guest's connection is still open: %v", err)
 	}
 }
 
