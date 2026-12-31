@@ -27,7 +27,7 @@ func TestInput(t *testing.T) {
 		client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
 			checkRoute(t, req, http.MethodGet, "/v1/workload-instances/one/input")
 
-			if req.URL.RawQuery != "id=worker&reservation=5&run=2" {
+			if req.URL.RawQuery != "id=worker&run=2&reservation=5" {
 				t.Errorf("query = %s", req.URL.RawQuery)
 			}
 

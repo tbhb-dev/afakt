@@ -39,7 +39,9 @@ func (i *testInput) write(data []byte) (int, error) {
 		return 0, errNoRead
 	}
 
-	return i.got.Write(data) //nolint:wrapcheck // A buffer's write never fails.
+	count, err := i.got.Write(data)
+
+	return count, errors.Join(err)
 }
 
 func (i *testInput) end() {
