@@ -392,6 +392,13 @@ func TestPastedCommand(t *testing.T) {
 		t.Fatalf("no command in %q", stdout)
 	}
 
+	pasteInto(t, echo)
+}
+
+// pasteInto gives the line to each shell, which has to write the string back.
+func pasteInto(t *testing.T, echo string) {
+	t.Helper()
+
 	end := "\n"
 	if runtime.GOOS == windows {
 		end = "\r\n"
