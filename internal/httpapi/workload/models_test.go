@@ -18,24 +18,11 @@ import (
 type ending struct {
 	*standIn
 
-	at, steps       int
+	at, steps int
+	//exhaustruct:optional
 	entered, passed int
 	ended, lived    bool
 	cut             context.CancelFunc
-}
-
-func (e *ending) step() {
-	e.steps++
-
-	if e.steps != e.at {
-		return
-	}
-
-	e.ended = true
-
-	if e.cut != nil {
-		e.cut()
-	}
 }
 
 func (e *ending) Current(
@@ -76,16 +63,30 @@ func (*ending) RefuseModelRequest(writer http.ResponseWriter, status int, _, _ s
 	writer.WriteHeader(status)
 }
 
+func (e *ending) step() {
+	e.steps++
+
+	if e.steps != e.at {
+		return
+	}
+
+	e.ended = true
+
+	if e.cut != nil {
+		e.cut()
+	}
+}
+
 // Never: a request that stays open because its instance ended during its check.
 // Wherever in the check the end comes, the request is refused, or its context ends.
 func TestModelRequestEndsDuringItsCheck(t *testing.T) {
 	t.Parallel()
 
 	// 0 is no end at all, and each other number is one step of the check.
-	for at := range 4 {
-		stand := &ending{
-			standIn: &standIn{now: time.Now(), vouched: time.Now()}, at: at,
-		}
+	for point := range 4 {
+		stand := new(ending)
+		stand.standIn, stand.at = new(standIn), point
+		stand.now, stand.vouched = time.Now(), time.Now()
 
 		address := listen(t, &workload.API{
 			Proofs: stand, Instances: stand, Requests: stand, Models: stand, Authority: stand,
@@ -94,15 +95,15 @@ func TestModelRequestEndsDuringItsCheck(t *testing.T) {
 		status := askModel(t, address+"/v1/llm/requests")
 
 		if stand.ended && stand.lived {
-			t.Errorf("an end after step %d leaves the request open", at)
+			t.Errorf("an end after step %d leaves the request open", point)
 		}
 
-		if at == 0 && !stand.lived {
+		if point == 0 && !stand.lived {
 			t.Errorf("without an end, the request doesn't get through: %d", status)
 		}
 
 		if stand.entered != stand.passed {
-			t.Errorf("an end after step %d: %d entered, %d released", at, stand.entered,
+			t.Errorf("an end after step %d: %d entered, %d released", point, stand.entered,
 				stand.passed)
 		}
 	}

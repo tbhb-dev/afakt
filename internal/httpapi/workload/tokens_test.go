@@ -49,7 +49,11 @@ func (s *standIn) Token(
 }
 
 func (s *standIn) Current(context.Context, string, int64) (workloads.CurrentInstance, error) {
-	return workloads.CurrentInstance{ID: instanceID, ProjectID: "project_x", LLMProfile: "claude-code:x"},
+	return workloads.CurrentInstance{
+			ID:         instanceID,
+			ProjectID:  "project_x",
+			LLMProfile: "claude-code:x",
+		},
 		s.current
 }
 
@@ -320,12 +324,15 @@ func TestNewNeedsWhatTheWorkloadAPINeeds(t *testing.T) {
 
 	for name, without := range map[string]func(*workload.API){
 		"proofs":    func(api *workload.API) { api.Proofs = nil },
+		"requests":  func(api *workload.API) { api.Requests = nil },
+		"models":    func(api *workload.API) { api.Models = nil },
 		"instances": func(api *workload.API) { api.Instances = nil },
 		"authority": func(api *workload.API) { api.Authority = nil },
 		"clock":     func(api *workload.API) { api.VouchClock = nil },
 	} {
 		api := &workload.API{
-			Proofs: stand, Instances: stand, Authority: stand, VouchClock: clock,
+			Proofs: stand, Instances: stand, Requests: stand, Models: stand, Authority: stand,
+			VouchClock: clock,
 		}
 		without(api)
 

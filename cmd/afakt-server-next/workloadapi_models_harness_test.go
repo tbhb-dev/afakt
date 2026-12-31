@@ -8,13 +8,13 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -38,6 +38,9 @@ const (
 	secondary = "claude-code:secondary"
 
 	gatewayCode = "Afakt-Llm-Gateway-Error"
+	// The codes of the refusals of a caller.
+	tokenInvalid  = "token-invalid"
+	otherInstance = "instance-not-current"
 
 	// A request body that the provider answers at once, and in full.
 	whole       = "whole"
@@ -74,12 +77,10 @@ func startModelProvider(t *testing.T) *modelProvider {
 	t.Helper()
 
 	key := newKey(t)
-	template := &x509.Certificate{
-		Subject:      pkix.Name{CommonName: "api.anthropic.com"},
-		DNSNames:     []string{"api.anthropic.com"},
-		NotAfter:     time.Now().Add(time.Hour),
-		SerialNumber: nil,
-	}
+
+	template := new(x509.Certificate)
+	template.SerialNumber, template.NotAfter = big.NewInt(1), time.Now().Add(time.Hour)
+	template.DNSNames = []string{"api.anthropic.com"}
 
 	der, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
 	if err != nil {
@@ -91,13 +92,17 @@ func startModelProvider(t *testing.T) *modelProvider {
 		t.Fatal(err)
 	}
 
-	provider := &modelProvider{roots: x509.NewCertPool(), arrived: make(chan *modelCall, 256)}
+	provider := new(modelProvider)
+	provider.roots, provider.arrived = x509.NewCertPool(), make(chan *modelCall, 256)
 	provider.roots.AddCert(certificate)
+
+	config := new(tls.Config)
+	config.Certificates = make([]tls.Certificate, 1)
+	pair := &config.Certificates[0]
+	pair.Certificate, pair.PrivateKey = [][]byte{der}, key
+
 	provider.server = httptest.NewUnstartedServer(provider)
-	provider.server.TLS = &tls.Config{
-		MinVersion:   tls.VersionTLS12,
-		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
-	}
+	provider.server.TLS = config
 	provider.server.StartTLS()
 	t.Cleanup(func() {
 		provider.server.CloseClientConnections()
@@ -110,6 +115,7 @@ func startModelProvider(t *testing.T) *modelProvider {
 func (p *modelProvider) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	p.calls.Add(1)
 	p.open.Add(1)
+
 	defer p.open.Add(-1)
 
 	body, err := io.ReadAll(request.Body)
@@ -128,6 +134,7 @@ func (p *modelProvider) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		path:          request.URL.RequestURI(), body: string(body),
 		pieces: make(chan string, 8), closed: make(chan struct{}),
 	}
+
 	defer close(call.closed)
 
 	if call.body == whole {
@@ -164,6 +171,19 @@ func (p *modelProvider) route() *modelsserver.Provider {
 	}
 }
 
+// onlyOpen waits until so many of the gateway's requests are open, and no more.
+func (p *modelProvider) onlyOpen(t *testing.T, want int64) {
+	t.Helper()
+
+	for deadline := time.Now().Add(cutLimit); p.open.Load() != want; {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d requests to the provider are open, want %d", p.open.Load(), want)
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+}
+
 // next is the next call that reached the provider.
 func (p *modelProvider) next(t *testing.T) *modelCall {
 	t.Helper()
@@ -189,18 +209,20 @@ type gatewaySecrets interface {
 // watchedSecrets counts what the gateway asks of the secret store, and can hold up
 // a value.
 type watchedSecrets struct {
-	inner gatewaySecrets
-	asked atomic.Int64
+	inner gatewaySecrets //exhaustruct:optional
+	asked atomic.Int64   //exhaustruct:optional
 	// hold keeps each grant waiting until it's closed, if it isn't nil. waiting
 	// gets one for each.
-	hold    atomic.Pointer[chan struct{}]
+	hold    atomic.Pointer[chan struct{}] //exhaustruct:optional
 	waiting chan struct{}
 }
 
-func (w *watchedSecrets) ReadSecret(ctx context.Context, id string) (secrets.Secret, error) {
+func (w *watchedSecrets) ReadSecret(
+	ctx context.Context, secretID string,
+) (secrets.Secret, error) {
 	w.asked.Add(1)
 
-	return w.inner.ReadSecret(ctx, id)
+	return w.inner.ReadSecret(ctx, secretID)
 }
 
 func (w *watchedSecrets) GetSecretsByIDs(
@@ -211,7 +233,9 @@ func (w *watchedSecrets) GetSecretsByIDs(
 	return w.inner.GetSecretsByIDs(ctx, ids)
 }
 
-func (w *watchedSecrets) GrantForProfile(ctx context.Context, id string) (secrets.Grant, error) {
+func (w *watchedSecrets) GrantForProfile(
+	ctx context.Context, secretID string,
+) (secrets.Grant, error) {
 	w.asked.Add(1)
 
 	if hold := w.hold.Load(); hold != nil {
@@ -223,13 +247,13 @@ func (w *watchedSecrets) GrantForProfile(ctx context.Context, id string) (secret
 		}
 	}
 
-	return w.inner.GrantForProfile(ctx, id)
+	return w.inner.GrantForProfile(ctx, secretID)
 }
 
-func (w *watchedSecrets) Refresh(ctx context.Context, id string, version uint64) error {
+func (w *watchedSecrets) Refresh(ctx context.Context, secretID string, version uint64) error {
 	w.asked.Add(1)
 
-	return w.inner.Refresh(ctx, id, version)
+	return w.inner.Refresh(ctx, secretID, version)
 }
 
 // modelRig is a server with a provider, two LLM profiles and a worker.
@@ -359,25 +383,48 @@ type modelAnswer struct {
 	broke  error // Nil for a complete answer.
 }
 
+func (a modelAnswer) String() string {
+	return fmt.Sprintf("%d %q %s %v", a.status, a.header.Get(gatewayCode), a.body, a.broke)
+}
+
 // is says whether the answer is a refusal of the server with this status and code.
 func (a modelAnswer) is(status int, code string) bool {
 	return a.broke == nil && a.status == status && a.header.Get(gatewayCode) == code &&
 		strings.Contains(a.body, "afakt LLM gateway: ")
 }
 
-func (a modelAnswer) String() string {
-	return fmt.Sprintf("%d %q %s %v", a.status, a.header.Get(gatewayCode), a.body, a.broke)
+// opened is an answer whose head has arrived, or the error in place of one.
+type opened struct {
+	status int
+	header http.Header
+	body   io.ReadCloser // Nil with an error.
+	err    error
+}
+
+// read reads an answer to where it ends.
+func (o opened) read() modelAnswer {
+	if o.err != nil {
+		return modelAnswer{status: 0, header: http.Header{}, body: "", broke: o.err}
+	}
+
+	defer func() { _ = o.body.Close() }()
+
+	body, err := io.ReadAll(o.body)
+
+	return modelAnswer{status: o.status, header: o.header, body: string(body), broke: err}
 }
 
 // send sends a model request as a proxy does. A change can make it another.
-func (r *modelRig) send(
-	token string, message io.Reader, change ...func(*http.Request),
-) (*http.Response, error) {
+func (r *modelRig) send(token string, message io.Reader, change ...func(*http.Request)) opened {
+	var none opened
+
 	request, err := http.NewRequestWithContext(
 		r.t.Context(), http.MethodPost, r.workloads+modelPath, message,
 	)
-	if err != nil {
-		return nil, fmt.Errorf("make the request: %w", err)
+	if err != nil || request == nil {
+		none.err = fmt.Errorf("make the request: %w", err)
+
+		return none
 	}
 
 	request.Header.Set("Content-Type", "message/http")
@@ -392,31 +439,23 @@ func (r *modelRig) send(
 	}
 
 	response, err := r.client.Do(request)
-	if err != nil {
-		return nil, fmt.Errorf("send: %w", err)
+	if err != nil || response == nil {
+		none.err = fmt.Errorf("send: %w", err)
+
+		return none
 	}
 
-	return response, nil
-}
+	// A stream stays open until the test ends.
+	r.t.Cleanup(func() { _ = response.Body.Close() })
 
-// read reads an answer to where it ends.
-func read(response *http.Response, err error) modelAnswer {
-	if err != nil {
-		return modelAnswer{status: 0, header: http.Header{}, body: "", broke: err}
-	}
-
-	defer func() { _ = response.Body.Close() }()
-
-	body, err := io.ReadAll(response.Body)
-
-	return modelAnswer{
-		status: response.StatusCode, header: response.Header, body: string(body), broke: err,
+	return opened{
+		status: response.StatusCode, header: response.Header, body: response.Body, err: nil,
 	}
 }
 
 // ask sends a model request, and reads its answer. Only the test's goroutine calls it.
 func (r *modelRig) ask(token string, message io.Reader, change ...func(*http.Request)) modelAnswer {
-	got := read(r.send(token, message, change...))
+	got := r.send(token, message, change...).read()
 	r.answers = append(r.answers, got.body)
 
 	return got
@@ -426,7 +465,7 @@ func (r *modelRig) ask(token string, message io.Reader, change ...func(*http.Req
 func (r *modelRig) later(token string, message io.Reader) <-chan modelAnswer {
 	done := make(chan modelAnswer, 1)
 
-	go func() { done <- read(r.send(token, message)) }()
+	go func() { done <- r.send(token, message).read() }()
 
 	return done
 }
@@ -456,36 +495,27 @@ func (r *modelRig) stream(token string) stream {
 	r.t.Helper()
 
 	// The head of the answer arrives with its first piece.
-	started := make(chan *http.Response, 1)
+	started := make(chan opened, 1)
 
-	go func() {
-		response, err := r.send(token, harnessRequest("stream"))
-		if err != nil {
-			response = nil
-		}
-
-		started <- response
-	}()
+	go func() { started <- r.send(token, harnessRequest("stream")) }()
 
 	call := r.provider.next(r.t)
 	call.pieces <- "data: one\n"
 
-	var response *http.Response
+	var answer opened
 
 	select {
-	case response = <-started:
+	case answer = <-started:
 	case <-time.After(startLimit):
 	}
 
-	if response == nil || response.StatusCode != http.StatusOK {
-		r.t.Fatalf("no stream: %+v", response)
+	if answer.body == nil || answer.status != http.StatusOK {
+		r.t.Fatalf("no stream: %d %v", answer.status, answer.err)
 
 		return stream{call: nil, body: nil}
 	}
 
-	r.t.Cleanup(func() { _ = response.Body.Close() })
-
-	running := stream{call: call, body: response.Body}
+	running := stream{call: call, body: answer.body}
 	running.expect(r.t, "data: one\n")
 
 	return running
@@ -508,6 +538,7 @@ func (s stream) goesOn(t *testing.T) {
 	t.Helper()
 
 	s.call.pieces <- "data: more\n"
+
 	s.expect(t, "data: more\n")
 }
 
@@ -522,19 +553,19 @@ func closedWithin(t *testing.T, call *modelCall) {
 	}
 }
 
-// checkNothingRecorded searches the log, the audit records and each answer for the
-// tokens and the sign-ins.
+// checkNothingRecorded searches the log, every row of the database, the audit
+// records among them, and each answer for the tokens and the sign-ins.
 func (r *modelRig) checkNothingRecorded() {
 	r.t.Helper()
 
-	audit := r.everyColumn("audit", "SELECT * FROM audit_events")
+	records := r.everyRow()
 	log := r.log.String()
-	all := slices.Concat([]string{log, audit}, r.answers)
+	all := slices.Concat([]string{log, records}, r.answers)
 
 	// The search has something to find them in, and something to find.
-	if !strings.Contains(audit, "secret") || !strings.Contains(log, `"msg"`) ||
+	if !strings.Contains(records, "claude-code") || !strings.Contains(log, `"msg"`) ||
 		len(r.secrets) < 4 {
-		r.t.Errorf("%d secrets, records %s", len(r.secrets), audit)
+		r.t.Errorf("%d secrets, records %s", len(r.secrets), records)
 	}
 
 	for _, secret := range r.secrets {
@@ -546,46 +577,54 @@ func (r *modelRig) checkNothingRecorded() {
 	}
 }
 
-// everyColumn is every value of every row of a statement, in one text.
-func (s *testServer) everyColumn(module, query string) string {
+// everyRow is every value of every row of every table of the database, in one text.
+func (s *testServer) everyRow() string {
 	s.t.Helper()
 
-	rows, err := s.querier(module).QueryContext(s.t.Context(), query)
-	if err != nil || rows == nil {
-		s.t.Fatal(err)
+	var all strings.Builder
 
-		return ""
+	for _, table := range s.texts("SELECT name FROM sqlite_master WHERE type='table'") {
+		columns := s.texts("SELECT name FROM pragma_table_info('" + table + "')")
+		// Every value becomes a text, whatever its type is.
+		values := make([]string, len(columns))
+		for number, column := range columns {
+			values[number] = `coalesce(CAST("` + column + `" AS TEXT), '')`
+		}
+
+		query := "SELECT " + strings.Join(values, " || ' ' || ") + ` FROM "` + table + `"`
+
+		for _, row := range s.texts(query) {
+			all.WriteString(table + " " + row + "\n")
+		}
+	}
+
+	return all.String()
+}
+
+// texts are the values of a statement with one column.
+func (s *testServer) texts(query string) []string {
+	s.t.Helper()
+
+	rows, err := s.querier("audit").QueryContext(s.t.Context(), query)
+	if err != nil || rows == nil {
+		s.t.Fatal(query, err)
+
+		return nil
 	}
 
 	defer func() { _ = rows.Close() }()
 
-	columns, err := rows.Columns()
-	if err != nil {
-		s.t.Fatal(err)
-	}
-
-	var all strings.Builder
+	var found []string
 
 	for rows.Next() {
-		values, targets := make([]any, len(columns)), make([]any, len(columns))
-		for i := range values {
-			targets[i] = &values[i]
-		}
+		var one string
 
-		err = rows.Scan(targets...)
+		err = rows.Scan(&one)
 		if err != nil {
-			s.t.Fatal(err)
+			s.t.Fatal(query, err)
 		}
 
-		for _, value := range values {
-			if text, ok := value.([]byte); ok {
-				value = string(text)
-			}
-
-			fmt.Fprint(&all, value, " ")
-		}
-
-		all.WriteString("\n")
+		found = append(found, one)
 	}
 
 	err = rows.Err()
@@ -593,5 +632,5 @@ func (s *testServer) everyColumn(module, query string) string {
 		s.t.Fatal(err)
 	}
 
-	return all.String()
+	return found
 }

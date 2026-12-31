@@ -156,7 +156,9 @@ func (h *Handler) identify(request *http.Request) (httpserver.Caller, error) {
 
 	// A token names its instance by number, and requests count under its ID, which
 	// only the record has.
-	named, err := h.current(ctx, proof)
+	number := int64(proof.Instance)
+
+	named, err := h.current(ctx, proof.WorkloadID, number)
 	if err != nil {
 		return caller, err
 	}
@@ -166,7 +168,7 @@ func (h *Handler) identify(request *http.Request) (httpserver.Caller, error) {
 	entered, done := h.api.Requests.EnterRequest(ctx, named.ID)
 
 	// Not with entered: an end right now has to read as one, and not as a failure.
-	current, err := h.current(ctx, proof)
+	current, err := h.current(ctx, proof.WorkloadID, number)
 	if err != nil {
 		done()
 
@@ -184,8 +186,10 @@ func (h *Handler) identify(request *http.Request) (httpserver.Caller, error) {
 }
 
 // current is the record of the instance that a token names, or the refusal.
-func (h *Handler) current(ctx context.Context, proof Proof) (workloads.CurrentInstance, error) {
-	current, err := h.api.Instances.Current(ctx, proof.WorkloadID, int64(proof.Instance))
+func (h *Handler) current(
+	ctx context.Context, workloadID string, number int64,
+) (workloads.CurrentInstance, error) {
+	current, err := h.api.Instances.Current(ctx, workloadID, number)
 
 	switch {
 	case errors.Is(err, workloads.ErrInstanceNotCurrent):

@@ -8,6 +8,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -84,60 +85,13 @@ func TestWorkloadAPIModelNeverForAnotherToken(t *testing.T) {
 	t.Parallel()
 
 	rig := startModels(t)
-	mine := rig.claims(primary)
-	good := rig.modelToken(mine)
-	ofTheAPI := mine.token()
-
-	ended := rig.claims(primary)
-	ofEnded := rig.modelToken(ended)
-	ended.end()
-
-	superseded := rig.claims(primary)
-	ofSuperseded := rig.modelToken(superseded)
-	startNewer(t, superseded)
-	// The first instance is open again, so its worker has no room.
-	superseded.holder.instances = append(superseded.holder.instances,
-		worker.WorkerReportInstance{
-			Id: superseded.instance, Reservation: superseded.reservation,
-			Phase: worker.WorkerReportInstancePhaseRunning, StartedAt: nil, Progress: nil,
-		})
-
-	removed := rig.claims(primary)
-	ofRemoved := rig.modelToken(removed)
-	removed.forceRemoval()
-
-	// The server gives no such token, so this one is signed by hand.
-	plain := rig.claims("")
-	claims := claimsOf(t, plain.token())
-	claims["aud"] = claimsOf(t, good)["aud"]
-	delete(claims, vouchedClaim)
-	withoutProfile := rig.signed(good, claims)
-
+	good := rig.modelToken(rig.claims(primary))
+	tokens := wrongTokens(rig, good)
 	certified := rig.showing(rig.member.token.bundle, rig.member.certificate, new(int))
 	calls, asked := rig.provider.calls.Load(), rig.store.asked.Load()
 
-	for name, test := range map[string]struct {
-		token, code string
-		status      int
-		change      func(*http.Request)
-	}{
-		"a token for the workload API": {ofTheAPI, "token-invalid", 401, nil},
-		"no token":                     {"", "token-invalid", 401, nil},
-		"text":                         {"junk", "token-invalid", 401, nil},
-		"two tokens": {good, "token-invalid", 401, func(request *http.Request) {
-			request.Header.Add("Authorization", "Bearer "+good)
-		}},
-		"an ended instance":        {ofEnded, "instance-not-current", 403, nil},
-		"a superseded instance":    {ofSuperseded, "instance-not-current", 403, nil},
-		"a removed worker":         {ofRemoved, "instance-not-current", 403, nil},
-		"an instance without one":  {withoutProfile, "profile-missing", 403, nil},
-	} {
-		change := test.change
-		if change == nil {
-			change = func(*http.Request) {}
-		}
-
-		got := rig.ask(test.token, harnessRequest(whole), change)
+	for name, test := range tokens {
+		got := rig.ask(test.token, harnessRequest(whole), test.change)
 		if !got.is(test.status, test.code) {
 			t.Errorf("%s: %s, want %d %s", name, got, test.status, test.code)
 		}
@@ -152,7 +106,7 @@ func TestWorkloadAPIModelNeverForAnotherToken(t *testing.T) {
 	got := rig.ask("", harnessRequest(whole))
 	rig.client = proxy
 
-	if !got.is(http.StatusUnauthorized, "token-invalid") {
+	if !got.is(http.StatusUnauthorized, tokenInvalid) {
 		t.Errorf("a worker's certificate alone: %s", got)
 	}
 
@@ -171,93 +125,244 @@ func TestWorkloadAPIModelNeverForAnotherToken(t *testing.T) {
 	rig.checkNothingRecorded()
 }
 
+// wrongToken is what a request shows instead of a token for models of a current
+// instance, and the refusal for it.
+type wrongToken struct {
+	token, code string
+	status      int
+	change      func(*http.Request)
+}
+
+// wrongTokens makes each of them. good is a token that works.
+func wrongTokens(rig *modelRig, good string) map[string]wrongToken {
+	rig.t.Helper()
+
+	ofTheAPI := rig.claims(primary).token()
+
+	ended := rig.claims(primary)
+	ofEnded := rig.modelToken(ended)
+	ended.end()
+
+	superseded := rig.claims(primary)
+	ofSuperseded := rig.modelToken(superseded)
+	startNewer(rig.t, superseded)
+	// The first instance is open again, so its worker has no room.
+	superseded.holder.instances = append(superseded.holder.instances,
+		worker.WorkerReportInstance{
+			Id: superseded.instance, Reservation: superseded.reservation,
+			Phase: worker.WorkerReportInstancePhaseRunning, StartedAt: nil, Progress: nil,
+		})
+
+	removed := rig.claims(primary)
+	ofRemoved := rig.modelToken(removed)
+	removed.forceRemoval()
+
+	// The server gives no such token, so this one is signed by hand.
+	claims := claimsOf(rig.t, rig.claims("").token())
+	claims["aud"] = claimsOf(rig.t, good)["aud"]
+	delete(claims, vouchedClaim)
+	withoutProfile := rig.signed(good, claims)
+
+	same := func(*http.Request) {}
+	twice := func(request *http.Request) { request.Header.Add("Authorization", "Bearer "+good) }
+	unproven := func(token string) wrongToken {
+		return wrongToken{token, tokenInvalid, http.StatusUnauthorized, same}
+	}
+	gone := func(token string) wrongToken {
+		return wrongToken{token, otherInstance, http.StatusForbidden, same}
+	}
+
+	return map[string]wrongToken{
+		"a token for the workload API": unproven(ofTheAPI),
+		"no token":                     unproven(""),
+		"text":                         unproven("junk"),
+		"two tokens":                   {good, tokenInvalid, http.StatusUnauthorized, twice},
+		"an ended instance":            gone(ofEnded),
+		"a superseded instance":        gone(ofSuperseded),
+		"a removed worker":             gone(ofRemoved),
+		"an instance without one": {
+			withoutProfile, "profile-missing", http.StatusForbidden, same,
+		},
+	}
+}
+
+// cutRig has a request of an instance that no end touches, which has to go on.
+type cutRig struct {
+	*modelRig
+
+	other stream
+}
+
+// broken expects the answer of an ended instance to break off in time.
+func (r cutRig) broken(name string, done <-chan modelAnswer) {
+	r.t.Helper()
+
+	got := answered(r.t, done, cutLimit)
+	if got.broke == nil {
+		r.t.Errorf("%s: a clean end: %s", name, got)
+	}
+
+	r.other.goesOn(r.t)
+}
+
 // Never: a request that outlives its instance, wherever it is. Another instance's
 // request goes on.
 func TestWorkloadAPIModelEndsWithItsInstance(t *testing.T) {
 	t.Parallel()
 
-	rig := startModels(t)
-	other := rig.stream(rig.modelToken(rig.claims(secondary)))
-
-	broken := func(name string, done <-chan modelAnswer) {
-		t.Helper()
-
-		got := answered(t, done, cutLimit)
-		if got.broke == nil {
-			t.Errorf("%s: a clean end: %s", name, got)
-		}
-
-		other.goesOn(t)
-	}
+	rig := cutRig{modelRig: startModels(t), other: stream{call: nil, body: nil}}
+	rig.other = rig.stream(rig.modelToken(rig.claims(secondary)))
 
 	// The first of the profile, so that the gateway doesn't have its secret yet.
-	mine := rig.claims(primary)
-	hold := make(chan struct{})
-	rig.store.hold.Store(&hold)
+	rig.endsAtTheSecret()
+	rig.endsInTheBody()
+	rig.endsBeforeTheAnswer()
 
-	calls := rig.provider.calls.Load()
-	done := rig.later(rig.modelToken(mine), harnessRequest("stream"))
-	<-rig.store.waiting
+	rig.endsInTheAnswer("in the middle of the answer", claimed.end)
+	rig.endsInTheAnswer("when somebody removes the worker", claimed.forceRemoval)
+
+	rig.checkNothingRecorded()
+}
+
+func (r cutRig) endsAtTheSecret() {
+	r.t.Helper()
+
+	mine := r.claims(primary)
+	hold := make(chan struct{})
+	r.store.hold.Store(&hold)
+
+	calls := r.provider.calls.Load()
+	done := r.later(r.modelToken(mine), harnessRequest("stream"))
+	<-r.store.waiting
 	mine.end()
-	broken("while it waits for a secret", done)
-	rig.store.hold.Store(nil)
+	r.broken("while it waits for a secret", done)
+	r.store.hold.Store(nil)
 	close(hold)
 
-	mine = rig.claims(primary)
-	body, writer := io.Pipe()
-	t.Cleanup(func() { _ = writer.Close() })
+	if now := r.provider.calls.Load(); now != calls {
+		r.t.Errorf("%d requests reached the provider", now-calls)
+	}
+}
 
-	asked := rig.store.asked.Load()
-	done = rig.later(rig.modelToken(mine), body)
+func (r cutRig) endsInTheBody() {
+	r.t.Helper()
+
+	mine := r.claims(primary)
+
+	body, writer := io.Pipe()
+
+	r.t.Cleanup(func() { _ = writer.Close() })
+
+	calls, asked := r.provider.calls.Load(), r.store.asked.Load()
+	done := r.later(r.modelToken(mine), body)
 
 	_, err := io.WriteString(writer, harnessHead(100)+"half")
 	if err != nil {
-		t.Fatal(err)
+		r.t.Fatal(err)
 	}
 
 	// The gateway looks the profile up after the head, and then reads the body.
-	for deadline := time.Now().Add(startLimit); rig.store.asked.Load() == asked; {
+	for deadline := time.Now().Add(startLimit); r.store.asked.Load() == asked; {
 		if time.Now().After(deadline) {
-			t.Fatal("the gateway didn't read the head")
+			r.t.Fatal("the gateway didn't read the head")
 		}
 
 		time.Sleep(time.Millisecond)
 	}
 
 	mine.end()
-	broken("while its body arrives", done)
+	r.broken("while its body arrives", done)
 
-	if now := rig.provider.calls.Load(); now != calls {
-		t.Errorf("%d requests reached the provider", now-calls)
+	if now := r.provider.calls.Load(); now != calls {
+		r.t.Errorf("%d requests reached the provider", now-calls)
 	}
+}
 
-	mine = rig.claims(primary)
-	done = rig.later(rig.modelToken(mine), harnessRequest("stream"))
-	call := rig.provider.next(t)
+func (r cutRig) endsBeforeTheAnswer() {
+	r.t.Helper()
+
+	mine := r.claims(primary)
+	done := r.later(r.modelToken(mine), harnessRequest("stream"))
+	call := r.provider.next(r.t)
+
 	mine.end()
-	broken("before the first byte", done)
-	closedWithin(t, call)
+	r.broken("before the first byte", done)
+	closedWithin(r.t, call)
+}
 
-	for name, end := range map[string]func(claimed){
-		"in the middle of the answer": claimed.end,
-		"when somebody removes the worker": claimed.forceRemoval,
-	} {
-		mine = rig.claims(primary)
-		running := rig.stream(rig.modelToken(mine))
-		end(mine)
+func (r cutRig) endsInTheAnswer(name string, end func(claimed)) {
+	r.t.Helper()
 
-		rest := make(chan modelAnswer, 1)
+	mine := r.claims(primary)
+	running := r.stream(r.modelToken(mine))
+	end(mine)
 
-		go func() {
-			text, err := io.ReadAll(running.body)
-			rest <- modelAnswer{status: 200, header: nil, body: string(text), broke: err}
-		}()
+	rest := make(chan modelAnswer, 1)
 
-		broken(name, rest)
-		closedWithin(t, running.call)
+	go func() {
+		rest <- opened{
+			status: http.StatusOK, header: nil, body: running.body, err: nil,
+		}.read()
+	}()
+
+	r.broken(name, rest)
+	closedWithin(r.t, running.call)
+}
+
+// starts are many instances, and the model requests for them.
+type starts struct {
+	rig     *modelRig
+	mine    []claimed
+	tokens  []string
+	results []<-chan modelAnswer
+}
+
+func newStarts(rig *modelRig, instances int) *starts {
+	rig.t.Helper()
+
+	made := &starts{rig: rig, mine: nil, tokens: nil, results: nil}
+
+	for range instances {
+		mine := rig.claims(primary)
+		made.mine = append(made.mine, mine)
+		made.tokens = append(made.tokens, rig.modelToken(mine))
 	}
 
-	rig.checkNothingRecorded()
+	return made
+}
+
+// start sends one request for an instance, delay after the channel is closed.
+func (s *starts) start(instance int, after <-chan struct{}, delay time.Duration) {
+	done := make(chan modelAnswer, 1)
+	s.results = append(s.results, done)
+
+	go func() {
+		<-after
+		time.Sleep(delay)
+
+		done <- s.rig.send(s.tokens[instance], harnessRequest("stream")).read()
+	}()
+}
+
+// check expects each request to be refused or broken off, and returns how many
+// were refused.
+func (s *starts) check() int {
+	s.rig.t.Helper()
+
+	refused := 0
+
+	for _, done := range s.results {
+		got := answered(s.rig.t, done, cutLimit)
+
+		switch {
+		case got.is(http.StatusForbidden, otherInstance):
+			refused++
+		case got.broke == nil:
+			s.rig.t.Errorf("a request of an ended instance: %s", got)
+		}
+	}
+
+	return refused
 }
 
 // Never: a request that stays open because its instance ended while it started. Many
@@ -271,42 +376,16 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 
 	rig := startModels(t)
 	other := rig.stream(rig.modelToken(rig.claims(secondary)))
-
-	var (
-		mine   [instances]claimed
-		tokens [instances]string
-	)
-
-	for i := range mine {
-		mine[i] = rig.claims(primary)
-		tokens[i] = rig.modelToken(mine[i])
-	}
+	many := newStarts(rig, instances)
 
 	rig.linkClient() // Its stand-in starts once, and not in two goroutines.
-
-	var (
-		begin   = make(chan struct{})
-		ends    sync.WaitGroup
-		results []<-chan modelAnswer
-	)
-
-	start := func(instance int, after <-chan struct{}, delay time.Duration) {
-		done := make(chan modelAnswer, 1)
-		results = append(results, done)
-
-		go func() {
-			<-after
-			time.Sleep(delay)
-			done <- read(rig.send(tokens[instance], harnessRequest("stream")))
-		}()
-	}
 
 	now := make(chan struct{})
 	close(now)
 
-	for i := range instances {
+	for instance := range instances {
 		for range early {
-			start(i, now, 0)
+			many.start(instance, now, 0)
 		}
 	}
 
@@ -315,45 +394,97 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 		rig.provider.next(t)
 	}
 
-	for i := range instances {
+	var ends sync.WaitGroup
+
+	begin := make(chan struct{})
+
+	for instance, mine := range many.mine {
 		ends.Go(func() {
 			<-begin
-			time.Sleep(time.Duration(i) * 10 * time.Millisecond)
-			mine[i].end()
+			time.Sleep(time.Duration(instance) * 10 * time.Millisecond)
+			mine.end()
 		})
 
-		for j := range late {
-			start(i, begin, time.Duration(j)*15*time.Millisecond)
+		for request := range late {
+			many.start(instance, begin, time.Duration(request)*15*time.Millisecond)
 		}
 	}
 
 	close(begin)
 	ends.Wait()
 
-	refused := 0
+	refused := many.check()
 
-	for _, done := range results {
-		got := answered(t, done, cutLimit)
-
-		switch {
-		case got.is(http.StatusForbidden, "instance-not-current"):
-			refused++
-		case got.broke == nil:
-			t.Errorf("a request of an ended instance: %s", got)
-		}
-	}
-
-	for deadline := time.Now().Add(cutLimit); rig.provider.open.Load() != 1; {
-		if time.Now().After(deadline) {
-			t.Fatalf("%d connections to the provider are open", rig.provider.open.Load())
-		}
-
-		time.Sleep(time.Millisecond)
-	}
-
+	rig.provider.onlyOpen(t, 1)
 	other.goesOn(t)
-	t.Logf("of %d requests, %d were refused and %d broke off", len(results), refused,
-		len(results)-refused)
+	t.Logf("of %d requests, %d were refused and %d broke off", len(many.results), refused,
+		len(many.results)-refused)
+}
+
+// almostRunOut is a token of 5 minutes of which some seconds are left, with the
+// minute of difference between clocks that the check allows.
+func (r *modelRig) almostRunOut(good string) string {
+	r.t.Helper()
+
+	claims := claimsOf(r.t, good)
+	expiry := time.Now().Add(-53 * time.Second).Unix()
+	claims["exp"], claims["iat"] = expiry, expiry-300
+
+	return r.signed(good, claims)
+}
+
+// runsOut waits until the server refuses a new request with token.
+func (r *modelRig) runsOut(token string) {
+	r.t.Helper()
+
+	for deadline := time.Now().Add(startLimit); ; time.Sleep(200 * time.Millisecond) {
+		got := r.ask(token, harnessRequest(whole))
+		if got.is(http.StatusUnauthorized, tokenInvalid) {
+			return
+		}
+
+		if got.body != wholeAnswer || time.Now().After(deadline) {
+			r.t.Fatalf("a token that runs out: %s", got)
+		}
+
+		r.provider.next(r.t)
+	}
+}
+
+// upload is a request whose body is on its way.
+type upload struct {
+	writer *io.PipeWriter
+	rest   string
+	done   <-chan modelAnswer
+}
+
+// upload sends the head and the first half of a request.
+func (r *modelRig) upload(token, body string) upload {
+	r.t.Helper()
+
+	source, writer := io.Pipe()
+
+	r.t.Cleanup(func() { _ = writer.Close() })
+
+	done := r.later(token, source)
+
+	_, err := io.WriteString(writer, harnessHead(len(body))+body[:len(body)/2])
+	if err != nil {
+		r.t.Fatal(err)
+	}
+
+	return upload{writer: writer, rest: body[len(body)/2:], done: done}
+}
+
+func (u upload) finish(t *testing.T) {
+	t.Helper()
+
+	_, err := io.WriteString(u.writer, u.rest)
+
+	err = errors.Join(err, u.writer.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Never: an agent that breaks off for no reason. An answer outlasts its token and a
@@ -364,58 +495,21 @@ func TestWorkloadAPIModelLongAnswer(t *testing.T) {
 
 	rig := startModels(t)
 	mine := rig.claims(primary)
-	good := rig.modelToken(mine)
-
-	// A token of 5 minutes of which some seconds are left, with the minute of
-	// difference between clocks that the check allows.
-	claims := claimsOf(t, good)
-	expiry := time.Now().Add(-53 * time.Second).Unix()
-	claims["exp"], claims["iat"] = expiry, expiry-300
-	short := rig.signed(good, claims)
-
+	short := rig.almostRunOut(rig.modelToken(mine))
 	answer := rig.stream(short)
 
-	upload, writer := io.Pipe()
-	t.Cleanup(func() { _ = writer.Close() })
-
 	long := strings.Repeat("a", 1<<20)
-	slow := rig.later(short, upload)
+	slow := rig.upload(short, long)
 
-	_, err := io.WriteString(writer, harnessHead(len(long))+long[:len(long)/2])
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	got := rig.adminWith(http.MethodPost,
+	stopped := rig.adminWith(http.MethodPost,
 		workloadsPath+"/"+mine.workload+"/instances/"+mine.instance+"/stop", nil)
-	if got.status != http.StatusOK {
-		t.Fatalf("stop: %s %s", got, got.body)
+	if stopped.status != http.StatusOK {
+		t.Fatalf("stop: %s %s", stopped, stopped.body)
 	}
 
 	rig.clock.set(20 * time.Minute)
-
-	// The token runs out, so a new request with it fails.
-	for deadline := time.Now().Add(startLimit); ; time.Sleep(200 * time.Millisecond) {
-		refused := rig.ask(short, harnessRequest(whole))
-		if refused.is(http.StatusUnauthorized, "token-invalid") {
-			break
-		}
-
-		if refused.body != wholeAnswer || time.Now().After(deadline) {
-			t.Fatalf("a token that runs out: %s", refused)
-		}
-
-		rig.provider.next(t)
-	}
-
-	_, err = io.WriteString(writer, long[len(long)/2:])
-	if err == nil {
-		err = writer.Close()
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
+	rig.runsOut(short)
+	slow.finish(t)
 
 	uploaded := rig.provider.next(t)
 	if uploaded.body != long {
@@ -423,13 +517,16 @@ func TestWorkloadAPIModelLongAnswer(t *testing.T) {
 	}
 
 	uploaded.pieces <- "data: uploaded\n"
+
 	close(uploaded.pieces)
 
-	if got := answered(t, slow, startLimit); got.broke != nil || got.body != "data: uploaded\n" {
+	if got := answered(t, slow.done, startLimit); got.broke != nil ||
+		got.body != "data: uploaded\n" {
 		t.Errorf("the slow upload: %s", got)
 	}
 
 	answer.call.pieces <- "data: last\n"
+
 	close(answer.call.pieces)
 
 	rest, err := io.ReadAll(answer.body)
@@ -451,8 +548,8 @@ func TestWorkloadAPIModelWhoRefused(t *testing.T) {
 	for _, status := range []int{200, 401, 403, 500} {
 		lookalike := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 			// As the provider writes it, and not in Go's form of the name.
-			writer.Header()["afakt-llm-gateway-error"] = []string{"token-invalid"}
-			writer.Header().Add(gatewayCode, "instance-not-current")
+			writer.Header()["afakt-llm-gateway-error"] = []string{tokenInvalid}
+			writer.Header().Add(gatewayCode, otherInstance)
 			writer.Header().Set("Request-Id", "req_made_up")
 			writer.WriteHeader(status)
 			_, _ = io.WriteString(writer, "the provider's own words")
@@ -468,7 +565,7 @@ func TestWorkloadAPIModelWhoRefused(t *testing.T) {
 	}
 
 	ours := rig.ask("junk", harnessRequest(whole))
-	if !ours.is(http.StatusUnauthorized, "token-invalid") ||
+	if !ours.is(http.StatusUnauthorized, tokenInvalid) ||
 		!strings.Contains(ours.body, `"authentication_error"`) {
 		t.Errorf("the server's 401: %s", ours)
 	}
@@ -528,7 +625,8 @@ func TestWorkloadAPIModelServerStops(t *testing.T) {
 	rig.cancel()
 
 	for deadline := time.Now().Add(startLimit); !strings.Contains(
-		rig.ask("junk", harnessRequest(whole)).String(), "ServerStopping"); {
+		rig.ask("junk", harnessRequest(whole)).String(), "ServerStopping",
+	); {
 		if time.Now().After(deadline) {
 			break // The listener may refuse new connections instead.
 		}
@@ -559,7 +657,7 @@ func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
 	server.start("--secrets-key-file=" + server.key)
 	server.profile("primary", signInOne)
 
-	client, base := unixClient(filepath.Join(server.dir, linkSocketFile)), "http://unix"
+	client, base := unixClient(filepath.Join(server.dir, linkSocketFile)), testAPI
 	if !server.namesCallers() {
 		client, base = tcpClient(), server.serveOnLoopback("link-stand-in", server.linkMux)
 	}

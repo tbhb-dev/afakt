@@ -55,20 +55,20 @@ func (h *Handler) serveModel(writer http.ResponseWriter, request *http.Request) 
 	h.api.Models.ServeModelRequest(writer, request, caller.ID, who.profile)
 }
 
-// modelRefusal is a refusal of the caller of the route for models. It writes its
+// modelRefusalError is a refusal of the caller of the route for models. It writes its
 // own answer, with the header that marks it as the server's, so that the proxy can
 // tell it from a provider's.
-type modelRefusal struct {
+type modelRefusalError struct {
 	problem *problemdetails.Error
 	models  Models
 	code    string
 }
 
 // Error returns the problem's code and detail, neither of which has the token.
-func (r modelRefusal) Error() string { return r.problem.Error() }
+func (r modelRefusalError) Error() string { return r.problem.Error() }
 
 // ServeHTTP writes the refusal.
-func (r modelRefusal) ServeHTTP(writer http.ResponseWriter, _ *http.Request) {
+func (r modelRefusalError) ServeHTTP(writer http.ResponseWriter, _ *http.Request) {
 	r.models.RefuseModelRequest(writer, r.problem.Status, r.code, r.problem.Message)
 }
 
@@ -82,9 +82,13 @@ func (h *Handler) asModelRefusal(err error) error {
 
 	switch refused.Status {
 	case http.StatusUnauthorized:
-		return modelRefusal{problem: refused, models: h.api.Models, code: "token-invalid"}
+		return modelRefusalError{problem: refused, models: h.api.Models, code: "token-invalid"}
 	case http.StatusForbidden:
-		return modelRefusal{problem: refused, models: h.api.Models, code: "instance-not-current"}
+		return modelRefusalError{
+			problem: refused,
+			models:  h.api.Models,
+			code:    "instance-not-current",
+		}
 	default:
 		return err
 	}

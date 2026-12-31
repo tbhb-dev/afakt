@@ -105,7 +105,7 @@ func (p *pairs) atWorkloadAPI(row pairRow) {
 	// Past the check of the caller, this request is refused for its form, with 400.
 	got, err = server.call(client, http.MethodPost, modelPath, nil, header...)
 
-	wantStatus, wantCode := http.StatusUnauthorized, "token-invalid"
+	wantStatus, wantCode := http.StatusUnauthorized, tokenInvalid
 	if row.models {
 		wantStatus, wantCode = http.StatusBadRequest, ""
 	}

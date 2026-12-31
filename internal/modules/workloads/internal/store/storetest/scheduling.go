@@ -38,7 +38,10 @@ func Scheduling(t *testing.T, fresh Database) {
 	makeReady(t, first, worker)
 	claim := checkOneReservation(t, fixture, second, worker, one, two, ineligible)
 	checkReserveAfterRetry(t, fixture, worker, claim, one, two)
+	checkProfileKept(t, fixture, first, one)
 }
+
+const primaryProfile = "claude-code:primary"
 
 func createRequest(name string) workloads.CreateWorkloadRequest {
 	return workloads.CreateWorkloadRequest{
@@ -49,7 +52,7 @@ func createRequest(name string) workloads.CreateWorkloadRequest {
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
 				Command: []string{"claude", "--print", "hello"}, StdinContent: nil,
 			}},
-			LLMProfile: "claude-code:primary", Credentials: nil,
+			LLMProfile: primaryProfile, Credentials: nil,
 		},
 	}
 }
@@ -324,21 +327,8 @@ func checkReserveAfterRetry(
 	claim.Reservation++
 
 	receipt := claimWith(t, server, claim).Receipt
-	if receipt.Control != 4 || receipt.LLMProfile != "claude-code:primary" {
+	if receipt.Control != 4 || receipt.LLMProfile != primaryProfile {
 		t.Errorf("after retry the claim got %+v", receipt)
-	}
-
-	// The instance keeps the profile that it started with, whatever the workload's
-	// spec says by now.
-	_, err = fixture.database.ExecContext(ctx, "UPDATE workloads SET spec=$2 WHERE id=$1",
-		fixture.key("workload", one.WorkloadID), `{"llmProfile":"claude-code:secondary"}`)
-	must(t, err)
-
-	current, err := server.Current(ctx, one.WorkloadID, 1)
-	must(t, err)
-
-	if current.LLMProfile != "claude-code:primary" {
-		t.Errorf("after a change of the spec, the instance has %q", current.LLMProfile)
 	}
 
 	third := fixture.create(t, "another-start")
@@ -347,6 +337,25 @@ func checkReserveAfterRetry(
 	}
 
 	checkReservedConstraint(t, fixture, worker, third)
+}
+
+// The instance keeps the profile that it started with, whatever the workload's
+// spec says by now.
+func checkProfileKept(
+	t *testing.T, fixture *lifecycle, server *Server, created workloads.CreatedWorkload,
+) {
+	t.Helper()
+
+	_, err := fixture.database.ExecContext(t.Context(), "UPDATE workloads SET spec=$2 WHERE id=$1",
+		fixture.key("workload", created.WorkloadID), `{"llmProfile":"claude-code:secondary"}`)
+	must(t, err)
+
+	current, err := server.Current(t.Context(), created.WorkloadID, 1)
+	must(t, err)
+
+	if current.LLMProfile != primaryProfile {
+		t.Errorf("after a change of the spec, the instance has %q", current.LLMProfile)
+	}
 }
 
 func requireOffer(t *testing.T, server *Server, report workloads.Report, want workloads.Offer) {
