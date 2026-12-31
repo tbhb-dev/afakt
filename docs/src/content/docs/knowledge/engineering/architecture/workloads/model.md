@@ -32,7 +32,7 @@ A unit like this exists because afakt runs code that nobody has read. Containers
 
 Each virtual machine serves one workload, and never another one. It stops when the workload's command has ended. The files stay, and the next instance boots a new machine with them.
 
-![On the host, the supervisor afakt-workload boots the virtual machine and shares a pipe with its child afakt-workload-proxy. In the virtual machine, s6 runs the guest agent, containerd, and the services of add-ons. The guest agent opens the guest-proxy connection. It has containerd create, start, and stop the containers: init containers, sidecars, main containers, and afakt's own editor and debug containers. The containers mount volumes.](./model.d2)
+![On the host, the worker calls the supervisor afakt-workload on its control socket. The supervisor boots the virtual machine, and gets values of credentials from the server. It passes them to the proxy, afakt-workload-proxy, with the sockets of the guest, the server, and a caller. The proxy sends model requests to the server, and connects to sites on the internet by itself. In the virtual machine, s6 runs the guest agent, containerd, and the services of add-ons. The guest agent opens the guest-proxy connection. It has containerd create, start, and stop the containers: init containers, sidecars, main containers, and afakt's own editor and debug containers. The containers mount volumes.](./model.d2)
 
 ## Terms
 
@@ -65,14 +65,15 @@ All workload pages use these words in this sense.
 | --- | --- |
 | **Worker** | A registered resource through which a server runs workloads on one host. Where a page says that the worker does something, its program does it: [`afakt worker`](../../../terms/afakt-worker.md) |
 | **Workload supervisor**, or supervisor | `afakt-workload`, the host process that runs one virtual machine and has its keys |
-| **Workload proxy**, or proxy | `afakt-workload-proxy`, the supervisor's child without rights. It reads everything that the guest sends |
+| **Workload proxy**, or proxy | `afakt-workload-proxy`, a process of its own from the first version on, which the supervisor starts. It reads everything that the guest sends, connects to sites, and adds credentials. The supervisor passes it the sockets of the guest-proxy connection, of the proxy-server connection, and of each call on the control socket, after it has checked the key. Its [sandbox](vm-hardening.md#proxy) comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). Until then, a guest that takes over its proxy has the rights of the user's account |
 | **Reconcile loop** | The part of the proxy that compares the spec with the containers and has the guest agent change what differs. It decides about the start order, restarts, probes, and completion |
 | **Guest** | Everything inside the virtual machine. afakt trusts none of it |
 | **Guest agent** | `afakt-guest-agent`, the program in the guest that carries out the host's requests |
 | **`af`** | The command for agents, inside a container. People use `afakt` |
 | **Guest-proxy connection** | The HTTP/2 connection from the guest agent to the proxy. Until the proxy exists, it's the [guest-supervisor connection](../../../terms/guest-supervisor-connection.md). Everything between the virtual machine and the host goes over it. See [VM control API](vm-control-api.md) |
 | **Control stream** | The stream on the guest-proxy connection for requests to the guest agent. Unrelated to the control socket |
-| **Supervisor-server connection** | The connection from the supervisor to the server |
+| **Supervisor-server connection** | The connection from the supervisor to the server, for [values of credentials](../../../rfcs/0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy), network rules, and audit records |
+| **Proxy-server connection** | The connection from the proxy to the server, for model requests, signatures, name lookups, and the commands and ports that the server opens |
 | **Control socket** | The supervisor's private Unix socket, or named pipe on Windows. The worker uses it |
 | **Control key** | The secret that a caller of the control socket has to present. See [Workload identity](identity.md) |
 | **Forge** | A service that hosts Git repositories, such as GitHub |
@@ -176,7 +177,7 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 ## Network
 
 - **All containers share one network.** They reach each other on `localhost`, so two of them can't listen on the same port. `main` reaches a database in `db` at `127.0.0.1:5432`.
-- **The virtual machine has no network card,** and the workload has no IP address. Traffic in both directions goes over the guest-proxy connection. See [Network egress](network-egress.md) and [Network ingress](network-ingress.md).
+- **The virtual machine has no network card,** and the workload has no IP address. Traffic in both directions goes over the guest-proxy connection, and on the host, the proxy makes the connections to sites itself. See [Network egress](network-egress.md) and [Network ingress](network-ingress.md).
 - **They share the hostname too,** and memory segments for communication between processes. [Workload identity](identity.md) describes the hostname.
 - **Each container has its own process IDs.** Only a debug container joins those of another.
 - **Containers that somebody starts through Docker** have Docker's own networks inside the virtual machine. They aren't containers of the workload.

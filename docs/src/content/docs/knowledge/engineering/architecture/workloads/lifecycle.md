@@ -116,9 +116,9 @@ Every command goes through the server, including when the worker runs on the sam
 | --- | --- | --- |
 | `create` | The worker claims a server reservation before boot. The instance waits in the database until the scheduler finds room | See [Workload scheduling](scheduling.md) |
 | `stop`, `delete`, `update`, `prune` | The server records the change. For stops, the worker learns what to stop in its report answer and sends the stop through the control socket | The row is enough while the instance waits. The [Workload workflow](workflows/workload/index.md) follows lifecycle changes in the server and finishes pending deletions. How the server delivers a named stop during a database outage remains open in the [effect-first design](../audit/writing.md#effect-first) |
-| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor-server connection | They only read, or send data back and forth |
-| `kill` | The supervisor-server connection. It doesn't wait for its [audit record](../audit/writing.md#one-rule-for-each-branch) (proposed) | It works at once and doesn't change the spec |
-| Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor-server connection, and a guest could control the proxy |
+| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The [proxy-server connection](../../../terms/proxy-server-connection.md) | They only read, or send data back and forth |
+| `kill` | The proxy-server connection. It doesn't wait for its [audit record](../audit/writing.md#one-rule-for-each-branch) (proposed) | It works at once and doesn't change the spec |
+| Destroying or pausing the virtual machine | The worker, the control socket | It has to work while the proxy hangs, or while the supervisor-server connection is down |
 | `view`, `list`, and for a `Finished` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
 `run` is a `create` with an `attach` (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.

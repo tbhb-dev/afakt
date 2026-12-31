@@ -52,7 +52,7 @@ Uploaded files and a work key aren't part of the first build. Files come with th
 | `mcpServers` | Names of Model Context Protocol (MCP) servers at the gateway. A list with names gets `400` until afakt has a gateway | None |
 | `repositorySettings` | [`All`, `Text`, or `None`](rendering.md#repository-settings) | `All`, but `Text` with `allowedCommands`. The server refuses `All` together with `allowedCommands` |
 
-`spec.workload.template` exposes the whole `WorkloadTemplate`, so a caller can set any field of a workload. The first build is a step toward that, and its `spec.workload.template.spec` accepts only these keys (proposed):
+`spec.workload.template` exposes the whole `WorkloadTemplate`, so a caller can set any field of a workload, also its [`credentials`](../../workloads/spec/fields.md#fields-of-the-workload). The first build is a step toward that, and its `spec.workload.template.spec` accepts only these keys (proposed):
 
 | Key | Value | Left out |
 | --- | --- | --- |
@@ -62,6 +62,8 @@ Uploaded files and a work key aren't part of the first build. Files come with th
 | `containers` | A list with one entry, `{"name": "main", "image": …}`, with the image by its digest | [afakt's image with the harnesses](../execution.md#the-image-with-the-harnesses). Until afakt publishes that one, a spec has to name it |
 
 In the first build, any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. At every step, a template that contradicts the agent's profile gets `400` too, such as one with a level above the profile's `max` or with [any `llmProfile`](../tasks-and-conversations.md#llm-profiles). The meaning of each key is in the [workload spec](../../workloads/spec/fields.md#fields-of-the-workload).
+
+**An agent can't give itself a credential.** Whoever writes an entry of `credentials` needs the [right to use its secret](../../../../rfcs/0009-credential-brokering/rules.md#limits-of-each-part), and an agent [never gets a right on secrets](../../secrets/access.md#who-can-do-what). The first build doesn't take `credentials` from any caller.
 
 **With `workspace.folder`, the workspace has the commit with its history,** on a detached `HEAD`. A `git diff` there compares it with an earlier commit of that history, so the prompt of a review can give the IDs of both commits. For a base that isn't in the history, or an agent that may not run `git diff`, put the change itself into the prompt. The prompt's limit of 256 KiB then also limits the change. Until a design covers caller uploads, split a review whose change doesn't fit.
 

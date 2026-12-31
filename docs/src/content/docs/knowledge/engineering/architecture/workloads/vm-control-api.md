@@ -55,32 +55,35 @@ Until the proxy exists, the connection ends at the supervisor, as the [guest-sup
 | Layer | Choice | Reason |
 | --- | --- | --- |
 | Socket | [vsock](https://man7.org/linux/man-pages/man7/vsock.7.html), to context ID 2 and port 29173. On Windows, a [Hyper-V socket](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/make-integration-service) | It works without a network device |
-| Encryption | Transport Layer Security (TLS) 1.3 with the [protocol name](https://www.rfc-editor.org/rfc/rfc7301) `h2`, without session tickets | The guest's authentication depends on it, and it hides the traffic from other processes on the host |
+| Encryption | Transport Layer Security (TLS) 1.3 with the [protocol name](https://www.rfc-editor.org/rfc/rfc7301) `h2`, without session tickets | The guest's check of its host depends on it, and it hides the traffic from other processes on the host |
 | Streams | [HTTP/2](https://www.rfc-editor.org/rfc/rfc9113). The guest is the client | Go's standard library supports concurrent streams with flow control on one connection |
 | Calls | [JSON-RPC 2.0](https://www.jsonrpc.org/specification) on one long `POST` | Requests in both directions, with a small and well-known format |
 | Bytes | One long `POST` for each tunnel | A slow reader only stops its own stream |
 
-**Every long stream is a plain `POST`** with concurrent request and response bodies. Go's `net/http` can do that on both ends. It refuses the `:protocol` header that WebSocket over HTTP/2 needs, so afakt uses plain HTTP/2 through the standard library, without WebSocket. The supervisor's connection to the server works the same way.
+**Every long stream is a plain `POST`** with concurrent request and response bodies. Go's `net/http` can do that on both ends. It refuses the `:protocol` header that WebSocket over HTTP/2 needs, so afakt uses plain HTTP/2 through the standard library, without WebSocket. The [proxy's connection to the server](#from-the-guest-to-the-server) works the same way.
 
 ### Setup
 
 | Step | What happens | Time limit |
 | --- | --- | --- |
 | 1 | The guest agent dials every 100 ms until the host answers | 30 s from the boot, see [Supervision](supervision.md) |
-| 2 | TLS, with a certificate on each end. The host refuses a guest that doesn't show the guest certificate of its workload. [Workload identity](identity.md) has the details | 4 s |
-| 3 | HTTP/2 starts after the handshake. The guest sends `POST /v1/hello` | 2 s from when the host has accepted the guest's certificate to the end of the body |
+| 2 | TLS. The host shows the certificate of its workload, and the guest [checks it](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-check) | 4 s |
+| 3 | HTTP/2 starts after the handshake. The guest sends `POST /v1/hello` | 2 s from the end of the handshake to the end of the body |
 | 4 | The host answers `200`. The guest opens `POST /v1/control`, the control stream. Once the host has accepted it, the guest stops its [watchdog](supervision.md#unresponsive-guest), a timer of 30 s | |
 | 5 | The host sends `syncClock` as its first call, then all others | 1 s default. At startup the call sets `timeout_ms` to 5,000 and the host waits 6 s, within the 20 s boot budget |
 
 - **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest-proxy connection has it, and that the host refuses a guest without it.
 - **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection.
-- **Each end trusts one certificate,** the one for the other end of its workload. The host's has the fixed name `guestconn.afakt.internal`. The host knows the virtual machine from its socket, and the guest agent from its certificate.
-- **Without the right certificate, nothing gets to the HTTP/2 parser.** A handshake that stalls or breaks off closes this socket and has no effect on others. The first refused certificate ends the wait for the guest, and the boot fails.
-- **The guest learns of a refusal late.** In TLS 1.3, its handshake can succeed before the host has checked its certificate. A refusal then fails what the guest reads or writes next, and the guest dials again.
+- **The guest accepts one identity,** that of its workload, from an authority in its boot files. It shows no certificate, and has no secret for this connection. The host knows the virtual machine from its socket, and [doesn't learn which program in the guest has connected](../../../rfcs/0023-spiffe-identities/security.md#the-guests-connection).
 - **`Authorization` headers have no effect** on the guest-proxy connection.
 - **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything. This stops once a control stream has opened: that session is then the only one that the host serves, and it closes every other connection.
 - **Streams may open only after the hello.**
 - **The control stream is one `POST`.** A second one, or another HTTP method on that path, ends the session.
+
+**On `main`, each end still shows a certificate,** until the [step that replaces both](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps). Each boot has one for the host and one for the guest, which sign themselves, and each end trusts only the other's. The host's has the fixed name `guestconn.afakt.internal`. [Workload identity](identity.md#from-the-guest-to-the-host) has the details.
+
+- **The host refuses a guest without the right certificate,** and nothing of it gets to the HTTP/2 parser. A handshake that stalls or breaks off closes this socket and has no effect on others. The first refused certificate ends the wait for the guest, and the boot fails.
+- **The guest learns of a refusal late.** In TLS 1.3, its handshake can succeed before the host has checked its certificate. A refusal then fails what the guest reads or writes next, and the guest dials again.
 
 ### Hello
 
@@ -351,7 +354,7 @@ A device's `role` is `scratch`, `workspace`, `home`, `volume`, `output`, or `inp
 
 | Mode | Instance | Steps |
 | --- | --- | --- |
-| `fresh` | The first, with a repository | Mount. Fetch `start_ref` and any `fetch_refs`. Check out. With a credential, the fetch goes through the [forge proxy](network-credentials.md#git) |
+| `fresh` | The first, with a repository | Mount. Fetch `start_ref` and any `fetch_refs`. Check out. The fetch is an ordinary request of the guest. If an [entry of `credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-volumes) covers it, the proxy adds the token |
 | `empty` | The first, without a repository | Mount. Nothing else |
 | `restart` (proposed) | A later one | Mount, and compare `disks_version` with the one on the disks. Keep the lasting disks without formatting them. Skip the fetch and the setup script |
 
@@ -779,7 +782,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 | Operation | Fields | Rules |
 | --- | --- | --- |
-| `fetch` | `refspecs`: each is `refs/heads/B:refs/remotes/origin/B`, or a full commit ID | The host supplies the address on the command line instead of having the guest read or write a remote in the Git configuration. The host grants read access to this one repository during the call. Access through that path is unavailable to every other operation |
+| `fetch` | `refspecs`: each is `refs/heads/B:refs/remotes/origin/B`, or a full commit ID | The host supplies the address on the command line instead of having the guest read or write a remote in the Git configuration. The call opens no access of its own. As for every fetch in the workload, only an [entry of `credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-over-https) gets it a token |
 | `format-patch` | `base` (a commit that the server recorded), `head`, `squash` | It sends one patch for each commit between the two, and a merge commit fails with `merge_in_range`. With `squash`, it's one patch with the last commit's message. Only commits count, and never the files or the index |
 | `update-ref`, `reset` | | After the one-off workload made from the maker's [snapshot](snapshots.md#the-build-workflow) has pushed the branch, the worker sets `refs/remotes/origin/B` in the maker's workload to the pushed commit, and then does a `reset --soft` to it there |
 
@@ -897,11 +900,11 @@ The end of a port's direction can't be the end of the HTTP/2 stream either. When
 
 ### From the guest to the server
 
-For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The supervisor-server connection works like the guest-proxy connection there. The supervisor opens the connection and encrypts it, because it has the certificate. Inside it, **the proxy is the HTTP/2 client and opens every stream,** through its pipe to the supervisor:
+For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The [proxy-server connection](../../../terms/proxy-server-connection.md) works like the guest-proxy connection there. The supervisor opens its socket and [passes it on](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on), and the proxy encrypts it. In the first version, it's the server's Unix socket, without TLS, and only model requests go over it. Inside it, **the proxy is the HTTP/2 client and opens every stream:**
 
-| Subject | Guest-proxy connection | Supervisor-server connection |
+| Subject | Guest-proxy connection | Proxy-server connection |
 | --- | --- | --- |
-| Who connects | The guest agent | The supervisor |
+| Who connects | The guest agent | The supervisor, for the proxy |
 | HTTP/2 client | The guest agent | The proxy |
 | Control stream | `POST /v1/control`, opened by the guest agent | `POST /v1/control`, opened by the proxy |
 | Who calls | The proxy | The server, with calls such as `exec`, `attach`, `signal`, and `openPort` |
@@ -910,7 +913,9 @@ For a workload on a server, a command or a port also has to get from the host to
 
 - **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets messages after these checks. The positions stay the same on both connections, because the order does.
 - **The server has one writer tunnel for each task** and sends the output to all clients. To a client, the same messages go over a WebSocket without the 2 bytes for the length, because a WebSocket message already has an end.
-- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor-server connection, and not calls. The supervisor [signs the audit records](../audit/writing.md#from-a-supervisor-to-the-server), because the proxy opens the streams.
+- **Requests for models and signatures** are ordinary HTTP requests on this connection, and not calls.
+- **What comes from afakt itself,** such as the values of credentials, network rules, and audit records, travels on the [supervisor-server connection](../../../terms/supervisor-server-connection.md). A guest that fills the proxy-server connection doesn't hold it up.
+- **The proxy gives the content of an audit record,** and the [supervisor numbers, stores, and sends it](../../../rfcs/0019-workload-trust-boundary/processes.md#records-and-logs). Only the server signs, and only its own chain.
 
 [Command execution](command-execution.md#the-stream) has the part between the server and the person.
 
@@ -940,7 +945,7 @@ For a workload on a server, a command or a port also has to get from the host to
 | Message in a tunnel | 32 KiB | Session ends |
 | HTTP/2 frame | 16 KiB. The host announces that as `SETTINGS_MAX_FRAME_SIZE`, or else honest traffic goes over it | Session ends |
 | Headers of a stream | 8 frames (`HEADERS` and `CONTINUATION`) and 32 KiB | Session ends |
-| New connections | 10 a second, and 4 at a time that haven't authenticated (proposed) | The host closes more at once, on every system |
+| New connections | 10 a second, and 4 at a time that are still in [setup](#setup) (proposed) | The host closes more at once, on every system |
 | Frames without data | 4,096 a second | Session ends |
 | New streams | 512 a second | Session ends |
 | `RST_STREAM`, `SETTINGS`, `PING` | 1,056, 16, and 32 a second | Session ends |
@@ -1008,11 +1013,11 @@ The guest checks messages from the host as well. It skips step 5. These checks o
 
 These came from running hostile guests against a prototype:
 
-- **The frame counter sits between TLS and HTTP/2.** It's a `net.Conn` that reads the 9-byte header of each frame. Go's own limits let 100,000 `SETTINGS` frames through. Because the wrapper isn't a TLS connection for Go, the server has to run with [`SetUnencryptedHTTP2(true)`](https://pkg.go.dev/net/http#Protocols.SetUnencryptedHTTP2). It only gets connections that have authenticated. HTTP/1 is off on that server.
+- **The frame counter sits between TLS and HTTP/2.** It's a `net.Conn` that reads the 9-byte header of each frame. Go's own limits let 100,000 `SETTINGS` frames through. Because the wrapper isn't a TLS connection for Go, the server has to run with [`SetUnencryptedHTTP2(true)`](https://pkg.go.dev/net/http#Protocols.SetUnencryptedHTTP2). It only gets connections after their handshake. HTTP/1 is off on that server.
 - **Put a lock around each deadline.** If a handler has returned, a call of [`ResponseController.SetWriteDeadline`](https://pkg.go.dev/net/http#ResponseController.SetWriteDeadline) crashes the process with Go 1.27.3. `SetReadDeadline` does the same. Every such call from another goroutine has to take a lock that it shares with the writes. Before returning, a handler sets the write deadline to now and marks the stream as closed under the lock, in that order. Later calls get an error.
 - **A control message has no deadline,** neither for reading nor for writing. After a pause, the timer of a deadline can fire although the bytes are there already. The writer waits inside `net/http`, and each call leaves with its caller, or at its limit.
 - **When a session ends, set all write deadlines to now.** Otherwise a blocked writer keeps the close waiting. The open calls have to fail over to the journal within 100 ms.
-- **Data from the guest never gets to a `panic`,** or to a check that can cause one. A wrong hello or certificate closes one connection.
+- **Data from the guest never gets to a `panic`,** or to a check that can cause one. A wrong hello or a failed handshake closes one connection.
 - **Build with Go 1.27.5 or newer.** Older releases of 1.27 have a [memory error in the JSON decoder](https://pkg.go.dev/vuln/GO-2026-7038).
 
 ## Schemas
@@ -1046,7 +1051,7 @@ The paths and the base of each `$id`, `https://schemas.afakt.dev/guest/v1/` are 
 - **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object in a guest message does.
 - **The schemas are in the binary.** A `$ref` can't reach a file or the network.
 - **A length counts characters, and not bytes.** The 64 KiB of the message limit the bytes.
-- **Not tried yet:** the same schemas on the supervisor-server connection.
+- **Not tried yet:** the same schemas on the proxy-server connection.
 
 **The generator only knows these keywords:**
 
@@ -1101,7 +1106,7 @@ The VM image does have a release of its own. [VM images](vm-images.md#contract-w
 
 ## When something fails
 
-![The guest agent dials and does TLS with a certificate on each end. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
+![The guest agent dials and does TLS, in which it checks the host's certificate of the workload. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
 
 **Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, a newer session takes over before the control stream has opened, or the guest breaks the protocol or goes over a limit on what it sends. Silence doesn't end it. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the instance counts as `Lost`.
 
@@ -1161,12 +1166,12 @@ Each violation ends the session, and gets an [audit record](../audit/actions.md#
 
 ## Tests that have to pass
 
-Most of them need a hostile guest: a program that completes authentication and then breaks one rule. It runs on each hypervisor. The third column says what a prototype has shown, using a local connection without a virtual machine.
+Most of them need a hostile guest: a program that completes the handshake and then breaks one rule. It runs on each hypervisor. The third column says what a prototype has shown, using a local connection without a virtual machine.
 
 | Test | What has to happen | Prototype |
 | --- | --- | --- |
 | **Setup** | | |
-| One connection stops before TLS, and one shows a wrong certificate | An honest guest still authenticates at once | The refusal of a wrong certificate passed on the main branch. The times come from a prototype with a shared secret instead of certificates: 0 ms, and 3.9 s without the rule |
+| One connection stops before TLS, and another breaks off in the handshake | An honest guest still gets its session at once | The refusal of a wrong certificate from the guest passed on the main branch. The times come from a prototype with a shared secret instead of certificates: 0 ms, and 3.9 s without the rule |
 | A guest that doesn't offer the hybrid key exchange | The host refuses it | Not tested |
 | 8 more connections with 100 unfinished hellos each | The host refuses them all, and the number of goroutines goes back to normal | Passed |
 | A second hello | `409` | Passed |
@@ -1260,4 +1265,4 @@ The guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-gue
 - **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.
 - **How do events from an agent's harness get to the host?** They could be another status on channel 3 of the launch, or a notification. Recommendation: channel 3. The log then keeps them in order with the output, and `attach` repeats them. The schema has to be there before the server reads them.
 - **How does the server learn which input reached an agent's program before a break?** This page doesn't answer that, and sending input twice could repeat a request. Recommendation: answer it together with the events, before the first agent session.
-- **Which schemas and hello does the supervisor-server connection use?** Its control stream and its tunnels work like the ones here, and that's settled. Recommendation: the same schemas for the calls that go through to the guest, and a hello of its own. Nobody has tried it.
+- **Which schemas and hello does the proxy-server connection use?** Its control stream and its tunnels work like the ones here, and that's settled. Recommendation: the same schemas for the calls that go through to the guest, and a hello of its own. Nobody has tried it.
