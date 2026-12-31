@@ -355,8 +355,16 @@ func TestPausedInDebugger(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	child := command(t, sleeper)
+	child := command(t, awake)
+	output, err := child.StdoutPipe()
+	check(t, err)
 	check(t, child.Start())
+
+	// A debugger that attaches while the process still starts can find two threads with
+	// something to tell it: the one that it makes, and the first one. Both then wait for
+	// its answer, and none is suspended. So attach once the child's main runs.
+	_, err = bufio.NewReader(output).ReadString('\n')
+	check(t, err)
 
 	pid := child.Process.Pid
 	runOn := stopInDebugger(t, pid)

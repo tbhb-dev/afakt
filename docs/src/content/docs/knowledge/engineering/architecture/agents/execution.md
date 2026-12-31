@@ -127,7 +127,7 @@ These steps come in this order. In each one, the agents layer uses the API of wo
 For the start of a launch, [Temporal doesn't acknowledge an agent launch](../../faults/agent-launch-unacknowledged.md) and [A remote worker is unavailable](../../faults/remote-worker-unavailable.md) are the fault pages. For its end, they're [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) and [Temporal loses an agent launch's result](../../faults/agent-result-lost.md).
 
 - **`list`, `get`, and `kill`** follow later. They work for both modes. Whether `get` or `view` shows one launch is still open, because the workload commands use `view`.
-- **An agent doesn't push, open pull requests, or post reviews,** and doesn't get credentials for a forge. The workflow around it does those steps. The agent commits its work, and that commit goes to the forge unchanged. Everything else that it hands back is in its [output](../workloads/input-output.md#for-agents).
+- **An agent's workload doesn't get an ambient forge credential or a `gitPush` entry.** The workflow around the agent does the push, the pull request, and the review. Entries that the workload does have can still read repositories and [act on GitHub's API](../../../rfcs/0009-credential-brokering/rules.md#githubs-api), with all rights of their token. The agent commits its work, and that commit goes to the forge unchanged. Everything else that it hands back is in its [output](../workloads/input-output.md#for-agents).
 - **A workload command can take a launch's ID.** `afakt` asks the agents API for the launch's workload, and then calls the workload API with that workload's ID. The workload API never accepts a launch's ID.
 
 ### Launches in the server's database
@@ -177,7 +177,7 @@ Compared with the request on `main`, `worker` goes and `imageDigest` becomes the
 4. **Bind.** It [starts the workload on hold](../workloads/launchers.md#a-hold), and then [binds the launch](#the-binding) to it. It calls `Release` only after that. Otherwise, a model request could arrive before the server knows its agent.
 5. **Wait.** Once the [scheduler](../workloads/scheduling.md) chooses a worker, that worker claims the reservation before boot. Meanwhile, the launch shows as `Queued`, with the workload's reason. The agent dispatcher waits in `WaitRunning` until the harness runs, and changes the launch to `Running`. A launch over ACP then gets its [session owner](#sessions-and-agent-start). The dispatcher waits for the end on the instance row through `AwaitEnd`. If the instance ends before the harness ran, the dispatcher goes straight to collection and the launch ends with the instance's reason.
 6. **Collect.** After each turn of a conversation, the server [collects the output folder](../workloads/input-output.md#when-afakt-collects-it) and stores the answer with the message. Over ACP, the launch then waits for the next message, and keeps its access to the gateway. Once the instance has ended, the harness's adapter reads the stored output of the containers. The server collects the output folder of the last turn, if it doesn't have it yet, and a [failed output can fail the launch](../workloads/input-output.md#for-agents). The agents layer records whether the workspace changed. Only now does it end the launch's access to the gateway. Then it stores the result, with one outcome: `Succeeded`, `Failed`, `Cancelled`, `TimedOut`, `Lost`, or `Refused`.
-7. **Read.** The caller reads the result, the diff, and the output. The [patch](../workspaces/volume.md#the-patch) shows the change, and [the build workflow](../workloads/snapshots.md#the-build-workflow) commits and pushes it. Without a repository, the caller reads the [archive of the files](../workspaces/contents.md#the-archive-of-the-files) instead of a diff.
+7. **Read.** The caller reads the result, the diff, and the output. The [patch](../workspaces/volume.md#the-patch) shows the change, and [the build workflow](../workloads/snapshots.md#the-build-workflow) pushes the agent's commit. Without a repository, the caller reads the [archive of the files](../workspaces/contents.md#the-archive-of-the-files) instead of a diff.
 
 If something shows only after the creation, the launch ends as `Refused`. An example is a removal of the last worker that fitted. The task or conversation stays, and its launch has the reason.
 
@@ -253,7 +253,7 @@ On `main`, `RunHarness` and `Runner.Launch` do both sides on the worker. Each pa
 | Check of the launch | Agent dispatcher |
 | Check that the launch is for this worker | The server checks the worker and reservation number at the [claim](../workloads/scheduling.md#from-the-reservation-to-the-start) |
 | Command of the harness, and image | The agents layer writes them into the spec. Both harnesses of `main` stay |
-| LLM profile | The server [picks one](#an-account-at-its-limit) for the instance and returns its name in the claim receipt. The supervisor requests credentials from the server |
+| LLM profile | The server [picks one](#an-account-at-its-limit) for the instance and returns its name in the claim receipt. The secret of the profile stays in the server |
 | Prompt | The agents layer stores it, and the worker's program passes it on as the input |
 | Repository | `workspace.folder` in the workload spec has the folder and the commit. The worker gets the commit with the ID of the instance, and the route `/v1/agent-launches/{launch}/repository` goes |
 | Boot, and removal with its check | The worker starts the supervisor after it stores the claim receipt. The worker also confirms cleanup |
@@ -386,7 +386,7 @@ Rulings settle these points, and the rest waits for its own design:
 
 The planned steps of a session:
 
-1. `afakt agent start` creates a conversation, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the guest-proxy connection, `afakt-workload-proxy`, and the [proxy-server connection](../../../terms/proxy-server-connection.md) (over the supervisor-server connection).
+1. `afakt agent start` creates a conversation, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the guest-proxy connection, `afakt-workload-proxy`, and the [proxy-server connection](../../../terms/proxy-server-connection.md).
 2. The session owner is the one ACP client, and it appends each accepted update to the session's capped JetStream stream, fenced by its owner epoch and the stream's expected last sequence.
 3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
 4. `afakt agent send` stores a [message](#more-work-for-an-agent), and the session owner passes the stored ones on in order.

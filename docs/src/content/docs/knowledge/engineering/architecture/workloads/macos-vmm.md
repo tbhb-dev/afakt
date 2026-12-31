@@ -87,10 +87,16 @@ The sandbox around the proxy comes in a [later step](../../../rfcs/0019-workload
 (allow process-info* (target self))
 (deny sysctl-read)
 (allow signal (target self))
-(allow network-outbound (remote ip))
+(allow network-outbound
+  (require-all (remote tcp) (socket-protocol IPPROTO_TCP))
+  (require-all (remote udp) (socket-protocol IPPROTO_UDP)))
+(deny network-outbound (remote ip "localhost:*"))
 ```
 
-- **The last line lets the proxy connect** over TCP and UDP. Files, programs, Unix sockets, and listeners stay refused. Nobody has tried this profile with a connection yet, and a [trial](../../../rfcs/0019-workload-trust-boundary/steps.md#trials) has to.
+- **The proxy may connect over TCP and UDP only.** Files, programs, other processes, Unix sockets, Mach services, and listeners stay refused. A [trial on macOS](../../../rfcs/0019-workload-trust-boundary/processes.md#trials-of-this-design) ran this profile, line for line, with a program that had an ad hoc signature. Nobody has tried it with a Developer ID or notarized. In the trial, the profile refused every try of a hostile program at files, programs, other processes, Unix sockets, and Mach services.
+- **A rule for IP as a whole, `(remote ip)`, also allowed a ping** in the trial. Naming TCP and UDP isn't enough either. `(remote ip)` and `(remote udp)` each also allowed outgoing Internet Control Messages (ICMP), and ICMPv6. With `(remote ip)`, 20 tries raised the host's count of answered pings by 20. With this profile, they raised it by 0.
+- **The last rule refuses the Mac's loopback and its own addresses,** which afakt refuses to a guest anyway. In the trial, over TCP and UDP, it refused `127.0.0.1`, `::1`, and the Mac's own addresses. The proxy then can't dial a server on the same Mac, and the [supervisor opens that connection](../../../rfcs/0019-workload-trust-boundary/processes.md#the-socket-of-the-proxy-server-connection). It has to be the last rule. After `(allow network-outbound (remote ip))`, the same rule had no effect in the trial and gave no error, and nobody knows why. Whoever changes the rules above it has to try the loopback again.
+- **The build has to set [`x509usefallbackroots=1`](../../../rfcs/0019-workload-trust-boundary/processes.md#before-the-proxy-locks-itself-in).** Otherwise, Go asks a service of the system for the authorities, and the profile refuses that.
 - **`(deny default)` isn't enough.** It still lets a process list the others and look up their paths. The lines on `process-info*` close that.
 - **`sysctl-read` has to be off.** It returns the arguments and the environment of every process of the same user. Go needs it only while it starts, before the profile applies.
 - **Secrets never go into arguments or the environment.** Other programs of the user can read those, whatever this profile says.
@@ -213,7 +219,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Power off in the guest | The framework reports the new state | Not measured |
 | The supervisor crashes | macOS ends the hypervisor process | 8 ms |
 
-**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A compromised one could stay, use the CPU and the network, and keep the workload's credentials. The worker looks for such processes and kills them.
+**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A compromised one could stay, use the CPU and the network, and keep the workload's credentials. One that hangs can run on too. The worker looks for such processes and kills them, so it has to know the proxy's process ID.
 
 ## Host requirements
 
@@ -275,7 +281,6 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 - a supervisor with a virtual machine, when `launchd` stops the worker
 - the profiles with a Developer ID signature and the hardened runtime
 - the proxy's own test
-- connections from inside the proxy's profile. The earlier tests were for a proxy without a network
 - a disk that joins while the supervisor is in its sandbox
 - an address of Internet Protocol version 6 (IPv6) against the [built-in deny list](network-egress.md#built-in-deny-list)
 - a proxy that ignores its closed pipe and keeps running after its supervisor stops
