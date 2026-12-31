@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"runtime"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -44,6 +45,8 @@ func syscallSyscall(
 // Apply shuts the process in, for the rest of its life. A link that isn't empty is the path of the server's socket,
 // which the process may still connect to, at the path that [Resolve] returns. It may also still ask each of
 // nameServers, over TCP and UDP, also one on this Mac. own holds the Mac's addresses, each with its network.
+//
+//coverage:ignore The tries of this package run it in a process of its own, which the sandbox confines.
 func Apply(link string, nameServers []netip.AddrPort, own []netip.Prefix) error {
 	text, err := profile(link, nameServers, own)
 	if err != nil {
@@ -54,6 +57,9 @@ func Apply(link string, nameServers []netip.AddrPort, own []netip.Prefix) error 
 	if err != nil {
 		return fmt.Errorf("pass the sandbox's profile: %w", err)
 	}
+
+	// The first use of local time reads the zone's file, which the sandbox refuses. Without this, the log is in UTC.
+	_, _ = time.Now().Zone()
 
 	var message *byte
 

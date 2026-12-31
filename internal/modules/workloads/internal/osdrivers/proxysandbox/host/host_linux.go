@@ -15,6 +15,8 @@ const Sandboxed = true
 
 // Apply shuts the process in. A link that isn't empty is the server's socket, which it may still connect to. The
 // sandbox of Linux sorts no addresses, so the name servers and the host's addresses need no rule.
+//
+//coverage:ignore Only the built proxy, which tests start as a process of its own, runs it.
 func Apply(link string, _ []netip.AddrPort, _ []netip.Prefix) error {
 	err := loadRoots()
 	if err != nil {

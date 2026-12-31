@@ -34,6 +34,8 @@ var errLandlockABI = errors.New(
 
 // Apply shuts every thread of the process in, for the rest of its life. With link, the process may also connect to
 // Unix sockets.
+//
+//coverage:ignore The tries of this package run it in a process of its own, which the sandbox confines.
 func Apply(link bool) error {
 	prepare()
 
@@ -56,6 +58,8 @@ func Apply(link bool) error {
 }
 
 // processID is this process's number, which the kernel keeps below 2 to the power of 22.
+//
+//coverage:ignore The tries of this package run it in a process of its own, which the sandbox confines.
 func processID() uint32 {
 	pid := os.Getpid()
 	if pid < 0 || pid > math.MaxInt32 {
@@ -66,6 +70,8 @@ func processID() uint32 {
 }
 
 // prepare does what Go would otherwise do later with a system call outside the list.
+//
+//coverage:ignore The tries of this package run it in a process of its own, which the sandbox confines.
 func prepare() {
 	// The first use of local time opens /etc/localtime.
 	_, _ = time.Now().Zone()
@@ -75,6 +81,8 @@ func prepare() {
 
 // landlock handles every file right, TCP bind and both scopes, and grants nothing. TCP connect isn't handled, so
 // Landlock doesn't refuse it. The calling thread must have no_new_privs.
+//
+//coverage:ignore The tries of this package run it in a process of its own, which the sandbox confines.
 func landlock() error {
 	abi, _, errno := unix.Syscall(
 		unix.SYS_LANDLOCK_CREATE_RULESET,
@@ -121,6 +129,8 @@ func landlock() error {
 }
 
 // seccomp installs the filter on every thread.
+//
+//coverage:ignore The tries of this package run it in a process of its own, which the sandbox confines.
 func seccomp(instructions []unix.SockFilter) error {
 	var count uint16
 

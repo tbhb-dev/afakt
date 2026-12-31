@@ -40,6 +40,8 @@ const (
 	// The tries that more than one test makes.
 	nothingTry, openTry, unixTry, connectTry, datagramTry, lookupTry = "nothing", "open", "unix", "connect",
 		"datagram", "lookup"
+	// zone is the time zone of each try's process, far from UTC, and zoneName its name there.
+	zone, zoneName = "Asia/Tokyo", "JST"
 	// noLink is the socket of a server in a folder that isn't there.
 	noLink = "/nowhere/link.sock"
 )
@@ -111,10 +113,11 @@ func tries() map[string]func(string) error {
 
 			return wrap("listen", err)
 		},
-		unixTry:     func(path string) error { return dial("unix", path) },
-		connectTry:  func(address string) error { return dial("tcp", address) },
-		datagramTry: datagram,
-		lookupTry:   lookup,
+		unixTry:      func(path string) error { return dial("unix", path) },
+		connectTry:   func(address string) error { return dial("tcp", address) },
+		datagramTry:  datagram,
+		lookupTry:    lookup,
+		"local-time": inZone,
 		// An address for documents, which answers nothing: any error but a refusal by the system passes.
 		"outside-tcp": func(address string) error {
 			err := dial("tcp", address)
@@ -125,6 +128,18 @@ func tries() map[string]func(string) error {
 			return nil
 		},
 	}
+}
+
+var errZone = errors.New("local time is in another zone")
+
+// inZone fails unless local time is in the zone of that name. Go reads the zone's file at the first use of local time.
+func inZone(name string) error {
+	got, _ := time.Now().Zone()
+	if got != name {
+		return fmt.Errorf("%w: %s", errZone, got)
+	}
+
+	return nil
 }
 
 func wrap(step string, err error) error {
@@ -339,7 +354,7 @@ func attempt(t *testing.T, name, sandbox, link, target string) string {
 	command := runnable(os.Args[0])
 	command.Env = []string{
 		tryVariable + "=" + name, sandboxVariable + "=" + sandbox, linkVariable + "=" + link,
-		targetVariable + "=" + target,
+		targetVariable + "=" + target, "TZ=" + zone,
 	}
 
 	said, _ := command.Output() // What it says tells how it went.
@@ -451,6 +466,7 @@ func TestTheSandboxLetsTheWorkOn(t *testing.T) {
 	for name, one := range map[string]struct{ try, target string }{
 		"nothing":          {nothingTry, ""},
 		"the model link":   {unixTry, Resolve(link)},
+		"local time":       {"local-time", zoneName},
 		"another computer": {"outside-tcp", "192.0.2.1:443"},
 	} {
 		if said := attempt(t, one.try, "full", Resolve(link), one.target); said != done {
