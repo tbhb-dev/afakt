@@ -247,9 +247,11 @@ func InsertInstance(
 ) error {
 	const insert = `INSERT INTO workload_instances
 		(id, workload_id, project_id, request_namespace, request_key, request_digest, created_at,
-		queued_at, command, is_exclusive, state, revision)
+		queued_at, command, is_exclusive, state, revision, number)
 		SELECT $1, id, project_id, 'api', $3, $4, '2026-12-01T01:00:00.000000Z',
-		'2026-12-01T00:00:00.000000Z', $5, false, 'waiting', 1 FROM workloads WHERE id=$2`
+		'2026-12-01T00:00:00.000000Z', $5, false, 'waiting', 1,
+		(SELECT coalesce(max(number),0)+1 FROM workload_instances WHERE workload_id=$2)
+		FROM workloads WHERE id=$2`
 
 	_, err := database.ExecContext(ctx, insert, instance, parent, key, digest, command)
 
@@ -315,9 +317,11 @@ func checkNamespaces(
 		namespaces = 2
 		other      = workloadPrefix + "n"
 		duplicate  = `INSERT INTO workload_instances (id, workload_id, project_id, request_namespace,
-			request_key, request_digest, queued_at, command, is_exclusive, state, revision)
+			request_key, request_digest, queued_at, command, is_exclusive, state, revision, number)
 			SELECT $1, $2, project_id, $3, request_key, request_digest, queued_at, command,
-			is_exclusive, state, revision FROM workload_instances WHERE workload_id=$4`
+			is_exclusive, state, revision,
+			(SELECT coalesce(max(number),0)+1 FROM workload_instances n WHERE n.workload_id=$2)
+			FROM workload_instances WHERE workload_id=$4`
 	)
 
 	ctx := t.Context()

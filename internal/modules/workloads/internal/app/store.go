@@ -78,6 +78,11 @@ type ClaimStore interface {
 	// SaveWorkspace writes what the workspace of a locked workload started with,
 	// and raises the workload's revision.
 	SaveWorkspace(ctx context.Context, workloadID string, status workloads.WorkspaceStatus) error
+	// ReadCurrentInstance reads, without a lock, the instance with this number if
+	// it's the workload's newest, it hasn't ended, and a worker that nobody has
+	// removed has claimed it. It fails with [workloads.ErrInstanceNotCurrent].
+	ReadCurrentInstance(ctx context.Context, workloadID string, number int64) (
+		workloads.CurrentInstance, error)
 }
 
 // CredentialRow is the snapshot against which an instance's credentials are read.
