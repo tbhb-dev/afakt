@@ -176,7 +176,7 @@ For the host, such a crash is a broken session and not a lost guest, because the
 | Lost | What happens then |
 | --- | --- |
 | The session with the host, and all streams on it | The guest agent dials again. The proxy continues streams from the last position |
-| The list of the last 64 answers | The proxy sees from the number of starts that the list is gone. [Supervision](supervision.md) describes which calls it repeats |
+| What it remembers of earlier requests | The proxy has to learn from the number of starts that it's gone, and the API has no field for that yet. [Supervision](supervision.md) describes which requests it repeats |
 | The timer of 30 seconds | The new guest agent starts it at once |
 | Connections to the standard input of commands | The proxy opens them again |
 | The listeners from the table before | Connections fail for about a second |
@@ -191,10 +191,9 @@ The new guest agent takes these steps (proposed):
 4. Listen again on the ports from the table before.
 5. Load the containers and tasks from containerd, open the pipes with their output again, and go on writing the logs.
 6. Read the certificates and the key for the guest-proxy connection again, dial the host, and authenticate.
-7. Send the first message, with the boot ID from `/proc/sys/kernel/random/boot_id`, the number of starts, and the number of the session. The proxy accepts it. If the old session is still open, the proxy closes that one.
-8. Open the control stream. That stops the timer from step 1.
+7. Serve the [HTTP API](vm-control-api.md) on the connection. The host's hello stops the timer from step 1. If the old session is still open, the proxy closes that one. The API has no field yet for the boot ID from `/proc/sys/kernel/random/boot_id` or for the number of starts.
 
-Then it's the proxy's turn. It sets the guest's clock first. After that, it repeats the calls that had no answer yet, and the streams continue from their last position.
+Then it's the proxy's turn. It sets the guest's clock first. After that, it repeats the requests that had no answer yet, and output continues from its last position.
 
 Each step has to work when the last guest agent's files are still there.
 

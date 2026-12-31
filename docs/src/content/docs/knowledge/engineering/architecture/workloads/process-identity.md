@@ -96,7 +96,7 @@ Landlock checks a connection before the hook changes it. It sees the port that t
 
 **A process ID isn't enough.** Between the hook and the guest agent's look at `/proc`, the process could end, or start another program. To notice that, afakt compares the device and the `inode` of `/proc/PID/exe` with those in the entry, and sets `verified` to false if they differ. In that case, the other fields are empty. An `inode` alone wouldn't do, because it's only unique within its file system.
 
-**The guest agent sends this in the header `Afakt-Process`,** as JSON. It's in each request for a TCP connection, a UDP stream, or a name lookup. The limit is 4 KiB. If necessary, the guest agent leaves out the oldest ancestors. The proxy checks the size, and then the content against a [JSON Schema](vm-control-api.md#schemas) that refuses unknown fields. After that, it uses the report in the rules, and only to take access away. A claimed program, user, or container never grants an entry of `credentials`.
+**The guest agent is to send this as JSON** with each report of a connection over TCP or UDP, and with each name lookup. The guest's [HTTP API](vm-control-api.md#connections-of-programs) has no field for it yet. The limit is 4 KiB. If necessary, the guest agent leaves out the oldest ancestors. The proxy checks the size, and then the content against a schema that refuses unknown fields. After that, it uses the report in the rules, and only to take access away. A claimed program, user, or container never grants an entry of `credentials`.
 
 ### Name lookups
 
@@ -109,7 +109,7 @@ The program `/usr/local/bin/gh` opens `api.github.com`, port 443. A rule says th
 1. **Lookup.** `gh` asks for the name. After checking it for this program, the proxy returns a [virtual IP address](network-egress.md#name-lookups), and a list of the programs that may use the name. The guest agent updates the tables of the hooks first, and answers `gh` after that.
 2. **Connection.** Landlock allows port 443. Then the hook looks into a table of refusals. It has no refusal for `gh`, so it stores the entry and changes the destination.
 3. **Process information.** With the entry, the guest agent compares the file and gets the hash. It also finds the container and the ancestors, such as `claude` and `bash`.
-4. **Request.** `CONNECT api.github.com:443` goes to the proxy, with the header.
+4. **Report.** A connection to `api.github.com:443` goes to the proxy, with the information on the program.
 5. **Decision.** First, a rule has to permit the site for any program. Then comes the rule about `gh`, where the hash counts and not the path. The proxy sends the content of the audit record to the supervisor, and connects only once that has stored it.
 6. **Result.** The proxy connects to the address that it checked in step 1. `gh` gets its connection. As with any site, afakt doesn't see into the encrypted session.
 

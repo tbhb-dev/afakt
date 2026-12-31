@@ -208,7 +208,7 @@ The worker talks to the supervisor through the control socket. A request starts 
 | Destroy or pause the virtual machine | End or freeze it, without asking the guest |
 | Quarantine, lift the quarantine | See [Containment](containment.md) |
 
-**The format is JSON-RPC 2.0** (proposed). The guest-proxy connection and the supervisor-server connection use it too. A second format, such as gRPC, would only serve this one socket. A request doesn't specify a workload, because the socket belongs to one.
+**The format is JSON-RPC 2.0** (proposed). The guest-proxy connection doesn't use it, because the guest serves an [HTTP API](vm-control-api.md) there. A second format, such as gRPC, would only serve this one socket. A request doesn't specify a workload, because the socket belongs to one.
 
 **Destroying or pausing the virtual machine, quarantine, and lease changes only exist here,** because they have to work while the proxy hangs or a connection is down. For these, the server goes through the worker. If the worker is down, they have to wait until it's back, and until then the time limits bound the workload.
 
@@ -264,14 +264,14 @@ Where the code goes (proposed), below `internal/`:
 
 **Silence doesn't end a session on the same computer.** A laptop sleeps, or a busy machine pauses the guest or its supervisor, and a lost session can cost the work in the workload. For this reason, the two ends don't send an HTTP/2 `PING`. A health check of a silent guest fails at its time limit, and commands wait. A hostile guest would answer a `PING` anyway, so a limit wouldn't protect the host. A worker on another computer needs such a limit, together with a way to connect again and continue. That isn't built.
 
-The session is over when the connection breaks, a newer session takes its place before its control stream has opened, the guest breaks the protocol, or somebody stops the workload.
+A broken connection, a guest that breaks the protocol, and a stop of the workload each end the session.
 
 **In the first version, a broken connection ends the instance,** because a guest signs in once for each boot. The step for [a second session](../../../rfcs/0019-workload-trust-boundary/processes.md#a-broken-guest-proxy-connection) changes that. The virtual machine then keeps running after a break, and the supervisor accepts connections again. If the proxy ended, a new one starts, and gets its values from the server again:
 
-1. A proxy that's still there fails nothing yet. Open calls wait.
+1. A proxy that's still there fails nothing yet. Open requests wait.
 2. Meanwhile, the guest agent dials again every 100 milliseconds, and programs in the containers run on.
-3. Once it's back, it sends the boot ID of its kernel. That shows whether the guest rebooted.
-4. If it's the same boot, the proxy repeats calls without an answer, and continues output where it stopped. Repeating is safe, because each call has an ID that the guest agent remembers.
+3. Once it's back, it has to show that it's still the same boot, so that the proxy notices a reboot. The API has no field for that yet.
+4. If it's the same boot, the proxy repeats the requests without an answer that are [safe to repeat](vm-control-api.md#requests), and continues output where it stopped.
 5. Without a new session after 30 seconds, the instance is `Lost`, and the supervisor refuses new connections. It destroys the virtual machine 10 seconds later, or as soon as the guest has shut down (proposed).
 
 **The guest has to change for this too.** In a trial on macOS, it powered itself off about 50 milliseconds after its connection ended.
@@ -364,7 +364,7 @@ On `main`, the first iteration is `--local` on macOS and Linux. [How local workl
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. A proxy is in `afakt-workload-proxy-next`, which belongs to the [new tree of RFC-0018](../../../rfcs/0018-module-layout/index.md). That tree isn't the one in use yet.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them. `attach` accepts an optional `tty_size` for a main process with a terminal that starts with that call, and refuses it with `invalid_params` if the container has no terminal. If the caller disconnects, a main process with a terminal receives `HUP` instead of `TERM`, followed by `KILL` after 10 seconds.
-- **The guest signs in to its supervisor once,** over the [connection of the design](vm-control-api.md#in-the-first-iteration). `internal/adapter/supervisor` has the supervisor's end, from the sign-in to the save of the disks. A test boots a real virtual machine with it on a Mac.
+- **The guest signs in to its supervisor once,** in the [older contract](vm-control-api.md#which-program-speaks-which). `internal/adapter/supervisor` has the supervisor's end, from the sign-in to the save of the disks. A test boots a real virtual machine with it on a Mac.
 - **A stop during the boot** cancels it. Once the guest has signed in, the workload's command may run already. The supervisor then gives the boot 2 seconds to finish, because only a guest that's ready can save. Without a save, the caller hears that the stop is unsaved, and the disks stay.
 - **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it. Commands wait then, and [a fault page](../../faults/guest-stops-answering.md) says what to do.
 - **The time limits differ from the design.** The guest has 60 seconds to sign in after the boot, and then 20 seconds for its clock and its container. A save can take 10 seconds, and the guest then has 1 second to power off.

@@ -109,7 +109,7 @@ Every 50 milliseconds, the supervisor looks whether the client still has its con
 
 ## Cross into the guest
 
-Each virtual machine has one guest-supervisor connection. At boot, the guest dials the host on port 29173 over vsock and signs in with the certificate of this boot. [One connection for each boot](../../security/controls/one-connection-per-boot.md) describes that. The [control API](vm-control-api.md#in-the-first-iteration) describes the connection itself, with Transport Layer Security (TLS) 1.3, HTTP/2, and JSON-RPC.
+Each virtual machine has one guest-supervisor connection. At boot, the guest dials the host on port 29173 over vsock and signs in with the certificate of this boot. [One connection for each boot](../../security/controls/one-connection-per-boot.md) describes that. The connection uses Transport Layer Security (TLS) 1.3, HTTP/2, and JSON-RPC, in the [older contract](vm-control-api.md#which-program-speaks-which).
 
 - **The supervisor sends each call once.** A call to start a command has no time limit, and waits until its client leaves or the session ends. If the client leaves first, the supervisor sends the guest a [cancel](vm-control-api.md#cancel-and-time-limits).
 - **The guest answers after the start.** It then opens a stream to the host for the output, and another for the input.

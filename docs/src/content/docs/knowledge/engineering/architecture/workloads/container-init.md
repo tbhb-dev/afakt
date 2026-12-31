@@ -132,7 +132,7 @@ The guest agent creates containers once the workspace is complete, because they 
 | --- | --- |
 | `container.create` | Prepares the root filesystem and the mounts, and records the settings. Starts nothing |
 | `container.start` | Starts process 1: the command, or `catatonit` with `hold` |
-| `container.exited`, from the guest | Reports the end of process 1: its exit code, and whether memory ran out |
+| The wait for the [exit](vm-control-api.md#containers) | Answers once process 1 has ended. The answer has its exit code, or says that memory ran out |
 | `container.stop` | Ends all tasks of the container |
 | `container.pause`, `container.unpause` | Freezes the container's cgroup, and thaws it |
 | `container.remove` | Deletes the container and its writable layer. It fails while the container runs |
@@ -295,7 +295,7 @@ A program of afakt's own as process 1 could do more. These points are the price 
 | **containerd has no record of a task** | The guest agent adds an exit with the mark `lost` to its log. `afakt workload exec` exits with 125 |
 | **A container runs out of memory** | The kernel ends a process in it. If that's the main process, the report says `oom_killed` |
 
-See [VM control API](vm-control-api.md#containers) for the errors of `container.create`.
+See [VM control API](vm-control-api.md#failed-requests) for the reasons of a refused `container.create`.
 
 ## Versions
 

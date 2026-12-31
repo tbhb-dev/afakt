@@ -64,7 +64,7 @@ None.
 
 ## Detection
 
-None, because no host sends the call yet. Its error has one of the reasons in the [VM control API](../architecture/workloads/vm-control-api.md#workspacecheckout), with the end of what Git printed.
+None, because no host sends the call yet. Its error has one of the reasons in the [VM control API](../architecture/workloads/vm-control-api.md#checkout-of-a-commit), with the end of what Git printed.
 
 ## Handling
 

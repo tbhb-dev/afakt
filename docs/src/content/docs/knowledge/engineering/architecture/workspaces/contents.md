@@ -71,7 +71,7 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 
 **The copy of a local repository** has one commit under its own ID, with its history, and the guest checks it out with a detached `HEAD`. That's also what the design has for [a folder](volume.md#folder). [Only the chosen commit](../../security/controls/only-the-checked-out-commit.md) describes what it leaves out.
 
-A newer guest call, [`workspace.checkout`](../workloads/vm-control-api.md#workspacecheckout), can check such a copy out before the main command starts. It takes the bundle on a stream of its own, so the command's input and output keep only the command's bytes. Today no host sends it, and the operations of [the workspace volume](volume.md) replace it and `workspaceDiff` in the guest's API. Both `create --repo` and agent launches still give the bundle to a script in the guest, which runs beside the main process or becomes it, so neither uses this newer way.
+The older contract also has a [checkout of a commit](../workloads/vm-control-api.md#checkout-of-a-commit), which can check such a copy out before the main command starts. It takes the bundle on a stream of its own, so the command's input and output keep only the command's bytes. No host sends that call, and the guest's HTTP API leaves it out. Both `create --repo` and agent launches still give the bundle to a script in the guest, which runs beside the main process or becomes it, so neither uses this newer way.
 
 ## A workspace without a repository
 
@@ -254,7 +254,7 @@ Agents may commit as often as they like. These commits are checkpoints, and the 
 - **The agent's Git settings have no effect,** and nothing of the agent's runs.
 - **Git repositories inside the workspace** aren't in the patch. `nested_repositories` lists them. Without step 3, Git would [put each one in as a commit ID](../../../../../../constraints/git-nested-repository.yaml).
 - **`from`** has to be a commit that the guest recorded when it hydrated the workspace. The guest never looks up a name in the agent's refs. `workspaceStatus` doesn't have the parameter, and takes the start commit. Without a repository, only Git's empty tree works, for a workspace that started empty.
-- **The host sets the limit for a patch,** and enforces it as for every [tunnel](../workloads/vm-control-api.md#frames).
+- **The host sets the limit for a patch,** and enforces it itself, as the [patch request](../workloads/vm-control-api.md#changes-in-the-workspace) says.
 - **A link in the way to an object is an error.** That's `.git`, `.git/objects`, a folder in it, or a file in one of those, which Git would all follow as root. A `.gitignore` or `.gitattributes` that's a link has no effect, because Git refuses to read it.
 
 ### The patch in the first part
@@ -270,9 +270,9 @@ In a build, one patch from the start commit to the final files in `/workspace` s
 | How a caller reads it | The result has its size and SHA-256 digest, and the [route](../agents/tasks-and-conversations.md#routes) `/launches/{launch}/patch` returns it | Its callers are those of the result. With a route of its own, the patch doesn't make a read of the result larger |
 | How long the server keeps it | As long as the launch's output | One rule for both |
 
-**There's no hydration call yet.** Until there is one, neither `workspaceDiff` nor [`workspace.archive`](#the-archive-of-the-files) waits for `workspace.hydrated`, and the supervisor calls one of the two on today's mounted workspace as soon as the last main container has exited. A workload that starts in a commit gets `workspaceDiff`, and one without it `workspace.archive`. [The order of the calls](../workloads/vm-control-api.md#order) has the same exception.
+**There's no hydration call yet.** Until there is one, neither `workspaceDiff` nor [`workspace.archive`](#the-archive-of-the-files) waits for `workspace.hydrated`, and the supervisor calls one of the two on today's mounted workspace as soon as the last main container has exited. A workload that starts in a commit gets `workspaceDiff`, and one without it `workspace.archive`. [The planned requests for the workspace](../workloads/vm-control-api.md#workspace) have the same exception.
 
-**The call exists on both ends of the connection,** though the supervisor doesn't make it yet. [The VM control API](../workloads/vm-control-api.md#workspacediff) says what it does so far.
+**The call exists on both ends of the connection,** though the supervisor doesn't make it yet. [The VM control API](../workloads/vm-control-api.md#changes-in-the-workspace) says what it does so far.
 
 **`from` is the commit that the workspace started with,** and the supervisor gets its ID from the worker. That's the caller's own commit, under the same ID. The patch applies to it.
 

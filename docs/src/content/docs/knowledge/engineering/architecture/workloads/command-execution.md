@@ -115,7 +115,7 @@ The steps are:
 2. With this ID, it opens a WebSocket to the server. A terminal in the dashboard does the same, over the same route.
 3. Over the [proxy-server connection](../../../terms/proxy-server-connection.md), the server sends `exec` to the [workload proxy](supervision.md).
 4. From there, the guest agent gets it, and has containerd start the command in the container. A small [launcher](container-init.md#the-launcher) applies Landlock and then becomes the command.
-5. The guest agent writes the output to a log. To send it, it opens a stream to the proxy and begins with the first entry. From the proxy, the output goes through the server to the client.
+5. The guest agent writes the output to a log. On the proxy's request, the guest agent streams it from the first entry. From the proxy, the output goes through the server to the client.
 
 **The host picks the ID,** and the guest uses it for the task and its log. If no answer arrives, the host sends the request again with the same ID, and the guest then finds the task that already exists, and doesn't start a second one.
 
@@ -166,9 +166,9 @@ The server writes a record before a command starts. If it can't, the command doe
 
 A message has at most 32 KiB after the channel byte.
 
-Between the host and the guest, the same messages go over an HTTP/2 stream. Because such a stream has no message boundaries, a length of two bytes, big-endian, follows the channel byte there. [VM control API](vm-control-api.md) has the rules for all streams.
+Between the host and the guest, these channels don't exist. Output is a stream with one event on each line, and input, the terminal size, and signals are requests of their own. [VM control API](vm-control-api.md#commands-and-tasks) has them.
 
-**The status messages** `truncated` and `exit` are the same as [between the host and the guest](vm-control-api.md#frames).
+**The status messages** `truncated` and `exit` say the same as the [events between the host and the guest](../../../../../../../../api/guest/v1/schemas/TaskEvent.yaml).
 
 **Text messages** are JSON, and only go between the client and the server:
 
@@ -287,7 +287,7 @@ afakt workload fs read W /etc/os-release -c db
 - **A copy can lack some entries.** A folder or more than one file arrives without each `.git` and without links that lead out, among others. The command then [prints the number of entries that it left out](../../../../../../requirements/command-line-tool/workload-commands/copy-files-out.yaml). [Workspace contents](../workspaces/contents.md#entries-that-stay-out) has the list.
 - **It also works with a stopped container,** as long as the virtual machine runs. A finished one-off workload refuses it.
 
-[VM control API](vm-control-api.md#files-and-repository-operations) has the calls and their limits. There's no verb yet that watches a folder.
+[VM control API](vm-control-api.md#files-and-repository-operations) has the rules for them. There's no verb yet that watches a folder.
 
 ## Changes
 

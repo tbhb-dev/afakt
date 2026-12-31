@@ -64,7 +64,7 @@ x-afakt-requirements:
 
 Before the virtual machine boots, `create` prints the commit's ID, the size of the copy, and the submodules that it left out.
 
-The guest also has [`workspace.checkout`](../../architecture/workloads/vm-control-api.md#workspacecheckout), which hosts don't use yet. It takes one bundle of the size that the host announces. `TestCheckout` and `TestCheckoutFails` run it with a stand-in for containerd. They show that the workspace then has the files of the requested commit, or that the workload never starts its command. The host's side isn't part of them, so the requirement about a running guest still has no test.
+The guest also has [`workspace.checkout`](../../architecture/workloads/vm-control-api.md#checkout-of-a-commit), which hosts don't use yet. It takes one bundle of the size that the host announces. `TestCheckout` and `TestCheckoutFails` run it with a stand-in for containerd. They show that the workspace then has the files of the requested commit, or that the workload never starts its command. The host's side isn't part of them, so the requirement about a running guest still has no test.
 
 ## Requirements
 

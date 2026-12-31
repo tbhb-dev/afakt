@@ -17,7 +17,7 @@ guest: Guest {
 
 host: Host {
   label.near: bottom-right
-  proxy: afakt-workload-proxy\nreads the request
+  proxy: afakt-workload-proxy\nreads the report
   supervisor: afakt-workload\nchecks, resolves, connects
   proxy -> supervisor: name, port, protocol
 }

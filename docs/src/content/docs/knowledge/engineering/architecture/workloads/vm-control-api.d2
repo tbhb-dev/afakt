@@ -3,19 +3,19 @@
 
 direction: right
 
-agent: "afakt-guest-agent\n(in the guest)"
+guest: "Guest agent\n(in the guest)\nHTTP/2 server"
 
 guest_connection: "Guest-proxy connection, over HTTP/2" {
   grid-columns: 1
   hello: "Hello, once"
-  control: "Control stream: calls, answers, notifications"
-  exec: "One stream for each connection to a task"
-  port: "One stream for each port connection"
-  transfer: "One stream for each archive or file"
-  egress: "One stream for each connection to the network"
+  calls: "Requests with JSON: clock, containers, commands, shutdown"
+  tasks: "A stream for each direction of a task"
+  reports: "One stream of reports of connections"
+  egress: "Two streams for each connection of a program"
+  patch: "The patch of the workspace"
 }
 
-proxy: "afakt-workload-proxy\n(on the host)"
+proxy: "afakt-workload-proxy\n(on the host)\nHTTP/2 client"
 
-agent <-> guest_connection
-guest_connection <-> proxy
+guest -> guest_connection: "Dials"
+proxy -> guest_connection: "Starts each request"

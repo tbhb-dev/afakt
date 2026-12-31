@@ -31,5 +31,5 @@ This comes from reading the code:
 - **A local workload has one disk for `/workspace`,** a copy of a blank template. The guest formats it at the first boot, once the host has checked that the copy has only zeros (`formatsWork` and `firstBoot` in `internal/adapter/outbound/vmprovider/main.go`). [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes it for users.
 - **`create --local --repo PATH` copies the checked-out commit into `/workspace`,** with its history, and leaves `HEAD` detached. The host sends a Git bundle to a shell script in the guest, over `exec` (`internal/app/workload/repository.go`). There's no `workspace.hydrate` yet.
 - **`delete` removes the disk with the workload.** The database has no table for workspaces. Nothing used the old one, and `internal/adapter/outbound/store/*/migrations/0019_drop_unused_tables.up.sql` drops it.
-- **[`workspaceDiff`](../workloads/vm-control-api.md#workspacediff) is in the guest's API,** and nothing calls it yet. `workspace.checkout` is there too, and no host sends it.
+- **[The patch](../workloads/vm-control-api.md#changes-in-the-workspace) is in the guest's API,** and nothing asks for it yet. The API has no [checkout of a commit](../workloads/vm-control-api.md#checkout-of-a-commit).
 - **Images run only as user 1000** (`internal/adapter/outbound/vmprovider/launch.go`).

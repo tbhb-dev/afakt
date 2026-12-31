@@ -11,10 +11,11 @@ app: Program in a container
 
 person -> server: connection
 server -> server: may this person\nopen the port?
-server -> proxy: openPort
+server -> proxy: ask for the port
 proxy -> proxy: check published port\nand generation
-proxy -> agent: openPort
+proxy -> agent: connect to the port
 agent -> app: connect
-agent -> proxy: answer, then tunnel\non the guest-proxy connection
-proxy -> server: tunnel on the\nproxy-server connection
+agent -> proxy: answer
+proxy -> agent: streams on the\nguest-proxy connection
+proxy -> server: streams on the\nproxy-server connection
 person <-> app: bytes

@@ -69,7 +69,7 @@ None.
 
 ## Detection
 
-None, because no supervisor makes the call yet. The guest's error has one of the reasons in the [VM control API](../architecture/workloads/vm-control-api.md#workspacediff), and Git's own text.
+None, because no supervisor makes the call yet. The guest's error has one of the reasons in the [VM control API](../architecture/workloads/vm-control-api.md#changes-in-the-workspace), and Git's own text.
 
 ## Handling
 

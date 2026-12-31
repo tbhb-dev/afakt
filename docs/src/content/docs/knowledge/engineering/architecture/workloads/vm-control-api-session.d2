@@ -5,28 +5,39 @@ shape: sequence_diagram
 
 guest: Guest agent
 proxy: Workload proxy
+supervisor: Supervisor
 
 Connect: {
-  guest -> proxy: "Dial, TLS 1.3"
-  guest -> guest: "Check the host's\nworkload certificate"
-  guest -> proxy: "Hello: build, boot ID"
-  proxy -> guest: "200: max_calls"
-  guest -> proxy: "Open the control stream"
-  proxy -> guest: syncClock
+  guest -> proxy: "Dial, TLS 1.3 as the client"
+  guest -> guest: "Check the host's\ncertificate"
+  proxy -> guest: "Hello"
+  guest -> proxy: "200"
+  proxy -> guest: "Ask for the report of connections"
+  proxy -> supervisor: "Ready"
 }
 
-Run a command: {
-  proxy -> guest: "exec, with a task ID and a tunnel ID"
-  guest -> proxy: "Result: started"
-  guest -> proxy: "Open the tunnel"
-  guest -> proxy: "Output, entries 0 to 41"
+Start the container: {
+  supervisor -> guest: "Through the proxy:\nhello, clock, create, start"
+  guest -> supervisor: "Answers"
+  supervisor -> guest: "Ask for the output of the main process"
+  guest -> supervisor: "Events of output, then the exit"
 }
 
-Connection breaks: {
-  guest -> proxy: "Connect again, with the same boot ID"
-  proxy -> guest: syncClock
-  proxy -> guest: "attach from entry 42, with a new tunnel ID"
-  guest -> proxy: "Result, then the new tunnel"
-  guest -> proxy: "Output from entry 42, then the exit code"
-  proxy -> guest: "Close: exit code received"
+A program connects: {
+  guest -> proxy: "Report: ID, name, port"
+  proxy -> guest: "Open what the program sends"
+  proxy -> guest: "Open what the program receives"
+}
+
+Shut down: {
+  supervisor -> guest: "Shutdown"
+  guest -> supervisor: "Saved disks"
+  guest -> guest: "Power off"
+}
+
+Planned after a break: {
+  guest -> proxy: "Dial again, TLS"
+  proxy -> guest: "Hello, and set the clock"
+  proxy -> guest: "Output from the next position"
+  guest -> proxy: "Output, then the exit"
 }
