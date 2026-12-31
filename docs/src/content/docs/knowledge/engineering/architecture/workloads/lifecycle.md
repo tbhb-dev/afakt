@@ -392,6 +392,7 @@ On `main`, [local workloads](../../../../manual/explanation/workloads/index.md) 
 - **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Suspending and launches** come later.
 - **A local workload is** `running`, `exited`, `lost`, or `unknown`. The server has a table for its own workloads and can show one by ID, but it can't create one yet. For an instance, it takes a stop from the owner, and a claim, the outcome, and the end from a worker. No worker sends a claim yet. A claim moves a workload to `provisioning`, and the server doesn't move it on at the end of the instance yet. A [removal of a worker](../../../../manual/reference/commands/afakt/afakt-worker-remove.1.md) with `--force` marks its workloads as `lost`, with the reason `unconfirmed`.
+- **The server deletes its own workloads** for [`delete`](../../../../manual/reference/commands/afakt/afakt-next-workload-delete.1.md) and [`run --rm`](../../../../manual/reference/commands/afakt/afakt-next-workload-run.1.md) of `afakt-next`, as under [Termination](#termination), with these differences. A running instance stops without a grace period. The [Workload workflow](workflows/workload/index.md) isn't built. The server finishes a deletion itself. The answer to a worker's report lists the deletions until the worker confirms each one. `delete` doesn't ask first, there's no `--force` or `--snapshot`, and `list` has no `-a`.
 
 ## Open questions
 

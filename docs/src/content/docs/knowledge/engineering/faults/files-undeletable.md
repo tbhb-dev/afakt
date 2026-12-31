@@ -27,6 +27,12 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartReportsLeftovers"
     shows: stand-in
+  - test: "internal/modules/workloads/afaktworker/deletion_test.go#TestDeleteFilesLeft"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/vmprovider/delete_internal_test.go#TestDeleteLeavesFiles"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/cli/afakt/workload/delete/delete_test.go#TestRun"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
@@ -38,6 +44,12 @@ x-afakt-code:
     names: [watch, removeLocal]
   - file: internal/app/agent/run.go
     names: [conclude]
+  - file: internal/modules/workloads/internal/adapters/vmprovider/delete.go
+    names: [Delete, filesLeft]
+  - file: internal/modules/workloads/internal/domain/workload_deletion.go
+    names: [ConfirmDeletion]
+  - file: internal/modules/workloads/internal/cli/afakt/workload/delete/delete.go
+    names: [await]
 ---
 
 # afakt can't delete a workload's files
@@ -65,19 +77,23 @@ None.
 - **`delete` and `run --rm`:** `delete` returns 1. `run --rm` returns 125 in place of the command's status, or 2 after a second Ctrl-C. Both print `workload stopped, but not all its files were deleted`. The folder that's still there follows, then the reason, such as `operation not permitted`, and the command that deletes the rest. For a `lost` workload, `delete` prints only the reason.
 - **A `run --rm` that ends before its workload:** no command reports it. The supervisor's log has `workload files not deleted`, the folder, and the reason.
 - **An agent run on a worker:** the result is `failed` with the reason `workload-not-removed`, even if the agent succeeded. It can also mean that the workload didn't stop.
+- **`afakt-next workload delete` and `run --rm`:** the worker removes the files, and the server has what it couldn't remove. `delete` returns 1 with `workload stopped, but not all its files were deleted`, the folder or file that's still there, the reason, and the command that tries again. `run --rm` warns with the same message and keeps the command's exit status. The workload stays `Terminating` in `view`, and `list` shows it. The worker's log has `workload files not deleted`, the workload, the folder and the reason, also when `run` has ended before.
 - **Later:** `list` warns `local workload folder not listed`, with the folder and `it has no boot record`. If someone locked the folder itself, its boot record stays, and `list` still shows the workload. After `run --rm`, the next `run` or agent launch then warns `abandoned workload not removed`.
 
 ## Handling
 
 ### What afakt does
 
-It stops the workload and deletes what it can. Then it reports the rest, without another try. It deletes the supervisor's log after the other files, and the folder last. It keeps the log while any other file is left, and `delete` still finds the workload by its ID.
+It stops the workload and deletes what it can. Then it reports the rest, without another try. The supervisor's log goes after the other files, and the folder last. The log stays as long as any other file does, and `delete` still finds the workload by its ID.
+
+For a workload of the server, the worker first renames its folder to `.deleted-` and the folder's name. Lists of workloads skip such a folder, so other work goes on beside what's left. afakt removes the supervisor's log after that folder. Until somebody asks again, the server keeps the workload `Terminating` with what's left.
 
 ### What to do
 
 Each of these steps deletes the workload's disks, and you can't undo that.
 
 - **After `delete` or `run --rm`:** correct the cause, such as the lock on a file in Finder. Then run the `delete` command from the message, or the same `delete` again if there's none. In the first second after the failure, it can say `no such local workload`. Run it again then.
+- **After `afakt-next workload delete` or `run --rm`:** correct the cause on the worker's computer, such as the permission of a folder. Then run `afakt-next workload delete ID` again.
 - **After an agent run:** on the worker's host, run `afakt workload delete --local ID` with the `workloadID` from the result. If that fails, its error has the reason. Correct the cause, and run it again.
 - **After a `run --rm` that ended first:** if `list` still shows the workload, correct the cause. Then delete it by its ID. If `list` only warns about the folder, afakt no longer has the ID, so remove the folder by hand. First, look in `~/Library/Logs/dev.afakt/` for the log with the folder's name and `.log`. If it has `workload files not deleted`, correct the cause, and remove the folder and that log. If not, the folder can hold [someone's work](workload-record-damaged.md).
 

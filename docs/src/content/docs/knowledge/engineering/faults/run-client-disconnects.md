@@ -89,7 +89,7 @@ A workload without `--rm` then loses everything that runs in it. If the guest co
 
 If the main process reports an exit status, the supervisor records it and shuts down the virtual machine. With `--rm`, it also removes the workload's files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run` or agent launch on this computer.
 
-Once `afakt-next` has the workload ID and first instance ID, it gives a separate stop request up to 10 seconds. `SIGKILL` can end the client before it sends the request.
+Once `afakt-next` has the workload ID and first instance ID, it gives a separate stop request up to 10 seconds. `SIGKILL` can end the client before it sends the request. With `--rm`, the server has that wish since it created the workload, so it deletes the workload once the workload ends, also after the client has exited. A workload whose client `SIGKILL` ended runs until its command ends, or until somebody stops or deletes it.
 
 ### What to do
 

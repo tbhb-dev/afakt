@@ -28,7 +28,7 @@ afakt-next-workload-run - run a command in a new workload through the server
 ## Synopsis
 
 ```text
-afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] [--github-token SECRET] [-- COMMAND [ARG...]]
+afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] [--github-token SECRET] [--rm] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -41,7 +41,9 @@ If the reader of standard output or standard error goes away, such as `head` in 
 
 If you press Ctrl-C while the server hasn't yet answered the request to create the workload, the command has no ID to stop it with. It says `the server may have created the workload; check afakt-next workload list` and returns 2.
 
-When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next workload list` before repeating a run if you lose the ID. The workload record stays on the server.
+When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next workload list` before repeating a run if you lose the ID. Without `--rm`, a workload that has ended keeps its files until you [delete](afakt-next-workload-delete.1.md) it.
+
+With `--rm`, the server deletes the workload after it ends. That includes a failed start and a stop by someone else. The server stores this wish when it creates the workload. The deletion also happens after `run` has exited, after a restart of the server or the worker, and once a worker that was off comes back. `run` waits until the files go and returns the command's exit status. After 15 seconds, it warns that the removal goes on. When the worker can't remove a file, `run` warns with the file's path and the `delete` command that tries again, and keeps the command's exit status.
 
 ## Arguments
 
@@ -58,6 +60,9 @@ When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next wo
 
 `--memory SIZE`
 : Set the workload's memory. Give a positive whole number with a `B`, `KiB`, `MiB`, `GiB`, or `TiB` suffix. The default is `6GiB`.
+
+`--rm`
+: Delete the workload once it has ended.
 
 `--llm-profile PROVIDER:NAME`
 : Let the workload use a stored LLM profile, such as `claude-code:primary`.
@@ -95,7 +100,7 @@ When the server reports a command exit status, `run` returns it. The command can
 This example uses `AFAKT_NEXT_SOCKET` and an image reference stored in `IMAGE`.
 
 ```sh
-afakt-next workload run --image "$IMAGE" -- sh -c 'echo hello; exit 7'
+afakt-next workload run --rm --image "$IMAGE" -- sh -c 'echo hello; exit 7'
 ```
 
 The next example runs an agent from the image with a stored Claude Code profile and GitHub token secret.
