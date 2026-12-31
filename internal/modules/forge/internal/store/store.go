@@ -28,6 +28,9 @@ var (
 	_ app.RepositoryStore = (*Store)(nil)
 )
 
+// The history's name for the forge's ID of a record.
+const fieldExternalID = "externalID"
+
 // Store is the module's records.
 type Store struct{ db *database.Handle }
 

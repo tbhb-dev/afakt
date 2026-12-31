@@ -19,6 +19,7 @@ import (
 	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
+	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/github"
 	githubserver "go.tbhb.dev/afakt/internal/modules/github/afaktserver"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
@@ -88,6 +89,7 @@ func defaultModules() moduleSet {
 			secretsserver.Migrations(),
 			modelsserver.Migrations(),
 			workloadsserver.Migrations(),
+			forgeserver.Migrations(),
 		},
 		register: registerModules,
 	}
@@ -102,9 +104,9 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 
 // wireModules is [registerModules] that also returns the module a test calls.
 func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
-	projectsMod, err := projectsserver.New(deps.db.For("projects"))
+	projectsMod, err := buildProjectsAndForge(deps.db)
 	if err != nil {
-		return nil, moduleHooks{}, fmt.Errorf("build projects module: %w", err)
+		return nil, moduleHooks{}, err
 	}
 
 	secretsMod, err := buildSecretsModule(deps)
@@ -149,6 +151,22 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 	}
 
 	return secretsMod, hooks, nil
+}
+
+// buildProjectsAndForge builds projects, and forge, which looks its projects up there.
+// Forge has no route or subscriber to register, so only the module of projects comes back.
+func buildProjectsAndForge(server *database.DB) (*projectsserver.Module, error) {
+	projectsMod, err := projectsserver.New(server.For("projects"))
+	if err != nil {
+		return nil, fmt.Errorf("build projects module: %w", err)
+	}
+
+	_, err = forgeserver.New(forgeserver.Deps{DB: server.For("forge"), Projects: projectsMod})
+	if err != nil {
+		return nil, fmt.Errorf("build forge module: %w", err)
+	}
+
+	return projectsMod, nil
 }
 
 func buildSecretsModule(deps moduleDeps) (*secretsserver.Module, error) {

@@ -15,11 +15,13 @@ import (
 	"slices"
 
 	"go.tbhb.dev/afakt/internal/httpapi/system"
+	webserver "go.tbhb.dev/afakt/internal/modules/web/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/events"
 	"go.tbhb.dev/afakt/internal/platform/events/relay"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/webroutes"
 )
 
 type runner struct {
@@ -61,6 +63,12 @@ type listeners struct {
 	api    *httpserver.Server
 	link   *httpserver.Server
 	health *httpserver.Server
+	web    *webserver.Module // It opens no listener without an origin.
+}
+
+type listener interface {
+	Start(ctx context.Context) error
+	Run(ctx context.Context) error
 }
 
 func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
@@ -108,6 +116,12 @@ func serve(
 	lookup func(string) (string, bool),
 	mods moduleSet,
 ) error {
+	// Before anything opens, so that a refused address of the web UI stops the start here.
+	webUI, err := newWebUI(log, cfg.web)
+	if err != nil {
+		return err
+	}
+
 	conn, err := connect(ctx, log, cfg, version, lookup, mods.migrations)
 	if err != nil {
 		return err
@@ -121,7 +135,7 @@ func serve(
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopReady()
 
-	srv, err := start(ctx, readyCtx, log, cfg, version, conn, prog)
+	srv, err := start(ctx, readyCtx, log, cfg, version, conn, prog, webUI)
 	if err != nil {
 		conn.workflows.worker.Stop() // Its activities use the bus.
 		prog.bus.Stop()
@@ -140,6 +154,7 @@ func start(
 	version string,
 	conn connections,
 	prog *program,
+	webUI *webserver.Module,
 ) (listeners, error) {
 	prog.checks.Ready("temporal", conn.workflows.temporal.Healthy)
 
@@ -167,7 +182,7 @@ func start(
 		return listeners{}, errors.Join(err, stopStarted(ctx, started))
 	}
 
-	srv, err := startListeners(ctx, readyCtx, log, cfg, version, prog)
+	srv, err := startListeners(ctx, readyCtx, log, cfg, version, prog, webUI)
 	if err != nil {
 		conn.workflows.worker.Stop() // Its activities call the modules.
 
@@ -198,13 +213,16 @@ func startListeners(
 	cfg serverConfig,
 	version string,
 	prog *program,
+	webUI *webserver.Module,
 ) (listeners, error) {
 	healthHandler, err := health.Handler(readyCtx, http.NotFoundHandler(), prog.checks)
 	if err != nil {
 		return listeners{}, fmt.Errorf("build health handler: %w", err)
 	}
 
-	requests, err := registerSystemRoutes(readyCtx, log, version, prog.checks, prog.apiMux)
+	requests, err := registerSystemRoutes(
+		readyCtx, log, version, prog.checks, prog.apiMux, webUI.Routes(),
+	)
 	if err != nil {
 		return listeners{}, err
 	}
@@ -239,6 +257,7 @@ func startListeners(
 			PortAdvice: "choose another with --health-address",
 			Open:       []string{"GET /healthz", "GET /readyz"},
 		}),
+		web: webUI,
 	}
 
 	err = srv.start(ctx)
@@ -252,6 +271,7 @@ func registerSystemRoutes(
 	version string,
 	checks *health.Checklist,
 	mux *http.ServeMux,
+	webRoutes webroutes.Registry,
 ) (*httpserver.Requests, error) {
 	readiness, err := checks.Readiness(readyCtx)
 	if err != nil {
@@ -270,19 +290,25 @@ func registerSystemRoutes(
 
 	systemHandler.RegisterHTTP(mux)
 
+	err = systemHandler.RegisterWeb(webRoutes)
+	if err != nil {
+		return nil, fmt.Errorf("build web routes of the system: %w", err)
+	}
+
 	return requests, nil
 }
 
 func (srv listeners) start(ctx context.Context) error {
-	var started []*httpserver.Server
+	var started []listener
 
 	for _, entry := range []struct {
 		name string
-		s    *httpserver.Server
+		s    listener
 	}{
 		{"api", srv.api},
 		{"link", srv.link},
 		{"health", srv.health},
+		{"web", srv.web},
 	} {
 		err := entry.s.Start(ctx)
 		if err != nil {
@@ -298,8 +324,8 @@ func (srv listeners) start(ctx context.Context) error {
 }
 
 // closeStarted closes listeners opened by Start when a later Start fails.
-// httpserver.Server.Run closes its listeners immediately when given a canceled context.
-func closeStarted(ctx context.Context, started []*httpserver.Server) {
+// Run closes a listener's ports immediately when given a canceled context.
+func closeStarted(ctx context.Context, started []listener) {
 	canceled, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	cancel()
 
@@ -309,7 +335,7 @@ func closeStarted(ctx context.Context, started []*httpserver.Server) {
 }
 
 // runAndStop runs listeners, modules, and the server's worker until ctx ends or any
-// runner returns, then stops in reverse dependency order: readiness off, API and link
+// runner returns, then stops in reverse dependency order: readiness off, API, web, and link
 // listeners drained, worker stopped, modules stopped, health listener stopped, event bus
 // stopped, Temporal stopped, database closed, telemetry flushed, and folder lock
 // released. The worker stops before the modules, because its activities call them.
@@ -331,6 +357,7 @@ func runAndStop(
 	apiRunner := startRunner(apiCtx, "api", srv.api.Run, early)
 	linkRunner := startRunner(linkCtx, "link", srv.link.Run, early)
 	healthRunner := startRunner(healthCtx, "health", srv.health.Run, early)
+	webRunner := startRunner(apiCtx, "web", srv.web.Run, early) // It drains with the API.
 	workRunner := startRunner(workCtx, "temporal-worker", conn.workflows.worker.Run, early)
 
 	modRunners := make([]*runner, 0, len(prog.modules))
@@ -349,7 +376,7 @@ func runAndStop(
 	cancelAPI()
 	cancelLink()
 
-	runErr := errors.Join(apiRunner.wait(), linkRunner.wait())
+	runErr := errors.Join(apiRunner.wait(), webRunner.wait(), linkRunner.wait())
 
 	cancelWork()
 

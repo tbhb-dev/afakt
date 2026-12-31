@@ -182,7 +182,7 @@ In the preceding example, `web` starts from `Strict` and has a writable root fil
 
 - **The first releases have no policies in the API.** Until then, whoever can create a workload can create a `Privileged` one. The virtual machine and the network rules apply all the same.
 - **Nothing can raise the level of a running instance.** A change of `security` [takes a new instance](instances.md#effect-of-a-change).
-- **The `max` of an agent belongs to the agent.** Later changes can only lower it.
+- **The `max` belongs to the agent.** A task's `max` can't rise. An authorized, recorded [change of a conversation's profile](../agents/tasks-and-conversations.md#changes-of-a-conversations-profile) can raise its `max`, up to what the caller may grant. The higher level waits for the running turn to end, and starts with the next instance.
 - **Whoever starts a launch may choose its level** (proposed), up to the `max` of its agent's profile. Without a choice, it gets the `default`.
 - **A launch as root needs a `max` of `Standard` or higher** in its agent's profile, and a task or message has to [ask for it](../agents/tasks-and-conversations.md#root). No profile makes root the default.
 

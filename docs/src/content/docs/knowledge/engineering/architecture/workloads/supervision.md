@@ -243,7 +243,7 @@ Each later part is a small interface of its own, and comes with the first code t
 - **There's no fallback.** If the hypervisor can't run, the start fails with `vmm-unavailable` and a list of what's missing.
 - **The workload configuration has the name.** The supervisor runs that driver or fails.
 - **A worker tells the server** the hypervisor's name, its version, and the isolation level, or what's missing, in its first message.
-- **The workload's status records** the name, the version, the isolation level, and the digest of the kernel. They're set at boot and never change, and `view` shows them.
+- **The instance's status records** the hypervisor's name, its version, the isolation level, and the digest of the kernel for that boot. `view` shows them.
 - **The next instance [may run on another hypervisor](storage.md#stored-copies)** and records its own. A [warm pool](lifecycle.md) has machines of one hypervisor only.
 
 Where the code goes (proposed), below `internal/`:

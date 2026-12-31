@@ -29,7 +29,10 @@ func (s server) wantRevision(
 }
 
 // The name that a save gives an account, and the field of the history for it.
-const renamed, fieldAccount, fieldState = "renamed", "accountName", "state"
+const (
+	renamed, fieldAccount, fieldState = "renamed", "accountName", "state"
+	fieldExternalID                   = "externalID"
+)
 
 // byServer is a revision that the server writes, of a record without a project.
 func byServer(fields map[string]string) stored {
@@ -40,20 +43,21 @@ func checkProvider(t *testing.T, env world) {
 	t.Helper()
 
 	save := func(kind, address string) (forge.Provider, error) {
-		return env.first.providers.Save(t.Context(),
-			forge.Provider{ID: "", Kind: kind, Address: address})
+		return env.first.providers.Save(t.Context(), newProvider(kind, address, appID))
 	}
 
 	saved, err := save(forgeKind, "HTTPS://Forge.Test:443/")
 	must(t, err)
 
-	if saved.Kind != forgeKind || saved.Address != forgeAddress {
+	if saved.Kind != forgeKind || saved.Address != forgeAddress || saved.ExternalID != appID {
 		t.Errorf("saved %+v", saved)
 	}
 
 	env.first.wantRows(t, "1 0 0 0 1 1")
 	env.first.wantRevision(t, forge.ProviderKind, saved.ID, 1,
-		byServer(map[string]string{"kind": forgeKind, "address": forgeAddress}))
+		byServer(map[string]string{
+			"kind": forgeKind, "address": forgeAddress, fieldExternalID: appID,
+		}))
 	env.first.wantEvents(t, "", forge.ProviderKind, saved.ID, "1")
 
 	again, err := save(forgeKind, forgeAddress)
@@ -87,7 +91,7 @@ func checkConnection(t *testing.T, env world) {
 	provider, saved := env.first.saveConnection(t, forgeAddress, "1", forge.ConnectionActive)
 	env.first.wantRows(t, "1 1 0 0 2 2")
 	env.first.wantRevision(t, forge.ConnectionKind, saved.ID, 1, byServer(map[string]string{
-		"forgeProviderID": provider.ID, "externalID": "1",
+		"forgeProviderID": provider.ID, fieldExternalID: "1",
 		fieldAccount: accountName, fieldState: string(forge.ConnectionActive),
 	}))
 	env.first.wantEvents(t, "", forge.ConnectionKind, saved.ID, "1")
@@ -222,14 +226,13 @@ func checkRefusedSaves(t *testing.T, env world) {
 	t.Helper()
 
 	allow := env.first.refuseEvents(t, env.postgres, forge.ProviderKind)
-	_, err := env.first.providers.Save(t.Context(),
-		forge.Provider{ID: "", Kind: forgeKind, Address: forgeAddress})
+	_, err := env.first.providers.Save(t.Context(), newProvider(forgeKind, forgeAddress, appID))
 	wantText(t, err, "no outbox today")
 	env.first.wantRows(t, "0 0 0 0 0 0")
 	allow()
 
 	provider, err := env.first.providers.Save(t.Context(),
-		forge.Provider{ID: "", Kind: forgeKind, Address: forgeAddress})
+		newProvider(forgeKind, forgeAddress, appID))
 	must(t, err)
 
 	wanted := forge.Connection{

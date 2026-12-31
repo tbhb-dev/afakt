@@ -37,7 +37,7 @@ A connection to the outside passes these checks in order. The first refusal ends
 
 | Order | Layer | Who sets it | Where |
 | --- | --- | --- | --- |
-| 1 | Ports that a task may use. See [Container hardening](container-hardening.md) | Agent profile, or the request that creates the agent | Guest |
+| 1 | Ports that a task may use. See [Container hardening](container-hardening.md) | Agent profile, or the request that creates the task or conversation | Guest |
 | 2 | The [built-in deny list](network-egress.md#built-in-deny-list) | Nobody. It's in the code | Supervisor |
 | 3 | The rules on this page | Operator, agent profile | Supervisor |
 
@@ -68,9 +68,11 @@ An operator writes rules as a table, like those of a firewall:
 | --- | --- |
 | The deployment's policy | Any row |
 | The agent profile, in `sandbox.egress` | Any row, for agents with this profile |
-| The request that creates an agent | Add `forbid` rows for this agent (proposed) |
+| The request that creates a task or conversation | Add `forbid` rows for its agent (proposed) |
 
-**An agent never gets more rights after its creation.** At that moment, the server stores the rows with the agent. A connection has to pass these as well as the current ones. For that reason, a later change to a policy can only take rights away. Approving a request during a launch doesn't widen them either.
+**A task's agent never gets more rights after its creation.** When somebody creates a task or conversation, the server creates the agent in the same step, and stores the rows with it. A connection has to pass these as well as the current ones. For that reason, a later change to a policy can only take rights away. That holds for both types. Approving a request during a launch doesn't widen them either.
+
+**A conversation can gain rights only through a recorded [change of its profile](../agents/tasks-and-conversations.md#changes-of-a-conversations-profile).** The operator or the conversation's creator makes it, never the agent itself, and nobody can grant more than they have. The server never adds rights during a turn. It ends the instance after the turn, and the next one has them. Rights that the change takes away go at once.
 
 ## Cedar
 
@@ -331,7 +333,7 @@ On `main`, the first iteration has these differences:
 - **How do new rules get to the supervisor?** Recommendation: the server watches the store and sends them over the supervisor-server connection, as this page describes. If each supervisor watched the store itself, it would need an account there. A watch also needs rights for requests and answers, and not only for reading. Tests would have to show that it can't read the data of another workload.
 - **How does the supervisor know that a revision is real?** Recommendation: a signature by the server. As the alternative, revisions could come through the worker and the control socket, but then no rule could change while the worker is down.
 - **What's the age limit of the rules?** Recommendation: 5 minutes. A shorter one stops workloads during each update of the server.
-- **What does a profile without `sandbox.egress` mean?** With the default set, such a profile gives open access, apart from the built-in deny list. Recommendation: keep it that way, and show it when somebody creates an agent.
+- **What does a profile without `sandbox.egress` mean?** With the default set, such a profile gives open access, apart from the built-in deny list. Recommendation: keep it that way, and show it when somebody creates a task or conversation.
 - **Does Cedar also decide which tools an agent may use over the Model Context Protocol?** Recommendation: yes, with `Mcp::Tool` and `Mcp::Server` as its types, when that gateway comes.
 - **Do the types and the default rules pass Cedar's validator?** Recommendation: run them through the [Go version of Cedar](https://github.com/cedar-policy/cedar-go) before building on them. The calculation with `offset` needs a test of its own.
 - **Does a grant wait for its audit record?** Recommendation: yes, with a record on the host's disk that goes to the server later. On Linux, writing to the disk [took between 0.4 and 6 ms](../audit/writing.md#cost-of-a-sync). A Mac needs a measurement too.

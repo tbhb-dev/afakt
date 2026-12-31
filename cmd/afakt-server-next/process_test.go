@@ -35,7 +35,7 @@ func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
 	dir := t.TempDir()
 
 	for _, logName := range []string{"first.log", "restart.log"} {
-		stop := startProcess(t, dir, binary, logName)
+		stop := startProcess(t, dir, binary, logName, os.DevNull)
 		assertPrivatePaths(
 			t, dir, filepath.Join(dir, apiSocketFile), filepath.Join(dir, linkSocketFile),
 		)
@@ -50,8 +50,9 @@ func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
 	}
 }
 
-// runProgram runs the program on dir, with its output in the file logName of dir.
-func runProgram(t *testing.T, dir, binary, logName string) *exec.Cmd {
+// runProgram runs the program on dir with the configuration file configFile, and with its
+// output in the file logName of dir.
+func runProgram(t *testing.T, dir, binary, logName, configFile string) *exec.Cmd {
 	t.Helper()
 
 	root, err := os.OpenRoot(dir)
@@ -68,7 +69,7 @@ func runProgram(t *testing.T, dir, binary, logName string) *exec.Cmd {
 	cmd := new(exec.Cmd)
 	cmd.Path = binary
 	cmd.Args = []string{binary, "--data-dir=" + dir, testHealthFlag}
-	cmd.Env = []string{"HOME=" + dir}
+	cmd.Env = []string{"HOME=" + dir, configEnv + "=" + configFile}
 	cmd.Stdout, cmd.Stderr = log, log
 
 	err = errors.Join(cmd.Start(), log.Close(), root.Close())
@@ -80,10 +81,10 @@ func runProgram(t *testing.T, dir, binary, logName string) *exec.Cmd {
 }
 
 // startProcess starts the program on dir, waits until it's ready, and returns what stops it.
-func startProcess(t *testing.T, dir, binary, logName string) func() {
+func startProcess(t *testing.T, dir, binary, logName, configFile string) func() {
 	t.Helper()
 
-	cmd := runProgram(t, dir, binary, logName)
+	cmd := runProgram(t, dir, binary, logName, configFile)
 	finished := make(chan struct{})
 
 	var exitErr error
