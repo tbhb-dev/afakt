@@ -25,6 +25,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T03:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T07:45:00Z"
 tags: [workloads, signals]
 sidebar: {label: Overview, order: 0}
 ---
@@ -88,11 +92,12 @@ The other messages and exit statuses stay. The one that goes is `killed the comm
 
 ## What main has today
 
-By its code, the new tree at `55ce7551a` has these parts.
+The new tree at `d4338b986` has these parts. Apart from the trial of `run`, this comes from reading the code.
 
-- **The command line** has `create`, `list`, `view`, `logs`, and `stop`, in `afakt-next`. `run` isn't on main. An open change at commit `e2efe1d77` adds it, and [Commands](commands.md#run-as-the-open-change-has-it) says what it does.
-- **The server** serves one route for workloads, the list. The new tree still needs a worker program.
-- **The use cases of `exec`, `shell`, and `run`** moved to `internal/modules/workloads`. They still reach a workload on their own computer, and no command of the new tree calls them.
+- **The command line** has `create`, `list`, `view`, `logs`, `run`, and `stop`, in `afakt-next`. [Commands](commands.md#run-as-main-has-it) says what `run` does.
+- **The server**, `afakt-server-next`, serves routes that create, list, read, and stop workloads and give their output, and the routes of the workers. None deletes a workload.
+- **The worker**, `afakt-worker-next`, reports to the server. It starts a supervisor for each instance that it claims, and passes stops on.
+- **The use cases of `exec`, `shell`, and `run`** moved to `internal/modules/workloads`. They still reach a workload on their own computer, and no command of the new tree calls them, `run` included.
 - **The supervisor** refuses `exec` and `attach`.
 
 The present `afakt`, with `--local`, keeps working until the switch.
@@ -103,7 +108,7 @@ The [order of work](steps.md) is part of the approval of this RFC, so it isn't a
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| 1 | With `-i` and `-t`, what does a `SIGTERM` to afakt do? The design's row for `SIGTERM` doesn't say whether it also holds with a terminal, and `shell` is `exec -it` | The command goes on, as after a closed terminal. Without both flags, afakt passes the signal on, and `KILL` follows after 3 seconds |
+| 1 | With `-i` and `-t`, also in `attach`, what does a `SIGTERM` to afakt do? The design's row for `SIGTERM` doesn't say whether it also holds with a terminal, and `shell` is `exec -it` | The command goes on, as after a closed terminal. Without both flags, afakt passes the signal on, and `KILL` follows after 3 seconds |
 | 2 | On Windows, a closing console arrives as `SIGTERM`. Should `exec` then end its command? The approved requirements contradict each other there, because [`exec-disconnect`](../../../../../requirements/supervisor/exec-disconnect.yaml) keeps the command after a closed terminal, and [`exec-interrupt`](../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-interrupt.yaml) ends it after a `SIGTERM` | No. On Windows, afakt counts a `SIGTERM` as a terminal that's gone |
 | 3 | The design has a WebSocket between the command line and the server. [RFC 0018's page on the API](../0018-module-layout/api.md#streams) has streams of JSON lines and of bytes, and no WebSocket. Which one is a command's stream? | The WebSocket, because one connection has the input, the size, and the output, and the web UI's terminal can use it too. Add it to the page on the API |
 | 4 | How does `create --repo` get a commit from a laptop to the server? The design's [`folder` source](../../engineering/architecture/workspaces/volume.md#sources) is a folder on the server's computer, and the route for inputs takes 8 MiB. This RFC leaves `create --repo` out until it has its own design | The command line makes the bundle and the server stores it, with a limit of its own |

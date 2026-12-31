@@ -19,6 +19,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T03:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T07:45:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 2}
@@ -42,7 +46,7 @@ sidebar: {order: 2}
 
 **A Ctrl-C is a key only with `-i` and `-t` together,** because without `-i`, afakt [doesn't send keys](../../../../../requirements/command-line-tool/workload-commands/terminal-in-workload.yaml). With `-t` alone, it's a signal, as without a terminal.
 
-**In `attach`,** the writer's Ctrl-C and `SIGTERM` do what a column says: one of `exec` for a command, and one of `run` for a main process. The server's answer says whether there's a terminal and an input, which picks the column. A closed terminal or a `SIGKILL` of `attach` only ends the view, and so does a reader's Ctrl-C.
+**In `attach`,** the writer's Ctrl-C does what a column says: one of `exec` for a command, and one of `run` for a main process. The server's answer says whether there's a terminal and an input, which picks the column. With both, a `SIGTERM` leaves, for a main process as for a command, and the instance goes on, because the design [doesn't change anything when somebody leaves an `attach`](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command) (question 1). Without both, the writer's `SIGTERM` does what the column says. A closed terminal or a `SIGKILL` of `attach` only ends the view, and so does a reader's Ctrl-C.
 
 **If the server never answers,** a person still gets their terminal back:
 
@@ -108,7 +112,7 @@ Another way is a signal call for the main process and a stop 10 seconds later. I
 
 ## A stop can arrive too late
 
-The worker learns of a stop in the answer to its report. The server waits up to 10 seconds before it answers a report, and answers at once when something changes. But the worker starts its next report [at the soonest 10 seconds after the last one began](https://github.com/tbhb-dev/afakt/blob/55ce7551a6983fbd735dd4f334fce9ec929e6c70/internal/modules/workloads/internal/app/worker_reporter.go). After a quick answer, such as one with a new reservation, the worker waits out the rest of that time. A Ctrl-C then waits, and `run` can take up to 20 seconds. This comes from reading the code. No trial ran it, because no worker program exists yet.
+The worker learns of a stop in the answer to its report. The server waits up to 10 seconds before it answers a report, and answers at once when something changes. But the worker starts its next report [at the soonest 10 seconds after the last one began](https://github.com/tbhb-dev/afakt/blob/d4338b98636508aa9c4d6e228c58b06e9cae45a8/internal/modules/workloads/internal/app/worker_reporter.go). After a quick answer, such as one with a new reservation, the worker waits out the rest of that time. A Ctrl-C then waits, and the `run` of step 5 can take up to 20 seconds. This comes from reading the code. No trial ran it.
 
 Step 4 lets a worker send its next report at once when the answer to an accepted report has a higher control number. An answer without anything new still gets the wait.
 

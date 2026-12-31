@@ -23,6 +23,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T03:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T07:45:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 5}
@@ -51,11 +55,8 @@ The other two, a new loop for `exec` and `shell` and a timer in `run`, gave way 
 
 ## What comes first
 
-These aren't steps of this RFC, but its steps need them. The first three come with [the move to the new tree](../0018-module-layout/moving.md).
+This isn't a step of this RFC, but its steps need it. Main already has the rest of what they need from [the move to the new tree](../0018-module-layout/moving.md): the server's routes for workloads and workers, `afakt-worker-next`, and `afakt-next workload run`.
 
-- The new server serves create, read, stop, and output of workloads, and the workers' reports, claims, and results.
-- A new worker program starts supervisors and passes stops on.
-- `afakt-next workload run` is on main.
 - The supervisor keeps [a connection to the server](../../engineering/architecture/workloads/network-egress.md#supervisor-server-connection), which `exec` and `attach` go over. On main, it only asks the server for the credentials of a start.
 
 ## New steps
@@ -65,7 +66,7 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 ### Step 4: Ctrl-C reaches the command of `run` as `INT`
 
 - **Then a person can** stop a `run` with a call that sends `INT`. A command that cleans up on an interrupt does so, and ends within 15 seconds.
-- **The worker** sends its next report at once when the answer to an accepted report has a higher control number, and not only when it has a new reservation or stop. An answer without anything new still gets the wait, so that a worker can't send reports in a loop.
+- **The worker** sends its next report at once when the answer to an accepted report has a higher control number. On main, it also [waits out 10 seconds](signals.md#a-stop-can-arrive-too-late) after a new reservation or stop. An answer without anything new still gets the wait, so that a worker can't send reports in a loop.
 - **Packages:** `api/workloads/v1`, `api/worker/v1`, the module's root, `internal/domain`, `internal/app`, `internal/store`, `internal/httpapi`, `internal/adapters/vmprovider`, and the worker program.
 - **Needs:** nothing more.
 - **Proves:** the part of `run-interrupt` inside the workload, with `INT` and with `TERM`. That covers a stop right after the worker's claim.

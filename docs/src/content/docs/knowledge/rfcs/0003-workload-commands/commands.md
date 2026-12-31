@@ -23,6 +23,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T03:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T07:45:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 3}
@@ -79,9 +83,9 @@ The command line creates the workload and follows its first instance. The server
 
 **Supervisor:** the main process gets the stop's signal, and `KILL` when `terminationGrace` is over. Because the supervisor keeps that time, the client and the server can go away meanwhile.
 
-### `run` as the open change has it
+### `run` as main has it
 
-The open change at commit `e2efe1d77` adds `afakt-next workload run`. A trial built it on Linux and ran it against a stand-in server on a Unix socket.
+Main has `afakt-next workload run`, in [`run.go`](https://github.com/tbhb-dev/afakt/blob/d4338b98636508aa9c4d6e228c58b06e9cae45a8/internal/modules/workloads/internal/cli/afakt/workload/run/run.go). A trial built the code of `d4338b986` on Linux and ran it against a stand-in server on a Unix socket.
 
 | What happened | What `run` did |
 | --- | --- |
@@ -91,8 +95,10 @@ The open change at commit `e2efe1d77` adds `afakt-next workload run`. A trial bu
 | Output that nobody read, and two Ctrl-C | Nothing. It didn't send a stop, and still ran 12 s after the second one |
 | `SIGKILL` | Didn't send a stop. The workload keeps running |
 | A failed request for output | Sent a stop at once, and returned 125 |
+| Output into a pipe whose reader had gone | Sent a stop at its first write, and returned 125 |
+| A Ctrl-C while the server hadn't answered the request that creates the workload | Returned 2 at once, without a stop, and said that the server may have created the workload |
 
-Its stop lacks a signal. The command gets `TERM`, and not `INT`. By its code, `run` reads an answer that breaks off halfway again, up to 5 times without a byte. [Steps 4 to 6 and 15](steps.md) change these.
+Its stop lacks a signal. The command gets `TERM`, and not `INT`. By its code, `run` reads an answer that breaks off halfway again, up to 5 times without a byte. After an interrupt, it stops the workload and leaves it there, since main's API can't delete one. [Steps 4 to 6 and 15](steps.md) change these.
 
 `signal.NotifyContext` explains the second row. It keeps catching signals after the first one, and drops them.
 
@@ -130,8 +136,8 @@ A failed read of the terminal and the leave keys no longer differ, and leaving d
 
 The server's answer says whether the command or the main process has a terminal, and whether it takes input. [Changes to the API](signals.md#changes-to-the-api) has the fields. A main process with a terminal always takes input, but a command from `exec -t` without `-i` doesn't.
 
-- **With both,** Ctrl-C is a key. Raw mode starts after that answer.
-- **Without both,** the writer's Ctrl-C does what it does in `exec` or `run`. At a command, it sends `INT`, and `KILL` follows 3 s later. At a main process, it stops the instance.
+- **With both,** Ctrl-C is a key. Raw mode starts after that answer. A `SIGTERM` leaves, for a main process as for a command, and the instance goes on, because the design [doesn't change anything when somebody leaves an `attach`](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command) (question 1).
+- **Without both,** the writer's Ctrl-C and `SIGTERM` do what they do in `exec` or `run`. At a command, a Ctrl-C sends `INT`, and `KILL` follows 3 s later. At a main process, it stops the instance.
 - **At such a main process,** `attach` says so when it starts, in one line on standard error. The line names `afakt workload logs --follow ID` for somebody who only wants to look.
 - **A reader's Ctrl-C** ends only their own view.
 - **Before the answer,** a Ctrl-C ends `attach`. It doesn't create a command or a workload, and doesn't send a signal.
@@ -153,4 +159,4 @@ The names are those of [RFC 0018](../0018-module-layout/modules.md). Paths witho
 | The routes | `api/workloads/v1`, served by `internal/httpapi/workloads`, with the client in `sdk/go/workloads` |
 | The supervisor's side | `internal/adapters/supervisor` and `vmprovider` |
 | The guest's side | `api/guest/v1` and `internal/guest` |
-| The programs | `cmd/afakt-next`, `cmd/afakt-server-next`, `cmd/afakt-workload-next`, and a new `cmd/afakt-worker-next` |
+| The programs | `cmd/afakt-next`, `cmd/afakt-server-next`, `cmd/afakt-workload-next`, and `cmd/afakt-worker-next` |
