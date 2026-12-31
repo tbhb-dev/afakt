@@ -51,13 +51,13 @@ type Document struct {
 
 // wire is a Document as JSON, with its secrets as they are.
 type wire struct {
-	WorkloadID       string           `json:"workloadId"`
-	LLMProfile       string           `json:"llmProfile,omitzero"`
-	ServerSocket     string           `json:"serverSocket"`
-	HostCertificate  []byte           `json:"hostCertificate"`
-	HostKey          []byte           `json:"hostKey"`
-	Credentials      []wireCredential `json:"credentials,omitempty"`
-	AllowPrivate     []netip.AddrPort `json:"allowPrivate,omitempty"`
+	WorkloadID      string           `json:"workloadId"`
+	LLMProfile      string           `json:"llmProfile,omitzero"`
+	ServerSocket    string           `json:"serverSocket"`
+	HostCertificate []byte           `json:"hostCertificate"`
+	HostKey         []byte           `json:"hostKey"`
+	Credentials     []wireCredential `json:"credentials,omitempty"`
+	AllowPrivate    []netip.AddrPort `json:"allowPrivate,omitempty"`
 }
 
 type wireCredential struct {
@@ -69,13 +69,13 @@ type wireCredential struct {
 // Encode writes the document, secrets included, to the proxy's standard input.
 func (d Document) Encode(writer io.Writer) error {
 	out := wire{
-		WorkloadID:       d.WorkloadID,
-		LLMProfile:       d.LLMProfile,
-		ServerSocket:     d.ServerSocket,
-		HostCertificate:  d.HostCertificate,
-		HostKey:          d.HostKey.Reveal(),
-		Credentials:      nil,
-		AllowPrivate:     d.AllowPrivate,
+		WorkloadID:      d.WorkloadID,
+		LLMProfile:      d.LLMProfile,
+		ServerSocket:    d.ServerSocket,
+		HostCertificate: d.HostCertificate,
+		HostKey:         d.HostKey.Reveal(),
+		Credentials:     nil,
+		AllowPrivate:    d.AllowPrivate,
 	}
 	for _, credential := range d.Credentials {
 		out.Credentials = append(out.Credentials,
@@ -105,13 +105,13 @@ func Decode(from io.Reader) (Document, error) {
 	}
 
 	made := Document{
-		WorkloadID:       got.WorkloadID,
-		LLMProfile:       got.LLMProfile,
-		ServerSocket:     got.ServerSocket,
-		HostCertificate:  got.HostCertificate,
-		HostKey:          NewKey(got.HostKey),
-		Credentials:      nil,
-		AllowPrivate:     got.AllowPrivate,
+		WorkloadID:      got.WorkloadID,
+		LLMProfile:      got.LLMProfile,
+		ServerSocket:    got.ServerSocket,
+		HostCertificate: got.HostCertificate,
+		HostKey:         NewKey(got.HostKey),
+		Credentials:     nil,
+		AllowPrivate:    got.AllowPrivate,
 	}
 	for _, credential := range got.Credentials {
 		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {

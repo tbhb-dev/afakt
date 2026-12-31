@@ -30,7 +30,7 @@ func document() handover.Document {
 		HostCertificate: []byte(
 			"host",
 		),
-		HostKey:          handover.NewKey([]byte(unsaid)),
+		HostKey: handover.NewKey([]byte(unsaid)),
 		Credentials: []handover.Credential{
 			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 		},

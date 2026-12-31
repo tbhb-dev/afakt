@@ -175,7 +175,12 @@ func TestBootFiles(t *testing.T) {
 	want := []entry{
 		{"guestconn", 0o040700, root, ""},
 		{"guestconn/authorities.pem", 0o100600, root, string(guest.Authorities)},
-		{"guestconn/workload-id", 0o100600, root, "spiffe://boot.afakt.internal/workload/" + workload + "\n"},
+		{
+			"guestconn/workload-id",
+			0o100600,
+			root,
+			"spiffe://boot.afakt.internal/workload/" + workload + "\n",
+		},
 	}
 
 	if !slices.Equal(entries, want) || len(inodes) != len(want) {
@@ -219,10 +224,10 @@ func TestNoPrivateKey(t *testing.T) {
 	encoded := must(x509.MarshalPKCS8PrivateKey(key))
 
 	for name, secret := range map[string][]byte{
-		"a key in PEM":               []byte("PRIVATE KEY"),
-		"the host's key":             must(key.Bytes()),
-		"the host's key in PKCS 8":   encoded,
-		"the host's key in base64":   []byte(base64.StdEncoding.EncodeToString(encoded)[:64]),
+		"a key in PEM":             []byte("PRIVATE KEY"),
+		"the host's key":           must(key.Bytes()),
+		"the host's key in PKCS 8": encoded,
+		"the host's key in base64": []byte(base64.StdEncoding.EncodeToString(encoded)[:64]),
 	} {
 		if bytes.Contains(written, secret) {
 			t.Errorf("the boot files have %s", name)
@@ -230,30 +235,48 @@ func TestNoPrivateKey(t *testing.T) {
 	}
 }
 
+// hostAndAuthority are the certificates that one boot made.
+func hostAndAuthority(t *testing.T, host guestclient.Identity, guest Guest) (leaf, root x509.Certificate) {
+	t.Helper()
+
+	if len(host.Certificate.Certificate) != 1 {
+		t.Fatalf("%d certificates", len(host.Certificate.Certificate))
+	}
+
+	block, rest := pem.Decode(guest.Authorities)
+	if block == nil || len(rest) != 0 {
+		t.Fatal("not one authority")
+
+		return leaf, root
+	}
+
+	leaf = *must(x509.ParseCertificate(host.Certificate.Certificate[0]))
+	root = *must(x509.ParseCertificate(block.Bytes))
+
+	return leaf, root
+}
+
 // The host's certificate is for this workload and for servers, and the authority's key is another one.
 func TestOneCertificate(t *testing.T) {
 	t.Parallel()
 
 	host, guest := credentials(t)
-	if len(host.Certificate.Certificate) != 1 {
-		t.Fatalf("%d certificates", len(host.Certificate.Certificate))
+	leaf, root := hostAndAuthority(t, host, guest)
+
+	if len(leaf.URIs) != 1 ||
+		leaf.URIs[0].String() != "spiffe://boot.afakt.internal/workload/"+workload ||
+		leaf.IsCA ||
+		!slices.Equal(leaf.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}) {
+		t.Errorf(
+			"the host's certificate: %v, CA %v, uses %v",
+			leaf.URIs,
+			leaf.IsCA,
+			leaf.ExtKeyUsage,
+		)
 	}
 
-	leaf := must(x509.ParseCertificate(host.Certificate.Certificate[0]))
-	block, rest := pem.Decode(guest.Authorities)
-
-	if block == nil || len(rest) != 0 {
-		t.Fatal("not one authority")
-	}
-
-	root := must(x509.ParseCertificate(block.Bytes))
-
-	if len(leaf.URIs) != 1 || leaf.URIs[0].String() != "spiffe://boot.afakt.internal/workload/"+workload ||
-		leaf.IsCA || !slices.Equal(leaf.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}) {
-		t.Errorf("the host's certificate: %v, CA %v, uses %v", leaf.URIs, leaf.IsCA, leaf.ExtKeyUsage)
-	}
-
-	if !root.IsCA || !root.MaxPathLenZero || bytes.Equal(root.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) {
+	if !root.IsCA || !root.MaxPathLenZero ||
+		bytes.Equal(root.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) {
 		t.Error("the authority can sign an authority, or its key is the host's")
 	}
 
@@ -329,7 +352,9 @@ func TestDiscardInitrdFails(t *testing.T) {
 	t.Parallel()
 
 	if os.Geteuid() < 0 {
-		t.Skip("Windows fails in other ways, and removes files from a folder without write permission")
+		t.Skip(
+			"Windows fails in other ways, and removes files from a folder without write permission",
+		)
 	}
 
 	// An empty folder can't be truncated, but it can be removed.

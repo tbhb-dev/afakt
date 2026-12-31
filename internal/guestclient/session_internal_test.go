@@ -27,7 +27,9 @@ func TestTheHostRequestsNoCertificate(t *testing.T) {
 	}
 
 	config := trusting.TLSClientConfig.Clone()
-	config.MinVersion, config.NextProtos, config.ServerName = tls.VersionTLS13, []string{"h2"}, "example.com"
+	config.MinVersion, config.NextProtos, config.ServerName = tls.VersionTLS13, []string{
+		"h2",
+	}, "example.com"
 
 	requested := false
 	config.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
@@ -37,6 +39,7 @@ func TestTheHostRequestsNoCertificate(t *testing.T) {
 	}
 
 	hostEnd, guestEnd := net.Pipe()
+
 	t.Cleanup(func() { _, _ = hostEnd.Close(), guestEnd.Close() })
 
 	done := make(chan error, 1)

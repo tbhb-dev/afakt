@@ -501,12 +501,14 @@ func assertCatAlive(t *testing.T, cmd *exec.Cmd, stdin io.WriteCloser, out <-cha
 	}
 }
 
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "afakt-") }
+
 // shortDir is a new folder for a Unix socket. The system limits the length of its path, which a test's own folder
 // can pass.
 func shortDir(t *testing.T) string {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "afakt-")
+	dir, err := shortFolder()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,9 +10,9 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"net/url"
@@ -36,19 +36,19 @@ type issuer struct {
 	key         *ecdsa.PrivateKey
 }
 
-// issue makes a certificate that by signs, or that signs itself without one.
-func issue(t testing.TB, template *x509.Certificate, by *issuer, ids ...string) *issuer {
-	t.Helper()
+// issue makes a certificate that signedBy signs, or that signs itself without one.
+func issue(tb testing.TB, template *x509.Certificate, signedBy *issuer, ids ...string) *issuer {
+	tb.Helper()
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	for _, id := range ids {
 		uri, err := url.Parse(id)
 		if err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 
 		template.URIs = append(template.URIs, uri)
@@ -57,39 +57,39 @@ func issue(t testing.TB, template *x509.Certificate, by *issuer, ids ...string) 
 	template.BasicConstraintsValid = true
 
 	parent, signer := template, key
-	if by != nil {
-		parent, signer = by.certificate, by.key
+	if signedBy != nil {
+		parent, signer = signedBy.certificate, signedBy.key
 	}
 
 	der, err := x509.CreateCertificate(rand.Reader, template, parent, &key.PublicKey, signer)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	certificate, err := x509.ParseCertificate(der)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	return &issuer{certificate, key}
 }
 
-func authority(t testing.TB) *issuer {
-	t.Helper()
+func authority(tb testing.TB) *issuer {
+	tb.Helper()
 
 	var template x509.Certificate
 
-	template.Subject = pkix.Name{CommonName: "made-up authority"}
+	template.Subject.CommonName = "made-up authority"
 	template.IsCA, template.KeyUsage = true, x509.KeyUsageCertSign
 	// Wide, so that each certificate below starts while it's valid.
 	template.NotBefore, template.NotAfter = time.Unix(0, 0), time.Now().AddDate(200, 0, 0)
 
-	return issue(t, &template, nil, domain)
+	return issue(tb, &template, nil, domain)
 }
 
 // server is a certificate for a TLS server with these IDs, valid from start for an hour.
-func server(t testing.TB, by *issuer, start time.Time, ids ...string) *issuer {
-	t.Helper()
+func server(tb testing.TB, signedBy *issuer, start time.Time, ids ...string) *issuer {
+	tb.Helper()
 
 	var template x509.Certificate
 
@@ -97,25 +97,26 @@ func server(t testing.TB, by *issuer, start time.Time, ids ...string) *issuer {
 	template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 	template.NotBefore, template.NotAfter = start, start.Add(time.Hour)
 
-	return issue(t, &template, by, ids...)
+	return issue(tb, &template, signedBy, ids...)
 }
 
 func encode(certificates ...*issuer) []byte {
-	out := []byte{}
+	out := make([]byte, 0, len(certificates))
 
 	for _, one := range certificates {
-		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: one.certificate.Raw})...)
+		block := pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: one.certificate.Raw}
+		out = append(out, pem.EncodeToMemory(&block)...)
 	}
 
 	return out
 }
 
-func parse(t testing.TB, authorities []byte, id string) guestcheck.Host {
-	t.Helper()
+func parse(tb testing.TB, authorities []byte, workload string) guestcheck.Host {
+	tb.Helper()
 
-	host, err := guestcheck.Parse(authorities, []byte(id+"\n"))
+	host, err := guestcheck.Parse(authorities, []byte(workload+"\n"))
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	return host
@@ -161,10 +162,14 @@ func handshake(t *testing.T, host guestcheck.Host, shown *issuer) error {
 
 	hostEnd, guestEnd := connection(t)
 
-	var config tls.Config
+	var (
+		config      tls.Config
+		certificate tls.Certificate
+	)
 
+	certificate.Certificate, certificate.PrivateKey = [][]byte{shown.certificate.Raw}, shown.key
 	config.MinVersion, config.NextProtos = tls.VersionTLS13, []string{"h2"}
-	config.Certificates = []tls.Certificate{{Certificate: [][]byte{shown.certificate.Raw}, PrivateKey: shown.key}}
+	config.Certificates = []tls.Certificate{certificate}
 	// It asks for one, to see that the guest has none to show.
 	config.ClientAuth = tls.RequestClientCert
 
@@ -182,7 +187,11 @@ func handshake(t *testing.T, host guestcheck.Host, shown *issuer) error {
 		t.Errorf("the guest showed %d certificates", shows)
 	}
 
-	return err
+	if err != nil {
+		return fmt.Errorf("the guest's handshake: %w", err)
+	}
+
+	return nil
 }
 
 // Requirement 01mb5g7km2fm9s1apprgt9hsjj, other-certificate.
@@ -200,18 +209,18 @@ func TestOnlyTheHostOfTheWorkload(t *testing.T) {
 	}
 
 	for name, shown := range map[string]*issuer{
-		"another workload":             server(t, ours, now, domain+"/workload/workload_02made0up"),
-		"another authority":            server(t, other, now, workloadID),
-		"the server":                   server(t, ours, now, domain+"/server"),
-		"a worker":                     server(t, ours, now, domain+"/worker/worker_01made0up"),
-		"two IDs":                      server(t, ours, now, workloadID, domain+"/server"),
-		"a longer path":                server(t, ours, now, workloadID+"/launch/1"),
-		"another trust domain":         server(t, ours, now, "spiffe://elsewhere/workload/workload_01made0up"),
-		"no ID":                        server(t, ours, now),
-		"the authority's own":          ours,
-		"one that signs itself":        server(t, nil, now, workloadID),
-		"an authority with the ID":     certificateAuthority(t, ours, now, workloadID),
-		"signed by a workload":         server(t, server(t, ours, now, workloadID), now, workloadID),
+		"another workload":         server(t, ours, now, domain+"/workload/workload_02made0up"),
+		"another authority":        server(t, other, now, workloadID),
+		"the server":               server(t, ours, now, domain+"/server"),
+		"a worker":                 server(t, ours, now, domain+"/worker/worker_01made0up"),
+		"two IDs":                  server(t, ours, now, workloadID, domain+"/server"),
+		"a longer path":            server(t, ours, now, workloadID+"/launch/1"),
+		"another trust domain":     server(t, ours, now, "spiffe://elsewhere/workload/workload_01made0up"),
+		"no ID":                    server(t, ours, now),
+		"the authority's own":      ours,
+		"one that signs itself":    server(t, nil, now, workloadID),
+		"an authority with the ID": certificateAuthority(t, ours, now, workloadID),
+		"signed by a workload":     server(t, server(t, ours, now, workloadID), now, workloadID),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -224,7 +233,12 @@ func TestOnlyTheHostOfTheWorkload(t *testing.T) {
 }
 
 // certificateAuthority is a certificate that can sign others, with a workload's ID.
-func certificateAuthority(t *testing.T, by *issuer, start time.Time, id string) *issuer {
+func certificateAuthority(
+	t *testing.T,
+	signedBy *issuer,
+	start time.Time,
+	workload string,
+) *issuer {
 	t.Helper()
 
 	var template x509.Certificate
@@ -232,7 +246,7 @@ func certificateAuthority(t *testing.T, by *issuer, start time.Time, id string) 
 	template.IsCA, template.KeyUsage = true, x509.KeyUsageCertSign|x509.KeyUsageDigitalSignature
 	template.NotBefore, template.NotAfter = start, start.Add(time.Hour)
 
-	return issue(t, &template, by, id)
+	return issue(t, &template, signedBy, workload)
 }
 
 // Requirement 01mb5g7p7gfrqvchs6japjwd5y, clock-off.
@@ -246,9 +260,9 @@ func TestAWrongClock(t *testing.T) {
 	now := time.Now()
 
 	for name, start := range map[string]time.Time{
-		"three hours behind":       now.Add(3 * time.Hour),
-		"in 1970":                  now.Add(now.Sub(time.Unix(0, 0))),
-		"after the certificate":    now.Add(-48 * time.Hour),
+		"three hours behind":    now.Add(3 * time.Hour),
+		"in 1970":               now.Add(now.Sub(time.Unix(0, 0))),
+		"after the certificate": now.Add(-48 * time.Hour),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -265,38 +279,42 @@ func TestParse(t *testing.T) {
 	t.Parallel()
 
 	ours := authority(t)
-	good, id := encode(ours), workloadID+"\n"
+	good, line := encode(ours), workloadID+"\n"
 	leaf := encode(server(t, ours, time.Now(), workloadID))
 	block, _ := pem.Decode(good)
-	headed := pem.EncodeToMemory(&pem.Block{Type: block.Type, Headers: map[string]string{"A": "b"}, Bytes: block.Bytes})
-	privateKey := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Headers: nil, Bytes: []byte("made up")})
+	headed := pem.EncodeToMemory(
+		&pem.Block{Type: block.Type, Headers: map[string]string{"A": "b"}, Bytes: block.Bytes},
+	)
+	privateKey := pem.EncodeToMemory(
+		&pem.Block{Type: "PRIVATE KEY", Headers: nil, Bytes: []byte("made up")},
+	)
 	join := func(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
 	large := bytes.Repeat(good, 4<<10/len(good)+1)
 
-	_, err := guestcheck.Parse(join(good, encode(authority(t))), []byte(id))
+	_, err := guestcheck.Parse(join(good, encode(authority(t))), []byte(line))
 	if err != nil {
 		t.Error("two authorities:", err)
 	}
 
 	for name, files := range map[string]struct {
 		authorities []byte
-		id          string
+		workload    string
 	}{
-		"no authority":           {nil, id},
-		"not PEM":                {[]byte("x"), id},
-		"DER":                    {ours.certificate.Raw, id},
-		"text before":            {join([]byte("x\n"), good), id},
-		"text after":             {join(good, []byte("x\n")), id},
-		"a broken block before":  {join(good[:40], []byte("\n"), good), id},
-		"headers":                {headed, id},
-		"a key":                  {join(good, privateKey), id},
-		"a certificate of a key": {leaf, id},
-		"one that isn't":         {join(good, leaf), id},
-		"too large":              {large, id},
+		"no authority":           {nil, line},
+		"not PEM":                {[]byte("x"), line},
+		"DER":                    {ours.certificate.Raw, line},
+		"text before":            {join([]byte("x\n"), good), line},
+		"text after":             {join(good, []byte("x\n")), line},
+		"a broken block before":  {join(good[:40], []byte("\n"), good), line},
+		"headers":                {headed, line},
+		"a key":                  {join(good, privateKey), line},
+		"a certificate of a key": {leaf, line},
+		"one that isn't":         {join(good, leaf), line},
+		"too large":              {large, line},
 		"no ID":                  {good, ""},
 		"no newline":             {good, workloadID},
-		"two lines":              {good, id + id},
-		"an empty line":          {good, id + "\n"},
+		"two lines":              {good, line + line},
+		"an empty line":          {good, line + "\n"},
 		"a space":                {good, workloadID + " \n"},
 		"a carriage return":      {good, workloadID + "\r\n"},
 		"no scheme":              {good, "prod.example.com/workload/a\n"},
@@ -314,7 +332,7 @@ func TestParse(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := guestcheck.Parse(files.authorities, []byte(files.id))
+			_, err := guestcheck.Parse(files.authorities, []byte(files.workload))
 			if err == nil {
 				t.Error("it counts as good")
 			}
@@ -326,67 +344,71 @@ func TestParse(t *testing.T) {
 func TestHalfAFile(t *testing.T) {
 	t.Parallel()
 
-	good, id := encode(authority(t)), []byte(workloadID+"\n")
+	good, line := encode(authority(t)), []byte(workloadID+"\n")
 
-	for length := range len(good) {
-		_, err := guestcheck.Parse(good[:length], id)
+	for length := range good {
+		_, err := guestcheck.Parse(good[:length], line)
 		if err == nil {
 			t.Errorf("%d of %d bytes of the authorities", length, len(good))
 		}
 	}
 
-	for length := range len(id) {
-		_, err := guestcheck.Parse(good, id[:length])
+	for length := range line {
+		_, err := guestcheck.Parse(good, line[:length])
 		if err == nil {
-			t.Errorf("%d of %d bytes of the ID", length, len(id))
+			t.Errorf("%d of %d bytes of the ID", length, len(line))
 		}
 	}
+}
+
+// bootFolder has both files, or all but the missing one.
+func bootFolder(t *testing.T, ours *issuer, missing string) string {
+	t.Helper()
+
+	folder := t.TempDir()
+
+	for name, data := range map[string][]byte{
+		guestcheck.AuthoritiesFile: encode(ours), guestcheck.WorkloadIDFile: []byte(workloadID + "\n"),
+	} {
+		if name == missing {
+			continue
+		}
+
+		err := os.WriteFile(filepath.Join(folder, name), data, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return folder
 }
 
 func TestRead(t *testing.T) {
 	t.Parallel()
 
 	ours := authority(t)
-	files := map[string][]byte{
-		guestcheck.AuthoritiesFile: encode(ours), guestcheck.WorkloadIDFile: []byte(workloadID + "\n"),
+	folder := bootFolder(t, ours, "")
+
+	host, err := guestcheck.Read(folder)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	for _, missing := range []string{"", guestcheck.AuthoritiesFile, guestcheck.WorkloadIDFile} {
-		folder := t.TempDir()
+	err = handshake(t, host, server(t, ours, time.Now(), workloadID))
+	if err != nil {
+		t.Error(err)
+	}
 
-		for name, data := range files {
-			if name == missing {
-				continue
-			}
+	// The files stay for a guest program that starts again.
+	_, err = guestcheck.Read(folder)
+	if err != nil {
+		t.Error("a second read:", err)
+	}
 
-			err := os.WriteFile(filepath.Join(folder, name), data, 0o600)
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-
-		host, err := guestcheck.Read(folder)
-		if missing != "" {
-			if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), missing) {
-				t.Errorf("without %s: %v", missing, err)
-			}
-
-			continue
-		}
-
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = handshake(t, host, server(t, ours, time.Now(), workloadID))
-		if err != nil {
-			t.Error(err)
-		}
-
-		// The files stay for a guest program that starts again.
-		_, err = guestcheck.Read(folder)
-		if err != nil {
-			t.Error("a second read:", err)
+	for _, missing := range []string{guestcheck.AuthoritiesFile, guestcheck.WorkloadIDFile} {
+		_, err := guestcheck.Read(bootFolder(t, ours, missing))
+		if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), missing) {
+			t.Errorf("without %s: %v", missing, err)
 		}
 	}
 }
@@ -436,28 +458,27 @@ func FuzzAuthorities(f *testing.F) {
 func FuzzWorkloadID(f *testing.F) {
 	good := encode(authority(f))
 
-	for _, id := range []string{workloadID + "\n", workloadID, domain + "/workload/a/b\n", domain + "/server\n"} {
-		f.Add([]byte(id))
+	for _, line := range []string{workloadID + "\n", workloadID, domain + "/workload/a/b\n", domain + "/server\n"} {
+		f.Add([]byte(line))
 	}
 
 	f.Fuzz(func(t *testing.T, workload []byte) {
 		_, err := guestcheck.Parse(good, workload)
-		if err != nil {
-			return
-		}
-
-		line, ended := strings.CutSuffix(string(workload), "\n")
-
-		uri, err := url.Parse(line)
-		if err != nil {
-			t.Fatalf("an ID of %q", workload)
-
-			return
-		}
-
-		if len(workload) > 4<<10 || !ended || strings.ContainsAny(line, " \r\n?#%@") || uri.Scheme != "spiffe" ||
-			uri.Host == "" || strings.Count(uri.Path, "/") != 2 || !strings.HasPrefix(uri.Path, "/workload/") {
+		if err == nil && !isOneWorkload(workload) {
 			t.Fatalf("an ID of %q", workload)
 		}
 	})
+}
+
+// isOneWorkload says whether a page has one line with the ID of one workload, without go-spiffe's help.
+func isOneWorkload(workload []byte) bool {
+	line, ended := strings.CutSuffix(string(workload), "\n")
+
+	uri, err := url.Parse(line)
+	if err != nil || !ended || len(workload) > 4<<10 || strings.ContainsAny(line, " \r\n?#%@") {
+		return false
+	}
+
+	return uri.Scheme == "spiffe" && uri.Host != "" && strings.Count(uri.Path, "/") == 2 &&
+		strings.HasPrefix(uri.Path, "/workload/")
 }

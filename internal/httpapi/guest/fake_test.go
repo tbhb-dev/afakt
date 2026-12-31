@@ -9,7 +9,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -33,9 +32,14 @@ import (
 func boot(t *testing.T) (guestclient.Identity, guestcheck.Host) {
 	t.Helper()
 
-	const id = "spiffe://boot.test/workload/workload_01made0up"
+	const workload = "spiffe://boot.test/workload/workload_01made0up"
 
-	uri, err := url.Parse(id)
+	var (
+		identity guestclient.Identity
+		trusted  guestcheck.Host
+	)
+
+	uri, err := url.Parse(workload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,14 +48,14 @@ func boot(t *testing.T) (guestclient.Identity, guestcheck.Host) {
 	if err != nil || rootKey == nil {
 		t.Fatal(err)
 
-		return guestclient.Identity{}, guestcheck.Host{}
+		return identity, trusted
 	}
 
 	hostKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil || hostKey == nil {
 		t.Fatal(err)
 
-		return guestclient.Identity{}, guestcheck.Host{}
+		return identity, trusted
 	}
 
 	var root, host x509.Certificate
@@ -62,9 +66,21 @@ func boot(t *testing.T) (guestclient.Identity, guestcheck.Host) {
 	root.IsCA, root.BasicConstraintsValid, root.KeyUsage = true, true, x509.KeyUsageCertSign
 	host.URIs, host.KeyUsage = []*url.URL{uri}, x509.KeyUsageDigitalSignature
 
-	rootDER, errRoot := x509.CreateCertificate(rand.Reader, &root, &root, &rootKey.PublicKey, rootKey)
+	rootDER, errRoot := x509.CreateCertificate(
+		rand.Reader,
+		&root,
+		&root,
+		&rootKey.PublicKey,
+		rootKey,
+	)
 
-	hostDER, errHost := x509.CreateCertificate(rand.Reader, &host, &root, &hostKey.PublicKey, rootKey)
+	hostDER, errHost := x509.CreateCertificate(
+		rand.Reader,
+		&host,
+		&root,
+		&hostKey.PublicKey,
+		rootKey,
+	)
 
 	err = errors.Join(errRoot, errHost)
 	if err != nil {
@@ -73,14 +89,14 @@ func boot(t *testing.T) (guestclient.Identity, guestcheck.Host) {
 
 	authorities := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: rootDER})
 
-	trusted, err := guestcheck.Parse(authorities, []byte(id+"\n"))
+	trusted, err = guestcheck.Parse(authorities, []byte(workload+"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	certificate := tls.Certificate{Certificate: [][]byte{hostDER}, PrivateKey: hostKey}
+	identity.Certificate.Certificate, identity.Certificate.PrivateKey = [][]byte{hostDER}, hostKey
 
-	return guestclient.Identity{Certificate: certificate}, trusted
+	return identity, trusted
 }
 
 // link is a session between the two ends, over a pipe.

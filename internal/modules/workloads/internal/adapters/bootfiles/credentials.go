@@ -7,10 +7,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net/url"
 	"time"
@@ -45,38 +44,39 @@ func New(workloadID string) (guestclient.Identity, Guest, error) {
 
 func certificates(workloadID string) (guestclient.Identity, Guest, error) {
 	var (
-		identity    guestclient.Identity
-		guest       Guest
-		root, host  x509.Certificate
-		domain, err = spiffeid.TrustDomainFromString(trustDomain)
+		identity   guestclient.Identity
+		guest      Guest
+		root, host x509.Certificate
 	)
 
-	if err != nil {
-		return identity, guest, err
-	}
+	domain, errDomain := spiffeid.TrustDomainFromString(trustDomain)
+	workload, errWorkload := spiffeid.FromSegments(domain, "workload", workloadID)
 
-	id, err := spiffeid.FromSegments(domain, "workload", workloadID)
+	err := errors.Join(errDomain, errWorkload)
 	if err != nil {
-		return identity, guest, err
+		return identity, guest, fmt.Errorf("the workload's ID: %w", err)
 	}
 
 	// The guest takes the host certificate's own start as the time, so both start together.
 	root.NotBefore = time.Now().Add(-10 * time.Minute)
-	root.NotAfter = root.NotBefore.AddDate(10, 0, 0) // Longer than any boot, since nothing renews it.
+	// Longer than any boot, since nothing renews it.
+	root.NotAfter = root.NotBefore.AddDate(10, 0, 0)
 	host.NotBefore, host.NotAfter = root.NotBefore, root.NotAfter
 
-	root.Subject = pkix.Name{CommonName: "authority of one boot"}
+	root.Subject.CommonName = "authority of one boot"
 	root.URIs = []*url.URL{domain.ID().URL()}
 	root.IsCA, root.MaxPathLenZero, root.KeyUsage = true, true, x509.KeyUsageCertSign
-	host.URIs = []*url.URL{id.URL()}
-	host.KeyUsage, host.ExtKeyUsage = x509.KeyUsageDigitalSignature, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	host.URIs = []*url.URL{workload.URL()}
+	host.KeyUsage, host.ExtKeyUsage = x509.KeyUsageDigitalSignature, []x509.ExtKeyUsage{
+		x509.ExtKeyUsageServerAuth,
+	}
 
-	rootKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	rootKey, err := newKey()
 	if err != nil {
 		return identity, guest, err
 	}
 
-	hostKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	hostKey, err := newKey()
 	if err != nil {
 		return identity, guest, err
 	}
@@ -91,15 +91,35 @@ func certificates(workloadID string) (guestclient.Identity, Guest, error) {
 		return identity, guest, err
 	}
 
-	identity.Certificate = tls.Certificate{Certificate: [][]byte{hostDER}, PrivateKey: hostKey}
-	guest.Authorities = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: rootDER})
-	guest.WorkloadID = []byte(id.String() + "\n")
+	identity.Certificate.Certificate, identity.Certificate.PrivateKey = [][]byte{hostDER}, hostKey
+	guest.Authorities = pem.EncodeToMemory(
+		&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: rootDER},
+	)
+	guest.WorkloadID = []byte(workload.String() + "\n")
 
 	return identity, guest, nil
 }
 
-func sign(template, parent *x509.Certificate, public *ecdsa.PublicKey, key *ecdsa.PrivateKey) ([]byte, error) {
+func newKey() (*ecdsa.PrivateKey, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("make a key: %w", err)
+	}
+
+	return key, nil
+}
+
+func sign(
+	template, parent *x509.Certificate,
+	public *ecdsa.PublicKey,
+	key *ecdsa.PrivateKey,
+) ([]byte, error) {
 	template.BasicConstraintsValid = true
 
-	return x509.CreateCertificate(rand.Reader, template, parent, public, key)
+	der, err := x509.CreateCertificate(rand.Reader, template, parent, public, key)
+	if err != nil {
+		return nil, fmt.Errorf("sign a certificate: %w", err)
+	}
+
+	return der, nil
 }

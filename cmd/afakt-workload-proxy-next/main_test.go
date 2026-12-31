@@ -49,7 +49,7 @@ func handover(t *testing.T) string {
 		`"hostCertificate":"aG9zdA==","hostKey":"` + base64.StdEncoding.EncodeToString(
 		der,
 	) + `",` +
-		`"guestCertificate":"Z3Vlc3Q=","credentials":[{"name":"github","kind":"github-token","token":"` + madeUp + `"}]}`
+		`"credentials":[{"name":"github","kind":"github-token","token":"` + madeUp + `"}]}`
 }
 
 func TestVersion(t *testing.T) {

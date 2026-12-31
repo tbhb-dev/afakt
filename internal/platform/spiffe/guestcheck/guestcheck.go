@@ -21,13 +21,15 @@ import (
 
 	"github.com/spiffe/go-spiffe/v2/bundle/x509bundle"
 	"github.com/spiffe/go-spiffe/v2/spiffeid"
+	"github.com/spiffe/go-spiffe/v2/spiffetls/tlsconfig"
 	"github.com/spiffe/go-spiffe/v2/svid/x509svid"
 )
 
 // The boot files, in one folder.
 const (
 	AuthoritiesFile = "authorities.pem" // the certificates of the authorities, in PEM
-	// The ID that the host has to show, on one line with its newline, so that a file that was cut off doesn't pass.
+	// WorkloadIDFile has the ID that the host has to show, on one line with its newline, so that a file that was cut
+	// off doesn't pass.
 	WorkloadIDFile = "workload-id"
 )
 
@@ -49,20 +51,22 @@ type Host struct {
 
 // Read reads the two files in folder. They stay, so that a guest program that starts again finds them.
 func Read(folder string) (Host, error) {
-	authorities, errOfAuthorities := os.ReadFile(filepath.Clean(filepath.Join(folder, AuthoritiesFile)))
-	id, errOfID := os.ReadFile(filepath.Clean(filepath.Join(folder, WorkloadIDFile)))
+	authorities, errOfAuthorities := os.ReadFile(
+		filepath.Clean(filepath.Join(folder, AuthoritiesFile)),
+	)
+	workloadID, errOfID := os.ReadFile(filepath.Clean(filepath.Join(folder, WorkloadIDFile)))
 
 	err := errors.Join(errOfAuthorities, errOfID)
 	if err != nil {
 		return Host{}, fmt.Errorf("boot files: %w", err)
 	}
 
-	return Parse(authorities, id)
+	return Parse(authorities, workloadID)
 }
 
 // Parse checks the content of the two files.
 func Parse(authorities, workloadID []byte) (Host, error) {
-	id, err := parseID(workloadID)
+	wanted, err := parseID(workloadID)
 	if err != nil {
 		return Host{}, fmt.Errorf("boot files: %s: %w", WorkloadIDFile, err)
 	}
@@ -72,7 +76,7 @@ func Parse(authorities, workloadID []byte) (Host, error) {
 		return Host{}, fmt.Errorf("boot files: %s: %w", AuthoritiesFile, err)
 	}
 
-	return Host{id, x509bundle.FromX509Authorities(id.TrustDomain(), certificates)}, nil
+	return Host{wanted, x509bundle.FromX509Authorities(wanted.TrustDomain(), certificates)}, nil
 }
 
 func parseID(data []byte) (spiffeid.ID, error) {
@@ -86,17 +90,17 @@ func parseID(data []byte) (spiffeid.ID, error) {
 	}
 
 	// A second line, or any space, is no part of an ID.
-	id, err := spiffeid.FromString(line)
+	parsed, err := spiffeid.FromString(line)
 	if err != nil {
 		return spiffeid.ID{}, errors.Join(errWorkload, err)
 	}
 
-	name, found := strings.CutPrefix(id.Path(), "/workload/")
+	name, found := strings.CutPrefix(parsed.Path(), "/workload/")
 	if !found || strings.Contains(name, "/") {
 		return spiffeid.ID{}, errWorkload
 	}
 
-	return id, nil
+	return parsed, nil
 }
 
 func parseAuthorities(data []byte) ([]*x509.Certificate, error) {
@@ -132,17 +136,18 @@ func parseAuthorities(data []byte) ([]*x509.Certificate, error) {
 // ClientConfig is the guest's end of the TLS handshake with its host. It accepts only a certificate that one of the
 // authorities signed and that has exactly the workload's ID, and it shows none.
 func (h Host) ClientConfig() *tls.Config {
-	var config tls.Config
-
+	config := new(tls.Config)
 	config.MinVersion, config.SessionTicketsDisabled = tls.VersionTLS13, true
 	config.NextProtos = []string{"h2"}
-	// Go would check a name. The host has an ID instead, which VerifyConnection checks.
-	config.InsecureSkipVerify = true
+	// The library turns off Go's check of a name, because the host has an ID instead. Its own check of the
+	// certificate takes the guest's clock, so verify takes its place.
+	tlsconfig.HookTLSClientConfig(config, h.authorities, tlsconfig.AuthorizeID(h.id))
+	config.VerifyPeerCertificate = nil
 	config.VerifyConnection = func(state tls.ConnectionState) error {
 		return h.verify(state.PeerCertificates)
 	}
 
-	return &config
+	return config
 }
 
 func (h Host) verify(certificates []*x509.Certificate) error {
@@ -152,13 +157,17 @@ func (h Host) verify(certificates []*x509.Certificate) error {
 
 	// The guest's clock is wrong until the host sets it, over this connection. So the time is the certificate's own
 	// start, and an end doesn't count.
-	id, _, err := x509svid.Verify(certificates, h.authorities, x509svid.WithTime(certificates[0].NotBefore))
+	shown, _, err := x509svid.Verify(
+		certificates,
+		h.authorities,
+		x509svid.WithTime(certificates[0].NotBefore),
+	)
 	if err != nil {
 		return errors.Join(errHost, err)
 	}
 
-	if id != h.id {
-		return fmt.Errorf("%w: it has the ID %s", errHost, id)
+	if shown != h.id {
+		return fmt.Errorf("%w: it has the ID %s", errHost, shown)
 	}
 
 	return nil

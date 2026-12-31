@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//vendor/github.com/spiffe/go-spiffe/v2/bundle/x509bundle",
         "//vendor/github.com/spiffe/go-spiffe/v2/spiffeid",
+        "//vendor/github.com/spiffe/go-spiffe/v2/spiffetls/tlsconfig",
         "//vendor/github.com/spiffe/go-spiffe/v2/svid/x509svid",
     ],
 )
