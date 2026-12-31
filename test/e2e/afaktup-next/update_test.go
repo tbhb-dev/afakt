@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -270,6 +271,16 @@ func TestStoppedRuns(t *testing.T) {
 	}
 }
 
+// triedUpTo are the programs that a trial starts when the program broken fails.
+// It takes them by their file names, where Windows puts afakt.exe after the
+// others, and stops at the first failure.
+func triedUpTo(broken string) []string {
+	tried := programs()
+	slices.SortFunc(tried, func(a, b string) int { return strings.Compare(exe(a), exe(b)) })
+
+	return tried[:slices.Index(tried, broken)+1]
+}
+
 // One bad release after another. Each link stays at the last version that worked,
 // and no release waits for the ones before it.
 func TestBrokenReleases(t *testing.T) {
@@ -313,7 +324,8 @@ func TestBrokenReleases(t *testing.T) {
 	here.expect(two, one, one, two)
 
 	three := here.publish("afakt broken")
-	update(1, exe(afaktName)+" of "+three, 1, "afakt", "afaktup-check---json", "afaktup-update")
+	update(1, exe(afaktName)+" of "+three, 1,
+		append(triedUpTo(afaktName), "afaktup-check---json", "afaktup-update")...)
 	here.expect(two, three, one, two, three)
 
 	idle := here.publish("afaktup idle")
