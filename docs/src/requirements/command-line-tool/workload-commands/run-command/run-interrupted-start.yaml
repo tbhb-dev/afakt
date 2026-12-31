@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person interrupts `run` with Ctrl-C, or ends it with a `SIGTERM`, before the command has started
   system: run command
-  shall: delete the new workload and its files, except that a second Ctrl-C can end the wait first, and `run` then says that the workload may still exist
+  shall: delete the new workload and its files, except that a second Ctrl-C or `SIGTERM` can end the wait first, and `run` then says that the workload may still exist
 x-afakt-reason: The command hasn't done anything yet, so the workload would only take up space until somebody deletes it.
 x-afakt-relations:
   derived-from:
@@ -22,3 +22,14 @@ x-afakt-verification:
     method: test
     level: part
     shows: After an interrupt while the virtual machine boots, `list` doesn't show the workload either.
+  second-interrupt:
+    method: test
+    level: part
+    shows: With a server that never answers the request that creates the workload, a second Ctrl-C ends `run`, which says that a workload may exist.
+  second-terminate:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+    shows: With a server that never answers the request that creates the workload, a `SIGTERM` and then a second one end `run`, which says that a workload may exist.

@@ -23,6 +23,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T07:45:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T16:42:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 2}
@@ -39,14 +43,14 @@ sidebar: {order: 2}
 | --- | --- | --- | --- | --- |
 | Ctrl-C | `INT`, and `KILL` 3 s later | A key. The terminal in the workload sends `INT` | Stop with `INT`, and `KILL` 10 s later | A key |
 | A second Ctrl-C | `KILL` at once, and `exec` returns within 2 s | A key | `KILL` at once, and the wait ends within 2 s | A key |
-| `SIGTERM` to afakt | `TERM`, and `KILL` 3 s later | Leaves. The command goes on (question 1) | Stop with `TERM`, and `KILL` 10 s later | As without `-it` |
+| `SIGTERM` to afakt | `TERM`, and `KILL` 3 s later | Leaves. The command goes on | Stop with `TERM`, and `KILL` 10 s later | As without `-it` |
 | Closed terminal, or `SIGHUP` | The command goes on | The command goes on | After 30 s, stop with `TERM`, or with `HUP` with `-t` | After 30 s, stop with `HUP` |
-| Ctrl-P, then Ctrl-Q | Input, with `-i` | Leaves. The command goes on | Input, with `-i` | Leaves. The workload goes on (proposed) |
+| Ctrl-P, then Ctrl-Q | Input, with `-i` | Leaves. The command goes on | Input, with `-i` | Leaves. The workload goes on |
 | `SIGKILL` to afakt | The command goes on | The command goes on | After 30 s, stop with `TERM`, or with `HUP` with `-t` | After 30 s, stop with `HUP` |
 
 **A Ctrl-C is a key only with `-i` and `-t` together,** because without `-i`, afakt [doesn't send keys](../../../../../requirements/command-line-tool/workload-commands/terminal-in-workload.yaml). With `-t` alone, it's a signal, as without a terminal.
 
-**In `attach`,** the writer's Ctrl-C does what a column says: one of `exec` for a command, and one of `run` for a main process. The server's answer says whether there's a terminal and an input, which picks the column. With both, a `SIGTERM` leaves, for a main process as for a command, and the instance goes on, because the design [doesn't change anything when somebody leaves an `attach`](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command) (question 1). Without both, the writer's `SIGTERM` does what the column says. A closed terminal or a `SIGKILL` of `attach` only ends the view, and so does a reader's Ctrl-C.
+**In `attach`,** the writer's Ctrl-C does what a column says: one of `exec` for a command, and one of `run` for a main process. The server's answer says whether there's a terminal and an input, which picks the column. With both, a `SIGTERM` leaves, for a main process as for a command, and the instance goes on, because the design [doesn't change anything when somebody leaves an `attach`](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command). Without both, the writer's `SIGTERM` does what the column says. A closed terminal or a `SIGKILL` of `attach` only ends the view, and so does a reader's Ctrl-C.
 
 **If the server never answers,** a person still gets their terminal back:
 
@@ -79,7 +83,7 @@ Each command takes signals from `Interrupts` of `internal/platform/osdrivers/sig
 
 `cmd/afakt-next` also cancels the context at the first signal, with `signal.NotifyContext`. That's enough for `list`. For these commands it isn't, because it drops every later signal, so a second Ctrl-C can't arrive.
 
-**On Windows,** a Ctrl-C arrives as an interrupt, and a closing console as `SIGTERM`. Passing that on would end the command of an `exec` whose window somebody closed. The command line there counts a `SIGTERM` as a terminal that's gone (question 2).
+**On Windows,** a Ctrl-C arrives as an interrupt, and a closing console as `SIGTERM`. Passing that on would end the command of an `exec` whose window somebody closed. The command line there counts a `SIGTERM` as a terminal that's gone.
 
 ## The timer for `KILL`
 

@@ -3,10 +3,10 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3zhf0hbk02kvbaqvs2h
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
   where: a person leaves out `-t`
-  when: a person interrupts `exec` with Ctrl-C or ends it with a `SIGTERM`
+  when: a person interrupts `exec` with Ctrl-C, or ends it with a `SIGTERM` that isn't a closing console on Windows
   system: exec command
   shall: pass the signal to the command, and 3 seconds later end the command and the programs that it started
 x-afakt-reason: Someone who presses Ctrl-C expects the work to stop, not to go on out of sight.
@@ -38,4 +38,7 @@ x-afakt-verification:
   terminate:
     method: test
     level: whole
+    platforms:
+      - macOS
+      - Linux
     shows: A script writes a file one second after it gets a `SIGTERM`, and goes on. The script still runs two seconds after a `SIGTERM` to `exec`. After four, the file is there, and neither the script nor a program that it started runs any more.

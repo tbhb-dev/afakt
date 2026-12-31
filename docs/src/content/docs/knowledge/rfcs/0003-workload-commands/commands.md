@@ -27,6 +27,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T07:45:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T16:42:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 3}
@@ -57,10 +61,8 @@ These rules hold for each command.
 - **A second signal always returns.** The command line then waits at most 2 seconds for the server.
 - **The command line can repeat a request that creates a workload or a command.** It has an `Idempotency-Key`, as the [design has for a request that changes something](../../engineering/architecture/08-crosscutting-concepts.md#idempotency-and-concurrency). If the connection breaks before the answer, the command line sends the request again with the same key, and gets the ID of what the first one made.
 
-The design and the code on main differ from this in places:
+The code on main differs from this:
 
-- **The design's [table of detaching](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command)** says that `afakt` kills the command after 3 seconds. Here, the guest does, and `afakt` only says for how long.
-- **The design's [list of messages](../../engineering/architecture/workloads/command-execution.md#the-stream)** has `signal` as a message on the WebSocket. Its [section on signals](../../engineering/architecture/workloads/command-execution.md#signals-and-exit-codes) calls a signal a call of its own, as this page does.
 - **The use cases on main** send `KILL` from their own timer after `exec`'s 3 seconds, and after 10 seconds for a `SIGTERM` to `run`.
 
 ## `run`
@@ -136,7 +138,7 @@ A failed read of the terminal and the leave keys no longer differ, and leaving d
 
 The server's answer says whether the command or the main process has a terminal, and whether it takes input. [Changes to the API](signals.md#changes-to-the-api) has the fields. A main process with a terminal always takes input, but a command from `exec -t` without `-i` doesn't.
 
-- **With both,** Ctrl-C is a key. Raw mode starts after that answer. A `SIGTERM` leaves, for a main process as for a command, and the instance goes on, because the design [doesn't change anything when somebody leaves an `attach`](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command) (question 1).
+- **With both,** Ctrl-C is a key. Raw mode starts after that answer. A `SIGTERM` leaves, for a main process as for a command, and the instance goes on, because the design [doesn't change anything when somebody leaves an `attach`](../../engineering/architecture/workloads/command-execution.md#detach-from-a-command).
 - **Without both,** the writer's Ctrl-C and `SIGTERM` do what they do in `exec` or `run`. At a command, a Ctrl-C sends `INT`, and `KILL` follows 3 s later. At a main process, it stops the instance.
 - **At such a main process,** `attach` says so when it starts, in one line on standard error. The line names `afakt workload logs --follow ID` for somebody who only wants to look.
 - **A reader's Ctrl-C** ends only their own view.
@@ -144,7 +146,7 @@ The server's answer says whether the command or the main process has a terminal,
 
 ## `create --repo`
 
-The command line makes the bundle and computes its size and digest. If a read fails halfway, for example because the disk has a fault, the upload doesn't complete, and the server doesn't create a workload. It also refuses data with another size or digest. Because the guest fills the workspace before the first container starts, the script beside the main process goes. This RFC leaves `create --repo` out until it has its own design, and no step here builds it (question 4 in the [overview](index.md#questions)).
+The command line makes the bundle and computes its size and digest, and the server stores it, with a limit of its own. If a read fails halfway, for example because the disk has a fault, the upload doesn't complete, and the server doesn't create a workload. It also refuses data with another size or digest. Because the guest fills the workspace before the first container starts, the script beside the main process goes. This RFC leaves `create --repo` out until it has its own design, and no step here builds it.
 
 ## Packages
 
