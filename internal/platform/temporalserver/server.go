@@ -35,6 +35,9 @@ type Server struct {
 
 	service temporal.Server
 	address string
+	// history names the database of the history, and is empty for one in memory.
+	history string
+	log     *slog.Logger
 }
 
 // Start runs Temporal on loopback, with its history in folder, or in memory without one.
@@ -57,7 +60,11 @@ func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Serv
 		return nil, fmt.Errorf("ports: %w", err)
 	}
 
-	server := &Server{Client: nil, service: nil, address: ""}
+	server := &Server{Client: nil, service: nil, address: "", history: "", log: log}
+	if folder != "" {
+		server.history = database.DatabaseName
+	}
+
 	cfg, hosts := serverConfig(database, ports)
 	server.address = cfg.PublicClient.HostPort
 
@@ -111,4 +118,14 @@ func (s *Server) GetFrontendHostPort() string { return s.address }
 func (s *Server) Stop() {
 	s.Client.Close()
 	_ = s.service.Stop() // Temporal has no error to give here, and the process ends next.
+
+	if s.history == "" {
+		return
+	}
+
+	// The history is safe without this, in its log.
+	err := checkpoint(context.Background(), s.history)
+	if err != nil {
+		s.log.Warn("couldn't move Temporal's log into "+historyFile, "error", err)
+	}
 }
