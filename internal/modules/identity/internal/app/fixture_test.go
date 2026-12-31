@@ -13,6 +13,8 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"log/slog"
+	"net/url"
 	"slices"
 	"sync"
 	"testing"
@@ -47,13 +49,32 @@ func noon() time.Time { return time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC) }
 type keys struct {
 	*secretstest.Fake
 
+	// writes are of the authority's key, and deleted are the names that the module
+	// deleted.
 	writes, reads int
-	// lost makes a write happen and still fail.
-	lost error
+	deleted       []string
+	// lost makes a write happen and still fail. refused and kept stop a write and a
+	// delete.
+	lost, refused, kept error
+	// waiting runs during a write, as a store that waits for a person.
+	waiting func()
+	lock    *lock
 }
 
 func (k *keys) WriteServerKey(ctx context.Context, name string, key secrets.Bytes) error {
-	k.writes++
+	k.lock.stale()
+
+	if name == keyItem {
+		k.writes++
+	}
+
+	if k.waiting != nil {
+		k.waiting()
+	}
+
+	if k.refused != nil {
+		return k.refused
+	}
 
 	_, err := k.Put(ctx, name, key.Reveal())
 	if err != nil {
@@ -64,6 +85,7 @@ func (k *keys) WriteServerKey(ctx context.Context, name string, key secrets.Byte
 }
 
 func (k *keys) ReadServerKey(ctx context.Context, name string) (secrets.Bytes, error) {
+	k.lock.stale()
 	k.reads++
 
 	value, err := k.Get(ctx, name)
@@ -74,11 +96,19 @@ func (k *keys) ReadServerKey(ctx context.Context, name string) (secrets.Bytes, e
 	return secrets.NewBytes(value), nil
 }
 
-func (k *keys) DeleteServerKey(
-	ctx context.Context,
-	name string,
-) error {
+func (k *keys) DeleteServerKey(ctx context.Context, name string) error {
+	k.lock.stale()
+	k.deleted = append(k.deleted, name)
+
+	if k.kept != nil {
+		return k.kept
+	}
+
 	return k.Delete(ctx, name)
+}
+
+func (k *keys) ListServerKeys(ctx context.Context) ([]string, error) {
+	return k.List(ctx, "")
 }
 
 // value is what the store has under the authority's name.
@@ -107,29 +137,92 @@ func (k *keys) replace(t *testing.T, value []byte) {
 	}
 }
 
-// lock is the server's hold on the database. After so many calls, it's lost.
+// lock is the server's hold on the database. After so many calls, it's lost. It also
+// counts the signatures that had no check of their own right before them.
 type lock struct {
-	err   error
-	after int
-	calls int
+	mutex     sync.Mutex
+	err       error
+	after     int
+	calls     int
+	fresh     bool
+	signed    int
+	unchecked int
 }
 
 func (l *lock) Held(context.Context) error {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+
 	l.calls++
+
+	err := l.err
 	if l.after > 0 && l.calls > l.after {
-		return ownership.ErrServerLockLost
+		err = ownership.ErrServerLockLost
 	}
 
-	return l.err
+	l.fresh = err == nil
+
+	return err
 }
 
 func (*lock) Release() error { return nil }
+
+// stale is a call of the store, which can wait, so a check from before it says nothing.
+func (l *lock) stale() {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+
+	l.fresh = false
+}
+
+func (l *lock) sign() {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+
+	l.signed++
+	if !l.fresh {
+		l.unchecked++
+	}
+
+	l.fresh = false
+}
 
 // records is the module's store, which a test can make fail.
 type records struct {
 	app.Records
 
 	insert, commit, list, read, forget, fetch error
+	// Of the token keys: keyCommit writes the row and loses the answer.
+	keyFetch, keyInsert, keyCommit, keyDelete error
+}
+
+func (r *records) ReadTokenKeys(ctx context.Context) ([]identity.TokenKey, error) {
+	if r.keyFetch != nil {
+		return nil, r.keyFetch
+	}
+
+	return r.Records.ReadTokenKeys(ctx)
+}
+
+func (r *records) InsertTokenKey(ctx context.Context, key identity.TokenKey) error {
+	if r.keyInsert != nil {
+		return r.keyInsert
+	}
+
+	err := r.Records.InsertTokenKey(ctx, key)
+	if err == nil {
+		err = r.keyCommit
+	}
+
+	return err
+}
+
+func (r *records) DeleteTokenKey(ctx context.Context, keyID string) error {
+	if r.keyDelete != nil {
+		return r.keyDelete
+	}
+
+	return r.Records.DeleteTokenKey(ctx, keyID)
 }
 
 func (r *records) ReadAuthority(ctx context.Context) (identity.Authority, error) {
@@ -190,6 +283,30 @@ type recorder struct {
 
 	mutex *sync.Mutex
 	made  *[]secrets.Bytes
+	lock  *lock
+}
+
+func (r recorder) Authority(
+	key secrets.Bytes, named *url.URL, notBefore, notAfter time.Time,
+) (*x509.Certificate, error) {
+	r.lock.sign()
+
+	return r.PKI.Authority(key, named, notBefore, notAfter)
+}
+
+func (r recorder) Leaf(
+	authority *x509.Certificate, key secrets.Bytes, named *url.URL, public crypto.PublicKey,
+	notBefore, notAfter time.Time,
+) (*x509.Certificate, error) {
+	r.lock.sign()
+
+	return r.PKI.Leaf(authority, key, named, public, notBefore, notAfter)
+}
+
+func (r recorder) Token(key secrets.Bytes, keyID string, claims any) (secrets.Bytes, error) {
+	r.lock.sign()
+
+	return r.PKI.Token(key, keyID, claims)
 }
 
 func (r recorder) NewKey() (secrets.Bytes, error) {
@@ -213,6 +330,7 @@ type server struct {
 	pki     recorder
 	domain  string
 	now     *time.Time
+	log     *bytes.Buffer
 }
 
 func newServer(t *testing.T) *server {
@@ -221,13 +339,16 @@ func newServer(t *testing.T) *server {
 	path := sqlitetest.Path(t)
 	now := noon()
 
+	held := new(lock)
 	made := &server{
-		path: path, db: open(t, path), domain: trustDomain, now: &now,
-		records: new(records), keys: new(keys), lock: new(lock),
-		pki: recorder{PKI: pki.PKI{}, mutex: new(sync.Mutex), made: new([]secrets.Bytes)},
+		path: path, db: open(t, path), domain: trustDomain, now: &now, log: new(bytes.Buffer),
+		records: new(records), keys: new(keys), lock: held,
+		pki: recorder{
+			PKI: pki.PKI{}, mutex: new(sync.Mutex), made: new([]secrets.Bytes), lock: held,
+		},
 	}
 	made.records.Records = store.New(made.db.For("identity"))
-	made.keys.Fake = secretstest.NewFake(0)
+	made.keys.Fake, made.keys.lock = secretstest.NewFake(0), held
 
 	return made
 }
@@ -238,6 +359,7 @@ func (s *server) issuer() *app.Issuer {
 		DeploymentID: func(context.Context) (string, error) { return deployment, nil },
 		TrustDomain:  s.domain,
 		Now:          func() time.Time { return *s.now },
+		Log:          slog.New(slog.NewTextHandler(s.log, nil)),
 	})
 }
 
@@ -373,4 +495,16 @@ func contains(haystack []byte, needles ...[]byte) bool {
 	return slices.ContainsFunc(needles, func(needle []byte) bool {
 		return len(needle) > 0 && bytes.Contains(haystack, needle)
 	})
+}
+
+// parsedKey is the public key in DER.
+func parsedKey(t *testing.T, der []byte) crypto.PublicKey {
+	t.Helper()
+
+	public, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return public
 }

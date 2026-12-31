@@ -32,12 +32,16 @@ go_test(
     name = "workerapi_test",
     srcs = [
         "client_test.go",
+<<<<<<< HEAD
         "clock_test.go",
         "home_test.go",
         "join_test.go",
         "secrecy_test.go",
         "session_test.go",
         "stand_test.go",
+=======
+        "input_test.go",
+>>>>>>> origin/main
     ],
     deps = [
         ":workerapi",

@@ -28,7 +28,7 @@ const (
 
 // ServerCertificate returns the server's own certificate, for a TLS handshake. In the
 // second half of its lifetime, it makes a new one with a new key.
-func (i *Issuer) ServerCertificate() (*tls.Certificate, error) {
+func (i *Issuer) ServerCertificate(ctx context.Context) (*tls.Certificate, error) {
 	i.mutex.Lock()
 	defer i.mutex.Unlock()
 
@@ -52,7 +52,11 @@ func (i *Issuer) ServerCertificate() (*tls.Certificate, error) {
 		return nil, fmt.Errorf("make the server's certificate: %w", err)
 	}
 
+<<<<<<< HEAD
 	certificate, err := i.leaf(authority, spiffe.ServerID(authority.trustDomain).URL(),
+=======
+	certificate, err := i.leaf(ctx, authority, domain.ServerID(authority.trustDomain),
+>>>>>>> origin/main
 		signer.Public(), now)
 	if err != nil {
 		return nil, fmt.Errorf("make the server's certificate: %w", err)
@@ -71,7 +75,11 @@ func (i *Issuer) ServerCertificate() (*tls.Certificate, error) {
 func (i *Issuer) WorkerCertificate(
 	ctx context.Context, workerID string, request secrets.Bytes,
 ) (*x509.Certificate, error) {
+<<<<<<< HEAD
 	certificate, now, err := i.fromRequest(spiffe.WorkerID, workerID, request)
+=======
+	certificate, now, err := i.fromRequest(ctx, domain.WorkerID, workerID, request)
+>>>>>>> origin/main
 	if err != nil {
 		return nil, fmt.Errorf("issue a worker's certificate: %w", err)
 	}
@@ -92,9 +100,13 @@ func (i *Issuer) WorkerCertificate(
 // WorkloadCertificate signs a certificate for the workload that the caller names, with the
 // public key of the request. No service of the server accepts it, so no list has it.
 func (i *Issuer) WorkloadCertificate(
-	workloadID string, request secrets.Bytes,
+	ctx context.Context, workloadID string, request secrets.Bytes,
 ) (*x509.Certificate, error) {
+<<<<<<< HEAD
 	certificate, _, err := i.fromRequest(spiffe.WorkloadID, workloadID, request)
+=======
+	certificate, _, err := i.fromRequest(ctx, domain.WorkloadID, workloadID, request)
+>>>>>>> origin/main
 	if err != nil {
 		return nil, fmt.Errorf("issue a workload's certificate: %w", err)
 	}
@@ -141,9 +153,14 @@ func (i *Issuer) ForgetWorkerCertificates(ctx context.Context, workerID string) 
 // fromRequest issues a certificate whose ID comes from the caller's ID, and whose public
 // key comes from the request.
 func (i *Issuer) fromRequest(
+<<<<<<< HEAD
 	build func(spiffe.TrustDomain, string) (spiffe.ID, error),
 	partyID string,
 	request secrets.Bytes,
+=======
+	ctx context.Context,
+	name func(trustDomain, id string) (*url.URL, error), partyID string, request secrets.Bytes,
+>>>>>>> origin/main
 ) (*x509.Certificate, time.Time, error) {
 	var none time.Time
 
@@ -167,14 +184,23 @@ func (i *Issuer) fromRequest(
 
 	now := i.deps.Now()
 
+<<<<<<< HEAD
 	certificate, err := i.leaf(authority, named.URL(), public, now)
+=======
+	certificate, err := i.leaf(ctx, authority, named, public, now)
+>>>>>>> origin/main
 
 	return certificate, now, err
 }
 
 func (i *Issuer) leaf(
-	authority loaded, named *url.URL, public crypto.PublicKey, now time.Time,
+	ctx context.Context, authority loaded, named *url.URL, public crypto.PublicKey, now time.Time,
 ) (*x509.Certificate, error) {
+	err := i.deps.Lock.Held(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sign a certificate: %w", err)
+	}
+
 	return i.deps.PKI.Leaf(authority.certificate, authority.key, named, public,
 		now.Add(-identity.CertificateBackdate), now.Add(identity.CertificateLifetime))
 }

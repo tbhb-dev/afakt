@@ -19,6 +19,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T02:35:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T03:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 4}
@@ -42,6 +46,8 @@ The command line and the server are two programs. Each has its own parts. The na
 | The goroutine that sends the signal | The request must not hold up a second signal |
 | The wait for the end after a signal, 4 s for `exec` | A server or guest that doesn't answer must not keep the person waiting |
 | `startGrace`, 2 s | An interrupted start can go on, and the person pressed Ctrl-C only once |
+| The wait for the server after a second signal, 2 s | A server that never answers mustn't keep the person waiting |
+| The key of a request that creates a workload or a command | A lost answer mustn't make a second one, and the command line needs the ID |
 | The key watch for Ctrl-P Ctrl-Q | The leave keys can arrive in more than one read |
 | The queue of writes to the stream, 1,024 reads | The leave keys must work while the command takes no input |
 | `exitWait`, 0.25 s | A shell that ends right before the person leaves still gives its status |
