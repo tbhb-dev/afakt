@@ -306,7 +306,8 @@ func (test limitCase) run(t *testing.T) {
 	synctest.Wait()
 	close(done)
 
-	if failure := <-failed; failure != nil {
+	failure := <-failed
+	if failure != nil {
 		t.Error(failure)
 	}
 

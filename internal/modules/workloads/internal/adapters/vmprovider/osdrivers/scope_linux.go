@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -46,11 +47,10 @@ func leaveService(ctx context.Context, command *exec.Cmd, unit string) error {
 		return fmt.Errorf("no systemd user manager: %w: %s", err, bytes.TrimSpace(output))
 	}
 
-	args := []string{
+	command.Args = slices.Concat([]string{
 		probe.Path, "--user", "--scope", "--quiet", "--collect", delegate, oomPolicy,
 		"--unit=" + unit, "--", command.Path,
-	}
-	command.Args = append(args, command.Args[1:]...)
+	}, command.Args[1:])
 	command.Path = probe.Path
 	command.Env = append(command.Environ(), manager)
 
