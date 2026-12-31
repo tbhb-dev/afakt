@@ -74,6 +74,7 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 
 	for _, instance := range found.Instances {
 		d.clean(ctx, instance)
+		d.drop(ctx, instance)
 		d.limit(ctx, instance)
 		d.halt(ctx, instance)
 		d.discard(ctx, instance)
@@ -84,6 +85,7 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 
 		if sender != nil && instance.Answer == "" {
 			d.claim(ctx, *sender, instance)
+			d.input(ctx, *sender, instance)
 			d.send(ctx, *sender, instance)
 		}
 	}

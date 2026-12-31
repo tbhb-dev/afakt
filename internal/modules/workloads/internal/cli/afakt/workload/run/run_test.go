@@ -57,6 +57,11 @@ type fakeServer struct {
 	awaited    []string
 	awaitLive  bool
 	awaitErr   error
+	inputErr    error
+	inputEmpty  bool
+	input       string
+	inputSize   string
+	inputDigest string
 }
 
 func newFakeServer() *fakeServer {
@@ -82,6 +87,11 @@ func newFakeServer() *fakeServer {
 		awaited:         nil,
 		awaitLive:       false,
 		awaitErr:        nil,
+		inputErr:        nil,
+		inputEmpty:      false,
+		input:           "",
+		inputSize:       "",
+		inputDigest:     "",
 	}
 }
 
@@ -104,6 +114,31 @@ func endedInstance(
 	}
 
 	return instance
+}
+
+func (f *fakeServer) CreateWorkloadInputWithBodyWithResponse(
+	_ context.Context, params *workloads.CreateWorkloadInputParams, _ string, body io.Reader,
+	_ ...workloads.RequestEditorFn,
+) (*workloads.CreateWorkloadInputResponse, error) {
+	if f.inputErr != nil {
+		return nil, f.inputErr
+	}
+
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	f.input, f.inputSize, f.inputDigest = string(data), params.Size, params.Digest
+
+	response := new(workloads.CreateWorkloadInputResponse)
+	if !f.inputEmpty {
+		response.JSON201 = &workloads.WorkloadContentRef{
+			Id: "workload_content_1", Size: len(data), Digest: params.Digest,
+		}
+	}
+
+	return response, nil
 }
 
 func (f *fakeServer) CreateWorkloadWithResponse(
@@ -209,7 +244,10 @@ func fakeCreate(
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: spec.VCPUs, Memory: spec.Memory},
 		Containers: []workloads.WorkloadContainer{
-			{Name: "main", Image: spec.Image, Command: spec.Command},
+			{
+				Name: "main", Image: spec.Image, Command: spec.Command,
+				StdinContent: spec.StdinContent,
+			},
 		},
 		LlmProfile:  nil,
 		Credentials: nil,
@@ -308,7 +346,10 @@ func baseRequest(fake *fakeServer, out, errOut, errs io.Writer) run.Request {
 			LLMProfile:  testProfile,
 			GitHubToken: testSecretName,
 			Command:     []string{"/bin/agent"},
+
+			StdinContent: nil,
 		},
+		Input:        nil,
 		Ops:          fakeOps(fake),
 		PollInterval: time.Millisecond,
 		Out:          out,

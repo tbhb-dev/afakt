@@ -24,6 +24,9 @@ const prepareKey = "prepare"
 type Instances interface {
 	Preparation(ctx context.Context, claim workloads.Claim) (workloads.Preparation, error)
 	Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error)
+	// Input returns the whole input of a claimed instance. An input that no worker
+	// can ever read is [workloads.ErrContentDamaged].
+	Input(ctx context.Context, claim workloads.Claim) ([]byte, error)
 	Refuse(ctx context.Context, refusal workloads.Refusal) error
 }
 
@@ -293,6 +296,11 @@ func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause erro
 	refusal := workloads.Refusal{Claim: claim, Reason: domain.PreparationFailed, Message: ""}
 	if unprepared, ok := errors.AsType[workloads.PreparationError](cause); ok {
 		refusal.Reason = unprepared.Reason
+	}
+
+	// Only afakt's own words go to the server, never an error's text.
+	if image, ok := errors.AsType[*workloads.ImageError](cause); ok {
+		refusal.Message = image.Reason
 	}
 
 	d.log.WarnContext(ctx, "the worker doesn't take an instance",

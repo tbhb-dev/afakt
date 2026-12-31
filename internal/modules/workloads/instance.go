@@ -91,8 +91,10 @@ type Folder struct {
 	// Deadline is when the command has to end, and ExpiresAt when the workload's
 	// time to live ends. Both are of the stored receipt, and zero without a limit.
 	Deadline, ExpiresAt time.Time
-	// HasInput says that the folder has the whole input of the instance.
-	HasInput bool
+	// StdinContent is the stored input that the receipt names, or nil, and
+	// HasInput says that the folder has all of it.
+	StdinContent *ContentRef
+	HasInput     bool
 }
 
 // Cause is why the host ends an instance, such as a stop. The first one that the
@@ -129,6 +131,11 @@ func (f Folder) FailedToStart() bool {
 
 // Waits says whether the folder still needs its claim answered or its boot.
 func (f Folder) Waits() bool { return f.Unclaimed || f.Unbooted && f.Cause == nil }
+
+// NeedsInput says that the instance can't boot until the worker has fetched its input.
+func (f Folder) NeedsInput() bool {
+	return f.Unbooted && f.StdinContent != nil && !f.HasInput && f.Cause == nil
+}
 
 // TakesRoom says whether an instance still occupies the worker's slot.
 func (f Folder) TakesRoom() bool { return !f.Gone || f.Answer == "" && f.Waits() }

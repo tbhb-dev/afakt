@@ -224,14 +224,14 @@ func (h standInHost) Prepare(
 }
 
 func (h standInHost) Boot(
-	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
 ) error {
 	provider, err := h.provider()
 	if err != nil {
 		return err
 	}
 
-	return provider.RunInstance(ctx, instance, room)
+	return provider.RunInstance(ctx, instance, run, room)
 }
 
 // objects is the server's object store, which outlives a server.

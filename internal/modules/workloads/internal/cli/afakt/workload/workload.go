@@ -79,6 +79,7 @@ func runOps() run.Operations {
 				LLMProfile:      spec.LLMProfile,
 				GitHubToken:     spec.GitHubToken,
 				Command:         spec.Command,
+				StdinContent:    spec.StdinContent,
 				DeleteWhenEnded: spec.Remove,
 				Format:          "",
 				Out:             nil,
@@ -133,6 +134,7 @@ func bindRunFlags(cmd *cobra.Command) func(*cobra.Command, []string) (run.Spec, 
 			GitHubToken: req.GitHubToken,
 			Command:     append([]string{}, args...),
 			Remove:      false,
+			StdinContent: nil,
 		}, nil
 	}
 }

@@ -174,6 +174,9 @@ type InstanceClaimReceipt struct {
 	// Run The run of the worker's program that claimed.
 	Run int `json:"run"`
 
+	// StdinContent The stored input of the main process. The worker reads it from /v1/workload-instances/{id}/input before it boots. Missing if the main process gets none.
+	StdinContent *WorkloadContentRef `json:"stdinContent,omitempty"`
+
 	// Stopped Whether somebody has stopped the instance. The answer to a report says how.
 	Stopped bool `json:"stopped"`
 }
@@ -550,6 +553,9 @@ type WorkerWorkloads = workers.WorkerWorkloads
 // WorkloadCommand The program and its arguments, without a shell.
 type WorkloadCommand = workloads.WorkloadCommand
 
+// WorkloadContentRef A reference to stored content of a workload.
+type WorkloadContentRef = workloads.WorkloadContentRef
+
 // WorkloadDeletionReport What became of a deletion on the worker's computer.
 type WorkloadDeletionReport struct {
 	// FilesLeft What the worker couldn't remove. Without it, no file of the workload is left.
@@ -597,6 +603,18 @@ type WorkloadID = string
 
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
+
+// ReadWorkloadInstanceInputParams defines parameters for ReadWorkloadInstanceInput.
+type ReadWorkloadInstanceInputParams struct {
+	// Id The worker's ID.
+	Id WorkerID `form:"id" json:"id"`
+
+	// Run The current run of the worker's program.
+	Run Run `form:"run" json:"run"`
+
+	// Reservation The number of the reservation.
+	Reservation Reservation `form:"reservation" json:"reservation"`
+}
 
 // AppendInstanceOutputParams defines parameters for AppendInstanceOutput.
 type AppendInstanceOutputParams struct {
@@ -828,6 +846,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
 	ConfirmInstanceEnd(ctx context.Context, id InstanceID, body ConfirmInstanceEndJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
+	//
+	// Returns the whole stored input of the instance, after the server has checked its size and digest. Only the worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+	//
+	// Corresponds with GET /v1/workload-instances/{id}/input (the `ReadWorkloadInstanceInput` operationId).
+	ReadWorkloadInstanceInput(ctx context.Context, id InstanceID, params *ReadWorkloadInstanceInputParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReportInstanceOutcomeWithBody Report how the main process of a claimed instance ended.
 	//
@@ -1097,6 +1122,23 @@ func (c *Client) ConfirmInstanceEndWithBody(ctx context.Context, id InstanceID, 
 // Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
 func (c *Client) ConfirmInstanceEnd(ctx context.Context, id InstanceID, body ConfirmInstanceEndJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewConfirmInstanceEndRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
+//
+// Returns the whole stored input of the instance, after the server has checked its size and digest. Only the worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+//
+// Corresponds with GET /v1/workload-instances/{id}/input (the `ReadWorkloadInstanceInput` operationId).
+func (c *Client) ReadWorkloadInstanceInput(ctx context.Context, id InstanceID, params *ReadWorkloadInstanceInputParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReadWorkloadInstanceInputRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1494,6 +1536,79 @@ func NewConfirmInstanceEndRequestWithBody(server string, id InstanceID, contentT
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReadWorkloadInstanceInputRequest constructs an http.Request for the ReadWorkloadInstanceInput method
+func NewReadWorkloadInstanceInputRequest(server string, id InstanceID, params *ReadWorkloadInstanceInputParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/input"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "reservation", params.Reservation, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -1953,6 +2068,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
 	ConfirmInstanceEndWithResponse(ctx context.Context, id InstanceID, body ConfirmInstanceEndJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmInstanceEndResponse, error)
+
+	// ReadWorkloadInstanceInputWithResponse Read the stored standard input of a claimed workload instance.
+	//
+	// Returns the whole stored input of the instance, after the server has checked its size and digest. Only the worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workload-instances/{id}/input (the `ReadWorkloadInstanceInput` operationId).
+	ReadWorkloadInstanceInputWithResponse(ctx context.Context, id InstanceID, params *ReadWorkloadInstanceInputParams, reqEditors ...RequestEditorFn) (*ReadWorkloadInstanceInputResponse, error)
 
 	// ReportInstanceOutcomeWithBodyWithResponse Report how the main process of a claimed instance ended.
 	//
@@ -2463,6 +2587,82 @@ func (r ConfirmInstanceEndResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ConfirmInstanceEndResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReadWorkloadInstanceInputResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON410 the response for an HTTP 410 `application/problem+json` response
+	ApplicationproblemJSON410 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON410 returns the response for an HTTP 410 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON410() *Problem {
+	return r.ApplicationproblemJSON410
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReadWorkloadInstanceInputResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReadWorkloadInstanceInputResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReadWorkloadInstanceInputResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReadWorkloadInstanceInputResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3021,6 +3221,21 @@ func (c *ClientWithResponses) ConfirmInstanceEndWithResponse(ctx context.Context
 	return ParseConfirmInstanceEndResponse(rsp)
 }
 
+// ReadWorkloadInstanceInputWithResponse Read the stored standard input of a claimed workload instance.
+//
+// Returns the whole stored input of the instance, after the server has checked its size and digest. Only the worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workload-instances/{id}/input (the `ReadWorkloadInstanceInput` operationId).
+func (c *ClientWithResponses) ReadWorkloadInstanceInputWithResponse(ctx context.Context, id InstanceID, params *ReadWorkloadInstanceInputParams, reqEditors ...RequestEditorFn) (*ReadWorkloadInstanceInputResponse, error) {
+	rsp, err := c.ReadWorkloadInstanceInput(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReadWorkloadInstanceInputResponse(rsp)
+}
+
 // ReportInstanceOutcomeWithBodyWithResponse Report how the main process of a claimed instance ended.
 //
 // Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
@@ -3479,6 +3694,70 @@ func ParseConfirmInstanceEndResponse(rsp *http.Response) (*ConfirmInstanceEndRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 503:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseReadWorkloadInstanceInputResponse parses an HTTP response from a ReadWorkloadInstanceInputWithResponse call
+func ParseReadWorkloadInstanceInputResponse(rsp *http.Response) (*ReadWorkloadInstanceInputResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReadWorkloadInstanceInputResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON410 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
 		var dest Error

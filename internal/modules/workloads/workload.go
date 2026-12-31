@@ -16,6 +16,9 @@ type WorkloadRecord struct {
 	// FirstInstanceID is the instance that was recorded with the workload.
 	FirstInstanceID string
 	Spec            StoredSpec
+	// StdinContent is the input that a new workload refers to. Only a creation
+	// sets it, and a read leaves it nil.
+	StdinContent    *ContentRef
 	CreatedAt       time.Time
 	FirstClaimedAt  time.Time
 	TTL             time.Duration

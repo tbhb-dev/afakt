@@ -46,6 +46,10 @@ func (noFolders) Stop(context.Context, workloads.Folder) error { return nil }
 
 func (noFolders) Delete(context.Context, string) (*workloads.FilesLeft, error) { return nil, nil }
 
+func (noFolders) Input(context.Context, workloads.Folder, []byte) error { return nil }
+
+func (noFolders) DropInput(context.Context, workloads.Folder) error { return nil }
+
 func (noFolders) OpenOutput(
 	context.Context,
 	workloads.Folder,

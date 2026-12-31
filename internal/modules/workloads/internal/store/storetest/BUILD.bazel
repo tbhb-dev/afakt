@@ -19,6 +19,7 @@ go_library(
         "doc.go",
         "ends.go",
         "helpers.go",
+        "input.go",
         "instancestatus.go",
         "late.go",
         "lifecycle.go",
