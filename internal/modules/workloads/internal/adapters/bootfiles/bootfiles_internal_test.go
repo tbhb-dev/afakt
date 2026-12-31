@@ -20,7 +20,6 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
@@ -49,7 +48,7 @@ func check(t *testing.T, err error) {
 
 const workload = "workload_01made0up"
 
-func credentials(t *testing.T) (guestclient.Identity, Guest) {
+func credentials(t *testing.T) (Identity, Guest) {
 	t.Helper()
 
 	host, guest, err := New(workload)
@@ -124,7 +123,7 @@ func gone(t *testing.T, paths ...string) {
 }
 
 // signIn is the handshake of the two ends, the guest's as it reads its boot files in folder.
-func signIn(t *testing.T, host guestclient.Identity, folder string) error {
+func signIn(t *testing.T, host Identity, folder string) error {
 	t.Helper()
 
 	trusted, err := guestcheck.Read(folder)
@@ -238,7 +237,7 @@ func TestNoPrivateKey(t *testing.T) {
 // hostAndAuthority are the certificates that one boot made.
 func hostAndAuthority(
 	t *testing.T,
-	host guestclient.Identity,
+	host Identity,
 	guest Guest,
 ) (x509.Certificate, x509.Certificate) {
 	t.Helper()

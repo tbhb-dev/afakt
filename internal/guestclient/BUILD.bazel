@@ -45,7 +45,6 @@ go_library(
         "doc.go",
         "errors.go",
         "limits.go",
-        "relay.go",
         "session.go",
         "streams.go",
         "transport.go",
@@ -60,7 +59,6 @@ go_test(
     name = "guestclient_test",
     srcs = [
         "events_internal_test.go",
-        "relay_internal_test.go",
         "session_internal_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.

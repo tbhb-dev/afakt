@@ -66,8 +66,9 @@ func (a authority) Held(ctx context.Context) error {
 	return errors.Join(err)
 }
 
-// CheckNew checks whether a name is available in its project and the value store
-// is accessible. It makes no changes and does not reserve the name.
+// CheckNew checks whether a name is available in its project, and whether the value
+// store is accessible and can hold a secret of the type. It makes no changes and does
+// not reserve the name.
 func (s *Service) CheckNew(ctx context.Context, record secrets.Secret) error {
 	if !slices.Contains(secrets.Types(), record.Type) {
 		return secrets.ErrUnknownType
@@ -84,9 +85,13 @@ func (s *Service) CheckNew(ctx context.Context, record secrets.Secret) error {
 	}
 	defer done()
 
-	_, err = s.storeStatus(ctx)
+	caps, err := s.storeStatus(ctx)
 	if err != nil {
 		return fmt.Errorf("check new secret: %w", err)
+	}
+
+	if signInTooLarge(record.Type, caps.MaxBytes) {
+		return secrets.ErrSignInTooLarge
 	}
 
 	records, err := s.List(ctx)
@@ -101,6 +106,13 @@ func (s *Service) CheckNew(ctx context.Context, record secrets.Secret) error {
 	}
 
 	return nil
+}
+
+// signInTooLarge says whether a sign-in of the type is known to be longer than limit,
+// which is zero for a store without one.
+func signInTooLarge(kind secrets.Type, limit int) bool {
+	// A Codex sign-in is longer than the 2,560 bytes of a Windows credential.
+	return kind == secrets.CodexLogin && limit > 0 && limit <= 2560
 }
 
 // Create keeps new data and then its record, whose project, name, type and

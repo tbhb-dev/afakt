@@ -7,6 +7,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -15,8 +16,6 @@ import (
 	"time"
 
 	"github.com/spiffe/go-spiffe/v2/spiffeid"
-
-	"go.tbhb.dev/afakt/internal/guestclient"
 )
 
 // trustDomain names the authority that one boot makes for itself. It goes once the supervisor has the server's
@@ -27,6 +26,12 @@ const trustDomain = "boot.afakt.internal"
 // authorityYears is longer than any boot, since nothing renews a boot's certificates.
 const authorityYears = 10
 
+// Identity is what the host holds for the link of one boot of one workload. The workload proxy is the one that uses
+// it, as a guestclient.Identity.
+type Identity struct {
+	Certificate tls.Certificate // The host's certificate and key, which never go into the guest.
+}
+
 // Guest is what a workload's boot files carry to its guest. Neither is a secret.
 type Guest struct {
 	Authorities []byte // PEM. The authorities that the guest trusts.
@@ -36,18 +41,18 @@ type Guest struct {
 // New makes the certificates of one boot of the workload with this ID: an authority in memory, and one certificate of
 // it for the host, with the workload's SPIFFE ID. It returns the host's identity and the boot files for the guest.
 // Nothing keeps the authority's key, so nothing signs a second certificate.
-func New(workloadID string) (guestclient.Identity, Guest, error) {
+func New(workloadID string) (Identity, Guest, error) {
 	identity, guest, err := certificates(workloadID)
 	if err != nil {
-		return guestclient.Identity{}, Guest{}, fmt.Errorf("guest connection certificates: %w", err)
+		return Identity{}, Guest{}, fmt.Errorf("guest connection certificates: %w", err)
 	}
 
 	return identity, guest, nil
 }
 
-func certificates(workloadID string) (guestclient.Identity, Guest, error) {
+func certificates(workloadID string) (Identity, Guest, error) {
 	var (
-		identity   guestclient.Identity
+		identity   Identity
 		guest      Guest
 		root, host x509.Certificate
 	)

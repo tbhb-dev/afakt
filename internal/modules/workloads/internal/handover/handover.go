@@ -14,7 +14,8 @@ import (
 
 // The descriptors that the proxy inherits.
 const (
-	GuestDescriptor   = 3
+	// GuestsDescriptor is the socket that the connections of the guest come over, one at a time.
+	GuestsDescriptor  = 3
 	ControlDescriptor = 4
 )
 
@@ -22,7 +23,6 @@ const (
 var (
 	errDocument   = errors.New("the handover isn't a valid document")
 	errIncomplete = errors.New("the handover lacks a value")
-	errReady      = errors.New("the line isn't the proxy's ready line")
 )
 
 // Credential is one entry of the workload's credentials, with its value.
@@ -139,36 +139,4 @@ func Decode(from io.Reader) (Document, error) {
 func (w wire) complete() bool {
 	return w.WorkloadID != "" && w.ServerSocket != "" &&
 		len(w.HostCertificate) != 0 && len(w.HostKey) != 0
-}
-
-// Ready is the one line that the proxy writes on standard output when it's ready.
-type Ready struct {
-	// Certificate is the workload's certificate authority as PEM, which the guest has to trust.
-	Certificate string `json:"certificate"`
-}
-
-// Encode writes the line.
-func (r Ready) Encode(writer io.Writer) error {
-	line, err := json.Marshal(r)
-	if err == nil {
-		_, err = writer.Write(append(line, '\n'))
-	}
-
-	if err != nil {
-		return fmt.Errorf("say that the proxy is ready: %w", err)
-	}
-
-	return nil
-}
-
-// DecodeReady reads the proxy's line.
-func DecodeReady(line []byte) (Ready, error) {
-	var ready Ready
-
-	err := json.Unmarshal(line, &ready, json.RejectUnknownMembers(true))
-	if err != nil || ready.Certificate == "" {
-		return Ready{}, errReady
-	}
-
-	return ready, nil
 }

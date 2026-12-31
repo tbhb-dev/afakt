@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/egress"
@@ -19,12 +18,12 @@ type containerEnvironment struct {
 	placeholders []string
 }
 
-func (settings containerEnvironment) apply(create *guestclient.ContainerCreate, profile string) {
+func (settings containerEnvironment) apply(create *workloads.GuestContainer, profile string) {
 	if profile == "" && !settings.github {
 		return
 	}
 
-	create.CaCertificate = &settings.certificate
+	create.CACertificate = settings.certificate
 
 	var env []string
 	if profile != "" {
@@ -33,9 +32,7 @@ func (settings containerEnvironment) apply(create *guestclient.ContainerCreate, 
 		addModelName(create)
 	}
 
-	if create.Env != nil {
-		env = append(env, *create.Env...)
-	}
+	env = append(env, create.Env...)
 
 	if settings.github {
 		env = append(
@@ -47,17 +44,12 @@ func (settings containerEnvironment) apply(create *guestclient.ContainerCreate, 
 	}
 
 	env = append(env, settings.placeholders...)
-
-	if len(env) > 0 {
-		create.Env = &env
-	}
+	create.Env = env
 }
 
-func addModelName(create *guestclient.ContainerCreate) {
-	if create.Names == nil {
-		create.Names = new([]string{egress.ModelName})
-	} else if !slices.Contains(*create.Names, egress.ModelName) {
-		create.Names = new(append(slices.Clone(*create.Names), egress.ModelName))
+func addModelName(create *workloads.GuestContainer) {
+	if !slices.Contains(create.Names, egress.ModelName) {
+		create.Names = append(slices.Clone(create.Names), egress.ModelName)
 	}
 }
 

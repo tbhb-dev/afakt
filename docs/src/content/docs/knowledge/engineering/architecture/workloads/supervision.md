@@ -48,7 +48,7 @@ Each running instance of a [workload](instances.md) has a process on the host th
 
 A hostile guest attacks the program that reads its messages first. For that reason, the supervisor has a child for that, the **workload proxy**, `afakt-workload-proxy`. The proxy reads the guest, and connects to sites with the credentials that the workload names. It's on the trusted side.
 
-**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor also still reads answers from the guest, because it starts the containers through the proxy. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
+**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor already reads nothing from the guest, because the proxy starts and watches the containers on its orders. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
 
 [Workload model](model.md) defines the other terms.
 
@@ -59,7 +59,7 @@ A hostile guest attacks the program that reads its messages first. For that reas
 | Process | Number | What it does | What it can't do |
 | --- | --- | --- | --- |
 | Worker | One for each host | Gets reservations and stops in the answers to its reports. Downloads images and prepares disks for a supervisor and starts it, or adopts a running one | Read guest data |
-| Supervisor | One for each instance | Starts and ends the virtual machine. Keeps the keys, the time limits, and the files. Gets the credentials from the server, and passes sockets to the proxy | Keep a credential. Start any program but the proxy, and the hypervisor process on Linux. Read a byte from the guest's connection, once the proxy has its sandbox |
+| Supervisor | One for each instance | Starts and ends the virtual machine. Keeps the keys, the time limits, and the files. Gets the credentials from the server, and passes sockets to the proxy | Keep a credential. Start any program but the proxy, and the hypervisor process on Linux. Read a byte from the guest's connection |
 | Proxy | One for each virtual machine | Reads everything from the guest. Runs the reconcile loop. Checks names, addresses, and rules, connects, and adds credentials | With its sandbox: open a file or start a program. That covers the control socket |
 | Hypervisor process | One for each virtual machine | Runs the guest's CPUs and devices | Reach the files of other workloads |
 
@@ -71,7 +71,7 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 | --- | --- |
 | Encryption and HTTP/2 on the guest-proxy connection, control messages, output of commands | Proxy |
 | The model endpoint | Proxy |
-| The reconcile loop: start order, restarts, probes, completion | Proxy. Until it has its sandbox, the supervisor starts the containers through it |
+| The reconcile loop: start order, restarts, probes, completion | Proxy, on the supervisor's orders. It sends the supervisor the output and the end of the main container |
 | The key of the host certificate of the guest-proxy connection | Proxy, and the supervisor makes it. It's new for each boot, and useless for any other workload |
 | Resolving names, checking the network rules, connecting, and adding credentials | Proxy |
 | Getting the values of credentials from the server | Supervisor. It passes each one on to the proxy, which has it only in memory. The supervisor doesn't keep a copy |
@@ -285,7 +285,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | The guest agent started three times in 10 minutes | The instance is `Lost` (proposed). In the first version, the first crash already ends it |
 | The guest broke the protocol, or sent too much | The proxy closes the session. After three times in 10 minutes, the workload goes into quarantine |
 
-**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can connect again, and the host takes one connection for each boot today. Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
+**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can connect again, and a guest signs in once for each boot today. Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
 
 - **Calls that are safe to repeat** go out again as new ones. Reading is one of them. Starting a container is another, because the guest agent finds the one that already runs.
 - **A command** goes out again with its task ID. If the task exists, the guest agent connects to it and doesn't start a second one.

@@ -107,7 +107,7 @@ Connections always start in the guest, which dials the host. It has no listener 
 
 1. The supervisor puts two files into what the guest boots from: the certificates of the authorities, and the SPIFFE ID of the workload. These files aren't secrets, and they're never on the kernel's command line.
 2. The guest agent connects with Transport Layer Security (TLS) 1.3. It accepts only a certificate that one of these authorities signed and that has this ID and no other. The guest's clock can be wrong then, so the time of the check is the certificate's own start.
-3. The proxy shows its certificate, and requests none. It takes one connection for each boot.
+3. The proxy shows its certificate, and requests none. At the sign-in, the supervisor closes the port, so each boot has one session.
 4. HTTP/2 starts after the handshake.
 
 The handshake has 4 seconds, and the guest's first message, `hello`, has 2 seconds after it.
