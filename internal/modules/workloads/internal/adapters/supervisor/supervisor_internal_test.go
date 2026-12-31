@@ -312,6 +312,8 @@ type world struct {
 	host       bootfiles.Identity
 	peer       guestapi.Identity
 	dialed     net.Conn // the guest's end of the connection of the latest instance
+	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
+	stray, silent bool
 }
 
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
@@ -352,7 +354,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 		},
 		host:   bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
 		peer:   guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
-		dialed: nil,
+		dialed: nil, stray: false, silent: false,
 	}
 }
 
@@ -450,6 +452,14 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	fixture.t.Helper()
 
 	dialer := new(net.Dialer)
+
+	if fixture.silent {
+		return
+	}
+
+	if fixture.stray {
+		mustDial(ctx, fixture.t, listener, "stray, not TLS\n")
+	}
 
 	peer, err := dialer.DialContext(ctx, "unix", listener.Addr().String())
 	if err != nil {

@@ -18,7 +18,11 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/modules/workloads/internal/adapters/supervisor/supervisor.go
-    names: [connect, acceptFile, signedIn]
+    names: [connect, noSignIn, signedIn]
+  - file: internal/modules/workloads/internal/adapters/supervisor/port.go
+    names: [accept, pass]
+  - file: internal/modules/workloads/afaktworkloadproxy/signin.go
+    names: [signIn]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 ---
@@ -47,7 +51,13 @@ None.
 
 ## Detection
 
-The start fails. The error has `pass the guest's socket to the workload proxy` if the system refused the socket, and `the workload proxy did not report the guest's sign-in` if the proxy ended or the guest didn't sign in.
+The start fails. The error has `pass the guest's socket to the workload proxy` if the system refused the socket, and `the workload proxy did not report the guest's sign-in` if the proxy ended or the guest didn't sign in. After a minute without a sign-in, it starts with this:
+
+```text
+no guest signed in within a minute
+```
+
+A connection that doesn't sign in doesn't fail the start by itself. The supervisor keeps the port open and passes each new connection on until the guest has signed in.
 
 ## Handling
 
