@@ -114,8 +114,6 @@ func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 }
 
 func TestSecretRoutesRefuseUnknownCaller(t *testing.T) {
-	skipWhileCallersAreRefused(t)
-
 	t.Setenv("TMPDIR", "/tmp")
 
 	dir := dataFolder(t)
@@ -143,12 +141,16 @@ func TestSecretRoutesRefuseUnknownCaller(t *testing.T) {
 		}
 	}
 
-	status, body := doRequest(
-		t, unixClient(filepath.Join(dir, linkSocketFile)), http.MethodGet,
-		testAPI+"/api/v1/secrets",
-	)
-	if status != http.StatusNotFound {
-		t.Errorf("link.sock GET /api/v1/secrets = %d %q, want 404", status, body)
+	// tbhb-dev/afakt#2500: on Windows, the link refuses every caller before it looks for
+	// a route.
+	if !onWindows {
+		status, body := doRequest(
+			t, unixClient(filepath.Join(dir, linkSocketFile)), http.MethodGet,
+			testAPI+"/api/v1/secrets",
+		)
+		if status != http.StatusNotFound {
+			t.Errorf("link.sock GET /api/v1/secrets = %d %q, want 404", status, body)
+		}
 	}
 
 	cancel()

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	systemapi "go.tbhb.dev/afakt/sdk/go/system"
 )
@@ -93,6 +94,22 @@ func TestProgramStartsAfterKill(t *testing.T) {
 	dir := dataFolder(t)
 	cmd, finished, _ := launchProcess(t, dir, binary, "killed.log", os.DevNull)
 
+	// A fresh database passes the health check too, so only a row written before the kill
+	// shows that the next server has the same one.
+	database := filepath.Join(dir, "server.db") + "?_pragma=busy_timeout(5000)"
+	writer := databasetest.OpenSQL(t, "sqlite", database)
+
+	_, err = writer.ExecContext(t.Context(), `CREATE TABLE written_before_kill AS SELECT 1 AS id`)
+	if err != nil {
+		t.Fatalf("write a row: %v", err)
+	}
+
+	// The server still has the database open, so this leaves the row in the log beside it.
+	err = writer.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	err = cmd.Process.Kill()
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +124,18 @@ func TestProgramStartsAfterKill(t *testing.T) {
 		}
 	}
 
-	startProcess(t, dir, binary, "after.log", os.DevNull)()
+	stop := startProcess(t, dir, binary, "after.log", os.DevNull)
+
+	var rows int
+
+	err = databasetest.OpenSQL(t, "sqlite", database).QueryRowContext(
+		t.Context(), `SELECT count(*) FROM written_before_kill`,
+	).Scan(&rows)
+	if err != nil || rows != 1 {
+		t.Errorf("rows written before the kill: %d, %v", rows, err)
+	}
+
+	stop()
 }
 
 // launchProcess starts the program on dir and waits until it's ready. The channel closes
