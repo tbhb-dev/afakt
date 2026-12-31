@@ -617,12 +617,13 @@ jobs:
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //test/e2e/af-next:af-next_test
-          //cmd/af-next:af-next_test //cmd/afakt-next:afakt-next_test
-          //cmd/afakt-server-next:afakt-server-next_test
+          //cmd/af-next:af-next_test
+          ${{ runner.os == 'macOS' && '//cmd/afakt-next:afakt-next_test' || '' }}
+          ${{ runner.os == 'macOS' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
           //cmd/afakt-watchdog-next:afakt-watchdog-next_test
-          //cmd/afakt-worker-next:afakt-worker-next_test
+          ${{ runner.os == 'macOS' && '//cmd/afakt-worker-next:afakt-worker-next_test' || '' }}
           //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
-          //cmd/afaktup-next:afaktup-next_test
+          ${{ runner.os == 'macOS' && '//cmd/afaktup-next:afaktup-next_test' || '' }}
           //internal/modules/afaktdistrib/internal/adapters/installation:installation_test
           //internal/modules/web:web_test
           //internal/modules/workloads/internal/adapters/vmimage:vmimage_test
