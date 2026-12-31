@@ -219,9 +219,9 @@ func (inst *liveInstance) startProxy(
 	}
 
 	pctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
+	ran, done := make(chan struct{}), make(chan struct{})
 
-	go func() { defer close(done); _ = module.Run(pctx) }()
+	go func() { defer close(ran); _ = module.Run(pctx) }()
 
 	stop := func() {
 		cancel()
@@ -231,6 +231,21 @@ func (inst *liveInstance) startProxy(
 		_ = childGuests.Close()
 		_ = childServers.Close()
 	}
+
+	// The end of ctx kills the built proxy at once, so this one is gone at once too.
+	// Its module can still wait to say its last words to a supervisor that reads none.
+	go func() {
+		defer close(done)
+
+		select {
+		case <-pctx.Done():
+		case <-ran:
+		}
+
+		stop()
+	}()
+
+	inst.t.Cleanup(func() { cancel(); <-ran })
 
 	proc := &proxyProcess{process: nil, control: ctrl, done: done, stop: stop}
 
