@@ -18,6 +18,7 @@ go_library(
         "images.go",
         "intent.go",
         "launch.go",
+        "machine.go",
         "main.go",
         "managed.go",
         "managedboot.go",
