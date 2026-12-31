@@ -116,7 +116,7 @@ For models, afakt has this pattern already. For everything else that a change ca
 
 | Part | Today |
 | --- | --- |
-| Secrets for other services, such as a DNS provider or a cluster | The types that work today cover models and GitHub. Those [for other sites](../secrets/types.md#types) are planned |
+| Secrets for other services, such as a DNS provider or a cluster | The types that work today cover models and GitHub. afakt plans [types for other sites](../secrets/types.md#types) |
 | A way to add them to requests | For a workload, its proxy with an [`http` entry](../../../rfcs/0009-credential-brokering/rules.md#http) (planned). For the server's operations, nothing |
 | Limits for single requests | A [network policy](../workloads/network-policies.md) allows or refuses a connection. It has no rules for what a request does there |
 | Grants for an attempt | They're for model requests and image pulls |

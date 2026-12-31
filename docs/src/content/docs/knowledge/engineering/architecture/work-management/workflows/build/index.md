@@ -16,7 +16,7 @@ sidebar: {label: Overview, order: 0}
 
 # Build workflow
 
-One run of this workflow is one attempt at the code for a work item or for a [request without one](#a-build-without-a-work-item), or at the fix of a pull. An agent writes the code and commits it. The workflow then checks what it left and pushes the commit. It also opens the pull, because [an agent never pushes](../../pulls.md#heads). [The build workflow](../../../workloads/snapshots.md#the-build-workflow) has the stages, with each one's workload and credentials. The hooks and the push [each have a workload of their own](../../../../../rfcs/0009-credential-brokering/signing.md#in-a-workflow), which is settled, although nobody has built it. The other details of this workflow are proposals.
+One run of this workflow is one attempt at the code for a work item or for a [request without one](#a-build-without-a-work-item), or at the fix of a pull. An agent writes the code and commits it. The workflow then checks what it left and pushes the commit. It also opens the pull, because [an agent never pushes](../../pulls.md#heads). [The build workflow](../../../workloads/snapshots.md#the-build-workflow) has the stages, with each one's workload and credentials. A decision gives the hooks and the push [a workload of their own each](../../../../../rfcs/0009-credential-brokering/signing.md#in-a-workflow), although nobody has built that. Other details of this workflow are proposals.
 
 | | |
 | --- | --- |

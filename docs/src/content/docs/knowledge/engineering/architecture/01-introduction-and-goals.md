@@ -35,7 +35,7 @@ A launch runs `headless`, with one prompt and a parsed result, or over the Agent
 
 | Priority | Goal | What it means here |
 | --- | --- | --- |
-| 1 | Isolate | A hostile guest can't affect anything outside its workload. Model credentials and signing keys stay in the server, and afakt logs no credential. A brokered value goes to the workload's trusted proxy, with the [documented risks](../../rfcs/0009-credential-brokering/security.md#limits-of-the-protection) of a compromised proxy or a repeated value. A revoked worker can't act. |
+| 1 | Isolate | A hostile guest can't affect anything outside its workload. Model credentials and signing keys stay in the server, and afakt doesn't log a credential. A brokered value goes to the workload's trusted proxy, with the [documented risks](../../rfcs/0009-credential-brokering/security.md#limits-of-the-protection) of a compromised proxy or a repeated value. A revoked worker can't act. |
 | 2 | Own once | One owner controls each workload, launch, and session. A stale owner's writes fail after a takeover or a restart, or at an upgrade handover. |
 | 3 | Record | afakt doesn't lose records or fences, or any transcript, and each action has a record. afakt records each model request and tool call before sending it upstream. |
 | 4 | End | An ended launch stops running and loses model access, and its claims end with it. |

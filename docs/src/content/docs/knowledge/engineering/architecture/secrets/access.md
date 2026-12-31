@@ -77,13 +77,13 @@ A **grant** allows one part of the server, or one entry of a workload, to use on
 
 ## Values for the entries of a workload
 
-A workload uses a secret through an entry of [`credentials`](../../../rfcs/0009-credential-brokering/index.md). Only a person with the right to use that secret can write one, and an agent never has that right. The server [decides by its own record](../../../rfcs/0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy) of the instance (planned):
+A workload uses a secret through an entry of [`credentials`](../../../rfcs/0009-credential-brokering/index.md). Only a person with the right to use that secret can write one. Agents don't get that right. The server [decides by its own record](../../../rfcs/0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy) of the instance (planned):
 
-1. It checks that whoever created the workload may use the secret, that the secret still has the ID in that record, and that its type fits the entry. The entry's host also has to be one of the [secret's own](../../../rfcs/0009-credential-brokering/rules.md#secret-types).
-2. It records the [grant](../audit/record.md#the-grant-of-a-credential), and only then gives the value to the supervisor, which passes it to the proxy and keeps no copy. Each delivery gets a record of its own.
+1. It checks that whoever created the workload may use the secret. The secret also has to have the ID in that record, and a type that fits the entry. The entry's host also has to be one of the [secret's own](../../../rfcs/0009-credential-brokering/rules.md#secret-types).
+2. It records the [grant](../audit/record.md#the-grant-of-a-credential), and only then gives the value to the supervisor. That passes it to the proxy, and doesn't keep a copy. Each delivery gets a record of its own.
 
 - **A value that the server can't give out has a reason in its place,** such as `SecretNeedsRotation`. A matching request then gets [`403` or `503`](../../../rfcs/0009-credential-brokering/requests.md#changes-to-a-running-instance) and doesn't go out.
-- **When somebody takes the right away, removes the entry, or deletes the secret,** the proxy forgets the value and ends the requests that use it. Later ones go on without the credential.
+- **When somebody removes the entry or deletes the secret,** the proxy forgets the value. Taking away the right to use the secret does the same. Requests that use the value end, and later ones go on without the credential.
 - **The [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#gaps) has neither the record for each value nor the withdrawal.** There, a running workload keeps its value until it ends.
 
 ## Tokens for private images

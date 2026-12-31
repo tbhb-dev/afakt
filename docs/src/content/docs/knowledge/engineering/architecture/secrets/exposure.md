@@ -43,7 +43,7 @@ This page says what an attacker gets, and what limits it. It's for people who re
 
 A thief can use a value until someone revokes it at the vendor. For that reason, each account has a secret of its own, and a deployment has accounts of its own.
 
-**The values of a workload's entries are on its host** (planned). Each comes from the server to the supervisor, which passes it on and keeps no copy, and the proxy has it only in memory. A guest that takes over the proxy gets them. To limit that, use a token with few rights and an end date, or a GitHub App, whose tokens work for an hour at most. After a leak, revoke a stored token at the site, and then rotate it. Taking the right away in afakt ends the proxy's use only once withdrawal is built. Until then, end the workload. Model accounts, signing keys, and the keys of GitHub Apps stay in the server.
+**The values of a workload's entries are on its host** (planned). Each comes from the server to the supervisor and then to the proxy, the one place on the host that keeps it, in memory only. A guest that takes over the proxy gets them. To limit that, use a token with only the necessary rights and an end date, or a GitHub App, whose tokens work for an hour at most. After a leak, revoke a stored token at the site, and then rotate it. Taking the right away in afakt doesn't reach a running proxy until somebody builds withdrawal. Until then, end the workload. Model accounts, signing keys, and the keys of GitHub Apps stay in the server.
 
 ## The way of a Claude token
 

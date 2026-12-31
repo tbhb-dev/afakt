@@ -81,7 +81,7 @@ Expiry isn't a state, and [warnings](rotation.md#expiry) cover it. An exhausted 
 
 ## Types
 
-Each type has a [provider](providers.md) of the same name. Public fields are marked:
+Each type has a [provider](providers.md) of the same name. The table marks public fields:
 
 | Type | Fields of `data` | Expiry | Changes in use | Account | Used by |
 | --- | --- | --- | --- | --- | --- |
@@ -97,13 +97,13 @@ Each type has a [provider](providers.md) of the same name. Public fields are mar
 | `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase, with `publicKey`, which the server computes, and `use` (both public) | `unknown` | No | Unknown | `gitSigning` entries. The server signs, and never sends the key |
 | `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#app-and-secret) |
 
-**Much of this table is planned.** afakt has no `http-basic` or `http-token` yet, and nothing adds a value to a workload's request. The first [use in a workload](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) is a `github-token` for GitHub's API.
+**Much of this table doesn't exist yet.** afakt has no `http-basic` or `http-token` yet, and nothing adds a value to a workload's request. The first [use in a workload](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) is a `github-token` for GitHub's API.
 
-**The hosts of a value are fixed.** A `github-token` or a token of a `github-app` goes only to `github.com` and `api.github.com`. The `hosts` of an `http-basic` or `http-token` are set at creation, and [never change](../../../rfcs/0009-credential-brokering/rules.md#secret-types).
+**Some types fix the hosts that get a value.** A `github-token` or a token of a `github-app` goes only to `github.com` and `api.github.com`. A person sets the `hosts` of an `http-basic` or `http-token` at creation, and [nobody can change them](../../../rfcs/0009-credential-brokering/rules.md#secret-types).
 
 **A `github-token` can do at GitHub's API whatever the token may do.** A [`githubPersonalAccessToken` entry](../../../rfcs/0009-credential-brokering/rules.md#githubs-api) adds it to six methods on every path of `api.github.com`, and its list of repositories doesn't limit that. afakt doesn't ask GitHub what a token may do.
 
-**[RFC-0020](../../../rfcs/0020-secret-providers/index.md) replaces the types for registries and Apps.** An `http-basic` that an `ImageRegistry` refers to takes the place of `github-packages-token`, and one `github-app` serves Git and tools. A secret that an image registry or an MCP server uses can't also be in a workload's entries.
+**[RFC-0020](../../../rfcs/0020-secret-providers/index.md) replaces the types for registries and Apps.** An `http-basic` that an `ImageRegistry` refers to takes the place of `github-packages-token`, and one `github-app` serves Git and tools. A secret that an image registry or a server of the Model Context Protocol (MCP) uses can't also be in a workload's entries.
 
 No entry in a workload's spec takes a `github-webhook-secret`. Its schema is beside the pages of the [integration service](../project-management/integration-service/calls.md#credentials).
 

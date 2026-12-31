@@ -37,7 +37,7 @@ A secret provider is the Go code in `afakt server` that completes, checks, and r
 
 ## The interface
 
-Each provider is a Go package. On `main`, `Provider` in `internal/app/secrets` has `Complete` and `Check`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) a provider can add `Refresher`, as the ones for `agy` and Codex do. [RFC-0010](../../../rfcs/0010-secret-types/types.md#the-provider-interface) makes `Check` optional and adds more optional interfaces:
+There's one Go package for each provider. On `main`, `Provider` in `internal/app/secrets` has `Complete` and `Check`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) a provider can add `Refresher`, as the ones for `agy` and Codex do. [RFC-0010](../../../rfcs/0010-secret-types/types.md#the-provider-interface) makes `Check` optional and adds more optional interfaces:
 
 ```go
 // Every provider has these two.
@@ -64,7 +64,7 @@ type Placeholderer interface {
 }
 ```
 
-- **`Complete`** gets [`data`](types.md#data) that fits the schema of its type. It takes the space around what the person has, and refuses what can't be of this type. It doesn't connect to anything or run a tool. It also fills in computed fields, such as the public key of an `ssh-key`. For Codex, it keeps every byte of the file, and `Check` decides whether afakt can use it. Nobody can skip that check. A provider never talks to a person: they sign in with the vendor's tool in their own terminal, and the command sends it as `data` through the [API](access.md#api).
+- **`Complete`** gets [`data`](types.md#data) that fits the schema of its type. It takes the space around what the person has, and refuses what can't be of this type. It doesn't connect to anything or run a tool. Computed fields, such as the public key of an `ssh-key`, come from it too. For Codex, it keeps every byte of the file, and `Check` decides whether afakt can use it. Nobody can skip that check. A provider never talks to a person: they sign in with the vendor's tool in their own terminal, and the command sends it as `data` through the [API](access.md#api).
 - **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool. The caller removes it after saving a renewed sign-in.
 - **`secret.Data`** has the fields. It prints, logs, and encodes as `[secret]`. An explicit call gives out a field or the encoded data.
 - **`secret.Result`** has the `data`, the account, and when the secret and its access token end. The server stores it, because a provider doesn't use the store or the database.
@@ -72,10 +72,10 @@ type Placeholderer interface {
 - **An error has a code,** and never a part of `data`.
 - **`Facts`** names the type, says who may use its secrets, and whether a new one needs a check.
 - **`Generate`** makes the secret fields in the server, first for `ssh-key` (planned).
-- **`Placeholder`** makes a text that looks like a secret of the type and isn't one. It goes into a variable of a workload whose entry has [`generate: true`](../../../rfcs/0009-credential-brokering/rules.md#generated-placeholders). `github-token` and `github-app` get it first.
+- **`Placeholder`** makes a text that looks like a secret of the type and isn't one. That text goes into a variable of a workload whose entry has [`generate: true`](../../../rfcs/0009-credential-brokering/rules.md#generated-placeholders). `github-token` and `github-app` get it first.
 - **Each vendor's module registers the providers of its types,** as [RFC-0020](../../../rfcs/0020-secret-providers/index.md#types-and-their-modules) has it (planned). `secrets` registers those without a vendor, such as `ssh-key` and `http-basic`.
 
-![The person signs in with the vendor's tool in their own terminal and pastes the value at a hidden prompt. The command sends it to the server, which checks the name. The provider completes the data, and then checks it with the vendor's tool in an empty folder. The server writes the item and the record, and answers without the value.](./sign-in.d2)
+![The person signs in with the vendor's tool in their own terminal and pastes the value at a hidden prompt. From there, the command sends it to the server, which checks the name. The provider completes the data, and then checks it with the vendor's tool in an empty folder. Last, the server writes the item and the record, and answers without the value.](./sign-in.d2)
 
 ### Looking for the tool first
 

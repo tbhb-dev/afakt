@@ -41,7 +41,7 @@ If the machine is to run workloads, an `afakt-worker` runs beside the server, wi
 
 ## Worker hosts
 
-Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a child, `afakt-workload-proxy`, that reads what the guest sends, connects to sites, and has its own connection to the server. In RFC-0019's [first version](../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), that connection and the supervisor's are the server's Unix socket, used as the same user, and the proxy has no sandbox. A later step confines it, on macOS with a custom sandbox profile. A worker restart leaves the supervisor running. [Supervision](workloads/supervision.md#start) says how it stays on each system, and [how the next worker adopts it](workloads/supervision.md#adoption).
+Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a child, `afakt-workload-proxy`. The child is the one that reads hostile data. It connects to sites, and it has a connection of its own to the server. In RFC-0019's [first version](../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), that connection and the supervisor's are the server's Unix socket, used as the same user, and the proxy has no sandbox. A later step confines it, on macOS with a custom sandbox profile. After a restart of the worker, the supervisor still runs. [Supervision](workloads/supervision.md#start) says how it stays on each system, and [how the next worker adopts it](workloads/supervision.md#adoption).
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |

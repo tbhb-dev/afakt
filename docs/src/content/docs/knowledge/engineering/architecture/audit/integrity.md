@@ -66,7 +66,7 @@ An audit log with holes that nobody notices answers no question. This page says 
 | Who | What they can do | What helps |
 | --- | --- | --- |
 | A hostile guest, root included | Lie in its [claims](claims.md). Cause thousands of records | It can't write or delete any. Claims have a label, and [limits](writing.md#limits) apply |
-| A proxy under the guest's control | Give wrong content, or none, for new records | Records that the supervisor has written stay as they are |
+| A proxy under the guest's control | Give wrong content, or none, for new records | Records that the supervisor has written don't change |
 | A guest that [took over its supervisor](../../security/threats/host-process-takeover.md) | Lie in new records, or stop them | The server has everything that it has acknowledged, and the supervisor can't change that. A chain without its end shows |
 | A guest that [took over the server](../../security/threats/host-process-takeover.md) | Everything | Nothing. **It can make the whole chain again, and `verify` wouldn't find that** |
 

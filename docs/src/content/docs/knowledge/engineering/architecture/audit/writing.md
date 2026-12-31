@@ -119,17 +119,17 @@ A workflow can run a step twice, for example after a crash.
 
 | Program | May do with a supervisor's records |
 | --- | --- |
-| Supervisor | Number them, add them to its own chain, store them, and send them. It signs nothing |
+| Supervisor | Number them in its own chain, then store and send them. It doesn't sign anything |
 | `afakt-workload-proxy` | Give the content of a record. It never numbers, stores, or sends one |
 | Worker | Deliver the file, with its own certificate, and only for a workload that the server has placed on it |
-| Server | Check the numbers and fingerprints, store the records, and acknowledge them. [Only the server signs, and only its own chain](../../../rfcs/0019-workload-trust-boundary/changes.md#other-architecture) |
+| Server | Check the numbers and fingerprints, store the records, and acknowledge them. A supervisor's chain has no signature, and [the server signs its own](../../../rfcs/0019-workload-trust-boundary/changes.md#other-architecture) |
 
 ## From a supervisor to the server
 
 ![The proxy gives the supervisor the content of the intent. The supervisor writes it and a checkpoint into its file, and then answers. Only now does the proxy connect. The supervisor sends the new records to the server, which answers with the latest number that it has stored. The outcome takes the same way later.](./path.d2)
 
 1. **The proxy sends the content of the intent** to the supervisor through the supervisor-proxy pipe.
-2. **The supervisor writes it to its file,** with a number and the fingerprint of the record before, and waits until it's on disk. The answer never depends on the network. Each write ends with a [checkpoint](integrity.md#checkpoints), a line with the latest number and fingerprint, and the time. Without new records, the supervisor writes a checkpoint once a minute.
+2. **The supervisor writes it to its file** with a number and the fingerprint of the record before. Then it waits until the line is on disk. The answer never depends on the network. Each write ends with a [checkpoint](integrity.md#checkpoints), a line with the latest number and fingerprint, and the time. Without new records, the supervisor writes a checkpoint once a minute.
 3. **It answers the proxy, which only now connects.** At the end, the outcome takes the same way.
 4. **Once a second, the supervisor sends what's new** over the [supervisor-server connection](../../../terms/supervisor-server-connection.md). It doesn't wait for a connection to close. After an interruption, it sends the records again.
 5. **The server checks the numbers and fingerprints.** If they fit, it stores everything in one transaction. After the commit, it answers with the latest number that it has stored, with all before it, and the fingerprint. For records that it has already, it only answers again.

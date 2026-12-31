@@ -40,10 +40,10 @@ The server, the worker, and the workload have [SPIFFE](https://spiffe.io/docs/la
 | Party | ID | Proven by |
 | --- | --- | --- |
 | Agent | `spiffe://example.com/agent/ID` (proposed) | The server's records. A process never has a credential for it |
-| Launch | `spiffe://example.com/agent/ID/launch/ID` (proposed) | The server's records, checked at each stream. No certificate and no token names a launch |
+| Launch | `spiffe://example.com/agent/ID/launch/ID` (proposed) | The server's records, checked at each stream. The launch isn't in any certificate or token |
 
 - **An agent is durable.** Its ID stays the same from one launch to the next, also for a retry. A permission on the agent's path follows it from launch to launch and from workload to workload.
-- **A launch has no certificate and no token.** The server binds it to a stream when the stream opens, from its own records. What a workload shows is [its own token](#the-workloads-token).
+- **A launch has no certificate and no token.** The server binds it to a stream when the stream opens, from its own records. A workload only shows [its own token](#the-workloads-token).
 
 ## Attribution of a request
 
@@ -104,9 +104,9 @@ The workload layer only has to number its boots, and to refuse streams from an o
 
 ## The workload's token
 
-A token names a workload and the number of its instance, and [no launch and no agent](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#claims). It comes with a [step after RFC-0019's first version](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps).
+A token has the workload's ID and the number of its instance. [It doesn't say which launch or agent](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#claims) is asking. It comes with a [step after RFC-0019's first version](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps).
 
-- **The supervisor gets the tokens from the server.** Each is for one service. It keeps the one for the workload API, and gives its proxy those that it needs, for models, for afakt's API, and for signatures. Only an instance with a `gitSigning` entry gets the last one.
+- **The supervisor gets the tokens from the server.** Each is for one service. It keeps the one for the workload API, and gives its proxy those that it needs, such as the one for models or for afakt's API. Only an instance with a `gitSigning` entry gets one for signatures.
 - **The server checks each request's token,** its audience and whether the instance is current. Then it finds the launch that's [bound](execution.md#the-binding) to that instance in its own records.
 - **The guest never gets a token.** [Launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml) is the requirement for that, which RFC-0023 [widens to each token of a workload](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#requirements-and-controls).
 - **After a launch ends,** the server refuses the workload's requests with `403 launch-not-running`. After an instance ends, its tokens stop working whatever their expiry says, and the server closes its open requests. RFC-0023 [changes the requirement](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#requirements-and-controls) [token after its launch](../../../../../../requirements/server/token-after-launch.yaml) to match.

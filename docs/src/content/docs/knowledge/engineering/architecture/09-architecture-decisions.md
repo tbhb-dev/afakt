@@ -22,7 +22,7 @@ afakt records each decision as its own file, as the [guide on decision records](
 - Temporal workflows run every stage from the start, with no stand-in loops.
 - Each agent launch runs in a microVM: vz on macOS, `cloud-hypervisor` on Linux, and Host Compute Service (HCS) on Windows. The driver interface and the shared amd64 kernel keep Firecracker possible later.
 - A workload supervisor, `afakt-workload`, runs each workload in its own process. The VM keeps running when a worker restarts.
-- The supervisor splits into `afakt-workload` and a child, `afakt-workload-proxy`, that reads everything the guest sends. The proxy is trusted. Its sandbox, the last line of defense, comes after the first version. On macOS, that's a custom sandbox profile.
+- The supervisor splits into `afakt-workload` and a child, `afakt-workload-proxy`, that reads everything the guest sends. The proxy is on the trusted side. Its sandbox, the last line of defense, comes after the first version. On macOS, that's a custom sandbox profile.
 - Only Windows worker hosts get a privileged helper. Linux workers run without root.
 - s6 is the guest's `PID 1`.
 - A workload is one microVM with one or more containers in it. The containers share its network, and start and end with each instance. Those in `containers` mount the [workspace](workspaces/volume.md#the-volume), while init containers and sidecars mount it only if they ask.
@@ -32,7 +32,7 @@ afakt records each decision as its own file, as the [guide on decision records](
 ## Network and credentials
 
 - A guest has no network device. Everything it sends leaves over the guest-proxy connection.
-- Each workload's proxy applies its own mediator behind a fixed egress floor that no policy can lift. It applies the network rules, adds credentials, and connects directly.
+- Each workload's proxy applies its own mediator behind a fixed egress floor that no policy can lift. It applies the network rules and adds credentials, and it connects to sites directly.
 - afakt never puts a credential into a guest. The LLM gateway and the Model Context Protocol (MCP) gateway hold model and tool credentials and bind each request to its running launch. For the other entries of [`credentials`](../../rfcs/0009-credential-brokering/index.md), the supervisor receives the authorized values and passes them to the proxy, without keeping a copy.
 - Interactive sessions use each harness's Agent Client Protocol (ACP) adapter. The server's session owner is the one process that runs the ACP client.
 

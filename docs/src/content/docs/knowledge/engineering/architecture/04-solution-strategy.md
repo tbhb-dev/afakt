@@ -22,7 +22,7 @@ sidebar: {order: 4}
 
 | Goal | Approach |
 | --- | --- |
-| Isolate | Each workload gets its own Linux microVM, with one or more containers in it and no network device. Its one path out is the guest-proxy connection. A child of its supervisor, `afakt-workload-proxy`, reads everything the guest sends. This trusted proxy resolves and checks each name against a fixed egress floor and Cedar policy, connects, and adds the credentials of the workload's entries. `afakt-workload` gets their values from the server and keeps no copy. A later step puts the proxy in a sandbox. Guests hold only placeholders. Model accounts, signing keys, and the credentials of the Model Context Protocol (MCP) gateway stay in the server. |
+| Isolate | Each workload gets its own Linux microVM, with one or more containers in it and no network device. Its one path out is the guest-proxy connection. A child of its supervisor, `afakt-workload-proxy`, reads everything the guest sends. This trusted proxy resolves and checks each name against a fixed egress floor and Cedar policy, connects, and adds the credentials of the workload's entries. `afakt-workload` gets their values from the server without keeping a copy. In the guest, there are only placeholders. A later step puts the proxy in a sandbox. Model accounts, signing keys, and the credentials of the Model Context Protocol (MCP) gateway stay in the server. |
 | Own once | Workflows own each launch from its creation to its cleanup. Every handover of authority raises a fencing token. Sessions use owner epochs and clients use writer epochs. Each instance of a workload has a [number](workloads/instances.md#counters), which is its fence. The store and the peers refuse stale holders. |
 | Record | Every store write appends an outbox row in the same transaction. The gateways write a request or call record before anything goes upstream. Records, spans, logs, and errors share one W3C trace ID. |
 | End | A launch's end commits first, and then afakt cuts its model access, tool calls, and streams. Quarantine severs a misbehaving workload's connections and revokes its authority. |
@@ -45,7 +45,7 @@ sidebar: {order: 4}
 | Store | SQLite for embedded mode, PostgreSQL for hosted mode, with one schema |
 | Events, transcripts, and content | NATS JetStream, with an event stream fed by the outbox and one capped stream per session transcript. Key-value and object stores keep content |
 | Policy | The workload proxy checks the built-in deny list before applying [Cedar](../../terms/cedar.md) to egress requests. The API also uses Cedar for admission in this design. |
-| Identity | afakt's own certificate authority, issuing SPIFFE X.509 SVIDs and short JWT SVIDs |
+| Identity | afakt's own certificate authority, issuing SPIFFE X.509 SVIDs and short SVIDs as JSON Web Tokens (JWT) |
 | Guest | s6 as Process Identifier (PID) 1, containerd, and the workload's containers |
 | Links | Transport Layer Security (TLS) 1.3 and HTTP/2 streams carrying JSON-RPC 2.0 control and one stream per tunnel |
 | Images | Open Container Initiative (OCI) artifacts in a per-worker cache, signed with cosign |

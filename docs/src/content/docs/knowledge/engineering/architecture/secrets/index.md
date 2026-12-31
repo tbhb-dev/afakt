@@ -19,14 +19,14 @@ The server keeps secret records and audit entries in the database, and values in
 
 ## The whole in five minutes
 
-![afakt secret calls the secrets service in afakt server. The service calls a secret provider in the server, which runs the vendor's tool. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds it to a workload's model request. The workload sends that request through its proxy. For a workload's entry, the service gives the value to the supervisor, which passes it to the proxy. The proxy adds it to matching requests to the site.](./overview.d2)
+![afakt secret calls the secrets service in afakt server. The service calls a secret provider in the server, which runs the vendor's tool. Values go into the secret store, and records into the database. It lends one version to the LLM gateway, which adds it to a model request that a workload sends through its proxy. For a workload's entry, the service gives the value to the supervisor, which passes it to the proxy. There, it goes into matching requests to the site.](./overview.d2)
 
 - **A secret has a [type](types.md) and a name,** such as `codex-login` and `codex-primary`.
 - **A person gets the value from the vendor,** with the vendor's own sign-in in their terminal, or as a key. Then they give it to afakt.
 - **A [secret provider](providers.md) cleans and checks it.** That's Go code in the server, one package for each type. It never talks to the person.
 - **The value goes into a [store](stores.md),** the system's keychain, or the database itself, encrypted under a key from a file. The database has everything else.
-- **A workload uses a secret through an entry of [`credentials`](../../../rfcs/0009-credential-brokering/index.md)** (planned). The [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) has a stored `github-token` for GitHub's API. The server gives its value to the supervisor, which passes it to the workload's proxy, and that adds it to matching requests. afakt doesn't put it into the guest.
-- **Model accounts, signing keys, and the keys of GitHub Apps stay in the server.** The LLM gateway gets a [grant](access.md#grants) for each launch, and adds the credential to requests that have already left the workload.
+- **Through an entry of [`credentials`](../../../rfcs/0009-credential-brokering/index.md), a workload can use a secret** (planned). In the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), that's a stored `github-token` for GitHub's API. From the server, its value goes to the supervisor and on to the workload's proxy, which adds it to matching requests. afakt doesn't put it into the guest.
+- **Some secrets never leave the server.** Those are model accounts and signing keys, as well as the keys of GitHub Apps. For models, the LLM gateway gets a [grant](access.md#grants) for each launch, and adds the credential to requests that have already left the workload.
 - **The server [renews](rotation.md) a used `agy` or Codex sign-in** and saves the new version before the gateway uses it.
 - **Private images use a [token](access.md#tokens-for-private-images) that stays in the server.** On a Mac, the server downloads afakt's private image on `POST /api/v1/image-pulls` and checks its signature each time. No command or worker receives the token.
 - **Only `afakt secret reveal` shows a value (proposed).** It [requires](access.md#reveal) a fingerprint or a password each time.

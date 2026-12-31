@@ -109,7 +109,7 @@ The secret's record remains, and its audit records do [for their time](../audit/
 
 **What if the server restarts before the database knows?** The record still says that the secret is ready. Its value is gone, so no grant can load it, and the state becomes `missing`. If the store didn't answer either, the secret works again after the restart. The command says that too, and the person repeats it.
 
-Keeping the value until the last launch ends lost, because `--force` should stop the use. Until withdrawal is built, only the end of a workload takes a value back from its proxy.
+Keeping the value until the last launch ends lost, because `--force` should stop the use. Until somebody builds withdrawal, only the end of a workload takes a value back from its proxy.
 
 ## Open questions
 
