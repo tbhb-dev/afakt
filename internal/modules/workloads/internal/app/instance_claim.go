@@ -15,7 +15,7 @@ import (
 )
 
 // Claims takes what a worker says and asks about the instances that it holds, on the
-// server.
+// server. It also answers the two questions about the tokens of an instance.
 type Claims struct {
 	store  ClaimStore
 	tokens CredentialTokens

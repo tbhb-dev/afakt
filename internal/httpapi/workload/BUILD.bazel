@@ -40,5 +40,6 @@ go_test(
     deps = [
         ":workload",
         "//internal/modules/workloads",
+        "//sdk/go/workload",
     ],
 )

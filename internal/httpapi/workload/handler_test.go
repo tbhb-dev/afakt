@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	api "go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 const (
@@ -298,5 +299,22 @@ func TestRecordInstanceWorkspace(t *testing.T) {
 				t.Errorf("status %d, recorded %v", answer.Code, module.recorded)
 			}
 		})
+	}
+}
+
+// The Go syntax of a credentials answer names its own type and never has a token.
+func TestAnswerGoSyntax(t *testing.T) {
+	t.Parallel()
+
+	answer := workload.GetInstanceCredentials200JSONResponse{
+		Body: api.Credentials{Credentials: api.CredentialList{
+			{Kind: workloads.GitHubTokenKind, Name: secretName, Token: madeUp},
+		}},
+		Headers: workload.GetInstanceCredentials200ResponseHeaders{CacheControl: "no-store"},
+	}
+
+	got := fmt.Sprintf("%#v", answer)
+	if !strings.HasPrefix(got, fmt.Sprintf("%T{", answer)) || strings.Contains(got, madeUp) {
+		t.Errorf("got %s", got)
 	}
 }
