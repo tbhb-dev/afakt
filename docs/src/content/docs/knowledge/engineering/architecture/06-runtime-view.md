@@ -66,7 +66,7 @@ Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare,
 - The size of the guest.
 - The disks.
 
-Commands, environments, inputs, folders of repositories, and credentials stay on the server. The server turns other senders away before it looks at the image. An instance without a digest gets `image-not-resolved`, which today is every instance, because the routes that create one don't exist yet.
+The answer doesn't have commands, environments, inputs, folders of repositories, or credentials. The server turns other senders away before it looks at the image. An instance without a digest gets `image-not-resolved`, which today is every instance, because the routes that create one don't exist yet.
 
 In the design, the preparation answer also includes `workloadID`, and the claim receipt includes `command` and any `llmProfile`. After the claim, the worker fetches standard input. The values of [credentials](../../rfcs/0009-credential-brokering/rules.md) never go to the worker. With its instance and claim, the supervisor requests them and passes each one on to the [workload proxy](workloads/supervision.md). It doesn't keep a copy.
 
