@@ -13,14 +13,18 @@ Connect: {
   proxy -> guest: "Hello"
   guest -> proxy: "200"
   proxy -> guest: "Ask for the report of connections"
-  proxy -> supervisor: "Ready"
+  proxy -> supervisor: "Signed in"
 }
 
 Start the container: {
-  supervisor -> guest: "Through the proxy:\nhello, clock, create, start"
-  guest -> supervisor: "Answers"
-  supervisor -> guest: "Ask for the output of the main process"
-  guest -> supervisor: "Events of output, then the exit"
+  supervisor -> proxy: "Order: create"
+  proxy -> guest: "Clock, create"
+  guest -> proxy: "Answers"
+  proxy -> supervisor: "Created"
+  supervisor -> proxy: "Order: start"
+  proxy -> guest: "Start, then ask for\nthe output and the exit"
+  guest -> proxy: "Events of output, then the exit"
+  proxy -> supervisor: "Output, then the exit"
 }
 
 A program connects: {
@@ -30,8 +34,10 @@ A program connects: {
 }
 
 Shut down: {
-  supervisor -> guest: "Shutdown"
-  guest -> supervisor: "Saved disks"
+  supervisor -> proxy: "Order: save"
+  proxy -> guest: "Shutdown"
+  guest -> proxy: "Saved disks"
+  proxy -> supervisor: "Workspace saved"
   guest -> guest: "Power off"
 }
 

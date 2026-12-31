@@ -180,7 +180,7 @@ Each workload has a folder that only its user can open:
 | Journal of calls (proposed) | The ID of each open call, and the position in its output | Supervisor, with contents from the proxy |
 | Quarantine flag | Whether the workload is in quarantine. See [Containment](containment.md) | Supervisor |
 | Record of the end (proposed) | How the instance ended. See [End](#end) | Supervisor, as its last step |
-| Changes and output (proposed) | The changes in the workspace as a patch, or without a repository [its files](../workspaces/contents.md#the-archive-of-the-files) as an archive. Also the output as an archive, both from the end of the instance. The host never unpacks or applies them | Supervisor, with contents from the guest |
+| Changes and output (proposed) | The changes in the workspace as a patch, or without a repository [its files](../workspaces/contents.md#the-archive-of-the-files) as an archive. Also the output as an archive, both from the end of the instance. The host never unpacks or applies them | Supervisor, with contents from the proxy |
 | Logs | Output of main processes | Supervisor |
 | Console log | Messages of the guest's boot and its services, with a size limit | Supervisor |
 
@@ -212,7 +212,7 @@ The worker talks to the supervisor through the control socket. A request starts 
 | Destroy or pause the virtual machine | End or freeze it, without asking the guest |
 | Quarantine, lift the quarantine | See [Containment](containment.md) |
 
-**The format is JSON-RPC 2.0** (proposed). The plan for the supervisor-server connection uses it too, while the guest-proxy connection has an [HTTP API](vm-control-api.md) instead. A second format, such as gRPC, would only serve this one socket. A request doesn't specify a workload, because the socket belongs to one.
+**The format is JSON-RPC 2.0** (proposed). The guest-proxy connection doesn't use it, because the guest serves an [HTTP API](vm-control-api.md) there. The supervisor-server connection doesn't either, because [RFC-0023](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#workload-api) has ordinary requests on it. A second format, such as gRPC, would only serve this one socket. A request doesn't specify a workload, because the socket belongs to one.
 
 **Destroying or pausing the virtual machine, quarantine, and lease changes only exist here,** because they have to work while the proxy hangs or a connection is down. For these, the server goes through the worker. If the worker is down, they have to wait until it's back, and until then the time limits bound the workload.
 

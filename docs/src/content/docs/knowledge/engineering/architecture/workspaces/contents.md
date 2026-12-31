@@ -263,16 +263,16 @@ In a build, one patch from the start commit to the final files in `/workspace` s
 
 | Question | Choice | Why |
 | --- | --- | --- |
-| Who makes it | The guest agent, with `workspaceDiff`, when the supervisor asks | The guest has its own Git. It doesn't run a program or a setting of the image, and the host doesn't read a disk |
+| Who makes it | The guest agent, with `workspaceDiff`, when the proxy asks on the supervisor's order | The guest has its own Git. It doesn't run a program or a setting of the image, and the host doesn't read a disk |
 | When | At the end of each instance that started from a commit, after the last main container and before `shutdown`. Also after a `stop` and after the deadline | The agent's programs have ended by then, and a person can still use work from a failed run |
 | How large | 8 MiB and at most 1 minute. After a `stop`, there's only [what's left of the stop](../workloads/lifecycle.md#exit). A larger or later patch doesn't count, not even in part | The limit is far above a change that a person reviews. A part of a patch can still apply |
 | Where it goes | The supervisor writes it to the workload's folder, unread. The worker sends it to the server's content store before it reports the end, and keeps it until the server confirms | It's an output, and [content stays out of workflows](../workloads/launchers.md#content-stays-out-of-workflows) |
 | How a caller reads it | The result has its size and SHA-256 digest, and the [route](../agents/tasks-and-conversations.md#routes) `/launches/{launch}/patch` returns it | Its callers are those of the result. With a route of its own, the patch doesn't make a read of the result larger |
 | How long the server keeps it | As long as the launch's output | One rule for both |
 
-**There's no hydration call yet.** Until there is one, neither `workspaceDiff` nor [`workspace.archive`](#the-archive-of-the-files) waits for `workspace.hydrated`, and the supervisor calls one of the two on today's mounted workspace as soon as the last main container has exited. A workload that starts in a commit gets `workspaceDiff`, and one without it `workspace.archive`. [The planned requests for the workspace](../workloads/vm-control-api.md#workspace) have the same exception.
+**There's no hydration call yet.** Until there is one, neither `workspaceDiff` nor [`workspace.archive`](#the-archive-of-the-files) waits for `workspace.hydrated`, and the proxy calls one of the two on today's mounted workspace, on the supervisor's order, as soon as the last main container has exited. A workload that starts in a commit gets `workspaceDiff`, and one without it `workspace.archive`. [The planned requests for the workspace](../workloads/vm-control-api.md#workspace) have the same exception.
 
-**The call exists on both ends of the connection,** though the supervisor doesn't make it yet. [The VM control API](../workloads/vm-control-api.md#changes-in-the-workspace) says what it does so far.
+**The call exists on both ends of the connection,** though no host program makes it yet. [The VM control API](../workloads/vm-control-api.md#changes-in-the-workspace) says what it does so far.
 
 **`from` is the commit that the workspace started with,** and the supervisor gets its ID from the worker. That's the caller's own commit, under the same ID. The patch applies to it.
 
@@ -306,7 +306,7 @@ It's decided that ignored files stay out of it, that the server's content store 
 
 | Question | Choice | Why |
 | --- | --- | --- |
-| Who makes it | The guest agent, with `workspace.archive`, when the supervisor asks | The same reasons as for the patch. It lists the files itself, and doesn't run a program of the image or of a repository inside |
+| Who makes it | The guest agent, with `workspace.archive`, when the proxy asks on the supervisor's order | The same reasons as for the patch. It lists the files itself, and doesn't run a program of the image or of a repository inside |
 | When | At the end of each instance in a workspace without a repository, at the same moment as a patch | [The supervisor keeps it](../../../../../../requirements/supervisor/files-at-end.yaml) also after a failure, a `stop`, or the deadline |
 | How large | 256 MiB as a tar file with `zstd`, and at most 1 minute. After a `stop`, there's only [what's left of the stop](../workloads/lifecycle.md#exit). A larger or later one doesn't count, [not even in part](../../../../../../requirements/supervisor/no-part-of-the-files.yaml) | The files of one clone of afakt take 53 MiB, so there's room for more than four |
 | Where it goes | The same way as the patch: to the workload's folder, and then to the server's content store | The host counts its bytes, and [never unpacks it](trust.md#the-archive-on-the-host), not even to list its files |
