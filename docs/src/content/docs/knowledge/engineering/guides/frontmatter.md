@@ -51,7 +51,7 @@ The docs site also has types that only `docs/cue/` defines, such as `Guide`, `Fa
 
 For typed links, the [guide on relations](relations.md) defines `x-afakt-relations`.
 
-Pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:kb_check_test` checks them.
+Pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:kb_check_test` checks them. A `Term` that's also ordinary English takes `x-afakt-everyday-word: true`, so that the docs give its title and synonyms a card only where an author links the term's page. Set it when more than about one use in ten means something else.
 
 A design's main document uses `Design Draft`. Supporting documents use `Design Appendix` and reference the main document in `parent`.
 
