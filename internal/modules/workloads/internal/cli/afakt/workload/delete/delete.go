@@ -153,6 +153,7 @@ func within(wait time.Duration) time.Duration {
 // await looks at the workload until waiting ends. ctx is the caller's own, whose
 // end ends waiting too, and is an interrupt rather than a slow removal.
 func await(ctx, waiting context.Context, server Reader, workloadID string) error {
+	// ast-grep-ignore: fault-handling-003 -- Only waits for the server's deletion, up to the limit.
 	for {
 		// A server that restarts doesn't answer for a while, so a failed look is no news.
 		response, err := server.GetWorkloadWithResponse(waiting, workloadID)

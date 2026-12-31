@@ -13,8 +13,12 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// holdingWorker is the worker that claims the model's workload.
-const holdingWorker = "worker"
+// holdingWorker is the worker that claims the model's workload, and
+// reservingWorker one that only has a reservation of it.
+const (
+	holdingWorker   = "worker"
+	reservingWorker = "reserver"
+)
 
 // deletionModel is one workload, and what its worker has been told and has said.
 type deletionModel struct {
@@ -40,7 +44,7 @@ func (m *deletionModel) release(run *rapid.T) {
 	if m.claimed {
 		holder = holdingWorker
 	} else if rapid.Bool().Draw(run, "a reservation") {
-		reserver = "reserver"
+		reserver = reservingWorker
 	}
 
 	m.workload, _ = domain.RequestDeletion(m.workload, m.now())
@@ -73,7 +77,7 @@ func (m *deletionModel) exit(*rapid.T) {
 // confirm is a worker's word about some deletion, current, late or another's.
 func (m *deletionModel) confirm(run *rapid.T) {
 	report := workloads.DeletionReport{
-		WorkerID: rapid.SampledFrom([]string{holdingWorker, "reserver"}).Draw(run, "from"),
+		WorkerID: rapid.SampledFrom([]string{holdingWorker, reservingWorker}).Draw(run, "from"),
 		Number:   rapid.Int64Range(0, m.number+1).Draw(run, "number"),
 		Run:      1, WorkloadID: "workload", Left: nil,
 	}
@@ -151,6 +155,74 @@ func TestDeletionProperties(t *testing.T) {
 			}
 		}
 	})
+}
+
+// askedWorkload is a waiting workload that somebody has asked to delete.
+func askedWorkload() workloads.WorkloadRecord {
+	var waiting workloads.WorkloadRecord
+
+	waiting.State = workloads.WorkloadWaiting
+	asked, _ := domain.RequestDeletion(waiting, time.Unix(1, 0))
+
+	return asked
+}
+
+// A repeated request keeps its first time, and one deletion is out at once. The
+// fixed cases here and below reach what the property test reaches only by chance.
+func TestAskedAndReleasedOnce(t *testing.T) {
+	t.Parallel()
+
+	asked := askedWorkload()
+	if again, _ := domain.RequestDeletion(asked, time.Unix(2, 0)); again != asked {
+		t.Errorf("asked again: %+v", again)
+	}
+
+	held, _ := domain.Release(asked, holdingWorker, "", time.Unix(2, 0))
+	if _, changed := domain.Release(held, holdingWorker, "", time.Unix(3, 0)); changed {
+		t.Error("a second deletion went out")
+	}
+}
+
+// Only the word of the deletion's worker, with its number, counts. With files
+// left, the workload stays as it was, so somebody can ask again. A reservation
+// alone holds no files, so its workload is terminated whatever that worker says.
+func TestConfirmDeletion(t *testing.T) {
+	t.Parallel()
+
+	asked, now := askedWorkload(), time.Unix(2, 0)
+	held, _ := domain.Release(asked, holdingWorker, "", now)
+	held.DeletionControl = 3
+	reserved, _ := domain.Release(asked, "", reservingWorker, now)
+
+	left := workloads.FilesLeft{Path: "/disk", Reason: "locked"}
+
+	var none workloads.FilesLeft
+
+	for name, test := range map[string]struct {
+		workload workloads.WorkloadRecord
+		from     string
+		number   int64
+		left     *workloads.FilesLeft
+		counts   bool
+		state    workloads.State
+		kept     workloads.FilesLeft
+	}{
+		"another's": {held, "another", 3, nil, false, held.State, none},
+		"old":       {held, holdingWorker, 2, nil, false, held.State, none},
+		"removed":   {held, holdingWorker, 3, nil, true, workloads.WorkloadTerminated, none},
+		"left":      {held, holdingWorker, 3, &left, true, held.State, left},
+		"no holder": {reserved, reservingWorker, 0, &left, true, workloads.WorkloadTerminated, none},
+	} {
+		report := workloads.DeletionReport{
+			WorkerID: test.from, Number: test.number, Run: 1, WorkloadID: "workload",
+			Left: test.left,
+		}
+
+		after, counts := domain.ConfirmDeletion(test.workload, report, now)
+		if counts != test.counts || after.State != test.state || after.FilesLeft != test.kept {
+			t.Errorf("%s: %v, %+v", name, counts, after)
+		}
+	}
 }
 
 // A workload that's to be deleted is one that somebody asked about, or that was
