@@ -39,7 +39,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | Retry | 3 | 3 | 9 | Reproduced | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Retry | 3 | 3 | 9, critical | Reproduced | Stand in |
 
 A supervisor's token for the workload API lasts 15 minutes, and its proxy's tokens last 5. The supervisor renews them, as [RFC-0023](../../rfcs/0023-spiffe-identities/lifecycle.md#renewal) says. Nothing in afakt's programs starts this part yet.
 
