@@ -5,7 +5,7 @@
 // Nothing else publishes there. The relay is one Temporal workflow with a fixed
 // ID, so there's never a second one, and one activity that runs as long as it.
 //
-// A server calls [Relay.SetUpStream] and [Relay.Register] at its start, starts
+// A server calls [Relay.Prepare] and [Relay.Register] at its start, starts
 // its worker, and then calls [Start].
 package relay
 
@@ -75,6 +75,15 @@ func New(outbox Outbox, bus nats.Bus, log *slog.Logger) Relay {
 	const page = 500
 
 	return Relay{outbox: outbox, bus: bus, log: log, page: page}
+}
+
+// Prepare tries to set up the stream before the worker starts. The relay can
+// try again once it runs, so a setup failure leaves the server available.
+func (r Relay) Prepare(ctx context.Context) {
+	limited, cancel := context.WithTimeout(ctx, setUpLimit)
+	defer cancel()
+
+	r.report(ctx, false, r.SetUpStream(limited))
 }
 
 // SetUpStream creates the stream AFAKT_EVENTS, or gives the one that's there its

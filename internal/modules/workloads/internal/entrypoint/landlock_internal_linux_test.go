@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package launch //nolint:testpackage // Tests the unexported checks.
+package entrypoint //nolint:testpackage // Tests the unexported checks.
 
 import (
 	"errors"

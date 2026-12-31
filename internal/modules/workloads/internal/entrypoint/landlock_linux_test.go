@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package launch_test
+package entrypoint_test
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 )
 
 // probeEnv makes the test binary the command that the launcher starts.
@@ -101,7 +101,7 @@ func attempt(verb, object string) error {
 func TestLandlock(t *testing.T) {
 	t.Parallel()
 
-	for _, rules := range []string{launch.RulesLaunch, launch.RulesWide} {
+	for _, rules := range []string{entrypoint.RulesLaunch, entrypoint.RulesWide} {
 		t.Run(rules, func(t *testing.T) {
 			t.Parallel()
 			testRules(t, rules, false)
@@ -136,8 +136,8 @@ func testRules(t *testing.T, rules string, onTerminal bool) {
 		"write /dev/null: allowed",
 		"read /usr: allowed",
 		map[string]string{
-			launch.RulesLaunch: "read /var/log: refused",
-			launch.RulesWide:   "read /var/log: allowed",
+			entrypoint.RulesLaunch: "read /var/log: refused",
+			entrypoint.RulesWide:   "read /var/log: allowed",
 		}[rules],
 		"signal parent: refused",
 		"connect 443: allowed",
@@ -154,14 +154,14 @@ func testRules(t *testing.T, rules string, onTerminal bool) {
 		command = append(command, step)
 	}
 
-	var limits launch.Landlock
+	var limits entrypoint.Landlock
 
 	// A link only takes away the rule of a folder that is read.
 	limits.Rules, limits.Home = rules, home
 	limits.ReadPaths = []string{filepath.Dir(self()), linked, "/none"}
 
 	data := encode(t,
-		launch.Request{Dir: "/", Command: command, Landlock: &limits, Terminal: onTerminal})
+		entrypoint.Request{Dir: "/", Command: command, Landlock: &limits, Terminal: onTerminal})
 	cmd := exec.CommandContext(t.Context(), launcher(), data) //nolint:gosec // Built here.
 	// Go listens with MPTCP where the kernel has it, and Landlock's port rules
 	// cover TCP only, which is all that the guest's kernel has.

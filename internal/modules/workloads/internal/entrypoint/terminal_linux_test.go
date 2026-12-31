@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package launch_test
+package entrypoint_test
 
 import (
 	"errors"
@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 )
 
 // These tests need a real terminal and real processes, so they wait in real
@@ -43,7 +43,7 @@ func onTerminal(t *testing.T, args ...string) *exec.Cmd {
 	t.Helper()
 
 	return command(t, "/usr/bin:/bin",
-		encode(t, launch.Request{Dir: "/", Command: args, Landlock: nil, Terminal: true}))
+		encode(t, entrypoint.Request{Dir: "/", Command: args, Landlock: nil, Terminal: true}))
 }
 
 func start(test rapid.TB, cmd *exec.Cmd) *session {
@@ -211,7 +211,7 @@ func TestTerminalExit(t *testing.T) {
 	for program, code := range map[string]int{"/missing": 127, "/etc/passwd": 126} {
 		t.Run(program, func(t *testing.T) {
 			t.Parallel()
-			start(t, onTerminal(t, program)).wantEnd(code, "afakt-launch: ")
+			start(t, onTerminal(t, program)).wantEnd(code, "afakt-entrypoint: ")
 		})
 	}
 
@@ -330,5 +330,5 @@ func TestTerminalFiles(t *testing.T) {
 
 func TestTerminalLandlock(t *testing.T) {
 	t.Parallel()
-	testRules(t, launch.RulesLaunch, true)
+	testRules(t, entrypoint.RulesLaunch, true)
 }

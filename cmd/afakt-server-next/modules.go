@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 
@@ -19,6 +20,8 @@ import (
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/github"
+	githubserver "go.tbhb.dev/afakt/internal/modules/github/afaktserver"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	projectsserver "go.tbhb.dev/afakt/internal/modules/projects/afaktserver"
@@ -50,6 +53,7 @@ type moduleDeps struct {
 	linkMux       *http.ServeMux
 	health        health.Registry
 	secretKeyFile string
+	github        github.Config
 	folder        string
 	home          string
 }
@@ -139,14 +143,42 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 
 	modelsMod.RegisterHTTP(deps.linkMux)
 
-	return moduleHooks{
+	hooks := moduleHooks{
 		starts: []moduleStarter{
 			{start: projectsMod.EnsureDefault, stop: nil},
 			{start: secretsMod.Start, stop: nil},
 		},
 		runners:     []runnerFunc{secretsMod.Run},
 		linkStreams: []string{modelsLinkRoute},
-	}, nil
+	}
+
+	err = registerGitHub(&hooks, deps)
+	if err != nil {
+		return moduleHooks{}, err
+	}
+
+	return hooks, nil
+}
+
+func registerGitHub(hooks *moduleHooks, deps moduleDeps) error {
+	if deps.github.WebhookAddress == "" {
+		return nil
+	}
+
+	module, err := githubserver.New(githubserver.Deps{
+		Config:  deps.github,
+		Log:     deps.log.With("module", "github"),
+		Bus:     deps.bus,
+		Permits: netip.Addr.IsLoopback,
+	})
+	if err != nil {
+		return fmt.Errorf("build GitHub module: %w", err)
+	}
+
+	hooks.starts = append(hooks.starts, moduleStarter{start: module.Start, stop: module.Run})
+	hooks.runners = append(hooks.runners, module.Run)
+
+	return nil
 }
 
 func registerAPIRoutes(
@@ -214,13 +246,6 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 		return nil, fmt.Errorf("start event bus: %w", err)
 	}
 
-	err = bus.EnableStreams()
-	if err != nil {
-		bus.Stop()
-
-		return nil, fmt.Errorf("enable event streams: %w", err)
-	}
-
 	apiMux := http.NewServeMux()
 	linkMux := http.NewServeMux()
 	checks := new(health.Checklist)
@@ -243,6 +268,7 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 			linkMux:       linkMux,
 			health:        checks,
 			secretKeyFile: cfg.secretKeyFile,
+			github:        cfg.github,
 			folder:        cfg.dataDir,
 			home:          home,
 		})

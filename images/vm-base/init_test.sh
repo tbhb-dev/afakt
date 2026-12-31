@@ -14,8 +14,20 @@ cd "$TEST_TMPDIR"
 # The paths become relative, and mount only notes its arguments.
 sed -n '/^run=/,/^fi$/{s|=/|=./|g;s| /| ./|g;s|mount -t|echo >mounted -t|;p;}' "$init" >step
 grep -q 'cp -a \./guestconn ' step
-# The guest program of the new image runs afakt-guest.
+# The guest program of the new image runs afakt-guest and names the entrypoint afakt-entrypoint.
 grep -Fxq '[ ! -e /afakt-guest ] || cp /afakt-guest /new/sbin/afakt-guest' "$init"
+sed -n '/^launcher=/,/^cp \/launch /p' "$init" >launcher_step
+grep -q '^cp /launch ' launcher_step
+sed 's| /| ./|g;s|"/|"\./|g' launcher_step >launcher_run
+check_launcher() {
+  rm -rf "l-$1" && mkdir -p "l-$1/new/usr/lib/afakt/container/bin"
+  : >"l-$1/launch"
+  [ "$1" = present ] || : >"l-$1/afakt-guest"
+  (cd "l-$1" && sh -eu ../launcher_run)
+  test -f "l-$1/new/usr/lib/afakt/container/bin/$2"
+}
+check_launcher present afakt-launch
+check_launcher next afakt-entrypoint
 
 # boot DIR AFAKT: run the step, which keeps the certificates below new/run/AFAKT.
 boot() {

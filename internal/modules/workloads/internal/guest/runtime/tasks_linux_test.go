@@ -132,7 +132,7 @@ func TestExec(t *testing.T) {
 
 		seen := fmt.Sprint(last.Args, last.Cwd, last.User, last.NoNewPrivileges,
 			last.Capabilities, last.Terminal, last.ConsoleSize, " left ", left(subject, daemon))
-		if seen != `[/.afakt/bin/afakt-launch {"dir":"/usr","command":["printf out"]}]/`+
+		if seen != `[/.afakt/bin/afakt-entrypoint {"dir":"/usr","command":["printf out"]}]/`+
 			`{1000 1000 <nil> [1000] } true &{[] [] [] [] []} true &{24 80} left 1 3 1001` || handles == 0 {
 			t.Error("got", seen, "with handles", handles)
 		}

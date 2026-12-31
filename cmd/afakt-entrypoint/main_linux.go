@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command launcher is the program that the tests of package launch run, built
-// from that package as the guest's launcher is.
 package main
 
 import (
@@ -10,7 +8,7 @@ import (
 	"os"
 	"runtime"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
+	"go.tbhb.dev/afakt/internal/modules/workloads/afaktentrypoint"
 )
 
 // The kernel ties the signal for the death of a parent to one thread of the
@@ -20,9 +18,11 @@ func init() { //nolint:gochecknoinits // Only init runs on the first thread.
 }
 
 func main() {
-	code, err := launch.Run(os.Args[1:])
+	var module afaktentrypoint.Module
+
+	code, err := module.Run(os.Args[1:])
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "afakt-launch:", err)
+		fmt.Fprintln(os.Stderr, "afakt-entrypoint:", err)
 	}
 
 	os.Exit(code)

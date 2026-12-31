@@ -25,7 +25,7 @@ go_library(
     deps = select({
         "@rules_go//go/platform:android": [
             "//internal/modules/workloads",
-            "//internal/modules/workloads/internal/guest/launch",
+            "//internal/modules/workloads/internal/entrypoint",
             "//internal/modules/workloads/internal/guest/tasklog",
             "//vendor/github.com/containerd/containerd/v2/client",
             "//vendor/github.com/containerd/containerd/v2/core/containers",
@@ -39,7 +39,7 @@ go_library(
         ],
         "@rules_go//go/platform:linux": [
             "//internal/modules/workloads",
-            "//internal/modules/workloads/internal/guest/launch",
+            "//internal/modules/workloads/internal/entrypoint",
             "//internal/modules/workloads/internal/guest/tasklog",
             "//vendor/github.com/containerd/containerd/v2/client",
             "//vendor/github.com/containerd/containerd/v2/core/containers",
@@ -81,7 +81,7 @@ go_test(
     deps = select({
         "@rules_go//go/platform:android": [
             "//internal/modules/workloads",
-            "//internal/modules/workloads/internal/guest/launch",
+            "//internal/modules/workloads/internal/entrypoint",
             "//internal/modules/workloads/internal/guest/tasklog",
             "//vendor/github.com/containerd/containerd/v2/client",
             "//vendor/github.com/containerd/containerd/v2/core/containers",
@@ -96,7 +96,7 @@ go_test(
         ],
         "@rules_go//go/platform:linux": [
             "//internal/modules/workloads",
-            "//internal/modules/workloads/internal/guest/launch",
+            "//internal/modules/workloads/internal/entrypoint",
             "//internal/modules/workloads/internal/guest/tasklog",
             "//vendor/github.com/containerd/containerd/v2/client",
             "//vendor/github.com/containerd/containerd/v2/core/containers",

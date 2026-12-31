@@ -4,7 +4,6 @@
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_python//:defs.bzl", "pytest_test")
 load("@bazel_lib//lib:diff_test.bzl", "diff_test")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
@@ -87,43 +86,9 @@ sh_test(
     ],
 )
 
-sh_binary(
-    name = "join_unused",
-    srcs = ["join_unused.sh"],
-)
-
+# The dead functions that //:deadcode_test allows.
 filegroup(
-    name = "unused_files",
-    srcs = ["unused.txt"] + sorted(glob(
-        ["unused/*.txt"],
-        allow_empty = True,
-    )),
-)
-
-# Joins the dead-code lists for //:deadcode_test in a fixed order with a blank
-# line between files, so each area can keep its own file under unused/.
-genrule(
     name = "unused_list",
-    srcs = [":unused_files"],
-    outs = ["unused_list.txt"],
-    cmd = "$(execpath :join_unused) $(SRCS) > $@",
-    tools = [":join_unused"],
+    srcs = ["unused.txt"],
     visibility = ["//:__pkg__"],
-)
-
-sh_test(
-    name = "unused_list_test",
-    srcs = ["unused_list_test.sh"],
-    args = [
-        "$(rootpath :join_unused)",
-        "$(rootpath @afakt_rules_go//private:report_test.sh.tpl)",
-        "$(rootpath :unused_list)",
-        "$(rootpaths :unused_files)",
-    ],
-    data = [
-        ":join_unused",
-        ":unused_files",
-        ":unused_list",
-        "@afakt_rules_go//private:report_test.sh.tpl",
-    ],
 )

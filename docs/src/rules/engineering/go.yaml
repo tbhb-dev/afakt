@@ -94,7 +94,7 @@ x-afakt-rules:
         shows: Each function in the Go targets of the rules module has a caller in a program or a test.
       - method: test
         program: //:deadcode_test
-        shows: On Linux, a program of the root module, and not only a test, reaches each function outside `test/lint/unused.txt` and `test/lint/unused/*.txt`, and none of those on those lists.
+        shows: On Linux, a program of the root module, and not only a test, reaches each function outside `test/lint/unused.txt` and none of those on that list, except in `internal/modules/`, `internal/platform/`, `internal/httpapi/`, `internal/guestclient/`, and `sdk/`, which the test skips until the new programs replace the old ones, with tbhb-dev/afakt#3013, and for which nobody adds entries.
       - method: inspection
         shows: "In a new Go module, or after a change to the configuration of these checks, the `srcs` of the lint and dead-code tests have all the module's Go targets, its `.golangci.yml` keeps `default: all`, and `go_sdk.nogo` in `MODULE.bazel` includes the module's targets outside `vendor/` and the fixtures, with `vet = True` on the `nogo` target."
   go-007:
