@@ -21,7 +21,8 @@ import (
 // uses the release, and refuses the release if one fails. So each new program
 // answers from the packed archive with the release's version, and needs no home
 // folder, setting, server, or terminal for that. Installed, it also holds that
-// version. Windows runs only this test of the bundle in CI, so it's checked here.
+// version, apart from the workload proxy. Windows runs only this test of the
+// bundle in CI, so it's checked here.
 func TestNewProgramsOfArchive(t *testing.T) {
 	t.Parallel()
 
@@ -70,7 +71,7 @@ func TestNewProgramsOfArchive(t *testing.T) {
 	defer func() { _ = lock.Unlock() }()
 
 	for _, name := range next() {
-		checkRefusal(t, name, filepath.Join(folder, executable(name, host)))
+		checkHold(t, name, filepath.Join(folder, executable(name, host)), version)
 	}
 }
 
