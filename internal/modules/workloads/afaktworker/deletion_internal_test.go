@@ -75,8 +75,10 @@ func TestMain(m *testing.M) {
 	os.Exit(0)
 }
 
+var errStandInBoot = errors.New("the stand-in virtual machine doesn't boot")
+
 // standInMachine is a virtual machine and its session. Its command is one of
-// "exit", "wait FILE" and "sleep".
+// "exit", "wait FILE" and "sleep", or "fail", with which it doesn't boot.
 type standInMachine struct {
 	//exhaustruct:optional
 	control.Backend
@@ -132,6 +134,10 @@ func (v *standInMachine) supervise() vmprovider.Supervise {
 
 func (v *standInMachine) start(boot vmprovider.Boot) (*standInMachine, error) {
 	v.signaled = make(chan struct{})
+
+	if boot.Receipt.Command[0] == "fail" {
+		return nil, errStandInBoot
+	}
 
 	boot.SignedIn()
 
@@ -285,6 +291,8 @@ type site struct {
 	log *slog.Logger
 
 	//exhaustruct:optional
+	module *afaktserver.Module // The server's, from its latest start.
+	//exhaustruct:optional
 	stopServer func()
 	//exhaustruct:optional
 	stopWorker func()
@@ -416,6 +424,8 @@ func (here *site) startServer(t *testing.T) {
 	if err != nil {
 		panic(err)
 	}
+
+	here.module = module
 
 	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: here.log})
 	if err != nil {
@@ -877,4 +887,70 @@ func TestDeleteFilesLeft(t *testing.T) {
 
 	here.delete(t, workload)
 	here.deleted(t, workload)
+}
+
+// Safety: the files of a workload that failed to start stay until somebody
+// deletes it.
+func TestFailedStartKeepsFiles(t *testing.T) {
+	t.Parallel()
+
+	here := newSite(t)
+	workload := here.create(t, "fail")
+
+	var provider vmprovider.Provider
+
+	provider.State = here.worker("workloads")
+	dir := provider.Folder(workload)
+
+	// The worker records the server's answer to the end in the folder.
+	eventually(t, "the server to take the end", func() bool {
+		_, out := here.next(t, "view", workload)
+
+		return strings.Contains(out, "Exited")
+	})
+
+	// The worker looks at its folders again and again. None of its looks may take them.
+	time.Sleep(3 * time.Second)
+
+	_, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("nobody asked, and the folder of the failed start is gone: %v", err)
+	}
+
+	here.delete(t, workload)
+	here.deleted(t, workload)
+}
+
+// After the removal of its worker, nobody can say that a workload's files are
+// gone, so delete doesn't report success.
+func TestDeleteRemovedWorker(t *testing.T) {
+	t.Parallel()
+
+	here := newSite(t)
+	workload := here.create(t, "exit")
+	here.ended(t, workload)
+	here.stopWorker()
+
+	found, err := here.module.Directory().Get(t.Context(), "stand-in")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = here.module.Directory().
+		Remove(t.Context(), found.Name, found.ID, found.Revision, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		status, out := here.next(t, "delete", workload)
+		if status != 1 || !strings.Contains(out, "worker "+found.ID+" was removed") ||
+			!strings.Contains(out, "may still be on its computer") {
+			t.Fatalf("delete after the removal of the worker: exit %d, %q", status, out)
+		}
+	}
+
+	if len(here.files(t, workload)) == 0 {
+		t.Error("the files went without the worker")
+	}
 }

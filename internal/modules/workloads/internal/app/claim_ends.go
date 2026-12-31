@@ -77,7 +77,6 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 		d.drop(ctx, instance)
 		d.limit(ctx, instance)
 		d.halt(ctx, instance)
-		d.discard(ctx, instance)
 
 		if len(found.Unread) == 0 {
 			d.boot(ctx, sender, instance)

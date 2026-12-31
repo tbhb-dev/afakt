@@ -506,36 +506,6 @@ func TestFolderNeedsInput(t *testing.T) {
 	}
 }
 
-// Only an instance that certainly never ran its command failed to start.
-func TestFailedToStart(t *testing.T) {
-	t.Parallel()
-
-	cause := func(reason string) *workloads.Cause {
-		return &workloads.Cause{Reason: reason, At: time.Unix(1, 0), Grace: 0}
-	}
-
-	for name, test := range map[string]struct {
-		change func(*workloads.Folder)
-		want   bool
-	}{
-		"nothing to say":      {func(*workloads.Folder) {}, true},
-		"the boot failed":     {func(f *workloads.Folder) { f.Cause = cause(workloads.BootFailedReason) }, true},
-		"the image failed":    {func(f *workloads.Folder) { f.Cause = cause(workloads.ImageReason) }, true},
-		"somebody stopped it": {func(f *workloads.Folder) { f.Cause = cause(workloads.StoppedReason) }, false},
-		"a marker":            {func(f *workloads.Folder) { f.Marker = true }, false},
-		"a recorded end":      {func(f *workloads.Folder) { f.ExitCode = new(1); f.FinishedAt = time.Unix(2, 0) }, false},
-		"waits":               {func(f *workloads.Folder) { f.Unclaimed = true }, false},
-	} {
-		var folder workloads.Folder
-
-		test.change(&folder)
-
-		if got := folder.FailedToStart(); got != test.want {
-			t.Errorf("%s: failed to start %v", name, got)
-		}
-	}
-}
-
 // A report waits until there's an instruction that the worker doesn't know, which
 // a new deletion is too.
 func TestNewDeletion(t *testing.T) {

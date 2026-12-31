@@ -118,17 +118,6 @@ type Folders struct {
 // server has had its last word and the virtual machine is gone.
 func (f Folder) Listed() bool { return !f.Gone || f.Answer == "" }
 
-// FailedToStart says that the instance certainly never ran its command: no marker
-// is there, and it has no reason to end other than a boot that failed or never got
-// that far.
-func (f Folder) FailedToStart() bool {
-	if f.Marker || f.RecordedEnd() || f.Waits() {
-		return false
-	}
-
-	return f.Cause == nil || f.Cause.Reason == BootFailedReason || f.Cause.Reason == ImageReason
-}
-
 // Waits says whether the folder still needs its claim answered or its boot.
 func (f Folder) Waits() bool { return f.Unclaimed || f.Unbooted && f.Cause == nil }
 

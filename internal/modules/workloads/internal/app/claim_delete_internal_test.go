@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 const doomedWorkload = "workload-0"
@@ -199,49 +200,59 @@ func TestDeletionNotConfirmedWithoutProof(t *testing.T) {
 	})
 }
 
-// A workload that certainly never ran its command leaves no files behind, once
-// the server has its end. One that may have run keeps them.
-func TestFailedStartIsDiscarded(t *testing.T) {
+// ask has the next answers ask for this deletion.
+func (s *dooming) ask(deletion workloads.Deletion) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.out = []workloads.Deletion{deletion}
+}
+
+// Safety: without a request to delete its workload, the worker keeps the files of
+// one that failed to start, also once the server has taken its end. Liveness: with
+// a request, they go.
+func TestFailedStartKeepsFiles(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range map[string]struct {
-		change func(*workloads.Folder)
-		want   bool
-	}{
-		"the boot failed": {func(f *workloads.Folder) {
-			f.Cause = &workloads.Cause{Reason: workloads.BootFailedReason, At: time.Unix(1, 0), Grace: 0}
-		}, true},
-		"the image failed": {func(f *workloads.Folder) {
-			f.Cause = &workloads.Cause{Reason: workloads.ImageReason, At: time.Unix(1, 0), Grace: 0}
-		}, true},
-		"somebody stopped it": {func(f *workloads.Folder) {
-			f.Cause = &workloads.Cause{Reason: workloads.StoppedReason, At: time.Unix(1, 0), Grace: 0}
-		}, false},
-		"the command may have run": {func(f *workloads.Folder) {
-			f.Marker = true
-			f.Cause = &workloads.Cause{Reason: workloads.BootFailedReason, At: time.Unix(1, 0), Grace: 0}
-		}, false},
+	for name, reason := range map[string]string{
+		"the boot failed":  workloads.BootFailedReason,
+		"the image failed": workloads.ImageReason,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			synctest.Test(t, func(t *testing.T) {
-				instance := folder(0)
-				instance.WorkloadID, instance.Gone = doomedWorkload, true
-				test.change(&instance)
-
-				folders := &deleting{disks: disksOf(instance)}
-				server := &dooming{standInServer: newStandIn(instance)}
-
-				cancel, done := deletingWorker(t, folders, server)
-				defer func() { cancel(); <-done }()
-
-				time.Sleep(time.Minute)
-
-				if got := len(folders.deletes()) > 0; got != test.want {
-					t.Errorf("deleted: %v, answer %q", folders.deletes(), folders.look(0).Answer)
-				}
-			})
+			synctest.Test(t, func(t *testing.T) { keptUntilAsked(t, reason) })
 		})
+	}
+}
+
+func keptUntilAsked(t *testing.T, reason string) {
+	t.Helper()
+
+	instance := folder(0)
+	instance.WorkloadID, instance.Gone = doomedWorkload, true
+	instance.Cause = &workloads.Cause{Reason: reason, At: time.Unix(1, 0), Grace: 0}
+
+	folders := &deleting{disks: disksOf(instance)}
+	server := &dooming{standInServer: newStandIn(instance)}
+
+	cancel, done := deletingWorker(t, folders, server)
+	defer func() { cancel(); <-done }()
+
+	time.Sleep(time.Minute)
+
+	if answer := folders.look(0).Answer; answer != domain.EndedAnswer {
+		t.Fatalf("the server hasn't taken the end: %q", answer)
+	}
+
+	if got := folders.deletes(); got != nil {
+		t.Fatalf("deleted %v, and nobody asked", got)
+	}
+
+	server.ask(workloads.Deletion{WorkloadID: doomedWorkload, Number: 1})
+	time.Sleep(time.Minute)
+
+	if got := folders.deletes(); !slices.Equal(got, []string{doomedWorkload}) {
+		t.Errorf("asked to delete, the worker deleted %v", got)
 	}
 }

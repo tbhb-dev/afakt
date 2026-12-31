@@ -4,20 +4,16 @@
 package app
 
 // The worker removes the files of the workloads that the server wants deleted, and
-// of those that failed to start. It keeps nothing of a deletion itself: the server
-// has it in each answer until the worker says what became of it.
+// of no other. It keeps nothing of a deletion itself: the server has it in each
+// answer until the worker says what became of it.
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
-
-var errFilesStay = errors.New("files of a workload that failed to start are left")
 
 // doom takes the deletions of an answer.
 func (t *taken) doom(deletions []workloads.Deletion) {
@@ -114,27 +110,6 @@ func (d *delivery) delete(
 	}, func(err error) {
 		d.log.WarnContext(ctx, "workload not deleted yet",
 			"workload", deletion.WorkloadID, "error", err)
-	})
-}
-
-// discard removes the files of a workload that failed to start, once the server
-// has taken its end. Nobody's work can be in them, and the log of the failed boot
-// stays.
-func (d *delivery) discard(ctx context.Context, instance workloads.Folder) {
-	if !instance.Gone || instance.Answer != domain.EndedAnswer || !instance.FailedToStart() {
-		return
-	}
-
-	d.work.start(ctx, deleteKey(instance.WorkloadID), func() error {
-		left, err := d.Folders.Delete(ctx, instance.WorkloadID)
-		if err == nil && left != nil {
-			err = fmt.Errorf("%w: %s: %s", errFilesStay, left.Path, left.Reason)
-		}
-
-		return errors.Join(err)
-	}, func(err error) {
-		d.log.WarnContext(ctx, "workload files not deleted",
-			"workload", instance.WorkloadID, "error", err)
 	})
 }
 
