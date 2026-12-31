@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -131,7 +132,7 @@ func container(order api.Container) workloads.GuestContainer {
 		Env:   list(order.Env),
 		User:  order.User,
 		TTY:   false,
-		Stdin: false,
+		Stdin: order.Stdin,
 		Security: workloads.GuestSecurity{
 			Main: main, Exec: workloads.GuestLandlock(order.ExecLandlock),
 		},
@@ -158,6 +159,19 @@ func text(value *string) string {
 // StartContainer starts the main container.
 func (h *Handler) StartContainer(writer http.ResponseWriter, request *http.Request) {
 	done(writer, h.containers.Start(request.Context()))
+}
+
+// SendInput gives the main process its whole standard input. It takes the whole body first, so that the guest gets
+// nothing of one that's cut short or over the limit.
+func (h *Handler) SendInput(writer http.ResponseWriter, request *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, workloads.MaxProxyInput))
+	if err != nil || int64(len(data)) != request.ContentLength {
+		writer.WriteHeader(http.StatusBadRequest)
+
+		return
+	}
+
+	done(writer, h.containers.SendInput(request.Context(), data))
 }
 
 // SignalContainer sends the main container a signal.

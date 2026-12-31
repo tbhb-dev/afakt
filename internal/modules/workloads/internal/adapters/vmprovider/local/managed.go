@@ -180,14 +180,14 @@ func (s Server) Received(
 
 // Boot boots a claimed instance, if it's still due and the worker has the room.
 func (s Server) Boot(
-	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
 ) error {
 	provider, err := s.readied(ctx)
 	if err != nil {
 		return err
 	}
 
-	return provider.RunInstance(ctx, instance, room)
+	return provider.RunInstance(ctx, instance, run, room)
 }
 
 // Input puts the input of an instance into its folder.

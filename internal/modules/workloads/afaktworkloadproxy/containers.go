@@ -158,6 +158,32 @@ func (c *containers) Start(ctx context.Context) error {
 	return nil
 }
 
+// SendInput gives the main process data as its whole standard input, and then the end of it. A process that can't get
+// all of it never sees that end.
+func (c *containers) SendInput(ctx context.Context, data []byte) error {
+	guest, err := c.session(ctx)
+	if err != nil {
+		return err
+	}
+
+	input, err := guest.Input(ctx, mainTask)
+	if err != nil {
+		return refused(err)
+	}
+
+	// A close without CloseWrite leaves the input open in the guest.
+	defer func() { _ = input.Close() }()
+
+	if len(data) > 0 {
+		_, err = input.Write(data)
+		if err != nil {
+			return refused(err)
+		}
+	}
+
+	return refused(input.CloseWrite(ctx))
+}
+
 // cut shortens text, which can have the guest's words, to limit bytes of valid UTF-8.
 func cut(text string, limit int) string {
 	return strings.ToValidUTF8(text[:min(len(text), limit)], "")

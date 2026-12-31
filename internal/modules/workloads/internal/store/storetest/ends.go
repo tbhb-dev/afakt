@@ -105,16 +105,7 @@ func (l *lifecycle) again(
 ) string {
 	t.Helper()
 
-	next := l.instance(ctx, t)
-	_, err := l.database.ExecContext(
-		ctx,
-		`UPDATE workload_instances SET workload_id=$1 WHERE id=$2`,
-		l.key("workload", l.parents[instance]),
-		l.key("workload_instance", next),
-	)
-	must(t, err)
-
-	l.parents[next] = l.parents[instance]
+	next := l.next(ctx, t, l.parents[instance])
 	must(
 		t,
 		ClaimInstance(ctx, l.database, l.key("workload_instance", next), member.key, claimNumber),

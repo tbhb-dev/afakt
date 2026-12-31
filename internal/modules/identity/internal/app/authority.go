@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"sync"
 	"time"
@@ -19,12 +20,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
 // The name of the authority's key among the server's keys.
 const authorityKey = "authority"
 
-// Records keeps what the database has of the authority, and no key.
+// Records keeps what the database has of the authority, and no private key.
 type Records interface {
 	// ReadAuthority fails with identity.ErrNoAuthority only if the database has none.
 	ReadAuthority(ctx context.Context) (identity.Authority, error)
@@ -36,6 +38,11 @@ type Records interface {
 	// ReadCertificate fails with identity.ErrCertificateUnknown without an entry.
 	ReadCertificate(ctx context.Context, serial string) (identity.ListedCertificate, error)
 	DeleteWorkerCertificates(ctx context.Context, workerID string) error
+	// ReadTokenKeys returns the rows of the token keys, the newest first.
+	ReadTokenKeys(ctx context.Context) ([]identity.TokenKey, error)
+	InsertTokenKey(ctx context.Context, key identity.TokenKey) error
+	// DeleteTokenKey deletes a key's row. A key without one is no error.
+	DeleteTokenKey(ctx context.Context, keyID string) error
 }
 
 // PKI makes keys and signs with them.
@@ -64,6 +71,9 @@ type Deps struct {
 	// TrustDomain is the configured one, or empty.
 	TrustDomain string
 	Now         func() time.Time
+	// Log gets a warning about a token key that the server can't keep or change. No
+	// entry has key material.
+	Log *slog.Logger
 }
 
 // Issuer is the authority of a running server.
@@ -71,15 +81,15 @@ type Issuer struct {
 	deps Deps
 
 	// The mutex guards the rest.
-	mutex             sync.Mutex
-	authority         loaded
-	current, previous tokenKey
-	server            *tls.Certificate
+	mutex     sync.Mutex
+	authority loaded
+	tokens    tokenKeys
+	server    *tls.Certificate
 }
 
 // loaded is the authority once it's here. Its certificate is nil before Start.
 type loaded struct {
-	trustDomain string
+	trustDomain spiffe.TrustDomain
 	certificate *x509.Certificate
 	key         secrets.Bytes
 	sequence    uint64
@@ -94,8 +104,8 @@ func New(deps Deps) *Issuer {
 	return &issuer
 }
 
-// Start reads the authority, or makes it for a database that has none, and makes a new
-// token key.
+// Start reads the authority, or makes it for a database that has none, and takes the
+// token key of the start before, if it's less than a day old.
 func (i *Issuer) Start(ctx context.Context) error {
 	i.mutex.Lock()
 	defer i.mutex.Unlock()
@@ -120,11 +130,19 @@ func (i *Issuer) Start(ctx context.Context) error {
 		return fmt.Errorf("start the authority: %w", err)
 	}
 
-	var none tokenKey
+	var none loaded
 
-	i.authority, i.current, i.previous, i.server = authority, none, none, nil
+	// Nothing signs until the token keys are here too.
+	i.authority, i.server = none, nil
 
-	return i.rotate(i.deps.Now())
+	err = i.openTokenKeys(ctx, i.deps.Now())
+	if err != nil {
+		return fmt.Errorf("start the authority: %w", err)
+	}
+
+	i.authority = authority
+
+	return nil
 }
 
 // Bundle returns the trust bundle.
@@ -138,7 +156,7 @@ func (i *Issuer) Bundle() (identity.Bundle, error) {
 	}
 
 	return identity.Bundle{
-		TrustDomain: authority.trustDomain,
+		TrustDomain: authority.trustDomain.String(),
 		Authorities: []*x509.Certificate{authority.certificate},
 		Sequence:    authority.sequence,
 	}, nil
@@ -161,6 +179,11 @@ func (i *Issuer) load(ctx context.Context, record identity.Authority) (loaded, e
 		}
 	}
 
+	trustDomain, err := parseTrustDomain(record.TrustDomain)
+	if err != nil {
+		return loaded{}, err
+	}
+
 	certificate, err := x509.ParseCertificate(record.Certificate)
 	if err != nil {
 		return loaded{}, fmt.Errorf("read the authority's certificate: %w", err)
@@ -176,14 +199,11 @@ func (i *Issuer) load(ctx context.Context, record identity.Authority) (loaded, e
 		return loaded{}, fmt.Errorf("%w: %w", identity.ErrKeyBroken, err)
 	}
 
-	public, ok := certificate.PublicKey.(interface {
-		Equal(other crypto.PublicKey) bool
-	})
-	if !ok || !public.Equal(signer.Public()) {
+	if !fits(signer, certificate.PublicKey) {
 		return loaded{}, fmt.Errorf("%w: it doesn't fit the certificate", identity.ErrKeyBroken)
 	}
 
-	return loaded{record.TrustDomain, certificate, key, record.Sequence}, nil
+	return loaded{trustDomain, certificate, key, record.Sequence}, nil
 }
 
 // create makes the authority of a database that has none. The key goes into the store
@@ -200,22 +220,22 @@ func (i *Issuer) create(ctx context.Context) (loaded, error) {
 		return loaded{}, err
 	}
 
-	now := i.deps.Now()
-
-	certificate, err := i.deps.PKI.Authority(key, domain.TrustDomainID(trustDomain),
-		now.Add(-identity.AuthorityBackdate), now.AddDate(identity.AuthorityYears, 0, 0))
-	if err != nil {
-		return loaded{}, fmt.Errorf("%w: %w", identity.ErrKeyBroken, err)
-	}
-
 	// The store can have waited for a person, and another server can have the lock now.
 	err = i.deps.Lock.Held(ctx)
 	if err != nil {
 		return loaded{}, fmt.Errorf("make the authority: %w", err)
 	}
 
+	now := i.deps.Now()
+
+	certificate, err := i.deps.PKI.Authority(key, trustDomain.URL(),
+		now.Add(-identity.AuthorityBackdate), now.AddDate(identity.AuthorityYears, 0, 0))
+	if err != nil {
+		return loaded{}, fmt.Errorf("%w: %w", identity.ErrKeyBroken, err)
+	}
+
 	record := identity.Authority{
-		TrustDomain: trustDomain, Certificate: certificate.Raw, Sequence: 1,
+		TrustDomain: trustDomain.String(), Certificate: certificate.Raw, Sequence: 1,
 	}
 
 	err = i.deps.Records.InsertAuthority(ctx, record, now)
@@ -246,22 +266,23 @@ func (i *Issuer) newKey(ctx context.Context) (secrets.Bytes, error) {
 	return key, nil
 }
 
-func (i *Issuer) trustDomain(ctx context.Context) (string, error) {
+// trustDomain is the name of a new authority.
+func (i *Issuer) trustDomain(ctx context.Context) (spiffe.TrustDomain, error) {
 	if i.deps.TrustDomain != "" {
-		return i.deps.TrustDomain, nil
+		return parseTrustDomain(i.deps.TrustDomain)
 	}
 
 	deploymentID, err := i.deps.DeploymentID(ctx)
 	if err != nil {
-		return "", fmt.Errorf("make the authority: %w", err)
+		return spiffe.TrustDomain{}, fmt.Errorf("make the authority: %w", err)
 	}
 
 	name, err := domain.DefaultTrustDomain(deploymentID)
 	if err != nil {
-		return "", fmt.Errorf("make the authority: %w", err)
+		return spiffe.TrustDomain{}, fmt.Errorf("make the authority: %w", err)
 	}
 
-	return name, nil
+	return parseTrustDomain(name)
 }
 
 // keyError says why the store didn't give or take the authority's key.
