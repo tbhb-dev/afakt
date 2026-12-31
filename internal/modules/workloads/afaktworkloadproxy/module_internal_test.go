@@ -820,6 +820,55 @@ func TestNeedsToBeShutIn(t *testing.T) {
 	}
 }
 
+// Safety: a proxy that can't say that it's shut in, or gets no values after it, fails and doesn't run.
+func TestShutInFails(t *testing.T) {
+	t.Parallel()
+
+	gone, unheard := io.Pipe()
+	_ = gone.Close()
+
+	for name, one := range map[string]struct {
+		ready io.Writer
+		says  string
+	}{
+		"nobody hears it": {unheard, "tell the supervisor"},
+		"no values come":  {io.Discard, "read the values of the credentials"},
+	} {
+		var sent bytes.Buffer
+
+		document, _ := linkKeys(t)
+		document.NameServers = []netip.Addr{netip.MustParseAddr("198.51.100.1")}
+
+		err := document.Encode(&sent)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// With both connections given, the proxy inherits nothing and this process isn't shut in.
+		control, supervisor := net.Pipe()
+
+		t.Cleanup(func() {
+			_ = control.Close()
+			_ = supervisor.Close()
+		})
+
+		deps := quiet(&sent)
+		deps.Ready, deps.Guests, deps.Control = one.ready, newFakePort(), control
+
+		module, err := New(deps)
+		if err != nil || module == nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		err = module.ShutIn()
+		if err == nil || !strings.Contains(err.Error(), one.says) || module.shutIn {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
 // Without the module models there's no authority, so the proxy doesn't start.
 func TestNeedsTheModels(t *testing.T) {
 	t.Parallel()

@@ -70,6 +70,7 @@ go_test(
         "images_internal_test.go",
         "input_internal_test.go",
         "lifecycle_internal_test.go",
+        "machine_internal_test.go",
         "managed_internal_test.go",
         "supervise_test.go",
     ],

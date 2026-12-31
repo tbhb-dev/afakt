@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,5 +112,45 @@ func TestResolverWithoutAUsableServer(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s: got an answer", name)
 		}
+	}
+}
+
+// An answer that's too long for UDP is asked for over TCP, and a server that refuses is named in the error.
+func TestResolverDialsOverTCP(t *testing.T) {
+	t.Parallel()
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	address, err := netip.ParseAddrPort(listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resolver := egress.NewResolver([]netip.AddrPort{address})
+
+	conn, err := resolver.Dial(t.Context(), "tcp", "")
+	if err != nil || conn == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	if conn.RemoteAddr().String() != address.String() {
+		t.Errorf("dialed %s", conn.RemoteAddr())
+	}
+
+	_ = conn.Close()
+	_ = listener.Close()
+
+	_, err = resolver.Dial(t.Context(), "tcp", "")
+	if err == nil || !strings.Contains(err.Error(), address.String()) {
+		t.Errorf("a server that's gone: got %v", err)
 	}
 }

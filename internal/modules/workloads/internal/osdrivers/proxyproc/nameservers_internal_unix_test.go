@@ -6,10 +6,13 @@
 package proxyproc
 
 import (
+	"errors"
+	"io"
 	"net/netip"
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // Safety: a name server with a zone never gets to the proxy, which would need a netlink socket for it.
@@ -31,6 +34,16 @@ options rotate
 	want := []netip.Addr{netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("2001:db8::53")}
 
 	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %v and %v", got, err)
+	}
+}
+
+// A list that can't be read fails, so that the proxy doesn't start with half of it.
+func TestUnreadableNameServers(t *testing.T) {
+	t.Parallel()
+
+	got, err := parseNameServers(iotest.ErrReader(io.ErrUnexpectedEOF))
+	if got != nil || !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("got %v and %v", got, err)
 	}
 }

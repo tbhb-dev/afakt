@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
@@ -183,6 +184,22 @@ func TestARefusedSandboxBootsNoMachine(t *testing.T) {
 	}
 }
 
+var errNoBoot = errors.New("the machine doesn't boot")
+
+// A machine that doesn't boot fails the start, after the proxy is shut in.
+func TestAMachineThatDoesNotBoot(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Machine = func(context.Context) (net.Listener, error) { return nil, errNoBoot }
+
+	session, err := fixture.supervisor.Supervise(ctx, instance)
+	if session != nil || !errors.Is(err, errNoBoot) {
+		t.Errorf("got %v", err)
+	}
+}
+
 // Liveness: a proxy that never says that it's shut in doesn't hold the start. Safety: nothing else counts as saying so.
 func TestAwaitShutIn(t *testing.T) {
 	t.Parallel()
@@ -209,6 +226,38 @@ func TestAwaitShutIn(t *testing.T) {
 		if !errors.Is(err, want) || (want != nil && !errors.Is(err, errNotShutIn)) {
 			t.Errorf("%q: got %v", said, err)
 		}
+	}
+}
+
+// A proxy whose program isn't there, or that can't be given its document, fails the start.
+func TestNoProxyToHandOverTo(t *testing.T) {
+	t.Parallel()
+
+	var document handover.Document
+
+	gone, input := io.Pipe()
+	_ = gone.Close()
+
+	err := greet(input, strings.NewReader(handover.Ready), document)
+	if !errors.Is(err, errHandover) {
+		t.Errorf("an input that's closed: got %v", err)
+	}
+
+	guests, child, err := proxyproc.SocketPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = guests.Close()
+		_ = child.Close()
+	})
+
+	missing := filepath.Join(t.TempDir(), "no-proxy")
+
+	proxy, err := startProxy(t.Context(), missing, io.Discard, child, document)
+	if proxy != nil || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a program that isn't there: got %v", err)
 	}
 }
 
