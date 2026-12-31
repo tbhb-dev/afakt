@@ -595,6 +595,9 @@ jobs:
           '//internal/modules/watchdog/internal/adapters/serverprocess:serverprocess_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vendortool:vendortool_test' || '' }}
           //internal/modules/secrets/internal/adapters/vendortool:vendortool_test
+          //internal/modules/secrets/internal/adapters/claudecode:claudecode_test
+          //internal/modules/secrets/internal/adapters/codexlogin:codexlogin_test
+          //internal/modules/secrets/internal/adapters/agylogin:agylogin_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/watchdogrecord:watchdogrecord_test' || '' }}
           ${{ runner.os == 'macOS' &&
           '//internal/modules/watchdog/internal/adapters/watchdogrecord:watchdogrecord_test' || '' }}
@@ -608,9 +611,11 @@ jobs:
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
           //internal/modules/workloads/internal/adapters/imagecache:imagecache_test
+          //internal/modules/workloads/internal/store:store_test
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
+          ${{ runner.os == 'Windows' && '//internal/platform/httpserver:httpserver_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
           //internal/modules/workloads/internal/store:store_test
@@ -622,7 +627,7 @@ jobs:
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //internal/httpapi/worker:worker_test //internal/httpapi/workers:workers_test
           //internal/httpapi/workload:workload_test //internal/httpapi/workloads:workloads_test
-          //internal/modules/workloads:workloads_test
+          //internal/platform/testutil/cli:cli_test //internal/modules/workloads/internal/cli/afakt/worker/...
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # Verbose, so that the log names each test of installing and updating that
       # ran or skipped.

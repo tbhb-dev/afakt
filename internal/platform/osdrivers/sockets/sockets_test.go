@@ -4,48 +4,28 @@
 package sockets_test
 
 import (
-	"errors"
-	"io"
 	"net"
-	"os"
 	"testing"
+	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
-func check(t *testing.T, err error) {
-	t.Helper()
+// The audit log refuses a longer actor, and with it the change that the actor asks for.
+func TestSelf(t *testing.T) {
+	t.Parallel()
 
-	if err != nil {
-		t.Fatal(err)
+	name, err := sockets.Self()
+	if err != nil || name == "" || utf8.RuneCountInString(name) > 32 {
+		t.Errorf("this user is %q: %v", name, err)
 	}
 }
 
-func TestCheckPeer(t *testing.T) {
+// A connection that isn't there has nobody at the other end, on any system.
+func TestNoConnection(t *testing.T) {
 	t.Parallel()
 
-	const uid = 7
-
-	// Any open file will do for a lookup that doesn't look.
-	conn, err := os.Open(os.DevNull)
-	check(t, err)
-
-	expect := func(peer int, unknown, want error) {
-		t.Helper()
-
-		err := sockets.CheckPeer(conn, uid, func(uintptr) (int, error) { return peer, unknown })
-		if !errors.Is(err, want) {
-			t.Errorf("user %d, %v: got %v, want %v", peer, unknown, err, want)
-		}
-	}
-
-	expect(uid, nil, nil)
-	expect(uid+1, nil, os.ErrPermission)
-	expect(uid, io.ErrUnexpectedEOF, io.ErrUnexpectedEOF)
-	check(t, conn.Close())
-
-	root := func(uintptr) (int, error) { return 0, nil }
-	if sockets.CheckPeer(new(net.UnixConn), 0, root) == nil {
+	if sockets.CheckPeer(new(net.UnixConn)) == nil || sockets.SameUser(nil) {
 		t.Error("a missing connection has a user")
 	}
 }

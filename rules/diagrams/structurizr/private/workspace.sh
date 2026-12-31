@@ -96,7 +96,8 @@ render() {
       error "JVM did not use the pinned IBM Plex Sans TTF: $face"
     }
   done
-  java_run "-Duser.home=$scratch/java-home" "-Dsun.java2d.fontpath=$fonts" -jar "$plantuml" -failfast2 -tpng "${sources[@]}"
+  # PlantUML cuts a PNG off at 4,096 pixels unless the limit is higher.
+  java_run -DPLANTUML_LIMIT_SIZE=8192 "-Duser.home=$scratch/java-home" "-Dsun.java2d.fontpath=$fonts" -jar "$plantuml" -failfast2 -tpng "${sources[@]}"
   for source in "${sources[@]}"; do
     local families
     families=$(grep -o '<text[^>]*' "${source%.puml}.svg" | grep -o 'font-family="[^"]*"' | sort -u || true)
