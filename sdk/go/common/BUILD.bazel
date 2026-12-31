@@ -21,6 +21,7 @@ go_library(
         "doc.go",
         "gen.go",
         "hidden.go",
+        "signed_token.go",
     ],
     importpath = "go.tbhb.dev/afakt/sdk/go/common",
     visibility = ["//visibility:public"],

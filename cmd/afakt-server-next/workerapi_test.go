@@ -607,8 +607,9 @@ func TestWorkerAPIWithoutOrigin(t *testing.T) {
 		t.Errorf("%d authorities", made)
 	}
 
-	if log := server.log.String(); strings.Contains(log, workerAPIListener) {
-		t.Errorf("the log has a worker API: %s", log)
+	if log := server.log.String(); strings.Contains(log, workerAPIListener) ||
+		strings.Contains(log, workloadAPIListener) {
+		t.Errorf("the log has a worker API or a workload API: %s", log)
 	}
 }
 

@@ -20,6 +20,7 @@ go_library(
     srcs = [
         "client.go",
         "gen.go",
+        "reissue.go",
     ],
     importpath = "go.tbhb.dev/afakt/sdk/go/worker",
     visibility = ["//visibility:public"],

@@ -88,6 +88,11 @@ type stand struct {
 	issued    []string // The worker of each certificate that a lasting key got.
 	refusals  []string // Each refused proof, with its route and rule.
 	noRecords error    // What a record of an issue fails with.
+	reissued  []worker.Reissued
+
+	// Instances.
+	unvouched error // What a vouching fails with.
+	vouchings []string
 
 	logs   *logBuffer
 	seen   []string // Every answer: status line, headers and body.
@@ -413,6 +418,52 @@ func (s *stand) WorkerCertificate(
 	return certificate, nil
 }
 
+// Vouch implements worker.Instances.
+func (s *stand) Vouch(
+	_ context.Context, workerID string, run int64, instanceID string,
+) (workloads.Vouched, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.unvouched != nil {
+		return workloads.Vouched{}, s.unvouched
+	}
+
+	s.vouchings = append(s.vouchings, fmt.Sprintf("%s %d %s", workerID, run, instanceID))
+
+	return workloads.Vouched{WorkloadID: "workload_of_the_stand", Number: 3}, nil
+}
+
+// WorkloadToken implements worker.Authority.
+func (s *stand) WorkloadToken(
+	_ context.Context, wanted identity.WorkloadToken,
+) (identity.Token, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	value := fmt.Sprintf("token.%s.%d.%s.%d", wanted.WorkloadID, wanted.Instance, wanted.Audience,
+		wanted.VouchedAt.Unix())
+
+	return identity.Token{
+		Value: secrets.NewBytes([]byte(value)), ID: "jti-of-the-stand",
+		ExpiresAt: wanted.VouchedAt.Add(identity.WorkloadAPITokenLifetime),
+	}, nil
+}
+
+// Reissued implements worker.Audit.
+func (s *stand) Reissued(_ context.Context, token worker.Reissued) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.noRecords != nil {
+		return s.noRecords
+	}
+
+	s.reissued = append(s.reissued, token)
+
+	return nil
+}
+
 // TrustBundle implements worker.Authority.
 func (s *stand) TrustBundle(context.Context) ([]byte, error) { return []byte(bundleText), nil }
 
@@ -466,6 +517,7 @@ func (s *stand) identity(path string) *tls.Certificate {
 func (s *stand) deps() *worker.Join {
 	return &worker.Join{
 		Records: s, Authority: s, Proofs: s, Audit: s, Now: s.clock, Version: serverVer,
+		Instances: s, WorkloadAPIOrigin: supervisorsOrigin, VouchClock: s.clock,
 	}
 }
 

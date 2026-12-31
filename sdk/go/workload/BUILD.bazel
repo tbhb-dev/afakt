@@ -21,6 +21,7 @@ go_library(
         "client.go",
         "credentials.go",
         "gen.go",
+        "tokens.go",
     ],
     importpath = "go.tbhb.dev/afakt/sdk/go/workload",
     visibility = ["//visibility:public"],

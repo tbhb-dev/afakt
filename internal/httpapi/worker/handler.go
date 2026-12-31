@@ -56,13 +56,18 @@ type Deps struct {
 	Join *Join //exhaustruct:optional
 }
 
-// Join is what a worker needs to join, to renew its certificate, and to ask who
-// it is.
+// Join is what a worker needs to join, to renew its certificate, to ask who it is,
+// and to get a token for an instance that it has claimed.
 type Join struct {
 	Records   Records
 	Authority Authority
 	Proofs    Proofs
 	Audit     Audit
+	Instances Instances
+	// WorkloadAPIOrigin is the address of the workload API, as supervisors use it.
+	WorkloadAPIOrigin string
+	// VouchClock gives the time at which a worker vouches for a supervisor.
+	VouchClock func() time.Time
 	// Now is the clock that each proof is checked by.
 	Now func() time.Time
 	// Version is the server's version of afakt, which a worker has to have to be
@@ -72,7 +77,8 @@ type Join struct {
 
 func (j *Join) complete() bool {
 	return j.Records != nil && j.Authority != nil && j.Proofs != nil && j.Audit != nil &&
-		j.Now != nil && j.Version != ""
+		j.Now != nil && j.Version != "" &&
+		j.Instances != nil && j.WorkloadAPIOrigin != "" && j.VouchClock != nil
 }
 
 // Handler serves the worker API.
@@ -100,6 +106,7 @@ func NewHandler(deps Deps) (*Handler, error) {
 		"POST /v1/workload-instances/{id}/end":     "InstanceEndReport",
 		joinRoute:                                  "JoinRequest",
 		renewalRoute:                               "RenewalRequest",
+		reissueRoute:                               "ReissueRequest",
 	} {
 		routes[pattern] = apiwire.Route{
 			Schema: "worker/v1/schemas/" + schema + ".yaml", Limit: bodyLimit, Refusal: nil,

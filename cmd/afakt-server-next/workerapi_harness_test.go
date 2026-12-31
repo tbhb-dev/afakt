@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A running server with its worker API on loopback, and a worker of the tests' own.
+// A running server with its worker API and workload API on loopback, and a worker of
+// the tests' own.
 
 package main
 
@@ -44,6 +45,8 @@ import (
 
 const (
 	pastedOrigin = "https://worker-api.example.test:9440"
+	// The address that the server says supervisors use.
+	supervisorOrigin = "https://workload-api.example.test:9441"
 	testVersion  = "test"
 	joinPath     = "/v1/join"
 	renewPath    = "/v1/token"
@@ -115,17 +118,22 @@ type testServer struct {
 	dir   string
 	key   string // The file of the secret store's key.
 	clock *testClock
-	log   *serverLog
+	// vouched is the clock of the 24 hours of a supervisor's renewals.
+	vouched *testClock
+	log     *serverLog
 	args  []string // Beside the data folder and the health address.
 
 	// Set by the server's wiring before it listens.
-	keys   secrets.ServerKeys
-	db     *database.DB
-	issuer authorityIssuer
-	apiMux *http.ServeMux
+	keys    secrets.ServerKeys
+	db      *database.DB
+	issuer  authorityIssuer
+	apiMux  *http.ServeMux
+	linkMux *http.ServeMux
 
-	address  string // Of the worker API, as https://host:port.
-	operator string // Of the stand-in for the API socket, on a system that needs one.
+	address   string // Of the worker API, as https://host:port.
+	workloads string // Of the workload API, in the same form.
+	operator  string // Of the stand-in for the API socket, on a system that needs one.
+	link      string // Of the stand-in for link.sock, on such a system.
 	cancel   context.CancelFunc
 	done     chan int
 	code     int
@@ -171,18 +179,22 @@ func newTestServer(t *testing.T) *testServer {
 
 	server := new(testServer)
 	server.t, server.dir, server.key = t, dir, key
-	server.clock, server.log = new(testClock), new(serverLog)
+	server.clock, server.vouched, server.log = new(testClock), new(testClock), new(serverLog)
 
 	return server
 }
 
-// workerAPIArgs are the flags of a server with a worker API on a free port.
+// workerAPIArgs are the flags of a server with a worker API and a workload API, each
+// on a free port.
 func (s *testServer) workerAPIArgs() []string {
 	return []string{
 		"--secrets-key-file=" + s.key,
 		"--worker-api-origin=" + pastedOrigin,
 		"--worker-api-address=127.0.0.1",
 		"--worker-api-port=0",
+		"--workload-api-origin=" + supervisorOrigin,
+		"--workload-api-address=127.0.0.1",
+		"--workload-api-port=0",
 	}
 }
 
@@ -201,14 +213,15 @@ func startWorkerAPI(t *testing.T) *testServer {
 func (s *testServer) modules() moduleSet {
 	mods := defaultModules()
 	mods.register = func(deps moduleDeps) (moduleHooks, error) {
-		deps.now = s.clock.Now
+		deps.now, deps.vouchClock = s.clock.Now, s.vouched.Now
 
 		module, hooks, err := wireModules(deps)
 		if err != nil {
 			return moduleHooks{}, err
 		}
 
-		s.keys, s.db, s.apiMux = module.ForIdentity(), deps.db, deps.apiMux
+		s.keys, s.db = module.ForIdentity(), deps.db
+		s.apiMux, s.linkMux = deps.apiMux, deps.linkMux
 
 		if hooks.workerAPI != nil {
 			found, ok := hooks.workerAPI.trust.issuer.(authorityIssuer)
@@ -252,13 +265,17 @@ func (s *testServer) start(args ...string) {
 
 	listeners := []string{"api", "link", "health"}
 	if s.hasOrigin() {
-		listeners = append(listeners, workerAPIListener)
+		listeners = append(listeners, workerAPIListener, workloadAPIListener)
 	}
 
 	for _, listener := range listeners {
 		address := s.await(listener)
-		if listener == workerAPIListener {
+
+		switch listener {
+		case workerAPIListener:
 			s.address = "https://" + address
+		case workloadAPIListener:
+			s.workloads = "https://" + address
 		}
 	}
 }
@@ -400,15 +417,26 @@ func (s *testServer) namesCallers() bool {
 func (s *testServer) standIn() string {
 	s.t.Helper()
 
-	if s.operator != "" {
-		return s.operator
+	if s.operator == "" {
+		s.operator = s.serveOnLoopback("operator", s.apiMux)
 	}
+
+	return s.operator
+}
+
+// serveOnLoopback serves the routes of one of the server's Unix sockets on loopback,
+// without a check of a caller, and returns its address.
+func (s *testServer) serveOnLoopback(
+	name string, mux *http.ServeMux, streams ...string,
+) string {
+	s.t.Helper()
 
 	log := new(serverLog)
 	server := httpserver.New(
-		slog.New(slog.NewJSONHandler(log, nil)).With("listener", "operator"), s.apiMux,
+		slog.New(slog.NewJSONHandler(log, nil)).With("listener", name), mux,
 		httpserver.Options{
 			Addresses: []string{"127.0.0.1:0"},
+			Streams:   streams,
 			Caller: func(*http.Request) (httpserver.Caller, error) {
 				return httpserver.Caller{UID: 0}, nil
 			},
@@ -435,15 +463,13 @@ func (s *testServer) standIn() string {
 
 	for deadline := time.Now().Add(startLimit); time.Now().Before(deadline); {
 		if found := line.FindStringSubmatch(log.String()); found != nil {
-			s.operator = "http://" + found[1]
-
-			return s.operator
+			return "http://" + found[1]
 		}
 
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	s.t.Fatal("no listener for the operator")
+	s.t.Fatal("no listener for " + name)
 
 	return ""
 }
@@ -451,6 +477,15 @@ func (s *testServer) standIn() string {
 // admin sends a request of the operator, on the server's Unix socket. A system that
 // can't name a socket's caller sends it to the socket's routes on another listener.
 func (s *testServer) admin(method, path string, header ...string) answer {
+	s.t.Helper()
+
+	return s.adminWith(method, path, nil, header...)
+}
+
+// adminWith is [testServer.admin] with a JSON body, unless content is nil.
+func (s *testServer) adminWith(
+	method, path string, content []byte, header ...string,
+) answer {
 	var none answer
 
 	s.t.Helper()
@@ -460,11 +495,17 @@ func (s *testServer) admin(method, path string, header ...string) answer {
 		client, base = tcpClient(), s.standIn()
 	}
 
-	request, err := http.NewRequestWithContext(s.t.Context(), method, base+path, nil)
+	request, err := http.NewRequestWithContext(
+		s.t.Context(), method, base+path, bytes.NewReader(content),
+	)
 	if err != nil || request == nil {
 		s.t.Fatal(err)
 
 		return none
+	}
+
+	if content != nil {
+		request.Header.Set("Content-Type", "application/json")
 	}
 
 	setHeaders(request, header)

@@ -89,7 +89,7 @@ type Proofs interface {
 	) (string, error)
 }
 
-// Audit writes the audit records of the routes to join.
+// Audit writes the audit records of the routes that check a caller.
 type Audit interface {
 	// Issued records a certificate that a worker's lasting key got, before it
 	// leaves the server.
@@ -99,6 +99,8 @@ type Audit interface {
 	// Refused records a refused proof on a route, which is named by its pattern.
 	// The request is refused whatever happens to the record.
 	Refused(ctx context.Context, route, address string, refusal RefusalError) error
+	// Reissued records a token for a supervisor, before it leaves the server.
+	Reissued(ctx context.Context, token Reissued) error
 }
 
 // routeProof is what a route takes as its caller's proof.
@@ -118,6 +120,7 @@ func routeProofs() map[string]routeProof {
 		joinRoute:    tokenAndStatement,
 		renewalRoute: certificateOrStatement,
 		whoamiRoute:  certificateOnly,
+		reissueRoute: certificateOnly,
 	}
 }
 
@@ -361,8 +364,8 @@ func unrecorded() error {
 type proven struct {
 	// worker is the caller of a whoami.
 	worker workloads.WorkerRecord
-	// workerID is the caller of a renewal, and byKey says that its lasting key
-	// proved it.
+	// workerID is the caller of a renewal or of a reissue, and byKey says that its
+	// lasting key proved a renewal.
 	workerID string
 	byKey    bool
 	// joining is what a join asks the records for.
@@ -382,7 +385,8 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 		ctx context.Context, writer http.ResponseWriter, request *http.Request, body any,
 	) (any, error) {
 		switch body.(type) {
-		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject:
+		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject,
+			ReissueWorkloadInstanceTokenRequestObject:
 		default:
 			return next(ctx, writer, request, body)
 		}
@@ -412,6 +416,10 @@ func (h *Handler) gather(ctx context.Context, request *http.Request, body any) (
 		return gatherJoin(who, caller.ID, message)
 	case RenewWorkerCertificateRequestObject:
 		return gatherRenewal(who, caller.ID, request, message)
+	case ReissueWorkloadInstanceTokenRequestObject:
+		who.workerID = caller.ID
+
+		return who, nil
 	default:
 		record, err := h.join.Records.Worker(ctx, caller.ID)
 		if err != nil {

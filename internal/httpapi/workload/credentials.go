@@ -13,7 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
-	api "go.tbhb.dev/afakt/sdk/go/workload"
+	sdk "go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 // maxNumber is the largest run and reservation that the API's schema allows.
@@ -46,17 +46,17 @@ func (h *Handler) GetInstanceCredentials(
 
 // found is the answer with the credentials of a claimed instance.
 func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResponse {
-	list := make(api.CredentialList, 0, len(credentials))
+	list := make(sdk.CredentialList, 0, len(credentials))
 	for _, credential := range credentials {
-		list = append(list, api.Credential{
+		list = append(list, sdk.Credential{
 			Name:  credential.Name,
 			Kind:  credential.Kind,
-			Token: api.Token(credential.Token.Reveal()),
+			Token: sdk.Token(credential.Token.Reveal()),
 		})
 	}
 
 	return GetInstanceCredentials200JSONResponse{
-		Body:    api.Credentials{Credentials: list},
+		Body:    sdk.Credentials{Credentials: list},
 		Headers: GetInstanceCredentials200ResponseHeaders{CacheControl: "no-store"},
 	}
 }
