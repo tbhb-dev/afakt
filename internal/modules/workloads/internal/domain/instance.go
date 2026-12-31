@@ -25,7 +25,7 @@ type InstanceRecord struct {
 	ClaimRun, ClaimControl int64
 	Deadline               time.Time
 	// StopControl is the control number of a claimed instance's stop, and Grace is
-	// the time between TERM and KILL. Grace is nil without one.
+	// the time between StopSignal and KILL. Grace is nil without one.
 	StopControl int64
 	Grace       *time.Duration
 	// StopSignal is what the main process gets first at that stop.

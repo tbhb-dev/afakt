@@ -18,6 +18,7 @@ import (
 
 	module "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -119,7 +120,11 @@ type Request struct {
 	// AttendInterval is the time between two signs of life. Zero uses 5 s.
 	//exhaustruct:optional
 	AttendInterval time.Duration
-	Signals        Signals
+	// Patience is how long a read of the state that gets no answer is sent again.
+	// Zero uses [serverfailure.Patience].
+	//exhaustruct:optional
+	Patience time.Duration
+	Signals  Signals
 	Out            io.Writer
 	ErrOut         io.Writer
 	Errors         io.Writer // Raw command stderr for afakt's own warnings.
@@ -322,6 +327,30 @@ func waitEnded(
 		err = waitPoll(ctx, interval)
 		if err != nil {
 			return nil, err
+		}
+	}
+}
+
+// patient sends a read of the instance again while the server gives no answer, such
+// as after the computer slept.
+type patient struct {
+	Server
+
+	limit time.Duration
+}
+
+func (p patient) GetWorkloadInstanceWithResponse(
+	ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
+	params *workloads.GetWorkloadInstanceParams, editors ...workloads.RequestEditorFn,
+) (*workloads.GetWorkloadInstanceResponse, error) {
+	silence := serverfailure.Silence{Limit: p.limit}
+
+	for {
+		began := time.Now()
+
+		answer, err := p.Server.GetWorkloadInstanceWithResponse(ctx, id, instance, params, editors...)
+		if err == nil || !silence.Again(ctx, began, err) {
+			return answer, errors.Join(err)
 		}
 	}
 }

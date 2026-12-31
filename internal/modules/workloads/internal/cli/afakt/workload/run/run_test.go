@@ -384,6 +384,7 @@ func baseRequest(fake *fakeServer, out, errOut, errs io.Writer) run.Request {
 		Input:        nil,
 		Ops:          fakeOps(fake),
 		PollInterval: time.Millisecond,
+		Patience:     10 * time.Millisecond,
 		Signals:      run.Signals{Interrupts: nil, Gone: nil, TerminateMeansGone: false},
 		Out:          out,
 		ErrOut:       errOut,

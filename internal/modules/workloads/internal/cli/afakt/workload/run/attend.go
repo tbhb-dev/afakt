@@ -13,6 +13,7 @@ import (
 
 	module "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -185,8 +186,14 @@ func (a *attendance) follow(ctx context.Context) ending {
 		return ended
 	}
 
+	limit := a.request.Patience
+	if limit <= 0 {
+		limit = serverfailure.Patience
+	}
+
 	ended.instance, ended.lost = waitEnded(
-		ctx, a.server, a.request.Ops, made.workload, made.first, a.request.PollInterval,
+		ctx, patient{Server: a.server, limit: limit}, a.request.Ops, made.workload, made.first,
+		a.request.PollInterval,
 	)
 
 	return ended

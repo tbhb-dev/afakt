@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/stop"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/view"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -94,6 +95,7 @@ func runOps() run.Operations {
 				ID:           workloadID,
 				Follow:       true,
 				PollInterval: pollInterval,
+				Patience:     serverfailure.Patience,
 				Out:          out,
 				ErrOut:       errOut,
 			})

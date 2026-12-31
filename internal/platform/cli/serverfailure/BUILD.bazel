@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "otherversion.go",
         "server.go",
+        "silence.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/cli/serverfailure",
     visibility = ["//:__subpackages__"],
@@ -28,6 +29,7 @@ go_test(
     srcs = [
         "otherversion_test.go",
         "server_test.go",
+        "silence_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [

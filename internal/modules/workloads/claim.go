@@ -55,7 +55,7 @@ type Claim struct {
 }
 
 // The reasons for an end that the host saw. Each counts in place of the exit
-// code that the guest may give, except that a stopped start keeps its own.
+// code that the guest may give, except that a stopped instance keeps its own.
 const (
 	DeadlineReason = "deadline-exceeded"
 	StoppedReason  = "stopped"
