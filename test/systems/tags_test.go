@@ -17,8 +17,6 @@ const tags = `the tags are "ci-macos" and "ci-windows"`
 
 // A test asks CI to run it on another system with one of these tags. CI picks the
 // tests by the whole tag, so a misspelled one runs nothing there, without a word.
-//
-//nolint:gochecknoglobals // Go has no constant patterns.
 var (
 	starlarkComment = regexp.MustCompile(`(?m)#.*$`)
 	// A quoted word, not a file or a label.
@@ -96,24 +94,28 @@ func TestSystemTags(t *testing.T) {
 func TestTagMistakes(t *testing.T) {
 	t.Parallel()
 
-	const rule = "go_test(\n    name = \"a_test\",\n    tags = %,\n)\n"
+	const (
+		planted = "p/BUILD.bazel"
+		rule    = "go_test(\n    name = \"a_test\",\n    tags = %,\n)\n"
+	)
 
 	for name, mistake := range map[string]struct {
 		file, tags string
 		want       string // A part of the one fault, or nothing.
 	}{
-		"both tags":            {"p/BUILD.bazel", `["ci-macos", "ci-windows"]`, ""},
-		"a misspelled tag":     {"p/BUILD.bazel", `["ci-windws"]`, `"ci-windws" is no tag`},
+		"both tags":            {planted, `["ci-macos", "ci-windows"]`, ""},
+		"a misspelled tag":     {planted, `["ci-windws"]`, `"ci-windws" is no tag`},
 		"a longer tag":         {"p/BUILD", `["ci-windows-arm64"]`, "is no tag"},
 		"a tag in a macro":     {"p/defs.bzl", `['ci-linux']`, "is no tag"},
-		"manual beside a tag":  {"p/BUILD.bazel", "[\n        \"ci-macos\",\n        \"manual\",\n    ]", `"manual" too`},
-		"manual added to tags": {"p/BUILD.bazel", `["manual"] + ["ci-windows"]`, `"manual" too`},
-		"a comment":            {"p/BUILD.bazel", `[]  # "ci-only" and "manual"`, ""},
-		"a file's name":        {"p/BUILD.bazel", `["ci-run.sh", "//:ci-x"]`, ""},
+		"manual beside a tag":  {planted, "[\n  \"ci-macos\",\n  \"manual\",\n]", `"manual" too`},
+		"manual added to tags": {planted, `["manual"] + ["ci-windows"]`, `"manual" too`},
+		"a comment":            {planted, `[]  # "ci-only" and "manual"`, ""},
+		"a file's name":        {planted, `["ci-run.sh", "//:ci-x"]`, ""},
 		"a module's own rules": {"rules/p/BUILD.bazel", `["ci-only"]`, ""},
 	} {
 		// The target before it is manual, and that's its own matter.
-		text := strings.Replace(rule, "%", `["manual"]`, 1) + strings.Replace(rule, "%", mistake.tags, 1)
+		before := strings.Replace(rule, "%", `["manual"]`, 1)
+		text := before + strings.Replace(rule, "%", mistake.tags, 1)
 
 		found, err := tagFaults(plant(map[string]string{mistake.file: text}))
 		if err != nil {
