@@ -361,4 +361,7 @@ type Vouched struct {
 // CurrentInstance is the instance that the workload and the number of a token name.
 type CurrentInstance struct {
 	ID, ProjectID string
+	// LLMProfile is the profile for model requests that the instance started with,
+	// as PROVIDER:NAME, or empty without one.
+	LLMProfile string
 }

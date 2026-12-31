@@ -13,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerrecord"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
 // errNoKey means that the place has no key, and never that it can't say.
@@ -70,9 +71,12 @@ func (f keyFile) read(context.Context) ([]byte, error) {
 		return nil, err
 	case !info.Mode().IsRegular():
 		return nil, fmt.Errorf("%s isn't a regular file: %w", f.path(), fs.ErrInvalid)
-	case info.Mode().Perm()&0o077 != 0:
-		return nil, fmt.Errorf("others can use %s, which needs mode 0600: %w",
-			f.path(), fs.ErrPermission)
+	}
+
+	// Each system says in its own way who else can read a file.
+	err = files.CheckPrivateFile(f.path())
+	if err != nil {
+		return nil, err
 	}
 
 	return root.ReadFile(fileName)

@@ -72,6 +72,8 @@ type Authority interface {
 	) (*x509.Certificate, error)
 	// TrustBundle returns the current trust bundle in the SPIFFE format.
 	TrustBundle(ctx context.Context) ([]byte, error)
+	// WorkloadToken signs one token of a workload's instance.
+	WorkloadToken(ctx context.Context, wanted identity.WorkloadToken) (identity.Token, error)
 }
 
 // JoinWorker creates the worker of a join token, and signs its certificate.
@@ -174,8 +176,7 @@ func inPEM(certificate *x509.Certificate) string {
 func recordFailure(err, unknown error) error {
 	switch {
 	case errors.Is(err, workloads.ErrRemoved):
-		return refuse(problemdetails.New(http.StatusForbidden, "WorkerRemoved",
-			"somebody removed this worker"), "worker-removed")
+		return refuse(removedWorker(), "worker-removed")
 	case errors.Is(err, workloads.ErrWorkerNotFound):
 		return refuse(unknown, "unknown-worker")
 	case errors.Is(err, ErrTokenRefused):

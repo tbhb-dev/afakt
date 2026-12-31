@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+x-afakt-id: 01mb6yct6rfdb8csywzsct751f
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - no workflows are available to the caller
+  when: an authorized caller requests the workflow list
+  system: server
+  shall: return the workflow list with no entries
+x-afakt-reason: The operator needs to tell an empty list from a failed request.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  empty-list:
+    method: test
+    level: part
+    shows: "An authorized caller sends `GET /api/v1/workflows` and receives HTTP 200 with an empty array in `workflows`."

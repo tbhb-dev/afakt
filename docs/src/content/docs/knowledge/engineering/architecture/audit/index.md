@@ -141,7 +141,7 @@ One operator doesn't need these yet. They can come later without a change to the
 - **The table only grows.** Triggers in both databases refuse to change or delete an entry.
 - **Nobody can read it yet,** except with a database tool. The code has a function for it that no command or route uses.
 - **The entries have no link to each other.** Somebody who can write to the database file can remove one, and nobody would know.
-- **The new server also records what happens to workers and their identities:** `worker-tokens.create`, `worker-tokens.delete`, `workers.join`, `workers.remove`, `certificates.issue` for each use of a worker's lasting key, and `certificates.check` for a certificate that it didn't issue. A refused proof at the join or at a renewal has a record too, and repeats within a minute count together.
+- **The new server also records what happens to workers and their identities:** `worker-tokens.create`, `worker-tokens.delete`, `workers.join`, `workers.remove`, `certificates.issue` for each use of a worker's lasting key, `certificates.check` for a certificate that it didn't issue, and `workload-tokens.reissue` for each token that a worker gets for a supervisor. A refused proof at the join or at a renewal has a record too, and repeats within a minute count together.
 - **No other part of afakt writes an audit entry.** The pages on workloads, network, and commands describe theirs as plans.
 
 The [tables in this design](storage.md#tables) replace both, without the old entries of `secret_audit_events`.

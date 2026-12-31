@@ -2,16 +2,11 @@
 # Copyright Tony Burns
 
 ---
-description: A worker claims a reserved instance. Only the receipt lets it boot.
+description: The worker of the certificate claims a reserved instance. Only the receipt lets it boot.
 type: object
 additionalProperties: false
-required: [id, run, reservation]
+required: [run, reservation]
 properties:
-  id:
-    description: The worker's ID.
-    type: string
-    maxLength: 33
-    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'
   run:
     description: The current run of the worker's program.
     type: integer

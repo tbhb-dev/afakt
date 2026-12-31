@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mb1f403jeqntkt9gsm5m3v7f
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: somebody removes a worker that still runs
+  if: somebody removes a worker
   system: worker
-  shall: register again only with a new worker token, and under a new ID
-x-afakt-reason: A removed worker must not come back by itself, and what the removal ended must not work again.
+  shall: end its virtual machines, keep their disks, and join again only with a new worker token, under a new ID
+x-afakt-reason: A removed worker must not come back by itself, and what the removal ended must not work again. A computer that somebody took for gone must not go on with work that nobody takes.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
@@ -29,3 +29,12 @@ x-afakt-verification:
     method: test
     level: whole
     shows: A removed running worker stays away until a join with a new token, and then the same name comes back with another ID.
+  running-and-away:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPIRemovedProgramStops` of `cmd/afakt-server-next` removes a worker while it runs and while it's away. Its stand-in machines end, their disks stay, no request follows, and a new token makes a worker with another ID."
+  old-programs:
+    method: test
+    level: part
+    shows: "Today's `afakt worker` still makes itself a new ID and registers again. `TestRemovals` in `internal/app/workerreport` removes and restarts it in any order, and no removed ID returns."

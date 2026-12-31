@@ -40,7 +40,7 @@ func TestWorkerAPIListener(t *testing.T) {
 		},
 		"no resumed session": func(t *testing.T) {
 			t.Helper()
-			checkNoResumption(t, member)
+			checkNoResumption(t, member, member.server.address+whoamiPath)
 		},
 		"a body up to 64 KiB": func(t *testing.T) {
 			t.Helper()
@@ -58,14 +58,29 @@ func TestWorkerAPIListener(t *testing.T) {
 	checkUnproven(t, member, address)
 }
 
+// Each route refuses a body over its limit before a handler reads it: 128 KiB for a
+// part of the output, and 64 KiB for a JSON message.
 func checkBodyLimit(t *testing.T, member *joiner) {
 	t.Helper()
 
-	body := worker.RenewalRequest{CertificateRequest: strings.Repeat("a", workerAPIBody)}
+	for _, route := range provenRoutes() {
+		method, address := target(route, testInstance, 1)
+		// A join reads its body only behind its token, which another test has.
+		if method != http.MethodPost || strings.HasSuffix(route, joinPath) {
+			continue
+		}
 
-	got := member.server.must(member.held(), http.MethodPost, renewPath, body)
-	if got.status != http.StatusRequestEntityTooLarge {
-		t.Errorf("a long body: %s", got)
+		limit := 64 << 10
+		if strings.HasSuffix(route, "/output") {
+			limit = 128 << 10
+		}
+
+		body := worker.RenewalRequest{CertificateRequest: strings.Repeat("a", limit)}
+
+		got := member.server.must(member.held(), method, address, body)
+		if got.status != http.StatusRequestEntityTooLarge {
+			t.Errorf("a long body for %s: %s", route, got)
+		}
 	}
 }
 
@@ -156,7 +171,7 @@ func checkProtocols(t *testing.T, member *joiner, address string) {
 	}
 }
 
-func checkNoResumption(t *testing.T, member *joiner) {
+func checkNoResumption(t *testing.T, member *joiner, address string) {
 	t.Helper()
 
 	config := spiffe.ClientConfig(func() spiffe.Bundle { return member.token.bundle }, nil)
@@ -170,7 +185,7 @@ func checkNoResumption(t *testing.T, member *joiner) {
 		client.Transport = transport
 
 		request, err := http.NewRequestWithContext(
-			t.Context(), http.MethodGet, member.server.address+whoamiPath, nil,
+			t.Context(), http.MethodGet, address, nil,
 		)
 		if err != nil || request == nil {
 			t.Fatal(err)
@@ -195,7 +210,8 @@ func checkNoResumption(t *testing.T, member *joiner) {
 	}
 }
 
-// Each caller has one way at any time.
+// Each caller has one way at any time: a worker the worker API, and supervisors and
+// proxies link.sock, which has no route of a worker anymore.
 func checkRoutesApart(t *testing.T, member *joiner) {
 	t.Helper()
 
@@ -205,8 +221,6 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 		"a worker": member.held(), "a stranger": server.client(member.token.bundle, nil),
 	} {
 		for _, route := range []string{
-			"POST /v1/worker-reports",
-			"POST /v1/workload-instances/" + testInstance + "/claim",
 			"POST /v1/llm/requests",
 			"GET " + grantsPath,
 			"GET /api/v1/system/health",
@@ -223,7 +237,11 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 
 	link := unixClient(filepath.Join(server.dir, linkSocketFile))
 
-	for _, route := range []string{"POST " + joinPath, "POST " + renewPath, "GET " + whoamiPath} {
+	for _, route := range []string{
+		"POST " + joinPath, "POST " + renewPath, "GET " + whoamiPath, "POST " + reportRoute,
+		"POST /v1/workload-instances/" + testInstance + "/claim",
+		"POST /v1/workload-instances/" + testInstance + "/reissue",
+	} {
 		method, path, _ := strings.Cut(route, " ")
 
 		status, body := doRequest(t, link, method, "http://unix"+path)
@@ -237,7 +255,7 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 func checkUnproven(t *testing.T, member *joiner, address string) {
 	t.Helper()
 
-	idle := make([]net.Conn, 0, workerAPIUnproven)
+	idle := make([]net.Conn, 0, remoteAPIUnproven)
 
 	closeIdle := func() {
 		for _, conn := range idle {
@@ -246,7 +264,7 @@ func checkUnproven(t *testing.T, member *joiner, address string) {
 	}
 	defer closeIdle()
 
-	for range workerAPIUnproven {
+	for range remoteAPIUnproven {
 		conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", address)
 		if err != nil {
 			t.Fatal(err)

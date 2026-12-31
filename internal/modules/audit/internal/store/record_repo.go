@@ -20,6 +20,7 @@ import (
 const (
 	secretPrefix, grantPrefix, launchPrefix = "secret", "grant", "agent_launch"
 	workerPrefix, workerTokenPrefix         = "worker", "worker_token"
+	instancePrefix                          = "workload_instance"
 )
 
 var (
@@ -139,16 +140,18 @@ func (s *Store) insert(
 	launch, launchErr := s.db.OptionalID(launchPrefix, record.LaunchID)
 	worker, workerErr := s.db.OptionalID(workerPrefix, record.WorkerID)
 	token, tokenErr := s.db.OptionalID(workerTokenPrefix, record.WorkerTokenID)
+	instance, instanceErr := s.db.OptionalID(instancePrefix, record.WorkloadInstanceID)
 
-	err := errors.Join(secretErr, grantErr, launchErr, workerErr, tokenErr)
+	err := errors.Join(secretErr, grantErr, launchErr, workerErr, tokenErr, instanceErr)
 	if err != nil {
 		return fmt.Errorf("prepare: %w", err)
 	}
 
 	const query = `INSERT INTO audit_events
 		(action, kind, secret_id, version, actor, grant_id, part, purpose, launch_id,
-		worker_id, worker_token_id, name, address, key_sha256, serial, rule, count)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`
+		worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
+		workload_instance_id, token_jti)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`
 
 	_, err = transaction.ExecContext(
 		ctx,
@@ -171,6 +174,8 @@ func (s *Store) insert(
 		database.Optional(record.Serial),
 		database.Optional(record.Rule),
 		sql.Null[uint64]{V: record.Count, Valid: record.Count != 0},
+		instance,
+		database.Optional(record.TokenJTI),
 	)
 	if err != nil {
 		return fmt.Errorf("insert: %w", err)
@@ -274,7 +279,7 @@ func (s *Store) query(wanted audit.Query) (string, []any, error) {
 
 	statement := `SELECT action, kind, secret_id, version, actor, grant_id, part, purpose,
 		launch_id, worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
-		created_at FROM audit_events`
+		workload_instance_id, token_jti, created_at FROM audit_events`
 	if len(conditions) > 0 {
 		statement += " WHERE " + strings.Join(conditions, " AND ")
 	}
@@ -289,14 +294,14 @@ func (s *Store) scan(rows *sql.Rows) (audit.Entry, error) {
 		entry                                       audit.Entry
 		secret, actor, grant, part, purpose, launch sql.NullString
 		worker, token, name, address, key           sql.NullString
-		serial, rule                                sql.NullString
+		serial, rule, instance, jti                 sql.NullString
 		version, count                              sql.Null[uint64]
 		created                                     database.Time
 	)
 
 	err := rows.Scan(&entry.Action.Name, &entry.Action.Kind, &secret, &version, &actor,
 		&grant, &part, &purpose, &launch, &worker, &token, &name, &address, &key, &serial,
-		&rule, &count, &created)
+		&rule, &count, &instance, &jti, &created)
 	if err != nil {
 		return audit.Entry{}, fmt.Errorf("scan: %w", err)
 	}
@@ -319,6 +324,8 @@ func (s *Store) scan(rows *sql.Rows) (audit.Entry, error) {
 	entry.LaunchID = public(launchPrefix, launch, &problems)
 	entry.WorkerID = public(workerPrefix, worker, &problems)
 	entry.WorkerTokenID = public(workerTokenPrefix, token, &problems)
+	entry.WorkloadInstanceID = public(instancePrefix, instance, &problems)
+	entry.TokenJTI = jti.String
 
 	entry.Version, entry.Count = version.V, count.V
 	entry.Actor, entry.Part, entry.Purpose = actor.String, part.String, purpose.String

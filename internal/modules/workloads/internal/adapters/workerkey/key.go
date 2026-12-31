@@ -66,6 +66,15 @@ func New(folder workerrecord.Folder, store Store) *Keeper {
 	}
 }
 
+// InWorkerFolder keeps the key in a file in the worker's folder also on a system
+// whose keys are in its store. A person chooses it with a setting, and the keeper
+// never does by itself.
+func (k *Keeper) InWorkerFolder() *Keeper {
+	k.inFile = true
+
+	return k
+}
+
 // Format masks the whole keeper. fmt follows a pointer for a verb that doesn't
 // fit it, also into a store that holds keys.
 func (*Keeper) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, mask) }
@@ -203,6 +212,9 @@ func failed(doing string, err error) error {
 	advice := ""
 
 	switch {
+	case errors.Is(err, secrets.ErrNoSecretStore):
+		advice = ": start the worker with --key-in-file or AFAKT_NEXT_WORKER_KEY_IN_FILE=true, " +
+			"which keeps the key as a file in the worker's folder"
 	case errors.Is(err, secrets.ErrSecretStoreLocked):
 		advice = ": unlock the store of secrets, then start the worker again"
 	case errors.Is(err, secrets.ErrSecretStoreDenied):

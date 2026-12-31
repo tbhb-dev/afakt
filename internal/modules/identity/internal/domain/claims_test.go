@@ -66,9 +66,12 @@ func TestWorkloadClaims(t *testing.T) {
 		expires int64
 		claims  int
 	}{
-		"workload API": {wanted(1, identity.AudienceWorkloadAPI, 900), 1900, 7},
-		"API":          {wanted(1, identity.AudienceAPI, 0), 1300, 6},
-		"models":       {wanted(1, identity.AudienceModels, 0), 1300, 6},
+		"workload API": {
+			wanted(1, identity.AudienceWorkloadAPI, 900),
+			now.Add(identity.WorkloadAPITokenLifetime).Unix(), 7,
+		},
+		"API":    {wanted(1, identity.AudienceAPI, 0), 1300, 6},
+		"models": {wanted(1, identity.AudienceModels, 0), 1300, 6},
 	} {
 		got, err := domain.WorkloadClaims("sub", "aud", one.token, "jti", now)
 		if err != nil || got.Expires.Unix() != one.expires || len(got.Set) != one.claims {

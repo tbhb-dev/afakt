@@ -19,10 +19,14 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/app/workerreport/removed_internal_test.go#TestNewIDNotSaved"
     shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/workeridentity/identity_test.go#TestBrokenRecord"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/workeridentity/workeridentity.go
+    names: [Open, advance]
+  - file: internal/modules/workloads/internal/adapters/workeridentity/identity.go
     names: [Open, advance]
   - file: internal/app/workerreport/workerreport.go
     names: [acquire, renew]
@@ -34,7 +38,9 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Worker](../../../../../systems/worker.yaml) | Recover | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
 
-A named worker keeps its ID and run number in [its state folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#files). It needs to read the file and save the next run number before it can use the ID.
+A named `afakt worker` keeps its ID and run number in [its state folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#files). It needs to read the file and save the next run number before it can use the ID.
+
+The new program, `afakt-worker-next`, is different. Its ID comes from the [join](../../rfcs/0023-spiffe-identities/joining.md), so `worker.json` in its data folder has only the run number. Without a saved next run number, it neither reports nor runs what it has. It logs this fault, and leaves a damaged file alone.
 
 ## Effect
 

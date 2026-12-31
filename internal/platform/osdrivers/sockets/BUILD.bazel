@@ -10,6 +10,7 @@ repo_files()
 go_library(
     name = "sockets",
     srcs = [
+        "conn_windows.go",
         "hangup.go",
         "hangup_unix.go",
         "hangup_windows.go",
@@ -71,6 +72,7 @@ go_library(
 go_test(
     name = "sockets_test",
     srcs = [
+        "conn_internal_windows_test.go",
         "hangup_internal_unix_test.go",
         "hangup_windows_test.go",
         "inherited_unix_test.go",
@@ -83,9 +85,7 @@ go_test(
         "sockets_windows_test.go",
     ],
     embed = [":sockets"],
-    deps = [
-        "//internal/platform/osdrivers/folders/folderstest",
-    ] + select({
+    deps = select({
         "@rules_go//go/platform:aix": [
             "//vendor/golang.org/x/sys/unix",
         ],

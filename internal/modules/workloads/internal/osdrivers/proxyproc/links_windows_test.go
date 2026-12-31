@@ -25,6 +25,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -35,7 +36,8 @@ const (
 // The helper stands in for the proxy, or for its supervisor.
 func TestMain(m *testing.M) {
 	run := map[string]func() error{
-		"copy": copyBetween, "idle": idle, "greedy": greedy, "supervisor": supervisor,
+		"copy": copyBetween, "echo": echoBoth, "idle": idle, "greedy": greedy,
+		"supervisor": supervisor,
 	}[os.Getenv(helperVariable)]
 	if run == nil {
 		os.Exit(m.Run())
@@ -64,10 +66,13 @@ func copyBetween() error {
 		return err
 	}
 
-	guests, control, _, err := proxyinherit.Inherit(described)
+	guests, control, servers, err := proxyinherit.Inherit(described)
 	if err != nil {
 		return err
 	}
+
+	// The server's connections have a pipe of their own, beside the one for the guest's.
+	go func() { _ = echoOne(servers) }()
 
 	// A stray connection comes first, which the proxy drops.
 	stray, err := guests.Accept()
@@ -112,6 +117,62 @@ func copyBetween() error {
 	_, _ = io.Copy(guest, control) // It ends once control is closed.
 
 	return errors.Join(<-up, guest.Close())
+}
+
+// echoOne takes one connection from connections, and sends back what arrives on it.
+func echoOne(connections net.Listener) error {
+	conn, err := connections.Accept()
+	if err != nil {
+		return err
+	}
+
+	_, err = io.Copy(conn, conn)
+
+	return errors.Join(err, conn.Close())
+}
+
+// echoBoth echoes every guest and server connection until both pipes close.
+func echoBoth() error {
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil {
+		return err
+	}
+
+	described, err := base64.StdEncoding.DecodeString(strings.TrimSpace(line))
+	if err != nil {
+		return err
+	}
+
+	guests, control, servers, err := proxyinherit.Inherit(described)
+	if err != nil {
+		return err
+	}
+
+	done := make(chan error, 1)
+
+	go func() { done <- echoAll(servers) }()
+
+	return errors.Join(echoAll(guests), <-done, control.Close())
+}
+
+// echoAll echoes every connection from connections until the sender closes its end.
+func echoAll(connections net.Listener) error {
+	for {
+		conn, err := connections.Accept()
+		if errors.Is(err, io.EOF) {
+			return connections.Close()
+		}
+
+		if err != nil {
+			return errors.Join(err, connections.Close())
+		}
+
+		_, err = io.Copy(conn, conn)
+		err = errors.Join(err, conn.Close())
+		if err != nil {
+			return errors.Join(err, connections.Close())
+		}
+	}
 }
 
 // idle takes no memory, and ends only when something ends it.
@@ -249,7 +310,7 @@ func loopback(t *testing.T, network string) (net.Conn, net.Conn) {
 		}
 	}
 
-	t.Cleanup(func() { _ = listener.Close() })
+	defer func() { _ = listener.Close() }()
 
 	type answer struct {
 		conn net.Conn
@@ -305,7 +366,41 @@ func pass(t *testing.T, guests *proxyproc.Guests, accepted net.Conn) {
 	check(t, socket.Close())
 }
 
-// Each connection of the guest and the control pipe reach a process that inherits nothing, also once the supervisor
+// passServer passes a socket that dialed a server over the channel for the server's connections, as the supervisor
+// does, and checks that the proxy echoes message on it.
+func passServer(t *testing.T, servers net.Conn, message string) {
+	t.Helper()
+
+	server, connected := loopback(t, "tcp")
+
+	socket, err := proxyproc.SocketFile(connected)
+	check(t, err)
+	check(t, connected.Close())
+	check(t, sockets.Pass(servers, socket))
+	check(t, socket.Close())
+	check(t, server.SetDeadline(time.Now().Add(limited)))
+
+	_, err = io.WriteString(server, message)
+	check(t, err)
+	expect(t, server, message)
+	check(t, server.Close())
+}
+
+// passGuest passes a guest connection of network over guests, and checks that the proxy echoes message on it.
+func passGuest(t *testing.T, guests *proxyproc.Guests, network, message string) {
+	t.Helper()
+
+	accepted, client := loopback(t, network)
+	pass(t, guests, accepted)
+	check(t, client.SetDeadline(time.Now().Add(limited)))
+
+	_, err := io.WriteString(client, message)
+	check(t, err)
+	expect(t, client, message)
+	check(t, client.Close())
+}
+
+// Each connection of the guest, those to the server, and the control pipe reach a process that inherits nothing, also once the supervisor
 // has closed its own sockets.
 func TestHandover(t *testing.T) {
 	t.Parallel()
@@ -333,18 +428,21 @@ func TestHandover(t *testing.T) {
 			cmd, input, output := helper(t, "copy")
 			links.Attach(cmd) // It adds nothing, so it may come late.
 
-			described, guests, _, err := links.Describe(cmd.Process)
-			if err != nil || guests == nil {
+			described, guests, servers, err := links.Describe(cmd.Process)
+			if err != nil || guests == nil || servers == nil {
 				t.Fatal(err)
 
 				return
 			}
+
+			t.Cleanup(func() { _ = servers.Close() })
 
 			_, err = io.WriteString(input, base64.StdEncoding.EncodeToString(described)+"\n")
 			check(t, err)
 			pass(t, guests, stray)
 			pass(t, guests, accepted)
 			expect(t, output, "ready\n")
+			passServer(t, servers, "from the server")
 			check(t, guests.Close())
 			check(t, links.Close())
 			check(t, control.SetDeadline(time.Now().Add(limited)))
@@ -392,6 +490,63 @@ func TestHandover(t *testing.T) {
 	}
 }
 
+// Passing guest sockets (through Export) and server sockets (through SocketFile) in turn, several times in one
+// process, delivers data on every connection.
+func TestPassBothKindsRepeatedly(t *testing.T) {
+	t.Parallel()
+
+	for _, guestNetwork := range []string{"tcp", "Hyper-V"} {
+		t.Run(guestNetwork, func(t *testing.T) {
+			t.Parallel()
+
+			// Probe once so a host without Hyper-V loopback skips before starting the helper.
+			probeGuest, probeClient := loopback(t, guestNetwork)
+			check(t, probeGuest.Close())
+			check(t, probeClient.Close())
+
+			links, control, err := proxyproc.NewLinks()
+			if err != nil || links == nil {
+				t.Fatal(err)
+
+				return
+			}
+
+			t.Cleanup(func() { _ = control.Close() })
+
+			cmd, input, _ := helper(t, "echo")
+
+			described, guests, servers, err := links.Describe(cmd.Process)
+			if err != nil || guests == nil || servers == nil {
+				t.Fatal(err)
+
+				return
+			}
+
+			check(t, links.Close())
+			t.Cleanup(func() { _, _ = guests.Close(), servers.Close() })
+
+			_, err = io.WriteString(input, base64.StdEncoding.EncodeToString(described)+"\n")
+			check(t, err)
+
+			const rounds = 8
+
+			for round := range rounds {
+				passGuest(t, guests, guestNetwork, fmt.Sprintf("guest-%d", round))
+				passServer(t, servers, fmt.Sprintf("server-%d", round))
+			}
+
+			check(t, guests.Close())
+			check(t, servers.Close())
+			check(t, control.Close())
+
+			code := ends(t, cmd)
+			if code != 0 {
+				t.Fatalf("helper exited with %d", code)
+			}
+		})
+	}
+}
+
 func TestExportNeedsASocket(t *testing.T) {
 	t.Parallel()
 
@@ -404,6 +559,11 @@ func TestExportNeedsASocket(t *testing.T) {
 	_, err := proxyproc.Export(one)
 	if err == nil {
 		t.Error("took a connection without a socket")
+	}
+
+	_, err = proxyproc.SocketFile(one)
+	if err == nil {
+		t.Error("exported a file for a connection without a socket")
 	}
 
 	guests, _, _, err := proxyinherit.Inherit(nil)

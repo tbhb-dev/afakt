@@ -9,9 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net"
-	"os"
 	"syscall"
 )
 
@@ -44,24 +42,6 @@ func Listen(ctx context.Context, path string) (net.Listener, error) {
 // that folders.PrepareDirectory gives a new one. Linux and macOS guard the socket itself
 // with its mode, and say who connects, so there it never fails.
 func CheckFolder(path string) error { return checkFolder(path) }
-
-// CheckOwner fails unless path is a Unix socket that only this user could have put there,
-// so that a client can trust who listens. Any other file, also a link to a socket, gives
-// [ErrNotSocket], and a socket that another user could have made gives [os.ErrPermission].
-// On Linux and macOS, the socket has to belong to this user. Windows doesn't say who owns
-// it, so there its folder has to pass CheckFolder.
-func CheckOwner(path string) error {
-	found, err := os.Lstat(path)
-	if err != nil {
-		return fmt.Errorf("inspect the socket: %w", err)
-	}
-
-	if found.Mode().Type() != fs.ModeSocket {
-		return ErrNotSocket
-	}
-
-	return checkOwner(path, found)
-}
 
 // Dial opens a local Unix socket within the caller's context.
 func Dial(ctx context.Context, path string) (*net.UnixConn, error) {

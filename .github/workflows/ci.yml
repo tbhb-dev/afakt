@@ -587,7 +587,7 @@ jobs:
           //internal/httpapi/admin:admin_test //internal/platform/cli:cli_test
           //cmd/afakt-next:ownworker_test //cmd/afakt-next:afakt-next_test
           //internal/modules/agents/internal/cli/...
-          ${{ runner.os == 'macOS' && '//test/integration/api:api_test' || '' }}
+          //internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test
           ${{ runner.os == 'Windows' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
@@ -641,8 +641,6 @@ jobs:
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
           ${{ runner.os == 'Windows' &&
-          '//internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test' || '' }}
-          ${{ runner.os == 'Windows' &&
           '//internal/modules/workloads/internal/adapters/vmprovider/local:local_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/platform/atomicfile:atomicfile_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/platform/health:health_test' || '' }}
@@ -650,9 +648,6 @@ jobs:
           ${{ runner.os == 'Windows' && '//internal/platform/privatefolder:privatefolder_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
-          //internal/modules/workloads/internal/adapters/workerkey/...
-          //internal/modules/workloads/internal/adapters/workerrecord:workerrecord_test
-          //internal/modules/secrets/afaktworker:afaktworker_test
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
           ${{ runner.os == 'Windows' &&
           '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
@@ -665,11 +660,15 @@ jobs:
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
+          //internal/modules/workloads/internal/adapters/workerkey/...
+          //internal/modules/workloads/internal/adapters/workerrecord:workerrecord_test
           //internal/modules/workloads/internal/adapters/workerapi:workerapi_test
           //sdk/go:go_test
+          //internal/modules/secrets/afaktworker:afaktworker_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //internal/httpapi/worker:worker_test
           //internal/httpapi/workload:workload_test //internal/httpapi/workloads:workloads_test
+          //sdk/go/common:common_test //sdk/go/worker:worker_test //sdk/go/workload:workload_test
           //internal/modules/audit:audit_test //internal/modules/audit/afaktserver:afaktserver_test
           //internal/modules/audit/audittest:audittest_test //internal/modules/audit/internal/store:store_test
           //internal/platform/testutil/cli:cli_test
@@ -711,6 +710,12 @@ jobs:
         run: >-
           bazel test --config=ci --test_filter=TestWorkerAPI
           //cmd/afakt-server-next:afakt-server-next_test
+      - name: Test the workload API of the new server
+        if: runner.os == 'macOS' || runner.os == 'Windows'
+        timeout-minutes: 20
+        run: >-
+          bazel test --config=ci --test_filter=TestWorkloadAPI
+          //cmd/afakt-server-next:afakt-server-next_test
       - name: Test the new server's limit on refused proofs
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 10
@@ -722,6 +727,12 @@ jobs:
         timeout-minutes: 10
         run: >-
           bazel test --config=ci --test_filter=TestRemove
+          //internal/modules/workloads/internal/app:app_test
+      - name: Test a report after a renewal
+        if: runner.os == 'macOS' || runner.os == 'Windows'
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci --test_filter=TestReportOpensAgain
           //internal/modules/workloads/internal/app:app_test
       # The log shows that TestLaunchd and TestSchtasks ran against the real service managers.
       - name: Test the service driver with its log

@@ -7,7 +7,6 @@ package sockets
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"strconv"
 	"syscall"
@@ -15,18 +14,6 @@ import (
 
 // The socket's mode lets only its owner connect, and a client asks who listens.
 func checkFolder(string) error { return nil }
-
-func checkOwner(_ string, found fs.FileInfo) error { return checkOwnedBy(found, os.Geteuid()) }
-
-// checkOwnedBy fails unless the file of found belongs to the user uid.
-func checkOwnedBy(found fs.FileInfo, uid int) error {
-	stat, ok := found.Sys().(*syscall.Stat_t)
-	if !ok || int(stat.Uid) != uid {
-		return fmt.Errorf("the socket belongs to another user: %w", os.ErrPermission)
-	}
-
-	return nil
-}
 
 func self() (string, error) { return "uid:" + strconv.Itoa(os.Geteuid()), nil }
 

@@ -104,7 +104,7 @@ func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
 }
 
 // startProxy starts the proxy, and hands it the document. It returns where the guest's connections go to it, and where
-// connections to the server go (nil on Windows, which passes none yet).
+// connections to the server go.
 func startProxy(
 	ctx context.Context, path string, log io.Writer, document handover.Document,
 ) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
@@ -167,10 +167,7 @@ func launchProxy(
 		err = handOver(toChild, document)
 		if err != nil {
 			_ = guests.Close()
-
-			if servers != nil {
-				_ = servers.Close()
-			}
+			_ = servers.Close()
 		}
 	}
 
