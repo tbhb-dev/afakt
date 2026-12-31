@@ -10,6 +10,7 @@ go_library(
     name = "afaktserver",
     srcs = [
         "facade.go",
+        "instance_requests.go",
         "module.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver",
@@ -30,13 +31,17 @@ go_library(
 go_test(
     name = "afaktserver_test",
     size = "small",
-    srcs = ["module_test.go"],
+    srcs = [
+        "instance_requests_test.go",
+        "module_test.go",
+    ],
     deps = [
         ":afaktserver",
         "//internal/httpapi/worker",
         "//internal/httpapi/workloads",
         "//internal/modules/audit/audittest",
         "//internal/modules/secrets",
+        "//internal/modules/workloads",
         "//internal/modules/workloads/internal/app",
         "//internal/platform/database/sqlite",
         "//internal/platform/httpserver",
