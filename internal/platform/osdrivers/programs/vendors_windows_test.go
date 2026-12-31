@@ -28,6 +28,7 @@ func TestVendorFolders(t *testing.T) {
 	want := append([]string{
 		`C:\Users\person\.local\bin`,
 		`C:\Users\person\AppData\Local\Programs\OpenAI\Codex\bin`,
+		`C:\Users\person\AppData\Local\agy\bin`,
 		`C:\Users\person\AppData\Local\Microsoft\WinGet\Links`,
 	}, system...)
 

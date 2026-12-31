@@ -13,9 +13,9 @@ import (
 )
 
 // VendorFolders are where this computer has a vendor's program, in the order of the
-// search: where Claude Code's and Codex's installers and WinGet put one for the user,
-// and then where WinGet puts one for everyone. Without an absolute home, it's only
-// the last.
+// search: where Claude Code's, Codex's and Antigravity's installers and WinGet put one
+// for the user, and then where WinGet puts one for everyone. Without an absolute home,
+// it's only the last.
 func VendorFolders(home string) []string {
 	var folders []string
 
@@ -24,6 +24,7 @@ func VendorFolders(home string) []string {
 		folders = []string{
 			filepath.Join(home, ".local", "bin"),
 			filepath.Join(local, "Programs", "OpenAI", "Codex", "bin"),
+			filepath.Join(local, "agy", "bin"),
 			filepath.Join(local, "Microsoft", "WinGet", "Links"),
 		}
 	}
