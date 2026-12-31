@@ -15,11 +15,14 @@ const (
 	// ImageNotFound and ImageInvalid say that no worker could ever run an instance.
 	ImageNotFound = "image-not-found"
 	ImageInvalid  = "image-invalid"
-	// DiskFull and the three after it only hold now, on this worker.
+	// DiskFull and the four after it only hold now, on this worker.
 	DiskFull            = "disk-full"
 	RegistryUnreachable = "registry-unreachable"
 	ImageElsewhere      = "image-in-another-cache"
 	PreparationFailed   = "preparation-failed"
+	// NoModelLink is for a workload with a model account on a worker without the
+	// server's link.sock.
+	NoModelLink = "no-model-link"
 	// NoProgress is what the server gives a preparation that got no further.
 	NoProgress = "no-progress"
 )

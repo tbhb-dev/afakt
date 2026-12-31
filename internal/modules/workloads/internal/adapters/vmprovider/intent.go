@@ -131,7 +131,7 @@ func intentOf(instance workloads.Intent) intent {
 	var record intent
 
 	record.Instance, record.Reservation, record.Attempt = instance.InstanceID, instance.Reservation, 1
-	record.Worker, record.Workload = instance.WorkerID, instance.WorkloadID
+	record.Workload = instance.WorkloadID
 	record.Image, record.ImageDigest = instance.Image, instance.ImageDigest
 	record.VCPUs, record.Memory = instance.VCPUs, instance.Memory
 	record.Workspace, record.Scratch = instance.WorkspaceBytes, instance.ScratchBytes

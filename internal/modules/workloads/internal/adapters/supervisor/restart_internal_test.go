@@ -11,6 +11,8 @@ package supervisor
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -35,17 +37,24 @@ import (
 
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
@@ -79,18 +88,18 @@ type restartCase struct {
 }
 
 // The agent of a worker that has started again gets its prompt once, with and
-// without a token. A run from before the restart and a stopped instance stay
+// without a credential. A run from before the restart and a stopped instance stay
 // refused, and no command runs for them.
 func TestSuperviseAfterWorkerRestart(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]restartCase{
-		"the new run with a token":     {token: true, stopped: false, run: 2, ran: true},
-		"the new run without a token":  {token: false, stopped: false, run: 2, ran: true},
-		"the run before with a token":  {token: true, stopped: false, run: 1, ran: false},
-		"the run before without one":   {token: false, stopped: false, run: 1, ran: false},
-		"a stopped claim with a token": {token: true, stopped: true, run: 2, ran: false},
-		"a stopped claim without one":  {token: false, stopped: true, run: 2, ran: false},
+		"the new run with a credential":     {token: true, stopped: false, run: 2, ran: true},
+		"the new run without one":           {token: false, stopped: false, run: 2, ran: true},
+		"the run before with a credential":  {token: true, stopped: false, run: 1, ran: false},
+		"the run before without one":        {token: false, stopped: false, run: 1, ran: false},
+		"a stopped claim with a credential": {token: true, stopped: true, run: 2, ran: false},
+		"a stopped claim without one":       {token: false, stopped: true, run: 2, ran: false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -118,23 +127,52 @@ func verifyRestart(t *testing.T, test restartCase) {
 		}
 	}
 
-	err := world.worker.RunInstance(ctx, instance, test.run, always)
-	if !test.ran {
+	err := world.worker.RunInstance(ctx, instance, always, world.reissue(test.run))
+
+	switch {
+	case test.run == 1:
+		world.expectNoBoot(ctx, err)
+
+		return
+	case !test.ran:
 		world.expectRefusal(ctx, err)
 
 		return
-	}
-
-	if err != nil {
+	case err != nil:
 		t.Fatal(err, world.log())
 	}
 
 	world.expectExit(ctx, test.token)
 
 	// The attempt is stored, so a later pass boots nothing.
-	err = world.worker.RunInstance(ctx, instance, test.run, always)
+	err = world.worker.RunInstance(ctx, instance, always, world.reissue(test.run))
 	if err != nil || len(world.boots()) != 1 {
 		t.Fatalf("booted again: %v, %+v", err, world.boots())
+	}
+}
+
+// reissue is the worker's request for a token of the instance in this run: the
+// server's own rule says whether it gets one.
+func (world *restart) reissue(run int64) vmprovider.Reissue {
+	return func(ctx context.Context) (handover.Access, error) {
+		_, err := world.claims.Vouch(ctx, restartWorker, run, world.created.InstanceID)
+		if err != nil {
+			return handover.Access{}, err
+		}
+
+		return world.api, nil
+	}
+}
+
+// expectNoBoot fails unless nothing booted, without a supervisor and without a
+// reason to end that the worker stored itself.
+func (world *restart) expectNoBoot(ctx context.Context, err error) {
+	world.t.Helper()
+
+	after := world.folder(ctx)
+	if err != nil || after.Marker || after.Cause != nil || after.Held ||
+		len(world.boots()) != 0 {
+		world.t.Fatalf("%v, %+v, %+v", err, after, world.boots())
 	}
 }
 
@@ -150,6 +188,8 @@ type restart struct {
 	created workloads.CreatedWorkload
 	report  workloads.Report
 	worker  vmprovider.Provider
+	// api is what a supervisor gets for the server's workload API.
+	api handover.Access
 }
 
 func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
@@ -164,11 +204,18 @@ func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 
 	var deps app.Deps
 
-	deps.Store = storetest.NewServer(opened).Store
+	server := storetest.NewServer(opened)
+	deps.Store = server.Store
+	// As every worker does before it reports.
+	err = server.Enroll(ctx, restartWorker, "studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	deps.Content = &inputObjects{mu: sync.Mutex{}, stored: map[string][]byte{}}
 	deps.CredentialTokens = fixtureTokens{}
 
-	// The folder of link.sock leaves room for the names of the other sockets.
+	// The folder of this socket leaves room for the names of the other sockets.
 	listener := localSocket(ctx, t, "link")
 
 	if listener == nil {
@@ -181,16 +228,16 @@ func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 	world.t, world.dir = t, filepath.Dir(listener.Addr().String())
 	world.reports, world.claims = app.NewReportService(deps, "test"), app.NewClaims(deps)
 	world.content = app.NewContentService(deps, restartProject, time.Now)
-	world.serveClaims(listener)
-	world.worker = world.provider(listener.Addr().String())
+	world.worker = world.provider()
 	world.create(ctx, token)
+	world.serveWorkloadAPI()
 
 	return world
 }
 
 // provider is the worker's side: its folders, the images of the offline machine,
-// the program of its supervisors, and link.sock with the server's route.
-func (world *restart) provider(link string) vmprovider.Provider {
+// and the program of its supervisors.
+func (world *restart) provider() vmprovider.Provider {
 	world.t.Helper()
 
 	self, err := os.Executable()
@@ -209,7 +256,7 @@ func (world *restart) provider(link string) vmprovider.Provider {
 		"assets",
 	)
 	worker.Logs, worker.Sockets = filepath.Join(world.dir, "logs"), filepath.Join(world.dir, "s")
-	worker.Link, worker.Managed = link, true
+	worker.Managed = true
 
 	err = errors.Join(
 		os.Symlink(self, worker.Binary),
@@ -228,12 +275,19 @@ func (world *restart) provider(link string) vmprovider.Provider {
 	return worker
 }
 
-// serveClaims serves the server's route for credentials, as link.sock does.
-func (world *restart) serveClaims(listener net.Listener) {
+// serveWorkloadAPI serves the server's own workload API over TLS, with its one
+// check of a caller, the records, and a stand-in for the check of a token's signature.
+func (world *restart) serveWorkloadAPI() {
 	world.t.Helper()
 
+	authority := spiffetest.NewAuthority(world.t, workloadapitest.Domain)
+	stand := restartAuthority{workload: world.created.WorkloadID}
+
 	handler, err := workloadapi.New(workloadapi.Deps{
-		Claims: world.claims, Log: slog.New(slog.DiscardHandler),
+		Log: slog.New(slog.DiscardHandler),
+		API: &workloadapi.API{
+			Proofs: stand, Instances: world.claims, Authority: stand, VouchClock: time.Now,
+		},
 	})
 	if err != nil || handler == nil {
 		world.t.Fatal(err)
@@ -244,16 +298,89 @@ func (world *restart) serveClaims(listener net.Listener) {
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	var protocols http.Protocols
-	protocols.SetUnencryptedHTTP2(true)
+	port := freePort(world.t)
+	certificate := authority.Server(world.t)
+	server := httpserver.New(slog.New(slog.DiscardHandler), mux, httpserver.Options{
+		Addresses: []string{port}, Caller: handler.Caller,
+		TLS: spiffe.WorkloadAPIConfig(
+			func() (*tls.Certificate, error) { return certificate, nil }),
+	})
 
-	link := new(http.Server)
-	link.Protocols, link.Handler = &protocols, mux
+	ctx, stop := context.WithCancel(context.Background())
 
-	go func() { _ = link.Serve(listener) }()
+	err = server.Start(ctx)
+	if err != nil {
+		stop()
+		world.t.Fatal(err)
+	}
 
-	world.t.Cleanup(func() { _ = link.Close() })
+	done := make(chan error, 1)
+
+	go func() { done <- server.Run(ctx) }()
+
+	world.t.Cleanup(func() {
+		stop()
+
+		err := <-done
+		if err != nil {
+			world.t.Error(err)
+		}
+	})
+
+	world.api = workloadapitest.AccessTo(world.t, authority, "https://"+port)
 }
+
+func freePort(t *testing.T) string {
+	t.Helper()
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return "" // For the nil analyzer.
+	}
+
+	address := listener.Addr().String()
+
+	err = listener.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return address
+}
+
+// restartAuthority takes the supervisor's made-up token for one of the workload's
+// first instance. It signs nothing, because no test renews.
+type restartAuthority struct{ workload string }
+
+func (a restartAuthority) Token(
+	_ context.Context, authorization secrets.Bytes, _ identity.Audience,
+) (workloadapi.Proof, error) {
+	if string(authorization.Reveal()) != "Bearer "+workloadapitest.Token {
+		return workloadapi.Proof{}, workloadapi.ErrProofRefused
+	}
+
+	return workloadapi.Proof{WorkloadID: a.workload, Instance: 1, VouchedAt: time.Now()}, nil
+}
+
+func (restartAuthority) WorkloadToken(
+	context.Context, identity.WorkloadToken,
+) (identity.Token, error) {
+	return identity.Token{}, errNotSigned
+}
+
+func (restartAuthority) WorkloadCertificate(
+	context.Context, string, secrets.Bytes,
+) (*x509.Certificate, error) {
+	return nil, errNotSigned
+}
+
+func (restartAuthority) TrustBundle(context.Context) ([]byte, error) {
+	return nil, errNotSigned
+}
+
+var errNotSigned = errors.New("this stand-in signs nothing")
 
 // image writes the workload's image into the assets, and returns its digest.
 func (world *restart) image() string {
@@ -312,7 +439,7 @@ func (world *restart) image() string {
 	return named.Digest.String()
 }
 
-// create stores the prompt, registers the worker's first run, and makes a
+// create stores the prompt, reports the worker's first run, and makes a
 // workload whose instance the server reserves for it.
 func (world *restart) create(ctx context.Context, token bool) {
 	world.t.Helper()
@@ -570,15 +697,16 @@ func (world *restart) expectExit(ctx context.Context, token bool) {
 		return
 	}
 
-	// Only a supervisor that got a token from the server sets the guest up for it.
+	// Only a supervisor that got a credential from the server sets the guest up for it.
 	github := slices.Contains(boots[0].Env, "GIT_SSL_CAINFO="+workloads.GuestCABundlePath)
 	if github != token || boots[0].CA != token {
 		world.t.Errorf("with a token: %t, got %+v", token, boots[0])
 	}
 
-	// Nothing of the token is in the worker's records and logs.
+	// Nothing of the credential or of the supervisor's token is in the worker's
+	// records and logs.
 	world.readSmall(world.dir, func(data []byte) {
-		if leaks(data) {
+		if leaks(data) || bytes.Contains(data, []byte(workloadapitest.Token)) {
 			world.t.Error(errFixtureSecret)
 		}
 	})

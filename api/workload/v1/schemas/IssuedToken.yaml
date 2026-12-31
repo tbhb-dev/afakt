@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: One new token.
+type: object
+additionalProperties: false
+required: [audience, token, expiresInSeconds]
+properties:
+  audience: {$ref: ./Audience.yaml}
+  token: {$ref: ../../../common/v1/schemas/SignedToken.yaml}
+  expiresInSeconds:
+    description: How long the token works, counted from the arrival of the answer.
+    type: integer
+    minimum: 1
+    maximum: 86400

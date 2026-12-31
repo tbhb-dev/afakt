@@ -17,7 +17,8 @@ const (
 	envSecret = "hunter2-made-up"
 	specVCPUs = 4
 	// spec has parts that a preparation must never show.
-	privateSpec = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"repository":
+	privateSpec = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"llmProfile":
+		"claude-code:primary","repository":
 		{"folder":"/home/someone/code"},"input":"private","containers":[{"name":"main",
 		"image":"example.test/tools:1","command":["deploy"],
 		"env":[{"name":"TOKEN","value":"` + envSecret + `"}]}]}`
@@ -68,6 +69,7 @@ func checkPreparation(t *testing.T, fixture reservations) {
 		Memory:         "8GiB",
 		WorkspaceBytes: 0,
 		ScratchBytes:   0,
+		ModelAccount:   true,
 	}
 
 	for range 2 {
@@ -79,6 +81,17 @@ func checkPreparation(t *testing.T, fixture reservations) {
 		}
 
 		claimWith(t, fixture.records, claim)
+	}
+
+	// Without a model account in the spec, the worker hears of none.
+	fixture.describe(ctx, t, instance,
+		strings.Replace(privateSpec, "claude-code:primary", "", 1))
+
+	got, err := fixture.records.Preparation(ctx, claim)
+	must(t, err)
+
+	if got.ModelAccount {
+		t.Errorf("a model account without one in the spec: %+v", got)
 	}
 
 	fixture.describe(ctx, t, instance, `{"containers":"`+envSecret+`"}`)
@@ -94,7 +107,10 @@ func checkPreparation(t *testing.T, fixture reservations) {
 	older.Reservation++
 	run.Run++
 
-	for _, refused := range []workloads.Claim{older, run, other.claim(instance)} {
+	_, err = fixture.records.Preparation(ctx, other.claim(instance))
+	wantError(t, err, workloads.ErrWorkloadNotFound)
+
+	for _, refused := range []workloads.Claim{older, run} {
 		_, err := fixture.records.Preparation(ctx, refused)
 		if !errors.Is(err, workloads.ErrClaimRefused) {
 			t.Errorf("%+v: got %v", refused, err)

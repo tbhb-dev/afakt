@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Which server a worker has.
+type: object
+additionalProperties: false
+properties:
+  server:
+    description: The server, unless the worker has none.
+    $ref: ./WorkerServer.yaml

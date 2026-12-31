@@ -122,8 +122,14 @@ func checkWhoMaySend(t *testing.T, fixture *partFixture) {
 		sent := part(instance, workloads.Stdout, 0, data)
 		change(&sent)
 
+		want := workloads.ErrOutputRefused
+		// Another worker's instance, and one without a worker, don't exist for it.
+		if name == "the wrong worker" || name == "an instance before a claim" {
+			want = workloads.ErrWorkloadNotFound
+		}
+
 		_, err := fixture.send(ctx, sent, data)
-		if !errors.Is(err, workloads.ErrOutputRefused) {
+		if !errors.Is(err, want) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}

@@ -17,7 +17,11 @@ import (
 )
 
 // The prefixes of the IDs that a record has.
-const secretPrefix, grantPrefix, launchPrefix = "secret", "grant", "agent_launch"
+const (
+	secretPrefix, grantPrefix, launchPrefix = "secret", "grant", "agent_launch"
+	workerPrefix, workerTokenPrefix         = "worker", "worker_token"
+	instancePrefix                          = "workload_instance"
+)
 
 var (
 	errKind = errors.New("unknown kind of audit action")
@@ -35,7 +39,12 @@ var (
 func (s *Store) Write(ctx context.Context, record audit.Record) error {
 	var err error
 
-	switch record.Action.Kind {
+	kind := record.Action.Kind
+	if record.Rule != "" {
+		kind = audit.After // A refusal is written after it, whatever the action.
+	}
+
+	switch kind {
 	case audit.Change:
 		err = s.join(ctx, record)
 	case audit.After:
@@ -48,7 +57,7 @@ func (s *Store) Write(ctx context.Context, record audit.Record) error {
 	case audit.HandOver, audit.Act:
 		err = s.alone(ctx, record)
 	default:
-		err = fmt.Errorf("%w: %q", errKind, record.Action.Kind)
+		err = fmt.Errorf("%w: %q", errKind, kind)
 	}
 
 	if err != nil {
@@ -126,18 +135,23 @@ func (s *Store) alone(ctx context.Context, record audit.Record) error {
 func (s *Store) insert(
 	ctx context.Context, transaction database.Querier, record audit.Record,
 ) error {
-	secret, secretErr := s.db.ID(secretPrefix, record.SecretID)
+	secret, secretErr := s.db.OptionalID(secretPrefix, record.SecretID)
 	grant, grantErr := s.db.OptionalID(grantPrefix, record.GrantID)
 	launch, launchErr := s.db.OptionalID(launchPrefix, record.LaunchID)
+	worker, workerErr := s.db.OptionalID(workerPrefix, record.WorkerID)
+	token, tokenErr := s.db.OptionalID(workerTokenPrefix, record.WorkerTokenID)
+	instance, instanceErr := s.db.OptionalID(instancePrefix, record.WorkloadInstanceID)
 
-	err := errors.Join(secretErr, grantErr, launchErr)
+	err := errors.Join(secretErr, grantErr, launchErr, workerErr, tokenErr, instanceErr)
 	if err != nil {
 		return fmt.Errorf("prepare: %w", err)
 	}
 
 	const query = `INSERT INTO audit_events
-		(action, kind, secret_id, version, actor, grant_id, part, purpose, launch_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`
+		(action, kind, secret_id, version, actor, grant_id, part, purpose, launch_id,
+		worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
+		workload_instance_id, token_jti)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`
 
 	_, err = transaction.ExecContext(
 		ctx,
@@ -145,12 +159,23 @@ func (s *Store) insert(
 		record.Action.Name,
 		record.Action.Kind,
 		secret,
-		record.Version,
+		// Only a record of a secret has a version, and it always has one.
+		sql.Null[uint64]{V: record.Version, Valid: secret.Valid || record.Version != 0},
 		database.Optional(record.Actor),
 		grant,
 		database.Optional(record.Part),
 		database.Optional(record.Purpose),
 		launch,
+		worker,
+		token,
+		database.Optional(record.Name),
+		database.Optional(record.Address),
+		database.Optional(record.KeySHA256),
+		database.Optional(record.Serial),
+		database.Optional(record.Rule),
+		sql.Null[uint64]{V: record.Count, Valid: record.Count != 0},
+		instance,
+		database.Optional(record.TokenJTI),
 	)
 	if err != nil {
 		return fmt.Errorf("insert: %w", err)
@@ -253,7 +278,8 @@ func (s *Store) query(wanted audit.Query) (string, []any, error) {
 	}
 
 	statement := `SELECT action, kind, secret_id, version, actor, grant_id, part, purpose,
-		launch_id, created_at FROM audit_events`
+		launch_id, worker_id, worker_token_id, name, address, key_sha256, serial, rule, count,
+		workload_instance_id, token_jti, created_at FROM audit_events`
 	if len(conditions) > 0 {
 		statement += " WHERE " + strings.Join(conditions, " AND ")
 	}
@@ -265,31 +291,47 @@ func (s *Store) query(wanted audit.Query) (string, []any, error) {
 
 func (s *Store) scan(rows *sql.Rows) (audit.Entry, error) {
 	var (
-		entry                               audit.Entry
-		secret                              string
-		actor, grant, part, purpose, launch sql.NullString
-		created                             database.Time
+		entry                                       audit.Entry
+		secret, actor, grant, part, purpose, launch sql.NullString
+		worker, token, name, address, key           sql.NullString
+		serial, rule, instance, jti                 sql.NullString
+		version, count                              sql.Null[uint64]
+		created                                     database.Time
 	)
 
-	err := rows.Scan(&entry.Action.Name, &entry.Action.Kind, &secret, &entry.Version, &actor,
-		&grant, &part, &purpose, &launch, &created)
+	err := rows.Scan(&entry.Action.Name, &entry.Action.Kind, &secret, &version, &actor,
+		&grant, &part, &purpose, &launch, &worker, &token, &name, &address, &key, &serial,
+		&rule, &count, &instance, &jti, &created)
 	if err != nil {
 		return audit.Entry{}, fmt.Errorf("scan: %w", err)
 	}
 
-	var secretErr, grantErr, launchErr error
+	public := func(prefix string, kept sql.NullString, problems *error) string {
+		if !kept.Valid {
+			return ""
+		}
 
-	entry.SecretID, secretErr = s.db.PublicID(secretPrefix, secret)
-	if grant.Valid {
-		entry.GrantID, grantErr = s.db.PublicID(grantPrefix, grant.String)
+		identifier, err := s.db.PublicID(prefix, kept.String)
+		*problems = errors.Join(*problems, err)
+
+		return identifier
 	}
 
-	if launch.Valid {
-		entry.LaunchID, launchErr = s.db.PublicID(launchPrefix, launch.String)
-	}
+	var problems error
 
+	entry.SecretID = public(secretPrefix, secret, &problems)
+	entry.GrantID = public(grantPrefix, grant, &problems)
+	entry.LaunchID = public(launchPrefix, launch, &problems)
+	entry.WorkerID = public(workerPrefix, worker, &problems)
+	entry.WorkerTokenID = public(workerTokenPrefix, token, &problems)
+	entry.WorkloadInstanceID = public(instancePrefix, instance, &problems)
+	entry.TokenJTI = jti.String
+
+	entry.Version, entry.Count = version.V, count.V
 	entry.Actor, entry.Part, entry.Purpose = actor.String, part.String, purpose.String
+	entry.Name, entry.Address, entry.KeySHA256 = name.String, address.String, key.String
+	entry.Serial, entry.Rule = serial.String, rule.String
 	entry.At = created.Time
 
-	return entry, errors.Join(secretErr, grantErr, launchErr)
+	return entry, problems
 }

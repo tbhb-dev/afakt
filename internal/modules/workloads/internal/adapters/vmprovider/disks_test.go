@@ -691,7 +691,7 @@ func TestBootFailsBeforeMarker(t *testing.T) {
 			ctx = ended
 		}
 
-		err := provider.bootOnce(ctx, instance, 1, free, launch)
+		err := provider.bootOnce(ctx, instance, free, launch)
 		cause := storedCause(t, instance.Dir)
 
 		if !errors.Is(err, test.failure) || cause != test.cause || boots.count != 1 {
@@ -764,7 +764,7 @@ func assertNoBoot(
 
 	var boots launches
 
-	err := provider.bootOnce(t.Context(), instance, 1, room, boots.launch)
+	err := provider.bootOnce(t.Context(), instance, room, boots.launch)
 	if boots.count != 0 {
 		t.Fatalf("boots = %d, want 0", boots.count)
 	}
@@ -819,9 +819,9 @@ func TestBootOrders(t *testing.T) {
 		for _, event := range events {
 			switch event {
 			case "boot it":
-				_ = provider.bootOnce(t.Context(), instance, 1, free, boots.launch)
+				_ = provider.bootOnce(t.Context(), instance, free, boots.launch)
 			case "crashes":
-				_ = provider.bootOnce(ended, instance, 1, free, boots.launch)
+				_ = provider.bootOnce(ended, instance, free, boots.launch)
 			case "fails":
 				boots.failure = errFull
 			case "stop it":

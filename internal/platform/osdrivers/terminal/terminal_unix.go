@@ -18,6 +18,16 @@ import (
 // Tells the errortype analyzer that unix.Errno is compared by value.
 var _ error = unix.Errno(0)
 
+// The controlling terminal reads and writes.
+func open() (*os.File, *os.File, error) {
+	terminal, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open the terminal: %w", err)
+	}
+
+	return terminal, terminal, nil
+}
+
 func check(terminal int) error {
 	if terminal < 0 || terminal >= unix.FD_SETSIZE {
 		return fmt.Errorf("wait for file descriptor %d: %w", terminal, unix.EINVAL)

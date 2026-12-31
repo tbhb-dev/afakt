@@ -5,7 +5,27 @@
 
 package filestest
 
-import "io/fs"
+import (
+	"io/fs"
+	"os"
+	"testing"
+)
+
+const othersRead = 0o044 // The group and everybody else.
 
 // HasMode reports whether the file has these permission bits.
 func HasMode(info fs.FileInfo, want fs.FileMode) bool { return info.Mode().Perm() == want }
+
+// LetOthersRead gives every user of the computer the right to read path.
+func LetOthersRead(tb testing.TB, path string) {
+	tb.Helper()
+
+	info, err := os.Stat(path)
+	if err == nil {
+		err = os.Chmod(path, info.Mode().Perm()|othersRead)
+	}
+
+	if err != nil {
+		tb.Fatal(err)
+	}
+}

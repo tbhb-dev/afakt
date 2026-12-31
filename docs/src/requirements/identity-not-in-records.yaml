@@ -19,4 +19,9 @@ x-afakt-verification:
     method: test
     level: part
     platforms: [macOS, Linux, Windows]
-    shows: "For the worker's side, `TestNoSecretInText` searches each log line and error of a join, a renewal, and their failures for the pasted string, the token, the statements, the keys, and the certificate requests, with a server that repeats what it gets. No program uses that side before W7, which switches all workers at once."
+    shows: "For the worker's side, `TestNoSecretInText` searches each log line and error of a join, a renewal, and their failures. It looks for the pasted string, the token, the statements, the keys, and the certificate requests. Its server repeats what it gets."
+  running-worker:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPINoSecretOfAProgramInARecord` of `cmd/afakt-server-next` searches what a running worker and server write during a join, a renewal, a leave, and a removal."

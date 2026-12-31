@@ -36,6 +36,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
@@ -107,7 +108,8 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
-	instance.Receipt.LLMProfile = ""
+	// Without a model account, there's no link.sock, and the proxy takes that.
+	instance.Receipt.LLMProfile, instance.ServerSocket = "", ""
 
 	booted, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || booted == nil {
@@ -416,17 +418,15 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		return absent
 	}
 
-	fixture.serveLink(server, status)
+	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
+	api := workloadapitest.Serve(fixture.t, credentialsAPI(status))
+
 	return vmprovider.Boot{
-		ID: "wl_1",
-		Claim: workloads.Claim{
-			InstanceID:  "instance-1",
-			WorkerID:    "worker-1",
-			Run:         13,
-			Reservation: 31,
-		},
+		ID:           "wl_1",
+		InstanceID:   "instance-1",
+		Access:       api.Access,
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
@@ -471,7 +471,22 @@ func containerCreate() workloads.GuestContainer {
 	}
 }
 
-func (fixture *world) serveLink(server net.Listener, status int) {
+// credentialsAPI is the workload API's route for credentials, which answers only the
+// supervisor's own token.
+func credentialsAPI(status int) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/v1/workload-instances/instance-1/credentials" {
+			writer.WriteHeader(http.StatusNotFound)
+
+			return
+		}
+
+		refuseOrSendCredentials(writer, request, status)
+	})
+}
+
+// serveLink serves link.sock, which has the route for models.
+func (fixture *world) serveLink(server net.Listener) {
 	fixture.t.Helper()
 
 	var protocols http.Protocols
@@ -482,8 +497,6 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/workload-instances/instance-1/credentials":
-			refuseOrSendCredentials(writer, request, status)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:

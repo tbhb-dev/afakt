@@ -75,8 +75,8 @@ type ClaimStore interface {
 	// and what the instance needs. It fails with [workloads.ErrWorkloadNotFound]
 	// for an instance that doesn't exist. A worker without a row reads as removed.
 	ReadPreparation(ctx context.Context, claim workloads.Claim) (PreparationRow, error)
-	// ReadCredentials takes one snapshot of the instance, its spec and the sender.
-	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+	// ReadHeld takes one snapshot of the instance, its spec and the sender.
+	ReadHeld(ctx context.Context, claim workloads.Claim) (HeldRow, error)
 	// ReadCurrentInstance reads, without a lock, the instance with this number if
 	// it's the workload's newest, it hasn't ended, and a worker that nobody has
 	// removed has claimed it. It fails with [workloads.ErrInstanceNotCurrent].
@@ -84,8 +84,8 @@ type ClaimStore interface {
 		workloads.CurrentInstance, error)
 }
 
-// CredentialRow is the snapshot against which an instance's credentials are read.
-type CredentialRow struct {
+// HeldRow is the snapshot against which an instance's input is read.
+type HeldRow struct {
 	Instance domain.InstanceRecord
 	Worker   domain.WorkerRow
 	Spec     workloads.StoredSpec
@@ -119,13 +119,10 @@ type StopStore interface {
 type ReportStore interface {
 	InstanceRows
 
-	// LockOrRegisterWorker locks the row of the report's worker. Without one, it
-	// writes one from the report, and registered is true. It fails with
-	// [workloads.ErrNameInUse].
-	LockOrRegisterWorker(ctx context.Context, report workloads.Report) (
-		row domain.WorkerRow, registered bool, err error)
-	// SaveWorker writes a newer report on a locked worker. It fails with
-	// [workloads.ErrNameInUse].
+	// LockWorker locks a worker's row, also one of a removed worker. It fails with
+	// [workloads.ErrWorkerNotFound] without a row.
+	LockWorker(ctx context.Context, workerID string) (domain.WorkerRow, error)
+	// SaveWorker writes a newer report on a locked worker. It leaves the name alone.
 	SaveWorker(ctx context.Context, report workloads.Report) error
 	// OpenInstances returns the reserved and claimed instances of a locked worker, in
 	// the order of their workloads' IDs. None of them changes its state while the
@@ -228,8 +225,8 @@ type ContentRecords interface {
 
 // InputRecords is what sending a claimed instance's input reads.
 type InputRecords interface {
-	// ReadCredentials is that of [ClaimStore].
-	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+	// ReadHeld is that of [ClaimStore].
+	ReadHeld(ctx context.Context, claim workloads.Claim) (HeldRow, error)
 	// StoredInput returns the record of an available input. It fails with
 	// [workloads.ErrContentDamaged] without one.
 	StoredInput(ctx context.Context, id string) (workloads.Content, error)
