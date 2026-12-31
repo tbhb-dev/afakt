@@ -108,19 +108,19 @@ func New(server Deps) (*Module, error) {
 	reports := app.NewReportService(deps, server.Version)
 
 	return &Module{
-		deps:    deps,
-		claims:  app.NewClaims(deps),
-		reports: reports,
-		workers: app.NewDirectory(deps, server.Version, reports),
-		records: app.NewWorkloadReader(deps),
-		lister:  saved,
-		content: app.NewContentService(deps, server.Project, time.Now),
-		images:  signedImages(server, server.Log),
-		project: server.Project,
-		log:     server.Log,
+		deps:     deps,
+		claims:   app.NewClaims(deps),
+		reports:  reports,
+		workers:  app.NewDirectory(deps, server.Version, reports),
+		records:  app.NewWorkloadReader(deps),
+		lister:   saved,
+		content:  app.NewContentService(deps, server.Project, time.Now),
+		images:   signedImages(server, server.Log),
+		project:  server.Project,
+		log:      server.Log,
 		requests: requests,
-		stopped: stopped,
-		stop:    sync.OnceFunc(func() { close(stopped) }),
+		stopped:  stopped,
+		stop:     sync.OnceFunc(func() { close(stopped) }),
 	}, nil
 }
 

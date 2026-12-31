@@ -142,7 +142,7 @@ func (c *creating) refused(t *testing.T, err error, reason, image string, words 
 // otherProcessor is a CPU type that this computer doesn't have.
 func otherProcessor() string {
 	if runtime.GOARCH == "arm64" {
-		return "amd64"
+		return amd64
 	}
 
 	return "arm64"
@@ -349,7 +349,7 @@ func TestCreateRepeated(t *testing.T) {
 	request := workloads.CreateWorkloadRequest{
 		ProjectID: "", Name: "", RequestKey: "one", TTL: time.Hour,
 		Spec: workloads.JobSpec{
-			Type:      "job",
+			Type:      jobType,
 			Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: private(server.index.Digest.String()), Command: []string{},
@@ -366,8 +366,8 @@ func TestCreateRepeated(t *testing.T) {
 
 	var report workloads.Report
 
-	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000004", "desktop", testVersion
-	report.OS, report.Architecture, report.Run, report.Sequence = "windows", "amd64", 1, 1
+	report.ID, report.Name, report.Version = workerID, desktop, testVersion
+	report.OS, report.Architecture, report.Run, report.Sequence = "windows", amd64, 1, 1
 	report.IsolationLevel, report.NotReadyReason = workloads.HyperVGroup, "TakesNoLaunchesYet"
 
 	_, err = server.module.Reports().Report(t.Context(), report)

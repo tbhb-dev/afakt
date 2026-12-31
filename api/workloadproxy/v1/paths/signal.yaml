@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: signalContainer
+  summary: Send a signal to the main container.
+  description: Sends the signal to the main container's first process.
+  requestBody:
+    required: true
+    description: The signal.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/Signal.yaml}
+  responses:
+    '204':
+      description: The guest has the signal.
+    default:
+      description: The guest didn't take it.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: A signal grants no credential and changes no record.

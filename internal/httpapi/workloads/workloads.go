@@ -262,14 +262,19 @@ func invalid() error {
 		"the request isn't valid")
 }
 
-// failure answers an error of the module. An error without an answer here is a
-// failure of the server.
-func failure(err error) error {
+// detailedRefusal answers an error about the image or a credential, or returns nil.
+func detailedRefusal(err error) error {
 	if refused, ok := errors.AsType[*workloads.RefusedImageError](err); ok {
 		return imageRefusal(refused)
 	}
 
-	answer := credentialFailure(err)
+	return credentialFailure(err)
+}
+
+// failure answers an error of the module. An error without an answer here is a
+// failure of the server.
+func failure(err error) error {
+	answer := detailedRefusal(err)
 	if answer != nil {
 		return answer
 	}
