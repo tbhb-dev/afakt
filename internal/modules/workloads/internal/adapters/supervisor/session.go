@@ -334,67 +334,53 @@ func (f *follower) run(ctx context.Context, received *inbox) error {
 		case <-identityEnded:
 			return f.identityOver()
 		case said, open := <-received.messages:
-			if !open {
-				select {
-				case <-identityEnded:
-					return f.identityOver()
-				default:
-					return f.lost(ctx, received.err)
-				}
-			}
-
-			if said.Kind == workloads.ProxyDisconnected {
-				return f.disconnected(said.Problem)
-			}
-
-			err := f.take(said)
-			if err != nil {
+			done, err := f.handleMessage(ctx, received, identityEnded, said, open)
+			if done {
 				return err
 			}
 		case err := <-f.session.orders.broken:
-			select {
-			case <-identityEnded:
-				return f.identityOver()
-			default:
-				return err
-			}
+			return f.identityOr(identityEnded, err)
 		case <-f.drain:
-			f.closeOutput()
-			logLine(
-				f.log,
-				"main output is incomplete: it didn't end within",
-				f.limit,
-				"of the exit",
-			)
-			f.report()
+			f.drainExpired()
 		case <-ctx.Done():
 			return f.lost(ctx, nil)
 		}
 	}
 }
 
-// identityOver ends the proxy at once so its credentials are gone, records the reason
-// where the worker looks for it, and returns the error that ends the VM without grace.
-func (f *follower) identityOver() error {
-	reason, err := f.session.identity.reason()
-	f.session.proxy.kill()
-	f.session.cancel()
-	<-f.session.proxy.done
+func (f *follower) handleMessage(
+	ctx context.Context,
+	received *inbox,
+	identityEnded <-chan struct{},
+	said workloads.ProxyMessage,
+	open bool,
+) (bool, error) {
+	if !open {
+		return true, f.identityOr(identityEnded, f.lost(ctx, received.err))
+	}
 
-	recordEndCause(f.session.cause, reason, f.log)
+	if said.Kind == workloads.ProxyDisconnected {
+		return true, f.disconnected(said.Problem)
+	}
 
-	return err
+	err := f.take(said)
+
+	return err != nil, err
 }
 
-func recordEndCause(record func(string) error, reason string, log io.Writer) {
-	if record == nil {
-		return
+func (f *follower) identityOr(identityEnded <-chan struct{}, fallback error) error {
+	select {
+	case <-identityEnded:
+		return f.identityOver()
+	default:
+		return fallback
 	}
+}
 
-	err := record(reason)
-	if err != nil {
-		logLine(log, "record the reason of the end:", err)
-	}
+func (f *follower) drainExpired() {
+	f.closeOutput()
+	logLine(f.log, "main output is incomplete: it didn't end within", f.limit, "of the exit")
+	f.report()
 }
 
 // take acts on one message.

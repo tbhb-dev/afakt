@@ -6,6 +6,7 @@ package supervisor
 // The supervisor's renewal of its own token and of its proxy's tokens for one instance.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -54,39 +55,39 @@ type runningIdentity struct {
 }
 
 func runIdentity(
-	ctx context.Context, s Supervisor, instance vmprovider.Boot,
+	ctx context.Context, sup Supervisor, instance vmprovider.Boot,
 ) (*runningIdentity, error) {
 	grant, err := grantOf(instance.Access)
 	if err != nil {
 		return nil, err
 	}
 
-	worker := &noWorker{log: s.Stderr, once: sync.Once{}, expired: atomic.Bool{}}
+	worker := &noWorker{log: sup.Stderr, once: sync.Once{}, expired: atomic.Bool{}}
 
-	connect := s.Connect
+	connect := sup.Connect
 	if connect == nil {
 		connect = serverlink.StartHTTP2
 	}
 
-	id, err := NewIdentity(IdentityConfig{
+	identity, err := NewIdentity(IdentityConfig{
 		Start:   grant,
 		Models:  instance.Receipt.LLMProfile != "",
 		Worker:  worker,
-		Dial:    s.dialer(),
+		Dial:    sup.dialer(),
 		Connect: connect,
-		Log:     s.Stderr,
-		Clock:   s.clock(),
+		Log:     sup.Stderr,
+		Clock:   cmp.Or[serverlink.Clock](sup.Clock, serverlink.SystemClock{}),
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	running := &runningIdentity{identity: id, worker: worker, done: make(chan struct{})}
+	running := &runningIdentity{identity: identity, worker: worker, done: make(chan struct{})}
 
 	go func() {
 		defer close(running.done)
 
-		_ = id.Run(ctx)
+		_ = identity.Run(ctx)
 	}()
 
 	return running, nil
@@ -102,6 +103,30 @@ func (r *runningIdentity) reason() (string, error) {
 	}
 
 	return workloads.InstanceEndedReason, ErrInstanceEnded
+}
+
+// identityOver ends the proxy at once so its credentials are gone, records the reason
+// where the worker looks for it, and returns the error that ends the VM without grace.
+func (f *follower) identityOver() error {
+	reason, err := f.session.identity.reason()
+	f.session.proxy.kill()
+	f.session.cancel()
+	<-f.session.proxy.done
+
+	recordEndCause(f.session.cause, reason, f.log)
+
+	return err
+}
+
+func recordEndCause(record func(string) error, reason string, log io.Writer) {
+	if record == nil {
+		return
+	}
+
+	err := record(reason)
+	if err != nil {
+		logLine(log, "record the reason of the end:", err)
+	}
 }
 
 // grantOf turns the worker's document from the handover pipe into the identity's

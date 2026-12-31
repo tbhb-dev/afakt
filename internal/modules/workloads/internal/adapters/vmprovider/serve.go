@@ -316,6 +316,7 @@ func (plan boot) modelSocket() string {
 
 	return plan.Model.Socket
 }
+
 // supervise ends the VM when someone asks, when the VM has ended by itself, or
 // when the guest closes its end. A silent guest only gets a line in the log. An
 // end that nobody asked for returns [errEnded] with the reason.

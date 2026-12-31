@@ -108,6 +108,7 @@ func decodeAccess(from io.Reader) (Access, error) {
 	err := json.UnmarshalDecode(jsontext.NewDecoder(io.LimitReader(from, MaxAccess)), &got,
 		json.RejectUnknownMembers(true))
 	expiresIn := time.Duration(got.ExpiresInMs) * time.Millisecond
+
 	if err != nil || got.Token == "" || got.ExpiresInMs <= 0 || expiresIn > maxAccessLifetime ||
 		got.TrustDomain == "" || len(got.TrustBundle) == 0 || got.Origin == "" {
 		return Access{}, errAccess

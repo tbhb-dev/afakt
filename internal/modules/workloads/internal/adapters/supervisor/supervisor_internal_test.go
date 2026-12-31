@@ -35,15 +35,19 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workloadapi/workloadapitest"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
-	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	workloadsdk "go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 const (
-	testToken    = "test-token-which-must-stay-out-of-the-guest"
-	proxyFixture = "proxy-test-github"
-	testLimit    = 10 * time.Second
-	testProfile  = "claude-code:main"
+	testToken          = "test-token-which-must-stay-out-of-the-guest"
+	proxyFixture       = "proxy-test-github"
+	testLimit          = 10 * time.Second
+	testProfile        = "claude-code:main"
+	fixtureRenewalPath = "/v1/token"
+	fixtureCredsPath   = "/v1/workload-instances/instance-1/credentials"
+	fixtureLLMPath     = "/v1/llm/requests"
+	fixtureGitHubHost  = "api.github.com"
+	fixtureShellPath   = "/bin/sh"
 )
 
 var (
@@ -91,7 +95,7 @@ func TestSuperviseNormalUse(t *testing.T) {
 		proxy func(*testing.T, string) string
 	}{
 		{"model with the built proxy", egress.ModelName, realProxy},
-		{"GitHub with a test dialer in the proxy subprocess", "api.github.com", fixtureProxy},
+		{"GitHub with a test dialer in the proxy subprocess", fixtureGitHubHost, fixtureProxy},
 	} {
 		t.Run(variant.name, func(t *testing.T) {
 			t.Parallel()
@@ -424,22 +428,15 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 	fixture.serveLink(server)
 	fixture.serveGuest(ctx, guest)
 
-	authority := spiffetest.NewAuthority(fixture.t, workloadapitest.Domain)
+	var bundle []byte
 
-	bundle, err := authority.Bundle(fixture.t).Marshal()
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	origin := workloadapitest.Listen(
-		fixture.t, loopback, authority.Server(fixture.t), fixture.workloadAPI(status, bundle),
-	)
-	access := workloadapitest.AccessTo(fixture.t, authority, origin)
+	api := workloadapitest.Serve(fixture.t, fixture.workloadAPI(status, &bundle))
+	bundle = api.Access.TrustBundle
 
 	return vmprovider.Boot{
 		ID:           "wl_1",
 		InstanceID:   "instance-1",
-		Access:       access,
+		Access:       api.Access,
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
@@ -459,7 +456,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Deadline:   time.Time{},
 			ExpiresAt:  time.Time{},
 			Stopped:    false,
-			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
+			Command:    []string{fixtureShellPath, "-c", "run the claimed command"},
 			LLMProfile: testProfile,
 			Workspace:  nil,
 
@@ -475,7 +472,7 @@ func containerCreate() workloads.GuestContainer {
 		Disk:   "image",
 		Digest: "sha256:" + strings.Repeat("a", 64),
 		User:   "1000",
-		Args:   []string{"/bin/sh", "-c", "run the claimed command"},
+		Args:   []string{fixtureShellPath, "-c", "run the claimed command"},
 		Security: workloads.GuestSecurity{
 			Main: "none",
 			Exec: "none",
@@ -488,12 +485,12 @@ func containerCreate() workloads.GuestContainer {
 
 // workloadAPI is the workload API's routes for tokens, credentials, and the workspace,
 // which answer only the supervisor's own token.
-func (fixture *world) workloadAPI(status int, bundle []byte) http.Handler {
+func (fixture *world) workloadAPI(status int, bundle *[]byte) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/token":
-			answerFixtureToken(writer, request, bundle, tokenOf(1), 300)
-		case "/v1/workload-instances/instance-1/credentials":
+		case fixtureRenewalPath:
+			answerFixtureToken(writer, request, *bundle, tokenOf(1), 300)
+		case fixtureCredsPath:
 			refuseOrSendCredentials(writer, request, status)
 		case "/v1/workload-instances/instance-1/workspace":
 			fixture.takeRecord(writer, request)
@@ -531,9 +528,17 @@ func answerFixtureToken(
 		}},
 		TrustBundle: bundle,
 	}
+
+	encoded, err := json.Marshal(answer)
+	if err != nil {
+		writer.WriteHeader(http.StatusInternalServerError)
+
+		return
+	}
+
 	writer.Header().Set("Content-Type", "application/json")
 	writer.Header().Set("Cache-Control", "no-store")
-	_ = json.MarshalWrite(writer, answer)
+	_, _ = writer.Write(encoded)
 }
 
 // serveLink serves link.sock, which has the route for models.
@@ -548,7 +553,7 @@ func (fixture *world) serveLink(server net.Listener) {
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/llm/requests":
+		case fixtureLLMPath:
 			answerModel(writer, request)
 		default:
 			writer.WriteHeader(http.StatusNotFound)

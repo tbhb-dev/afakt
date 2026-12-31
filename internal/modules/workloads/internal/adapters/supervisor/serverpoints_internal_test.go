@@ -97,11 +97,11 @@ func troubles(t *testing.T, world *linked) []string {
 	return failures
 }
 
-// Point 1, for the programs: the built proxy gets its tokens, and they're in no argument, variable, or file.
-func TestTheProgramsKeepNoToken(t *testing.T) {
-	t.Parallel()
+func serveTokenFixture(
+	t *testing.T, holdAfterFirst <-chan struct{},
+) (*serverlinktest.Server, []byte, *atomic.Int64) {
+	t.Helper()
 
-	ctx, fixture := newWorld(t, realProxy)
 	authority := spiffetest.NewAuthority(t, serverDomain)
 
 	bundle, err := authority.Bundle(t).Marshal()
@@ -109,24 +109,44 @@ func TestTheProgramsKeepNoToken(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var issued, connected atomic.Int64
+	var issued atomic.Int64
 
 	server := serverlinktest.NewServer(t, authority.Server(t))
 	server.Answer(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/token":
-			n := int(issued.Add(1))
-			answerFixtureToken(writer, request, bundle, tokenOf(n), 60)
-		case "/v1/workload-instances/instance-1/credentials":
+		case fixtureRenewalPath:
+			count := int(issued.Add(1))
+			if holdAfterFirst != nil && count > 1 {
+				select {
+				case <-holdAfterFirst:
+				case <-request.Context().Done():
+				}
+
+				return
+			}
+
+			answerFixtureToken(writer, request, bundle, tokenOf(count), 60)
+		case fixtureCredsPath:
 			refuseOrSendCredentials(writer, request, http.StatusOK)
 		default:
 			writer.WriteHeader(http.StatusNotFound)
 		}
 	})
 
+	return server, bundle, &issued
+}
+
+// Point 1, for the programs: the built proxy gets its tokens, and they're in no argument, variable, or file.
+func TestTheProgramsKeepNoToken(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	server, bundle, issued := serveTokenFixture(t, nil)
+
+	var connected atomic.Int64
+
 	instance := fixture.instance(ctx, http.StatusOK)
-	instance.Access.TrustDomain = serverDomain
-	instance.Access.TrustBundle = bundle
+	instance.Access.TrustDomain, instance.Access.TrustBundle = serverDomain, bundle
 	instance.Access.Origin = "https://" + server.Address
 
 	fixture.supervisor.Dial = func(
@@ -281,7 +301,7 @@ func TestAGuestsRequestChoosesNothing(t *testing.T) {
 	requests := world.server.Requests()
 	last := requests[len(requests)-1]
 
-	if last.Host != world.address() || last.Path != "/v1/llm/requests" ||
+	if last.Host != world.address() || last.Path != fixtureLLMPath ||
 		!slices.Equal(last.Header["Authorization"], []string{"Bearer " + tokenOf(got.number)}) {
 		t.Errorf("the server got %+v", last)
 	}
@@ -1008,44 +1028,16 @@ func TestAStopOfTheWorkloadEndsTheProxyAtOnce(t *testing.T) {
 	t.Parallel()
 
 	ctx, fixture := newWorld(t, realProxy)
-	authority := spiffetest.NewAuthority(t, serverDomain)
-
-	bundle, err := authority.Bundle(t).Marshal()
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	release := make(chan struct{})
+
 	t.Cleanup(func() { close(release) })
 
-	var issued, dialing atomic.Int64
+	server, bundle, issued := serveTokenFixture(t, release)
 
-	server := serverlinktest.NewServer(t, authority.Server(t))
-	server.Answer(func(writer http.ResponseWriter, request *http.Request) {
-		switch request.URL.Path {
-		case "/v1/token":
-			n := int(issued.Add(1))
-			if n > 1 {
-				select {
-				case <-release:
-				case <-request.Context().Done():
-				}
-
-				return
-			}
-
-			// With less than 90 s left, the next request for tokens follows at once, and hangs.
-			answerFixtureToken(writer, request, bundle, tokenOf(n), 60)
-		case "/v1/workload-instances/instance-1/credentials":
-			refuseOrSendCredentials(writer, request, http.StatusOK)
-		default:
-			writer.WriteHeader(http.StatusNotFound)
-		}
-	})
+	var dialing atomic.Int64
 
 	instance := fixture.instance(ctx, http.StatusOK)
-	instance.Access.TrustDomain = serverDomain
-	instance.Access.TrustBundle = bundle
+	instance.Access.TrustDomain, instance.Access.TrustBundle = serverDomain, bundle
 	instance.Access.Origin = "https://" + server.Address
 
 	fixture.supervisor.Dial = func(

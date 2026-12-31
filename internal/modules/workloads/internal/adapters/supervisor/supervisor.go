@@ -58,18 +58,6 @@ type Supervisor struct {
 	) (*proxyProcess, net.Conn, net.Conn, error)
 }
 
-func (s Supervisor) dialer() func(ctx context.Context, network, address string) (net.Conn, error) {
-	if s.Dial != nil {
-		return s.Dial
-	}
-
-	return new(net.Dialer).DialContext
-}
-
-func (s Supervisor) clock() serverlink.Clock {
-	return cmp.Or[serverlink.Clock](s.Clock, serverlink.SystemClock{})
-}
-
 // Supervise owns the boot's listener. The provider owns the VM and stops it
 // when the returned session ends or Supervise fails. The supervisor reads
 // nothing from the guest: the proxy does, and sends its own messages.
@@ -117,11 +105,22 @@ func (s Supervisor) Supervise(
 	return session, nil
 }
 
+func (s Supervisor) dialer() func(ctx context.Context, network, address string) (net.Conn, error) {
+	if s.Dial != nil {
+		return s.Dial
+	}
+
+	return new(net.Dialer).DialContext
+}
+
 // boot starts the proxy, gives it the server, and starts the main container. If the
 // identity ends before that finishes, boot kills the proxy, records the reason, and
 // returns the identity's error.
 func (s Supervisor) boot(
-	ctx context.Context, cancel context.CancelFunc, running *runningIdentity, instance vmprovider.Boot,
+	ctx context.Context,
+	cancel context.CancelFunc,
+	running *runningIdentity,
+	instance vmprovider.Boot,
 ) (booted, error) {
 	bootDone := make(chan struct{})
 
@@ -211,7 +210,11 @@ func (s Supervisor) serve(ctx context.Context, proxy booted, renewal Renewal) {
 		cancel()
 	}()
 
-	server := Server{Renewal: renewal, Dial: s.dialer(), Clock: s.clock()}
+	server := Server{
+		Renewal: renewal,
+		Dial:    s.dialer(),
+		Clock:   cmp.Or[serverlink.Clock](s.Clock, serverlink.SystemClock{}),
+	}
 	server.serve(ctx, proxy.orders, proxy.messages, proxy.servers, s.Stderr)
 }
 
@@ -286,6 +289,7 @@ func (s Supervisor) start(
 	if s.startProxyFn != nil {
 		return s.startProxyFn(ctx, document)
 	}
+
 	guests, child, err := proxyproc.SocketPair()
 	if err != nil {
 		return nil, nil, nil, err
