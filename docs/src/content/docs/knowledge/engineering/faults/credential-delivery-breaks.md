@@ -60,4 +60,4 @@ Nothing yet, because nobody can reach this path.
 
 ### Not built yet
 
-The plan has the start fail before a container starts, with an error that has the entry's name and never a value. A workload doesn't run with only some of its credentials, because its requests would then go out without them.
+The plan has the instance fail before any container starts, with an error that has the entry's name and never a value. A workload doesn't run with only some of its credentials, because its requests would then go out without them.

@@ -128,7 +128,7 @@ Decisions exist only for the points in this list. Treat everything else on these
 - afakt has the whole model in its own database, including what comes from a forge. The model doesn't depend on GitHub, and a project can use two or more forges and issue trackers at once. afakt gets events from them.
 - Work can go across repositories and integrations. One work item can have pulls in any repository of its project.
 - GitHub is the only forge at the start.
-- A caller creates an agent, and the agent has launches. No caller creates a launch.
+- A caller creates a task or conversation. The server creates its agent and records the agent's launches.
 - An agent can work on a work item. It can also work on what belongs to one, such as a pull or a review.
 - A review has a verdict, and a question has an answer.
 - A product has a record of its own. Its systems are how it's built, and more can belong to it later.

@@ -44,4 +44,4 @@ These pages also need something from the design of agents:
 | Gap | Proposal |
 | --- | --- |
 | How does a maker get [the start commit of its next work](build/maker.md#the-maker)? | `Send` takes the commit. Before the launch, afakt brings it into the workspace |
-| What's left [after a lost workload](agents.md#after-a-failed-launch)? | At least the workspace, `/output`, and the conversation as they were at the last copy. Somebody has to test it |
+| What's left [after a lost workload](agents.md#after-a-failed-launch)? | At least the workspace, the optional output disk, and the conversation as of the last stored copy. Somebody has to test it |

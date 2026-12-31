@@ -36,7 +36,7 @@ end, err := run.Wait(ctx)
 ```
 
 1. **`StartWorkload`** runs an activity that checks the spec. In one transaction, the server stores the workload with its ID and the [row of its first instance](scheduling.md#the-placement-states-of-an-instance), on hold if the launcher asked for that. The server returns both IDs after the commit. It starts the [Workload workflow](workflows/workload/index.md) independently.
-2. **`Release`** is only necessary after a start on hold. The scheduler skips the workload until then.
+2. **`Release`** is only necessary after the launcher created the first instance with `OnHold()`. The scheduler skips the workload until then.
 3. **`WaitRunning`** returns once the main process has started, also if it's over by now. If the instance ends without it, the call says so, and `Wait` has the reason.
 4. **`Wait`** uses the server activity `AwaitEnd` to read the instance row until the server has the outcome. With [`output`](input-output.md#when-afakt-collects-it) in the spec, it also waits until the server has that or knows it's lost. It can return while the worker is still [confirming that its VM is gone](scheduling.md#the-end-of-an-instance).
 

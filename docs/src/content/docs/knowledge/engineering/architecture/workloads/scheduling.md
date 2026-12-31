@@ -239,9 +239,9 @@ An instance that doesn't fit now stays on the list with the reason. The pass goe
 ## From the reservation to the start
 
 1. The report answer gives the worker the reservation number.
-2. To prepare, the worker gets the workload ID as `workloadID` from `GET /v1/starts/{id}/preparation` on `link.sock`. While checking disk space and downloading missing images, the worker reports progress with the phase `preparing`. Each preparation step gets three tries. After the last failure, the worker [refuses the reservation](#a-worker-that-cant-take-a-workload) with the reason.
-3. Before sending the claim, the worker writes its intent to disk, including the instance ID and reservation number. It includes that number in `POST /v1/starts/{id}/claim` and retries every 10 seconds until the server answers. On retry the server returns its original receipt.
-4. Before starting the supervisor, the worker stores the receipt with the deadline and container `command`. If the spec uses an LLM profile, the receipt also includes `llmProfile`. After claiming, the worker fetches any standard input from `GET /v1/starts/{id}/input`.
+2. To prepare, the worker gets the workload ID as `workloadID` from `GET /v1/starts/{id}/preparation` (the route name on `main`) on `link.sock`. While checking disk space and downloading missing images, the worker reports progress with the phase `preparing`. Each preparation step gets three tries. After the last failure, the worker [refuses the reservation](#a-worker-that-cant-take-a-workload) with the reason.
+3. Before sending the claim, the worker writes its intent to disk, including the instance ID and reservation number. It includes that number in `POST /v1/starts/{id}/claim` (on `main`) and retries every 10 seconds until the server answers. On retry the server returns its original receipt.
+4. Before starting the supervisor, the worker stores the receipt with the deadline and container `command`. If the spec uses an LLM profile, the receipt also includes `llmProfile`. After claiming, the worker fetches any standard input from `GET /v1/starts/{id}/input` (on `main`).
 5. The supervisor boots the virtual machine, and the command runs as PID 1 of its container. To get credentials, the supervisor sends the instance ID and claim to the server. Only the supervisor gets those credentials.
 
 A reservation starts the two-minute timer. Reported progress resets it. After a withdrawal, claims with the old number fail. The instance is eligible on the next pass of the scheduler. A worker left out for it waits until its retry time.
@@ -261,7 +261,7 @@ Each instance keeps the hypervisor it starts with. A later instance may use anot
 | The number and the marker, without a start time | Reports `NotStarted` if it can prove the command never ran. Otherwise, reports `Lost` |
 | A start time, without an exit status | Reports `Lost`, and never starts it again under this number |
 
-Proof that the command never ran is a record on the disk that the guest refused to start it or that the supervisor hadn't sent the request yet, and an ended virtual machine isn't proof. After `NotStarted`, the workload may run elsewhere as a new instance, by the same rule as for other starts that failed.
+Proof that the command never ran is a record on the disk that the guest refused to start it or that the supervisor hadn't sent the request yet, and an ended virtual machine isn't proof. After `NotStarted`, the workload may run elsewhere as a new instance, by the same rule as for other instances that failed to start.
 
 If the preparation after a claim fails three times, the instance ends as `Failed` with the last reason. Once the server has confirmed an end, the worker notes that in the folder. Its reports then leave out this instance, even if the workload keeps its files.
 
@@ -275,7 +275,7 @@ Workflows that start workloads have steps of their own in their history. CI repl
 
 ### A worker that can't take a workload
 
-A preparation step can fail three times. The worker then sends the refusal reason to `POST /v1/starts/{id}/refusal`. There are different kinds:
+A preparation step can fail three times. The worker then sends the refusal reason to `POST /v1/starts/{id}/refusal` (on `main`). There are different kinds:
 
 - **It can never work,** for example because the registry says that the image doesn't exist. In one transaction, the server ends the instance as `Failed` with this reason and frees the room. Another worker couldn't boot it either. A repeated message with the reason gets the same answer. [Workload lifecycle](lifecycle.md#states) says what becomes of the workload and its disks. The worker only sends the reason, and the choice between the two kinds is the server's.
 - **It doesn't work here now,** because the disk is full, the registry doesn't answer, or an image exists only in the cache of another worker. Then the server withdraws the reservation and leaves this worker out for this instance. The row is eligible for another reservation on the next pass. A worker that fits can take it then.
@@ -362,7 +362,7 @@ Step 2 works on macOS and Linux from the start, and comes in this order:
 
 **A workload can start in one commit of a repository.** The spec has the folder and the commit, as the request on `main` has them. The worker gets the commit from the server with the ID of the instance, once it has claimed that instance. [The first part of workspaces](../workspaces/contents.md#the-first-part) also ends such an instance with a patch (proposed).
 
-Step 2 has the start, the hold, the standard input, the stored output, the deadline, the stop, and the waits. Other [operations for launchers](launchers.md#operations) come when somebody needs them. The first of them is `files`, for the [settings of a harness](../agents/spec/steps.md).
+Step 2 creates the first instance, with the hold, the standard input, the stored output, the deadline, the stop, and the waits. Other [operations for launchers](launchers.md#operations) come when somebody needs them. The first of them is `files`, for the [settings of a harness](../agents/spec/steps.md).
 
 ### More than one workload on a worker
 

@@ -83,7 +83,7 @@ These have no record, whatever the operation:
 | A failed sign-in, or a `reveal` without proof | A refusal |
 | A person says no to a tool call | A refusal. The tool doesn't run, even if afakt can't store the answer. A yes is a `change` |
 | A new rule, also a stricter one | A `change`. It counts once the server has saved it. afakt doesn't try to find out whether it only narrows something, because that isn't reliable. With the database down, an operator can use the egress block or the quarantine |
-| Deleting an agent | A `change` (proposed), because it destroys the [record of what the agent did](actions.md#life-of-a-workload). The stored content goes after the transaction has committed |
+| Deleting a task or conversation | A `change` (proposed), because it destroys the [record of what its internal agent did](actions.md#life-of-a-workload). The audit record covers the task or conversation and its internal agent's records in one transaction. The stored content goes after the transaction has committed |
 | Deleting a setting, such as an LLM profile | A `change`, like any other edit. To end the use of a secret at once, delete the secret |
 | A published port that follows a program to a new socket | The old one closes at once. Opening the new one is a `change`. Without the record, it doesn't open |
 
@@ -169,7 +169,7 @@ The same times count if the connection works and only the receipts are missing:
 | Records that the server keeps in memory while its database is down | 10,000, all from Effect first | An `audit.gap` |
 
 - **The largest record of a connection has about 6 KB.** It has a long path and a check for each claim. A record can't get much larger, because the guest's [information about a process](../workloads/process-identity.md#process-information) has a limit of its own.
-- **Some lists don't fit into one record.** [`audit.expire`](storage.md#expiry) and [`agents.delete`](actions.md#life-of-a-workload) divide theirs into parts, and write them in one transaction. Then the limit doesn't stop the action.
+- **Some lists don't fit into one record.** [`audit.expire`](storage.md#expiry), [`agent-tasks.delete`](actions.md#life-of-a-workload), and [`agent-conversations.delete`](actions.md#life-of-a-workload) (proposed) divide theirs into parts, and write them in one transaction. Then the limit doesn't stop the action.
 - **The supervisor measures the file,** and doesn't rely on an average. In a [test](storage.md#growth), a connection with its lookup took 3.6 KB, so 10,000 of them need 36 MB. With the longest names and paths, a hostile guest fills the file sooner. Then only its own connections fail.
 - **The worker counts the 64 MiB with the disk that a workload needs,** so it doesn't start one without the room. Other programs can still fill the disk. The reserve is there for that.
 - **The server takes one batch from each supervisor, and then the next,** so a busy one doesn't delay the others.

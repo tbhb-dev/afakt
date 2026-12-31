@@ -67,4 +67,4 @@ Nothing yet, because afakt doesn't write such records. If an `afakt-workload` pr
 
 ### Not built yet
 
-The plan is that a crash of the server doesn't lose a create. When it starts, and every minute, the server [looks for starts that no workflow works on](../architecture/workloads/scheduling.md#failures), and goes on with them.
+The plan is that a crash of the server doesn't lose a create. When it starts, and every minute, the server [looks for workloads whose Workload workflow is missing](../architecture/workloads/workflows/workload/faults.md#recovery) and starts it, so that their pending instances and deletions go on.

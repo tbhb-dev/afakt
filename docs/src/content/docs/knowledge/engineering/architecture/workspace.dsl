@@ -3,7 +3,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
 
     model {
         operator = person "Operator" "Runs afakt, adds secrets for models, steers agent work and answers alarms."
-        caller = person "Caller" "A person, agent or automation that creates agents, sends them messages and reads their results."
+        caller = person "Caller" "A person, agent or automation that creates tasks and conversations, sends messages to conversations and reads results."
 
         providers = softwareSystem "Model providers" "Anthropic, OpenAI and Google, reached for model traffic, sign-ins and usage reports." "External"
         forge = softwareSystem "Forge" "Hosts repositories, sends webhooks and receives the signed commits of agents." "External"
@@ -63,7 +63,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
                 proxyEndpoints = component "Proxy endpoints" "End TLS for llm, mcp and api under afakt.internal. The model endpoint serves llm. Both api and mcp require API authentication. mcp also needs the MCP gateway." "Go"
             }
 
-            guest = container "Workload guest" "An untrusted Linux microVM with one or more containers and no network device. An exited workload keeps its disks on the host and has no VM." "Linux" "Guest" {
+            guest = container "Workload guest" "An untrusted Linux microVM with one or more containers and no network device. A finished one-off workload has no running instance. Its disks remain until deletion or expiry." "Linux" "Guest" {
                 s6 = component "s6" "PID 1. Orders and supervises containerd, afakt-guest-agent and the services of add-ons, and shuts down." "s6"
                 guestAgent = component "afakt-guest-agent" "Dials the proxy, mounts disks attached after boot, captures guest traffic, answers DNS and drives containerd." "Go"
                 containerd = component "containerd" "Creates the containers and starts each main process and each exec." "containerd"
@@ -88,7 +88,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
         # People and outside systems
         operator -> afakt.cli "Adds secrets, steers agents and answers alarms" "Terminal"
         operator -> afakt.webUi "Watches work, attaches to sessions and answers approvals" "Browser"
-        caller -> afakt.server.api "Creates agents and reads results" "HTTPS, JSON"
+        caller -> afakt.server.api "Creates tasks and conversations, sends messages to conversations and reads results" "HTTPS, JSON"
         afakt.cli -> afakt.server.api "Calls the API. Command telemetry is proposed." "HTTPS or Unix socket"
         afakt.webUi -> afakt.server.api "Calls and attaches" "HTTPS, SSE, WebSocket"
         forge -> afakt.server.webhooks "Sends webhooks" "HTTPS"

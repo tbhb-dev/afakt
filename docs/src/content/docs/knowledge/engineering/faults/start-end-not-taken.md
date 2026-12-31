@@ -1,7 +1,7 @@
 ---
 type: Fault
-title: The server doesn't take the end of a start
-description: A named worker sends how a start of a workload ended, and the server doesn't answer, can't save it, or refuses it.
+title: The server doesn't take the end of an instance
+description: A named worker sends how an instance of a workload ended, and the server doesn't answer, can't save it, or refuses it.
 x-afakt-id: 01mb21xangexhsvc5wvw1841xe
 x-afakt-fault-status: draft
 generated:
@@ -33,7 +33,7 @@ x-afakt-code:
     names: [Outcome, End, tell]
 ---
 
-# The server doesn't take the end of a start
+# The server doesn't take the end of an instance
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -43,25 +43,25 @@ A named worker tells the server how each [workload from the server](../../../man
 
 ## Effect
 
-Until the server has the end, it holds the start's claim and room. An exit status that hasn't arrived doesn't show anywhere. After a refusal, the server never gets it from this worker. The worker keeps the files. Severity is 2 because work waits without losing anything on disk.
+Until the server has the end, it holds the instance's claim and room. An exit status that hasn't arrived doesn't show anywhere. After a refusal, the server never gets it from this worker. The worker keeps the files. Severity is 2 because work waits without losing anything on disk.
 
 ## Cause
 
-The server is down or restarts, its database fails, or the connection to it breaks. It refuses a message if it doesn't know the start, or if this worker and run don't hold its claim, for example after somebody removed the worker. Probability is 2, a guess.
+The server is down or restarts, its database fails, or the connection to it breaks. It refuses a message if it doesn't know the instance, or if this worker and run don't hold its claim, for example after somebody removed the worker. Probability is 2, a guess.
 
 ## Prevention
 
-A worker sends nothing about a start before the server has saved a report of the worker's current run.
+A worker sends nothing about an instance before the server has saved a report of the worker's current run.
 
 ## Detection
 
-The worker's log has `the server didn't take a message about a start`, with the start and the error, at each try. After a refusal, it has `the server takes nothing about a start, and its files stay` once, with the server's code and the folder.
+The worker's log has `the server didn't take a message about a start`, with the instance's ID and the error, at each try. After a refusal, it has `the server takes nothing about a start, and its files stay` once, with the server's code and the folder. Both lines are the ones on `main`, which calls an instance a start.
 
 ## Handling
 
 ### What afakt does
 
-It sends the message again after a second, and doubles the pause up to a minute. It starts again after a restart, because it reads what to send from the folders. A message about one start doesn't wait for another. It leaves a start out of its reports only once the server has had its last word and the virtual machine is gone. A refusal is that last word, and the worker stores it and stops.
+It sends the message again after a second, and doubles the pause up to a minute. It starts again after a restart, because it reads what to send from the folders. A message about one instance doesn't wait for another. It leaves an instance out of its reports only once the server has had its last word and the virtual machine is gone. A refusal is that last word, and the worker stores it and stops.
 
 ### What to do
 
