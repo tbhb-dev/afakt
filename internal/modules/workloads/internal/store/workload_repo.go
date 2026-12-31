@@ -18,13 +18,15 @@ import (
 const selectWorkloads = `SELECT id, project_id, name, spec, created_at, first_claimed_at, ttl,
 	last_reservation, worker_id, state, reason, termination_requested_at, terminated_at, ended_at,
 	revision, (SELECT s.id FROM workload_instances s WHERE s.workload_id=workloads.id
-		ORDER BY s.created_at, s.id LIMIT 1) AS first_instance FROM workloads`
+		ORDER BY s.created_at, s.id LIMIT 1) AS first_instance, workspace_commit, workspace_branch
+	FROM workloads`
 
 // workloadRow is one row of selectWorkloads.
 type workloadRow struct {
 	key, project                                   string
 	record                                         workloads.WorkloadRecord
 	name, worker, reason, firstInstance            sql.NullString
+	commit, branch                                 sql.NullString
 	created, claimed, requested, terminated, ended database.Time
 }
 
@@ -32,7 +34,7 @@ func (r *workloadRow) targets() []any {
 	return []any{
 		&r.key, &r.project, &r.name, &r.record.Spec, &r.created, &r.claimed, &r.record.TTL,
 		&r.record.LastReservation, &r.worker, &r.record.State, &r.reason, &r.requested,
-		&r.terminated, &r.ended, &r.record.Revision, &r.firstInstance,
+		&r.terminated, &r.ended, &r.record.Revision, &r.firstInstance, &r.commit, &r.branch,
 	}
 }
 
@@ -56,6 +58,9 @@ func (s *Store) workloadRecord(row *workloadRow) (workloads.WorkloadRecord, erro
 	}
 
 	record.Name, record.Reason = row.name.String, row.reason.String
+	record.Workspace = workloads.WorkspaceStatus{
+		Commit: row.commit.String, Branch: row.branch.String,
+	}
 	record.CreatedAt, record.FirstClaimedAt = row.created.Time, row.claimed.Time
 	record.TerminationRequestedAt = row.requested.Time
 	record.TerminatedAt, record.EndedAt = row.terminated.Time, row.ended.Time
@@ -130,6 +135,25 @@ func (s *Store) SaveWorkload(ctx context.Context, record workloads.WorkloadRecor
 		s.db.TimeValue(record.EndedAt))
 	if err != nil {
 		return fmt.Errorf("save the workload: %w", err)
+	}
+
+	return nil
+}
+
+// SaveWorkspace writes what the workspace of a locked workload started with, and
+// raises the workload's revision.
+func (s *Store) SaveWorkspace(
+	ctx context.Context, workloadID string, status workloads.WorkspaceStatus,
+) error {
+	key, err := s.db.ID("workload", workloadID)
+	if err != nil {
+		return err
+	}
+
+	err = s.exec(ctx, `UPDATE workloads SET workspace_commit=$2, workspace_branch=$3,
+		revision=revision+1 WHERE id=$1`, key, status.Commit, database.Optional(status.Branch))
+	if err != nil {
+		return fmt.Errorf("record the workspace of the workload: %w", err)
 	}
 
 	return nil

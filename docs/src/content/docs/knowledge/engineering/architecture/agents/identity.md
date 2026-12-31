@@ -108,8 +108,8 @@ A token has the workload's ID and the number of its instance. [It doesn't say wh
 
 - **The supervisor gets the tokens from the server.** Each is for one service. It keeps the one for the workload API, and gives its proxy those that it needs, such as the one for models or for afakt's API. Only an instance with a `gitSigning` entry gets one for signatures.
 - **The server checks each request's token,** its audience and whether the instance is current. Then it finds the launch that's [bound](execution.md#the-binding) to that instance in its own records.
-- **The guest never gets a token.** [Launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml) is the requirement for that, which RFC-0023 [widens to each token of a workload](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#requirements-and-controls).
-- **After a launch ends,** the server refuses the workload's requests with `403 launch-not-running`. After an instance ends, its tokens stop working whatever their expiry says, and the server closes its open requests. RFC-0023 [changes the requirement](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#requirements-and-controls) [token after its launch](../../../../../../requirements/server/token-after-launch.yaml) to match.
+- **The guest never gets a token.** [Launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml) is the requirement for that, for each token of a workload and the key of its certificate.
+- **After a launch ends,** the server refuses the workload's requests with `403 launch-not-running`. After an instance ends, its tokens stop working whatever their expiry says, and the server closes its open requests. [Token after its launch](../../../../../../requirements/server/token-after-launch.yaml) is the requirement for that.
 - **Until tokens come, the server's records alone identify a launch.**
 
 ### The launch token

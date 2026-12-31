@@ -215,7 +215,7 @@ func runTestInstance(
 
 	claim := claimTestInstance(t, work, instanceID)
 	checkInstanceToken(t, supervisor, instanceID, claim)
-	finishTestInstance(t, work, instanceID, claim)
+	finishTestInstance(t, work, instanceID, claim, fixtureOutput)
 }
 
 func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
@@ -382,6 +382,7 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 				Placeholder: nil,
 			},
 		}),
+		Workspace: nil,
 	}
 
 	created, err := client.CreateWorkloadWithResponse(t.Context(), spec)
@@ -568,11 +569,12 @@ func sendTestOutput(
 	client *worker.ClientWithResponses,
 	instanceID string,
 	claim worker.InstanceClaimRequest,
+	output string,
 ) int {
 	t.Helper()
 
 	offset := 0
-	for _, part := range []string{"hello ", "world\n"} {
+	for _, part := range []string{output[:len(output)/2], output[len(output)/2:]} {
 		uploaded, err := client.AppendInstanceOutputWithBodyWithResponse(t.Context(), instanceID,
 			&worker.AppendInstanceOutputParams{
 				Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
@@ -602,10 +604,11 @@ func finishTestInstance(
 	client *worker.ClientWithResponses,
 	instanceID string,
 	claim worker.InstanceClaimRequest,
+	output string,
 ) {
 	t.Helper()
 
-	offset := sendTestOutput(t, client, instanceID, claim)
+	offset := sendTestOutput(t, client, instanceID, claim, output)
 	at := time.Now().UTC().Format(time.RFC3339)
 	result := worker.InstanceResult{
 		ExitCode: new(0), StartedAt: &at, FinishedAt: &at,

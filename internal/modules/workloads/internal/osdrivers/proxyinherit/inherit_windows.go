@@ -54,9 +54,9 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// Inherit opens the guest's connections, those to the server, and the supervisor's pipe in the proxy, from what the
-// handover says.
-func Inherit(described []byte) (net.Listener, net.Listener, net.Conn, error) {
+// Inherit opens the guest's connections, the supervisor's pipe, and the server's connections in the proxy, from what
+// the handover says.
+func Inherit(described []byte) (net.Listener, net.Conn, net.Listener, error) {
 	var said Handed
 
 	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Guests == 0 ||
@@ -81,7 +81,7 @@ func Inherit(described []byte) (net.Listener, net.Listener, net.Conn, error) {
 		)
 	}
 
-	return guests, servers, control, nil
+	return guests, control, servers, nil
 }
 
 // passed returns the connections that the supervisor passes on over the pipe at handle.

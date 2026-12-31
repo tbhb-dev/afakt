@@ -244,7 +244,7 @@ These are proposals for `docs/src/requirements/`. Each gets its file with the st
 
 ## Code on main (phase 8)
 
-Nothing of this design is on `main`. Each control counts as not implemented. This is there:
+The model found nothing of this design on `main`, and counted each control as not implemented. Since then, `afakt-server-next` got the server's part of the join and of renewal, which no worker uses yet. The ratings don't count it. This was there:
 
 | Part | Today | For this design |
 | --- | --- | --- |

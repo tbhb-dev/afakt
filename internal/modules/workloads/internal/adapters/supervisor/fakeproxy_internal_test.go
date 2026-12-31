@@ -211,7 +211,7 @@ func serveBroken(how string) error {
 	}
 
 	// The guest's connections stay unread, so no guest of this proxy signs in by itself.
-	_, _, conn, err := proxyinherit.Inherit(document.Inherited)
+	_, conn, _, err := proxyinherit.Inherit(document.Inherited)
 	if err != nil {
 		return err
 	}

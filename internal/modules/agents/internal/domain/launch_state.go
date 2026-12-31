@@ -153,6 +153,11 @@ func claimedWithoutStatus(reason string) (agents.Outcome, string) {
 	case workloads.NotStartedReason, workloads.BootFailedReason, workloads.ImageReason,
 		workloads.InputReason:
 		return agents.Failed, WorkloadNotStarted
+	case workloads.RepositoryRefusedReason, workloads.RefNotFoundReason,
+		workloads.BranchNotFoundReason, workloads.CommitNotFoundReason,
+		workloads.WorkspaceFullReason:
+		// The workspace didn't get its files, and the workload says which part failed.
+		return agents.Failed, reason
 	case workloads.DeadlineReason, workloads.ExpiredReason:
 		return agents.TimedOut, TimeLimitReached
 	default:
@@ -164,8 +169,6 @@ func claimedWithoutStatus(reason string) (agents.Outcome, string) {
 // asks, or nothing for an error that another try may get past.
 func Refusal(err error) string {
 	switch {
-	case errors.Is(err, agents.ErrWorkloadInputUnsupported):
-		return InputUnsupported
 	case errors.Is(err, workloads.ErrInvalidWorkload),
 		errors.Is(err, workloads.ErrImageNotResolved),
 		errors.Is(err, workloads.ErrWorkloadNameInUse),

@@ -65,7 +65,7 @@ func copyBetween() error {
 		return err
 	}
 
-	guests, servers, control, err := proxyinherit.Inherit(described)
+	guests, control, servers, err := proxyinherit.Inherit(described)
 	if err != nil {
 		return err
 	}
@@ -352,14 +352,14 @@ func TestHandover(t *testing.T) {
 			stray, _ := loopback(t, network)
 			accepted, client := loopback(t, network)
 
-			links, control, servers, err := proxyproc.NewLinks()
+			links, control, err := proxyproc.NewLinks()
 			if err != nil || links == nil {
 				t.Fatal(err)
 
 				return
 			}
 
-			t.Cleanup(func() { _, _ = control.Close(), servers.Close() })
+			t.Cleanup(func() { _ = control.Close() })
 
 			// Sent before the proxy has the socket, so nobody may have read it.
 			_, err = io.WriteString(client, "early ")
@@ -368,12 +368,14 @@ func TestHandover(t *testing.T) {
 			cmd, input, output := helper(t, "copy")
 			links.Attach(cmd) // It adds nothing, so it may come late.
 
-			described, guests, err := links.Describe(cmd.Process)
-			if err != nil || guests == nil {
+			described, guests, servers, err := links.Describe(cmd.Process)
+			if err != nil || guests == nil || servers == nil {
 				t.Fatal(err)
 
 				return
 			}
+
+			t.Cleanup(func() { _ = servers.Close() })
 
 			_, err = io.WriteString(input, base64.StdEncoding.EncodeToString(described)+"\n")
 			check(t, err)
@@ -414,8 +416,8 @@ func TestHandover(t *testing.T) {
 			check(t, <-sent)
 			check(t, <-sent)
 
-			_, _, err = links.Describe(cmd.Process)
-			if err == nil {
+			again, _, _, err := links.Describe(cmd.Process)
+			if err == nil || again != nil {
 				t.Error("the links were handed over twice")
 			}
 
@@ -442,8 +444,8 @@ func TestExportNeedsASocket(t *testing.T) {
 		t.Error("took a connection without a socket")
 	}
 
-	_, _, _, err = proxyinherit.Inherit(nil)
-	if err == nil {
+	guests, _, _, err := proxyinherit.Inherit(nil)
+	if err == nil || guests != nil {
 		t.Error("opened connections that nothing names")
 	}
 }

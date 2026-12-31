@@ -21,9 +21,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 )
 
-// Driver starts VMs. Each VM gets the right to change its files, so they must be
-// its own copies, the kernel and the initrd too. Each disk must be a fixed VHD,
-// which [AddFooter] makes from a raw disk, in a file whose name ends in .vhd.
+// Driver starts VMs. Each VM gets the right to change its files, so no other VM
+// may get them, the kernel and the initrd too. Each disk must be a fixed VHD in a
+// file whose name ends in .vhd. Package vmfiles makes files like that.
 type Driver struct {
 	Console io.Writer // Gets the guest's console. It must limit what it keeps.
 }

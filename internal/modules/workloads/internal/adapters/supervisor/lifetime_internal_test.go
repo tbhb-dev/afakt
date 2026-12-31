@@ -276,18 +276,12 @@ func runFixtureParent() error {
 	}
 	defer func() { _ = guest.Close() }()
 
-	links, control, servers, err := proxyproc.NewLinks()
+	links, control, err := proxyproc.NewLinks()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = links.Close() }()
 	defer func() { _ = control.Close() }()
-
-	// The proxy gets no socket of the server.
-	err = servers.Close()
-	if err != nil {
-		return err
-	}
 
 	path := os.Getenv(proxyPathVariable)
 	cmd := new(exec.Cmd)
@@ -299,11 +293,13 @@ func runFixtureParent() error {
 		proxyproc.KillWithParent(cmd)
 	}
 
-	proxy, guests, err := launchProxy(cmd, links, control, document)
+	proxy, guests, servers, err := launchProxy(cmd, links, control, document)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = guests.Close() }()
+
+	_ = servers.Close()
 
 	err = signInThrough(ctx, guests, guest, control)
 	if err != nil {

@@ -9,6 +9,9 @@ generated:
   at: "2026-12-29T03:49:00Z"
 tags: [afakt, work-management, workflows, architecture]
 sidebar: {label: Activities and waits, order: 8}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/integration-service/verdicts-on-the-forge.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

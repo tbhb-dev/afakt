@@ -16,6 +16,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/audit",
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/nats",
@@ -40,6 +41,7 @@ go_test(
         ":afaktserver",
         "//internal/httpapi/worker",
         "//internal/httpapi/workloads",
+        "//internal/modules/audit/audittest",
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/modules/workloads/afakt",

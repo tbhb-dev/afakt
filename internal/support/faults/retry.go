@@ -4,6 +4,7 @@
 package faults
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -29,6 +30,8 @@ type Options struct {
 	Subject   string        // What has the fault, such as a registry's host.
 	Limit     time.Duration // The time for all tries and waits. Zero passes at once.
 	Tries     int           // How often Retry tries, at least once. Call ignores it.
+	// FirstWait and LongestWait replace the usual first and longest wait. Zero keeps them.
+	FirstWait, LongestWait time.Duration //exhaustruct:optional
 	// Again has the faults that another try can fix. Retry returns every other error at once.
 	Again []Fault //exhaustruct:optional
 	// Fault is what it means if Limit passes during a try. Zero names nothing.
@@ -97,7 +100,7 @@ func retry(
 		}).
 		// Zero would mean no limit to the library.
 		WithMaxAttempts(max(opts.Tries, 1)).
-		WithBackoff(firstWait, longestWait).
+		WithBackoff(cmp.Or(opts.FirstWait, firstWait), cmp.Or(opts.LongestWait, longestWait)).
 		WithJitterFactor(randomPart).
 		ReturnLastFailure().
 		OnRetryScheduled(func(failsafe.ExecutionScheduledEvent[any]) { calls.retry(ctx, err) }).

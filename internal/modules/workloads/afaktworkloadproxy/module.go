@@ -123,20 +123,12 @@ func New(deps Deps) (*Module, error) {
 	certificate.Certificate, certificate.PrivateKey = [][]byte{document.HostCertificate}, key
 
 	module := &Module{
-		log:      deps.Log,
-		guests:   deps.Guests,
-		control:  deps.Control,
-		outside:  deps.Outside,
-		link:     deps.Link,
-		servers:  deps.Servers,
+		log: deps.Log, guests: deps.Guests, control: deps.Control,
+		outside: deps.Outside, link: deps.Link, servers: deps.Servers,
 		document: document,
 		identity: guestclient.Identity{Certificate: certificate, Guest: document.GuestCertificate},
-		brokered: map[string]http.Handler{},
-		models:   nil,
-		programs: nil,
-
-		containers: newContainers(),
-		supervisor: nil,
+		brokered: map[string]http.Handler{}, models: nil, programs: nil,
+		containers: newContainers(), supervisor: nil,
 	}
 
 	if module.outside == nil {
@@ -147,7 +139,19 @@ func New(deps Deps) (*Module, error) {
 		})
 	}
 
-	module.broker(deps.Roots)
+	// The first github-token entry counts.
+	for _, credential := range document.Credentials {
+		if credential.Kind == workloads.GitHubTokenKind {
+			module.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
+				Token:  credential.Token,
+				Dialer: module.outside,
+				Roots:  deps.Roots,
+				Log:    deps.Log,
+			})
+
+			break
+		}
+	}
 
 	return module, nil
 }
@@ -221,6 +225,10 @@ func (m *Module) Run(ctx context.Context) error {
 // serveLink serves the link to the server on a goroutine of its own, so that a server that hangs holds nothing else
 // back. It returns what ends it.
 func (m *Module) serveLink(ctx context.Context) func() {
+	if m.servers == nil {
+		return func() {}
+	}
+
 	ctx, cancel := context.WithCancel(ctx)
 
 	var linked sync.WaitGroup
@@ -273,13 +281,13 @@ func loss(session, reports error) error {
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.
 func (m *Module) inherit() error {
-	if m.guests != nil && m.control != nil && m.servers != nil {
+	if m.guests != nil && m.control != nil {
 		return nil
 	}
 
 	var err error
 
-	m.guests, m.servers, m.control, err = proxyinherit.Inherit(m.document.Inherited)
+	m.guests, m.control, m.servers, err = proxyinherit.Inherit(m.document.Inherited)
 
 	return err
 }
@@ -348,19 +356,6 @@ func lossOf(session, reports error) error {
 		return reports
 	default:
 		return guestclient.ErrSessionEnded
-	}
-}
-
-// broker gives GitHub's API the token of the handover. The first github-token entry counts.
-func (m *Module) broker(roots *x509.CertPool) {
-	for _, credential := range m.document.Credentials {
-		if credential.Kind == workloads.GitHubTokenKind {
-			m.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
-				Token: credential.Token, Dialer: m.outside, Roots: roots, Log: m.log,
-			})
-
-			return
-		}
 	}
 }
 

@@ -12,6 +12,14 @@ generated:
       harness: claude-code
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T03:39:33Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T16:42:00Z"
+    - role: generated
+      harness: antigravity:1.6.7
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T20:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 17}
 x-afakt-relations:
@@ -132,12 +140,14 @@ The paths continue `/api/v1/workloads/{id}`:
 | `exec` | `POST /execs`, then `GET /execs/{exec_id}/stream` | `workloads.exec`. Also `workloads.exec-busy` while a launcher [uses the workload alone](launchers.md#exclusive-use) |
 | `attach` | `GET /execs/{exec_id}/stream?role=&offset=` | `workloads.execs.attach` |
 | `logs` | `GET /execs/{exec_id}/logs?follow=&offset=`, as [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) | `workloads.execs.read` |
-| `kill --exec` | `POST /execs/{exec_id}/signal` (proposed) | `workloads.execs.signal` (proposed) |
+| `kill --exec`, and the signals of `exec`, `shell`, and `attach` at a command | `POST /execs/{exec_id}/signal` (proposed) | `workloads.execs.signal` (proposed) |
+| The writer's signals in `attach` at a main process without a terminal | `POST /instances/{instance}/stop` | The permission of [`stop`](lifecycle.md#stop-and-kill) |
 | Commands in `view` | `GET /execs`, `GET /execs/{exec_id}` | `workloads.execs.list`, `workloads.execs.get` |
 | Containers in `view` | `GET /containers`, `GET /containers/{name}` | `workloads.containers.list`, `workloads.containers.get` |
 | `debug` | `POST /debug-containers`, then `GET /debug-containers/{debug_id}/stream` | `workloads.debug` |
 
 - **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a debug container (`debug_container_…`) or of a main process (proposed). `view` shows these IDs. If a launcher keeps the input of the main process to itself, everybody else only reads.
+- **`exec`, `shell`, and `attach` at a command send their signals** over the route of `kill --exec`, apart from the command's stream. At a main process without a terminal, the writer's Ctrl-C and `SIGTERM` stop the instance over the route of [`stop`](lifecycle.md#stop-and-kill).
 - **The policy for `attach` sees the role,** so it can allow watching and forbid typing.
 - **Each event of `logs`** has the [position](#position-and-replay) after its output as its ID. Its data has the stream and the output in Base64. A client that comes back continues with the last ID as its `offset`.
 
@@ -149,7 +159,7 @@ The server writes a record before a command starts. If it can't, the command doe
 
 - **The record has** the caller, the workload and container, the number of the instance, the ID of the command, the program's name, the number of arguments, and the names of the variables from `-e`. After the end, the server writes a second one with the exit code and the time.
 - **It never has** the arguments, the values of variables, the input, or the output. Somebody can [type a password](../audit/record.md#what-never-gets-in) into an argument. The command's own row in the database has them, as long as the workload exists.
-- **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input. A client that connects again gets a new record.
+- **`attach` has a record too,** and so does `logs` (proposed). Such a record has the caller and the ID of the command, and for `attach` whether the client could send input. A client that connects again gets a new one (all proposed).
 
 ## The stream
 
@@ -174,11 +184,12 @@ Between the host and the guest, the same messages go over an HTTP/2 stream. Beca
 
 | Message | From | Meaning |
 | --- | --- | --- |
-| `signal` | Client | Send this signal to the command |
 | `detach` | Client | The person leaves on purpose |
 | `take` | Client | Make this client the writer |
 | `role` | Server | You're now the writer, or a reader |
 | `writer-held` | Server | Someone else is the writer |
+
+**Each signal goes as [a call of its own](#signals-and-exit-codes),** apart from the stream. A full stream, or one that nobody reads, then can't hold it up.
 
 **A browser** needs more than a session cookie, because other websites can open WebSockets too. The server compares the `Origin` header and asks for a ticket that works once.
 
@@ -208,33 +219,39 @@ A position counts the bytes of standard output and standard error together, from
 
 | What happens | Effect on the command |
 | --- | --- |
-| You press the detach keys | It goes on |
+| You press the detach keys with `-i` and `-t` | It goes on |
 | The connection breaks, or the terminal closes | It goes on. This is true for `exec` and `shell` |
-| You press Ctrl-C with a terminal | The program gets `INT` from its terminal, as usual |
-| You press Ctrl-C without a terminal, or `afakt` gets a `SIGTERM` | `afakt` passes the signal on. After 3 seconds, or at a second Ctrl-C, it kills the command and the programs that the command started, except for those with a [session of their own](container-init.md#signals) |
+| You press Ctrl-C with `-i` and `-t` | The program gets `INT` from its terminal, as usual |
+| `afakt` gets a `SIGTERM` or a `SIGINT` with `-i` and `-t` | It goes on, as after the detach keys |
+| Ctrl-C or a `SIGTERM` reaches `afakt` without both flags | `afakt` sends the signal, with a time of 3 seconds. After that time, the guest kills the command and the programs that the command started, except for those with a [session of their own](container-init.md#signals). It does that also if `afakt` has lost its connection by then. A second signal sends `KILL` at once |
 | The input ends, as in `echo hi \| afakt workload exec -i …` | `afakt` closes the command's input 0.1 seconds later. Most programs end then. After a Ctrl-C or `SIGTERM` in that time or before, it leaves the input open |
+
+**On Windows, a closing console arrives as `SIGTERM`.** `afakt` counts it as a terminal that's gone. The command then goes on.
+
+**Leaving an `attach` doesn't change anything,** also at a main process. Without a terminal and an input, though, the writer's Ctrl-C and `SIGTERM` don't leave. At a command, they do what they do in `exec`. At a main process, they [stop the instance](lifecycle.md#stop-and-kill), and `attach` says so when it starts. A reader's Ctrl-C ends only their own view.
 
 **The end of a connection never closes the input.** Only `[255, 0]` does. A program that reads from its input doesn't notice that its client is gone, and waits.
 
-**`run` is different.** When the client of a foreground `run` disconnects, the workload's command stops. [Workload lifecycle](lifecycle.md) has the reasons and the exact steps.
+**`run` is different.** When the client of a foreground `run` stays disconnected for 30 seconds, the workload's command stops. [Workload lifecycle](lifecycle.md) has the reasons and the exact steps.
 
-**Detaching and disconnecting look different to the host** (proposed):
+**Detaching and disconnecting look different to the host:**
 
 - After the detach keys, the client sends `detach` and closes the connection. For `run`, this means that the workload goes on.
 - After any other end, the server waits 30 seconds for the client to come back. Until then, `run` goes on, and a short break of the network doesn't stop it. After that, it's a disconnect. The time without a connection between the server and the worker doesn't count.
-- Some clients vanish without closing the connection. To notice that, the server sends a WebSocket `Ping` every 10 seconds. The 30 seconds count from its last answer.
+- Some clients vanish without closing the connection. To notice that, the server sends a WebSocket `Ping` every 10 seconds. The 30 seconds count from its last answer (proposed).
 - Only the client that started the `run` matters. When someone with `attach` leaves, nothing changes.
-- A break between the server, the proxy, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime.
+- A break between the server, the proxy, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime (proposed).
 
 **A forgotten command runs until the main process of its container ends.** In a workload without a command, that's the end of its instance. The command also counts as use, which keeps afakt from [suspending](instances.md#idle-conversations) the instance. `view --execs` finds it, and `kill --exec` ends it.
 
 ## Signals and exit codes
 
-`kill --exec` and the client can send `INT`, `TERM`, `HUP`, `WINCH`, and `KILL`. They go to the command and the programs that it started, but `WINCH` only goes to its first process. A program that started with `setsid` gets none of them, and one that a script started with `&` ignores `INT`. Once the first process has ended, signals have no effect. [Container processes](container-init.md#signals) has the details. With a terminal, Ctrl-C reaches the program in the foreground and its children, as usual. A signal is a call of its own. It works without a connected client.
+`kill --exec` and the client can send `INT`, `TERM`, `HUP`, `WINCH`, and `KILL`. They go to the command and the programs that it started, but `WINCH` only goes to its first process. A program that started with `setsid` gets none of them, and one that a script started with `&` ignores `INT`. Once the first process has ended, signals have no effect. [Container processes](container-init.md#signals) has the details. With `-i` and `-t`, Ctrl-C reaches the program in the foreground and its children, as usual. A signal is a call of its own. It works without a connected client. The call can also say how long the guest waits before it sends `KILL`, up to 60 seconds.
 
 | Exit code of `afakt workload exec` | Meaning |
 | --- | --- |
 | 0 to 255 | The one of the command |
+| 2 | `afakt` stopped after Ctrl-C or a `SIGTERM`, or you left a command with a terminal. The message says what happened to the command |
 | 128 plus N | Signal N ended the command |
 | 137 | `KILL` ended the command. That's also how it ends when its container ends first and the instance goes on |
 | 125 | afakt failed, the launcher couldn't apply the limits, or the instance ended or became `Lost` |
@@ -327,7 +344,7 @@ A container in the preset `Strict` has no root and often no tools. `afakt worklo
 
 | What fails | What happens |
 | --- | --- |
-| **The client loses its connection** | The command goes on. `afakt` tries to connect again for up to 30 seconds (proposed). After that, it prints the `attach` command and exits with 125. A foreground `run` stops then, as [Detach from a command](#detach-from-a-command) says |
+| **The client loses its connection** | The command goes on. `afakt` tries to connect again for up to 30 seconds. After that, it prints the `attach` command and exits with 125. A foreground `run` stops then, as [Detach from a command](#detach-from-a-command) says |
 | **The server restarts** | The same |
 | **The worker restarts** | Nothing. The proxy has its own connection to the server |
 | **The guest agent crashes** | In the first version, the instance is `Lost` after 30 seconds, and `exec` exits with 125. See [VM init](vm-init.md#guest-agent-crashes) |

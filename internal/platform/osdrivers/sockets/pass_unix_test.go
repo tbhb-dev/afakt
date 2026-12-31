@@ -117,6 +117,15 @@ func passOn(to net.Conn, file *os.File) <-chan error {
 	return done
 }
 
+func waitPass(t *testing.T, done <-chan error) {
+	t.Helper()
+
+	err := <-done
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Safety: what's unread in a socket still arrives when the sender closes its copy after Pass, although other sockets
 // close before the other end takes it. macOS throws it away if only a message in flight holds the socket then.
 func TestPassKeepsWhatIsUnread(t *testing.T) {
@@ -143,7 +152,7 @@ func TestPassKeepsWhatIsUnread(t *testing.T) {
 
 	select {
 	case err := <-done:
-		t.Errorf("Pass returned %v before the other end took the socket", err)
+		t.Fatalf("Pass returned %v before the other end took the socket", err)
 	case <-time.After(100 * time.Millisecond):
 	}
 
@@ -157,6 +166,8 @@ func TestPassKeepsWhatIsUnread(t *testing.T) {
 	}
 
 	defer func() { _ = got.Close() }()
+
+	waitPass(t, done)
 
 	read := make([]byte, len(unread))
 
