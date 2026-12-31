@@ -30,7 +30,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
                 api = component "API server" "Serves REST and JSON under /api/v1, attach and exec streams, and the event watch. Admits each operation with Cedar. The application code behind it writes the audit records that the operation states (proposed)." "Go, chi"
                 webhooks = component "Webhook receiver" "Takes GitHub's webhooks on a port of its own, checks the signature and publishes an external event." "Go"
                 sessionOwner = component "Session owner" "The ACP client of each agent session it owns. Appends the transcript and fences writer actions." "Go"
-                llmGateway = component "LLM gateway" "Binds each model request to its open launch, records it, adds the secret of the launch's LLM profile and forwards it. Keeps the spend ledger." "Go"
+                llmGateway = component "LLM gateway" "Binds each model request to the instance that sends it, and looks up its launch if there is one. Records it, adds the secret of the LLM profile of the launch, or of the workload's spec without an agent, and forwards it. Keeps the spend ledger." "Go"
                 mcpGateway = component "MCP gateway" "One MCP endpoint per launch, also for afakt's own tools. Freezes the tool table, handles approvals, and decides and records each call." "Go"
                 connections = component "Connection endpoint" "Accepts the worker-server, supervisor-server and proxy-server connections. Checks who a workload is and that its instance is current, and looks up the launch in the server's records. Takes and acknowledges audit records (proposed)." "Go"
                 identity = component "Certificate authority" "Signs SPIFFE certificates for the server, workers and workloads, and short tokens for one service each." "Go"
@@ -56,7 +56,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
             }
 
             proxy = container "Workload proxy" "afakt-workload-proxy, the child of each workload supervisor. Reads everything the guest sends, checks it, connects to sites and adds credentials. Its sandbox, which comes after the first version, refuses files and programs." "Go" {
-                guestEndpoint = component "Guest endpoint" "Ends the guest-proxy connection: TLS 1.3 that accepts only this guest's client certificate, then HTTP/2 for network, control and tunnels." "Go"
+                guestEndpoint = component "Guest endpoint" "Ends the guest-proxy connection, which the guest dials. In TLS 1.3, the guest checks the proxy's certificate. Then the guest serves HTTP/2, and the proxy is the client, for network, control and tunnels. From a later step, the guest shows no certificate of its own." "Go"
                 reconcileLoop = component "Reconcile loop" "Compares the spec with the containers. Decides start order, restarts, probes and completion." "Go"
                 proxyEndpoints = component "Proxy endpoints" "End TLS for llm, mcp and api under afakt.internal. The model endpoint serves llm. Both api and mcp require API authentication. mcp also needs the MCP gateway." "Go"
                 egressMediator = component "Egress mediator" "Resolves each name, checks its addresses against the built-in deny list and then applies the network rules. Connects only to an address that it checked." "Go, Cedar"

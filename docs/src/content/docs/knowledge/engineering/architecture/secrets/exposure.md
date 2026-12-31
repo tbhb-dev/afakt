@@ -32,7 +32,7 @@ This page says what an attacker gets, and what limits it. It's for people who re
 
 | Someone controls | They get |
 | --- | --- |
-| A workload or its agent | Model requests through the gateway, until the launch ends, and whatever its entries allow. afakt gives it no value and no list of secrets, but a site can [repeat a value or issue a short-lived credential](../../../rfcs/0009-credential-brokering/security.md#limits-of-the-protection) |
+| A workload or its agent | Model requests through the gateway, until the launch ends, or without an agent the instance, and whatever its entries allow. afakt gives it no value and no list of secrets, but a site can [repeat a value or issue a short-lived credential](../../../rfcs/0009-credential-brokering/security.md#limits-of-the-protection) |
 | A workload's proxy | The values of that workload's entries. In the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#gaps), it has no sandbox, and so the rights of the user's account |
 | A worker's computer | What each workload on it has, [also the values of its entries](../../../rfcs/0023-spiffe-identities/security.md#accepted). The worker itself never gets a value |
 | The database, read-only, or a backup of it | Names, types, LLM profiles, and the audit log. No value |

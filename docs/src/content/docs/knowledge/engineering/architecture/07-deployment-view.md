@@ -30,7 +30,7 @@ If the machine is to run workloads, an `afakt-worker` runs beside the server, wi
 
 ## Hosted mode
 
-![Clients connect to the servers through the ingress gateway. Workers exchange reports, reservations, and stops with the servers through a TCP passthrough connection balancer. Workload supervisors use the same balancer for their connections. Each supervisor passes sockets, keys, and values to its proxy. The guest connects to the proxy, which connects to sites on the Internet and to a server through the balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
+![Clients connect to the servers through the ingress gateway. Workers exchange reports, reservations, and stops with the servers through a TCP passthrough connection balancer. Workload supervisors use it too. Values and rules come down to them, and records go back. Each supervisor passes sockets, keys, and values to its proxy. The guest connects to the proxy, which connects to sites on the Internet and to a server through the balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
 
 - **Servers.** One or more `afakt-server` processes behind the ingress gateway. Any server can serve any request. The design proposes active-active servers in one region and requires at least failover.
 - **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream. On creation, afakt requests three copies of `AFAKT_CONTENT`. An existing bucket keeps its number of copies.

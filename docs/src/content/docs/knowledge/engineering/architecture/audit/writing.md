@@ -147,7 +147,7 @@ Nobody has measured the file on a Mac yet. An SQLite commit with one full sync [
 
 ### A worker without a connection
 
-These times count without a connection. If the connection works and only the server's answers are missing, nothing closes, and the records stay in the file, within its [limits](#limits).
+These times count from when the supervisor loses its connection to the server, not when the worker loses its own. A connection that stops answering HTTP/2's `PING` counts as lost. If the connection works and only the server's answers are missing, nothing closes, and the records stay in the file, within its [limits](#limits).
 
 | Time | What happens |
 | --- | --- |

@@ -34,7 +34,7 @@ An audit record is one event in the [Open Cybersecurity Schema Framework (OCSF)]
 
 ## An example
 
-An agent's program connects to a site. The supervisor writes this before it connects (with line breaks added here):
+An agent's program connects to a site. The workload proxy gives the supervisor the content of this record, and the supervisor writes it before the proxy connects (with line breaks added here):
 
 ```json
 {
@@ -139,7 +139,7 @@ When the connection closes, a second record follows. These are the fields that s
 | [Who](#the-actor) | `ai_agent`, `actor`, and `afakt.proof` |
 | The workload | `src_endpoint.uid`, or `device.uid` for a command in it |
 | What somebody acts on | `resources`, `dst_endpoint`, `query`, or `process`, by class. The first one is the main object. A push also has its commits in `resources` |
-| The bytes of a connection, as the supervisor counts them at its own end. The `bytes_in` and `bytes_out` of OCSF include the headers of packets, which it doesn't see | `traffic.data_bytes_in`, `traffic.data_bytes_out` |
+| The bytes of a connection, as the workload proxy counts them at its own end. The `bytes_in` and `bytes_out` of OCSF include the headers of packets, which it doesn't see | `traffic.data_bytes_in`, `traffic.data_bytes_out` |
 | How long something took, in milliseconds. The `duration` at the top of a record is only for [more than one event](actions.md#refusals) in OCSF | `traffic.timespan.duration` for a connection, `afakt.event_data.duration` for anything else |
 | [Allowed or denied](#the-decision), and by which rule | `action_id`, and `authorizations` |
 | In a refusal that [stands for more than one](actions.md#refusals): the count, and from when until when | `count`, `start_time`, `end_time` |

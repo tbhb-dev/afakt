@@ -97,7 +97,7 @@ Each type has a [provider](providers.md) of the same name. The table marks publi
 | `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase, with `publicKey`, which the server computes, and `use` (both public) | `unknown` | No | Unknown | `gitSigning` entries. The server signs, and never sends the key |
 | `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#app-and-secret) |
 
-**Much of this table doesn't exist yet.** afakt has no `http-basic` or `http-token` yet, and nothing adds a value to a workload's request. The first [use in a workload](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) is a `github-token` for GitHub's API.
+**Much of this table doesn't exist yet.** afakt has no `http-basic` or `http-token` yet, and in the programs in use, nothing adds a value to a workload's request. In the new tree on `main`, `cmd/afakt-workload-proxy-next` adds a GitHub token to requests for `api.github.com`. The first [use in a workload](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) is a `github-token` for GitHub's API.
 
 **Some types fix the hosts that get a value.** A `github-token` or a token of a `github-app` goes only to `github.com` and `api.github.com`. A person sets the `hosts` of an `http-basic` or `http-token` at creation, and [nobody can change them](../../../rfcs/0009-credential-brokering/rules.md#secret-types).
 
@@ -113,6 +113,6 @@ For a `codex-login` and an `agy-login`, the server [renews the access token](rot
 
 ## Secrets outside the model
 
-The server also has keys of its own, such as those of its certificate authorities and the ones that sign tokens. They use the same [store interface](stores.md), but no `afakt secret` command shows or changes them.
+The server also has keys of its own, such as those of its certificate authorities. They use the same [store interface](stores.md), but no `afakt secret` command shows or changes them. The key that signs tokens is [only in the server's memory](../../../rfcs/0023-spiffe-identities/authority.md#keys).
 
 **Whatever opens the database or the store can't be in the store.** The database password and the key of the values in the database come from files of their own, which other users can't change. A `secret:NAME` reference in one of those settings is an error at start.

@@ -64,7 +64,7 @@ A **grant** allows one part of the server, or one entry of a workload, to use on
 
 | Part | Purpose | Ends |
 | --- | --- | --- |
-| LLM gateway | The model requests of one launch, through one profile | With the launch |
+| LLM gateway | The model requests of one launch, or of one instance without an agent, through one profile | With the launch, or with that instance |
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
 | Image registry | One pull of afakt's private image (`image-pull`) | With the pull |
 | Webhook receiver (proposed) | Checking the signature of webhooks | A day after the secret gets a new version, and at once when the server stops or someone deletes the secret |
