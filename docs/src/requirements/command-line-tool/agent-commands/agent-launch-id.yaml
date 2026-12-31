@@ -17,7 +17,7 @@ x-afakt-verification:
   without-wait:
     method: test
     level: part
-    shows: Without `--wait`, `exec` prints only the ID on standard output, and ends with status 0 while the agent still runs.
+    shows: Without `--wait`, `run` prints only the ID on standard output, and ends with status 0 while the agent still runs.
   with-wait:
     method: test
     level: part

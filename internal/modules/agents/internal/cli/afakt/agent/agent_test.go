@@ -24,28 +24,44 @@ const (
 	launchID   = "agent_launch_01kc000000e008000000000001"
 	workloadID = "workload_01kc000000e008000000000002"
 	workerID   = "worker_01kc000000e008000000000003"
+	submitPath = "/api/v1/agent-launch-requests"
 	resultPath = "/api/v1/agent-launches/" + launchID + "/result"
+	digest     = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	invocation = "afakt-next --socket /run/s"
 	readIt     = invocation + " agent result " + launchID
 
 	succeeded = `"outcome":"Succeeded","reason":"","exitCode":0`
 	// The words of the commands.
-	group, resultWord = "agent", "result"
+	group, runWord, resultWord = "agent", "run", "result"
 )
 
-// standIn is the routes of the server.
+// standIn is the two routes of the server.
 type standIn struct {
 	mu        sync.Mutex
 	submitted [][]byte
 	reads     int
+	// submit answers a submission, or nil accepts it.
+	submit http.HandlerFunc
 	// read answers the nth read of the result, or nil answers with a success.
 	read func(w http.ResponseWriter, nth int)
 }
 
 func (s *standIn) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	body, _ := io.ReadAll(request.Body)
+
 	s.mu.Lock()
 
 	switch {
+	case request.Method == http.MethodPost && request.URL.Path == submitPath:
+		s.submitted = append(s.submitted, body)
+		answer := s.submit
+		s.mu.Unlock()
+
+		if answer == nil {
+			answer = accept
+		}
+
+		answer(writer, request)
 	case request.Method == http.MethodGet && request.URL.Path == resultPath:
 		s.reads++
 		nth, answer := s.reads, s.read
@@ -71,10 +87,35 @@ func (s *standIn) counts() (int, int) {
 	return len(s.submitted), s.reads
 }
 
+func (s *standIn) request(t *testing.T) map[string]any {
+	t.Helper()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if len(s.submitted) != 1 {
+		t.Fatalf("the server got %d submissions", len(s.submitted))
+	}
+
+	var body map[string]any
+
+	err := json.Unmarshal(s.submitted[0], &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return body
+}
+
 func respond(writer http.ResponseWriter, status int, body string) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
 	_, _ = io.WriteString(writer, body)
+}
+
+func accept(writer http.ResponseWriter, _ *http.Request) {
+	writer.Header().Set("Location", resultPath)
+	respond(writer, http.StatusAccepted, `{"launchID":"`+launchID+`"}`)
 }
 
 func problem(writer http.ResponseWriter, status int, code string) {
@@ -165,21 +206,173 @@ func status(ctx context.Context, root *cobra.Command) int {
 }
 
 // invoke runs a command line, and returns its status and its two streams.
-func invoke(t *testing.T, address string, args ...string) (int, string, string) {
+func invoke(t *testing.T, address, stdin string, args ...string) (int, string, string) {
 	t.Helper()
 
 	var out, errOut strings.Builder
 
 	command := line{
-		address: address, stdin: strings.NewReader(""), out: &out, errOut: &errOut, env: nil,
+		address: address, stdin: strings.NewReader(stdin), out: &out, errOut: &errOut, env: nil,
 	}.root(args)
 
 	return status(t.Context(), command), out.String(), errOut.String()
 }
 
+// launch is the start of a command line of run with all that it needs.
+func launch(more ...string) []string {
+	return runWith("claude", "claude-code:primary", digest, more...)
+}
+
+// runWith is a command line of run that names a harness, a profile and an image. An
+// empty one is left out.
+func runWith(harness, profile, image string, more ...string) []string {
+	args := []string{group, runWord}
+
+	for option, value := range map[string]string{
+		"--harness": harness, "--llm-profile": profile, "--image": image,
+	} {
+		if value != "" {
+			args = append(args, option, value)
+		}
+	}
+
+	return append(args, more...)
+}
+
 // asks is the command line of result.
 func asks(more ...string) []string {
 	return append([]string{group, resultWord}, more...)
+}
+
+// Run prints only the ID, and succeeds while the agent still runs.
+func TestRunPrintsTheID(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		flags []string
+		want  string
+	}{
+		"plain": {nil, launchID + "\n"},
+		"json": {
+			[]string{"--json"},
+			`{"launch":{"launchID":"` + launchID + `"},"schema_version":"v1"}` + "\n",
+		},
+	} {
+		server := new(standIn)
+		status, out, errOut := invoke(t, serve(t, server), "",
+			launch(append(test.flags, "-p", "hello")...)...)
+
+		submitted, reads := server.counts()
+		if status != 0 || out != test.want || errOut != "" || submitted != 1 || reads != 0 {
+			t.Errorf("%s: status %d, out %q, err %q, %d and %d",
+				name, status, out, errOut, submitted, reads)
+		}
+	}
+}
+
+// The request has what the options say, and nothing that they leave out.
+func TestRunRequest(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		args []string
+		want string
+	}{
+		"the least": {
+			launch("-p", "hello"),
+			`{"harness":"claude","imageDigest":"` + digest +
+				`","llmProfile":"claude-code:primary","prompt":"hello"}`,
+		},
+	} {
+		server := new(standIn)
+		status, _, errOut := invoke(t, serve(t, server), "", test.args...)
+
+		body, err := json.Marshal(server.request(t))
+		if err != nil || status != 0 || string(body) != test.want {
+			t.Errorf("%s: status %d, %s, %q", name, status, body, errOut)
+		}
+	}
+}
+
+// A prompt arrives unchanged.
+func TestPromptUnchanged(t *testing.T) {
+	t.Parallel()
+
+	const prompt = "-p \"quoted\" 'text'\n\twith <tags> & a last line\r\n\n  "
+
+	for name, args := range map[string][]string{
+		"text": {"-p", prompt},
+		"long": {"--prompt=" + prompt},
+	} {
+		server := new(standIn)
+		status, _, errOut := invoke(t, serve(t, server), "", launch(args...)...)
+
+		if got := server.request(t)["prompt"]; status != 0 || got != prompt {
+			t.Errorf("%s: status %d, %q, %q", name, status, got, errOut)
+		}
+	}
+}
+
+// pastedValue stands for a secret that someone pasted into the wrong place.
+const pastedValue = "sk-made-up-value"
+
+// refusal is a command line that says what's wrong with it.
+type refusal struct {
+	args  []string
+	stdin string
+	says  string
+}
+
+// refused checks that each command line says what's wrong, never repeats a value, and
+// sends nothing.
+func refused(t *testing.T, cases map[string]refusal) {
+	t.Helper()
+
+	for name, test := range cases {
+		server := new(standIn)
+		status, out, errOut := invoke(t, serve(t, server), test.stdin, test.args...)
+
+		if submitted, _ := server.counts(); status != 1 || out != "" || submitted != 0 ||
+			!strings.Contains(errOut, test.says) || strings.Contains(errOut, pastedValue) {
+			t.Errorf("%s: status %d, out %q, err %.300q", name, status, out, errOut)
+		}
+	}
+}
+
+// A wrong command line says which option is wrong and what it accepts.
+func TestRunRefusesOptions(t *testing.T) {
+	t.Parallel()
+
+	const claude, profile = "claude", "claude-code:a"
+
+	refused(t, map[string]refusal{
+		"no harness": {runWith("", profile, digest, "-p", "x"), "", "--harness is required"},
+		"no profile": {runWith(claude, "", digest, "-p", "x"), "", "--llm-profile is required"},
+		"no image":   {runWith(claude, profile, "", "-p", "x"), "", "--image is required"},
+		"a harness": {
+			runWith(pastedValue, profile, digest, "-p", "x"), "",
+			"--harness takes claude, codex, or agy",
+		},
+		"a profile": {
+			runWith(claude, "codex:a", digest, "-p", "x"), "", "--llm-profile takes PROVIDER:NAME",
+		},
+		"a tag": {
+			runWith(claude, profile, "ghcr.io/x/y:latest", "-p", "x"), "",
+			"--image takes the image's digest",
+		},
+		"an argument": {launch("-p", "x", pastedValue), "", "run takes no argument"},
+	})
+}
+
+// A prompt that's missing, doubled, or blank says so.
+func TestRunRefusesPrompts(t *testing.T) {
+	t.Parallel()
+
+	refused(t, map[string]refusal{
+		"no prompt":             {launch(), "", "give the prompt"},
+		"the same prompt twice": {launch("-p", "x", "-p", "y"), "", "give --prompt only one time"},
+		"a blank prompt":        {launch("-p", " \n"), "", "--prompt takes a prompt in UTF-8"},
+	})
 }
 
 // With --json, result prints one object with the whole result.
@@ -191,7 +384,7 @@ func TestResultJSON(t *testing.T) {
 	server := new(standIn)
 	server.read = func(writer http.ResponseWriter, _ int) { ended(writer, succeeded, stdout, "") }
 
-	status, out, _ := invoke(t, serve(t, server), asks(launchID, "--json")...)
+	status, out, _ := invoke(t, serve(t, server), "", asks(launchID, "--json")...)
 
 	var shown map[string]any
 
@@ -227,7 +420,7 @@ func TestStatus(t *testing.T) {
 		}
 
 		for _, args := range [][]string{asks(launchID)} {
-			status, out, errOut := invoke(t, address, args...)
+			status, out, errOut := invoke(t, address, "", args...)
 			said := strings.Contains(errOut, "err\nerror: "+code+": ")
 
 			if status != want || out != "out" || said != (code != "") {
@@ -245,13 +438,13 @@ func TestResultRunning(t *testing.T) {
 	server.read = func(writer http.ResponseWriter, _ int) { running(writer) }
 	address := serve(t, server)
 
-	status, out, errOut := invoke(t, address, asks(launchID)...)
+	status, out, errOut := invoke(t, address, "", asks(launchID)...)
 	if status != 1 || out != "" || errOut != "error: launch-running: The agent of the launch "+
 		launchID+" hasn't finished. Read its result later: "+readIt+"\n" {
 		t.Errorf("status %d, out %q, err %q", status, out, errOut)
 	}
 
-	status, out, errOut = invoke(t, address, asks(launchID, "--json")...)
+	status, out, errOut = invoke(t, address, "", asks(launchID, "--json")...)
 	if status != 1 || out != "" || !strings.Contains(errOut, `"code":"launch-running"`) ||
 		!strings.Contains(errOut, `"hint":"`+readIt+`"`) {
 		t.Errorf("--json: status %d, out %q, err %q", status, out, errOut)
@@ -267,7 +460,7 @@ func TestResultUnknown(t *testing.T) {
 		problem(writer, http.StatusNotFound, "LaunchNotFound")
 	}
 
-	status, out, errOut := invoke(t, serve(t, server), asks(launchID)...)
+	status, out, errOut := invoke(t, serve(t, server), "", asks(launchID)...)
 	submitted, reads := server.counts()
 
 	if status != 1 || out != "" || submitted != 0 || reads != 1 ||
@@ -282,11 +475,11 @@ func TestMistypedCommand(t *testing.T) {
 	t.Parallel()
 
 	server := new(standIn)
-	status, out, errOut := invoke(t, serve(t, server), group, "resutl", launchID)
+	status, out, errOut := invoke(t, serve(t, server), "", group, "resutl", launchID)
 	submitted, reads := server.counts()
 
 	if status != 1 || out != "" || submitted != 0 || reads != 0 ||
-		!strings.HasPrefix(errOut, "error: usage: ") || !strings.Contains(errOut, "result") ||
+		!strings.HasPrefix(errOut, "error: usage: ") || !strings.Contains(errOut, "result, run") ||
 		strings.Contains(errOut, "resutl") {
 		t.Errorf("status %d, out %q, err %q", status, out, errOut)
 	}
@@ -300,7 +493,7 @@ func TestResultArgument(t *testing.T) {
 		asks(), asks("made-up-secret"), asks(workloadID), asks(launchID, launchID),
 	} {
 		server := new(standIn)
-		status, out, errOut := invoke(t, serve(t, server), args...)
+		status, out, errOut := invoke(t, serve(t, server), "", args...)
 
 		if _, reads := server.counts(); status != 1 || out != "" || reads != 0 ||
 			!strings.HasPrefix(errOut, "error: usage: ") || strings.Contains(errOut, "made-up") {
@@ -309,15 +502,53 @@ func TestResultArgument(t *testing.T) {
 	}
 }
 
-// Without a server, result says so.
+// Without a server, no launch started.
 func TestNoServer(t *testing.T) {
 	t.Parallel()
 
 	answering := httptest.NewServer(http.NotFoundHandler())
 	answering.Close()
 
-	status, _, errOut := invoke(t, answering.URL, asks(launchID)...)
+	status, _, errOut := invoke(t, answering.URL, "", launch("-p", "x")...)
+	if status != 1 || !strings.HasPrefix(errOut, "error: server-unreachable: No launch started: ") {
+		t.Errorf("run: status %d, %q", status, errOut)
+	}
+
+	status, _, errOut = invoke(t, answering.URL, "", asks(launchID)...)
 	if status != 1 || !strings.HasPrefix(errOut, "error: server-unreachable: ") {
 		t.Errorf("result: status %d, %q", status, errOut)
+	}
+}
+
+// An interrupt before the server's answer says that the agent may be running.
+func TestSubmitInterrupted(t *testing.T) {
+	t.Parallel()
+
+	ctx, interrupt := context.WithCancelCause(t.Context())
+	defer interrupt(nil)
+
+	release := make(chan struct{})
+	server := new(standIn)
+	server.submit = func(http.ResponseWriter, *http.Request) {
+		interrupt(new(cli.CancelError))
+
+		<-release
+	}
+	address := serve(t, server)
+	t.Cleanup(func() { close(release) })
+
+	var out, errOut strings.Builder
+
+	command := line{
+		address: address, stdin: strings.NewReader(""), out: &out, errOut: &errOut, env: nil,
+	}.root(launch("-p", "x"))
+
+	if status(ctx, command) != 2 || out.String() != "" ||
+		!strings.HasPrefix(
+			errOut.String(),
+			"error: interrupted: Nobody knows whether the launch",
+		) ||
+		!strings.Contains(errOut.String(), invocation+" workload list") {
+		t.Errorf("out %q, err %q", out.String(), errOut.String())
 	}
 }
