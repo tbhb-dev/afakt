@@ -8,7 +8,7 @@ x-afakt-ears:
   when: a person presses Ctrl-P and then Ctrl-Q in `shell`, or ends `shell` with a `SIGTERM`
   system: shell command
   shall: return within a second
-x-afakt-reason: In `shell`, Ctrl-C is a key for the program in the workload. If the workload hangs, the person needs another way to get their terminal back.
+x-afakt-reason: In `shell`, Ctrl-C is a key for the program in the workload. If the workload hangs, the person needs another way to get their terminal back. Leaving doesn't end the shell, so it doesn't need an answer from the workload.
 x-afakt-relations:
   derived-from:
     - "../../../../needs/stop-anything.yaml"
@@ -17,7 +17,7 @@ x-afakt-verification:
   silent-workload:
     method: test
     level: part
-    shows: "`shell` returns within a second if the workload doesn't answer."
+    shows: "`shell` returns within a second if the workload or the server doesn't answer."
   blocked-output:
     method: test
     level: part
