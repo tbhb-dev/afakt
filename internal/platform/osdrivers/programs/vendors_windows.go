@@ -51,25 +51,19 @@ func Real(path string) (string, error) {
 	return strings.TrimPrefix(final, `\\?\`), nil
 }
 
-// finalPath asks Windows where an open file is.
+// finalPath asks Windows where a file or folder is. Windows follows each link on the way
+// to what it opens, and [os.Open] takes long paths too.
 func finalPath(path string) (string, error) {
-	name, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return "", fmt.Errorf("encode the path: %w", err)
-	}
-
-	// No access to the content, so a file that another program holds opens too. Windows
-	// follows each link on the way, and the flag lets it open a folder.
-	handle, err := windows.CreateFile(name, 0,
-		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
-		nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	file, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return "", fmt.Errorf("open: %w", err)
 	}
 
-	defer func() { _ = windows.CloseHandle(handle) }()
+	defer func() { _ = file.Close() }()
 
 	buffer := make([]uint16, windows.MAX_LONG_PATH)
+
+	handle := windows.Handle(file.Fd())
 
 	length, err := windows.GetFinalPathNameByHandle(handle, &buffer[0], windows.MAX_LONG_PATH, 0)
 	if err != nil {
