@@ -106,11 +106,11 @@ func TestReservationWakesReport(t *testing.T) {
 func TestReservationOfCordonedWorker(t *testing.T) {
 	t.Parallel()
 
-	store := &candidate{memory: oneStart(), stale: false}
-	start := store.starts["s"]
-	start.State, start.WorkerID, start.Reservation = workloads.StartWaiting, "", 0
-	start.ReservedAt = time.Time{}
-	store.starts["s"] = start
+	store := &candidate{memory: oneInstance(), stale: false}
+	instance := store.instances["s"]
+	instance.State, instance.WorkerID, instance.Reservation = workloads.InstanceWaiting, "", 0
+	instance.ReservedAt = time.Time{}
+	store.instances["s"] = instance
 
 	record := store.records["w"]
 	record.ReportedAt, record.Version, record.Allocatable.Workloads = time.Now(), "test", 1
@@ -136,7 +136,7 @@ func TestReservationOfCordonedWorker(t *testing.T) {
 	store.records["w"] = record
 
 	claim := holder()
-	claim.Reservation = store.starts["s"].Reservation
+	claim.Reservation = store.instances["s"].Reservation
 
 	_, err = claims(store.memory).Claim(t.Context(), claim)
 	if err != nil {
