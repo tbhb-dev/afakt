@@ -243,6 +243,8 @@ func newWorkloadAPI(
 		API: &workloadapi.API{
 			Proofs:     workloadProofs{authority: trust},
 			Instances:  records.Claims(),
+			Requests:   records,
+			Models:     nil,
 			Authority:  trust,
 			VouchClock: deps.vouchClock,
 		},
@@ -254,6 +256,11 @@ func newWorkloadAPI(
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
+	// The route for models has the gateway's own limits, and every other route the
+	// ones of the RFC.
+	routes := slices.DeleteFunc(slices.Sorted(maps.Keys(workloadapi.Routes())),
+		func(pattern string) bool { return pattern == workloadapi.ModelRoute })
+
 	return &remoteAPI{
 		mux:       mux,
 		caller:    handler.Caller,
@@ -261,6 +268,6 @@ func newWorkloadAPI(
 		tls:       spiffe.WorkloadAPIConfig(trust.certificate),
 		addresses: listenAt(deps.server.WorkloadAPIAddresses, deps.server.WorkloadAPIPort),
 		portFlag:  workloadAPIPortFlag,
-		routes:    slices.Sorted(maps.Keys(workloadapi.Routes())),
+		routes:    routes,
 	}, nil
 }
