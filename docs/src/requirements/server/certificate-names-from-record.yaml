@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jvnsafjst1w5krah4h6y1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: it signs a certificate
+  system: server
+  shall: take only the public key from the certificate request
+x-afakt-reason: A server that copies a name or a right from the request lets a worker pass for the server, or sign names itself.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  asked-names:
+    method: test
+    level: part
+    shows: "In `TestWorkerAPIOrdinaryUse` of `cmd/afakt-server-next`, a request asks for the server's name and for the rights of an authority. It gets the ordinary certificate of a worker."
+  proof-decides:
+    method: test
+    level: part
+    shows: "`TestCertificateIsAlwaysForTheProof` of `internal/httpapi/worker` asks for the ID of another worker at the join and at each renewal."

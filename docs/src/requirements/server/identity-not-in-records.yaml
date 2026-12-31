@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jvss2e6a8caj5k747td76
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: server
+  shall: keep each token, private key, pasted string, and certificate request out of logs, traces, crash reports, and Temporal
+x-afakt-reason: Whoever reads a record could otherwise use the identity.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  join-and-renewal:
+    method: test
+    level: part
+    shows: "`TestWorkerAPINoSecretInARecord` of `cmd/afakt-server-next` joins and renews, lets each fail, and searches the log at its debug level, the audit records, and the answers."
+  launch:
+    method: test
+    level: part
+    shows: "The same search covers a launch and a failed one. Later changes give workloads their identities, and the worker and the supervisor need the same test."

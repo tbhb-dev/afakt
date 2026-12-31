@@ -136,6 +136,22 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 `webhook_port`
 : The port of that address, 8084 by default. With 0, the system picks a free port.
 
+## The worker API of afakt-server-next
+
+`afakt-server-next` is the server of the new program tree. Its own `[server]` table has the settings of the address for workers, and its flags and variables replace them. Today's `afakt server` doesn't read these keys.
+
+`trust_domain`
+: The name in each identity, such as `prod.example.com`, in lowercase and without a scheme or a path. Without it, the server makes one from the database's ID. A database never changes it, and with another name the server doesn't start. The flag is `--trust-domain`, and the variable `AFAKT_NEXT_SERVER_TRUST_DOMAIN`.
+
+`worker_api_origin`
+: The address that workers use, such as `https://worker-api.example.com:8443`. It has `https`, a host, and perhaps a port, and nothing else. It goes into the string that a person pastes on a worker's computer. Without it, which is the default, there's no worker API, and the server never starts its certificate authority. With it, the server doesn't start if the authority or the listener can't. The flag is `--worker-api-origin`, and the variable `AFAKT_NEXT_SERVER_WORKER_API_ORIGIN`.
+
+`worker_api_addresses`
+: The IP addresses that the worker API listens on, `["127.0.0.1", "::1"]` by default. Each request needs a proof, so an address that others can reach is allowed. The flag is `--worker-api-address`, once for each, and the variable `AFAKT_NEXT_SERVER_WORKER_API_ADDRESSES`, with commas between them.
+
+`worker_api_port`
+: The port of those addresses, 9440 by default. With 0, the system picks a free port. The flag is `--worker-api-port`, and the variable `AFAKT_NEXT_SERVER_WORKER_API_PORT`.
+
 ## The web UI
 
 The address shows afakt's web app, which has no screens yet. The app is inside `afakt-server`, so both always have the same version. There's no sign-in, so anyone who can reach the addresses can open it.
