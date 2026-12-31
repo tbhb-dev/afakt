@@ -73,7 +73,7 @@ On a Mac, afakt has no such check. There, it would look like [a workload that fa
 A person can also see these from `afakt-worker-next`, before it runs any workload:
 
 - **It refuses the folder of `link.sock` on Windows:** its log has `server link unreachable` and `the folder doesn't have the access list that afakt sets`, `/readyz` answers 503, and a new worker doesn't show in `worker list`.
-- **It can't read the computer's memory:** its log has `worker report failed` and `read the total memory`. It sends no report, so a new worker doesn't show in `worker list`, and a known one shows `unknown` after 30 seconds. This comes from reading the code.
+- **It can't read the computer's memory:** its log has `worker report failed` and `read the total memory`. It doesn't send a report, so a new worker doesn't show in `worker list`, and a known one shows `unknown` after 30 seconds. This comes from reading the code.
 - **`afakt-workload-next` isn't beside it:** `worker list` shows `false (TakesNoLaunchesYet)`. Its log doesn't say why, and `/readyz` still answers 200.
 - **Another worker uses its data folder:** it exits with status 1 and `another afakt worker uses the folder`, and asks for its own `--data-dir`.
 
