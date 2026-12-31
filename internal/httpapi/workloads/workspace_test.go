@@ -41,7 +41,7 @@ func (c creator) CreateWorkload(
 
 	c.created <- request.Spec
 
-	record.ID, record.FirstStartID = cursor, "workload_start_01kc000000e008000000000002"
+	record.ID, record.FirstInstanceID = cursor, "workload_instance_01kc000000e008000000000002"
 	record.Spec, record.State = workloads.StoredSpec(spec), workloads.WorkloadWaiting
 	record.Workspace = workloads.WorkspaceStatus{
 		Commit: strings.Repeat("a", 40), Branch: "agent/fix",

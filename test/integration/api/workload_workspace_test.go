@@ -26,13 +26,13 @@ func recordWorkspace(
 	return func(
 		_ context.Context, _ http.ResponseWriter, _ *http.Request, request any,
 	) (any, error) {
-		req, ok := request.(workloadhttp.RecordStartWorkspaceRequestObject)
-		if !ok || req.Id != startID || req.Body == nil || req.Body.Id != testWorkerID ||
+		req, ok := request.(workloadhttp.RecordInstanceWorkspaceRequestObject)
+		if !ok || req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
 			req.Body.Branch == nil || *req.Body.Branch != "main" {
 			return nil, errWrongRequest
 		}
 
-		return workloadhttp.RecordStartWorkspace204Response{}, nil
+		return workloadhttp.RecordInstanceWorkspace204Response{}, nil
 	}
 }
 
@@ -76,8 +76,8 @@ func TestWorkloadWorkspaceOperation(t *testing.T) {
 
 	branch := "main"
 
-	answer, err := client.RecordStartWorkspaceWithResponse(t.Context(), startID,
-		workload.StartWorkspace{
+	answer, err := client.RecordInstanceWorkspaceWithResponse(t.Context(), instanceID,
+		workload.InstanceWorkspace{
 			Id: testWorkerID, Run: 3, Reservation: 2, Commit: strings.Repeat("a", 40),
 			Branch: &branch,
 		})

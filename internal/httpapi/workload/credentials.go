@@ -19,14 +19,14 @@ import (
 // maxNumber is the largest run and reservation that the API's schema allows.
 const maxNumber = 1<<53 - 1
 
-// GetStartCredentials gives the supervisor of a claimed start the credentials of its
+// GetInstanceCredentials gives the supervisor of a claimed instance the credentials of its
 // workload. It's the only place that takes a token out of its wrapper.
-func (h *Handler) GetStartCredentials(
-	ctx context.Context, request GetStartCredentialsRequestObject,
-) (GetStartCredentialsResponseObject, error) {
+func (h *Handler) GetInstanceCredentials(
+	ctx context.Context, request GetInstanceCredentialsRequestObject,
+) (GetInstanceCredentialsResponseObject, error) {
 	var (
 		none     workloads.Claim
-		response GetStartCredentialsResponseObject
+		response GetInstanceCredentialsResponseObject
 	)
 
 	claim, valid := claimOf(request)
@@ -44,8 +44,8 @@ func (h *Handler) GetStartCredentials(
 	return response, nil
 }
 
-// found is the answer with the credentials of a claimed start.
-func found(credentials []workloads.Credential) GetStartCredentials200JSONResponse {
+// found is the answer with the credentials of a claimed instance.
+func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResponse {
 	list := make(api.CredentialList, 0, len(credentials))
 	for _, credential := range credentials {
 		list = append(list, api.Credential{
@@ -55,31 +55,31 @@ func found(credentials []workloads.Credential) GetStartCredentials200JSONRespons
 		})
 	}
 
-	return GetStartCredentials200JSONResponse{
+	return GetInstanceCredentials200JSONResponse{
 		Body:    api.Credentials{Credentials: list},
-		Headers: GetStartCredentials200ResponseHeaders{CacheControl: "no-store"},
+		Headers: GetInstanceCredentials200ResponseHeaders{CacheControl: "no-store"},
 	}
 }
 
 // claimOf reads the claim that a request names.
-func claimOf(request GetStartCredentialsRequestObject) (workloads.Claim, bool) {
+func claimOf(request GetInstanceCredentialsRequestObject) (workloads.Claim, bool) {
 	params := request.Params
 
 	return claimNamed(request.Id, params.Id, params.Run, params.Reservation)
 }
 
 // claimNamed reads a claim from its parts, each in the API's form.
-func claimNamed(startID, workerID string, run, reservation int) (workloads.Claim, bool) {
-	start, startErr := typeid.Parse("workload_start", startID)
+func claimNamed(instanceID, workerID string, run, reservation int) (workloads.Claim, bool) {
+	instance, instanceErr := typeid.Parse("workload_instance", instanceID)
 	worker, workerErr := typeid.Parse("worker", workerID)
 
 	claim := workloads.Claim{
-		StartID: start, WorkerID: worker, Run: int64(run), Reservation: int64(reservation),
+		InstanceID: instance, WorkerID: worker, Run: int64(run), Reservation: int64(reservation),
 	}
 
 	// The API wants the prefix, which Parse doesn't.
-	return claim, startErr == nil && workerErr == nil &&
-		start == startID && worker == workerID &&
+	return claim, instanceErr == nil && workerErr == nil &&
+		instance == instanceID && worker == workerID &&
 		claim.Run >= 1 && claim.Run <= maxNumber &&
 		claim.Reservation >= 1 && claim.Reservation <= maxNumber
 }
@@ -91,11 +91,11 @@ func refusalOf(ctx context.Context, err error) problem {
 	case errors.Is(err, workloads.ErrClaimRefused):
 		return problem{
 			http.StatusConflict, "CredentialsNotAccepted",
-			"this worker and run don't hold this start's claim with this reservation, " +
-				"or the start has ended or has a stop", nil,
+			"this worker and run don't hold this instance's claim with this reservation, " +
+				"or the instance has ended or has a stop", nil,
 		}
 	case errors.Is(err, workloads.ErrWorkloadNotFound):
-		return problem{http.StatusNotFound, "NotFound", "no such start", nil}
+		return problem{http.StatusNotFound, "NotFound", "no such instance", nil}
 	case ctx.Err() != nil:
 		return problem{
 			http.StatusServiceUnavailable, "Cancelled", "the request was cancelled", nil,
@@ -107,18 +107,18 @@ func refusalOf(ctx context.Context, err error) problem {
 		}
 	default:
 		return problem{
-			http.StatusServiceUnavailable, "DatabaseUnavailable", "couldn't read the start", err,
+			http.StatusServiceUnavailable, "DatabaseUnavailable", "couldn't read the instance", err,
 		}
 	}
 }
 
 // String formats the server response without revealing any token.
-func (r GetStartCredentials200JSONResponse) String() string {
+func (r GetInstanceCredentials200JSONResponse) String() string {
 	return fmt.Sprintf("{Body:%s Headers:%+v}", r.Body.String(), r.Headers)
 }
 
 // GoString formats the server response as Go syntax without revealing any token.
-func (r GetStartCredentials200JSONResponse) GoString() string {
+func (r GetInstanceCredentials200JSONResponse) GoString() string {
 	return fmt.Sprintf(
 		"workload.GetStartCredentials200JSONResponse{Body:%s, Headers:%#v}",
 		r.Body.GoString(),
@@ -127,7 +127,7 @@ func (r GetStartCredentials200JSONResponse) GoString() string {
 }
 
 // Format writes the server response without revealing any token for every format verb.
-func (r GetStartCredentials200JSONResponse) Format(state fmt.State, verb rune) {
+func (r GetInstanceCredentials200JSONResponse) Format(state fmt.State, verb rune) {
 	if verb == 'v' && state.Flag('#') {
 		_, _ = io.WriteString(state, r.GoString())
 
@@ -138,7 +138,7 @@ func (r GetStartCredentials200JSONResponse) Format(state fmt.State, verb rune) {
 }
 
 // LogValue returns a structured log value without any token.
-func (r GetStartCredentials200JSONResponse) LogValue() slog.Value {
+func (r GetInstanceCredentials200JSONResponse) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.Any("body", r.Body.LogValue()),
 		slog.String("cacheControl", r.Headers.CacheControl),

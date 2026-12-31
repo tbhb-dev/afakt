@@ -18,34 +18,34 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
 
-// The records of a start from the server, in its workload's folder. They're the
+// The records of an instance from the server, in its workload's folder. They're the
 // host's: no guest can reach the folder. Each one is written only once.
 const (
 	bootRecord     = "spec"     // The boot record, which every workload has.
-	startRecord    = "start"    // The start that the folder is for.
+	instanceRecord = "instance" // The instance that the folder is for.
 	markerRecord   = "marker"   // A command may have run.
 	startedRecord  = "started"  // When the main process started.
 	finishedRecord = "finished" // How and when it ended.
-	causeRecord    = "cause"    // The host's reason to end the start.
+	causeRecord    = "cause"    // The host's reason to end the instance.
 	claimRecord    = "claim"    // The server's answer to the claim.
 	attemptRecord  = "attempt"  // A boot has begun, and there's no second one.
-	answerRecord   = "answer"   // The server's last word about the start.
+	answerRecord   = "answer"   // The server's last word about the instance.
 )
 
 var errTrailing = errors.New("it has more than one record")
 
-// startIDs is the form of a start's ID. The server refuses a whole report with
+// instanceIDs is the form of an instance's ID. The server refuses a whole report with
 // another one.
-var startIDs = regexp.MustCompile(`^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$`)
+var instanceIDs = regexp.MustCompile(`^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$`)
 
 // maxNumber is the highest reservation that a message to the server can have.
 const maxNumber = 1<<53 - 1
 
-// intent is the record of the start that a folder is for: what the worker means
-// to claim, and what that start needs. Its zero parts after the start are those
+// intent is the record of the instance that a folder is for: what the worker means
+// to claim, and what that instance needs. Its zero parts after the instance are those
 // of a test.
 type intent struct {
-	ManagedStart
+	ManagedInstance
 
 	Worker      string `json:"worker,omitempty"`
 	Workload    string `json:"workload,omitempty"`
@@ -57,21 +57,21 @@ type intent struct {
 	Scratch     int64  `json:"scratch,omitempty"`
 }
 
-// ManagedStart names the start from the server that a new workload is for.
-type ManagedStart struct {
-	Start       string `json:"start"`
+// ManagedInstance names the instance from the server that a new workload is for.
+type ManagedInstance struct {
+	Instance    string `json:"instance"`
 	Reservation int64  `json:"reservation"`
 	Attempt     uint64 `json:"attempt"`
 }
 
-func (s ManagedStart) valid() bool {
-	return startIDs.MatchString(s.Start) && s.Reservation > 0 && s.Reservation <= maxNumber &&
+func (s ManagedInstance) valid() bool {
+	return instanceIDs.MatchString(s.Instance) && s.Reservation > 0 && s.Reservation <= maxNumber &&
 		s.Attempt > 0
 }
 
-// marked names one boot of a start. A marker has this.
+// marked names one boot of an instance. A marker has this.
 type marked struct {
-	ManagedStart
+	ManagedInstance
 
 	Boot string `json:"boot"`
 }
@@ -93,19 +93,19 @@ type exitRecord struct {
 	At   time.Time `json:"at"`
 }
 
-// caused is the host's reason to end a start.
+// caused is the host's reason to end an instance.
 type caused struct {
-	ManagedStart
+	ManagedInstance
 
 	Reason string        `json:"reason"`
 	At     time.Time     `json:"at"`
 	Grace  time.Duration `json:"grace"`
 }
 
-// claimed is the server's answer to the claim of a start: the receipt that lets
-// it boot, or how the start has ended.
+// claimed is the server's answer to the claim of an instance: the receipt that lets
+// it boot, or how the instance has ended.
 type claimed struct {
-	ManagedStart
+	ManagedInstance
 
 	Control    int64     `json:"control,omitempty"`
 	Run        int64     `json:"run,omitempty"`
@@ -117,13 +117,13 @@ type claimed struct {
 	// Workspace is where the workspace's files come from. Nil starts empty.
 	Workspace *workloads.JobWorkspace `json:"workspace,omitempty"`
 	Stopped   bool                    `json:"stopped,omitempty"`
-	Ended     string                  `json:"ended,omitempty"` // The outcome of a start that has ended.
+	Ended     string                  `json:"ended,omitempty"` // The outcome of an instance that has ended.
 	Reason    string                  `json:"reason,omitempty"`
 }
 
-// answered is what the server said last about a start.
+// answered is what the server said last about an instance.
 type answered struct {
-	ManagedStart
+	ManagedInstance
 
 	Answer string `json:"answer"`
 }

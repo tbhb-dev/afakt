@@ -31,8 +31,8 @@ type txKey struct{}
 const (
 	callLockWorker   = "LockWorker"
 	callLockWorkload = "LockWorkload"
-	callLockStart    = "LockStart"
-	callSaveStart    = "SaveStart"
+	callLockInstance = "LockInstance"
+	callSaveInstance = "SaveInstance"
 	fakeNUID         = "nuid"
 	otherName        = "other"
 	endStep          = "end"
@@ -43,7 +43,7 @@ const (
 const (
 	workerRank = iota + 1
 	workloadRank
-	startRank
+	instanceRank
 )
 
 // memory is a server's store in memory. It runs one transaction at a time, rolls
@@ -55,12 +55,12 @@ type memory struct {
 	rows      map[string]domain.WorkerRow
 	records   map[string]workloads.WorkerRecord
 	workloads map[string]workloads.WorkloadRecord
-	starts    map[string]domain.StartRecord
-	// What a preparation reads of a start.
+	instances map[string]domain.InstanceRecord
+	// What a preparation reads of an instance.
 	needs map[string]workloads.Preparation
 
 	rank int // Of the newest lock in the open transaction.
-	// A removal locks each of its workloads after the start of the one before.
+	// A removal locks each of its workloads after the instance of the one before.
 	removing bool
 	broken   []error
 	fail     string // The call that fails, with errDown.
@@ -68,11 +68,17 @@ type memory struct {
 
 func newMemory() *memory {
 	return &memory{
-		Store: nil, mu: sync.Mutex{},
-		rows: map[string]domain.WorkerRow{}, records: map[string]workloads.WorkerRecord{},
-		workloads: map[string]workloads.WorkloadRecord{}, starts: map[string]domain.StartRecord{},
-		needs: map[string]workloads.Preparation{},
-		rank:  0, removing: false, broken: nil, fail: "",
+		Store:     nil,
+		mu:        sync.Mutex{},
+		rows:      map[string]domain.WorkerRow{},
+		records:   map[string]workloads.WorkerRecord{},
+		workloads: map[string]workloads.WorkloadRecord{},
+		instances: map[string]domain.InstanceRecord{},
+		needs:     map[string]workloads.Preparation{},
+		rank:      0,
+		removing:  false,
+		broken:    nil,
+		fail:      "",
 	}
 }
 
@@ -81,12 +87,12 @@ func (m *memory) InTx(ctx context.Context, work func(context.Context) error) err
 	defer m.mu.Unlock()
 
 	rows, records := maps.Clone(m.rows), maps.Clone(m.records)
-	parents, starts := maps.Clone(m.workloads), maps.Clone(m.starts)
+	parents, instances := maps.Clone(m.workloads), maps.Clone(m.instances)
 	m.rank, m.removing = 0, false
 
 	err := work(context.WithValue(ctx, txKey{}, true))
 	if err != nil {
-		m.rows, m.records, m.workloads, m.starts = rows, records, parents, starts
+		m.rows, m.records, m.workloads, m.instances = rows, records, parents, instances
 	}
 
 	return err
@@ -103,15 +109,15 @@ func (m *memory) LockWorker(ctx context.Context, key string) (domain.WorkerRow, 
 	return row, err
 }
 
-func (m *memory) StartWorkload(ctx context.Context, key string) (string, error) {
-	err := m.call(ctx, "StartWorkload", 0)
+func (m *memory) InstanceWorkload(ctx context.Context, key string) (string, error) {
+	err := m.call(ctx, "InstanceWorkload", 0)
 
-	start, found := m.starts[key]
+	instance, found := m.instances[key]
 	if err == nil && !found {
 		err = workloads.ErrWorkloadNotFound
 	}
 
-	return start.WorkloadID, err
+	return instance.WorkloadID, err
 }
 
 func (m *memory) LockWorkload(ctx context.Context, key string) (workloads.WorkloadRecord, error) {
@@ -122,31 +128,31 @@ func (m *memory) LockWorkload(ctx context.Context, key string) (workloads.Worklo
 	return m.workloads[key], m.call(ctx, callLockWorkload, workloadRank)
 }
 
-func (m *memory) LockStart(ctx context.Context, key string) (domain.StartRecord, error) {
-	err := m.call(ctx, callLockStart, startRank)
+func (m *memory) LockInstance(ctx context.Context, key string) (domain.InstanceRecord, error) {
+	err := m.call(ctx, callLockInstance, instanceRank)
 
-	start, found := m.starts[key]
+	instance, found := m.instances[key]
 	if err == nil && !found {
 		err = workloads.ErrWorkloadNotFound
 	}
 
-	return start, err
+	return instance, err
 }
 
-func (m *memory) SaveStart(ctx context.Context, start domain.StartRecord) error {
-	err := m.call(ctx, callSaveStart, startRank)
+func (m *memory) SaveInstance(ctx context.Context, instance domain.InstanceRecord) error {
+	err := m.call(ctx, callSaveInstance, instanceRank)
 	if err == nil {
-		start.Revision++
-		m.starts[start.ID] = start
+		instance.Revision++
+		m.instances[instance.ID] = instance
 	}
 
 	return err
 }
 
-func (m *memory) SaveProgress(ctx context.Context, start domain.StartRecord) error {
-	err := m.call(ctx, "SaveProgress", startRank)
+func (m *memory) SaveProgress(ctx context.Context, instance domain.InstanceRecord) error {
+	err := m.call(ctx, "SaveProgress", instanceRank)
 	if err == nil {
-		m.starts[start.ID] = start
+		m.instances[instance.ID] = instance
 	}
 
 	return err
@@ -195,32 +201,32 @@ func (m *memory) ReadPreparation(
 
 	err := m.call(ctx, "ReadPreparation", 0)
 
-	start, found := m.starts[claim.StartID]
+	instance, found := m.instances[claim.InstanceID]
 	if err == nil && !found {
 		err = workloads.ErrWorkloadNotFound
 	}
 
 	return app.PreparationRow{
-		Start:      start,
+		Instance:   instance,
 		Worker:     m.worker(claim.WorkerID),
-		Needs:      m.needs[claim.StartID],
+		Needs:      m.needs[claim.InstanceID],
 		Unreadable: nil,
 	}, err
 }
 
-func (m *memory) ReadStart(
+func (m *memory) ReadInstance(
 	ctx context.Context, project, workload, key string,
-) (workloads.Start, error) {
+) (workloads.Instance, error) {
 	defer m.lookup(ctx)()
 
-	err := m.call(ctx, "ReadStart", 0)
+	err := m.call(ctx, "ReadInstance", 0)
 
-	start, found := m.starts[key]
-	if err == nil && (!found || start.ProjectID != project || start.WorkloadID != workload) {
-		return workloads.Start{}, workloads.ErrWorkloadNotFound
+	instance, found := m.instances[key]
+	if err == nil && (!found || instance.ProjectID != project || instance.WorkloadID != workload) {
+		return workloads.Instance{}, workloads.ErrWorkloadNotFound
 	}
 
-	return start.Start, err
+	return instance.Instance, err
 }
 
 func (m *memory) GetWorkloadsByIDs(
@@ -270,21 +276,21 @@ func (m *memory) SaveWorker(ctx context.Context, report workloads.Report) error 
 	return err
 }
 
-func (m *memory) OpenStarts(ctx context.Context, key string) ([]domain.StartRecord, error) {
-	err := m.call(ctx, "OpenStarts", 0)
+func (m *memory) OpenInstances(ctx context.Context, key string) ([]domain.InstanceRecord, error) {
+	err := m.call(ctx, "OpenInstances", 0)
 
-	return m.ordered(func(s domain.StartRecord) bool {
+	return m.ordered(func(s domain.InstanceRecord) bool {
 		return s.WorkerID == key &&
-			(s.State == workloads.StartReserved || s.State == workloads.StartClaimed)
+			(s.State == workloads.InstanceReserved || s.State == workloads.InstanceClaimed)
 	}), err
 }
 
-func (m *memory) ReservedStarts(ctx context.Context) ([]domain.StartRecord, error) {
+func (m *memory) ReservedInstances(ctx context.Context) ([]domain.InstanceRecord, error) {
 	defer m.lookup(ctx)()
 
-	return m.ordered(func(s domain.StartRecord) bool {
-		return s.State == workloads.StartReserved
-	}), m.call(ctx, "ReservedStarts", 0)
+	return m.ordered(func(s domain.InstanceRecord) bool {
+		return s.State == workloads.InstanceReserved
+	}), m.call(ctx, "ReservedInstances", 0)
 }
 
 func (m *memory) ReadWorker(ctx context.Context, ref string) (workloads.WorkerRecord, error) {
@@ -320,7 +326,7 @@ func (m *memory) TouchedWorkloads(ctx context.Context, worker string) ([]string,
 	var ids []string
 
 	for _, id := range slices.Sorted(maps.Keys(m.workloads)) {
-		open := m.openStart(id)
+		open := m.openInstance(id)
 		if domain.HeldOn(m.workloads[id], open, worker) || open != nil && open.WorkerID == worker {
 			ids = append(ids, id)
 		}
@@ -329,17 +335,17 @@ func (m *memory) TouchedWorkloads(ctx context.Context, worker string) ([]string,
 	return ids, m.call(ctx, "TouchedWorkloads", 0)
 }
 
-func (m *memory) LockOpenStart(
+func (m *memory) LockOpenInstance(
 	ctx context.Context, workload string,
-) (domain.StartRecord, bool, error) {
-	err := m.call(ctx, "LockOpenStart", startRank)
+) (domain.InstanceRecord, bool, error) {
+	err := m.call(ctx, "LockOpenInstance", instanceRank)
 
-	start := m.openStart(workload)
-	if start == nil {
-		return domain.StartRecord{}, false, err
+	instance := m.openInstance(workload)
+	if instance == nil {
+		return domain.InstanceRecord{}, false, err
 	}
 
-	return *start, true, err
+	return *instance, true, err
 }
 
 func (m *memory) MarkWorkerRemoved(ctx context.Context, key string, _ time.Time) error {
@@ -393,15 +399,15 @@ func (m *memory) worker(key string) domain.WorkerRow {
 	return row
 }
 
-// ordered returns the starts that keep has, in the order of their workloads.
-func (m *memory) ordered(keep func(domain.StartRecord) bool) []domain.StartRecord {
+// ordered returns the instances that keep has, in the order of their workloads.
+func (m *memory) ordered(keep func(domain.InstanceRecord) bool) []domain.InstanceRecord {
 	found := slices.DeleteFunc(
-		slices.Collect(maps.Values(m.starts)),
-		func(s domain.StartRecord) bool {
+		slices.Collect(maps.Values(m.instances)),
+		func(s domain.InstanceRecord) bool {
 			return !keep(s)
 		},
 	)
-	slices.SortFunc(found, func(a, b domain.StartRecord) int {
+	slices.SortFunc(found, func(a, b domain.InstanceRecord) int {
 		return cmp.Compare(a.WorkloadID, b.WorkloadID)
 	})
 
@@ -413,7 +419,7 @@ func (m *memory) held(worker string) workloads.Held {
 	var held workloads.Held
 
 	for _, id := range slices.Sorted(maps.Keys(m.workloads)) {
-		if domain.HeldOn(m.workloads[id], m.openStart(id), worker) {
+		if domain.HeldOn(m.workloads[id], m.openInstance(id), worker) {
 			held.Workloads = append(held.Workloads, workloads.HeldWorkload{
 				ID: id, Name: "", State: string(m.workloads[id].State),
 			})
@@ -424,10 +430,10 @@ func (m *memory) held(worker string) workloads.Held {
 	return held
 }
 
-func (m *memory) openStart(workload string) *domain.StartRecord {
-	for _, start := range m.starts {
-		if start.WorkloadID == workload && start.State != workloads.StartEnded {
-			return &start
+func (m *memory) openInstance(workload string) *domain.InstanceRecord {
+	for _, instance := range m.instances {
+		if instance.WorkloadID == workload && instance.State != workloads.InstanceEnded {
+			return &instance
 		}
 	}
 
@@ -447,27 +453,27 @@ func (m *memory) addWorker(key string, run int64) {
 	m.records[key] = record
 }
 
-// reserve adds a workload with a start that's reserved for a worker.
+// reserve adds a workload with an instance that's reserved for a worker.
 func (m *memory) reserve(workload, key, worker string) {
 	var (
-		record workloads.WorkloadRecord
-		start  domain.StartRecord
+		record   workloads.WorkloadRecord
+		instance domain.InstanceRecord
 	)
 
 	record.ID, record.ProjectID, record.State = workload, projectID, workloads.WorkloadWaiting
-	start.ID, start.WorkloadID, start.ProjectID = key, workload, projectID
-	start.State, start.WorkerID, start.Reservation = workloads.StartReserved, worker, 1
-	start.ReservedAt = time.Now()
-	record.Spec, start.Command = "{}", "[]"
-	m.workloads[workload], m.starts[key] = record, start
+	instance.ID, instance.WorkloadID, instance.ProjectID = key, workload, projectID
+	instance.State, instance.WorkerID, instance.Reservation = workloads.InstanceReserved, worker, 1
+	instance.ReservedAt = time.Now()
+	record.Spec, instance.Command = "{}", "[]"
+	m.workloads[workload], m.instances[key] = record, instance
 }
 
-func (m *memory) start(key string) domain.StartRecord {
+func (m *memory) instance(key string) domain.InstanceRecord {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	return m.starts[key]
+	return m.instances[key]
 }
 
-// name is the ID of the nth worker, workload or start of a test.
+// name is the ID of the nth worker, workload or instance of a test.
 func name(kind string, n int) string { return kind + strconv.Itoa(n) }

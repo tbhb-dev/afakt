@@ -3,8 +3,8 @@
 
 ---
 description: >-
-  A repository that the guest clones into the empty workspace, before the first container of the first start. A later
-  start leaves the files alone.
+  A repository that the guest clones into the empty workspace, before the first container of the first instance. A
+  later instance leaves the files alone.
 type: object
 additionalProperties: false
 required: [repository]

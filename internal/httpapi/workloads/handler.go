@@ -32,8 +32,8 @@ type Workloads interface {
 		workloads.WorkloadRecord, error)
 	ListWorkloads(ctx context.Context, after string, limit int) (workloads.WorkloadPage, error)
 	GetWorkload(ctx context.Context, id string) (workloads.WorkloadRecord, error)
-	GetStart(ctx context.Context, workloadID, startID string) (workloads.Start, error)
-	StopStart(ctx context.Context, workloadID, startID string, grace time.Duration) error
+	GetInstance(ctx context.Context, workloadID, instanceID string) (workloads.Instance, error)
+	StopInstance(ctx context.Context, workloadID, instanceID string, grace time.Duration) error
 	ReadOutput(ctx context.Context, query workloads.OutputQuery) (workloads.OutputSlice, error)
 }
 
@@ -66,7 +66,7 @@ func New(deps Deps) (*Handler, error) {
 			Limit:   0,
 			Refusal: refusedSpec,
 		},
-		"POST /api/v1/workloads/{id}/starts/{start}/stop": {
+		"POST /api/v1/workloads/{id}/instances/{instance}/stop": {
 			Schema: schemas + "WorkloadStopRequest.yaml", Limit: 0, Refusal: nil,
 		},
 	}, problems)

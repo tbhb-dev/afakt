@@ -482,9 +482,9 @@ func TestEmptyRepository(t *testing.T) {
 		hydrate.RefNotFound)
 }
 
-// Safety: a later start keeps what an earlier one left, and asks the repository
+// Safety: a later instance keeps what an earlier one left, and asks the repository
 // for nothing.
-func TestSecondStartKeepsFiles(t *testing.T) {
+func TestSecondInstanceKeepsFiles(t *testing.T) {
 	t.Parallel()
 
 	served := serve(t)
@@ -508,7 +508,7 @@ func TestSecondStartKeepsFiles(t *testing.T) {
 	}
 
 	if read(t, config, file) != changed || read(t, config, "new.txt") != "new" {
-		t.Error("the second start didn't keep the files")
+		t.Error("the second instance didn't keep the files")
 	}
 }
 
@@ -576,7 +576,7 @@ func TestEmptyStart(t *testing.T) {
 
 	_, err = hydrate.Run(t.Context(), config, request(nil))
 	if err != nil || read(t, config, "work.txt") != "work" {
-		t.Errorf("a later start didn't keep the file: %v", err)
+		t.Errorf("a later instance didn't keep the file: %v", err)
 	}
 }
 

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 ---
-description: 'The start of a workspace from a repository: the commit, and the branch if there is one.'
+description: 'What a workspace from a repository started with: the commit, and the branch if there is one.'
 type: object
 additionalProperties: false
 required: [commit]

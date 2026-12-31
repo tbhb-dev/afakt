@@ -39,8 +39,8 @@ type WorkspaceStatus struct {
 	Branch string // Empty with a detached HEAD.
 }
 
-// The reasons of a start that failed because its workspace couldn't get its
-// files. No container of such a start has started.
+// The reasons of an instance that failed because its workspace couldn't get its
+// files. No container of such an instance has started.
 const (
 	RepositoryRefusedReason = "repository-refused"
 	RefNotFoundReason       = "ref-not-found"
@@ -50,7 +50,7 @@ const (
 )
 
 // WorkspaceError is why a workspace didn't get its files. Reason is one of the
-// reasons above, and becomes the reason of the start.
+// reasons above, and becomes the reason of the instance.
 type WorkspaceError struct {
 	Reason string
 	Err    error

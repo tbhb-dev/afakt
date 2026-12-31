@@ -109,7 +109,7 @@ func createOn(
 	}
 	created, err := reports.CreateWorkload(ctx, request)
 	noError(t, err)
-	t.Log("created: workload demo and its first start")
+	t.Log("created: workload demo and its first instance")
 
 	if wait() || ctx.Err() != nil {
 		t.Fatal("the reservation did not wake the worker's open report")
@@ -118,7 +118,7 @@ func createOn(
 	answer, err := reports.Answer(ctx, report)
 	noError(t, err)
 
-	want := workloads.Offer{StartID: created.StartID, Reservation: 1, Number: 1}
+	want := workloads.Offer{InstanceID: created.InstanceID, Reservation: 1, Number: 1}
 	if len(answer.Reserved) != 1 || answer.Reserved[0] != want {
 		t.Fatalf("got the reservations %+v", answer.Reserved)
 	}
@@ -136,7 +136,7 @@ func noError(t *testing.T, err error) {
 	}
 }
 
-// TestOrdinaryUse makes a workload, claims its start, reads its output,
+// TestOrdinaryUse makes a workload, claims its instance, reads its output,
 // stops it, and confirms its end through the use cases.
 func TestOrdinaryUse(t *testing.T) {
 	t.Parallel()
@@ -153,7 +153,12 @@ func TestOrdinaryUse(t *testing.T) {
 	deps.Store, deps.CredentialTokens = server.Store, trialTokens{}
 	reports, claims := app.NewReportService(deps, "test"), app.NewClaims(deps)
 	created, report := createOn(t, reports)
-	claim := workloads.Claim{StartID: created.StartID, WorkerID: useWorker, Run: 1, Reservation: 1}
+	claim := workloads.Claim{
+		InstanceID:  created.InstanceID,
+		WorkerID:    useWorker,
+		Run:         1,
+		Reservation: 1,
+	}
 	claimAndReadCredentials(t, claims, claim, created)
 	recordWorkspace(t, claims, claim)
 
@@ -168,7 +173,10 @@ func TestOrdinaryUse(t *testing.T) {
 
 	size := writeAndRead(t, server, created)
 
-	noError(t, reports.StopStart(ctx, useProject, created.WorkloadID, created.StartID, time.Second))
+	noError(
+		t,
+		reports.StopInstance(ctx, useProject, created.WorkloadID, created.InstanceID, time.Second),
+	)
 
 	answer, err := reports.Answer(ctx, report)
 	noError(t, err)
@@ -188,7 +196,7 @@ func TestOrdinaryUse(t *testing.T) {
 		},
 	}))
 
-	ended, err := server.ReadStart(ctx, useProject, created.WorkloadID, created.StartID)
+	ended, err := server.ReadInstance(ctx, useProject, created.WorkloadID, created.InstanceID)
 	noError(t, err)
 	t.Logf("ended: %s, stdout %s", ended.Outcome, ended.Stdout.State())
 
@@ -234,11 +242,11 @@ func claimAndReadCredentials(
 
 	if len(credentials) != 1 || credentials[0].Kind != workloads.GitHubTokenKind ||
 		credentials[0].Token.Reveal() != "fixture token" {
-		t.Fatal("the claimed start did not get its credential")
+		t.Fatal("the claimed instance did not get its credential")
 	}
 }
 
-// writeAndRead sends the claimed start's output as its worker does, and reads it
+// writeAndRead sends the claimed instance's output as its worker does, and reads it
 // as the workload's owner does.
 func writeAndRead(t *testing.T, server *storetest.Server, created workloads.CreatedWorkload) int64 {
 	t.Helper()
@@ -250,13 +258,13 @@ func writeAndRead(t *testing.T, server *storetest.Server, created workloads.Crea
 	data := []byte("hello from the workload\n")
 
 	_, err := content.StoreOutput(t.Context(), workloads.OutputPart{
-		StartID: created.StartID, WorkerID: useWorker, Run: 1, Reservation: 1,
+		InstanceID: created.InstanceID, WorkerID: useWorker, Run: 1, Reservation: 1,
 		Stream: workloads.Stdout, Offset: 0, Size: 0, Digest: domain.Digest(data),
 	}, bytes.NewReader(data))
 	noError(t, err)
 
 	read, err := content.ReadOutput(t.Context(), workloads.OutputQuery{
-		ProjectID: useProject, WorkloadID: created.WorkloadID, StartID: created.StartID,
+		ProjectID: useProject, WorkloadID: created.WorkloadID, InstanceID: created.InstanceID,
 		Stream: workloads.Stdout, Offset: 0, Size: 1024,
 	})
 	noError(t, err)
@@ -274,7 +282,7 @@ func firstStatus() workloads.WorkspaceStatus {
 	return workloads.WorkspaceStatus{Commit: strings.Repeat("a", 40), Branch: "agent/fix"}
 }
 
-// recordWorkspace says twice what the workspace started with, as a later start
+// recordWorkspace says twice what the workspace started with, as a later instance
 // would, and only the first answer stays. Another run of the worker is refused.
 func recordWorkspace(t *testing.T, claims app.Claims, claim workloads.Claim) {
 	t.Helper()

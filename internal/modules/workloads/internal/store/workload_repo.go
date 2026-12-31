@@ -17,15 +17,15 @@ import (
 
 const selectWorkloads = `SELECT id, project_id, name, spec, created_at, first_claimed_at, ttl,
 	last_reservation, worker_id, state, reason, termination_requested_at, terminated_at, ended_at,
-	revision, (SELECT s.id FROM workload_starts s WHERE s.workload_id=workloads.id
-		ORDER BY s.created_at, s.id LIMIT 1) AS first_start, workspace_commit, workspace_branch
+	revision, (SELECT s.id FROM workload_instances s WHERE s.workload_id=workloads.id
+		ORDER BY s.created_at, s.id LIMIT 1) AS first_instance, workspace_commit, workspace_branch
 	FROM workloads`
 
 // workloadRow is one row of selectWorkloads.
 type workloadRow struct {
 	key, project                                   string
 	record                                         workloads.WorkloadRecord
-	name, worker, reason, firstStart               sql.NullString
+	name, worker, reason, firstInstance            sql.NullString
 	commit, branch                                 sql.NullString
 	created, claimed, requested, terminated, ended database.Time
 }
@@ -34,14 +34,14 @@ func (r *workloadRow) targets() []any {
 	return []any{
 		&r.key, &r.project, &r.name, &r.record.Spec, &r.created, &r.claimed, &r.record.TTL,
 		&r.record.LastReservation, &r.worker, &r.record.State, &r.reason, &r.requested,
-		&r.terminated, &r.ended, &r.record.Revision, &r.firstStart, &r.commit, &r.branch,
+		&r.terminated, &r.ended, &r.record.Revision, &r.firstInstance, &r.commit, &r.branch,
 	}
 }
 
 func (s *Store) workloadRecord(row *workloadRow) (workloads.WorkloadRecord, error) {
 	record := row.record
 
-	var keyErr, projectErr, workerErr, startErr error
+	var keyErr, projectErr, workerErr, instanceErr error
 
 	record.ID, keyErr = s.db.PublicID("workload", row.key)
 	record.ProjectID, projectErr = s.db.PublicID("project", row.project)
@@ -50,8 +50,11 @@ func (s *Store) workloadRecord(row *workloadRow) (workloads.WorkloadRecord, erro
 		record.WorkerID, workerErr = s.db.PublicID("worker", row.worker.String)
 	}
 
-	if row.firstStart.Valid {
-		record.FirstStartID, startErr = s.db.PublicID("workload_start", row.firstStart.String)
+	if row.firstInstance.Valid {
+		record.FirstInstanceID, instanceErr = s.db.PublicID(
+			"workload_instance",
+			row.firstInstance.String,
+		)
 	}
 
 	record.Name, record.Reason = row.name.String, row.reason.String
@@ -62,7 +65,7 @@ func (s *Store) workloadRecord(row *workloadRow) (workloads.WorkloadRecord, erro
 	record.TerminationRequestedAt = row.requested.Time
 	record.TerminatedAt, record.EndedAt = row.terminated.Time, row.ended.Time
 
-	return record, errors.Join(keyErr, projectErr, workerErr, startErr)
+	return record, errors.Join(keyErr, projectErr, workerErr, instanceErr)
 }
 
 // GetWorkloadsByIDs returns the project's workloads with these IDs, also ones

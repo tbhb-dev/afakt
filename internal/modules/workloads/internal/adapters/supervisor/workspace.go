@@ -31,10 +31,10 @@ var (
 // of the repository or of a full disk is a [workloads.WorkspaceError]. An empty
 // workspace is as the guest boots it, so it needs no call.
 func hydrate(
-	ctx context.Context, guest *guestclient.Session, start vmprovider.Boot,
+	ctx context.Context, guest *guestclient.Session, instance vmprovider.Boot,
 	create guestclient.ContainerCreate,
 ) error {
-	wanted := start.Receipt.Workspace
+	wanted := instance.Receipt.Workspace
 	if wanted == nil || wanted.Git == nil {
 		return nil
 	}
@@ -66,7 +66,7 @@ func hydrate(
 		status.Branch = *answer.JSON200.Branch
 	}
 
-	return recordWorkspace(ctx, start.ServerSocket, start.Claim, status)
+	return recordWorkspace(ctx, instance.ServerSocket, instance.Claim, status)
 }
 
 // owner reads the user and the group of the main process, as USER or
@@ -103,7 +103,7 @@ func hydrateGit(git workloads.JobGit) *guestclient.HydrateGit {
 }
 
 // workspaceFailure gives an error of the guest about the repository or the disk
-// the reason that the start ends with.
+// the reason that the instance ends with.
 func workspaceFailure(err error) error {
 	refused, found := errors.AsType[*guestclient.GuestError](err)
 	if !found {
@@ -147,7 +147,7 @@ func recordWorkspace(
 	ctx, cancel := context.WithTimeout(ctx, requestLimit)
 	defer cancel()
 
-	body := workload.StartWorkspace{
+	body := workload.InstanceWorkspace{
 		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
 		Commit: status.Commit, Branch: nil,
 	}
@@ -155,7 +155,7 @@ func recordWorkspace(
 		body.Branch = &status.Branch
 	}
 
-	answer, err := client.RecordStartWorkspace(ctx, claim.StartID, body)
+	answer, err := client.RecordInstanceWorkspace(ctx, claim.InstanceID, body)
 	if err != nil {
 		return errors.Join(errWorkspaceLink, context.Cause(ctx))
 	}

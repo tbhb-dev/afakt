@@ -16,11 +16,11 @@ import (
 // maxBranch is the longest name of a branch that the API's schema allows.
 const maxBranch = 255
 
-// RecordStartWorkspace keeps what the supervisor of a claimed start says about
+// RecordInstanceWorkspace keeps what the supervisor of a claimed instance says about
 // its workload's workspace, which is what the guest claims.
-func (h *Handler) RecordStartWorkspace(
-	ctx context.Context, request RecordStartWorkspaceRequestObject,
-) (RecordStartWorkspaceResponseObject, error) {
+func (h *Handler) RecordInstanceWorkspace(
+	ctx context.Context, request RecordInstanceWorkspaceRequestObject,
+) (RecordInstanceWorkspaceResponseObject, error) {
 	var none workloads.Claim
 
 	claim, status, valid := workspaceOf(request)
@@ -33,13 +33,13 @@ func (h *Handler) RecordStartWorkspace(
 		return h.refuseWorkspace(ctx, claim, workspaceRefusal(ctx, err)), nil
 	}
 
-	return RecordStartWorkspace204Response{}, nil
+	return RecordInstanceWorkspace204Response{}, nil
 }
 
 func (h *Handler) refuseWorkspace(
 	ctx context.Context, claim workloads.Claim, why problem,
-) RecordStartWorkspacedefaultApplicationProblemPlusJSONResponse {
-	return RecordStartWorkspacedefaultApplicationProblemPlusJSONResponse(h.refuse(ctx, claim, why))
+) RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse {
+	return RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse(h.refuse(ctx, claim, why))
 }
 
 // workspaceRefusal says how to answer an error of the claims.
@@ -48,11 +48,11 @@ func workspaceRefusal(ctx context.Context, err error) problem {
 	case errors.Is(err, workloads.ErrClaimRefused):
 		return problem{
 			http.StatusConflict, "WorkspaceNotAccepted",
-			"this worker and run don't hold this start's claim with this reservation, " +
-				"or the start has ended or has a stop", nil,
+			"this worker and run don't hold this instance's claim with this reservation, " +
+				"or the instance has ended or has a stop", nil,
 		}
 	case errors.Is(err, workloads.ErrWorkloadNotFound):
-		return problem{http.StatusNotFound, "NotFound", "no such start", nil}
+		return problem{http.StatusNotFound, "NotFound", "no such instance", nil}
 	case ctx.Err() != nil:
 		return problem{
 			http.StatusServiceUnavailable, "Cancelled", "the request was cancelled", nil,
@@ -67,7 +67,7 @@ func workspaceRefusal(ctx context.Context, err error) problem {
 
 // workspaceOf reads the claim and the status that a request names.
 func workspaceOf(
-	request RecordStartWorkspaceRequestObject,
+	request RecordInstanceWorkspaceRequestObject,
 ) (workloads.Claim, workloads.WorkspaceStatus, bool) {
 	var (
 		claim  workloads.Claim

@@ -5,7 +5,7 @@
 description: One workload in the server's project, including one that has ended.
 type: object
 additionalProperties: false
-required: [id, spec, state, firstStartID]
+required: [id, spec, state, firstInstanceID]
 properties:
   id: {description: The permanent ID., type: string, maxLength: 35, pattern: '^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$'}
   name:
@@ -15,12 +15,12 @@ properties:
     pattern: ^[a-z][a-z0-9-]*$
   spec: {$ref: ./WorkloadSpec.yaml, description: What the workload runs.}
   status: {$ref: ./WorkloadStatus.yaml, description: What the server has learned since it created the workload.}
-  firstStartID:
+  firstInstanceID:
     description: >-
-      The permanent ID of the start recorded when the workload was created. Use it to read output and the exit code.
+      The permanent ID of the instance recorded when the workload was created. Use it to read output and the exit code.
     type: string
-    maxLength: 41
-    pattern: ^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$
+    maxLength: 44
+    pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
   state:
     description: The current state. Only Terminated and Lost are final.
     type: string
