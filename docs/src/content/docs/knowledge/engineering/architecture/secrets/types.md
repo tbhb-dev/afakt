@@ -49,7 +49,7 @@ afakt keeps the value of a secret, its [`data`](#data), in the [secret store](st
 
 ## Data
 
-`data` is an object with the fields of one secret. Each type has a schema file of its own in `api/server/secrets/v1/`. Today, every field is secret. In [RFC-0010](../../../rfcs/0010-secret-types/types.md#public-fields), a field is secret unless its schema says that it's public, and a public one is also in the record.
+`data` is an object with the fields of one secret. Each type has a schema file of its own, in `api/server/secrets/v1/` for `afakt server start` and in `api/secrets/v1/data/` for `afakt-server-next`. Today, every field is secret. In [RFC-0010](../../../rfcs/0010-secret-types/types.md#public-fields), a field is secret unless its schema says that it's public, and a public one is also in the record.
 
 The schema requires each field that a person gives, and gives it the type `string`, `integer` for the `appID` of a `github-app`, or a list of strings for `hosts`. It doesn't allow other fields. Before the type's [provider](providers.md) gets `data`, the server checks it against that file, and it checks again when it reads an item from the store. The error gives a field and a rule, such as `token: TooLong`. It leaves out the name of an unknown field, because a person could have pasted a token there.
 
@@ -81,7 +81,7 @@ Expiry isn't a state, and [warnings](rotation.md#expiry) cover it. An exhausted 
 
 ## Types
 
-Each type has a [provider](providers.md) of the same name. The table marks public fields:
+`afakt server start` and `afakt-server-next` both know the types in this table, except `github-token`, which only `afakt-server-next` has, and `http-basic`, `http-token`, and `github-webhook-secret`, which neither has yet. A type has a [provider](providers.md) of the same name. Neither server has one for the three types of API key yet, so neither can create such a secret. The table also has what the RFCs decided and neither server has yet, which includes every mark of a public field and everything after the word *Planned* in the last column.
 
 | Type | Fields of `data` | Expiry | Changes in use | Account | Used by |
 | --- | --- | --- | --- | --- | --- |
@@ -90,12 +90,12 @@ Each type has a [provider](providers.md) of the same name. The table marks publi
 | `agy-login` | `signIn`, the file `antigravity-oauth-token-unified` of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | `apiKey`, one key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
 | `github-packages-token` | `token`, a classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images), until `http-basic` replaces it |
-| `github-token` | `token`, a fine-grained or classic token | `unknown` | No | Unknown | Entries of the kinds `githubPersonalAccessToken`, `http`, and `gitPush` |
-| `github-app` | `appID` (public), a whole number, and `privateKey`, an RSA key as in a `.pem` file | `unknown` | No | Unknown | The server alone, which makes tokens for `githubAppInstallationToken` and `gitPush` entries and for tools |
-| `http-basic` | `password`, with `username` and `hosts` (public) | `unknown` | No | Unknown | Entries of the kinds `http` and `gitPush`, and image registries |
-| `http-token` | `token`, with `hosts` (public) | `unknown` | No | Unknown | Entries of the kind `http` |
-| `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase, with `publicKey`, which the server computes, and `use` (both public) | `unknown` | No | Unknown | `gitSigning` entries. The server signs, and never sends the key |
-| `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#app-and-secret) |
+| `github-token` | `token`, a fine-grained or classic personal access token of GitHub. The check looks only at its form | `unknown` | No | Unknown | A workload that `afakt-next` starts with `--github-token`, only in its requests to `api.github.com`. Planned: entries of the kinds `githubPersonalAccessToken`, `http`, and `gitPush` |
+| `github-app` | `appID` (public), a whole number, and `privateKey`, an RSA key as in a `.pem` file | `unknown` | No | Unknown | Nothing yet. Planned: the server alone, which makes tokens for `githubAppInstallationToken` and `gitPush` entries and for tools |
+| `http-basic` | `password`, with `username` and `hosts` (public) | `unknown` | No | Unknown | Planned: entries of the kinds `http` and `gitPush`, and image registries |
+| `http-token` | `token`, with `hosts` (public) | `unknown` | No | Unknown | Planned: entries of the kind `http` |
+| `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase, with `publicKey`, which the server computes, and `use` (both public) | `unknown` | No | Unknown | Nothing yet. Planned: `gitSigning` entries. The server signs, and never sends the key |
+| `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | Planned: the [webhook receiver](../github-webhooks/index.md#app-and-secret) |
 
 **Much of this table doesn't exist yet.** afakt has no `http-basic` or `http-token` yet, and the programs in use don't add any entry's value to a request. In the new tree on `main`, `cmd/afakt-workload-proxy-next` adds a GitHub token to requests for `api.github.com`. The first [use in a workload](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) is a `github-token` for GitHub's API.
 
