@@ -662,12 +662,7 @@ func TestBootOnceRefuses(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		var boots launches
-
-		err = provider.bootOnce(t.Context(), onlyStart(t, provider), free, boots.launch)
-		if err != nil || boots.count != 0 {
-			t.Fatalf("err = %v, boots = %d", err, boots.count)
-		}
+		assertNoBoot(t, provider, onlyStart(t, provider), free, nil, "")
 	})
 
 	t.Run("mismatched reservation", func(t *testing.T) {
@@ -676,47 +671,17 @@ func TestBootOnceRefuses(t *testing.T) {
 		provider, start := claimedStart(t, time.Time{})
 		stale := start
 		stale.Reservation++
+		assertNoBoot(t, provider, stale, free, errOtherStart, "")
 
-		var boots launches
-
-		err := provider.bootOnce(t.Context(), stale, free, boots.launch)
-		if !errors.Is(err, errOtherStart) || boots.count != 0 {
-			t.Fatalf("stale folder: err = %v, boots = %d", err, boots.count)
-		}
-
-		var claim claimed
-
-		_, err = readRecord(start.Dir, claimRecord, &claim)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		claim.Reservation++
-
-		err = writeRecord(provider.records, start.Dir, claimRecord, claim)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = provider.bootOnce(t.Context(), start, free, boots.launch)
-		if err != nil || boots.count != 0 {
-			t.Fatalf("mismatched claim: err = %v, boots = %d", err, boots.count)
-		}
+		mismatchClaimReservation(t, provider, start)
+		assertNoBoot(t, provider, start, free, nil, "")
 	})
 
 	t.Run("expired deadline", func(t *testing.T) {
 		t.Parallel()
 
 		provider, start := claimedStart(t, time.Now().Add(-time.Second))
-
-		var boots launches
-
-		err := provider.bootOnce(t.Context(), start, free, boots.launch)
-		cause := storedCause(t, start.Dir)
-
-		if err != nil || boots.count != 0 || cause != workloads.DeadlineReason {
-			t.Fatalf("err = %v, boots = %d, cause = %q", err, boots.count, cause)
-		}
+		assertNoBoot(t, provider, start, free, nil, workloads.DeadlineReason)
 	})
 
 	t.Run("held lock", func(t *testing.T) {
@@ -724,13 +689,7 @@ func TestBootOnceRefuses(t *testing.T) {
 
 		provider, start := claimedStart(t, time.Time{})
 		hold(t, start.Dir)
-
-		var boots launches
-
-		err := provider.bootOnce(t.Context(), start, free, boots.launch)
-		if err != nil || boots.count != 0 {
-			t.Fatalf("err = %v, boots = %d", err, boots.count)
-		}
+		assertNoBoot(t, provider, start, free, nil, "")
 	})
 
 	t.Run("no room", func(t *testing.T) {
@@ -738,14 +697,52 @@ func TestBootOnceRefuses(t *testing.T) {
 
 		provider, start := claimedStart(t, time.Time{})
 		noRoom := func(context.Context) bool { return false }
-
-		var boots launches
-
-		err := provider.bootOnce(t.Context(), start, noRoom, boots.launch)
-		if err != nil || boots.count != 0 {
-			t.Fatalf("err = %v, boots = %d", err, boots.count)
-		}
+		assertNoBoot(t, provider, start, noRoom, nil, "")
 	})
+}
+
+func assertNoBoot(
+	t *testing.T,
+	provider Provider,
+	start workloads.Folder,
+	room func(context.Context) bool,
+	wantErr error,
+	wantCause string,
+) {
+	t.Helper()
+
+	var boots launches
+
+	err := provider.bootOnce(t.Context(), start, room, boots.launch)
+	if boots.count != 0 {
+		t.Fatalf("boots = %d, want 0", boots.count)
+	}
+
+	if wantErr == nil && err != nil || wantErr != nil && !errors.Is(err, wantErr) {
+		t.Fatalf("err = %v, want %v", err, wantErr)
+	}
+
+	if cause := storedCause(t, start.Dir); cause != wantCause {
+		t.Fatalf("cause = %q, want %q", cause, wantCause)
+	}
+}
+
+func mismatchClaimReservation(t *testing.T, provider Provider, start workloads.Folder) {
+	t.Helper()
+
+	var claim claimed
+
+	_, err := readRecord(start.Dir, claimRecord, &claim)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	claim.Reservation++
+
+	err = writeRecord(provider.records, start.Dir, claimRecord, claim)
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Safety: over any order of crashes, failures, stops and a full disk, a start
