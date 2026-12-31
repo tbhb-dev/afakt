@@ -4,6 +4,7 @@ title: host
 x-afakt-id: 01mb3sw61sey8tw1y4xc99nr5t
 description: The computer that runs workloads, with their virtual machines, supervisors, and worker.
 x-afakt-term-status: approved
+x-afakt-everyday-word: true
 tags: [deployment, workloads]
 x-afakt-synonyms:
   - label: computer of the workload

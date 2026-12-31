@@ -4,6 +4,7 @@ title: agent task
 x-afakt-id: 01mb24efzwfn6954kc6trkk0zv
 description: One piece of work for an agent, which ends in a result.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [agents]
 x-afakt-synonyms:
   - label: task

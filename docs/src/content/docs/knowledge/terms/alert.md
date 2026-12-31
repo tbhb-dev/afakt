@@ -4,6 +4,7 @@ title: alert
 x-afakt-id: 01mak23wg4fda8cz691m60j98j
 description: A condition reported for awareness without an assigned responder.
 x-afakt-term-status: approved
+x-afakt-everyday-word: true
 tags: [health]
 x-afakt-relations:
   distinct-from: [refusal.md]
