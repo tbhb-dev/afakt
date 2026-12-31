@@ -88,7 +88,10 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 	var attached attachment
 
 	if plan.Client != nil {
-		attached = attachClient(os.NewFile(clientLifeFD, "life"), *plan.Client, stopping)
+		attached, err = fromWorker(*plan.Client, stopping)
+		if err != nil {
+			return err
+		}
 	}
 
 	err = openRecords(&plan, ".")
@@ -251,7 +254,7 @@ func (plan boot) runGuest(
 		return err
 	}
 
-	claim, receipt, err := plan.records.claim()
+	instanceID, receipt, err := plan.records.claim()
 	if err != nil {
 		return fmt.Errorf("open the claimed instance: %w", err)
 	}
@@ -263,9 +266,10 @@ func (plan boot) runGuest(
 
 	bootCfg := Boot{
 		ID:           plan.Spec.Labels[idLabel],
-		Claim:        claim,
+		InstanceID:   instanceID,
+		Access:       attached.access,
 		Receipt:      receipt,
-		ServerSocket: plan.Link,
+		ServerSocket: plan.modelSocket(),
 		Guest:        machine.Guest(),
 		Identity:     identity,
 		Create:       create,
@@ -302,6 +306,15 @@ func (plan boot) runGuest(
 	return finish(machine, guest, exit, over, guest.MainOutputDone(), ctx.Err)
 }
 
+// modelSocket is the server's link.sock for a workload with a model account, and empty
+// for one without.
+func (plan boot) modelSocket() string {
+	if plan.Model == nil {
+		return ""
+	}
+
+	return plan.Model.Socket
+}
 // supervise ends the VM when someone asks, when the VM has ended by itself, or
 // when the guest closes its end. A silent guest only gets a line in the log. An
 // end that nobody asked for returns [errEnded] with the reason.

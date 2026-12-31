@@ -7,7 +7,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -34,16 +33,10 @@ func TestAgentLaunchWholeProgram(t *testing.T) {
 
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
-	apiSocket := filepath.Join(dir, apiSocketFile)
-	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
+	server := startWorkerAPI(t)
+	apiSocket := server.apiSocket()
 	transport := unixClient(apiSocket)
 	t.Cleanup(transport.CloseIdleConnections)
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	_, done := startServerWithLogs(ctx, t, args, defaultModules())
 
 	createLaunchProfile(t, transport)
 
@@ -55,41 +48,25 @@ func TestAgentLaunchWholeProgram(t *testing.T) {
 	}
 
 	launchID := submitPaddedLaunch(t, transport)
-	workloadID := runLaunchOnStandIn(t, apiSocket, filepath.Join(dir, linkSocketFile))
-	checkLaunchResult(t, client, launchID, workloadID)
+	workloadID, workerID := runLaunchOnStandIn(t, server)
+	checkLaunchResult(t, client, launchID, workloadID, workerID)
 
-	cancel()
-
-	if code := <-done; code != 0 {
-		t.Fatalf("the server ended with %d", code)
-	}
+	checkWorkloadShutdown(t, server)
 
 	// The server keeps the result over a restart.
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
-
-	_, done = startServerWithLogs(ctx, t, args, defaultModules())
-	checkLaunchResult(t, client, launchID, workloadID)
-	stop()
-
-	if code := <-done; code != 0 {
-		t.Fatalf("the server ended with %d", code)
-	}
+	server.start(server.args...)
+	checkLaunchResult(t, client, launchID, workloadID, workerID)
+	checkWorkloadShutdown(t, server)
 }
 
 // runLaunchOnStandIn waits for the workload of the one launch, and is its worker. It
-// returns the workload's ID.
-func runLaunchOnStandIn(t *testing.T, apiSocket, linkSocket string) string {
+// returns the workload's ID and the worker's ID.
+func runLaunchOnStandIn(t *testing.T, server *testServer) (string, string) {
 	t.Helper()
 
-	people := workloadsClient(t, apiSocket)
-
-	work, err := worker.New(workloadSocket(linkSocket))
-	if err != nil {
-		t.Fatal(err)
-
-		return ""
-	}
+	people := workloadsClient(t, server.apiSocket())
+	member := server.joined("studio")
+	work := member.wire()
 
 	record := awaitWorkload(t, people)
 	claim := offerTestInstance(t, work, record.FirstInstanceID)
@@ -98,24 +75,24 @@ func runLaunchOnStandIn(t *testing.T, apiSocket, linkSocket string) string {
 	if err != nil || claimed == nil || claimed.JSON200 == nil || claimed.JSON200.Receipt == nil {
 		t.Fatalf("claim the launch's instance: %v", err)
 
-		return ""
+		return "", ""
 	}
 
 	checkLaunchReceipt(t, claimed.JSON200.Receipt)
 
 	input, err := work.ReadWorkloadInstanceInputWithResponse(t.Context(), record.FirstInstanceID,
 		&worker.ReadWorkloadInstanceInputParams{
-			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+			Run: claim.Run, Reservation: claim.Reservation,
 		})
 	if err != nil || input == nil || string(input.Body) != launchPrompt {
 		t.Fatalf("read the input: %v", err)
 
-		return ""
+		return "", ""
 	}
 
 	finishTestInstance(t, work, record.FirstInstanceID, claim, launchAnswer)
 
-	return record.Id
+	return record.Id, member.id
 }
 
 // workloadsClient reads workloads on the API's socket, as a person does.
@@ -270,7 +247,7 @@ func doBody(t *testing.T, transport *http.Client, address, body string) (int, st
 }
 
 func checkLaunchResult(
-	t *testing.T, client *agents.ClientWithResponses, launchID, workloadID string,
+	t *testing.T, client *agents.ClientWithResponses, launchID, workloadID, workerID string,
 ) {
 	t.Helper()
 
@@ -291,7 +268,7 @@ func checkLaunchResult(
 
 		got := response.JSON200
 		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeSucceeded ||
-			got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != fixtureWorker {
+			got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != workerID {
 			t.Fatalf("result: %d %s", response.StatusCode(), response.Body)
 		}
 

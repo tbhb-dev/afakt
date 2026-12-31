@@ -113,8 +113,7 @@ func verifyRecord(t *testing.T, recorded *string, commit string) {
 	}
 
 	for _, want := range []string{
-		`"commit":"` + commit + `"`, `"branch":"agent/fix"`, `"id":"worker-1"`, `"run":13`,
-		`"reservation":31`,
+		`"commit":"` + commit + `"`, `"branch":"agent/fix"`,
 	} {
 		if !strings.Contains(*recorded, want) {
 			t.Errorf("the record %s lacks %s", *recorded, want)

@@ -6,11 +6,14 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
+
+var errUnreadableSpec = errors.New("read the current instance: the stored spec is invalid")
 
 // ReadCurrentInstance reads the instance with this number if its tokens still
 // count. It's one statement, which finds the instance by the key of its workload
@@ -19,8 +22,10 @@ func (s *Store) ReadCurrentInstance(
 	ctx context.Context, workloadID string, number int64,
 ) (workloads.CurrentInstance, error) {
 	var (
-		none         workloads.CurrentInstance
-		key, project string
+		none               workloads.CurrentInstance
+		key, project, spec string
+		asked              workloads.JobSpec
+		stopped            bool
 	)
 
 	parent, err := s.db.ID("workload", workloadID)
@@ -28,8 +33,9 @@ func (s *Store) ReadCurrentInstance(
 		return none, workloads.ErrInstanceNotCurrent
 	}
 
-	err = s.scan(ctx, []any{&key, &project}, `SELECT s.id, s.project_id
-		FROM workload_instances s JOIN workers k ON k.id=s.worker_id
+	err = s.scan(ctx, []any{&key, &project, &spec, &stopped}, `SELECT s.id, s.project_id, w.spec,
+		s.stop_requested_at IS NOT NULL FROM workload_instances s JOIN workers k ON k.id=s.worker_id
+		JOIN workloads w ON w.id=s.workload_id
 		WHERE s.workload_id=$1 AND s.number=$2 AND s.state='claimed' AND k.removed_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM workload_instances n
 			WHERE n.workload_id=s.workload_id AND n.number>s.number)`, parent, number)
@@ -41,9 +47,16 @@ func (s *Store) ReadCurrentInstance(
 		return none, fmt.Errorf("read the current instance: %w", err)
 	}
 
+	// The spec holds private commands, so no error here quotes it.
+	if json.Unmarshal([]byte(spec), &asked) != nil {
+		return none, errUnreadableSpec
+	}
+
 	instanceID, instanceErr := s.db.PublicID("workload_instance", key)
 	projectID, projectErr := s.db.PublicID("project", project)
 
-	return workloads.CurrentInstance{ID: instanceID, ProjectID: projectID},
-		errors.Join(instanceErr, projectErr)
+	return workloads.CurrentInstance{
+		ID: instanceID, ProjectID: projectID, ModelAccount: asked.LLMProfile != "",
+		Stopped: stopped, Credentials: asked.Credentials,
+	}, errors.Join(instanceErr, projectErr)
 }

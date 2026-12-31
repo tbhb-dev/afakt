@@ -32,6 +32,20 @@ func TestEscape(t *testing.T) {
 	}
 }
 
+// A letter that looks like another one is spelled out too.
+func TestEscapeASCII(t *testing.T) {
+	t.Parallel()
+
+	for text, want := range map[string]string{
+		"prod.example.com":   "prod.example.com",
+		"pr\u043ed\x1b[2K\n": `pr\u043ed\x1b[2K\n`,
+	} {
+		if got := cli.EscapeASCII(text); got != want {
+			t.Errorf("EscapeASCII(%q) = %q", text, got)
+		}
+	}
+}
+
 func TestWriteJSON(t *testing.T) {
 	t.Parallel()
 

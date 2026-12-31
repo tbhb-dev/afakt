@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -36,7 +37,7 @@ func (c Client) Preparation(
 	defer cancel()
 
 	params := worker.GetInstancePreparationParams{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Run: int(claim.Run), Reservation: int(claim.Reservation),
 	}
 
 	reply, err := receive(c.wire.GetInstancePreparationWithResponse(ctx, claim.InstanceID, &params))
@@ -54,6 +55,7 @@ func readPreparation(reply worker.InstancePreparation) (workloads.Preparation, e
 		ImageDigest:    reply.ImageDigest,
 		VCPUs:          reply.Resources.Vcpus,
 		Memory:         reply.Resources.Memory,
+		ModelAccount:   reply.ModelAccount,
 		WorkspaceBytes: 0,
 		ScratchBytes:   0,
 	}
@@ -77,13 +79,34 @@ func readPreparation(reply worker.InstancePreparation) (workloads.Preparation, e
 	return result, nil
 }
 
+// Reissue asks for what the supervisor of a claimed instance needs for the workload
+// API: a token, the server's trust bundle, and the address.
+func (c Client) Reissue(ctx context.Context, claim workloads.Claim) (handover.Access, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	body := worker.ReissueRequest{Run: int(claim.Run)}
+
+	reply, err := receive(c.wire.ReissueWorkloadInstanceTokenWithResponse(
+		ctx, claim.InstanceID, body,
+	))
+	if err != nil {
+		return handover.Access{}, fmt.Errorf("ask for the supervisor's token: %w", err)
+	}
+
+	return handover.Access{
+		Token: handover.NewToken(string(reply.Token)), TrustDomain: c.domain,
+		TrustBundle: []byte(reply.TrustBundle), Origin: reply.WorkloadAPIOrigin,
+	}, nil
+}
+
 // Claim returns the server's stored receipt or the disposition of an ended instance.
 func (c Client) Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
 	body := worker.InstanceClaimRequest{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Run: int(claim.Run), Reservation: int(claim.Reservation),
 	}
 
 	reply, err := receive(c.wire.ClaimInstanceWithResponse(ctx, claim.InstanceID, body))
@@ -179,7 +202,7 @@ func (c Client) Input(ctx context.Context, claim workloads.Claim) ([]byte, error
 	defer cancel()
 
 	params := worker.ReadWorkloadInstanceInputParams{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Run: int(claim.Run), Reservation: int(claim.Reservation),
 	}
 
 	reply, err := c.wire.ReadWorkloadInstanceInputWithResponse(ctx, claim.InstanceID, &params)
@@ -223,7 +246,7 @@ func (c Client) Refuse(ctx context.Context, refusal workloads.Refusal) error {
 	defer cancel()
 
 	body := worker.InstanceRefusal{
-		Id: refusal.WorkerID, Run: int(refusal.Run), Reservation: int(refusal.Reservation),
+		Run: int(refusal.Run), Reservation: int(refusal.Reservation),
 		Reason: wireReason(refusal.Reason), Message: optionalText(refusal.Message),
 	}
 
@@ -238,7 +261,7 @@ func (c Client) Outcome(ctx context.Context, report workloads.OutcomeReport) err
 	defer cancel()
 
 	body := worker.InstanceOutcomeReport{
-		Id: report.WorkerID, Run: int(report.Run), Reservation: int(report.Reservation),
+		Run: int(report.Run), Reservation: int(report.Reservation),
 		Result: wireResult(report.Result),
 	}
 
@@ -253,7 +276,7 @@ func (c Client) End(ctx context.Context, report workloads.EndReport) error {
 	defer cancel()
 
 	body := worker.InstanceEndReport{
-		Id: report.WorkerID, Run: int(report.Run), Reservation: int(report.Reservation),
+		Run: int(report.Run), Reservation: int(report.Reservation),
 		CreationMarker: report.CreationMarker, Result: wireResult(report.Result),
 	}
 
@@ -280,7 +303,7 @@ func (c Client) AppendOutput(
 	}
 
 	params := worker.AppendInstanceOutputParams{
-		Id: part.WorkerID, Run: int(part.Run), Reservation: int(part.Reservation),
+		Run: int(part.Run), Reservation: int(part.Reservation),
 		Offset: int(part.Offset), Stream: stream, Digest: part.Digest,
 	}
 

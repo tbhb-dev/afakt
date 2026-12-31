@@ -5,13 +5,8 @@
 description: A worker doesn't take a reserved instance, and says why.
 type: object
 additionalProperties: false
-required: [id, run, reservation, reason]
+required: [run, reservation, reason]
 properties:
-  id:
-    description: The worker's ID.
-    type: string
-    maxLength: 33
-    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'
   run:
     description: The current run of the worker's program.
     type: integer
@@ -25,8 +20,8 @@ properties:
   reason:
     description: >-
       Why. ImageNotFound and ImageInvalid say that no worker could ever run the instance, which then fails.
-      DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, and any other reason say that it
-      doesn't work now, so the instance waits for another try.
+      DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, NoModelLink, and any other reason
+      say that it doesn't work now, so the instance waits for another try.
     type: string
     maxLength: 63
     pattern: '^[A-Z][A-Za-z]*$'

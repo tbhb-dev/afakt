@@ -10,7 +10,6 @@ package workload
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -20,9 +19,12 @@ import (
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// IssueWorkloadTokens Get new tokens, a new certificate, or both.
+	// (POST /v1/token)
+	IssueWorkloadTokens(w http.ResponseWriter, r *http.Request)
 	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 	// (GET /v1/workload-instances/{id}/credentials)
-	GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID, params GetInstanceCredentialsParams)
+	GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID)
 	// RecordInstanceWorkspace Record what the workspace of a claimed instance's workload started with.
 	// (POST /v1/workload-instances/{id}/workspace)
 	RecordInstanceWorkspace(w http.ResponseWriter, r *http.Request, id InstanceID)
@@ -36,6 +38,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// IssueWorkloadTokens operation middleware
+func (siw *ServerInterfaceWrapper) IssueWorkloadTokens(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssueWorkloadTokens(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetInstanceCredentials operation middleware
 func (siw *ServerInterfaceWrapper) GetInstanceCredentials(w http.ResponseWriter, r *http.Request) {
@@ -52,50 +68,8 @@ func (siw *ServerInterfaceWrapper) GetInstanceCredentials(w http.ResponseWriter,
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GetInstanceCredentialsParams
-
-	// ------------- Required query parameter "id" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "id"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		}
-		return
-	}
-
-	// ------------- Required query parameter "run" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "run"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
-		}
-		return
-	}
-
-	// ------------- Required query parameter "reservation" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "reservation", r.URL.Query(), &params.Reservation, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reservation"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reservation", Err: err})
-		}
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetInstanceCredentials(w, r, id, params)
+		siw.Handler.GetInstanceCredentials(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -246,6 +220,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/token", wrapper.IssueWorkloadTokens)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/workload-instances/{id}/credentials", wrapper.GetInstanceCredentials)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/workspace", wrapper.RecordInstanceWorkspace)
 
@@ -254,9 +229,119 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 type ProblemApplicationProblemPlusJSONResponse Error
 
+type IssueWorkloadTokensRequestObject struct {
+	Body *IssueWorkloadTokensJSONRequestBody
+}
+
+type IssueWorkloadTokensResponseObject interface {
+	VisitIssueWorkloadTokensResponse(w http.ResponseWriter) error
+}
+
+type IssueWorkloadTokens200ResponseHeaders struct {
+	CacheControl string
+}
+
+type IssueWorkloadTokens200JSONResponse struct {
+	Body    TokenAnswer
+	Headers IssueWorkloadTokens200ResponseHeaders
+}
+
+func (response IssueWorkloadTokens200JSONResponse) VisitIssueWorkloadTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Cache-Control: %w", err)
+		}
+		w.Header().Set("Cache-Control", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueWorkloadTokens400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response IssueWorkloadTokens400ApplicationProblemPlusJSONResponse) VisitIssueWorkloadTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueWorkloadTokens401ApplicationProblemPlusJSONResponse Error
+
+func (response IssueWorkloadTokens401ApplicationProblemPlusJSONResponse) VisitIssueWorkloadTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueWorkloadTokens403ApplicationProblemPlusJSONResponse Error
+
+func (response IssueWorkloadTokens403ApplicationProblemPlusJSONResponse) VisitIssueWorkloadTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueWorkloadTokens503ApplicationProblemPlusJSONResponse Error
+
+func (response IssueWorkloadTokens503ApplicationProblemPlusJSONResponse) VisitIssueWorkloadTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueWorkloadTokensdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response IssueWorkloadTokensdefaultApplicationProblemPlusJSONResponse) VisitIssueWorkloadTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetInstanceCredentialsRequestObject struct {
-	Id     InstanceID `json:"id"`
-	Params GetInstanceCredentialsParams
+	Id InstanceID `json:"id"`
 }
 
 type GetInstanceCredentialsResponseObject interface {
@@ -291,18 +376,18 @@ func (response GetInstanceCredentials200JSONResponse) VisitGetInstanceCredential
 	return err
 }
 
-type GetInstanceCredentials400ApplicationProblemPlusJSONResponse struct {
+type GetInstanceCredentials401ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
 
-func (response GetInstanceCredentials400ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
+func (response GetInstanceCredentials401ApplicationProblemPlusJSONResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -363,17 +448,6 @@ func (response GetInstanceCredentials503ApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
-type GetInstanceCredentials503TextResponse ServerStopping
-
-func (response GetInstanceCredentials503TextResponse) VisitGetInstanceCredentialsResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
-	return err
-}
-
 type GetInstanceCredentialsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Error
 	StatusCode int
@@ -424,6 +498,34 @@ func (response RecordInstanceWorkspace400ApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type RecordInstanceWorkspace401ApplicationProblemPlusJSONResponse Error
+
+func (response RecordInstanceWorkspace401ApplicationProblemPlusJSONResponse) VisitRecordInstanceWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordInstanceWorkspace403ApplicationProblemPlusJSONResponse Error
+
+func (response RecordInstanceWorkspace403ApplicationProblemPlusJSONResponse) VisitRecordInstanceWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RecordInstanceWorkspace404ApplicationProblemPlusJSONResponse Error
 
 func (response RecordInstanceWorkspace404ApplicationProblemPlusJSONResponse) VisitRecordInstanceWorkspaceResponse(w http.ResponseWriter) error {
@@ -466,17 +568,6 @@ func (response RecordInstanceWorkspace503ApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
-type RecordInstanceWorkspace503TextResponse ServerStopping
-
-func (response RecordInstanceWorkspace503TextResponse) VisitRecordInstanceWorkspaceResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
-	return err
-}
-
 type RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Error
 	StatusCode int
@@ -496,6 +587,9 @@ func (response RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse)
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// IssueWorkloadTokens Get new tokens, a new certificate, or both.
+	// (POST /v1/token)
+	IssueWorkloadTokens(ctx context.Context, request IssueWorkloadTokensRequestObject) (IssueWorkloadTokensResponseObject, error)
 	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 	// (GET /v1/workload-instances/{id}/credentials)
 	GetInstanceCredentials(ctx context.Context, request GetInstanceCredentialsRequestObject) (GetInstanceCredentialsResponseObject, error)
@@ -546,12 +640,42 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// IssueWorkloadTokens operation middleware
+func (sh *strictHandler) IssueWorkloadTokens(w http.ResponseWriter, r *http.Request) {
+	var request IssueWorkloadTokensRequestObject
+
+	var body IssueWorkloadTokensJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.IssueWorkloadTokens(ctx, request.(IssueWorkloadTokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "IssueWorkloadTokens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(IssueWorkloadTokensResponseObject); ok {
+		if err := validResponse.VisitIssueWorkloadTokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetInstanceCredentials operation middleware
-func (sh *strictHandler) GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID, params GetInstanceCredentialsParams) {
+func (sh *strictHandler) GetInstanceCredentials(w http.ResponseWriter, r *http.Request, id InstanceID) {
 	var request GetInstanceCredentialsRequestObject
 
 	request.Id = id
-	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetInstanceCredentials(ctx, request.(GetInstanceCredentialsRequestObject))

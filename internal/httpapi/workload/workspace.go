@@ -11,6 +11,8 @@ import (
 	"unicode"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
 // maxBranch is the longest name of a branch that the API's schema allows.
@@ -21,74 +23,70 @@ const maxBranch = 255
 func (h *Handler) RecordInstanceWorkspace(
 	ctx context.Context, request RecordInstanceWorkspaceRequestObject,
 ) (RecordInstanceWorkspaceResponseObject, error) {
-	var none workloads.Claim
+	caller, _ := httpserver.CallerFrom(ctx)
 
-	claim, status, valid := workspaceOf(request)
-	if !valid {
-		return h.refuseWorkspace(ctx, none, invalidRequest()), nil
+	who, proven := caller.Detail.(instance)
+	if !proven {
+		return nil, errNotProven
 	}
 
-	err := h.claims.RecordWorkspace(ctx, claim, status)
+	// Any other ID gets the answer of an instance that doesn't exist.
+	if request.Id != who.id {
+		return nil, problemdetails.New(http.StatusNotFound, "NotFound", "no such instance")
+	}
+
+	status, valid := workspaceOf(request)
+	if !valid {
+		return nil, problemdetails.New(
+			http.StatusBadRequest, "InvalidRequest", "invalid request about an instance",
+		)
+	}
+
+	err := h.api.Instances.RecordWorkspace(ctx, caller.ID, int64(caller.Instance), status)
 	if err != nil {
-		return h.refuseWorkspace(ctx, claim, workspaceRefusal(ctx, err)), nil
+		return nil, h.noWorkspace(ctx, who.id, err)
 	}
 
 	return RecordInstanceWorkspace204Response{}, nil
 }
 
-func (h *Handler) refuseWorkspace(
-	ctx context.Context, claim workloads.Claim, why problem,
-) RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse {
-	return RecordInstanceWorkspacedefaultApplicationProblemPlusJSONResponse(
-		h.refuse(ctx, claim, why),
-	)
-}
+// noWorkspace says how to answer an error of the records.
+func (h *Handler) noWorkspace(ctx context.Context, instanceID string, err error) error {
+	var answer error
 
-// workspaceRefusal says how to answer an error of the claims.
-func workspaceRefusal(ctx context.Context, err error) problem {
 	switch {
 	case errors.Is(err, workloads.ErrClaimRefused):
-		return problem{
-			http.StatusConflict, "WorkspaceNotAccepted",
-			"this worker and run don't hold this instance's claim with this reservation, " +
-				"or the instance has ended or has a stop", nil,
-		}
-	case errors.Is(err, workloads.ErrWorkloadNotFound):
-		return problem{http.StatusNotFound, "NotFound", "no such instance", nil}
-	case ctx.Err() != nil:
-		return problem{
-			http.StatusServiceUnavailable, "Cancelled", "the request was cancelled", nil,
-		}
+		answer = problemdetails.New(http.StatusConflict, "WorkspaceNotAccepted",
+			"the instance has a stop")
+	case errors.Is(err, workloads.ErrInstanceNotCurrent):
+		answer = notCurrent()
 	default:
-		return problem{
-			http.StatusServiceUnavailable, "DatabaseUnavailable",
-			"couldn't record the workspace", err,
-		}
+		return unavailable(err)
 	}
+
+	h.log.WarnContext(ctx, "refused a supervisor's record of a workspace",
+		"instance", instanceID, "answer", answer)
+
+	return answer
 }
 
-// workspaceOf reads the claim and the status that a request names.
+// workspaceOf reads the status that a request names.
 func workspaceOf(
 	request RecordInstanceWorkspaceRequestObject,
-) (workloads.Claim, workloads.WorkspaceStatus, bool) {
-	var (
-		claim  workloads.Claim
-		status workloads.WorkspaceStatus
-	)
+) (workloads.WorkspaceStatus, bool) {
+	var status workloads.WorkspaceStatus
 
 	body := request.Body
 	if body == nil {
-		return claim, status, false
+		return status, false
 	}
-
-	claim, named := claimNamed(request.Id, body.Id, body.Run, body.Reservation)
 
 	status.Commit = body.Commit
 	if body.Branch != nil {
 		status.Branch = *body.Branch
 	}
 
-	return claim, status, named && workloads.CommitFormat(status.Commit) != "" &&
+	return status, workloads.CommitFormat(status.Commit) != "" &&
 		(body.Branch == nil || isBranch(status.Branch))
 }
 

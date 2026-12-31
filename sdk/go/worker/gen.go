@@ -184,11 +184,8 @@ type InstanceClaimReceipt struct {
 	Workspace *WorkloadWorkspace `json:"workspace,omitempty"`
 }
 
-// InstanceClaimRequest A worker claims a reserved instance. Only the receipt lets it boot.
+// InstanceClaimRequest The worker of the certificate claims a reserved instance. Only the receipt lets it boot.
 type InstanceClaimRequest struct {
-	// Id The worker's ID.
-	Id string `json:"id"`
-
 	// Reservation The number of the reservation.
 	Reservation int `json:"reservation"`
 
@@ -225,9 +222,6 @@ type InstanceEndReport struct {
 	// CreationMarker Whether the worker had a marker for the creation of the virtual machine. Without one, the command never ran.
 	CreationMarker bool `json:"creationMarker"`
 
-	// Id The worker's ID.
-	Id string `json:"id"`
-
 	// Reservation The number of the reservation.
 	Reservation int `json:"reservation"`
 
@@ -240,9 +234,6 @@ type InstanceEndReport struct {
 
 // InstanceOutcomeReport How the main process of a claimed instance ended, while the virtual machine may still exist.
 type InstanceOutcomeReport struct {
-	// Id The worker's ID.
-	Id string `json:"id"`
-
 	// Reservation The number of the reservation.
 	Reservation int `json:"reservation"`
 
@@ -264,6 +255,9 @@ type InstancePreparation struct {
 	// ImageDigest The digest of the image that the server recorded for this instance.
 	ImageDigest string `json:"imageDigest"`
 
+	// ModelAccount Whether the workload's spec names a model account. A worker without the server's link.sock takes no such instance.
+	ModelAccount bool `json:"modelAccount"`
+
 	// Resources The size of the virtual machine.
 	Resources WorkloadResources `json:"resources"`
 
@@ -273,13 +267,10 @@ type InstancePreparation struct {
 
 // InstanceRefusal A worker doesn't take a reserved instance, and says why.
 type InstanceRefusal struct {
-	// Id The worker's ID.
-	Id string `json:"id"`
-
 	// Message A short text for people. The server keeps no control characters of it.
 	Message *string `json:"message,omitempty"`
 
-	// Reason Why. ImageNotFound and ImageInvalid say that no worker could ever run the instance, which then fails. DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, and any other reason say that it doesn't work now, so the instance waits for another try.
+	// Reason Why. ImageNotFound and ImageInvalid say that no worker could ever run the instance, which then fails. DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, NoModelLink, and any other reason say that it doesn't work now, so the instance waits for another try.
 	Reason string `json:"reason"`
 
 	// Reservation The number of the reservation.
@@ -355,6 +346,27 @@ type JoinRequest struct {
 	Version string `json:"version"`
 }
 
+// ReissueAnswer What a supervisor needs to reach the workload API again.
+type ReissueAnswer struct {
+	// ExpiresInSeconds How long the token works, counted from the arrival of the answer.
+	ExpiresInSeconds int `json:"expiresInSeconds"`
+
+	// Token A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
+	Token SignedToken `json:"token"`
+
+	// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+	TrustBundle TrustBundle `json:"trustBundle"`
+
+	// WorkloadAPIOrigin The address of the workload API, such as https://workload-api.example.com:8444.
+	WorkloadAPIOrigin string `json:"workloadAPIOrigin"`
+}
+
+// ReissueRequest What a worker sends for a new token of an instance that it has claimed.
+type ReissueRequest struct {
+	// Run The current run of the worker's program.
+	Run int `json:"run"`
+}
+
 // RenewalAnswer A new certificate of a worker.
 type RenewalAnswer struct {
 	// Certificate The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
@@ -372,6 +384,9 @@ type RenewalRequest struct {
 
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
+
+// SignedToken A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
+type SignedToken = common.SignedToken
 
 // TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
 type TrustBundle = common.HiddenJSON
@@ -391,7 +406,7 @@ type WorkerMemory = workers.WorkerMemory
 // WorkerOverhead What each workload uses besides the resources of its guest.
 type WorkerOverhead = workers.WorkerOverhead
 
-// WorkerReport The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report.
+// WorkerReport What the worker of the certificate says about itself. Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or renames a worker.
 type WorkerReport struct {
 	// Allocatable What remains for workloads after the owner's reserve.
 	Allocatable WorkerResources `json:"allocatable"`
@@ -408,17 +423,11 @@ type WorkerReport struct {
 	// Control The last control number that the worker has stored. The server hands them out for each worker, for reservations, claims, and stops.
 	Control *int `json:"control,omitempty"`
 
-	// Id The worker's permanent ID.
-	Id string `json:"id"`
-
 	// Instances An entry for each instance on this worker, from its preparation until the server has confirmed its end.
 	Instances *[]WorkerReportInstance `json:"instances,omitempty"`
 
 	// Labels The labels the worker supplies about its computer.
 	Labels WorkerReportLabels `json:"labels"`
-
-	// Name The worker's name.
-	Name string `json:"name"`
 
 	// Run Increases each time the worker starts.
 	Run int `json:"run"`
@@ -433,13 +442,10 @@ type WorkerReport struct {
 	WorkloadOverhead WorkerOverhead `json:"workloadOverhead"`
 }
 
-// WorkerReportAnswer The server's answer to a report. It's empty for a report that a newer one has replaced, and the worker then keeps its stored control number. Every other answer to a worker that isn't removed has control, also when there's nothing else to say. A claimed instance is in neither reservations nor stops, unless it has to stop.
+// WorkerReportAnswer The server's answer to a report. It's empty for a report that a newer one of the same run has replaced, and the worker then keeps its stored control number. Every other answer has control, also when there's nothing else to say. A claimed instance is in neither reservations nor stops, unless it has to stop.
 type WorkerReportAnswer struct {
 	// Control The worker's newest control number, covering both reservations and stops, for its next report to repeat. It's 0 before the first reservation or stop.
 	Control *int `json:"control,omitempty"`
-
-	// Removed Somebody removed the worker with this ID. It registers again only with a new one.
-	Removed *bool `json:"removed,omitempty"`
 
 	// Reservations Every instance that's reserved for this worker and that it hasn't claimed. A reservation stays in each answer until then. Without the list, there's none.
 	Reservations *[]WorkerReservation `json:"reservations,omitempty"`
@@ -574,17 +580,11 @@ type Reservation = int
 // Run defines model for Run.
 type Run = int
 
-// WorkerID defines model for WorkerID.
-type WorkerID = string
-
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
 
 // ReadWorkloadInstanceInputParams defines parameters for ReadWorkloadInstanceInput.
 type ReadWorkloadInstanceInputParams struct {
-	// Id The worker's ID.
-	Id WorkerID `form:"id" json:"id"`
-
 	// Run The current run of the worker's program.
 	Run Run `form:"run" json:"run"`
 
@@ -594,9 +594,6 @@ type ReadWorkloadInstanceInputParams struct {
 
 // AppendInstanceOutputParams defines parameters for AppendInstanceOutput.
 type AppendInstanceOutputParams struct {
-	// Id The worker's ID.
-	Id WorkerID `form:"id" json:"id"`
-
 	// Run The current run of the worker's program.
 	Run Run `form:"run" json:"run"`
 
@@ -618,9 +615,6 @@ type AppendInstanceOutputParamsStream string
 
 // GetInstancePreparationParams defines parameters for GetInstancePreparation.
 type GetInstancePreparationParams struct {
-	// Id The worker's ID.
-	Id WorkerID `form:"id" json:"id"`
-
 	// Run The current run of the worker's program.
 	Run Run `form:"run" json:"run"`
 
@@ -648,6 +642,9 @@ type ReportInstanceOutcomeJSONRequestBody = InstanceOutcomeReport
 
 // RefuseInstanceJSONRequestBody defines body for RefuseInstance for application/json ContentType.
 type RefuseInstanceJSONRequestBody = InstanceRefusal
+
+// ReissueWorkloadInstanceTokenJSONRequestBody defines body for ReissueWorkloadInstanceToken for application/json ContentType.
+type ReissueWorkloadInstanceTokenJSONRequestBody = ReissueRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -768,7 +765,7 @@ type ClientInterface interface {
 
 	// ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+	// Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or renames a worker, because only a join creates one. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -777,7 +774,7 @@ type ClientInterface interface {
 
 	// ReportWorker Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+	// Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or renames a worker, because only a join creates one. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -847,7 +844,7 @@ type ClientInterface interface {
 
 	// AppendInstanceOutputWithBody Send one part of an output stream for a claimed instance.
 	//
-	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -878,6 +875,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 	RefuseInstance(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReissueWorkloadInstanceTokenWithBody Get a first or a new token for an instance that this worker has claimed.
+	//
+	// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+	ReissueWorkloadInstanceTokenWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReissueWorkloadInstanceToken Get a first or a new token for an instance that this worker has claimed.
+	//
+	// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+	ReissueWorkloadInstanceToken(ctx context.Context, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // JoinWorkerWithBody Join a worker with a worker token.
@@ -975,7 +990,7 @@ func (c *Client) GetWhoami(ctx context.Context, reqEditors ...RequestEditorFn) (
 
 // ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+// Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or renames a worker, because only a join creates one. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 //
 // Takes any type of body and a specified content type.
 //
@@ -994,7 +1009,7 @@ func (c *Client) ReportWorkerWithBody(ctx context.Context, contentType string, b
 
 // ReportWorker Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+// Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or renames a worker, because only a join creates one. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1144,7 +1159,7 @@ func (c *Client) ReportInstanceOutcome(ctx context.Context, id InstanceID, body 
 
 // AppendInstanceOutputWithBody Send one part of an output stream for a claimed instance.
 //
-// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1206,6 +1221,44 @@ func (c *Client) RefuseInstanceWithBody(ctx context.Context, id InstanceID, cont
 // Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 func (c *Client) RefuseInstance(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRefuseInstanceRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReissueWorkloadInstanceTokenWithBody Get a first or a new token for an instance that this worker has claimed.
+//
+// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+func (c *Client) ReissueWorkloadInstanceTokenWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReissueWorkloadInstanceTokenRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReissueWorkloadInstanceToken Get a first or a new token for an instance that this worker has claimed.
+//
+// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+func (c *Client) ReissueWorkloadInstanceToken(ctx context.Context, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReissueWorkloadInstanceTokenRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1492,14 +1545,6 @@ func NewReadWorkloadInstanceInputRequest(server string, id InstanceID, params *R
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 			return nil, err
 		} else {
@@ -1612,14 +1657,6 @@ func NewAppendInstanceOutputRequestWithBody(server string, id InstanceID, params
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 			return nil, err
 		} else {
@@ -1711,14 +1748,6 @@ func NewGetInstancePreparationRequest(server string, id InstanceID, params *GetI
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
-			}
-		}
-
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 			return nil, err
 		} else {
@@ -1777,6 +1806,53 @@ func NewRefuseInstanceRequestWithBody(server string, id InstanceID, contentType 
 	}
 
 	operationPath := "/v1/workload-instances/" + pathParam0 + "/refusal"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReissueWorkloadInstanceTokenRequest calls the generic ReissueWorkloadInstanceToken builder with application/json body
+func NewReissueWorkloadInstanceTokenRequest(server string, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReissueWorkloadInstanceTokenRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewReissueWorkloadInstanceTokenRequestWithBody constructs an http.Request for the ReissueWorkloadInstanceToken method, with any body, and a specified content type
+func NewReissueWorkloadInstanceTokenRequestWithBody(server string, id InstanceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/reissue"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1887,7 +1963,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+	// Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or renames a worker, because only a join creates one. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1896,7 +1972,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReportWorkerWithResponse Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+	// Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or renames a worker, because only a join creates one. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1968,7 +2044,7 @@ type ClientWithResponsesInterface interface {
 
 	// AppendInstanceOutputWithBodyWithResponse Send one part of an output stream for a claimed instance.
 	//
-	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2001,6 +2077,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 	RefuseInstanceWithResponse(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*RefuseInstanceResponse, error)
+
+	// ReissueWorkloadInstanceTokenWithBodyWithResponse Get a first or a new token for an instance that this worker has claimed.
+	//
+	// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+	ReissueWorkloadInstanceTokenWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReissueWorkloadInstanceTokenResponse, error)
+
+	// ReissueWorkloadInstanceTokenWithResponse Get a first or a new token for an instance that this worker has claimed.
+	//
+	// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+	ReissueWorkloadInstanceTokenWithResponse(ctx context.Context, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*ReissueWorkloadInstanceTokenResponse, error)
 }
 
 type JoinWorkerResponse struct {
@@ -2231,6 +2325,10 @@ type ReportWorkerResponse struct {
 	JSON200 *WorkerReportAnswer
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -2247,6 +2345,16 @@ func (r ReportWorkerResponse) GetJSON200() *WorkerReportAnswer {
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r ReportWorkerResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ReportWorkerResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReportWorkerResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
@@ -2300,6 +2408,10 @@ type ClaimInstanceResponse struct {
 	JSON200 *InstanceClaimAnswer
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -2318,6 +2430,16 @@ func (r ClaimInstanceResponse) GetJSON200() *InstanceClaimAnswer {
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r ClaimInstanceResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ClaimInstanceResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ClaimInstanceResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -2376,6 +2498,10 @@ type ConfirmInstanceEndResponse struct {
 	JSON200 *InstanceReportAnswer
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -2394,6 +2520,16 @@ func (r ConfirmInstanceEndResponse) GetJSON200() *InstanceReportAnswer {
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r ConfirmInstanceEndResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ConfirmInstanceEndResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ConfirmInstanceEndResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -2450,6 +2586,10 @@ type ReadWorkloadInstanceInputResponse struct {
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -2465,6 +2605,16 @@ type ReadWorkloadInstanceInputResponse struct {
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -2528,6 +2678,10 @@ type ReportInstanceOutcomeResponse struct {
 	JSON200 *InstanceReportAnswer
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -2546,6 +2700,16 @@ func (r ReportInstanceOutcomeResponse) GetJSON200() *InstanceReportAnswer {
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r ReportInstanceOutcomeResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ReportInstanceOutcomeResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReportInstanceOutcomeResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -2604,10 +2768,16 @@ type AppendInstanceOutputResponse struct {
 	JSON200 *WorkloadOutputAnswer
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
 	ApplicationproblemJSON503 *Error
 	// ApplicationproblemJSON507 the response for an HTTP 507 `application/problem+json` response
@@ -2626,6 +2796,16 @@ func (r AppendInstanceOutputResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
 }
 
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AppendInstanceOutputResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AppendInstanceOutputResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r AppendInstanceOutputResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
@@ -2634,6 +2814,11 @@ func (r AppendInstanceOutputResponse) GetApplicationproblemJSON404() *Problem {
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
 func (r AppendInstanceOutputResponse) GetApplicationproblemJSON409() *Problem {
 	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r AppendInstanceOutputResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
@@ -2687,6 +2872,10 @@ type GetInstancePreparationResponse struct {
 	JSON200 *InstancePreparation
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -2705,6 +2894,16 @@ func (r GetInstancePreparationResponse) GetJSON200() *InstancePreparation {
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r GetInstancePreparationResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetInstancePreparationResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetInstancePreparationResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -2763,6 +2962,10 @@ type RefuseInstanceResponse struct {
 	JSON200 *InstanceReportAnswer
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -2781,6 +2984,16 @@ func (r RefuseInstanceResponse) GetJSON200() *InstanceReportAnswer {
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
 func (r RefuseInstanceResponse) GetApplicationproblemJSON400() *Problem {
 	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RefuseInstanceResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RefuseInstanceResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -2826,6 +3039,103 @@ func (r RefuseInstanceResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RefuseInstanceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ReissueWorkloadInstanceTokenResponse200Headers the declared response headers of an HTTP 200 response for ReissueWorkloadInstanceToken
+type ReissueWorkloadInstanceTokenResponse200Headers struct {
+	CacheControl string
+}
+
+type ReissueWorkloadInstanceTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReissueAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ReissueWorkloadInstanceTokenResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetJSON200() *ReissueAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReissueWorkloadInstanceTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReissueWorkloadInstanceTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReissueWorkloadInstanceTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReissueWorkloadInstanceTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReissueWorkloadInstanceTokenResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2909,7 +3219,7 @@ func (c *ClientWithResponses) GetWhoamiWithResponse(ctx context.Context, reqEdit
 
 // ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+// Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or renames a worker, because only a join creates one. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2924,7 +3234,7 @@ func (c *ClientWithResponses) ReportWorkerWithBodyWithResponse(ctx context.Conte
 
 // ReportWorkerWithResponse Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+// Only a higher run or a higher sequence in the same run can replace the saved report. A report never creates or renames a worker, because only a join creates one. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3044,7 +3354,7 @@ func (c *ClientWithResponses) ReportInstanceOutcomeWithResponse(ctx context.Cont
 
 // AppendInstanceOutputWithBodyWithResponse Send one part of an output stream for a claimed instance.
 //
-// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3100,6 +3410,36 @@ func (c *ClientWithResponses) RefuseInstanceWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseRefuseInstanceResponse(rsp)
+}
+
+// ReissueWorkloadInstanceTokenWithBodyWithResponse Get a first or a new token for an instance that this worker has claimed.
+//
+// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+func (c *ClientWithResponses) ReissueWorkloadInstanceTokenWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReissueWorkloadInstanceTokenResponse, error) {
+	rsp, err := c.ReissueWorkloadInstanceTokenWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReissueWorkloadInstanceTokenResponse(rsp)
+}
+
+// ReissueWorkloadInstanceTokenWithResponse Get a first or a new token for an instance that this worker has claimed.
+//
+// The proof is the worker's certificate. The token is for the workload API, and says that a worker vouched for the supervisor at this moment. Only this route gives a supervisor its first token. The answer has Cache-Control set to no-store.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/reissue (the `ReissueWorkloadInstanceToken` operationId).
+func (c *ClientWithResponses) ReissueWorkloadInstanceTokenWithResponse(ctx context.Context, id InstanceID, body ReissueWorkloadInstanceTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*ReissueWorkloadInstanceTokenResponse, error) {
+	rsp, err := c.ReissueWorkloadInstanceToken(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReissueWorkloadInstanceTokenResponse(rsp)
 }
 
 // ParseJoinWorkerResponse parses an HTTP response from a JoinWorkerWithResponse call
@@ -3306,6 +3646,20 @@ func ParseReportWorkerResponse(rsp *http.Response) (*ReportWorkerResponse, error
 		}
 		response.ApplicationproblemJSON400 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -3362,6 +3716,20 @@ func ParseClaimInstanceResponse(rsp *http.Response) (*ClaimInstanceResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
@@ -3427,6 +3795,20 @@ func ParseConfirmInstanceEndResponse(rsp *http.Response) (*ConfirmInstanceEndRes
 		}
 		response.ApplicationproblemJSON400 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -3483,6 +3865,20 @@ func ParseReadWorkloadInstanceInputResponse(rsp *http.Response) (*ReadWorkloadIn
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
@@ -3555,6 +3951,20 @@ func ParseReportInstanceOutcomeResponse(rsp *http.Response) (*ReportInstanceOutc
 		}
 		response.ApplicationproblemJSON400 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -3619,6 +4029,20 @@ func ParseAppendInstanceOutputResponse(rsp *http.Response) (*AppendInstanceOutpu
 		}
 		response.ApplicationproblemJSON400 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -3632,6 +4056,13 @@ func ParseAppendInstanceOutputResponse(rsp *http.Response) (*AppendInstanceOutpu
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
 		var dest Error
@@ -3689,6 +4120,20 @@ func ParseGetInstancePreparationResponse(rsp *http.Response) (*GetInstancePrepar
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
@@ -3754,6 +4199,20 @@ func ParseRefuseInstanceResponse(rsp *http.Response) (*RefuseInstanceResponse, e
 		}
 		response.ApplicationproblemJSON400 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -3785,6 +4244,94 @@ func ParseRefuseInstanceResponse(rsp *http.Response) (*RefuseInstanceResponse, e
 	case rsp.StatusCode == 503:
 		// Content-type (text/plain) unsupported
 
+	}
+
+	return response, nil
+}
+
+// ParseReissueWorkloadInstanceTokenResponse parses an HTTP response from a ReissueWorkloadInstanceTokenWithResponse call
+func ParseReissueWorkloadInstanceTokenResponse(rsp *http.Response) (*ReissueWorkloadInstanceTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReissueWorkloadInstanceTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReissueAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ReissueWorkloadInstanceTokenResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

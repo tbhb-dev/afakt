@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+openapi: 3.2.0
+info: {title: afakt administration, version: v1}
+paths:
+  /api/v1/admin/server: {$ref: ./paths/server.yaml}
+  /api/v1/admin/join: {$ref: ./paths/join.yaml}
+  /api/v1/admin/leave: {$ref: ./paths/leave.yaml}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
@@ -108,7 +109,7 @@ func (p Provider) startSupervisor(cmd *exec.Cmd, lock *files.Lock, workloadID st
 	lock.ShareWith(cmd)
 
 	if p.client != nil {
-		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
+		osdrivers.SharePipe(cmd, p.life)
 	}
 
 	if p.client != nil && p.client.Worker != "" {
