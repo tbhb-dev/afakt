@@ -29,7 +29,12 @@ type Options struct {
 func NewCmdAgent(opts Options) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "agent", "Run agents and read their results"
-	cmd.Args = cli.WrapArgs(cobra.NoArgs)
+	// Cobra checks the arguments only of a command that runs, so that a mistyped command
+	// fails.
+	cmd.Args = cli.WrapArgs(cli.CommandGroupArgs)
+	cmd.RunE = func(c *cobra.Command, _ []string) error {
+		return c.Help()
+	}
 	cmd.AddCommand(
 		exec.NewCmdExec(exec.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,

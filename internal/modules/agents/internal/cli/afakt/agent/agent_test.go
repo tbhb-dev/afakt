@@ -397,6 +397,7 @@ func TestExecRefusesOptions(t *testing.T) {
 		"a model":          {launch("--model", "-"+pastedValue, "-p", "x"), "", "--model takes"},
 		"an empty model":   {launch("--model=", "-p", "x"), "", "--model can't be empty"},
 		"an effort":        {launch("--effort", pastedValue, "-p", "x"), "", "--effort takes low"},
+		"no duration":      {launch("--timeout", pastedValue, "-p", "x"), "", badTime},
 		"a short time":     {launch("--timeout", "59s", "-p", "x"), "", badTime},
 		"a long time":      {launch("--timeout", "3h", "-p", "x"), "", badTime},
 		"no time":          {launch("--timeout", "0", "-p", "x"), "", badTime},
@@ -440,7 +441,7 @@ func TestExecRefusesPrompts(t *testing.T) {
 	refused(t, map[string]refusal{
 		"no prompt":             {launch(), "", "give one prompt"},
 		"two prompts":           {launch("-p", "x", "-f", missing), "", "give one prompt"},
-		"the same prompt twice": {launch("-p", "x", "-p", "y"), "", "give it only one time"},
+		"the same prompt twice": {launch("-p", "x", "-p", "y"), "", "give --prompt only one time"},
 		"a blank prompt":        {launch("-p", " \n"), "", "--prompt " + text},
 		"a NUL byte":            {claude, "a\x00b", "--prompt-file " + text},
 		"not UTF-8":             {claude, "a\xffb", "--prompt-file " + text},
@@ -609,6 +610,21 @@ func TestResultUnknown(t *testing.T) {
 		!strings.HasPrefix(errOut, "error: launch-not-found: The server has no record") ||
 		!strings.Contains(errOut, "restart") {
 		t.Errorf("status %d, out %q, err %q, %d reads", status, out, errOut, reads)
+	}
+}
+
+// A command that the group doesn't have fails, and its argument isn't repeated.
+func TestMistypedCommand(t *testing.T) {
+	t.Parallel()
+
+	server := new(standIn)
+	status, out, errOut := invoke(t, serve(t, server), "", group, "resutl", launchID)
+	submitted, reads := server.counts()
+
+	if status != 1 || out != "" || submitted != 0 || reads != 0 ||
+		!strings.HasPrefix(errOut, "error: usage: ") || !strings.Contains(errOut, "exec, result") ||
+		strings.Contains(errOut, "resutl") {
+		t.Errorf("status %d, out %q, err %q", status, out, errOut)
 	}
 }
 

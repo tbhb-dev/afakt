@@ -27,28 +27,28 @@ type flags struct {
 	harness, llmProfile, image string
 	model, effort, repo, ref   string
 	prompt, file               once
-	timeout                    time.Duration
+	timeout                    limit
 	wait                       bool
 }
 
 // once is a text that a command line can give only one time, so that no prompt
 // silently replaces another.
 type once struct {
-	text  string
-	given bool
+	option string // Its name, as --prompt.
+	text   string
+	given  bool
 }
-
-var errTwice = errors.New("give it only one time")
 
 func (o *once) String() string { return o.text }
 
 // Type names the value in the help.
 func (*once) Type() string { return "string" }
 
-// Set keeps the first value.
+// Set keeps the first value. A coded error reaches the person as it is, and a plain
+// one would be replaced, because it can repeat the value.
 func (o *once) Set(text string) error {
 	if o.given {
-		return errTwice
+		return cli.NewCodeError("usage", "give "+o.option+" only one time")
 	}
 
 	o.text, o.given = text, true
@@ -56,8 +56,36 @@ func (o *once) Set(text string) error {
 	return nil
 }
 
+// limit is the longest that a run may take, as the command line gives it.
+type limit struct{ time time.Duration }
+
+// String shows nothing without a value, so that the help has no default of zero.
+func (l *limit) String() string {
+	if l.time == 0 {
+		return ""
+	}
+
+	return l.time.String()
+}
+
+// Type names the value in the help.
+func (*limit) Type() string { return "duration" }
+
+// Set reads a time, and says what the option takes if text isn't one.
+func (l *limit) Set(text string) error {
+	read, err := time.ParseDuration(text)
+	if err != nil {
+		return cli.NewCodeError("usage", errTime.Error())
+	}
+
+	l.time = read
+
+	return nil
+}
+
 func addFlags(cmd *cobra.Command) *flags {
 	given := new(flags)
+	given.prompt.option, given.file.option = "--"+promptFlag, "--"+fileFlag
 	set := cmd.Flags()
 	set.StringVar(&given.harness, "harness", "", "Harness to run: claude, codex, or agy")
 	set.StringVar(&given.llmProfile, "llm-profile", "",
@@ -67,7 +95,7 @@ func addFlags(cmd *cobra.Command) *flags {
 	set.StringVar(&given.model, "model", "", "Model that the harness uses")
 	set.StringVar(&given.effort, "effort", "",
 		"How hard the model reasons: low, medium, high, xhigh, or max")
-	set.DurationVar(&given.timeout, "timeout", 0,
+	set.Var(&given.timeout, "timeout",
 		"Longest that the run may take, from 1m to 2h (default 30m)")
 	set.VarP(&given.prompt, promptFlag, "p", "Send `TEXT` as the prompt")
 	set.VarP(
@@ -176,8 +204,8 @@ func (f *flags) seconds(given bool) (int, error) {
 		return agents.DefaultTimeLimit, nil
 	}
 
-	seconds := int(f.timeout / time.Second)
-	if f.timeout%time.Second != 0 || seconds < agents.MinTimeLimit ||
+	seconds := int(f.timeout.time / time.Second)
+	if f.timeout.time%time.Second != 0 || seconds < agents.MinTimeLimit ||
 		seconds > agents.MaxTimeLimit {
 		return 0, errTime
 	}
