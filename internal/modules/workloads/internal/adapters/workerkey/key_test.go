@@ -23,7 +23,6 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -137,11 +136,26 @@ func signs(t *testing.T, key crypto.Signer) *ecdsa.PublicKey {
 	return public
 }
 
-func onlyUnix(t *testing.T) {
+// onlyWithModes skips where a file can't have mode 0600, as on Windows, where a
+// worker keeps no key in a file.
+func onlyWithModes(t *testing.T) {
 	t.Helper()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("a worker on Windows keeps no key in a file, which has no mode 0600 there")
+	path := filepath.Join(t.TempDir(), "mode")
+	err := os.WriteFile(path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	if info.Mode().Perm() != 0o600 {
+		t.Skip("files here have no mode 0600")
 	}
 }
 
@@ -155,7 +169,7 @@ func each(t *testing.T, test func(t *testing.T, inFile bool)) {
 	})
 	t.Run("file", func(t *testing.T) {
 		t.Parallel()
-		onlyUnix(t)
+		onlyWithModes(t)
 		test(t, true)
 	})
 }
@@ -538,7 +552,7 @@ func TestServerStartKeepsTheKey(t *testing.T) {
 // path, and nothing writes through them.
 func TestKeyFileThatIsNotPrivate(t *testing.T) {
 	t.Parallel()
-	onlyUnix(t)
+	onlyWithModes(t)
 
 	other := func(t *testing.T) []byte {
 		t.Helper()
@@ -608,7 +622,7 @@ func withMode(valid []byte, mode fs.FileMode) func(path, target string) error {
 // or all of it.
 func TestStopAtEachStep(t *testing.T) {
 	t.Parallel()
-	onlyUnix(t)
+	onlyWithModes(t)
 
 	home := folder(t)
 
@@ -687,7 +701,7 @@ func copyFolder(t *testing.T, dir string, half bool) string {
 // may not last.
 func TestFailedWrite(t *testing.T) {
 	t.Parallel()
-	onlyUnix(t)
+	onlyWithModes(t)
 
 	for _, step := range []atomicfile.Step{
 		atomicfile.Write, atomicfile.Sync, atomicfile.Rename, atomicfile.SyncFolder,
