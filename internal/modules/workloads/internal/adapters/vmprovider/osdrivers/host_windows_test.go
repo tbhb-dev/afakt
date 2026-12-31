@@ -9,6 +9,14 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 )
 
+func TestCheckWorkloads(t *testing.T) {
+	t.Parallel()
+
+	if err := osdrivers.CheckWorkloads(); err == nil {
+		t.Fatal("CheckWorkloads() = nil on windows; want error")
+	}
+}
+
 func TestVMImageName(t *testing.T) {
 	t.Parallel()
 

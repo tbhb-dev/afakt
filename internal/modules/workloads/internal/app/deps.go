@@ -57,6 +57,8 @@ type Faults interface {
 	// MainProcessEndsFirst names the end of a workload's main process, which ended
 	// every command in the workload.
 	MainProcessEndsFirst(err error) error
+	// DiskFull names a disk that has no room for a new workload.
+	DiskFull(err error) error
 	WorkerFaults
 }
 

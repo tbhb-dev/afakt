@@ -10,15 +10,14 @@ import (
 	"log/slog"
 )
 
-// Words that the tests repeat.
-const (
-	removeStep   = "remove"
-	startCommand = "true"
-	sha1Format   = "sha1" // The object format of the test repositories.
-)
+// removeStep is a word that the tests repeat.
+const removeStep = "remove"
 
-// errMainEnded is the fault that faultNames gives.
-var errMainEnded = errors.New("main-process-ends-first")
+// The faults that faultNames gives.
+var (
+	errMainEnded = errors.New("main-process-ends-first")
+	errDiskFull  = errors.New("mac-disk-full")
+)
 
 // faultNames names faults as the program's adapter does, and logs the faults of
 // the worker's identity.
@@ -27,6 +26,8 @@ type faultNames struct{}
 func (faultNames) MainProcessEndsFirst(err error) error {
 	return fmt.Errorf("%w: %w", errMainEnded, err)
 }
+
+func (faultNames) DiskFull(err error) error { return fmt.Errorf("%w: %w", errDiskFull, err) }
 
 func (faultNames) WorkerIdentity(ctx context.Context, log *slog.Logger, report IdentityFault) {
 	state := "unresolved"
