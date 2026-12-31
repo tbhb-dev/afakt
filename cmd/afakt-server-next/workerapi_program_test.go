@@ -8,7 +8,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"log/slog"
+	"math/big"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -28,26 +30,49 @@ import (
 // patience is how long a test waits for what a worker does within a few reports.
 const patience = 45 * time.Second
 
+// The ports that freePort picks from. No system gives these to a connection or to a
+// listener that asks for any port, and the built-in Temporal of another test's server
+// picks from 16384 on. So nothing else takes one while the server restarts.
+const firstPort, ports = 10000, 6000
+
+// freePort is a port of loopback that nothing listens on now.
+func freePort(t *testing.T) string {
+	t.Helper()
+
+	for range 100 {
+		number, err := rand.Int(rand.Reader, big.NewInt(ports))
+		if err != nil {
+			t.Fatal(err)
+
+			return "" // For the nil analyzer.
+		}
+
+		port := strconv.FormatInt(firstPort+number.Int64(), 10)
+
+		listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:"+port)
+		if err != nil || listener == nil {
+			continue
+		}
+
+		err = listener.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return port
+	}
+
+	t.Fatal("no free port")
+
+	return ""
+}
+
 // startReachable starts a server whose pasted string leads to its worker API, at a
 // port that stays the same when it starts again.
 func startReachable(t *testing.T) *testServer {
 	t.Helper()
 
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil || listener == nil {
-		t.Fatal(err)
-
-		return new(testServer) // For the nil analyzer.
-	}
-
-	address, ok := listener.Addr().(*net.TCPAddr)
-
-	err = listener.Close()
-	if !ok || err != nil {
-		t.Fatal("no free port", err)
-	}
-
-	port := strconv.Itoa(address.Port)
+	port := freePort(t)
 	server := newTestServer(t)
 	server.start(
 		"--secrets-key-file="+server.key,
