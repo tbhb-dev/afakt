@@ -172,12 +172,12 @@ func built(t *testing.T, name string) string {
 	return runfile(t, os.Getenv("PROGRAM_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))))
 }
 
-// afaktup asks each program of a release for its version. So each present one prints
-// one line, and refuses even that while cleanup has its version.
+// afaktup asks each program of a release for its version. So each one prints one
+// line, and refuses even that while cleanup has its version.
 func TestProgramsHoldTheirVersion(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range present() {
+	for _, name := range programs() {
 		path := built(t, name)
 		line := run(t, path, "--version")
 		version := strings.TrimSpace(line)
@@ -197,12 +197,19 @@ func TestProgramsHoldTheirVersion(t *testing.T) {
 			return // For the nil analyzer.
 		}
 
-		//nolint:gosec // The test's own copy.
-		out, err := exec.CommandContext(t.Context(), command, "--version").CombinedOutput()
-		if err == nil || !strings.Contains(string(out), refusal) {
-			t.Errorf("%s doesn't hold its version: %q, %v", name, out, err)
-		}
+		checkRefusal(t, name, command)
 
 		_ = lock.Unlock()
+	}
+}
+
+// checkRefusal runs command while the test has its version, as cleanup does. Only a
+// program that holds its version refuses to start then.
+func checkRefusal(t *testing.T, name, command string) {
+	t.Helper()
+
+	out, err := exec.CommandContext(t.Context(), command, "--version").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), refusal) {
+		t.Errorf("%s doesn't hold its version: %q, %v", name, out, err)
 	}
 }

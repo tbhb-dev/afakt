@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	installed "go.tbhb.dev/afakt/internal/platform/program" // program is a type here
 )
 
 const moduleStopLimit = 30 * time.Second
@@ -72,12 +73,18 @@ func defaultRuntimeOptions() runtimeOptions {
 func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	proc.Version = cmp.Or(proc.Version, "dev")
 
+	var mode cli.OutputMode
+
+	// First, so that afaktup keeps this version for as long as the program runs.
+	err := installed.Hold(proc.Version)
+	if err != nil {
+		return cli.Exit(err, proc.Stderr, mode)
+	}
+
 	cfg, showVersion, err := load(proc)
 	if errors.Is(err, errHelpShown) {
 		return 0
 	}
-
-	var mode cli.OutputMode
 
 	if err != nil {
 		return cli.Exit(err, proc.Stderr, mode)

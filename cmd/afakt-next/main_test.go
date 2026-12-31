@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,7 @@ const (
 	e2eVersionLine  = e2eVersion + "\n"
 	versionWord     = "version"
 	workloadWord    = "workload"
+	createWord      = "create"
 	versionFlag     = "--" + versionWord
 	socketOption    = "--" + socketFlag
 	broken          = "broken"
@@ -190,6 +192,49 @@ func TestSocket(t *testing.T) {
 	}
 }
 
+// A command that a hint names reaches the same server, so it has the --socket that the
+// person gave. The variable reaches it without one.
+func TestHintsHaveTheSocket(t *testing.T) {
+	t.Parallel()
+
+	// The server drops each request without an answer.
+	drop := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+	socketPath := serve(t, shortName, http.HandlerFunc(drop))
+	create := strings.Fields("worker token create")
+
+	for _, test := range []struct {
+		args     []string
+		variable string
+		hint     string
+	}{
+		{
+			append([]string{socketOption, socketPath}, create...), "",
+			shortName + " " + socketOption + " " + socketPath + " worker token list",
+		},
+		{
+			append(slices.Clone(create), socketOption+"="+socketPath), "",
+			shortName + " " + socketOption + " " + socketPath + " worker token list",
+		},
+		{create, socketPath, shortName + " worker token list"},
+	} {
+		var stdout, stderr strings.Builder
+
+		status := run(t.Context(), cli.Process{
+			Args: test.args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
+			Version: e2eVersion, LookupEnv: func(key string) (string, bool) {
+				if key != "AFAKT_NEXT_SOCKET" || test.variable == "" {
+					return "", false
+				}
+
+				return test.variable, true
+			},
+		})
+		if status != 1 || !strings.HasSuffix(stderr.String(), "run: "+test.hint+"\n") {
+			t.Errorf("%q: exit %d, stderr %q", test.args, status, &stderr)
+		}
+	}
+}
+
 // shortFolder returns a folder for a Unix socket, whose name starts with prefix. Bazel's
 // test folder can be too long for one.
 func shortFolder(prefix string) (string, error) { return os.MkdirTemp("/tmp", prefix) }
@@ -266,7 +311,7 @@ func (s *standInServer) handleMeta(
 	writer http.ResponseWriter, req *http.Request, body []byte,
 ) bool {
 	if req.URL.Path == e2eStorePath {
-		s.handleSecretRoute(writer, req.Method, body)
+		s.handleSecretRoute(writer, req, body)
 
 		return true
 	}
@@ -280,9 +325,11 @@ func (s *standInServer) handleMeta(
 	return false
 }
 
-func (s *standInServer) handleSecretRoute(writer http.ResponseWriter, method string, body []byte) {
-	if method == http.MethodPost {
-		s.createSecret(writer, body)
+func (s *standInServer) handleSecretRoute(
+	writer http.ResponseWriter, req *http.Request, body []byte,
+) {
+	if req.Method == http.MethodPost {
+		s.createSecret(writer, body, req.URL.Query().Has("dryRun"))
 
 		return
 	}
@@ -303,7 +350,7 @@ func (s *standInServer) handleProfileRoute(
 	}
 }
 
-func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte) {
+func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte, dryRun bool) {
 	var payload map[string]any
 
 	_ = json.Unmarshal(body, &payload)
@@ -314,6 +361,12 @@ func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte) {
 
 			return
 		}
+	}
+
+	if dryRun {
+		writeJSONResp(writer, http.StatusOK, map[string]any{"tool": ""})
+
+		return
 	}
 
 	id := "secret_01j000000000000000000000" + strconv.Itoa(len(s.secrets)+1)

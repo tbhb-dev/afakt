@@ -5,7 +5,6 @@ package secrets
 
 import (
 	"context"
-	"strconv"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/apiroute"
@@ -68,7 +67,7 @@ func (h *Handler) CreateSecret(
 
 	// The route answers only a caller that the server knows.
 	caller, _ := httpserver.CallerFrom(ctx)
-	asked.Data, asked.Actor = data, "uid:"+strconv.Itoa(caller.UID)
+	asked.Data, asked.Actor = data, caller.Actor
 
 	record, err := h.deps.Secrets.Create(ctx, asked)
 	if err != nil {
