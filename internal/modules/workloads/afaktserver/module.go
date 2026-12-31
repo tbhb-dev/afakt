@@ -28,6 +28,7 @@ import (
 
 var errIncomplete = errors.New(
 	"workloads needs a database and its ID, the grants of secrets, a content store, " +
+		"a check of image signatures, a folder for the image cache, " +
 		"the server's project and version, and a log",
 )
 
@@ -44,6 +45,9 @@ type Deps struct {
 	Secrets secrets.WorkloadGrants
 	// Content holds the bytes of the output of instances.
 	Content ContentStore
+	// Images checks afakt's private image, which CacheDir keeps.
+	Images   ImageCheck
+	CacheDir string
 	// Project is the ID of the server's project.
 	Project string
 	// Version is the server's.
@@ -59,6 +63,7 @@ type Module struct {
 	records app.WorkloadReader
 	lister  app.WorkloadLister
 	content *app.ContentService
+	images  *app.SignedImages
 	project string
 	log     *slog.Logger
 	// stopped closes when [Module.Run] ends, and stop closes it.
@@ -74,7 +79,9 @@ func (d deployments) DeploymentID(ctx context.Context) (string, error) { return 
 // the module.
 func New(server Deps) (*Module, error) {
 	if server.DB == nil || server.DeploymentID == nil || server.Secrets == nil ||
-		server.Content == nil || server.Project == "" || server.Version == "" || server.Log == nil {
+		server.Content == nil || server.Images.Verify == nil || server.Images.Signature == nil ||
+		server.Images.Root == nil || server.CacheDir == "" ||
+		server.Project == "" || server.Version == "" || server.Log == nil {
 		return nil, errIncomplete
 	}
 
@@ -94,6 +101,7 @@ func New(server Deps) (*Module, error) {
 		records: app.NewWorkloadReader(deps),
 		lister:  saved,
 		content: app.NewContentService(deps, server.Project, time.Now),
+		images:  signedImages(server, server.Log),
 		project: server.Project,
 		log:     server.Log,
 		stopped: stopped,
@@ -125,10 +133,11 @@ func (m *Module) Claims() app.Claims { return m.claims }
 func (m *Module) Reports() *app.ReportService { return m.reports }
 
 // Run takes back reservations of silent workers until ctx ends. It then ends the
-// wait of every open report.
+// wait of every open report, and every pull of the private image.
 func (m *Module) Run(ctx context.Context) error {
 	watched := app.Watch(ctx, m.log, m.deps)
 	defer watched()
+	defer m.images.Close()
 
 	<-ctx.Done()
 	m.stop()

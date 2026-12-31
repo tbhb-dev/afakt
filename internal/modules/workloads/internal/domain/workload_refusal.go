@@ -15,10 +15,15 @@ const (
 	// ImageNotFound and ImageInvalid say that no worker could ever run an instance.
 	ImageNotFound = "image-not-found"
 	ImageInvalid  = "image-invalid"
-	// DiskFull and the three after it only hold now, on this worker.
+	// Every other one only holds now, on this worker or on its server.
 	DiskFull            = "disk-full"
 	RegistryUnreachable = "registry-unreachable"
 	ImageElsewhere      = "image-in-another-cache"
+	// The server couldn't pull the image, or the worker couldn't get it from the server.
+	ImageTokenMissing = "image-token-missing"
+	ImageTokenRefused = "image-token-refused"
+	ImageNotSigned    = "image-not-signed"
+	ImagePullFailed   = "image-pull-failed"
 	PreparationFailed   = "preparation-failed"
 	// NoProgress is what the server gives a preparation that got no further.
 	NoProgress = "no-progress"

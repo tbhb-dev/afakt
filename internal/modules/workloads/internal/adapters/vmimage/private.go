@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 
@@ -50,13 +49,14 @@ type Private struct {
 	Signature, Root error
 }
 
-// Fetch puts the image for this computer's CPU type into the folder cache. The caller keeps the
+// Fetch puts the image for the CPU type arch into the folder cache. The caller keeps the
 // cleanup away from it. The reference is a tag or a digest. Fetch returns the digest that it
-// stands for, whose signature Verify has checked, and the digests of the image's files. Its
-// errors have only fixed words, because the cause can quote the registry, a certificate, or an
-// address.
+// stands for, whose signature Verify has checked, and the image's files. watch gets what says
+// how many bytes are there, before the first one arrives. Its errors have only fixed words,
+// because the cause can quote the registry, a certificate, or an address.
 func (p Private) Fetch(
-	ctx context.Context, token Token, cache, reference string,
+	ctx context.Context, token Token, cache, reference, arch string,
+	watch func(done func() int64),
 ) (workloads.SignedImage, error) {
 	var none workloads.SignedImage
 
@@ -71,6 +71,8 @@ func (p Private) Fetch(
 
 	fetcher := p.Fetcher
 	fetcher.Cache = cache
+	fetcher.Progress = new(Progress)
+	watch(fetcher.Progress.Done)
 	fetcher.Credential.Username, fetcher.Credential.Password = imageAccount, string(token.Reveal())
 	fetcher.Verify = func(ctx context.Context, digest string, bundles [][]byte) error {
 		signed = digest
@@ -83,7 +85,7 @@ func (p Private) Fetch(
 		separator = "@"
 	}
 
-	_, err = fetcher.Image(ctx, workloads.PrivateImage+separator+reference, runtime.GOARCH, layout)
+	_, err = fetcher.Image(ctx, workloads.PrivateImage+separator+reference, arch, layout)
 	if err != nil {
 		return none, p.failure(err)
 	}
@@ -94,9 +96,15 @@ func (p Private) Fetch(
 		return none, p.failure(err)
 	}
 
-	image := workloads.SignedImage{Digest: signed, Parts: make([]string, len(files))}
+	image := workloads.SignedImage{Digest: signed, Parts: make([]workloads.ImageFile, len(files))}
+
 	for i, file := range files {
-		image.Parts[i] = "sha256:" + file.Name()
+		info, err := file.Info()
+		if err != nil {
+			return none, p.failure(err)
+		}
+
+		image.Parts[i] = workloads.ImageFile{Digest: "sha256:" + file.Name(), Size: info.Size()}
 	}
 
 	return image, nil

@@ -7,6 +7,8 @@ info: {title: afakt worker, version: v1}
 paths:
   /v1/worker-reports: {$ref: ./paths/worker-reports.yaml}
   /v1/workload-instances/{id}/preparation: {$ref: ./paths/preparation.yaml}
+  /v1/workload-instances/{id}/image: {$ref: ./paths/image.yaml}
+  /v1/workload-instances/{id}/image/files/{digest}: {$ref: ./paths/image-file.yaml}
   /v1/workload-instances/{id}/claim: {$ref: ./paths/claim.yaml}
   /v1/workload-instances/{id}/refusal: {$ref: ./paths/refusal.yaml}
   /v1/workload-instances/{id}/output: {$ref: ./paths/output.yaml}

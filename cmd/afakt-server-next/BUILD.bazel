@@ -41,6 +41,7 @@ go_library(
         "//internal/httpapi/worker",
         "//internal/httpapi/workload",
         "//internal/httpapi/workloads",
+        "//internal/modules/afaktdistrib/afaktserver",
         "//internal/modules/audit/afaktserver",
         "//internal/modules/forge/afaktserver",
         "//internal/modules/github",

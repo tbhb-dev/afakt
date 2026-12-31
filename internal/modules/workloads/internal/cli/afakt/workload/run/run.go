@@ -107,6 +107,8 @@ func NewCmdRun(opts Options, run Runner) *cobra.Command {
 		"A terminal shows control characters, control sequences and characters that turn the " +
 		"direction of text as text, other than line breaks, tabs and colors. A file or a " +
 		"pipe gets the bytes as they are.\n\n" +
+		"Until a worker has taken the workload, standard error says why each one that was " +
+		"to take it didn't.\n\n" +
 		"Exit status: the command's status when it runs, 2 on an interrupt, 125 for afakt's own failures."
 	cmd.Example = "  afakt workload run --image example.test/agent@sha256:0123... -- echo hello\n" +
 		"  afakt workload run --image example.test/agent@sha256:0123... " +
@@ -212,6 +214,8 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return tool(interruptError(ctx))
 	}
 
+	sayRefusals(ctx, server, request, created.Id, created.FirstInstanceID)
+
 	followErr := request.Ops.Follow(
 		ctx, server, created.Id, created.FirstInstanceID,
 		request.PollInterval, request.Out, request.ErrOut,
@@ -240,6 +244,44 @@ func Run(ctx context.Context, server Server, request Request) error {
 	}
 
 	return instanceResult(instance, followErr)
+}
+
+// sayRefusals says why each worker that was to take the instance didn't, until one has
+// claimed it or it has ended. There's no output before that. It gives up at the first read
+// that fails or at the end of ctx, because what follows meets the same and says so.
+func sayRefusals(
+	ctx context.Context, server Server, request Request, workloadID, instanceID string,
+) {
+	said := 0
+
+	for {
+		instance, err := request.Ops.ReadInstance(ctx, server, workloadID, instanceID)
+		if err != nil || instance.State == workloads.WorkloadInstanceStateClaimed ||
+			instance.State == workloads.WorkloadInstanceStateEnded {
+			return
+		}
+
+		if refusal := instance.Refusal; refusal != nil && refusal.Count != said {
+			said = refusal.Count
+			_, _ = fmt.Fprintf(request.Errors,
+				"warning: worker %s didn't take the workload: %s. The server tries again.\n",
+				cli.Escape(refusal.WorkerName), refusalText(*refusal))
+		}
+
+		if waitPoll(ctx, request.PollInterval) != nil {
+			return
+		}
+	}
+}
+
+// refusalText is a refusal's reason, with the worker's words if it has some.
+func refusalText(refusal workloads.WorkloadInstanceRefusal) string {
+	text := cli.Escape(refusal.Reason)
+	if refusal.Message != nil && *refusal.Message != "" {
+		text += ": " + cli.Escape(*refusal.Message)
+	}
+
+	return text
 }
 
 // unansweredCreateError is an interrupt while the create request waited for its answer.
@@ -304,6 +346,10 @@ func instanceResult(instance *workloads.WorkloadInstance, followErr error) error
 		message := "workload ended with outcome " + cli.Escape(string(*instance.Outcome))
 		if instance.Reason != nil && *instance.Reason != "" {
 			message += " (reason: " + cli.Escape(*instance.Reason) + ")"
+		}
+
+		if instance.Refusal != nil {
+			message += ": " + refusalText(*instance.Refusal)
 		}
 
 		return tool(cli.NewCodeError("workload-failed", message))

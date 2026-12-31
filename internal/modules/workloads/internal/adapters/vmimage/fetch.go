@@ -66,6 +66,19 @@ type Fetcher struct {
 	// CacheOnly takes every part from the cache and sends no request. The cache has
 	// no signatures, so with Verify there's nothing to take.
 	CacheOnly bool
+	// Parts, if set, gives each part that the cache lacks, and no request goes to the
+	// registry. The reference then has to name a digest, and nothing checks a signature.
+	Parts Parts
+}
+
+// Parts gives the files of one image in place of a registry. The digest of the reference
+// and the manifests under it say which files are asked for, and how long each one is.
+type Parts interface {
+	// Size returns the size of the file that the reference names, which nothing else says.
+	// It's only a limit and a hint, because the content has to match the digest anyway.
+	Size(digest string) (int64, bool)
+	// Open opens the file with digest.
+	Open(ctx context.Context, digest string) (io.ReadCloser, error)
 }
 
 // pull fetches from one repository.
@@ -230,6 +243,10 @@ func (p *pull) place(
 	blob.Digest, blob.Size = desc.Digest.String(), desc.Size
 
 	source := func(ctx context.Context, offset int64) (io.ReadCloser, int64, error) {
+		if p.Parts != nil {
+			return p.part(ctx, blob.Digest, before)
+		}
+
 		body, start, err := p.body(ctx, desc, manifest, offset)
 		if err != nil {
 			failure := classify(ctx, err)
@@ -281,6 +298,18 @@ func (p *pull) place(
 	p.move(before+desc.Size, false)
 
 	return nil
+}
+
+// part opens a file from Parts, from its start. before is how much of the image is there.
+func (p *pull) part(ctx context.Context, digest string, before int64) (io.ReadCloser, int64, error) {
+	body, err := p.Parts.Open(ctx, digest)
+	if err != nil {
+		return nil, 0, errors.Join(err)
+	}
+
+	p.move(before, false)
+
+	return &transfer{ctx, body, "the afakt server", &p.meter}, 0, nil
 }
 
 // notCached says why the cache didn't give an entry: ErrNotCached if it's missing or

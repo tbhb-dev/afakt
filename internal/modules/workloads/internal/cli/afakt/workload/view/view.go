@@ -184,6 +184,12 @@ func writeInstanceStatus(row func(string, string), instance *workloads.WorkloadI
 	if instance.ExitCode != nil {
 		row("Exit status", strconv.Itoa(*instance.ExitCode))
 	}
+
+	if refusal := instance.Refusal; refusal != nil {
+		text := cli.Escape(refusal.Reason) + " (worker " + cli.Escape(refusal.WorkerName) + ")"
+		row("Refusal", text)
+		writeOptional(row, "Refusal message", refusal.Message)
+	}
 }
 
 func writeSpec(row func(string, string), spec workloads.WorkloadSpec) {

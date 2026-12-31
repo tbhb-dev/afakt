@@ -25,6 +25,7 @@ import (
 	"testing/synctest"
 
 	"go.tbhb.dev/afakt/internal/modules/faults"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/platform/registryhttp"
@@ -101,7 +102,7 @@ func TestPrivate(t *testing.T) {
 	} {
 		checked = nil
 
-		image, err := images.Fetch(t.Context(), token, cache, reference)
+		image, err := images.Fetch(t.Context(), token, cache, reference, runtime.GOARCH, unwatched)
 		if err != nil || !slices.Equal(checked, []string{want}) ||
 			image.Digest != strings.Fields(want)[0] {
 			t.Errorf("%s: %s, checked %q, %v", reference, image.Digest, checked, err)
@@ -128,9 +129,17 @@ func TestPrivateOpen(t *testing.T) {
 	images := newPrivate(site, func(context.Context, string, [][]byte, string) error { return nil })
 	token := secretToken(vmimagetest.PrivateToken)
 
-	image, err := images.Fetch(t.Context(), token, cache, "latest")
-	if err != nil || !slices.Contains(image.Parts, manifest.Digest.String()) ||
-		!slices.Contains(image.Parts, layer.Digest.String()) {
+	var count func() int64
+
+	image, err := images.Fetch(t.Context(), token, cache, "latest", runtime.GOARCH,
+		func(done func() int64) { count = done })
+	has := func(digest string, size int64) bool {
+		return slices.Contains(image.Parts, workloads.ImageFile{Digest: digest, Size: size})
+	}
+
+	// The count has the bytes of the configuration and the layer, and not of the documents.
+	if err != nil || !has(manifest.Digest.String(), manifest.Size) ||
+		!has(layer.Digest.String(), layer.Size) || count == nil || count() < layer.Size {
 		t.Fatalf("parts %v, %v", image.Parts, err)
 	}
 
@@ -164,6 +173,9 @@ func TestPrivateOpen(t *testing.T) {
 
 	expect(layer.Digest.String(), "image-not-found")
 }
+
+// unwatched takes no look at how far a download is.
+func unwatched(func() int64) {}
 
 // secretToken is a token in the test's own hands.
 type secretToken string
@@ -199,7 +211,8 @@ func (f failingPull) check(
 	images.Fetcher.Reporter = faults.LogReporter{Log: log}
 	token := secretToken(cmp.Or(f.token, vmimagetest.PrivateToken))
 
-	image, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"))
+	image, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"),
+		runtime.GOARCH, unwatched)
 	if err == nil || err.Error() != f.want || image.Digest != "" {
 		t.Errorf("%s: %q, %v, want %s", title, image.Digest, err, f.want)
 	}

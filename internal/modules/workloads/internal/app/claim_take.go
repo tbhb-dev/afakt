@@ -10,6 +10,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"sync"
 
@@ -25,6 +26,31 @@ type Instances interface {
 	Preparation(ctx context.Context, claim workloads.Claim) (workloads.Preparation, error)
 	Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error)
 	Refuse(ctx context.Context, refusal workloads.Refusal) error
+	// Image says how far the server is with the private image of a reserved instance, and
+	// ImageFile opens one file of it. Each error is a [workloads.ImageError], unless ctx has
+	// ended.
+	Image(ctx context.Context, claim workloads.Claim, arch string) (workloads.ImagePull, error)
+	ImageFile(ctx context.Context, claim workloads.Claim, digest string) (io.ReadCloser, error)
+}
+
+// claimImage is the private image of the instance that a claim names, as the server has it.
+type claimImage struct {
+	server Instances
+	claim  workloads.Claim
+}
+
+// Pull asks the server how far it is with the image.
+func (i claimImage) Pull(ctx context.Context, arch string) (workloads.ImagePull, error) {
+	pull, err := i.server.Image(ctx, i.claim, arch)
+
+	return pull, errors.Join(err)
+}
+
+// Open opens a file of the image.
+func (i claimImage) Open(ctx context.Context, digest string) (io.ReadCloser, error) {
+	file, err := i.server.ImageFile(ctx, i.claim, digest)
+
+	return file, errors.Join(err)
 }
 
 // taken is what the worker has of its reservations before they have folders. A
@@ -259,7 +285,8 @@ func (d *delivery) prepare(ctx context.Context, claim workloads.Claim) error {
 
 	needs, err := d.Instances.Preparation(own, claim)
 	if err == nil {
-		err = d.Folders.Prepare(own, needs, func(done int64) { d.taken.progress(offer, done) })
+		err = d.Folders.Prepare(own, needs, claimImage{d.Instances, claim},
+			func(done int64) { d.taken.progress(offer, done) })
 		if err != nil && own.Err() == nil {
 			return d.refuse(ctx, claim, err)
 		}
@@ -292,6 +319,11 @@ func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause erro
 	refusal := workloads.Refusal{Claim: claim, Reason: domain.PreparationFailed, Message: ""}
 	if unprepared, ok := errors.AsType[workloads.PreparationError](cause); ok {
 		refusal.Reason = unprepared.Reason
+	}
+
+	// A person sees these words, and only afakt's own are in an error about an image.
+	if failed, ok := errors.AsType[*workloads.ImageError](cause); ok {
+		refusal.Message = domain.CleanText(failed.Reason)
 	}
 
 	d.log.WarnContext(ctx, "the worker doesn't take an instance",

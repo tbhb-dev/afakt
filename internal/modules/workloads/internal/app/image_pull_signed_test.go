@@ -43,7 +43,7 @@ type heldImages struct {
 }
 
 func (h heldImages) Fetch(
-	context.Context, app.ImageToken, string, string,
+	context.Context, app.ImageToken, string, string, string, func(func() int64),
 ) (workloads.SignedImage, error) {
 	end := make(chan ending)
 	h.started <- end
@@ -57,7 +57,10 @@ func (h heldImages) Fetch(
 		return image, &workloads.ImageError{Kind: got.err, Reason: ""}
 	}
 
-	image.Digest, image.Parts = got.digest, imageFiles()[got.digest]
+	image.Digest = got.digest
+	for _, file := range imageFiles()[got.digest] {
+		image.Parts = append(image.Parts, workloads.ImageFile{Digest: file, Size: 1})
+	}
 
 	return image, nil
 }
@@ -77,18 +80,19 @@ func startPull(
 	done := make(chan error, 1)
 
 	go func() {
-		_, err := images.Fetch(ctx, reference)
+		_, err := images.Fetch(ctx, reference, amd64, ignore)
 		done <- err
 	}()
 
 	return pendingPull{reference, cancel, <-held.started, done}
 }
 
-// opens says whether part opens, and fails on any other answer than "no such image".
-func opens(test rapid.TB, images *app.SignedImages, part string) bool {
+// opens says whether part opens for image, and fails on any other answer than "no such
+// image".
+func opens(test rapid.TB, images *app.SignedImages, image, part string) bool {
 	test.Helper()
 
-	file, err := images.Open(part)
+	file, err := images.Open(image, part)
 	if err == nil && file.MediaType == "CACHE "+part {
 		return true
 	}
@@ -100,9 +104,9 @@ func opens(test rapid.TB, images *app.SignedImages, part string) bool {
 	return false
 }
 
-// Only the files of an image whose last check of the signature was good open, whatever the order
-// in which pulls start and end. So a refused digest leaves the list, also when the caller has
-// left, and a file that another image on the list has stays.
+// A file opens only for an image whose last check of the signature was good and that names it,
+// whatever the order in which pulls start and end. So a refused digest leaves the list, also
+// when the caller has left, and a file of another image never opens.
 func TestSignedImages(t *testing.T) {
 	t.Parallel()
 
@@ -139,16 +143,15 @@ func TestSignedImages(t *testing.T) {
 	})
 }
 
-// checkOpen expects the files of the good images to open, and no other one.
+// checkOpen expects each good image to open its own files, and no other one.
 func checkOpen(run *rapid.T, images *app.SignedImages, good map[string]bool) {
-	for _, part := range []string{imageA, imageB, imageC, sharedFile, "own-a", "own-b", otherName} {
-		want := false
-		for digest, files := range imageFiles() {
-			want = want || good[digest] && slices.Contains(files, part)
-		}
-
-		if opens(run, images, part) != want {
-			run.Fatalf("%s opens: %t, with %v", part, !want, good)
+	for image, files := range imageFiles() {
+		parts := []string{imageA, imageB, imageC, sharedFile, "own-a", "own-b", otherName}
+		for _, part := range parts {
+			want := good[image] && slices.Contains(files, part)
+			if opens(run, images, image, part) != want {
+				run.Fatalf("%s opens for %s: %t, with %v", part, image, !want, good)
+			}
 		}
 	}
 }

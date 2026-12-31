@@ -16,7 +16,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagecache"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
 
@@ -113,46 +112,6 @@ func TestManagedPrivateImageReadsCache(t *testing.T) {
 			t.Fatalf("unmanaged fetchContainer without PullImage: %v", err)
 		}
 	})
-}
-
-func TestManagedPrepareReadsCache(t *testing.T) {
-	t.Parallel()
-
-	cache := t.TempDir()
-	cachedRef := seedPrivateCache(t, cache)
-	missingRef := workloads.PrivateImage +
-		"@sha256:0000000000000000000000000000000000000000000000000000000000000000"
-
-	provider := managedProvider(t)
-	provider.Assets = t.TempDir()
-	provider.Cache = cache
-	provider.VMImage = writeLocalVMArchive(t, vmimagetest.VMFiles(runtime.GOARCH))
-
-	err := preparePrivateImage(t, provider, missingRef)
-	if !errors.Is(err, vmimage.ErrNotCached) || errors.Is(err, workloads.ErrUnsupported) ||
-		PreparationReason(err) == domain.ImageInvalid {
-		t.Fatalf("managed Prepare with uncached private image: err=%v reason=%s",
-			err, PreparationReason(err))
-	}
-
-	// The synthetic test layer can fail later when the provider writes the disk.
-	err = preparePrivateImage(t, provider, cachedRef)
-	if errors.Is(err, vmimage.ErrNotCached) || errors.Is(err, workloads.ErrUnsupported) ||
-		PreparationReason(err) == domain.ImageInvalid {
-		t.Fatalf("managed Prepare with cached private image: err=%v reason=%s",
-			err, PreparationReason(err))
-	}
-}
-
-func preparePrivateImage(t *testing.T, provider Provider, reference string) error {
-	t.Helper()
-
-	var prep workloads.Preparation
-
-	prep.Image = workloads.PrivateImage
-	prep.ImageDigest = strings.TrimPrefix(reference, workloads.PrivateImage+"@")
-
-	return provider.Prepare(t.Context(), prep, func(int64) {})
 }
 
 func TestFetchVMLocalFile(t *testing.T) {
@@ -267,4 +226,16 @@ func TestProviderPrepareLocalVMErrorNamesFile(t *testing.T) {
 	if err == nil || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), missing) {
 		t.Fatalf("Prepare with missing local VM image: %v", err)
 	}
+}
+
+// preparePrivateImage prepares the image of reference from the cache alone.
+func preparePrivateImage(t *testing.T, provider Provider, reference string) error {
+	t.Helper()
+
+	var prep workloads.Preparation
+
+	prep.Image = workloads.PrivateImage
+	prep.ImageDigest = strings.TrimPrefix(reference, workloads.PrivateImage+"@")
+
+	return provider.Prepare(t.Context(), prep, nil, func(int64) {})
 }

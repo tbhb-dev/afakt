@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getInstanceImageFile
+  summary: Read one file of the private image of an instance.
+  description: >-
+    Streams one file of afakt's private image, named by its SHA-256 digest, for an instance that this worker holds. The
+    server sends only a file that the manifest of that instance's image names, from an image that it pulled and checked
+    since it started. The worker checks the content against the digest and size that the manifest gives.
+  parameters:
+    - {$ref: ../parameters/InstanceID.yaml}
+    - name: digest
+      in: path
+      required: true
+      description: 'The SHA-256 digest of the file, as sha256: and 64 hexadecimal digits.'
+      schema: {type: string, maxLength: 71, pattern: '^sha256:[0-9a-f]{64}$'}
+    - {$ref: ../parameters/WorkerID.yaml}
+    - {$ref: ../parameters/Run.yaml}
+    - {$ref: ../parameters/Reservation.yaml}
+  responses:
+    '200':
+      description: The bytes of the file. The server cuts the connection if it can't send all of them.
+      headers:
+        Content-Length:
+          description: The size of the file.
+          schema: {type: integer, format: int64, minimum: 0, maximum: 4294967296}
+          required: true
+      content:
+        application/octet-stream:
+          schema: {type: string, format: binary, maxLength: 4294967296}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: a parameter is missing or malformed.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        NotFound: no such file. That's also the answer for an instance that this worker and run don't hold, one that
+        has ended, and a file that the instance's image doesn't name.
+    '503':
+      description: 'WorkersUnavailable, DatabaseUnavailable, or the server stops.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The files of the image are no secret, and the pull that brought them has its own audit entry.

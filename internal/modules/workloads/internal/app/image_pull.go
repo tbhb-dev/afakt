@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
@@ -70,11 +72,13 @@ type Cache interface {
 
 // Images downloads afakt's private image.
 type Images interface {
-	// Fetch puts the image that reference names, a tag or a digest, into the folder cache, after
-	// it has checked who signed it. It returns the signed digest that the reference stands for,
-	// and the image's files.
+	// Fetch puts the image that reference names, a tag or a digest, for the CPU type arch into
+	// the folder cache, after it has checked who signed it. It returns the signed digest that
+	// the reference stands for, and the image's files. watch gets what says how many bytes are
+	// there.
 	Fetch(
-		ctx context.Context, token ImageToken, cache, reference string,
+		ctx context.Context, token ImageToken, cache, reference, arch string,
+		watch func(done func() int64),
 	) (workloads.SignedImage, error)
 	// Open opens a file of an image in the folder cache. part is a checked digest.
 	Open(cache, part string) (workloads.ImagePart, error)
@@ -88,6 +92,10 @@ type Pull struct {
 	Unsupported error
 }
 
+// staleAfter is how long the result of a pull waits for somebody to ask for it. A later one
+// pulls again, so that the signature that counts is a fresh one.
+const staleAfter = 30 * time.Second
+
 // SignedImages pulls afakt's private image, and gives out the files of the images whose
 // signature it has checked. It keeps that list in memory only.
 type SignedImages struct {
@@ -96,8 +104,35 @@ type SignedImages struct {
 	log            *slog.Logger
 	project, cache string
 
-	mu    sync.Mutex
-	parts map[string][]string // By the digest that the signature covers.
+	life context.Context //nolint:containedctx // Every pull ends with it.
+	end  context.CancelFunc
+	work sync.WaitGroup
+
+	mu sync.Mutex
+	// parts has the files of an image, by the digest that the signature covers.
+	parts map[string]map[string]bool
+	pulls map[pullKey]*pulling
+}
+
+// pullKey names one pull: a digest for one CPU type.
+type pullKey struct{ digest, arch string }
+
+// pulling is one pull in the background. image, err and finished are set before done closes.
+type pulling struct {
+	done     chan struct{}
+	progress atomic.Pointer[func() int64]
+
+	image    workloads.SignedImage
+	err      error
+	finished time.Time
+}
+
+func (p *pulling) there() int64 {
+	if count := p.progress.Load(); count != nil {
+		return (*count)()
+	}
+
+	return 0
 }
 
 // Signed returns what pulls into the folder cache, or nil if this server can't pull.
@@ -106,27 +141,128 @@ func (p Pull) Signed(secrets Secrets, log *slog.Logger, project, cache string) *
 		return nil
 	}
 
+	life, end := context.WithCancel(context.Background())
+
 	return &SignedImages{
 		pull: p, secrets: secrets, log: log, project: project, cache: cache,
-		mu: sync.Mutex{}, parts: map[string][]string{},
+		life: life, end: end, work: sync.WaitGroup{},
+		mu: sync.Mutex{}, parts: map[string]map[string]bool{}, pulls: map[pullKey]*pulling{},
 	}
 }
 
-// Fetch puts the image that reference names, a tag or a digest, into the cache, and returns the
-// signed digest. Each call takes a grant of its own, with an audit entry before the download.
-// After the end of ctx, a failure is that end.
+// Poll starts the pull of the image with digest for the CPU type arch, unless one runs, and
+// waits for it for at most hold. Callers that ask for the same one share it. It goes on after
+// ctx ends, and ends with [SignedImages.Close]. A failed pull gives its error to the next
+// caller that asks, and the one after that starts another.
+func (s *SignedImages) Poll(
+	ctx context.Context, digest, arch string, hold time.Duration,
+) (workloads.ImagePull, error) {
+	key := pullKey{digest, arch}
+
+	current, err := s.join(key)
+	if err != nil {
+		return workloads.ImagePull{}, err
+	}
+
+	wait := time.NewTimer(hold)
+	defer wait.Stop()
+
+	select {
+	case <-ctx.Done():
+		return workloads.ImagePull{}, errors.Join(ctx.Err())
+	case <-s.life.Done():
+		return workloads.ImagePull{}, errors.Join(context.Canceled)
+	case <-wait.C:
+		return workloads.ImagePull{Done: false, Progress: current.there(), Files: nil}, nil
+	case <-current.done:
+	}
+
+	s.mu.Lock()
+	if s.pulls[key] == current {
+		delete(s.pulls, key)
+	}
+	s.mu.Unlock()
+
+	if current.err != nil {
+		return workloads.ImagePull{}, current.err
+	}
+
+	return workloads.ImagePull{Done: true, Progress: current.there(), Files: current.image.Parts}, nil
+}
+
+// join returns the pull of key, and starts one if there's none to join.
+func (s *SignedImages) join(key pullKey) (*pulling, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Under the lock, so that nothing starts after Close has begun to wait.
+	if s.life.Err() != nil {
+		return nil, errors.Join(context.Canceled)
+	}
+
+	if current := s.pulls[key]; current != nil && !current.stale() {
+		return current, nil
+	}
+
+	current := new(pulling)
+	current.done = make(chan struct{})
+	s.pulls[key] = current
+
+	s.work.Go(func() {
+		defer close(current.done)
+
+		current.image, current.err = s.Fetch(s.life, key.digest, key.arch, func(count func() int64) {
+			current.progress.Store(&count)
+		})
+		current.finished = time.Now()
+
+		if current.err != nil {
+			// The error has only fixed words.
+			s.log.WarnContext(s.life, "private image not pulled", "image", key.digest,
+				"reason", current.err)
+		}
+	})
+
+	return current, nil
+}
+
+func (p *pulling) stale() bool {
+	select {
+	case <-p.done:
+		return time.Since(p.finished) > staleAfter
+	default:
+		return false
+	}
+}
+
+// Close ends every pull, and waits for them.
+func (s *SignedImages) Close() {
+	s.mu.Lock()
+	s.end()
+	s.mu.Unlock()
+
+	s.work.Wait()
+}
+
+// Fetch puts the image that reference names, a tag or a digest, for the CPU type arch into the
+// cache, and returns the signed digest with the image's files. Each call takes a grant of its
+// own, with an audit entry before the download. After the end of ctx, a failure is that end.
 //
 // An image without a good signature leaves the list, if reference is its digest. A refused tag
 // removes nothing, because a failed pull returns no digest. An image also stays if the refusal
 // comes while an older pull of its digest still cleans up. An instance is refused in both cases
 // anyway, because each one pulls again.
-func (s *SignedImages) Fetch(ctx context.Context, reference string) (string, error) {
+func (s *SignedImages) Fetch(
+	ctx context.Context, reference, arch string, watch func(done func() int64),
+) (workloads.SignedImage, error) {
+	var none workloads.SignedImage
+
 	token, err := s.secrets.GrantImagePull(ctx, s.project)
 	if err != nil {
-		return "", errors.Join(err)
+		return none, errors.Join(err)
 	}
 
-	image, err := s.download(ctx, token, reference)
+	image, err := s.download(ctx, token, reference, arch, watch)
 	// Before the end of ctx can take the refusal's place.
 	if errors.Is(err, workloads.ErrImageUnsigned) {
 		s.mu.Lock()
@@ -139,27 +275,33 @@ func (s *SignedImages) Fetch(ctx context.Context, reference string) (string, err
 			err = ctx.Err()
 		}
 
-		return "", errors.Join(err)
+		return none, errors.Join(err)
 	}
 
 	// Outside the lock, because a cleanup can take long. Nothing else cleans the cache of a
-	// server that never starts a local workload.
+	// server that never starts a workload of its own.
 	err = s.pull.Cache.Clean(s.cache)
 	if err != nil {
 		s.log.WarnContext(ctx, "image cache not cleaned", "reason", err)
 	}
 
 	s.mu.Lock()
-	s.parts[image.Digest] = image.Parts
+	if s.parts[image.Digest] == nil {
+		s.parts[image.Digest] = map[string]bool{}
+	}
+
+	for _, part := range image.Parts {
+		s.parts[image.Digest][part.Digest] = true
+	}
 	s.mu.Unlock()
 
-	return image.Digest, nil
+	return image, nil
 }
 
-// Open opens a file of an image on the list. Any other digest is as unknown as one that the
-// cache doesn't have.
-func (s *SignedImages) Open(part string) (workloads.ImagePart, error) {
-	if !s.listed(part) {
+// Open opens a file of the image with the digest image, if a pull has listed it. Any other
+// file is as unknown as one that the cache doesn't have.
+func (s *SignedImages) Open(image, part string) (workloads.ImagePart, error) {
+	if !s.listed(image, part) {
 		var none workloads.ImagePart
 
 		return none, &workloads.ImageError{Kind: workloads.ErrImageNotFound, Reason: ""}
@@ -170,22 +312,17 @@ func (s *SignedImages) Open(part string) (workloads.ImagePart, error) {
 	return file, errors.Join(err)
 }
 
-func (s *SignedImages) listed(part string) bool {
+func (s *SignedImages) listed(image, part string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for _, parts := range s.parts {
-		if slices.Contains(parts, part) {
-			return true
-		}
-	}
-
-	return false
+	return s.parts[image][part]
 }
 
 // download fetches the image while the cache's cleanup stays away.
 func (s *SignedImages) download(
-	ctx context.Context, token ImageToken, reference string,
+	ctx context.Context, token ImageToken, reference, arch string,
+	watch func(done func() int64),
 ) (workloads.SignedImage, error) {
 	var none workloads.SignedImage
 
@@ -195,7 +332,7 @@ func (s *SignedImages) download(
 	}
 	defer release()
 
-	image, err := s.pull.Images.Fetch(ctx, token, s.cache, reference)
+	image, err := s.pull.Images.Fetch(ctx, token, s.cache, reference, arch, watch)
 
 	return image, errors.Join(err)
 }

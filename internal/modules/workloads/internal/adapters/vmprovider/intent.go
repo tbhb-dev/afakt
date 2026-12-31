@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"oras.land/oras-go/v2/errdef"
@@ -29,12 +31,18 @@ import (
 // partFolder starts the name of a folder that isn't a workload's yet.
 const partFolder = ".new-"
 
-var errOtherReceipt = errors.New("the launch fields of the claim receipt changed")
+var (
+	errOtherReceipt = errors.New("the launch fields of the claim receipt changed")
+
+	_ error = syscall.Errno(0) // The errortype analyzer needs it.
+)
 
 // Prepare gets the images of an instance, without a virtual machine, a folder of a
-// workload or a claim. progress hears how many bytes of the images are there.
+// workload or a claim. afakt's private image comes from image, the instance's. progress
+// hears how many bytes of the images are there, on the server or here.
 func (p Provider) Prepare(
-	ctx context.Context, needs workloads.Preparation, progress func(done int64),
+	ctx context.Context, needs workloads.Preparation, image workloads.InstanceImage,
+	progress func(done int64),
 ) error {
 	var plan boot
 
@@ -68,6 +76,7 @@ func (p Provider) Prepare(
 
 	from := p.imageSource()
 	from.fetcher.Progress = new(vmimage.Progress)
+	from.server, from.pulled = image, new(atomic.Int64)
 
 	watching, unwatch := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -76,7 +85,7 @@ func (p Provider) Prepare(
 		defer close(done)
 
 		for {
-			progress(from.fetcher.Progress.Done())
+			progress(from.pulled.Load() + from.fetcher.Progress.Done())
 
 			select {
 			case <-watching.Done():
@@ -94,14 +103,25 @@ func (p Provider) Prepare(
 // PreparationReason is the reason of a refusal for a preparation that failed
 // with failure.
 func PreparationReason(failure error) string {
-	switch {
-	case errors.Is(failure, errdef.ErrNotFound):
-		return domain.ImageNotFound
-	case errors.Is(failure, workloads.ErrUnsupported):
-		return domain.ImageInvalid
-	default:
-		return domain.PreparationFailed
+	for _, known := range []struct {
+		err    error
+		reason string
+	}{
+		{syscall.ENOSPC, domain.DiskFull},
+		{errdef.ErrNotFound, domain.ImageNotFound},
+		{workloads.ErrImageNotFound, domain.ImageNotFound},
+		{workloads.ErrNoImageToken, domain.ImageTokenMissing},
+		{workloads.ErrImageRefused, domain.ImageTokenRefused},
+		{workloads.ErrImageUnsigned, domain.ImageNotSigned},
+		{workloads.ErrImagePull, domain.ImagePullFailed},
+		{workloads.ErrUnsupported, domain.ImageInvalid},
+	} {
+		if errors.Is(failure, known.err) {
+			return known.reason
+		}
 	}
+
+	return domain.PreparationFailed
 }
 
 // removeParts removes the folders in state that never became a workload's.

@@ -22,6 +22,7 @@ import (
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
@@ -62,11 +63,15 @@ func (objects) RemoveLeftovers(context.Context, string, time.Time, app.Recorded)
 	return nil
 }
 
-// noGrants stands in for the secrets module, which no route here calls.
-type noGrants struct{}
 
-func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]secrets.Data, error) {
-	return nil, secrets.ErrNotFound
+// noSignatures is a check that no test here reaches.
+func noSignatures() afaktserver.ImageCheck {
+	refused := errors.New("no signature")
+
+	return afaktserver.ImageCheck{
+		Verify:    func(context.Context, string, [][]byte, string) error { return refused },
+		Signature: refused, Root: errors.New("no root"), Transport: nil,
+	}
 }
 
 // server is the module behind its two sockets, with a client of each.
@@ -86,7 +91,7 @@ func start(t *testing.T) *server {
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
-	module, stop := run(t, log)
+	module, stop := run(t, log, secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures())
 
 	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
 	if err != nil {
@@ -111,7 +116,10 @@ func start(t *testing.T) *server {
 }
 
 // run starts the module on a database of its own, and returns how to stop it.
-func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
+func run(
+	t *testing.T, log *slog.Logger, grants secrets.WorkloadGrants, cache string,
+	check afaktserver.ImageCheck,
+) (*afaktserver.Module, func()) {
 	t.Helper()
 
 	opened, err := sqlite.Open(
@@ -124,8 +132,9 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 	t.Cleanup(func() { _ = opened.Close() })
 
 	module, err := afaktserver.New(afaktserver.Deps{
-		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: objects{}, Project: project, Version: "test", Log: log,
+		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: grants,
+		Content: objects{}, Images: check, CacheDir: cache,
+		Project: project, Version: "test", Log: log,
 	})
 	if err != nil {
 		panic(err)

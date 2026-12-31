@@ -68,7 +68,8 @@ func (p *pulls) Clean(dir string) error {
 }
 
 func (p *pulls) Fetch(
-	_ context.Context, pull app.ImageToken, cache, reference string,
+	_ context.Context, pull app.ImageToken, cache, reference, _ string,
+	_ func(func() int64),
 ) (workloads.SignedImage, error) {
 	p.note(fmt.Sprintf("fetch %s to %s with %s, %s", reference, cache, pull, pull.Reveal()))
 	p.during()
@@ -79,7 +80,8 @@ func (p *pulls) Fetch(
 		return image, p.fetchErr
 	}
 
-	image.Digest, image.Parts = signedDigest, []string{signedDigest}
+	image.Digest = signedDigest
+	image.Parts = []workloads.ImageFile{{Digest: signedDigest, Size: 1}}
 
 	return image, nil
 }
@@ -104,8 +106,15 @@ func (p *pulls) signedFor(images app.Images) *app.SignedImages {
 }
 
 func (p *pulls) pull(ctx context.Context) (string, error) {
-	return p.signed().Fetch(ctx, "latest")
+	image, err := p.signed().Fetch(ctx, "latest", amd64, ignore)
+
+	return image.Digest, err
 }
+
+const amd64 = "amd64"
+
+// ignore takes no look at how far a pull is.
+func ignore(func() int64) {}
 
 func (p *pulls) note(step string) {
 	p.steps = append(p.steps, fmt.Sprintf("%d %s", len(p.entries), step))
@@ -167,8 +176,8 @@ func TestPullRouteAgain(t *testing.T) {
 	fake := newPulls(func() {})
 	route := fake.signed()
 
-	_, first := route.Fetch(t.Context(), "latest")
-	_, second := route.Fetch(t.Context(), "latest")
+	_, first := route.Fetch(t.Context(), "latest", amd64, ignore)
+	_, second := route.Fetch(t.Context(), "latest", amd64, ignore)
 
 	entries := make([]string, len(fake.steps))
 	for i, step := range fake.steps {

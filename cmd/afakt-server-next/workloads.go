@@ -6,16 +6,22 @@ package main
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	workloadsapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	distribserver "go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 )
+
+// imageCacheDir is the folder of the images, in the server's data folder. A worker with the
+// same data folder has the same cache.
+const imageCacheDir = "cache"
 
 func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *moduleHooks) error {
 	log := deps.log.With("module", "workloads")
@@ -26,7 +32,12 @@ func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *mo
 	module, err := workloadsserver.NewWithContent(ctx, deps.bus, workloadsserver.Deps{
 		DB: deps.db.For("workloads"), DeploymentID: deps.db.DeploymentID,
 		Secrets: grants, Content: nil, Project: projects.DefaultID,
-		Version: deps.version, Log: log,
+		Images: workloadsserver.ImageCheck{
+			Verify: distribserver.VerifyImage, Signature: distribserver.ErrSignature,
+			Root: distribserver.ErrTrustedRoot, Transport: nil,
+		},
+		CacheDir: filepath.Join(deps.folder, imageCacheDir),
+		Version:  deps.version, Log: log,
 	})
 	if err != nil {
 		return fmt.Errorf("build workloads module: %w", err)
@@ -54,7 +65,7 @@ func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *mo
 	workload.RegisterHTTP(deps.linkMux)
 	people.RegisterHTTP(deps.apiMux)
 
-	hooks.linkWatches = append(hooks.linkWatches, workerapi.ReportRoute)
+	hooks.linkWatches = append(hooks.linkWatches, workerapi.ReportRoute, workerapi.ImageFileRoute)
 	hooks.runners = append(hooks.runners, module.Run)
 
 	return nil

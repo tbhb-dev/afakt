@@ -195,3 +195,31 @@ func TestRunJSON(t *testing.T) {
 		t.Errorf("json out: %s", jsonOut.String())
 	}
 }
+
+// A refusal shows with its worker and the worker's words, which can't control the terminal.
+func TestRunShowsRefusal(t *testing.T) {
+	t.Parallel()
+
+	fake := sampleFake()
+	message := "the server has no usable token\x1b[2J"
+	fake.instance.State = workloads.WorkloadInstanceStateWaiting
+	fake.instance.Refusal = &workloads.WorkloadInstanceRefusal{
+		WorkerName: "alpha", Reason: "ImageTokenMissing", Message: &message, Count: 1,
+	}
+
+	var out strings.Builder
+
+	err := view.Run(t.Context(), fake, view.Request{
+		ID: testWorkloadID, Format: cli.ModePlain, Out: &out,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := strings.Join(strings.Fields(out.String()), " ")
+	if !strings.Contains(got, "Refusal: ImageTokenMissing (worker alpha)") ||
+		!strings.Contains(got, "Refusal message: the server has no usable token") ||
+		strings.Contains(out.String(), "\x1b") {
+		t.Errorf("view: %q", out.String())
+	}
+}

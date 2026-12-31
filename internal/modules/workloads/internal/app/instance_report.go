@@ -65,7 +65,11 @@ type Folders interface {
 
 // Taking prepares an instance and boots it from its durable claim receipt.
 type Taking interface {
-	Prepare(ctx context.Context, needs workloads.Preparation, progress func(int64)) error
+	// Prepare gets the images of an instance, and takes the private image from image.
+	Prepare(
+		ctx context.Context, needs workloads.Preparation, image workloads.InstanceImage,
+		progress func(int64),
+	) error
 	IntentRecorder
 	// Received durably stores the answer, including the receipt's deadline,
 	// command, and LLM profile. An ended or stopped answer forbids a boot.

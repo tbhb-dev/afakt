@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: pullInstanceImage
+  summary: Have the server pull the private image of an instance.
+  description: >-
+    Starts the server's pull of afakt's private image for the digest that the instance's preparation names, or joins
+    the one that runs, and answers within a few seconds with how far it is. Ask again until ready is true, which says
+    that the server has the image with its signature checked, and lists the image's files. The server pulls with its
+    project's packages token, and neither the token nor an address of the registry is in an answer.
+  parameters:
+    - {$ref: ../parameters/InstanceID.yaml}
+  requestBody:
+    required: true
+    description: The worker, its run, the reservation number, and the CPU type of the worker.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/InstanceImageRequest.yaml}
+  responses:
+    '200':
+      description: How far the pull is, and the files of the image once it's done.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/InstanceImage.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the request is malformed or exceeds 64 KiB.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        NotFound: no such instance. That's also the answer for an instance that this worker and run don't hold, one that
+        has ended, and one whose image isn't afakt's private image.
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'ImageNotResolved: the server has no digest for the image.'
+    '502':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        ImageTokenMissing: the server has no usable packages token. ImageTokenRefused: the registry refuses it.
+        ImageNotFound: the registry doesn't have the image. ImageNotSigned: no signature of the publisher covers it.
+        ImagePullFailed: the download failed for another reason, which detail says in fixed words.
+    '503':
+      description: 'WorkersUnavailable, DatabaseUnavailable, or Cancelled: the server stops.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The grant of the packages token writes its own audit entry before the download, and no secret is in an answer.

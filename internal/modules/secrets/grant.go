@@ -59,4 +59,8 @@ type WorkloadGrants interface {
 	// doesn't have, [ErrNotAllowed] for another type, and [ErrUnusable] for a secret whose
 	// state rules out its value.
 	GrantWorkload(ctx context.Context, projectID string, names []string) (map[string]Data, error)
+	// GrantImagePull grants one pull of afakt's private image with the project's packages
+	// token, with an audit entry before it returns. It fails with [ErrNoImageToken] without a
+	// token that can read the image.
+	GrantImagePull(ctx context.Context, projectID string) (Grant, error)
 }

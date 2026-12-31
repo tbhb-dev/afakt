@@ -15,6 +15,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 func TestWorkerClaimAndRecover(t *testing.T) {
@@ -433,5 +434,43 @@ func TestWorkerRefusesFailedPreparation(t *testing.T) {
 	if server.refusal.Claim != claim || server.refusal.Reason != workloads.ImageReason ||
 		len(disk.Scan(t.Context()).Instances) != 0 || len(server.claims) != 0 {
 		t.Fatalf("refusal %+v, claims %v", server.refusal, server.claims)
+	}
+}
+
+// Liveness: the worker's words about an image that it couldn't get go to the server, and
+// only those, because the cause can name anything. The image comes from the server of the
+// instance's claim.
+func TestWorkerSaysWhyAnImageIsMissing(t *testing.T) {
+	t.Parallel()
+
+	server, disk := new(workerServer), new(workerDisk)
+	disk.dir = t.TempDir()
+	disk.prepareError = workloads.PreparationError{
+		Reason: domain.ImageTokenMissing,
+		Cause: errors.Join(&workloads.ImageError{
+			Kind: workloads.ErrNoImageToken, Reason: "no token\nhere",
+		}, errWorkerFixture),
+	}
+	claim := loopClaim()
+	server.offer.Reserved = []workloads.Offer{
+		{InstanceID: claim.InstanceID, Reservation: claim.Reservation, Number: 9},
+	}
+	server.offer.Control = 9
+	loop := workerLoop(disk, server)
+
+	workerReport(t, loop, claim)
+	workerPass(t, loop, &claim)
+
+	if server.refusal.Reason != domain.ImageTokenMissing || server.refusal.Message != "no token here" {
+		t.Fatalf("refusal %+v", server.refusal)
+	}
+
+	image := claimImage{server, claim}
+
+	pull, err := image.Pull(t.Context(), "amd64")
+	_, openErr := image.Open(t.Context(), "sha256:x")
+
+	if err != nil || !pull.Done || !errors.Is(openErr, errors.ErrUnsupported) {
+		t.Fatalf("image of the claim: %+v, %v, %v", pull, err, openErr)
 	}
 }
