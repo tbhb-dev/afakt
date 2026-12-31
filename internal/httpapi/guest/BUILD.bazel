@@ -75,7 +75,6 @@ go_test(
         "fake_test.go",
         "hostile_test.go",
         "link_test.go",
-        "relay_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],

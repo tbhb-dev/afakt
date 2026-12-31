@@ -501,23 +501,6 @@ func assertCatAlive(t *testing.T, cmd *exec.Cmd, stdin io.WriteCloser, out <-cha
 	}
 }
 
-func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "afakt-") }
-
-// shortDir is a new folder for a Unix socket. The system limits the length of its path, which a test's own folder
-// can pass.
-func shortDir(t *testing.T) string {
-	t.Helper()
-
-	dir, err := shortFolder()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
-	return dir
-}
-
 func silentControlSocket(t *testing.T, path string, reply []byte, closeDone func()) {
 	t.Helper()
 
@@ -633,6 +616,23 @@ func TestSignalKeyMismatch(t *testing.T) {
 	}
 
 	assertCatAlive(t, cmd, stdin, out)
+}
+
+// shortFolder is a new folder with a short path, which the test's own folder doesn't have.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "afakt-") }
+
+// shortDir is a new folder whose sockets fit a path on macOS. Those of t.TempDir are too long there.
+func shortDir(t *testing.T) string {
+	t.Helper()
+
+	dir, err := shortFolder()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
 }
 
 func TestStopControlReplies(t *testing.T) {

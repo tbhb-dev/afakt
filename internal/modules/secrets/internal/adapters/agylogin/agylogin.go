@@ -49,7 +49,7 @@ func Agy(personHome string) vendortool.Vendor {
 type Provider struct{ agy vendortool.Vendor }
 
 var (
-	_ app.Provider  = (*Provider)(nil)
+	_ app.Preparer  = (*Provider)(nil)
 	_ app.Refresher = (*Provider)(nil)
 )
 
@@ -182,12 +182,18 @@ func (*Provider) Complete(data secrets.Data) (secrets.Result, error) {
 	return result, nil
 }
 
+// Prepare always fails as Check does, so that nobody signs in for nothing.
+func (*Provider) Prepare(context.Context, string) (string, error) {
+	return "", uncheckable()
+}
+
 // Check always fails, so only a request that skips the check can save a sign-in.
 func (*Provider) Check(
 	context.Context, string, secrets.Data,
 ) (secrets.Account, error) {
-	return secrets.Account{Name: "", Expires: time.Time{}}, &secrets.Error{
-		Code:   secrets.CheckFailed,
-		Detail: "afakt can't check an agy sign-in yet",
-	}
+	return secrets.Account{Name: "", Expires: time.Time{}}, uncheckable()
+}
+
+func uncheckable() error {
+	return &secrets.Error{Code: secrets.CheckFailed, Detail: "afakt can't check an agy sign-in yet"}
 }

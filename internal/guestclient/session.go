@@ -93,12 +93,10 @@ type API interface {
 type Session struct {
 	API // the calls that aren't streams
 
-	raw    net.Conn // the connection under TLS, or the plain one
-	scheme string
-	conn   *http.ClientConn
-	calls  *ClientWithResponses
-	sends  *transport    // what calls sends on, and what a relay sends on
-	slots  chan struct{} // the places for open calls and streams of tasks
+	raw   net.Conn // the connection under TLS
+	conn  *http.ClientConn
+	calls *ClientWithResponses
+	slots chan struct{} // the places for open calls and streams of tasks
 	// The places for the two streams of the programs' connections, apart from slots, so that neither holds the other
 	// up.
 	outputs, inputs chan struct{}
@@ -109,32 +107,21 @@ type Session struct {
 }
 
 // Connect opens the session on a connection that the caller accepted from the guest: the TLS handshake, with the host
-// as its server, then HTTP/2 with the host as its client, and then hello. It closes conn if any of them fails.
+// as its server, then HTTP/2 with the host as its client, and then hello. It closes conn if any of them fails. Only a
+// failed handshake is an [ErrHandshake].
 func Connect(ctx context.Context, conn net.Conn, identity Identity) (*Session, error) {
 	secured, err := identity.accept(ctx, conn)
 	if err != nil {
-		return nil, fmt.Errorf("sign the guest in: %w", err)
+		return nil, fmt.Errorf("sign the guest in: %w: %w", ErrHandshake, err)
 	}
 
-	return openSession(ctx, conn, secured, "https")
-}
-
-// ConnectPlain opens the same session on a connection to another program of this computer, which holds the guest's
-// connection and serves [Session.Relay] there. The connection has no TLS, so it has to be one that no other program
-// can reach, such as an end of a socket pair. It says hello, and closes conn if that fails.
-func ConnectPlain(ctx context.Context, conn net.Conn) (*Session, error) {
-	return openSession(ctx, conn, conn, "http")
-}
-
-// openSession starts the session on secured, which ends by closing raw.
-func openSession(ctx context.Context, raw, secured net.Conn, scheme string) (*Session, error) {
 	session := new(Session)
-	session.raw, session.scheme, session.done = raw, scheme, make(chan struct{})
+	session.raw, session.done = conn, make(chan struct{})
 	session.slots = make(chan struct{}, maxStreams)
 	session.outputs = make(chan struct{}, maxConnections)
 	session.inputs = make(chan struct{}, maxConnections)
 
-	err := session.start(ctx, secured)
+	err = session.start(ctx, secured)
 	if err != nil {
 		session.end(err)
 
@@ -185,7 +172,7 @@ func (s *Session) start(ctx context.Context, secured net.Conn) error {
 
 	stop := context.AfterFunc(within, func() { _ = s.raw.Close() })
 
-	conn, err := startHTTP2(within, secured, s.scheme)
+	conn, err := startHTTP2(within, secured)
 	if !stop() {
 		err = errors.Join(context.Cause(within), err)
 	}
@@ -203,9 +190,7 @@ func (s *Session) start(ctx context.Context, secured net.Conn) error {
 		}
 	})
 
-	s.sends = newTransport(s)
-
-	api, err := NewClientWithResponses(s.scheme+"://guest", WithHTTPClient(doer{s.sends}))
+	api, err := NewClientWithResponses("https://guest", WithHTTPClient(doer{newTransport(s)}))
 	if err != nil {
 		return fmt.Errorf("client: %w", err)
 	}
@@ -229,16 +214,11 @@ func (d doer) Do(request *http.Request) (*http.Response, error) {
 	return d.transport.RoundTrip(request)
 }
 
-// startHTTP2 starts HTTP/2 on the one connection that's there. It dials nothing. With the scheme http, the
-// connection has no TLS.
-func startHTTP2(ctx context.Context, secured net.Conn, scheme string) (*http.ClientConn, error) {
+// startHTTP2 starts HTTP/2 on the one connection that's there. It dials nothing.
+func startHTTP2(ctx context.Context, secured net.Conn) (*http.ClientConn, error) {
 	var protocols http.Protocols
 
-	if scheme == "http" {
-		protocols.SetUnencryptedHTTP2(true)
-	} else {
-		protocols.SetHTTP2(true)
-	}
+	protocols.SetHTTP2(true)
 
 	accepted := make(chan net.Conn, 1)
 	accepted <- secured
@@ -260,10 +240,10 @@ func startHTTP2(ctx context.Context, secured net.Conn, scheme string) (*http.Cli
 			return nil, errAgain
 		}
 	}
-	// Each scheme uses one of the two.
-	dialer.DialContext, dialer.DialTLSContext = once, once
+	// The connection has its TLS already.
+	dialer.DialTLSContext = once
 
-	conn, err := dialer.NewClientConn(ctx, scheme, "guest:443")
+	conn, err := dialer.NewClientConn(ctx, "https", "guest:443")
 	if err != nil {
 		return nil, fmt.Errorf("start HTTP/2: %w", err)
 	}

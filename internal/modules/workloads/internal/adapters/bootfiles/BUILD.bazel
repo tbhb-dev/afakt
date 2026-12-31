@@ -16,7 +16,6 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
-        "//internal/guestclient",
         "//internal/platform/spiffe/guestcheck",
         "//vendor/github.com/spiffe/go-spiffe/v2/spiffeid",
     ],
@@ -26,8 +25,5 @@ go_test(
     name = "bootfiles_test",
     srcs = ["bootfiles_internal_test.go"],
     embed = [":bootfiles"],
-    deps = [
-        "//internal/guestclient",
-        "//internal/platform/spiffe/guestcheck",
-    ],
+    deps = ["//internal/platform/spiffe/guestcheck"],
 )

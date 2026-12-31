@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package afaktworkloadproxy
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"errors"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/guestclient"
+	guest "go.tbhb.dev/afakt/internal/httpapi/guest"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
+)
+
+// fakePort gives the connections that a test puts into it.
+type fakePort struct {
+	conns  chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+	taken  atomic.Int32
+}
+
+func newFakePort() *fakePort {
+	return &fakePort{
+		conns: make(chan net.Conn, 16), closed: make(chan struct{}),
+		once: sync.Once{}, taken: atomic.Int32{},
+	}
+}
+
+func (p *fakePort) Accept() (net.Conn, error) {
+	select {
+	case <-p.closed:
+		return nil, net.ErrClosed
+	default:
+	}
+
+	select {
+	case conn, open := <-p.conns:
+		if !open {
+			return nil, net.ErrClosed
+		}
+
+		p.taken.Add(1)
+
+		return conn, nil
+	case <-p.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (p *fakePort) Close() error {
+	p.once.Do(func() { close(p.closed) })
+
+	return nil
+}
+
+func (*fakePort) Addr() net.Addr { return &net.UnixAddr{Name: "guest", Net: "unix"} }
+
+func (p *fakePort) isClosed() bool {
+	select {
+	case <-p.closed:
+		return true
+	default:
+		return false
+	}
+}
+
+// signing is a port, the identity that the proxy has, and the guest of the boot.
+type signing struct {
+	t        *testing.T
+	port     *fakePort
+	identity guestclient.Identity
+	peer     guestcheck.Host
+}
+
+func newSigning(t *testing.T) signing {
+	t.Helper()
+
+	document, peer := linkKeys(t)
+	document.ServerSocket = "/unused"
+
+	var sent bytes.Buffer
+
+	err := document.Encode(&sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	module, err := New(quiet(&sent))
+	if err != nil || module == nil {
+		panic(err) // nilaway doesn't know that t.Fatal ends the test.
+	}
+
+	return signing{t: t, port: newFakePort(), identity: module.identity, peer: peer}
+}
+
+// connect puts a new connection into the port, and returns the other end.
+func (s signing) connect() net.Conn {
+	s.t.Helper()
+
+	host, far := socketPair(s.t.Context(), s.t)
+	if host == nil || far == nil {
+		panic("no connection") // nilaway doesn't know that socketPair never returns nil.
+	}
+
+	s.t.Cleanup(func() { _ = far.Close() })
+
+	s.port.conns <- host
+
+	return far
+}
+
+// guest connects as the boot's guest, which serves routes, or its whole API without them. It dials again while the port
+// is open, as the real one does.
+func (s signing) guest(routes *http.ServeMux) {
+	s.t.Helper()
+
+	handler, err := guest.New(guest.Deps{Guest: fakeGuest{Operations: nil, orders: nil}})
+	if err != nil || handler == nil {
+		panic(err) // nilaway doesn't know that t.Fatal ends the test.
+	}
+
+	if routes == nil {
+		routes = http.NewServeMux()
+		handler.RegisterHTTP(routes)
+	}
+
+	far := s.connect()
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan struct{})
+
+	go func() {
+		defer close(served)
+
+		for {
+			_ = handler.Serve(ctx, far, s.peer, routes)
+			if s.port.isClosed() || ctx.Err() != nil {
+				return
+			}
+
+			far = s.connect()
+		}
+	}()
+
+	s.t.Cleanup(func() {
+		cancel()
+		<-served
+	})
+}
+
+func (s signing) signIn(ctx context.Context) (*guestclient.Session, error) {
+	s.t.Helper()
+
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+
+	session, err := signIn(ctx, s.port, s.identity)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		s.t.Error("the sign-in ended only with the test's time")
+	}
+
+	return session, err
+}
+
+// closedSoon says whether the proxy has closed its end of the connection with far.
+func closedSoon(far net.Conn) bool {
+	_ = far.SetReadDeadline(time.Now().Add(10 * time.Second))
+
+	var timeout net.Error
+
+	for {
+		_, err := far.Read(make([]byte, 1024))
+		if err != nil {
+			return !errors.As(err, &timeout) || !timeout.Timeout()
+		}
+	}
+}
+
+// Liveness: a stray connection, and one that says nothing, don't cost the boot. Safety: the first handshake that
+// completes ends the port.
+func TestAStrayConnectionDoesNotCostTheBoot(t *testing.T) {
+	t.Parallel()
+
+	around := newSigning(t)
+	_ = around.connect().Close()
+
+	silent := around.connect()
+
+	around.guest(nil)
+
+	session, err := around.signIn(t.Context())
+	if err != nil || session == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = session.Close() }()
+
+	if !around.port.isClosed() || !closedSoon(silent) {
+		t.Error("the port or a stray connection stayed open after the sign-in")
+	}
+}
+
+// countedConn counts the bytes that arrive.
+type countedConn struct {
+	net.Conn
+
+	read atomic.Int64
+}
+
+func (c *countedConn) Read(data []byte) (int, error) {
+	n, err := c.Conn.Read(data)
+	c.read.Add(int64(n))
+
+	return n, err //nolint:wrapcheck // TLS wants the connection's own error.
+}
+
+// Safety: the guest shows no certificate, so the first connection whose handshake completes is the only one of the
+// boot. Another gets nothing, also while that handshake still runs, and also if the session then fails.
+func TestASecondConnectionGetsNothing(t *testing.T) {
+	t.Parallel()
+
+	around := newSigning(t)
+	first, second := around.connect(), &countedConn{Conn: around.connect(), read: atomic.Int64{}}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	// The first one has the host's answer, and holds back its own end of the handshake.
+	running, finish := make(chan struct{}), make(chan struct{})
+	config := around.peer.ClientConfig()
+	check := config.VerifyConnection
+	config.VerifyConnection = func(state tls.ConnectionState) error {
+		close(running)
+		<-finish
+
+		return check(state)
+	}
+
+	firstDone := make(chan error, 1)
+
+	go func() {
+		secured := tls.Client(first, config)
+		err := secured.HandshakeContext(ctx)
+		// It completes the handshake, and then has no session.
+		_ = first.Close()
+		firstDone <- err
+	}()
+
+	secondDone := make(chan error, 1)
+
+	go func() {
+		secondDone <- tls.Client(second, around.peer.ClientConfig()).HandshakeContext(ctx)
+	}()
+
+	signedIn := make(chan error, 1)
+
+	go func() {
+		session, err := around.signIn(ctx)
+		if session != nil {
+			_ = session.Close()
+		}
+
+		signedIn <- err
+	}()
+
+	<-running
+	// A host that took both would have answered the second one by now.
+	time.Sleep(200 * time.Millisecond)
+
+	if got := second.read.Load(); got != 0 {
+		t.Errorf("during the first handshake, the second connection got %d bytes", got)
+	}
+
+	close(finish)
+
+	err := <-firstDone
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = <-signedIn
+	if err == nil || errors.Is(err, guestclient.ErrHandshake) {
+		t.Errorf("the sign-in ended with %v, not with the failed session", err)
+	}
+
+	cancel()
+	<-secondDone
+
+	if got := second.read.Load(); got != 0 || !around.port.isClosed() {
+		t.Errorf("the second connection got %d bytes, closed port: %t", got, around.port.isClosed())
+	}
+}
+
+// Safety: a guest that completes the handshake and then breaks the protocol gets no other try.
+func TestAViolationEndsTheSignIn(t *testing.T) {
+	t.Parallel()
+
+	around := newSigning(t)
+	routes := http.NewServeMux()
+	routes.HandleFunc("POST /v1/hello", func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = writer.Write([]byte(strings.Repeat("x", 8<<20)))
+	})
+	around.guest(routes)
+
+	session, err := around.signIn(t.Context())
+	if session != nil || !errors.Is(err, guestclient.ErrViolation) || !around.port.isClosed() {
+		t.Fatalf("got %v, and a closed port: %t", err, around.port.isClosed())
+	}
+}
+
+// Liveness: a port that ends without a connection ends the sign-in.
+func TestNoGuest(t *testing.T) {
+	t.Parallel()
+
+	around := newSigning(t)
+	close(around.port.conns)
+
+	session, err := around.signIn(t.Context())
+	if session != nil || !errors.Is(err, errNoGuest) {
+		t.Fatalf("got %v", err)
+	}
+}

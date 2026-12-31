@@ -137,26 +137,3 @@ func TestDecodeDoesNotWaitForTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-
-func TestReady(t *testing.T) {
-	t.Parallel()
-
-	var line bytes.Buffer
-
-	err := handover.Ready{Certificate: "-----BEGIN CERTIFICATE-----\n"}.Encode(&line)
-	if err != nil || strings.Count(line.String(), "\n") != 1 {
-		t.Fatalf("got %q and %v", line.String(), err)
-	}
-
-	got, err := handover.DecodeReady(line.Bytes())
-	if err != nil || got.Certificate != "-----BEGIN CERTIFICATE-----\n" {
-		t.Errorf("got %q and %v", got.Certificate, err)
-	}
-
-	for _, bad := range []string{"", "{}", `{"certificate":"a","x":1}`, "afakt: failed"} {
-		_, err := handover.DecodeReady([]byte(bad))
-		if err == nil {
-			t.Errorf("took %q", bad)
-		}
-	}
-}

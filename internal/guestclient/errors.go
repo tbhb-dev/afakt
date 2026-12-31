@@ -26,6 +26,8 @@ var (
 	ErrOutputLost = errors.New("the guest gave up the task's output")
 	// ErrPatch is a patch that broke off, or whose size or digest isn't what the guest said.
 	ErrPatch = errors.New("the patch is not whole")
+	// ErrHandshake is a TLS handshake with the guest that didn't complete, so no session started on the connection.
+	ErrHandshake = errors.New("the handshake with the guest didn't complete")
 )
 
 // GuestError is the guest's answer to a call that it refused. Reason and Message are the guest's words, which are
