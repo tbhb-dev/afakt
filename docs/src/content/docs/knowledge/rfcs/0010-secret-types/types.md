@@ -91,6 +91,8 @@ The test for the files in `api/` allows only keywords that it knows. It learns `
 | `http-token` | `token` | `hosts` | None |
 | `ssh-key` | `privateKey` | `publicKey`, computed, and `use` | In the server |
 
+[RFC-0020](../0020-secret-providers/index.md#types-and-their-modules) later moves each vendor's types into that vendor's module, and gives image pulls an `http-basic` in place of `github-packages-token`.
+
 - **afakt keeps the sign-in files byte for byte.** Each is one string, and afakt doesn't turn its contents into fields. The vendor's tool wrote the file and has to read it again. The server refuses a file that isn't UTF-8.
 - **A `github-app` has its key as text.** JSON can hold the lines of the file that GitHub gives out, so nobody has to encode it as base64 first.
 - **The account of a sign-in stays a field of the record,** beside `data`. The server reads it from the sign-in, and the rules for showing it don't change.
@@ -129,6 +131,11 @@ type Generator interface {
 type Refresher interface {
 	Refresh(ctx context.Context, home string, data secret.Data) (secret.Result, error)
 }
+
+// Placeholderer makes a text that looks like a secret of the type and isn't one.
+type Placeholderer interface {
+	Placeholder() string
+}
 ```
 
 - **The provider's facts also say which fields a user of the type gets.** The model gateway gets the token or key of a model type, and the part that pulls images gets a packages token. Each use still needs its grant, and the audit records it as today.
@@ -139,7 +146,7 @@ type Refresher interface {
 
 ## Generators
 
-A **generator** makes the value of a new secret. It isn't the part that requests a token from GitHub with the key of an App each time. RFC-0009 has that one, and it doesn't create a secret.
+A **generator** makes the value of a new secret. It isn't the part that requests a token from GitHub with the key of an App each time. In [RFC-0020](../0020-secret-providers/index.md#renewals-and-tokens), the module for GitHub makes it, for one recipient, and it doesn't create a secret.
 
 | Where | Types | How |
 | --- | --- | --- |

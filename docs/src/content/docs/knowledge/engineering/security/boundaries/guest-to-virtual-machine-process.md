@@ -6,7 +6,7 @@ sidebar:
 description: "Requests to the disks and the socket device, and to a source of random numbers. On Linux, also what the guest writes to its serial port."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-30"
 x-afakt-id: 01mafc4gsqe3crj6v1bceecnwd
 x-afakt-label: TB1
 x-afakt-relations:
@@ -23,9 +23,14 @@ x-afakt-relations:
 
 From [Z1](../zones/guest.md) to [Z2](../zones/virtual-machine-process.md).
 
-## What crosses
+## Attack surface
 
-Requests to the disks and the socket device, and to a source of random numbers. On Linux, also what the guest writes to its serial port.
+| Entry point | Data |
+| --- | --- |
+| Disks | Requests of the guest |
+| Socket device | Requests of the guest |
+| Source of random numbers | Requests of the guest |
+| Serial port, on Linux | What the guest writes to it |
 
 ## What protects it
 

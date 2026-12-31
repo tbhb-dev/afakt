@@ -37,7 +37,7 @@ The [list of GitHub's events](https://docs.github.com/en/webhooks/webhook-events
 | `pull_request_review_comment`, for a comment on a line of code | `review-comment` | The comment's ID | The pull | The commit that it's about |
 | `issues` | `issue` | Its number | | |
 
-Each event also has the repository's ID, the installation's ID, and the time of the change if GitHub says it. The build of a workspace image starts from a `branch` event (planned).
+Each event also has the repository's ID, and the time of the change if GitHub says it. An event from an organization's webhook doesn't say which installation it belongs to, so calls use the connection of the integration that has the repository. The build of a workspace image starts from a `branch` event (planned).
 
 - **A merge has no kind of its own.** It arrives as a change of the pull request, and so does its way through a merge queue.
 - **For a check, the reader reads all check runs, check suites, and statuses of the commit.** GitHub's API can [list the statuses of a commit](https://docs.github.com/en/rest/commits/statuses), but can't look one up by its ID.
@@ -48,16 +48,16 @@ Each event also has the repository's ID, the installation's ID, and the time of 
 
 ## Events that afakt ignores
 
-The receiver doesn't publish any other event. It answers with a success, and counts them by name.
+The receiver doesn't publish any other event. It answers with a success and doesn't count them yet. The name comes in a header without a signature. For that reason, a future count takes only the names on this page, and puts the rest under `other`.
 
 | GitHub's event | Why afakt doesn't need it |
 | --- | --- |
 | `workflow_run`, `workflow_job` | The check runs and the check suite of the same commit say what afakt needs |
 | `push` of a tag | afakt doesn't read tags yet |
 | `ping` | GitHub sends it once, for a new webhook. The answer shows that the address and the secret are right |
-| `installation`, `installation_repositories`, `repository` | The integration service finds a new, renamed, or deleted repository when it compares. These can follow later if that's too slow |
+| `installation`, `installation_repositories`, `repository` | The integration service finds a new, renamed, or deleted repository when it compares, and a suspended or removed installation at its next call. These can follow later if that's too slow |
 
-**The operator selects only the used events in the App's settings,** so that GitHub doesn't send the others at all. For `check_run` and `check_suite`, [read access to checks](https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_suite) is enough. GitHub then leaves out requests to run a check again, and afakt doesn't need those.
+**The operator selects only the used events in the webhook's settings,** so that GitHub doesn't send the others at all. Through an organization's webhook, GitHub sends [`check_run`](https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_run) when a check run starts to exist and when it ends. It sends [`check_suite`](https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_suite) for the end of a suite. Requests to run a check again don't come that way, and afakt doesn't need them.
 
 ## An example
 
@@ -74,7 +74,6 @@ GitHub reports a new commit in pull request 42. afakt publishes this to `afakt.e
     "kind": "pull",
     "id": "42",
     "repositoryID": "1296269",
-    "installationID": "12345678",
     "version": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
     "changedAt": "2026-01-15T09:30:00Z"
   }

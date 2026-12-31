@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+openapi: 3.2.0
+info: {title: afakt workers, version: v1}
+paths:
+  /api/v1/workers: {$ref: ./paths/workers.yaml}
+  /api/v1/workers/{ref}: {$ref: ./paths/worker.yaml}
+  /api/v1/workers/{ref}/cordon: {$ref: ./paths/cordon.yaml}
+  /api/v1/workers/{ref}/uncordon: {$ref: ./paths/uncordon.yaml}
+  /api/v1/worker-tokens: {$ref: ./paths/worker-tokens.yaml}
+  /api/v1/worker-tokens/{id}: {$ref: ./paths/worker-token.yaml}

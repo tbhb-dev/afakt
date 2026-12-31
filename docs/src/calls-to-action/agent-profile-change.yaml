@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Change
+x-afakt-id: 01mb28741hfpkvfmpx31v036v6
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-profile.yaml]
+x-afakt-call-to-action:
+  who: creator
+  says: Makes a new version. Planned, and `main` doesn't have it yet.

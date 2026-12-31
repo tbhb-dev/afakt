@@ -154,7 +154,8 @@ def test_only_this_job_can_cancel_and_nothing_waits_for_it() -> None:
         for name, job in workflow["jobs"].items()
         if job.get("permissions", {}).get("actions") == "write"
     ]
-    assert writers == ["cancel-dropped"]
+    # The other one runs main's action that deletes caches.
+    assert sorted(writers) == ["cancel-dropped", "delete-replaced-caches"]
     assert "cancel-dropped" not in workflow["jobs"]["conclusion"]["needs"]
     assert JOB["if"] == "github.event_name == 'merge_group'"
     assert "needs" not in JOB

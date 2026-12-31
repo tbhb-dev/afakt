@@ -40,7 +40,7 @@ This page lists what the [change workflow](index.md) calls, what it waits for, a
 While a `halfway` attempt still has targets, `DropChange` accepts the change only under these conditions, and checks them in its transaction:
 
 1. The newest version says `stay`, and covers each target that the change has altered.
-2. That version has the verdict `approved`.
+2. That version has the verdict `Approved`.
 3. Each of its checks has passed, after the end of the last attempt at these targets. That can also be one for an incident.
 4. No attempt is `running` there.
 
@@ -52,7 +52,7 @@ The targets are then free for others. The attempt stays `halfway` in the history
 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
-| An agent for `prepare` | The launch's result | The launch's own time limit |
+| An agent for `prepare` | The output of its message, also while the launch goes on. If the launch ends during that turn, its reason | The launch's own time limit |
 | Steps from a person | A wake after the new version | 1 day |
 | A verdict | The end of the review workflow | 1 hour, or 1 day for a person |
 | The operator's yes, or another answer | A wake after it | 1 day |

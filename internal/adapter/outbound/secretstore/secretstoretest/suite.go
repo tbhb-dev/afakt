@@ -26,7 +26,8 @@ const (
 // Fixture is one empty store under test.
 type Fixture struct {
 	Store secrets.ValueStore
-	// Lock locks the store, so that a person would have to open it.
+	// Lock locks the store, so that a person would have to open it. It's nil for a
+	// store that has no locked state, and then Unlock is too.
 	Lock func(t *testing.T)
 	// Unlock opens it again, so that the case can delete its items.
 	Unlock func(t *testing.T)
@@ -117,6 +118,10 @@ func size(t *testing.T, fix Fixture) {
 
 func locked(t *testing.T, fix Fixture) {
 	t.Helper()
+
+	if fix.Lock == nil {
+		return
+	}
 
 	key := secret.Key("deployment", "secret", 1)
 	deleteAfter(t, fix.Store, key)

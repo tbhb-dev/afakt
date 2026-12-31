@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The LLM profiles, newest first.
+type: object
+additionalProperties: false
+required: [profiles]
+properties:
+  profiles: {description: The profiles., type: array, maxItems: 1000, items: {$ref: ./LLMProfile.yaml}}

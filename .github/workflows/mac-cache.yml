@@ -75,20 +75,28 @@ jobs:
             //internal/adapter/outbound/installation:installation_test \
             //internal/adapter/outbound/llmlink:llmlink_test \
             //internal/adapter/outbound/secretstore:secretstore_test \
+            //internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos:macos_test \
             //internal/adapter/outbound/serverprocess:serverprocess_test \
+            //internal/modules/watchdog/internal/adapters/serverprocess:serverprocess_test \
             //internal/adapter/outbound/vendortool:vendortool_test \
             //internal/adapter/outbound/terminaltool:terminaltool_test \
             //internal/adapter/outbound/vmimage:vmimage_test \
             //internal/adapter/outbound/vmprovider:vmprovider_test \
             //internal/adapter/outbound/vmprovider/local:local_test \
             //internal/adapter/outbound/watchdogrecord:watchdogrecord_test \
+            //internal/modules/watchdog/internal/adapters/watchdogrecord:watchdogrecord_test \
             //internal/app/watchdog:watchdog_test //internal/app/workload:workload_test \
+            //internal/modules/watchdog/internal/app:app_test \
             //internal/bootstrap/watchdog:watchdog_test \
+            //internal/modules/watchdog/afaktwatchdog:afaktwatchdog_test \
             //internal/bootstrap/localworkload:localworkload_test \
             //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test \
             //internal/support/cliprompt:cliprompt_test \
             //internal/support/program:program_test \
-            //internal/driver/... //ci/release:macos_sign_test
+            //internal/driver/... //internal/platform/osdrivers/... \
+            //internal/modules/workloads/internal/osdrivers/... \
+            //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test \
+            //ci/release:macos_sign_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() }}
         uses: ./.github/actions/save-disk-cache
@@ -126,13 +134,17 @@ jobs:
           //internal/support/cow:cow_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/app/watchdog:watchdog_test
+          //internal/modules/watchdog/internal/app:app_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
           //internal/adapter/outbound/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
-          //internal/driver/...
+          //internal/driver/... //internal/platform/osdrivers/...
+          //internal/modules/workloads/internal/osdrivers/...
+          //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
+          //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() }}
         uses: ./.github/actions/save-disk-cache

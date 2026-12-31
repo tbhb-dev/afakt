@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Get the patch
+x-afakt-id: 01mb286xf5fx6adjss251ccwn8
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: Downloads the launch's patch, for a workspace from a repository. Planned, and `main` doesn't have it yet.

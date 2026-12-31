@@ -12,11 +12,14 @@ direction: right
 
 r1: "Server's record 1\ncertificates.issue"
 r2: "Server's record 2\nsecrets.grant"
-r3: "Server's record 3\nforge.push"
+r3: "Server's record 3\npolicies.update"
 s1: "Supervisor's record 1\nnetwork.connect"
-supervisor: "Checkpoint, signed\nby the supervisor"
+checkpoint: "Checkpoint, written\nby the supervisor"
+supervisor: afakt-workload
+server: afakt server
 
 r1 -> r2: fingerprint
 r2 -> r3: fingerprint
-s1 -> supervisor: "number 1,\nfingerprint"
-r1 -> supervisor: "public key"
+s1 -> checkpoint: "number 1,\nfingerprint"
+supervisor -> server: "records and\ncheckpoints, HTTP/2"
+server -> supervisor: "acknowledgement,\nHTTP/2"

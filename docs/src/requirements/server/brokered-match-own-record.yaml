@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bayves3r1p30x9mkt3b5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a supervisor requests the values for its workload"
+  system: server
+  shall: "answer only with the values of the entries in the server's own record of the instance"
+x-afakt-reason: "A caller could otherwise name a secret that belongs to another workload."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  forged-choice:
+    method: test
+    level: part
+    shows: "A test requests the value of a secret that no entry of the instance names. The server doesn't give it out."
+  matching:
+    method: test
+    level: whole
+    shows: "A program in a workload sends a request that an entry covers, and the site receives the credential."

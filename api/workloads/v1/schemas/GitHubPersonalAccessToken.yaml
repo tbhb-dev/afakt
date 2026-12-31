@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A GitHub personal access token reference.
+type: object
+additionalProperties: false
+required: [secretName]
+properties:
+  secretName:
+    description: The name of an existing secret of type github-token.
+    type: string
+    maxLength: 63
+    pattern: ^[a-z][a-z0-9-]*$

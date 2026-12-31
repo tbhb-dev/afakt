@@ -7,8 +7,8 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: somebody removes a worker that still runs
   system: worker
-  shall: register again with a new ID, which it saves before it uses it
-x-afakt-reason: A computer that somebody took for gone has to come back by itself, without the removed worker coming back with it.
+  shall: register again only with a new worker token, and under a new ID
+x-afakt-reason: A removed worker must not come back by itself, and what the removal ended must not work again.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
@@ -16,12 +16,16 @@ x-afakt-verification:
   any-order:
     method: test
     level: part
-    shows: "`TestRemovals` in `internal/app/workerreport` removes and restarts a worker in any order, and no removed ID returns. `TestStore/sequences` checks on each database that a removed ID never becomes active and that two active workers never share a name."
+    shows: "In any order of removals and restarts, nothing uses a removed ID again. `TestStore/sequences` checks on each database that a removed ID never becomes active and that two active workers never share a name."
   open-report:
     method: test
     level: part
     shows: "`TestRemoveEndsReports` ends an open report at once. `TestRemovedWorkerReport` does so through a running server."
+  new-token:
+    method: test
+    level: part
+    shows: A removed worker doesn't register without a new token. With one, it joins under a new ID.
   whole:
     method: test
     level: whole
-    shows: "`TestWorkerRemove` removes a running worker on macOS and Linux, and the same name comes back with another ID."
+    shows: A removed running worker stays away until a join with a new token, and then the same name comes back with another ID.

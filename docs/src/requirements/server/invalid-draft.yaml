@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01maynsgy2etpavqkczscj2ka9
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a declared draft fails its schema at the end of a launch
+  if: a workload's results don't fit its schema, aren't a JSON object, or are over a size limit
   system: server
-  shall: end the launch as `failed`, with `output-invalid` and the draft's name as the reason
-x-afakt-reason: A draft is the agent's claim, and a workflow that acts on one that doesn't fit its schema acts on something nobody asked for.
+  shall: mark the output as `Failed` with the reason `OutputInvalid`
+x-afakt-reason: A workflow needs results in the form that it asked for. Anything else can send it the wrong way.
 x-afakt-relations:
   derived-from:
     - "../../needs/trust-finished-work.yaml"
@@ -16,8 +16,12 @@ x-afakt-verification:
   wrong-verdict:
     method: test
     level: part
-    shows: A review writes `pr-review.json` with a verdict that its schema doesn't have. The launch is `failed` with `output-invalid`, and the reason gives the file's name.
+    shows: A task writes a verdict in `results.json` that its schema doesn't have. The output and the launch are `Failed`, each with `OutputInvalid`.
   never-run:
     method: test
     level: part
-    shows: The server checks a draft that contains a shell command as data, and never runs it.
+    shows: The server checks results that contain a shell command as data, and never runs it.
+  too-large:
+    method: test
+    level: part
+    shows: Results of 65 KiB, and results with 257 top-level fields, each give an output that's `Failed` with `OutputInvalid`.

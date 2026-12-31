@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"time"
+	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -60,11 +61,11 @@ func New(agy vendortool.Vendor) *Provider { return &Provider{agy: agy} }
 // renews without saving, and Google may accept a refresh token only once. Only the file says
 // what happened, so a new sign-in isn't lost if agy then fails or hangs.
 func (p *Provider) Refresh(
-	ctx context.Context, home string, value secret.Bytes,
+	ctx context.Context, home string, data secret.Data,
 ) (secret.Result, error) {
 	var none secret.Result
 
-	raw := value.Reveal()
+	raw := []byte(data.Text(secret.AgyLogin.Field()))
 
 	old, err := secret.ParseAgySignIn(raw)
 	if err != nil {
@@ -125,7 +126,7 @@ func renewed(old secret.AgySignIn, path string) (secret.Result, error) {
 	}
 
 	return secret.Result{
-		Value:         secret.NewBytes(data),
+		Data:          secret.TextData(secret.AgyLogin.Field(), string(data)),
 		Account:       secret.Account{Name: "", Expires: time.Time{}},
 		Expires:       time.Time{},
 		AccessExpires: expiry,
@@ -143,7 +144,8 @@ func readRenewed(path string, old secret.AgySignIn) ([]byte, time.Time, bool) {
 	defer func() { _ = file.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(file, signInLimit+1))
-	if err != nil || len(data) > signInLimit {
+	// A file that isn't UTF-8 can't be a field of data, and nothing repairs it.
+	if err != nil || len(data) > signInLimit || !utf8.Valid(data) {
 		return nil, time.Time{}, false
 	}
 
@@ -159,11 +161,11 @@ func failure(code secret.Code, detail string) error {
 	return &secret.Error{Code: code, Detail: detail}
 }
 
-// Clean keeps the bytes of the whole file, without space at either end.
-func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+// Complete keeps the bytes of the whole file, without space at either end.
+func (*Provider) Complete(data secret.Data) (secret.Result, error) {
 	var result secret.Result
 
-	raw := value.Reveal()
+	raw := []byte(data.Text(secret.AgyLogin.Field()))
 
 	trimmed := bytes.TrimSpace(raw)
 
@@ -174,14 +176,14 @@ func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
 			"the file antigravity-oauth-token-unified, unchanged")
 	}
 
-	result.Value = secret.NewBytes(trimmed)
+	result.Data = secret.TextData(secret.AgyLogin.Field(), string(trimmed))
 
 	return result, nil
 }
 
 // Check always fails, so only a request that skips the check can save a sign-in.
 func (*Provider) Check(
-	context.Context, string, secret.Bytes,
+	context.Context, string, secret.Data,
 ) (secret.Account, error) {
 	return secret.Account{Name: "", Expires: time.Time{}}, &secret.Error{
 		Code:   secret.CheckFailed,

@@ -6,20 +6,17 @@ shape: sequence_diagram
 harness: Agent harness
 agent: afakt-guest-agent
 endpoint: Model endpoint in afakt-workload-proxy
-supervisor: afakt-workload
 gateway: LLM gateway
 provider: Model provider
 
 harness -> agent: TCP to llm.afakt.internal:443, captured
-agent -> endpoint: CONNECT on the guest connection
+agent -> endpoint: CONNECT on the guest-proxy connection
 harness -> endpoint: TLS ends at the endpoint, request with a credential placeholder
-endpoint -> supervisor: POST /v1/llm/requests over the local pipe
-supervisor -> gateway: request carried by the supervisor connection
-gateway -> gateway: bind to the running launch, and write the record
+endpoint -> gateway: POST /v1/llm/requests on the proxy-server connection, with the llm token
+gateway -> gateway: "check the token\nagent's workload: bind to its running launch, or refuse with 403\nworkload without an agent: use its own llmProfile\nwrite the record"
 gateway -> gateway: check account, spend and model, then swap in the credential
 gateway -> provider: forward the request unchanged apart from credentials
 provider -> gateway: streamed response
-gateway -> supervisor: the same bytes, flushed as they arrive
-supervisor -> endpoint: response over the local pipe
+gateway -> endpoint: the same bytes, flushed as they arrive
 endpoint -> harness: response
 gateway -> gateway: bill usage, complete the record

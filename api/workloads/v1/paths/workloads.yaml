@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: createWorkload
+  summary: Create a workload and record its first instance.
+  description: >-
+    The server picks the worker that will run the instance. When a workload fits a registered worker that is
+    off, busy, or closed to new workloads, the server accepts it and the workload waits.
+  requestBody:
+    required: true
+    description: What the workload runs and which named credentials it needs.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/WorkloadSpec.yaml}
+  responses:
+    '201':
+      description: The workload and its first instance are Waiting. The firstInstanceID identifies that instance.
+      headers:
+        Location:
+          description: The path of the new workload.
+          required: true
+          schema: {type: string, maxLength: 44, pattern: '^/api/v1/workloads/[0-7][0-9a-hjkmnp-tv-z]{25}$'}
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Workload.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the body is invalid, including duplicate credential names. ImageDigestRequired:
+        the image reference has no digest. SecretTypeMismatch: a named secret is not of type github-token, and
+        the problem names the field. For the other codes, the problem identifies the field when known.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        ProfileNotFound: the named LLM profile does not exist. SecretNotFound: a named secret does not exist.
+    '422':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        ContentNotAvailable: the server has no stored input with the ID, size and digest of stdinContent.
+        ProfileNotReady: the profile is unavailable. NoWorkerFits: no registered worker can meet the workload's
+        requirements after accounting for worker overhead. The problem says what is missing. The server
+        refuses the request without creating a workload or an instance.
+    '500':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InternalError: the server failed, such as on a write to its database.'
+    '503':
+      description: 'Cancelled: the request ended during the call. The workload may have been recorded.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    '504':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'Timeout: a lookup or write took too long. The workload may have been recorded.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call records names for later credential brokering. The audit record comes with the handler.
+get:
+  operationId: listWorkloads
+  summary: List the workloads in the server's project.
+  description: Includes finished workloads, in descending order by ID.
+  parameters:
+    - name: limit
+      in: query
+      description: The maximum number of workloads to return.
+      schema: {type: integer, minimum: 1, maximum: 100, default: 30}
+    - name: after
+      in: query
+      description: Pass nextAfter from the previous page.
+      schema: {type: string, maxLength: 35, pattern: '^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$'}
+  responses:
+    '200':
+      description: A page of workloads.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/WorkloadPage.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the limit or continuation ID is invalid.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: This read returns workload summaries.

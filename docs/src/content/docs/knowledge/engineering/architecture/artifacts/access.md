@@ -34,7 +34,7 @@ An artifact belongs to the agent that created it. Other agents of the project ca
 | | The agent that owns it | Another agent of the project | An agent of another project | A person |
 | --- | --- | --- | --- | --- |
 | Create | Yes | | | Yes |
-| List, view, download | Yes | Yes | No. The answer is [`not-found`](../../../../../../requirements/server/artifact-other-project.yaml) | Yes |
+| List, view, download | Yes | Yes | No. The answer is [`NotFound`](../../../../../../requirements/server/artifact-other-project.yaml) | Yes |
 | Upload a version, edit the title | Yes | [By default](#rights-of-an-agent) | No | Yes |
 | Delete | Yes, until its promotion | No | No | Yes |
 | Restore an older version, promote | No | No | No | Yes |
@@ -50,13 +50,13 @@ The [agent profile](../agents/execution.md#the-agent-profile) gets two settings:
 
 | Setting | Values | Default |
 | --- | --- | --- |
-| `artifacts.read` | `project`, or `own` | `project` |
-| `artifacts.write` | `project`, `own`, or `none` | `project` |
+| `artifacts.read` | `Project`, or `Own` | `Project` |
+| `artifacts.write` | `Project`, `Own`, or `None` | `Project` |
 
 - **They come from [the agent's profile](../agents/identity.md#rights-fixed-at-creation).** A task keeps the rights that it started with, and they can only shrink. A person can change the profile of a conversation, and its next launch gets the new rights. An agent can't widen its own.
-- **`write: project` is safe enough as a default.** An upload can't destroy anything, and each version says who made it. With `restore`, a person brings an older one back. With `own`, a person would have to think of it for each agent that should correct a report.
-- **afakt's own review profiles set `read: own`.** A review would otherwise get the notes of the agent whose work it judges. A test for each of these profiles checks that a review can't list, view, or download that agent's artifacts.
-- **`write: own` fits an agent that reads a lot from the internet.** A hostile text could make it deface the pages of others.
+- **`write: Project` is safe enough as a default.** An upload can't destroy anything, and each version says who made it. With `restore`, a person brings an older one back. With `Own`, a person would have to think of it for each agent that should correct a report.
+- **afakt's own review profiles set `read: Own`.** A review would otherwise get the notes of the agent whose work it judges. A test for each of these profiles checks that a review can't list, view, or download that agent's artifacts.
+- **`write: Own` fits an agent that reads a lot from the internet.** A hostile text could make it deface the pages of others.
 
 **For an agent, an artifact of another one is input that nobody has checked.** It can contain text that tries to give the agent orders. `af artifact download` prints who made the version, and says that.
 
@@ -77,7 +77,7 @@ If somebody deletes that agent, the version stays, and its maker is an ID withou
 **A promotion changes the owner from the agent to the project.** The ID and the address don't change, and neither do the versions or the first maker. From then on, [the artifact lives without its agent](../../../../../../requirements/server/artifact-after-agent.yaml).
 
 - **Only a person promotes,** at first. An agent can suggest it in its answer. Later, a rule of the project could allow it for some agents.
-- **It covers the artifact, and not one version.** Agents with `write: project` can still upload to it. Whoever wants a fixed state links to [the address of one version](serving.md#paths).
+- **It covers the artifact, and not one version.** Agents with `write: Project` can still upload to it. Whoever wants a fixed state links to [the address of one version](serving.md#paths).
 - **It can't be undone.** The way back would make the artifact depend on its agent again, and somebody may have deleted that one. If a promotion was a mistake, a person deletes the artifact.
 
 ### An artifact or a file in the repository
@@ -93,20 +93,20 @@ If somebody deletes that agent, the version stays, and its maker is an ID withou
 
 ## Deletion of an agent
 
-An agent that somebody deletes takes its artifacts along, unless somebody promoted them. So that [nobody loses a report by accident](../../../../../../requirements/server/artifact-agent-delete.yaml), the request has to say it:
+An agent goes away when somebody deletes its [task or conversation](../agents/tasks-and-conversations.md). It takes its artifacts along, unless somebody promoted them. So that [nobody loses a report by accident](../../../../../../requirements/server/artifact-agent-delete.yaml), the request has to say it:
 
-| Request to delete an agent | What happens |
+| Request to delete | What happens |
 | --- | --- |
 | The agent has no artifacts of its own | The deletion works as it does without this design |
-| It has some, and the request doesn't mention them | `409 agent-has-artifacts`. The answer has their number and their titles |
-| `artifacts: promote` | The project gets them, in the same transaction |
-| `artifacts: delete` | They go with the agent. Versions that other agents made of them go too |
+| It has some, and the request doesn't mention them | `409 AgentHasArtifacts`. The answer has their number and their titles |
+| `artifacts: Promote` | The project gets them, in the same transaction |
+| `artifacts: Delete` | They go with the agent. Versions that other agents made of them go too |
 
-The end of a launch, a workload, or a workspace doesn't matter here. A version that the agent added to somebody else's artifact stays there after the deletion.
+The end of a launch or a workload doesn't matter here. A version that the agent added to somebody else's artifact stays there after the deletion.
 
 ## Deletion
 
-- **It's final for everyone.** From then on, the viewer's question gets `410`, and the operations answer `not-found`. The server closes the sessions of open pages.
+- **It's final for everyone.** From then on, the viewer's question gets `410`, and the operations answer `NotFound`. The server closes the sessions of open pages.
 - **The files stay for [7 days](storage.md#removing-unused-files),** for the backup, and in case of a mistake. In that time, an operator can still get them from the store by their digests. The database keeps the list of files for as long.
 - **`--purge` removes them at once.** Only a person has it.
 - **Whoever has the page open can read it** until they close it.
@@ -125,7 +125,7 @@ By [the rules for the audit log](../audit/actions.md#what-gets-in-and-what-doesn
 
 - **A title never gets in,** because an agent wrote it.
 - **A session has one record,** and not one for each file that the browser loads.
-- **`artifacts.delete` is a `change`,** as for [an agent](../audit/actions.md#life-of-a-workload), because it destroys the trace of somebody's work.
+- **`artifacts.delete` is a `change`,** like the deletion of a [task or conversation](../audit/actions.md#life-of-a-workload), because it destroys the trace of somebody's work.
 - **`list` and `view` have none,** like every ordinary read. They show titles and names, but no content.
 
 ## Events

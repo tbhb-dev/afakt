@@ -44,41 +44,46 @@ The contract for that connection follows these principles:
 - **Dialing is the guest's job.** It never listens. The host opens nothing in the guest, so nothing in the guest waits for an attacker.
 - **A break in the connection can happen at any time,** and work in the guest goes on. Each side can find out what happened and continue.
 
-[Workload model](model.md) defines the terms. The *guest connection* is what this page describes, a *call* is one request with its answer, and a *tunnel* is a stream of its own for bytes.
+[Workload model](model.md) defines the terms. The *guest-proxy connection* is what this page describes. A *call* is one request with its answer, and a *tunnel* is a stream of its own for bytes.
 
-![The guest agent opens one HTTP/2 connection to the workload proxy, the guest connection. It has one hello, one control stream with calls, answers, and notifications, one stream for each connection to a task, one for each port connection, one for each archive or file, and one for each connection to the network.](./vm-control-api.d2)
+A local workload on `main` has no proxy yet. There, the connection ends at the supervisor, as the [guest-supervisor connection](../../../terms/guest-supervisor-connection.md).
+
+![The guest agent opens one HTTP/2 connection to the workload proxy, the guest-proxy connection. It has one hello, one control stream with calls, answers, and notifications, one stream for each connection to a task, one for each port connection, one for each archive or file, and one for each connection to the network.](./vm-control-api.d2)
 
 ## Connection
 
 | Layer | Choice | Reason |
 | --- | --- | --- |
 | Socket | [vsock](https://man7.org/linux/man-pages/man7/vsock.7.html), to context ID 2 and port 29173. On Windows, a [Hyper-V socket](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/make-integration-service) | It works without a network device |
-| Encryption | Transport Layer Security (TLS) 1.3 with the [protocol name](https://www.rfc-editor.org/rfc/rfc7301) `h2`, without session tickets | The guest's authentication depends on it, and it hides the traffic from other processes on the host |
+| Encryption | Transport Layer Security (TLS) 1.3 with the [protocol name](https://www.rfc-editor.org/rfc/rfc7301) `h2`, without session tickets | The guest's check of its host depends on it, and it hides the traffic from other processes on the host |
 | Streams | [HTTP/2](https://www.rfc-editor.org/rfc/rfc9113). The guest is the client | Go's standard library supports concurrent streams with flow control on one connection |
 | Calls | [JSON-RPC 2.0](https://www.jsonrpc.org/specification) on one long `POST` | Requests in both directions, with a small and well-known format |
 | Bytes | One long `POST` for each tunnel | A slow reader only stops its own stream |
 
-**Every long stream is a plain `POST`** with concurrent request and response bodies. Go's `net/http` can do that on both ends. It refuses the `:protocol` header that WebSocket over HTTP/2 needs, so afakt uses plain HTTP/2 through the standard library, without WebSocket. The supervisor's connection to the server works the same way.
+**Every long stream is a plain `POST`** with concurrent request and response bodies. Go's `net/http` can do that on both ends. It refuses the `:protocol` header that WebSocket over HTTP/2 needs, so afakt uses plain HTTP/2 through the standard library, without WebSocket. The [proxy's connection to the server](#from-the-guest-to-the-server) works the same way.
 
 ### Setup
 
 | Step | What happens | Time limit |
 | --- | --- | --- |
 | 1 | The guest agent dials every 100 ms until the host answers | 30 s from the boot, see [Supervision](supervision.md) |
-| 2 | TLS, with a certificate on each end. The host refuses a guest that doesn't show the guest certificate of its workload. [Workload identity](identity.md) has the details | 4 s |
-| 3 | HTTP/2 starts after the handshake. The guest sends `POST /v1/hello` | 2 s from when the host has accepted the guest's certificate to the end of the body |
+| 2 | TLS. The host shows the certificate of its workload, and the guest [checks it](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-check) | 4 s |
+| 3 | HTTP/2 starts after the handshake. The guest sends `POST /v1/hello` | 2 s from the end of the handshake to the end of the body |
 | 4 | The host answers `200`. The guest opens `POST /v1/control`, the control stream. Once the host has accepted it, the guest stops its [watchdog](supervision.md#unresponsive-guest), a timer of 30 s | |
 | 5 | The host sends `syncClock` as its first call, then all others | 1 s default. At startup the call sets `timeout_ms` to 5,000 and the host waits 6 s, within the 20 s boot budget |
 
-- **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest connection has it, and that the host refuses a guest without it.
+- **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest-proxy connection has it, and that the host refuses a guest without it.
 - **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection.
-- **Each end trusts one certificate,** the one for the other end of its workload. The host's has the fixed name `guestconn.afakt.internal`. The host knows the virtual machine from its socket, and the guest agent from its certificate.
-- **Without the right certificate, nothing gets to the HTTP/2 parser.** A handshake that stalls or breaks off closes this socket and has no effect on others. The first refused certificate ends the wait for the guest, and the boot fails.
-- **The guest learns of a refusal late.** In TLS 1.3, its handshake can succeed before the host has checked its certificate. A refusal then fails what the guest reads or writes next, and the guest dials again.
-- **`Authorization` headers have no effect** on the guest connection.
+- **The guest accepts one identity,** that of its workload, from an authority in its boot files. It doesn't show a certificate or need a secret for this connection. The host knows the virtual machine from its socket, and [doesn't learn which program in the guest has connected](../../../rfcs/0023-spiffe-identities/security.md#the-guests-connection).
+- **`Authorization` headers have no effect** on the guest-proxy connection.
 - **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything. This stops once a control stream has opened: that session is then the only one that the host serves, and it closes every other connection.
 - **Streams may open only after the hello.**
 - **The control stream is one `POST`.** A second one, or another HTTP method on that path, ends the session.
+
+**On `main`, each end still shows a certificate,** until the [step that replaces both](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps). Each boot has one for the host and one for the guest, which sign themselves, and each end trusts only the other's. The host's has the fixed name `guestconn.afakt.internal`. [Workload identity](identity.md#from-the-guest-to-the-host) has the details.
+
+- **The host refuses a guest without the right certificate,** and nothing of it gets to the HTTP/2 parser. A handshake that stalls or breaks off closes this socket and has no effect on others. The first refused certificate ends the wait for the guest, and the boot fails.
+- **The guest learns of a refusal late.** In TLS 1.3, its handshake can succeed before the host has checked its certificate. A refusal then fails what the guest reads or writes next, and the guest dials again.
 
 ### Hello
 
@@ -202,14 +207,13 @@ Calls go from the host to the guest, which sends the answers. After a break, the
 | --- | --- | --- | --- |
 | `health` | Checks guest agent health | Yes | 1 s, 5 s |
 | `syncClock` | Sets the clock | Yes | 1 s, 5 s |
-| `workspace.hydrate` | Mounts the disks and hydrates the workspace | Yes | 10 min, 1 h |
+| `workspace.hydrate` | Mounts the disks and fills the workspace | Yes | 10 min, 1 h |
 | `workspace.checkout` | Checks a commit of a Git bundle out in an empty workspace | Yes | 5 min, 1 h |
 | `workspaceStatus` | Checks for file changes since the start | Yes | 10 min, 1 h |
 | `workspaceDiff` | Sends the changes as a patch | Yes | 10 min, 1 h |
 | `workspace.archive` | Sends the files of a workspace without a repository (proposed) | Yes | 10 min, 1 h |
 | `workspace.export` | Sends a new workspace image. Builders only | Yes | 10 min, 1 h |
-| `writeRunFiles` | Replaces `/input` and `/context` | Yes | 30 s, 5 min |
-| `extractChanges` | Sends `/output` as an archive | Yes | 10 min, 1 h |
+| `extractChanges` | Sends [the output](input-output.md) as an archive | Yes | 10 min, 1 h |
 | `container.create` | Creates a container, and starts nothing | Yes | None, 1 h |
 | `container.start` | Starts its first process | Yes | None, 60 s |
 | `container.stop` | Ends its processes | Yes | Grace period and 10 s, 2 min |
@@ -231,7 +235,7 @@ Calls go from the host to the guest, which sends the answers. After a break, the
 | `git.run` | Runs one Git operation | Reading: yes. Else by ID | 10 min, 1 h |
 | `shutdown` | Ends everything and saves the disks | Yes | Grace period and 10 s |
 
-The `container.*`, `fs.*`, and `git.*` groups, `top`, and `confirmOutput` are proposals.
+The `container.*`, `fs.*`, and `git.*` groups, `top`, `confirmOutput`, `input.write`, `freeze`, and `thaw` are proposals. [Workspace](#workspace) describes the last three. The table leaves these three out, because their repeat rules and time limits aren't designed yet.
 
 The guest sends **notifications,** which have no answer:
 
@@ -252,9 +256,8 @@ The names in the parameter tables below are complete, and an unknown one is an e
 | Method | Required |
 | --- | --- |
 | `syncClock` | `now` |
-| `workspace.hydrate` | `mode`, `devices`, `generation` |
+| `workspace.hydrate` | `mode`, `devices`, `disks_version` |
 | `workspace.checkout` | `id`, `format`, `commit`, `size`, `tunnel` |
-| `writeRunFiles` | `tunnel` |
 | `extractChanges`, `workspace.archive`, `workspace.export` | `tunnel`, `limit` |
 | `workspaceDiff` | `tunnel`, `from` |
 | `exec` | `id`, `command` |
@@ -278,7 +281,7 @@ The names in the parameter tables below are complete, and an unknown one is an e
 
 [Containers](#containers) and [Files and repository operations](#files-and-repository-operations) have the rules for `container.*` and `git.run`.
 
-**`shutdown`** answers with `saved`, the names of the disks that the guest saved: `workspace`, `home`, and `scratch`.
+**`shutdown`** answers with `saved`, the names of the disks that the guest saved. On `main`, these are `workspace`, `home`, and `scratch`. Names for the other lasting disks aren't designed yet.
 
 **In answers,** `shutdown` always has `saved`, `health` always has `uptime_ms`, `workspaceStatus` always has `changed`, `workspaceDiff` always has each of its fields, and `taskExited` always has `task_id` and `code`. Other fields in these messages are optional.
 
@@ -289,8 +292,8 @@ Some calls need another one first:
 | Once this has happened | These calls work |
 | --- | --- |
 | The control stream has opened | `syncClock` as the first call. Then `health`, `workspace.hydrate`, `watchPorts`, `openPort`, and `shutdown` |
-| `workspace.hydrate` has answered | `extractChanges`, because the guest has mounted the disk with `/output` |
-| `workspace.hydrated` has arrived | `workspaceStatus`, `workspaceDiff`, `workspace.archive`, `writeRunFiles`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
+| `workspace.hydrate` has answered | `input.write` (proposed) before the first container, and `extractChanges` |
+| `workspace.hydrated` has arrived | `workspaceStatus`, `workspaceDiff`, `workspace.archive`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
 | `container.create` has answered | `workspace.checkout`, once in each boot, and only before `container.start` |
 | `container.start` has answered | `exec`, `debug`, and `top` for this container, until its first process ends |
 | `shutdown` has answered | Nothing. The host ends the virtual machine |
@@ -307,21 +310,22 @@ Before passing on a request, the proxy checks where it comes from. Callers look 
 | --- | --- |
 | `syncClock`, `workspace.hydrate`, `workspace.checkout`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts` | The proxy itself |
 | `health` | The proxy, and the worker |
-| `writeRunFiles` | The worker, before a launch. It also gives the proxy the command of the launch, for `container.create`. For a local workload, the `afakt` command does both |
 | `workspace.export` | The worker, in a builder only |
 | `workspaceStatus` | The worker |
-| `workspace.archive` | The supervisor, at the end of a workload without a repository (proposed) |
-| `workspaceDiff`, `extractChanges` | The supervisor, at the end of a workload (proposed). The worker, for the workload's `diff` |
+| `workspace.archive` | The supervisor, at the end of an instance without a repository (proposed) |
+| `workspaceDiff`, `extractChanges` | The supervisor, at the end of an instance (proposed). The worker, for the workload's `diff` |
 | `exec`, `attach`, `signal` | The worker for its own steps. Others need `workloads.exec`, `workloads.execs.attach`, or `workloads.execs.signal` |
 | `debug` | Whoever has `workloads.debug`, after the audit record |
-| `openPort` | The server, for a port forward or a preview that it has allowed. For a local workload, the `afakt` command. The worker isn't involved, so it can restart meanwhile |
+| `openPort` | The server, for a port forward or a preview that it has allowed. The worker isn't involved, so it can restart meanwhile |
 | `top` | Whoever may see the workload |
-| `fs.*` that read | Whoever has `workspaces.files.read`. The worker too, to get files from `/output` |
+| `fs.*` that read | Whoever has `workspaces.files.read`. The worker too, to get files from `/mnt/workload/output` |
 | `fs.*` that write | Whoever has `workspaces.files.write`. While a launcher [uses the workload alone](launchers.md#exclusive-use), also `workspaces.write-busy` |
-| `git.run` | Whoever has `workspaces.git.read`, `workspaces.git.write`, or `workspaces.git.fetch`. The worker, for `format-patch` and to update the branch after a push |
-| `shutdown` | The supervisor, at the end of a workload |
+| `git.run` | Whoever has `workspaces.git.read`, `workspaces.git.write`, or `workspaces.git.fetch`. The worker, for `format-patch`, and for `update-ref` after a push |
+| `shutdown` | The supervisor, at the end of an instance |
 
-The dotted names that start with `workloads` and `workspaces` are permissions on the server. For a local workload, whoever can use its control socket may call each of these methods. [Command execution](command-execution.md) has the routes.
+The dotted names that start with `workloads` and `workspaces` are permissions on the server. [Command execution](command-execution.md) has the routes.
+
+Before a launch, the worker gives the proxy the command of the launch, for `container.create`.
 
 **An `exec` can't request root or turn Landlock off** (proposed), since its schema has no fields for these choices. afakt's own steps don't need either choice, because the guest agent takes them from outside the containers.
 
@@ -332,37 +336,38 @@ The dotted names that start with `workloads` and `workspaces` are permissions on
 
 ### Workspace
 
-**`workspace.hydrate`** runs once in each boot, before the first container. [Workspace contents](../workspaces/contents.md#hydration) says what hydration means, and how the workspace picks the mode. On a Mac, `afakt workload create --repo` doesn't use `workspace.hydrate`: it sends a Git bundle over `exec` and unpacks it in `/workspace`.
+[The workspace volume](../workspaces/volume.md) says how a workspace gets its files, and it calls for other operations than `workspace.checkout` and `workspaceDiff`, which aren't designed yet. Workspace images, and so `workspace.export`, builders, and the mode and disks that they need, wait for the design of prebuilt workspaces.
+
+**`workspace.hydrate`** runs once in each boot, before the first container. It mounts every disk of the instance by its role. It fills the workspace on the [first instance only](../workspaces/volume.md#the-first-instance-only): empty, from Git, or from the bundle of a folder. [Workspace contents](../workspaces/contents.md#hydration) says what hydration means, and how the workspace picks the mode. On a Mac, `afakt workload create --repo` doesn't use `workspace.hydrate`: it sends a Git bundle over `exec` and unpacks it in `/workspace`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `mode` | `fresh`, `empty`, `restart`, `resume`, `build` | See below |
-| `devices` | 1 to 4 | The disks: `role`, `identity`, and `bytes` |
-| `generation` | Integer from 0 | The [disk generation](../workspaces/suspend-and-resume.md#disk-generation) |
-| `image` | `digest` and `commit` | The workspace image. For `fresh`, and for `restart` and `resume` if the workspace has one |
-| `start_commit` | 40 to 64 hex digits | The commit to check out. For `fresh` and `build` |
+| `mode` | `fresh`, `empty`, `restart` | See below |
+| `devices` | A list | The disks: `role`, `identity`, and `bytes` |
+| `disks_version` | Integer from 0 | The value of the workload's [`disksVersion`](instances.md#counters) |
+| `start_commit` | 40 to 64 hex digits | The commit to check out. For `fresh` |
 | `start_ref` | String, up to 1,024 | The ref to fetch it from |
 | `fetch_refs` | Up to 64 strings of 1,024 | More refs that the launch needs |
 | `setup_timeout_ms` | Integer from 1 | The time for the repository's setup script |
 
-A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `identity`, up to 128 characters, is the serial number, the number on the controller, or the place on the USB controller. `bytes` is the exact size. [VM disks](vm-disks.md) has the checks.
+A device's `role` is `scratch`, `workspace`, `home`, `volume`, `output`, or `input`. Its `identity`, up to 128 characters, is the serial number, the number on the controller, or the place on the USB controller. `bytes` is the exact size. [VM disks](vm-disks.md) has the checks.
 
-| Mode | Disks | Steps |
+| Mode | Instance | Steps |
 | --- | --- | --- |
-| `fresh` | `image`, `workspace`, `home`, `scratch` | Mount. Fetch `start_ref` if the image isn't at the start commit, and `fetch_refs` if there are any. Check out. If the image was older, run the setup script. Both fetches depend on [an open question](../workspaces/contents.md#open-question) |
-| `empty` | `workspace`, `home`, `scratch` | Mount. Nothing else. For a new workspace without a repository |
-| `restart` (proposed) | `workspace`, `home`, `scratch`, and `image` if the workspace has one. All from the last boot | Mount, and compare the generation with the one on the disk. Keep the disks without formatting them. Skip the fetch and the setup script |
-| `resume` | The same roles, with a new `scratch` | The same, and prepare the scratch disk |
-| `build` | `build`, `scratch` | Clone the start commit into `/work/build/tree`, and run the setup script with `AFAKT_SETUP_PHASE=build` |
+| `fresh` | The first, with a repository | Mount. Fetch `start_ref` and any `fetch_refs`. Check out. The fetch is an ordinary request of the guest. If an [entry of `credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-volumes) covers it, the proxy adds the token |
+| `empty` | The first, without a repository | Mount. Nothing else |
+| `restart` (proposed) | A later one | Mount, and compare `disks_version` with the one on the disks. Keep the lasting disks without formatting them. Skip the fetch and the setup script |
+
+No mode takes the bundle of a folder yet.
 
 1. The guest checks the devices, mounts them, fetches, and checks out.
-2. **Then it answers,** with `mounted` (the roles) and `generation`.
-3. After the answer, it runs the setup script and checks that no file under Git's control changed.
-4. It writes `hydrated.json`, with the generation, and the commits if there's a repository, and sends `workspace.hydrated`.
+2. **Then it answers,** with `mounted` (the roles) and `disks_version`.
+3. After the answer, it runs the setup script, if one is due, and checks that no file under Git's control changed.
+4. It writes `hydrated.json`, with the `disks_version`, and the commits if there's a repository, and sends `workspace.hydrated`.
 
 Without a repository, the guest only checks and mounts the disks in steps 1 to 3.
 
-**The answer comes before the setup script** so that the route to the forge has closed before code from the repository runs. [Hydration](../workspaces/contents.md#hydration) has the reason, and [Network credentials](network-credentials.md#git) the rules.
+**The setup script waits for [prebuilt workspaces](../workspaces/volume.md#prebuilt-workspaces-later),** and so do step 3 and all fields with `setup` in their name. Until then, a spec can do such work in an init container, whose [logs](command-execution.md) have the output. The answer comes before the script because its result doesn't change whether the workspace has its files.
 
 - **Git runs as the run user,** with hooks and `core.fsmonitor` off.
 - **A repeat on the same disks** returns the stored answer and sends the stored report again, from `hydrated.json`.
@@ -373,7 +378,7 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 | Field | Meaning |
 | --- | --- |
 | `request_id` | The ID of the `workspace.hydrate` call |
-| `head`, `image_commit` | The commits. Missing without a repository |
+| `head` | The commit. Missing without a repository |
 | `fetched` | Whether it fetched |
 | `setup` | `status` (`none`, `ok`, `failed`, `timed-out`), `exit_code`, `duration_ms`, and `output_tail` with the last 4 KiB |
 | `tracked_clean` | Whether the files under Git's control are unchanged. Missing without a repository |
@@ -381,14 +386,14 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 | `error` | `reason` (`disk_full`, `setup_start_failed`, `internal`) and `message`, up to 2,048 characters |
 
 - **Only `request_id` is always there.** After a success, all fields but `error` are, except for those that need a repository. If a guest sends one of those without a repository, the host drops it. With an `error`, the others say how far the guest got.
-- **After a `restart` or a `resume`,** `fetched` is `false`, and the status of `setup` is `none`.
+- **After a `restart`,** `fetched` is `false`, and the status of `setup` is `none`.
 - **A setup script that fails isn't an error here.** The launch goes on, and the report says so.
-- **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh`, `empty`, and `build`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which is `exited` again. After a failed `resume`, only the copy of the disks goes, and the workspace is `suspended` again. [Workload lifecycle](lifecycle.md#states) has the rule.
+- **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh` and `empty`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which [tries again](instances.md#starting-and-stopping).
 - **The host accepts one report for each call,** and drops any other.
 
 | Error of `workspace.hydrate` | Code |
 | --- | --- |
-| `device_mismatch`, `generation_mismatch`, `fetch_failed` (also when the session breaks during the fetch), `unsupported_repository` (submodules, or Git's Large File Storage) | `-32003` |
+| `device_mismatch`, `disks_version_mismatch`, `fetch_failed` (also when the session breaks during the fetch), `unsupported_repository` (submodules, or Git's Large File Storage) | `-32003` |
 | `bad_devices`: the roles don't fit the mode | `-32602` |
 | `mount_failed` | `-32603` |
 
@@ -398,25 +403,19 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 | --- | --- | --- | --- |
 | `workspaceStatus` | `{}` | `changed`, `ignored_new_files`, `nested_repositories` (up to 256) | `workspace_not_ready` (`-32003`) |
 | `workspaceDiff` | `tunnel`, `from` (up to 1,024 characters), `stat`, `name_only` | `bytes`, `sha256`, and the last two above | `bad_from` (`-32602`), `workspace_not_ready`, `container_running` (`-32003`) |
-| `writeRunFiles` | `tunnel`, `record_tree` | `bytes`, `sha256`, `tree` | `bad_archive` (`-32602`), `disk_full` (`-32004`), `write_failed` (`-32603`) |
-| `extractChanges` | `tunnel`, `limit` up to 64 MiB | `bytes`, `sha256`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
+| `extractChanges` | `tunnel`, `limit` up to the output's `maxSizeBytes` | `bytes`, `sha256`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
 | `workspace.archive` | `tunnel`, `limit` up to 256 MiB | `bytes`, `sha256`, `repositories` (up to 256), `ignored_files`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `workspace_not_ready` (`-32003`), `archive_failed` (`-32603`) |
 | `workspace.export` | `tunnel`, `limit` | `bytes`, `sha256` | `no_export_image` (`-32003`), `image_too_large` (`-32004`) |
 
 **`workspaceStatus` and `workspaceDiff` never use the agent's Git folder.** [The patch](../workspaces/contents.md#the-patch) has the steps, what `from` may name, and the limit.
 
-**`writeRunFiles`** comes before each launch, once the workspace is ready and before the main container starts:
+**The input comes after `workspace.hydrate` and before the first container.** The host sends each archive through a stream, with `input.write` (proposed). The guest unpacks it onto the [input disk](input-output.md#input) by the rules there.
 
-- **The archive** is a tar file with only `input/` and `context/`. The guest refuses absolute paths, `..`, links, and devices. The host has a limit for the size, and refuses the launch before the call if it's larger.
-- **The guest unpacks into new folders and swaps them,** so nobody sees half a launch. The files belong to root, and containers can only read them. The log of the setup script, `/context/setup.log`, stays.
-- **With `record_tree`,** the guest also records the state of the workspace and returns it as `tree`, for a later comparison of single launches (proposed). [Launch trees](../workspaces/contents.md#launch-trees) has the rules.
-- **Declared scratch volumes remain unchanged.**
-
-**`extractChanges`** only has `/output`, as a compressed tar file. Changes in `/workspace` leave through `workspaceDiff`, or without a repository through `workspace.archive`. The method has no parameter for a Git ref, and the guest refuses one. `left_out` is the number of entries that [each archive leaves out](../workspaces/contents.md#entries-that-stay-out), such as the `.git` of a clone.
+**`extractChanges`** only has the output: `results.json` and `failure`, and then an uncompressed tar file of the rest. [Input and output](input-output.md#when-afakt-collects-it) has the order. Changes in `/workspace` leave through `workspaceDiff`, or without a repository through `workspace.archive`. The method has no parameter for a Git ref, and the guest refuses one. `left_out` is the number of entries that [each archive leaves out](../workspaces/contents.md#entries-that-stay-out), such as the `.git` of a clone.
 
 **`workspace.archive`** sends the files in `/workspace` as a tar file with `zstd`, without any `.git`. [The archive of the files](../workspaces/contents.md#the-archive-of-the-files) has what's in it, and the fields of the report. The host counts the bytes, stops at its own limit, and never unpacks them.
 
-**At the end of a workload,** the supervisor calls `extractChanges`, and `workspaceDiff` or `workspace.archive`, after the last container has ended, and `shutdown` after that (proposed). It picks by whether the workload spec has a `repository`, and never by the disk. It stores both results without reading them, and the numbers from the answers beside them. After a `stop`, these calls have only [what's left of the stop](lifecycle.md#exit). No call packs a disk for a [suspend](../workspaces/suspend-and-resume.md#suspend), because the worker does that once the virtual machine is gone.
+**At the end of an instance,** the supervisor calls `extractChanges`, and `workspaceDiff` or `workspace.archive`, after the last container has ended, and `shutdown` after that (proposed). It picks by whether the workspace started from a repository, and never by the disk. It stores both results without reading them, and the numbers from the answers beside them. After a `stop`, these calls have only [what's left of the stop](lifecycle.md#exit). No call packs a disk, because the worker does that once the virtual machine is gone. A [suspension](instances.md#idle-conversations) and a [snapshot](snapshots.md#taking-one) also need `freeze` and `thaw` (proposed), which freeze the file systems in the guest and thaw them. The guest thaws itself after a limit and when it loses its connection, and reports whether the [freeze](snapshots.md#the-freeze) lasted the whole time. The parameters, time limits, and errors of both calls aren't designed yet.
 
 **`workspace.export`** turns the clone of a builder into a workspace image. [The build](../workspaces/contents.md#the-build) has the steps. `limit` is the largest image that the repository may have. A guest that isn't a builder returns `no_export_image`.
 
@@ -430,7 +429,7 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 | `stat`, `name_only` | Not in the schema. They come with the command that needs them |
 | `nested_repositories` | Up to 256 folders, and at most 48 KiB of names, because the answer has to fit into one message. Any others are missing |
 
-**It works once the main process has run and ended,** and nothing can start in the workload after that. As root makes the patch, a program that still ran could swap a file for a link. Root would then read a file from outside the workspace into the patch. Before the start, the error is `workspace_not_ready`. While the container runs, and also when nobody knows how it ended, it's `container_running`.
+**It works once the main process has run and ended,** and nothing can start in this instance after that. As root makes the patch, a program that still ran could swap a file for a link. Root would then read a file from outside the workspace into the patch. Before the start, the error is `workspace_not_ready`. While the container runs, and also when nobody knows how it ended, it's `container_running`.
 
 **The host's own limits** are 8 MiB and 1 minute, whatever its caller asks for. It gives the guest a second less, so that the guest can say that its time is over. While the bytes arrive, the host counts and hashes them, and the call succeeds only if both numbers match the status of the tunnel and the answer. After any error, what the host has written is no patch, and it writes nothing more.
 
@@ -520,9 +519,10 @@ A **mount** has a `type`, a `path`, and `read_only`. Each uses `nosuid` and `nod
 | Type | More fields | Rule |
 | --- | --- | --- |
 | `workspace`, `output` | | At most once |
-| `input`, `context` | | At most once, and `read_only` is true |
+| `input` | | At most once, and `read_only` is true |
 | `home` | `seed`: first copy this image's home folder to a new home disk | At most once. The host creates the default container first, with `seed` |
 | `scratch` | `name` | |
+| `volume` (proposed) | `name` | A volume with a disk of its own |
 | `image` | `name`, `digest` | With `read_only` false, changes go to scratch |
 
 `path` is absolute, `~`, or `~/PATH`. The guest replaces `~` with the run user's home in the image. The fixed mounts aren't in the list: `/tmp`, `/var/tmp`, `/run`, `/dev`, `/proc`, `/sys`, `/.afakt`, and files in `/etc`. In the [editor's container](network-ingress.md#container-of-the-editor), the guest agent adds the editor's two sockets to `/.afakt` itself, because it knows the container by its reserved name (proposed).
@@ -645,7 +645,7 @@ A *task* is a process with a log. This includes main processes, commands, and de
 | `container` | The name. Without it, the default container |
 | `command` | `args` (1 to 4,096), `env` (up to 256, `NAME=value`), and `dir` (an absolute path). `debug` can leave it out, and starts the image's shell |
 | `tty_size` | `{"width": 120, "height": 40}`, each 1 to 65,535 |
-| `ports` | The [Landlock](container-hardening.md) rules for ports: `{"preset": "common"}`, `{"preset": "all-but-listeners"}`, or lists with up to 256 entries in `connect` and `bind` or in `add_connect` and `add_bind` (proposed). An entry can be `"8080"` or `"8000-8100"`. Without `ports`, `common`. The host sends the rules as somebody wrote them, and the guest agent expands them |
+| `ports` | The [Landlock](container-hardening.md) rules for ports: `{"preset": "common"}`, `{"preset": "all-but-listeners"}`, or lists with up to 256 entries in `connect` and `bind`. No field widens the Landlock network rules yet. An entry can be `"8080"` or `"8000-8100"`. Without `ports`, `common`. The host sends the rules as somebody wrote them, and the guest agent expands them |
 | `tunnel` | `id` for the output stream, `input_id` for the input stream, and `offset` (0 by default). Without this field, `exec` runs detached. The schema has no `role` yet, so each tunnel is the writer, and `exec` has no `ports` yet |
 
 - **The guest agent starts each task through containerd.** It sends the signals and writes the log itself. [Container processes](container-init.md#commands-from-exec) has the steps in the container.
@@ -722,14 +722,14 @@ Which files a path can name depends on `container`:
 
 | | Without `container` | With it |
 | --- | --- | --- |
-| Paths start at | `/workspace`, `/output`, `/input`, and `/context`. Only these paths exist | The root of this container, with its mounts. It also works for a stopped one |
+| Paths start at | `/workspace`, `/mnt/workload/output`, and `/mnt/workload/input`. Only these paths exist | The root of this container, with its mounts. It also works for a stopped one |
 | A relative path starts at | `/workspace` | The container's working folder |
-| Writing | Not in `/input` and `/context`, nor in `/workspace/.git`. A `..` can't lead out | Where the run user may write |
+| Writing | Not in `/mnt/workload/input`, nor in `/workspace/.git`. A `..` can't lead out | Where the run user may write |
 | The guest opens paths with [`openat2`](https://man7.org/linux/man-pages/man2/openat2.2.html) and | `RESOLVE_BENEATH`, `RESOLVE_NO_MAGICLINKS` | `RESOLVE_IN_ROOT` |
 
 **The results come from the guest.** File names, matched lines, and the output of Git can have control characters. `afakt` replaces them before it writes such a result to a terminal (proposed). The server shows the results and never acts on them. The one exception is a commit ID, which it first compares with its own copy of the repository.
 
-These checks guard against accidents. The boundary is the virtual machine. In the guest, the four folders are `/work/workspace`, `/work/output`, `/work/input`, and `/work/context`. A call always has the path that the container sees.
+These checks guard against accidents. The boundary is the virtual machine. In the guest, the three folders are `/work/workspace`, `/work/output`, and `/work/input`. A call always has the path that the container sees.
 
 - **Sizes:** a path has up to 4,096 characters, a pattern 1,024 for `fs.glob` and 4,096 for `fs.grep`. `limit` goes up to 100,000 entries. `old` and `new` have 24 KiB together, in UTF-8. The server refuses a request that wouldn't fit into a message, and `afakt` splits long lists of paths.
 - **Lists come through a tunnel** as one JSON object for each line. For `fs.grep`, a line is `{"path": …, "line": …, "text": …}`, with `text` cut at 4 KiB. The pattern has [RE2 syntax](https://github.com/google/re2/wiki/Syntax), which can't become slow. `truncated` says that `limit` cut the list.
@@ -737,7 +737,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 - **`fs.read` sends the bytes of one file,** from `offset` and for `length`. With more than one path, or with `archive`, it sends a tar file. That lacks the entries that [each archive leaves out](../workspaces/contents.md#entries-that-stay-out), and `left_out` is their number. On a person's computer, `afakt` unpacks that by [the rules for a guest's archive](../workspaces/trust.md#unpacking-for-a-person).
 - **`fs.write` and `fs.replace`** write a temporary file in the same folder, sync it, and rename it. A reader never sees half a file. Without `all`, `old` must match in one place only.
 - **`fs.write` with `archive`** unpacks a tar file under `path`. The guest refuses absolute paths, `..`, devices, hard links, and symbolic links that lead out.
-- **`fs.move` between `/workspace` and `/output`** copies and then deletes, because a rename can't do that. `fs.link` makes a symbolic link, and stores `target` unchanged.
+- **`fs.move` between `/workspace` and `/mnt/workload/output`** copies and then deletes, because a rename can't do that. `fs.link` makes a symbolic link, and stores `target` unchanged.
 - **`fs.changed`** has `watch_id`, `path`, `op` (`create`, `write`, `remove`, `rename`), and `generation`. If the guest had to drop some, it sends `{"watch_id": …, "rescan": true}`. The client then lists the files again. A watch ends with the session, and with the virtual machine. The server's stream to the client then says `ended`, and the client starts a new watch after a resume.
 - **The host counts the bytes** of each transfer and stops it at its own limit.
 
@@ -760,7 +760,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 - **It only works in a workspace with a repository.** Without one, each operation fails with `no_repository`, before the call goes to the guest. People see it [with a hyphen](#errors) from the server, as `no-repository`. No operation makes a repository. `git init` and `git clone` in a shell or by an agent work as in any folder. They change neither the record nor this answer.
 
-- **The guest builds the command line.** It puts `--end-of-options` before revisions and `--` before paths, and refuses a revision that starts with `-`. The limit for a commit message in the call is 32 KiB. For a longer message, first put it into a file in `/output` and name that file with `message_path`.
+- **The guest builds the command line.** It puts `--end-of-options` before revisions and `--` before paths, and refuses a revision that starts with `-`. The limit for a commit message in the call is 32 KiB. For a longer message, first put it into a file in `/mnt/workload/output` and name that file with `message_path`.
 
 - **It runs as the run user** in the workspace, with these settings:
 
@@ -778,13 +778,13 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 - **When the time runs out,** Git gets `TERM`, and `KILL` after 5 seconds.
 
-`fetch`, `format-patch`, and the operations after a push have rules of their own:
+`fetch`, `format-patch`, and `update-ref` have rules of their own:
 
 | Operation | Fields | Rules |
 | --- | --- | --- |
-| `fetch` | `refspecs`: each is `refs/heads/B:refs/remotes/origin/B`, or a full commit ID | The host supplies the address on the command line instead of having the guest read or write a remote in the Git configuration. The host grants read access to this one repository during the call. Access through that path is unavailable to every other operation |
+| `fetch` | `refspecs`: each is `refs/heads/B:refs/remotes/origin/B`, or a full commit ID | The host supplies the address on the command line instead of having the guest read or write a remote in the Git configuration. Like every other fetch in the workload, it gets a token only from an [entry of `credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-over-https), and the call itself doesn't open any access |
 | `format-patch` | `base` (a commit that the server recorded), `head`, `squash` | It sends one patch for each commit between the two, and a merge commit fails with `merge_in_range`. With `squash`, it's one patch with the last commit's message. Only commits count, and never the files or the index |
-| `update-ref`, `reset` | | After the server has pushed a branch, the worker sets `refs/remotes/origin/B` to the pushed commit, and then does a `reset --soft` to it |
+| `update-ref` | | After the one-off workload made from the maker's [snapshot](snapshots.md#the-build-workflow) has pushed the branch, the worker sets `refs/remotes/origin/B` in the maker's workload to the pushed commit |
 
 | Error of `git.run` | Code |
 | --- | --- |
@@ -793,9 +793,9 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 ### Shutdown
 
-**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return `generation`, the [disk generation](../workspaces/suspend-and-resume.md#disk-generation) that it wrote (proposed).
+**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return the `disks_version` that it wrote (proposed).
 
-- **The answer means that the files are safe.** All processes have ended, and the guest has synced and unmounted the disks. The guest then powers off, and the host ends the machine after 5 seconds at the latest (proposed).
+- **The answer means that the files are safe.** All processes have ended, and the guest has synced and unmounted the disks. The guest then powers off, and the host ends the machine after 1 second at the latest.
 - **An error leaves the save unconfirmed,** because a disk couldn't be unmounted, a write failed, or a process was still there a second after `KILL`. The code is `-32603`, with the reason `save_failed`. The host ends the machine anyway.
 - **[VM init](vm-init.md) has the order** of the steps in the guest.
 - **The supervisor starts its own timer first,** of the grace period plus 10 seconds. A guest that never answers can't delay the end.
@@ -900,11 +900,11 @@ The end of a port's direction can't be the end of the HTTP/2 stream either. When
 
 ### From the guest to the server
 
-For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The supervisor connection works like the guest connection there. The supervisor opens the connection and encrypts it, because it has the certificate. Inside it, **the proxy is the HTTP/2 client and opens every stream,** through its pipe to the supervisor:
+For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The [proxy-server connection](../../../terms/proxy-server-connection.md) works like the guest-proxy connection there. The supervisor opens its socket and [passes it on](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on), and the proxy encrypts it. In the first version, it's the server's Unix socket, without TLS, and only model requests go over it. Inside it, **the proxy is the HTTP/2 client and opens every stream:**
 
-| Subject | Guest connection | Supervisor connection |
+| Subject | Guest-proxy connection | Proxy-server connection |
 | --- | --- | --- |
-| Who connects | The guest agent | The supervisor |
+| Who connects | The guest agent | The supervisor, for the proxy |
 | HTTP/2 client | The guest agent | The proxy |
 | Control stream | `POST /v1/control`, opened by the guest agent | `POST /v1/control`, opened by the proxy |
 | Who calls | The proxy | The server, with calls such as `exec`, `attach`, `signal`, and `openPort` |
@@ -913,7 +913,9 @@ For a workload on a server, a command or a port also has to get from the host to
 
 - **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets messages after these checks. The positions stay the same on both connections, because the order does.
 - **The server has one writer tunnel for each task** and sends the output to all clients. To a client, the same messages go over a WebSocket without the 2 bytes for the length, because a WebSocket message already has an end.
-- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor connection, and not calls. The supervisor [signs the audit records](../audit/writing.md#from-a-supervisor-to-the-server), because the proxy opens the streams.
+- **Requests for models, signatures, and lookups of names** are ordinary HTTP requests on this connection, and not calls. The lookups go this way from the step for [the resolver in the server](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).
+- **What comes from afakt itself,** such as the values of credentials, network rules, and audit records, travels on the [supervisor-server connection](../../../terms/supervisor-server-connection.md). A guest that fills the proxy-server connection doesn't hold it up.
+- **The proxy gives the content of an audit record,** and the [supervisor numbers, stores, and sends it](../../../rfcs/0019-workload-trust-boundary/processes.md#records-and-logs). The server is the one party that signs, and it signs its own chain.
 
 [Command execution](command-execution.md#the-stream) has the part between the server and the person.
 
@@ -943,7 +945,7 @@ For a workload on a server, a command or a port also has to get from the host to
 | Message in a tunnel | 32 KiB | Session ends |
 | HTTP/2 frame | 16 KiB. The host announces that as `SETTINGS_MAX_FRAME_SIZE`, or else honest traffic goes over it | Session ends |
 | Headers of a stream | 8 frames (`HEADERS` and `CONTINUATION`) and 32 KiB | Session ends |
-| New connections | 10 a second, and 4 at a time that haven't authenticated (proposed) | The host closes more at once, on every system |
+| New connections | 10 a second, and 4 at a time that are still in [setup](#setup) (proposed) | The host closes more at once, on every system |
 | Frames without data | 4,096 a second | Session ends |
 | New streams | 512 a second | Session ends |
 | `RST_STREAM`, `SETTINGS`, `PING` | 1,056, 16, and 32 a second | Session ends |
@@ -1011,11 +1013,11 @@ The guest checks messages from the host as well. It skips step 5. These checks o
 
 These came from running hostile guests against a prototype:
 
-- **The frame counter sits between TLS and HTTP/2.** It's a `net.Conn` that reads the 9-byte header of each frame. Go's own limits let 100,000 `SETTINGS` frames through. Because the wrapper isn't a TLS connection for Go, the server has to run with [`SetUnencryptedHTTP2(true)`](https://pkg.go.dev/net/http#Protocols.SetUnencryptedHTTP2). It only gets connections that have authenticated. HTTP/1 is off on that server.
+- **The frame counter sits between TLS and HTTP/2.** It's a `net.Conn` that reads the 9-byte header of each frame. Go's own limits let 100,000 `SETTINGS` frames through. Because the wrapper isn't a TLS connection for Go, the server has to run with [`SetUnencryptedHTTP2(true)`](https://pkg.go.dev/net/http#Protocols.SetUnencryptedHTTP2). It only gets connections after their handshake. HTTP/1 is off on that server.
 - **Put a lock around each deadline.** If a handler has returned, a call of [`ResponseController.SetWriteDeadline`](https://pkg.go.dev/net/http#ResponseController.SetWriteDeadline) crashes the process with Go 1.27.3. `SetReadDeadline` does the same. Every such call from another goroutine has to take a lock that it shares with the writes. Before returning, a handler sets the write deadline to now and marks the stream as closed under the lock, in that order. Later calls get an error.
 - **A control message has no deadline,** neither for reading nor for writing. After a pause, the timer of a deadline can fire although the bytes are there already. The writer waits inside `net/http`, and each call leaves with its caller, or at its limit.
 - **When a session ends, set all write deadlines to now.** Otherwise a blocked writer keeps the close waiting. The open calls have to fail over to the journal within 100 ms.
-- **Data from the guest never gets to a `panic`,** or to a check that can cause one. A wrong hello or certificate closes one connection.
+- **Data from the guest never gets to a `panic`,** or to a check that can cause one. A wrong hello or a failed handshake closes one connection.
 - **Build with Go 1.27.5 or newer.** Older releases of 1.27 have a [memory error in the JSON decoder](https://pkg.go.dev/vuln/GO-2026-7038).
 
 ## Schemas
@@ -1030,10 +1032,10 @@ The source of all messages is [JSON Schema](https://json-schema.org/draft/2020-1
 | `api/guest/v1/error.json` | The error of an answer |
 | `api/guest/v1/schema.go` | Puts the schemas into the binary |
 | `api/guest/v1/types.gen.go` | The Go types, generated by `internal/apigen` with `oapi-codegen`. They aren't in Git |
-| `internal/support/guestconn/` | The handshake and the frames of the guest connection, for both sides |
-| `internal/adapter/inbound/guestconn/` | The host's end of the guest connection |
+| `internal/support/guestconn/` | The handshake and the frames of the guest-proxy connection, for both sides |
+| `internal/adapter/inbound/guestconn/` | The host's end of the guest-proxy connection |
 | `internal/adapter/supervisor/` | The supervisor's part, which keeps the only session of a guest and starts its container. It also passes on commands |
-| `internal/guest/hostconn/` | The guest's end of the guest connection |
+| `internal/guest/hostconn/` | The guest's end of the guest-proxy connection |
 | `internal/support/wire/` | Scan and strict decoding, for both sides |
 | `internal/support/wire/guestrules/` | The rules in Go, for both sides |
 | `internal/support/wirecheck/` | The schema check with [`google/jsonschema-go`](https://github.com/google/jsonschema-go), for the host only |
@@ -1049,7 +1051,7 @@ The paths and the base of each `$id`, `https://schemas.afakt.dev/guest/v1/` are 
 - **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object in a guest message does.
 - **The schemas are in the binary.** A `$ref` can't reach a file or the network.
 - **A length counts characters, and not bytes.** The 64 KiB of the message limit the bytes.
-- **Not tried yet:** the same schemas on the supervisor connection.
+- **Not tried yet:** the same schemas on the proxy-server connection.
 
 **The generator only knows these keywords:**
 
@@ -1090,7 +1092,7 @@ A map has no `properties`, `required`, or `minProperties`. The published schema 
 
 ## Versions
 
-**The guest agent, the supervisor, and the proxy come from the same release.** The guest agent isn't part of the VM image. The supervisor puts its own copy into the [files that the guest boots from](vm-images.md#files-from-the-host). When somebody updates afakt, a running workload keeps all three until it ends.
+**The guest agent, the supervisor, and the proxy come from the same release.** The guest agent isn't part of the VM image. The supervisor puts its own copy into the [files that the guest boots from](vm-images.md#files-from-the-host). When somebody updates afakt, a running workload keeps all three until it ends. A [suspended one](instances.md#idle-conversations) can't go on with the supervisor of another release. The worker then deletes its saved memory, and the next instance boots from its disks.
 
 For that reason, afakt has no code for two ends that don't match:
 
@@ -1104,9 +1106,9 @@ The VM image does have a release of its own. [VM images](vm-images.md#contract-w
 
 ## When something fails
 
-![The guest agent dials and does TLS with a certificate on each end. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
+![The guest agent dials and does TLS, in which it checks the host's certificate of the workload. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
 
-**Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, a newer session takes over before the control stream has opened, or the guest breaks the protocol or goes over a limit on what it sends. Silence doesn't end it. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the workload counts as `lost`.
+**Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, a newer session takes over before the control stream has opened, or the guest breaks the protocol or goes over a limit on what it sends. Silence doesn't end it. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the instance counts as `Lost`.
 
 | Who | What happens when a session ends |
 | --- | --- |
@@ -1116,7 +1118,7 @@ The VM image does have a release of its own. [VM images](vm-images.md#contract-w
 | Work that a call has started | Goes on to its end, such as a setup script. The guest keeps the answer |
 
 - **The watchdog runs until the host accepts a control stream,** and connections that don't get that far have no effect on it.
-- **After another boot ID,** nothing continues. Every open call fails with `guest_rebooted`, and the workload is `lost` (proposed).
+- **After another boot ID,** nothing continues. Every open call fails with `guest_rebooted`, and the instance is `Lost` (proposed).
 
 After the new hello with the same boot ID, the proxy goes in this order:
 
@@ -1129,7 +1131,7 @@ After the new hello with the same boot ID, the proxy goes in this order:
 | A task that has started | `attach`, from the position after the last byte. Each byte arrives once |
 | A start of a task or container without an answer | The same call with the same ID |
 | `workspace.hydrate` | The same call with the same ID. The guest returns results from memory or from `hydrated.json`, or once the work has finished. A fetch that was running fails with the session, and the call with it. If the notification went out on the dead connection, it sends it again |
-| `workspaceDiff`, `extractChanges`, `workspace.archive`, `writeRunFiles`, `workspace.export`, and the reading `fs.*` calls | A new call with a new tunnel. A transfer always starts from the beginning |
+| `workspaceDiff`, `extractChanges`, `workspace.archive`, `workspace.export`, and the reading `fs.*` calls | A new call with a new tunnel. A transfer always starts from the beginning |
 | `workspaceStatus`, `signal`, `shutdown`, and other calls that are safe to repeat | A new call |
 | `watchPorts`, `fs.watch` | A new watch. Its result replaces the list on the host. For files, the client lists them again |
 | `openPort` | Nothing. The connection is gone, and the client connects again |
@@ -1164,12 +1166,12 @@ Each violation ends the session, and gets an [audit record](../audit/actions.md#
 
 ## Tests that have to pass
 
-Most of them need a hostile guest: a program that completes authentication and then breaks one rule. It runs on each hypervisor. The third column says what a prototype has shown, using a local connection without a virtual machine.
+Most of them need a hostile guest: a program that completes the handshake and then breaks one rule. It runs on each hypervisor. The third column says what a prototype has shown, using a local connection without a virtual machine.
 
 | Test | What has to happen | Prototype |
 | --- | --- | --- |
 | **Setup** | | |
-| One connection stops before TLS, and one shows a wrong certificate | An honest guest still authenticates at once | The refusal of a wrong certificate passed on the main branch. The times come from a prototype with a shared secret instead of certificates: 0 ms, and 3.9 s without the rule |
+| One connection stops before TLS, and another breaks off in the handshake | An honest guest still gets its session at once | The refusal of a wrong certificate from the guest passed on the main branch. The times come from a prototype with a shared secret instead of certificates: 0 ms, and 3.9 s without the rule |
 | A guest that doesn't offer the hybrid key exchange | The host refuses it | Not tested |
 | 8 more connections with 100 unfinished hellos each | The host refuses them all, and the number of goroutines goes back to normal | Passed |
 | A second hello | `409` | Passed |
@@ -1218,7 +1220,7 @@ Most of them need a hostile guest: a program that completes authentication and t
 
 ## In the first iteration
 
-Local workloads on a Mac use this connection. [The path of a command](command-path.md) follows a command through it. The supervisor itself reads the guest's messages, because there's no proxy yet.
+On `main`, local workloads on a Mac use this connection. [The path of a command](command-path.md) traces it. These have no proxy yet, and the supervisor reads the guest's messages itself.
 
 At the host's end are sessions, calls on the control stream, and the two streams of a task. On its side, the guest opens a session, and returns results for the host's calls, at most 16 at once. For each connection of a program, the guest opens a network tunnel with `CONNECT`. The supervisor connects it to a public address, or to the model proxy for `llm.afakt.internal` in a workload with an LLM profile. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
 
@@ -1253,14 +1255,12 @@ The guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-gue
 
 ## Open questions
 
-- **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. Since a launch is also a main process, a workload with a large number of containers could use up the streams for tasks and cause `exec` to fail. Recommendation: a row of 32 streams for main processes. Give one to each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload spec](spec/rules.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
-- **How does a guest agent keep its key when it restarts?** Until that's decided, and so in the first version, a crash of the guest agent [ends the workload](vm-init.md#guest-agent-crashes). [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
-- **Can the host replace the key of a running guest?** Recommendation: yes, and never after a quarantine. Nobody has designed the call.
+- **Do main processes need streams of their own?** Their output goes over the guest-proxy connection too, and the table in [Streams](#streams) counts none for them. Since a launch is also a main process, a workload with a large number of containers could use up the streams for tasks and cause `exec` to fail. Recommendation: a row of 32 streams for main processes. Give one to each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload spec](spec/rules.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends a high number of `WINDOW_UPDATE` frames, which count. In an earlier measurement before the host tracked abandoned call IDs, dropped messages at a high rate slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed, and a burst below 200 would have ended it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a small number of milliseconds.
 - **What happens to news from a watch after the host has ended it?** The guest can send it before it reads `unwatchPorts` or `fs.unwatch`, and an honest guest would then lose its session. Recommendation: a watch ends for the host when the guest's answer to that call arrives. After its answer, the guest doesn't send news of the watch anymore. Until then, news still counts, within its rate. News after the answer ends the session.
-- **Do all methods get a group in their names?** `workspace.hydrate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
+- **Do all methods get a group in their names?** `workspace.hydrate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
 - **Which tunnels need two streams for data in both directions?** A task has two. Recommendation for ports: one at first. The pair would count as one of its 32. Decide when somebody measures a port that stops because of it.
 - **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.
 - **How do events from an agent's harness get to the host?** They could be another status on channel 3 of the launch, or a notification. Recommendation: channel 3. The log then keeps them in order with the output, and `attach` repeats them. The schema has to be there before the server reads them.
 - **How does the server learn which input reached an agent's program before a break?** This page doesn't answer that, and sending input twice could repeat a request. Recommendation: answer it together with the events, before the first agent session.
-- **Which schemas and hello does the supervisor connection use?** Its control stream and its tunnels work like the ones here, and that's settled. Recommendation: the same schemas for the calls that go through to the guest, and a hello of its own. Nobody has tried it.
+- **Which schemas and hello does the proxy-server connection use?** Its control stream and its tunnels work like the ones here, and that's settled. Recommendation: the same schemas for the calls that go through to the guest, and a hello of its own. Nobody has tried it.

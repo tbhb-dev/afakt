@@ -30,6 +30,5 @@ cluster.route -> cluster.server
 cluster.server -> services.postgres
 cluster.server -> services.temporal
 cluster.server -> services.nats
-host.worker -> services.temporal: polls for jobs
-host.worker -> cluster.server: link (proposed) {style.stroke-dash: 4}
+host.worker <-> cluster.server: reports, reservations, and stops (proposed) {style.stroke-dash: 4}
 host.sup -> cluster.server: link (proposed) {style.stroke-dash: 4}

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Answer
+x-afakt-id: 01mb286yk5f1grj34j8689zh8p
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-attribute:
+  kind: core
+  from: >-
+    Planned as `answer` of a launch below its task or conversation (a conversation's launch has one for each turn), see
+    the [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet

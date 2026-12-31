@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_binary(
+    name = "afakt-server-next",
+    embed = [":afakt-server-next_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    # The macOS keychain needs cgo.
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    visibility = [
+        "//:__pkg__",
+        "//deploy:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# The tests that start the server run this one, on every system. Without cgo it has no
+# driver for the Mac's keychain, so no test reaches the person's.
+go_binary(
+    name = "afakt-server-next_pure",
+    testonly = True,
+    embed = [":afakt-server-next_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    pure = "on",
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# Neither program runs here, so nothing reaches a keychain.
+sh_test(
+    name = "keychain_test",
+    srcs = ["keychain_test.sh"],
+    args = [
+        "$(rootpath :afakt-server-next)",
+        "$(rootpath :afakt-server-next_pure)",
+    ],
+    data = [
+        ":afakt-server-next",
+        ":afakt-server-next_pure",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+go_library(
+    name = "afakt-server-next_lib",
+    srcs = [
+        "config.go",
+        "connections.go",
+        "main.go",
+        "modules.go",
+        "run.go",
+        "temporal.go",
+        "web.go",
+        "worker.go",
+        "workloads.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    deps = [
+        "//internal/httpapi/agents",
+        "//internal/httpapi/models",
+        "//internal/httpapi/secrets",
+        "//internal/httpapi/system",
+        "//internal/httpapi/worker",
+        "//internal/httpapi/workers",
+        "//internal/httpapi/workload",
+        "//internal/httpapi/workloads",
+        "//internal/modules/agents/afaktserver",
+        "//internal/modules/audit/afaktserver",
+        "//internal/modules/forge/afaktserver",
+        "//internal/modules/github",
+        "//internal/modules/github/afaktserver",
+        "//internal/modules/models",
+        "//internal/modules/models/afaktserver",
+        "//internal/modules/projects",
+        "//internal/modules/projects/afaktserver",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/actions",
+        "//internal/modules/secrets/afaktserver",
+        "//internal/modules/web",
+        "//internal/modules/web/afaktserver",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/afaktserver",
+        "//internal/platform/cli",
+        "//internal/platform/cli/service",
+        "//internal/platform/config",
+        "//internal/platform/database",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/events",
+        "//internal/platform/events/nats",
+        "//internal/platform/events/relay",
+        "//internal/platform/health",
+        "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/signals",
+        "//internal/platform/ownership",
+        "//internal/platform/privatefolder",
+        "//internal/platform/program",
+        "//internal/platform/telemetry",
+        "//internal/platform/temporalserver",
+        "//internal/platform/webroutes",
+        "//vendor/github.com/spf13/cobra",
+        "//vendor/github.com/spf13/pflag",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
+    ],
+)
+
+go_test(
+    name = "afakt-server-next_test",
+    size = "medium",
+    srcs = [
+        "agents_test.go",
+        "events_test.go",
+        "main_test.go",
+        "modules_test.go",
+        "platform_test.go",
+        "process_test.go",
+        "routes_test.go",
+        "temporal_test.go",
+        "web_test.go",
+        "workers_test.go",
+        "workload_list_test.go",
+        "workloads_test.go",
+    ],
+    data = [
+        ":afakt-server-next_pure",
+        "//cmd/afakt-next",
+    ],
+    embed = [":afakt-server-next_lib"],
+    env = {
+        "AFAKT_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-next)",
+        "AFAKT_SERVER_NEXT_TEST_BIN": "$(rootpath :afakt-server-next_pure)",
+    },
+    rundir = ".",
+    deps = [
+        "//internal/modules/github",
+        "//internal/modules/projects",
+        "//internal/modules/secrets",
+        "//internal/modules/web",
+        "//internal/platform/cli",
+        "//internal/platform/database",
+        "//internal/platform/database/databasetest",
+        "//internal/platform/events/nats",
+        "//internal/platform/osdrivers/callerstest",
+        "//internal/platform/osdrivers/files/filestest",
+        "//internal/platform/osdrivers/process",
+        "//internal/platform/osdrivers/process/processtest",
+        "//internal/platform/osdrivers/shortfolder/shortfoldertest",
+        "//internal/platform/osdrivers/sockets",
+        "//internal/platform/osdrivers/webapp/webapptest",
+        "//internal/platform/temporalserver",
+        "//internal/platform/testutil",
+        "//internal/platform/typeid",
+        "//sdk/go",
+        "//sdk/go/agents",
+        "//sdk/go/common",
+        "//sdk/go/models",
+        "//sdk/go/secrets",
+        "//sdk/go/system",
+        "//sdk/go/worker",
+        "//sdk/go/workload",
+        "//sdk/go/workloads",
+        "//vendor/github.com/nats-io/nats.go/jetstream",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/workflow",
+    ],
+)

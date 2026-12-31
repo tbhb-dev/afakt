@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Message state
+x-afakt-id: 01mb2j8sjsfamsse0hxggwn5p5
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as `state` of each message in `GET /api/v1/agent-conversations/{id}/messages`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet
+  values:
+    Queued:
+      words: Queued
+      means: It waits for a turn.
+    Delivered:
+      words: Delivered
+    Answered:
+      words: Answered
+    Interrupted:
+      words: Interrupted
+      means: Something stopped its turn. After a crash, afakt doesn't send it again.
+    Refused:
+      words: Refused

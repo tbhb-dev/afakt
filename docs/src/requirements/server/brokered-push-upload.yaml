@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bb1pf0zsegm2afqbt811
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a request is the upload of a Git push, and no `gitPush` entry covers it"
+  system: server
+  shall: "not add a credential to it"
+x-afakt-reason: "A token may be able to write, and a prefix that a person wrote for reading would otherwise allow a push too."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  prefix:
+    method: test
+    level: part
+    shows: "With an `http` entry whose prefix covers a repository, and also in other spellings of `git-receive-pack`, the site receives the upload of a push without a credential."
+  read-only-kind:
+    method: test
+    level: whole
+    shows: "A workload with an entry that reads a repository runs `git push` with a token that could write. The forge refuses it."

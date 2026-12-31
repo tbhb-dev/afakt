@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:a0ecb0699f263ff2
     at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-31"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
@@ -18,30 +18,31 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-afakt plans joining with a grant, so workers don't join a server today. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
+afakt plans joining with a worker token, so workers don't join a server today. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
 
 ## Embedded mode
 
-One machine runs one `afakt-server`, which embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. Embedded mode is always one server.
+In embedded mode, one `afakt-server` runs SQLite, Temporal, and NATS. Its API listens on loopback and a local socket.
 
 Under `nats/` in the server's data folder, NATS keeps the stream for external events and the `AFAKT_CONTENT` bucket in files. Without a data folder, NATS uses a temporary one that it removes at shutdown. In the bucket are uploaded inputs and the output that workers sent, with a record of each one in the database.
 
-If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a grant on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). A workload with `--local` doesn't need a worker.
+If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a [worker token](../../rfcs/0023-spiffe-identities/joining.md) on the server and gives it to the worker, which then joins like any other. The server schedules workloads on that worker the same way it schedules workloads on another machine.
 
 ## Hosted mode
 
-![Clients connect to the servers through the ingress gateway. Workers and workload supervisors connect to the servers through a TCP passthrough link balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
+![Clients connect to the servers through the ingress gateway. Workers send reports to the servers through a TCP passthrough connection balancer, and reservations and stops come back. Workload supervisors use it too. Values and rules come down to them, and records go back. Each supervisor passes sockets, keys, and values to its proxy. The guest connects to the proxy, which connects to sites on the Internet and to a server through the balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
 
 - **Servers.** One or more `afakt-server` processes behind the ingress gateway. Any server can serve any request. The design proposes active-active servers in one region and requires at least failover.
 - **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream. On creation, afakt requests three copies of `AFAKT_CONTENT`. An existing bucket keeps its number of copies.
 - **Ingress gateway.** The front door for the web UI, the command-line tool, session attach, previews and sign-in, with no stickiness.
-- **Link balancer.** TCP passthrough for worker links and supervisor links, so mutual Transport Layer Security (TLS) ends at a server. Each link's hello raises a counter, and the server holding the older count closes its copy (proposed).
+- **Connection balancer.** TCP passthrough for worker-server, supervisor-server, and proxy-server connections, so Transport Layer Security (TLS) ends at a server. A worker shows a certificate. Later, a supervisor and its proxy each show a [token for one service](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#services-and-addresses). Each connection's hello raises a counter, and the server holding the older count closes its copy (proposed).
+- **Addresses.** In the design, each service of the server, such as the worker API and the workload API, has [a listener and an address of its own](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#services-and-addresses).
 - **Telemetry.** Servers export OpenTelemetry data to the operator's own stack.
 - **Identity.** afakt's own certificate authority and one trust domain per deployment. Each server needs its own intermediate before a second server runs.
 
 ## Worker hosts
 
-Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a confined child, `afakt-workload-proxy`, that reads what the guest sends. On macOS a custom sandbox profile confines the child. A worker restart leaves the supervisor running. [Supervision](workloads/supervision.md#start) says how it stays on each system, and [how the next worker adopts it](workloads/supervision.md#adoption).
+Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a child, `afakt-workload-proxy`. The child is the one that reads hostile data. It connects to sites, and it has a connection of its own to the server. In RFC-0019's [first version](../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), that connection and the supervisor's are the server's Unix socket, used as the same user, and the proxy has no sandbox. A later step confines it, on macOS with a custom sandbox profile. After a restart of the worker, the supervisor still runs. [Supervision](workloads/supervision.md#start) says how it stays on each system, and [how the next worker adopts it](workloads/supervision.md#adoption).
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
@@ -50,14 +51,14 @@ Workers run directly on their hosts, not in containers, because they start light
 | Disk hot-attach | USB mass storage | Proposed: virtio block, added over the API socket | Small Computer System Interface (SCSI) |
 | Guest socket | vsock | Proposed: vsock, through a Unix socket | hvsock |
 | Copy-on-write clone | `clonefile` | `FICLONE`, falling back to `copy_file_range` | ReFS block clone |
-| Secret store | Keychain | Secret Service. A file store for daemons is open. | Credential Manager |
+| Secret store | Keychain | Secret Service (proposed). A daemon encrypts in the database, with a key file. | Credential Manager |
 | Service manager | launchd | systemd | Windows service manager |
 
-A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It joins with a single-use, short-lived grant, then keeps an enrollment key and renews its certificate over the worker link.
+A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It joins with a single-use, short-lived worker token, then keeps a lasting key and renews its certificate with the server.
 
 On amd64, one guest kernel boots under `cloud-hypervisor` and Firecracker alike, through Advanced Configuration and Power Interface (ACPI) tables and Peripheral Component Interconnect (PCI) devices. CI boots it on both, so a later Firecracker driver can reuse it.
 
-As a direction, `afakt workload` commands with `--local` start `afakt-workload` on this machine directly. The server, a worker, Temporal, and the database take no part.
+A developer who runs workloads on one computer starts an embedded server and a worker beside it. The command-line tool sends requests to the server, and the worker claims reservations there.
 
 ## Inference servers
 
@@ -70,5 +71,5 @@ Besides local development, afakt runs in two shared environments, `dqt` and `prd
 ## Releases and updates
 
 - **Releases.** Every push to `main` produces a signed development release with a signed tag. It contains every afakt binary, the web UI, and the container images. Each artifact gets a keyless cosign signature, and macOS binaries get Developer ID signing and notarization. Guest images come as signed sets, and a worker verifies each set before it boots them.
-- **Updates.** A server host pulls the newest release on a timer, or through `afakt self-update`, unless its pin file specifies a version. Rolling back means pinning the previous release. Workers follow the server's desired version, and the server downloads their release. It accepts workers at its own version and the one before. Who sets the desired version is open.
+- **Updates.** A server host pulls the newest release on a timer, or through `afakt self-update`, unless its pin file specifies a version. Rolling back means pinning the previous release. Workers follow the server's desired version, and the server downloads their release. The scheduler assigns new workloads to workers on the server's version. Who sets the desired version is open.
 - **Handover.** On macOS and Linux, a process upgrades in place by handing its listening sockets to its successor. On Windows, the listeners close and reopen, and clients retry. See [the upgrade scenario](06-runtime-view.md#upgrade).

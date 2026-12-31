@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -52,9 +53,9 @@ func New(codex vendortool.Vendor) *Provider { return &Provider{codex: codex} }
 // Only the files under .codex say what happened, so a new sign-in isn't lost if Codex then
 // fails or hangs, or stops between writing .auth-* and renaming it to auth.json.
 func (p *Provider) Refresh(
-	ctx context.Context, home string, value secret.Bytes,
+	ctx context.Context, home string, data secret.Data,
 ) (secret.Result, error) {
-	raw := value.Reveal()
+	raw := []byte(data.Text(secret.CodexLogin.Field()))
 
 	old, err := readSignIn(raw)
 	if err != nil {
@@ -143,7 +144,8 @@ func renewed(home string, old signIn) (secret.Result, error) {
 
 	var res secret.Result
 
-	res.Value, res.AccessExpires = secret.NewBytes(best), bestExp
+	res.Data = secret.TextData(secret.CodexLogin.Field(), string(best))
+	res.AccessExpires = bestExp
 
 	return res, nil
 }
@@ -223,7 +225,8 @@ func parseRenewed(file *os.File, old signIn) ([]byte, time.Time) {
 	}
 
 	data, err := io.ReadAll(io.LimitReader(file, signInLimit+1))
-	if err == nil && len(data) <= signInLimit {
+	// A file that isn't UTF-8 can't be a field of data, and nothing repairs it.
+	if err == nil && len(data) <= signInLimit && utf8.Valid(data) {
 		_, acct, exp, parseErr := secret.ParseCodexLogin(data)
 		if parseErr == nil && acct == old.account && exp.After(old.expiry) {
 			return data, exp
@@ -237,11 +240,11 @@ func fail(code secret.Code, detail string) error {
 	return &secret.Error{Code: code, Detail: detail}
 }
 
-// Clean keeps every byte of the file. Check says whether afakt can use it.
-func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+// Complete keeps every byte of the file. Check says whether afakt can use it.
+func (*Provider) Complete(data secret.Data) (secret.Result, error) {
 	var result secret.Result
 
-	result.Value = value
+	result.Data = data
 
 	return result, nil
 }
@@ -249,11 +252,11 @@ func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
 // Check reads the file locally and sends nothing to ChatGPT. It reports no end, because
 // the server renews the access token, whose end isn't the sign-in's.
 func (*Provider) Check(
-	_ context.Context, _ string, value secret.Bytes,
+	_ context.Context, _ string, data secret.Data,
 ) (secret.Account, error) {
 	var account secret.Account
 
-	raw := value.Reveal()
+	raw := []byte(data.Text(secret.CodexLogin.Field()))
 
 	_, err := readSignIn(raw)
 

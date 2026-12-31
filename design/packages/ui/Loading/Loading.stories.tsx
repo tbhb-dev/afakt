@@ -3,6 +3,8 @@ import React from 'react'
 import { useState } from 'react'
 import { Screen, Work, Count } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
+import { ContentSkeleton } from '../ContentSkeleton/ContentSkeleton'
+import { Spinner } from '../Spinner/Spinner'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { SbC09PatternsRun as run, SbC09PatternsJobs as jobs } from '@afakt/fixtures'
 export default {
@@ -80,11 +82,7 @@ function ReplayRead({
           <section className="cell" aria-busy={busy}>
             <h2>Factory · Replay runs</h2>
             {phase === 'First load' ? (
-              <div aria-hidden className="stack">
-                {jobs.slice(0, 2).map(([name]) => (
-                  <div className="cell" key={name} />
-                ))}
-              </div>
+              <ContentSkeleton />
             ) : (
               <>
                 {phase === 'Partial' && (
@@ -140,9 +138,10 @@ function ReplayRead({
               {phase === 'Uncertain write' && (
                 <Button onClick={() => set('Receipt')}>Find receipt</Button>
               )}
-              {phase === 'Ready' && (
+              {(phase === 'Ready' || phase === 'Refreshing') && (
                 <Button onClick={() => set('Refreshing')}>Refresh</Button>
               )}
+              {phase === 'Refreshing' && <Spinner label="Refreshing" />}
             </div>
           </section>
           <section className="cell">

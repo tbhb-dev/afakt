@@ -26,7 +26,7 @@ The web UI shows what afakt is doing, in a browser. It's a single-page app, and 
 - **The [backend for frontend](bff.md) is a part of `afakt-server`,** with a listener of its own. It sends the page and checks where each request comes from. It refuses every route that isn't on its list.
 - **[Nobody signs in](auth.md#without-a-sign-in) at first.** The web UI can't change anything, and people can open it on a private network only. Launches, secrets, and every change stay on the Unix socket.
 - **[A sign-in](auth.md) comes next.** It's designed here, so that the first version doesn't get in its way.
-- **The design of a screen comes first,** as an experience with its objects. These pages only say how it's built.
+- **The design of a screen comes first,** as an experience with its objects. These pages only say how it's built. [Propose a screen with a mockup](../../../processes/knowledge-management/web-ui-mockups.md) says when that design needs an RFC.
 
 ## Where it runs
 
@@ -45,8 +45,8 @@ It goes through every layer once, from the browser to the use cases, and only re
 
 | Screen | Shows | From |
 | --- | --- | --- |
-| Server | The server's version, and which of its checks pass | `GET /api/v1/version` (new) and `GET /api/v1/health` |
-| LLM profiles | Each profile's provider and name, whether it's ready, and why not. Also the name of its secret and its dates | `GET /api/v1/llm-profiles` |
+| Server | The server's version, and which of its checks pass | `GET /api/v1/system/version` and `GET /api/v1/system/health` |
+| LLM profiles | Each profile's provider and name, whether it's ready, and why not. Also the name of its secret and its dates | After sign-in and with its API path in the SDK |
 
 People see the server's screen first, because it has something to show everywhere. Without a Unix socket, a server can't create an LLM profile, so its list is often empty.
 
@@ -77,7 +77,7 @@ These rules are new or change with this design:
 | [`typescript-boundaries-011`](../../../../../../rules/engineering/typescript/boundaries.yaml#typescript-boundaries-011) | New | A list says what each folder may import, from the first commit |
 | [`typescript-boundaries-012`](../../../../../../rules/engineering/typescript/boundaries.yaml#typescript-boundaries-012) | New | The rules about the structure have no exceptions |
 | [`web-042`](../../../../../../rules/engineering/web.yaml#web-042) | New | The entry file only wires the app together |
-| [`web-043`](../../../../../../rules/engineering/web.yaml#web-043) | New | Only `src/api/` talks to the server |
+| [`web-043`](../../../../../../rules/engineering/web.yaml#web-043) | New | The browser app sends requests through the SDK client in `src/shared/api/` |
 | [`web-003`](../../../../../../rules/engineering/web.yaml#web-003) | Changed | Each object of the product has one folder, with the object's name |
 | [`web-007`](../../../../../../rules/engineering/web.yaml#web-007) | Changed | A loader and its screen read the same entry of the cache |
 | [`web-032`](../../../../../../rules/engineering/web.yaml#web-032) | Changed | Only inline scripts need a hash, because the app's scripts are files of its own |

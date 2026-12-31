@@ -26,4 +26,4 @@ x-afakt-verification:
     level: whole
     platforms:
       - macOS
-    shows: After an update to a newer release, a model request with the same profile works without a new sign-in.
+    shows: After an update to a newer release, a model request with the same profile works without a new sign-in. The one exception is the update that gave a secret `data` in place of `value`, after which a person signs in once more.

@@ -27,7 +27,7 @@ This page lists what the [problem workflow](index.md) calls, what it waits for, 
 | `GiveTurnBack` | Ends the turn, if no agent of the problem is at work, and wakes the next problem | The turn is free already |
 | `MayStart`, `OpenReview`, `Ask` | The same as [for a work item](../../../work-management/workflows/work-item/activities.md#activities) | |
 | `CreateAgent`, `Wait`, `Send` | The [calls for an agent](../common-rules.md#agents) | They find the agent or the launch of that step |
-| `RecordAgent` | Writes the ID of the agent for `investigate` or `verify` to the problem, and the link to the launch | It finds the ID and the link |
+| `RecordAgent` | Writes the ID of the agent for `investigate` or `Verify` to the problem, and the link to the launch | It finds the ID and the link |
 | `StoreExplanation` | [Checks what a launch left](investigation.md#results-of-an-investigation), and stores it as a version. It stores a workaround and a proposal next to it | It finds the version of that launch |
 | `AddCase` | [Moves a case that doesn't fit](investigation.md#results-of-an-investigation) to another problem | The case has left this one already |
 | `OpenFixes` | Writes the work items for which there's room, in one transaction | It finds the item for that version and cause |

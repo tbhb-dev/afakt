@@ -41,7 +41,7 @@ The use cases don't know which store they have:
 | `List(prefix)` | Returns names, sizes, and times |
 | `Status()` | Says whether the store works, and how much room is left if it knows |
 
-The errors are `not-found`, `unavailable`, `denied`, and `full`. As for the [secret store](../secrets/stores.md#interface), one suite of tests runs against both, so that a use case never has to care which of them a server has.
+The errors are `NotFound`, `unavailable`, `denied`, and `full`. As for the [secret store](../secrets/stores.md#interface), one suite of tests runs against both, so that a use case never has to care which of them a server has.
 
 | | Folder | S3 |
 | --- | --- | --- |
@@ -114,7 +114,7 @@ A workflow runs once a day. It removes each content that no version has, once it
 | The publish commits | A version has the content, and the daily run skips it |
 | The daily run sets `deleting` | The publish waits until the row is gone, and adds a new one. Then it stores the file again |
 
-**If `Delete` doesn't get an answer,** the row stays in `deleting`, and the server tries again. After such a case, it keeps the row for one more hour, and a publish of the same content fails with `store-unavailable` until then. The first request could otherwise arrive late, and remove the new file.
+**If `Delete` doesn't get an answer,** the row stays in `deleting`, and the server tries again. After such a case, it keeps the row for one more hour, and a publish of the same content fails with `StoreUnavailable` until then. The first request could otherwise arrive late, and remove the new file.
 
 **The time without a version starts** when somebody deletes an artifact, or when a version goes because of `keep_versions`.
 

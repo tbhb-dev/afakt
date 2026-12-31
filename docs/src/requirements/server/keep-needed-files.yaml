@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppxxf3trqbrayzvy3fxw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload still needs files whose retention time has passed
+  system: server
+  shall: keep them, whatever their age
+x-afakt-reason: A deletion that takes files away from waiting work destroys that work.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  suspended:
+    method: test
+    level: part
+    shows: A workload with a suspended instance keeps its disks, even past their retention time.
+  waiting-on-snapshot:
+    method: test
+    level: part
+    shows: A snapshot past its time stays while a workload that starts from it waits.
+  blocked:
+    method: test
+    level: part
+    shows: The disks of a `Blocked` workload stay.

@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "temporalserver",
+    srcs = [
+        "config.go",
+        "doc.go",
+        "history.go",
+        "running.go",
+        "server.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/temporalserver",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/atomicfile",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/log",
+        "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/go.temporal.io/server/common/authorization",
+        "//vendor/go.temporal.io/server/common/cluster",
+        "//vendor/go.temporal.io/server/common/config",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/membership/static",
+        "//vendor/go.temporal.io/server/common/persistence/sql/sqlplugin",
+        "//vendor/go.temporal.io/server/common/persistence/sql/sqlplugin/sqlite",
+        "//vendor/go.temporal.io/server/common/primitives",
+        "//vendor/go.temporal.io/server/common/testing/freeport",
+        "//vendor/go.temporal.io/server/schema/sqlite",
+        "//vendor/go.temporal.io/server/temporal",
+    ],
+)
+
+go_test(
+    name = "temporalserver_test",
+    srcs = [
+        "config_internal_test.go",
+        "export_test.go",
+        "history_internal_test.go",
+        "polling_test.go",
+        "restart_test.go",
+        "running_test.go",
+        "server_test.go",
+        "start_test.go",
+    ],
+    embed = [":temporalserver"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/log",
+        "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/go.temporal.io/sdk/workflow",
+        "//vendor/go.temporal.io/server/common/config",
+    ],
+)

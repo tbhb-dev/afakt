@@ -31,7 +31,7 @@ This page is for people and agents who build the commands or the gateway. The [m
 ## Rules
 
 - **afakt doesn't switch to something else.** A locked keychain doesn't send a secret to a file, and a missing secret doesn't make the gateway use another one.
-- **An error never contains a value** or text from the vendor's tool.
+- **An error never contains a value** or text from the vendor's tool. About [`data`](types.md#data), the message gives a field and a rule, with the code `value-invalid`.
 - **A message ends with what to do next,** such as the whole command `afakt secret rotate codex-primary`.
 - **After a failed `rotate`, the old value remains.** After a failed `create`, the name is still free.
 
@@ -67,7 +67,7 @@ The gateway answers in the form of Anthropic's errors. Claude Code and Codex bot
 | Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-locked` | Yes |
 | Store didn't answer in time, and the gateway doesn't have the value in memory | `503`, `secret-store-unanswered` | Yes |
 | Secret expired or revoked | `403`, `secret-needs-rotation` | Yes |
-| Secret's value missing from the store | `403`, `secret-missing` | Yes |
+| Secret's value missing from the store, or saved before a secret had `data` | `403`, `secret-missing` | Yes |
 | Vendor refuses the secret with a `401` | The vendor's own answer | No |
 | Secret [deleted](rotation.md#deletion) during the launch | `403`, `secret-not-found` | Yes |
 

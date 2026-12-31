@@ -218,7 +218,6 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	server.Stops = &stopsFake{stops: nil, grace: 0, err: ask.fails}
 	server.Content = contentOver(&contentFake{nil, nil, ask.fails, nil, 0})
 	server.Requests, server.Checks = new(Requests), health.Checks{}
-	server.Webhook = http.NotFoundHandler()
 	recorder := httptest.NewRecorder()
 
 	handler, err := server.routes(t.Context(), slog.New(slog.DiscardHandler))

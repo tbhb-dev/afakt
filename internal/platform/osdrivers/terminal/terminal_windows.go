@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package terminal
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	console "github.com/charmbracelet/x/windows"
+)
+
+var (
+	_           error = windows.Errno(0) // errortype: windows.Errno is compared by value.
+	errConsole        = errors.New("console input error")
+	errNoDriver       = fmt.Errorf(
+		"prompts on Windows aren't supported yet: %w",
+		errors.ErrUnsupported,
+	)
+)
+
+func check(terminal int) error {
+	var mode uint32
+
+	err := windows.GetConsoleMode(windows.Handle(terminal), &mode)
+	if err != nil {
+		return fmt.Errorf("check console: %w", err)
+	}
+
+	return nil
+}
+
+func read(terminal int, wait time.Duration, buf []byte) (int, error) {
+	return decode(input{handle: windows.Handle(terminal)}, wait, buf)
+}
+
+func keepLines(int) error { return nil }
+
+func obeyEscapes(terminal int) (func() error, error) {
+	const wanted = windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING
+
+	var before uint32
+
+	handle := windows.Handle(terminal)
+
+	err := windows.GetConsoleMode(handle, &before)
+	if err == nil {
+		err = windows.SetConsoleMode(handle, before|wanted)
+	}
+
+	if err != nil {
+		return func() error { return nil }, fmt.Errorf(
+			"turn on the console's escape codes: %w",
+			err,
+		)
+	}
+
+	return func() error { return windows.SetConsoleMode(handle, before) }, nil
+}
+
+func childSignal() os.Signal { return nil }
+
+func resizeSignal() os.Signal { return nil }
+
+func checkChild(*os.Process) (bool, error) { return false, errNoDriver }
+
+// input is the queue of a console.
+type input struct{ handle windows.Handle }
+
+func (input) now() time.Time { return time.Now() }
+
+func (i input) wait(limit time.Duration) (bool, error) {
+	event, err := windows.WaitForSingleObject(i.handle, milliseconds(limit))
+	if err != nil {
+		return false, fmt.Errorf("wait for console input: %w", err)
+	}
+
+	return event == windows.WAIT_OBJECT_0, nil
+}
+
+func (i input) queued() (uint32, error) {
+	var count uint32
+
+	err := windows.GetNumberOfConsoleInputEvents(i.handle, &count)
+	if err != nil {
+		return 0, fmt.Errorf("count console input: %w", err)
+	}
+
+	return count, nil
+}
+
+func (i input) peek() (rune, uint16, error) { return i.first(console.PeekConsoleInput) }
+
+func (i input) drop() error {
+	_, _, err := i.first(console.ReadConsoleInput)
+
+	return err
+}
+
+// first gets the first event with call, and returns the UTF-16 unit and the repeat count
+// of a key press or a release of Alt, or zeros for any other event.
+func (i input) first(
+	call func(console.Handle, *console.InputRecord, uint32, *uint32) error,
+) (rune, uint16, error) {
+	var (
+		record console.InputRecord
+		count  uint32
+	)
+
+	err := call(i.handle, &record, 1, &count)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%w: %w", errConsole, err)
+	}
+
+	if count == 0 {
+		return 0, 0, errConsole
+	}
+
+	key := record.KeyEvent()
+	// A character that no key of the layout has, such as one of a paste, can come with
+	// the release of Alt, as after Alt and its number on the number pad.
+	released := !key.KeyDown && key.VirtualKeyCode != windows.VK_MENU
+	if record.EventType != console.KEY_EVENT || released {
+		return 0, 0, nil
+	}
+
+	return key.Char, key.RepeatCount, nil
+}
+
+// milliseconds rounds limit up, and never returns [windows.INFINITE].
+func milliseconds(limit time.Duration) uint32 {
+	const most = (windows.INFINITE - 1) * time.Millisecond
+
+	return uint32((min(max(limit, 0), most) + time.Millisecond - 1) / time.Millisecond)
+}

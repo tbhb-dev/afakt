@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb24ppxye2nvhej8betrammr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a task goes on after a crash, a provider's limit, or an outage
+  system: server
+  shall: give the new launch what the task's `continuationPolicy` says
+x-afakt-reason: A review shouldn't build on a half-finished one, while most work should go on where it stopped.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  session:
+    method: test
+    level: part
+    shows: With `Session`, the new launch loads the conversation.
+  memory:
+    method: test
+    level: part
+    shows: With `Memory`, it starts a new conversation with the harness's notes, and the task's prompt.
+  none:
+    method: test
+    level: part
+    shows: With `None`, the conversations and notes of every harness are gone, and the changed files are still there.

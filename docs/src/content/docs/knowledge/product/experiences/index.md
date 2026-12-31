@@ -17,7 +17,7 @@ generated:
 
 # Experiences
 
-An experience describes one screen of the web UI. It starts with the question that the screen answers, and lists everything on it in the order of importance. It also has the words for an empty list, old data, and errors. **Nobody builds a screen before its page exists here,** as rule [`web-041`](../../../../../rules/engineering/web.yaml#web-041) says.
+An experience describes one screen of the web UI. It starts with the question that the screen answers, and lists everything on it in the order of importance. It also has the words for an empty list, old data, and errors. **Nobody builds a screen before its page exists here,** as rule [`web-041`](../../../../../rules/engineering/web.yaml#web-041) says. [Some changes need an RFC too](../../processes/knowledge-management/web-ui-mockups.md).
 
 | Experience | The question it answers |
 | --- | --- |
@@ -57,7 +57,7 @@ The process has [four rounds](https://ooux.com/masterclass-ooux-certification), 
 - **Whatever is true on each screen goes into those records.** That includes the API's fields, the words for each value, and anything that no screen may show.
 - **An experience has the rest,** which is true of one screen only. It ranks the attributes and says where each goes. It also marks the first version, and has the words for loading and for errors.
 - **If a screen needs another object, the domain model changes first,** in a pull request before the experience.
-- **The code has the same names.** For example, `llm-profiles` is the name of the page here, of the folder in `web/src/features/`, and of the file in `web/src/data/`.
+- **The code has the same names.** For example, `llm-profiles` is the name of the page here and of the folder in `web/src/modules/`.
 
 ## The finished design
 

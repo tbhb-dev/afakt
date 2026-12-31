@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt worker and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-29"
+updated: "2026-12-30"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -43,7 +43,7 @@ On Linux, a named worker takes no launches yet. It logs the warning `the worker 
 
 Once it has saved [its ID and run number](#files), a named worker reports to the [server](afakt-server-start.1.md#description) on `link.sock` for as long as it runs. It has one report open at a time. After an answer, the next report follows, but never sooner than ten seconds after the one before it began.
 
-Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. On macOS, the report says `Ready` is true, or false with the reason `LegacyWorkloadBusy` while a workload has the worker's slot. That's while it runs a launch, and while the supervisor of an earlier workload still runs. On Linux, it says `Ready` is false, with the reason `TakesNoLaunchesYet`. Its capacity is the computer's processors and memory, with one workload at a time. Its room for workloads is that capacity less what the computer's owner keeps, which [afakt.toml(5)](afakt.toml.5.md#the-worker-table) sets. By default, that's 8 GiB of memory and no processor. For the memory that each workload takes besides its guest's, it gives 512 MiB, which nobody has measured yet.
+Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. On macOS, the report says `Ready` is true, or false with the reason `LegacyWorkloadBusy` while a workload has the worker's slot. That's while it runs a launch, and while the supervisor of an earlier workload still runs. On Linux, it says `Ready` is false, with the reason `TakesNoLaunchesYet`. A report also lists each start of a [workload from the server](afakt-workload.1.md#workloads-from-the-server) that the worker still has, and takes its slot while its virtual machine isn't proven gone. The worker reads that list from the folders of these workloads before each report. If it can't read one of them or one of its records, the report says that the list isn't complete, and `Ready` is false with the reason `WorkloadFoldersUnread`. The log has the folder's path. It takes no launch then, and looks again at each report. The worker also sends the server the outcome and the end of each such start, and repeats a message until the server answers. Its capacity is the computer's processors and memory, with one workload at a time. Its room for workloads is that capacity less what the computer's owner keeps, which [afakt.toml(5)](afakt.toml.5.md#the-worker-table) sets. By default, that's 8 GiB of memory and no processor. For the memory that each workload takes besides its guest's, it gives 512 MiB, which nobody has measured yet.
 
 If the worker can't read the computer's memory, it doesn't send a report, and logs `worker report failed` with `read the total memory` and the reason. It tries again every ten seconds.
 
@@ -151,9 +151,9 @@ In the log, `worker slot check` names each workload whose supervisor still runs,
 
 ### Before you restart a worker
 
-Stopping a worker ends the launch that it runs, and deletes the launch's workload with its files. You can't undo that. Look at the worker's own computer first, whatever the server says. A 404 for a launch's result only means that Temporal has no record of the launch, and its agent can still be at work. If the worker has stopped already, its launch has ended too, and you can start it again.
+Stopping a worker ends the launch that it runs, and deletes the launch's workload with its files. You can't undo that. Look at the worker's host first, whatever the server says. A 404 for a launch's result only means that Temporal has no record of the launch, and its agent can still be at work. If the worker has stopped already, its launch has ended too, and you can start it again.
 
-1. On the worker's computer, as the user who runs the worker, list the workloads. If the worker has an `AFAKT_STORAGE_ASSETS`, set the same value.
+1. On the worker's host, as the user who runs the worker, list the workloads. If the worker has an `AFAKT_STORAGE_ASSETS`, set the same value.
 
    ```sh
    afakt workload list --local
@@ -226,6 +226,8 @@ An option takes precedence over its variable, and a variable takes precedence ov
 [afakt.toml(5)](afakt.toml.5.md) describes the configuration files that the worker reads.
 
 A named worker keeps these files beside its workloads, in `$HOME/Library/Application Support/dev.afakt/state` on a Mac. On Linux, they're in `$HOME/.local/share/afakt/local`, or in `$XDG_DATA_HOME/afakt/local` if you set that variable. If you choose a folder for assets with `AFAKT_STORAGE_ASSETS` or `storage.assets`, look in `local` under that folder.
+
+The folders of [workloads from the server](afakt-workload.1.md#workloads-from-the-server) are beside that one, in `managed`. Each has the records of its start, which the worker and the workload's supervisor write. From them, the worker knows if a command may have run, and since when. A virtual machine counts as gone once no process holds the folder's lock and the supervisor's process has ended. The worker or the supervisor also has to delete the files of its boot.
 
 `worker.json`
 : The worker's ID and run number. The first run is 1. Each restart keeps the ID and adds one to the number, even if you change the name. After a removal, the worker writes a new ID with run 1. The worker logs both once it saves them. The last possible run number is 9,007,199,254,740,991. After that the worker leaves the file alone. If it can't read or save the file, it keeps taking launches and tries again every 10 seconds.

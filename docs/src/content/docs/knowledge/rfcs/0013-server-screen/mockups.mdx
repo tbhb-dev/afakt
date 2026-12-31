@@ -1,0 +1,57 @@
+---
+type: RFC Page
+title: Mockups of the Server screen
+description: The Server screen in each state of its experience page, as frames that a reader can use.
+x-afakt-id: 01mb25rg9pfykv8fn3j233swpj
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-30T00:31:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [web-ui, health]
+sidebar: {label: Mockups, order: 1}
+---
+
+import Mockup from "../../../../../components/Mockup.astro"
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+The data is invented. The frames follow the [states of the screen](../../product/experiences/server.md#states-of-the-screen).
+
+## All is well
+
+<Mockup name="0013-server-screen/server" title="All five checks pass" />
+
+## A check fails
+
+<Mockup name="0013-server-screen/server" state="failed" title="Temporal fails its check" />
+
+<Mockup name="0013-server-screen/server" state="failed" title="The same, on a phone" phone />
+
+## Something elsewhere needs a person
+
+<Mockup name="0013-server-screen/server" state="elsewhere" title="The checks pass, but a worker and a profile need somebody" />
+
+## Stale
+
+<Mockup name="0013-server-screen/server" state="stale" title="A refresh failed" />
+
+## Error
+
+<Mockup name="0013-server-screen/server" state="error" title="The server doesn't answer" />
+
+## Half
+
+<Mockup name="0013-server-screen/server" state="half" title="The version didn't arrive" />
+
+## Empty
+
+<Mockup name="0013-server-screen/server" state="empty" title="A server with nothing to check" />
+
+## Loading
+
+<Mockup name="0013-server-screen/server" state="loading" title="No answer has arrived" />
+
+## Refreshing
+
+<Mockup name="0013-server-screen/server" state="refreshing" title="A refresh takes long" />

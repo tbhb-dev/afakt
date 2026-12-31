@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The worker and workload supervisor will open these clients.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
+sdk/go/worker/client.go New
+sdk/go/workload/client.go New
+
+# The workload supervisor will receive credentials that redact their values when logged.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
+sdk/go/workload/credentials.go GetInstanceCredentialsResponse.String
+sdk/go/workload/credentials.go GetInstanceCredentialsResponse.GoString
+sdk/go/workload/credentials.go GetInstanceCredentialsResponse.Format
+sdk/go/workload/credentials.go GetInstanceCredentialsResponse.LogValue
+sdk/go/workload/credentials.go formatCreds
+sdk/go/workload/credentials.go goFormatCreds

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb24ppxyfxdtga5ygwejxftf
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a crash cuts off a turn of a conversation
+  system: server
+  shall: wait for a message before it starts the next instance
+x-afakt-reason: A person reads each answer of a chat and can say what to do next.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  no-message:
+    method: test
+    level: whole
+    shows: A conversation's instance crashes during a turn. The workload becomes `Idle`, and the server starts an instance only with the next message.
+  queued:
+    method: test
+    level: part
+    shows: With a message in the queue, the server starts an instance for it.

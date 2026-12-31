@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Snapshots
+x-afakt-id: 01mb286r02fr4tszr1qcb9rpr4
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/workload-snapshot.md
+  count: many
+  says: Copies of its disks.

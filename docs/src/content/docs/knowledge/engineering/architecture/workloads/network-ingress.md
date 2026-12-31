@@ -32,11 +32,11 @@ An agent has started a web server in its workload, and a person wants to look at
 
 **A port opens only through a published port.** That's a record on the server with one port of one workload, and the people who may use it. What the guest reports about its ports never opens anything.
 
-**Most parts of this page are proposals.** Decisions have settled the guest connection and the supervisor connection with their tunnels, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
+**Most parts of this page are proposals.** Decisions have settled the guest-proxy connection and the proxy-server connection with their tunnels, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
 
 [Workload model](model.md) defines the terms. For traffic in the other direction, see [Network egress](network-egress.md).
 
-![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends the request to open it to afakt-workload-proxy. The proxy asks afakt-workload whether the published port and its generation are valid, and gets the permission. It sends the request on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers and opens a tunnel to the proxy on the guest connection, and the proxy opens one to the server on the supervisor connection. From then on, bytes flow between the person and the program.](./network-ingress.d2)
+![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends the request to open it to afakt-workload-proxy. The proxy checks the published port and its generation, and sends the request on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers and opens a tunnel to the proxy on the guest-proxy connection, and the proxy opens one to the server on the proxy-server connection. From then on, bytes flow between the person and the program.](./network-ingress.d2)
 
 ## Finding ports
 
@@ -85,7 +85,7 @@ The guest agent finds the owner in the same way as [Process identity](process-id
 
 ### Ports that a program can use
 
-A program that runs under Landlock can only listen on the ports in its list. [Container hardening](container-hardening.md#ports) has them. It includes the usual ports of development servers, such as 3000, 5173, and 8080. On any other port, the program gets `EACCES`, unless `sandbox.ports` adds it.
+A program that runs under Landlock can only listen on the ports in its list. [Container hardening](container-hardening.md#ports) has them. It includes the usual ports of development servers, such as 3000, 5173, and 8080. On any other port, the program gets `EACCES`, unless a container declares it in `ports`.
 
 - **Landlock doesn't hide a port.** The guest agent finds each of them.
 - **Other tasks of the workload can connect** to a port on that list, because they have the same list for connecting.
@@ -93,7 +93,7 @@ A program that runs under Landlock can only listen on the ports in its list. [Co
 
 ## Published ports
 
-A **published port** makes one port of one workload available, and says for whom. The server stores it, and the supervisor gets a copy with the data about its workload. Every connection from outside belongs to one.
+A **published port** makes one port of one workload available, and says for whom. The server stores it, and the workload's proxy gets a copy, through the supervisor, with the data about its workload. Every connection from outside belongs to one.
 
 | Kind | For | Made by |
 | --- | --- | --- |
@@ -134,12 +134,13 @@ A **published port** makes one port of one workload available, and says for whom
 | Somebody confirms the other program | `disabled` | Deleted. A new published port with a new address takes its place |
 | The workload goes into quarantine | Any | `disabled` |
 | Somebody confirms it after an operator lifted the quarantine | `disabled` | `live`, or `waiting` |
-| The workload is `exited` (proposed) | `live` | `waiting`. After a `start`, the first two rows apply again |
+| The quarantine ends with a destroy | `disabled` | `waiting` |
+| The workload has no running instance (proposed) | `live` | `waiting`. In the next instance, the first two rows apply again |
 | Somebody unpublishes it, the workload terminates, or the `port forward` command ends | Any | Deleted |
 
 A deleted preview answers `410`, forever.
 
-**A port is only there while its program runs.** When an agent starts a development server and its launch ends, the server ends too, because the virtual machine stops. To look at the page afterwards, somebody has to start the workload and the server again. While the agent waits for the next message, an open preview keeps the launch running (proposed). [Agent execution](../agents/execution.md#launches-that-follow-each-other) has that rule.
+**A port is only there while its program runs.** When an agent starts a development server and its launch ends, the server ends too, because the virtual machine stops. To look at the page afterwards, the workload needs another instance, and somebody has to start the server again in it. While the agent waits for the next message, an open preview keeps the launch running (proposed). [Agent execution](../agents/execution.md#launches-that-follow-each-other) has that rule.
 
 ### A new program on the port
 
@@ -154,14 +155,14 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 | Step | What happens | Who |
 | --- | --- | --- |
 | 1 | Check that this person may open the published port | Server |
-| 2 | Send `openPort` over the supervisor connection, with an ID for the tunnel, the published port, and the generation | Server |
-| 3 | Ask the supervisor for its [check](#check-on-the-host) (proposed) | Proxy |
+| 2 | Send `openPort` on the control stream that the proxy opened on the [proxy-server connection](../../../terms/proxy-server-connection.md), with an ID for the tunnel, the published port, and the generation | Server |
+| 3 | [Check](#check-on-the-host) the published port and its generation | Proxy |
 | 4 | Send `openPort` to the guest | Proxy |
 | 5 | Connect to the program within 1 second, and answer | Guest agent |
-| 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the guest connection, within 1 second | Guest agent |
-| 7 | Open the same on the supervisor connection, and copy the messages between the two without a change | Proxy |
+| 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the guest-proxy connection, within 1 second | Guest agent |
+| 7 | Open the same on the proxy-server connection, and copy the messages between the two without a change | Proxy |
 
-**The guest opens the tunnel, although the host requests the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest connection. The proxy is the client on the supervisor connection, which the supervisor opens and encrypts. [VM control API](vm-control-api.md#from-the-guest-to-the-server) has the details. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
+**The guest opens the tunnel, although the host requests the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest-proxy connection. The proxy is the client on the proxy-server connection too. The supervisor opens its socket, and the proxy does the encryption. [VM control API](vm-control-api.md#from-the-guest-to-the-server) has the details. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
 
 **The worker isn't on this path.** It can restart while a person uses a preview.
 
@@ -173,14 +174,14 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 
 ### Check on the host
 
-**The server decides, and step 3 only guards against mistakes.** The supervisor doesn't run a rule, and no rule can loosen its check:
+**The server decides, and step 3 only guards against late requests and mistakes.** The proxy doesn't run a rule for it, and no rule can loosen its check:
 
-- The request came over the supervisor connection.
+- The request came over the proxy-server connection.
 - Its copy of the data has the published port, and the port is `live`.
 - The generation fits, and is from this boot.
 - The [limits](#limits) allow one more connection.
 
-The supervisor gets its copy with the signed revisions that [Network policies](network-policies.md) describes. **If it hasn't had news for 5 minutes, it refuses new connections and closes open ones.** Without news, it can't know that somebody unpublished a port. When the supervisor connection is down, the server can't ask for a connection anyway. The rule is for a connection that only works in part.
+The proxy gets its copy as the revisions of the [network rules](network-policies.md) do, from the server through the supervisor. **If the supervisor hasn't had news from the server for 5 minutes, the proxy refuses new connections and closes open ones.** Without news, it can't know that somebody unpublished a port. The limit matters because requests for a connection use the proxy-server connection, which can work while the supervisor's is down.
 
 ### Connection in the guest
 
@@ -211,8 +212,6 @@ The supervisor gets its copy with the signed revisions that [Network policies](n
 - **This is the simplest way for one person to see a page,** because the browser doesn't need to sign in.
 - **Authentication comes later.** Once the API has it, this route takes a token like every other one.
 - **UDP support (later)** adds `--udp` with the protocol `afakt.udp.v1`, where each binary message contains one packet.
-
-**With `--local`, there's no server and no published port.** `afakt` opens a stream for each connection through the control socket. Whoever can use the workload's folder can use its ports. The supervisor passes the bytes to the proxy, and steps 4 to 6 are the same.
 
 ## Previews
 
@@ -322,8 +321,8 @@ When there's nothing to show from the program, the server returns a page of its 
 
 | Page | When | Behavior |
 | --- | --- | --- |
-| Not listening | The state is `waiting` | Tries again every 2 seconds. If the workload is `exited`, the page says so and doesn't try again |
-| Reconnecting | The supervisor connection is down | Tries again |
+| Not listening | The state is `waiting` | Tries again every 2 seconds. If the workload has no running instance, the page says so and doesn't try again |
+| Reconnecting | The proxy-server connection is down | Tries again |
 | Disabled | Another program has the port | Asks the owner to confirm it |
 | Quarantined | The workload is in quarantine | `503`, and doesn't try again |
 | Ended | The published port or the workload no longer exists | `410`, forever |
@@ -351,8 +350,8 @@ The editor runs in a container of its own, named `editor`. afakt adds it on requ
 | Language servers, such as for Go | Run in the editor's container, without the tools of the workload | Have the workload's tools |
 
 - **Image.** afakt builds it on its own [Ubuntu base image](container-images.md#base-images), with a fixed version of code-server, 4.151.0 at first. Builds verify the package's SHA-256 before the host attaches the image as a disk. code-server's own image isn't usable, because it contains a `setuid` program and listens on all addresses.
-- **User.** The editor runs as user 1000, so saved files have the same owner as the agent's.
-- **Files.** `/workspace` and `/output` are writable, and `/input` and `/context` are read-only. Home sits at `/home/editor` on the scratch disk, staying across editor stops until the workload terminates. The root filesystem is read-only. The container has no access to task logs or Docker's socket.
+- **User.** The editor runs as the [user of the workspace](../workspaces/volume.md), which is never root, so saved files have the same owner as the agent's.
+- **Files.** `/workspace` and `/mnt/workload/output` are writable, and `/mnt/workload/input` is read-only. The last two exist only if the spec enables them. Home sits at `/home/editor` on the scratch disk, staying across editor stops until the instance ends. The root filesystem is read-only. The container has no access to task logs or Docker's socket.
 - **Network.** Sharing the workload's network ensures extension downloads follow [network policies](network-policies.md).
 - **Socket.** Rather than opening a port, code-server listens on a Unix socket, `/.afakt/editor/code-server.sock`, with mode 0600. No other container mounts that folder (`/run/afakt/editor/ID/` in the guest). Read-only [`/.afakt`](container-filesystem.md#paths) includes an empty `editor` folder for this mount. In step 5 of the [path](#path-of-a-connection), the guest agent connects to this socket. `openPort` supports port numbers only so far, and needs a way to name a socket.
 - **Options.** `--auth none`, `--disable-proxy`, `--disable-telemetry`, and `--disable-update-check`. Without `--disable-proxy`, code-server's path `/proxy/PORT` would expose every port in the workload past the published ports. In a test, it returned `403` with the option. afakt's image also leaves out the Copilot runtime that code-server starts by itself.
@@ -390,7 +389,7 @@ On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 1
 ### End of the editor
 
 - **After 30 minutes without an open stream,** afakt stops the container (a setting). The server counts the streams, and doesn't ask code-server. The next `afakt workload editor` starts it again at the same address.
-- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](../workspaces/suspend-and-resume.md#auto-suspend-delay) the workload because of the time (proposed).
+- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't stop the instance because of the time (proposed).
 - **During workload termination,** the server first deletes the published port and closes its sessions. The container goes next, before the others. A quarantine disables the port like any other.
 - **A launch doesn't stop it.** The editor isn't the main process, so a launch can end while it's open. If an agent waits for its next message, an open editor only [extends that wait](../agents/execution.md#launches-that-follow-each-other). During a launch, its traffic counts as the launch's, like that of every program in the workload.
 
@@ -449,9 +448,9 @@ The calls count as the launch's. The server finds out which launch it's, and the
 **Another workload can't connect,** as [Workload identity](identity.md) says. Later, tests in one workload could use an API server in another one (proposed):
 
 1. Workload B connects to `NAME.port.afakt.internal`. That's an internal name, so it gets a virtual IP address and never a real one.
-2. B's supervisor checks its rule `connect`, and the stream goes over B's supervisor connection.
+2. B's proxy checks its rule `connect`, and the stream goes over B's proxy-server connection.
 3. The server checks the rule `open`, with B's agent as the one who asks, and `via` set to `service`.
-4. The server connects the stream to a tunnel on A's supervisor connection. From there, it's a connection like any other.
+4. The server connects the stream to a tunnel on A's proxy-server connection. From there, it's a connection like any other.
 
 Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/actions.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
 
@@ -480,7 +479,7 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 - Each share has an end.
 - A preview's host name never belongs to another one.
 
-**When something changes,** such as a rule, a share, or a person's access, the server checks `open` again for each open stream. It closes those that aren't allowed anymore, on its own side first. The proxy closes the guest's side when the new revision arrives at the supervisor. The order matters, because a guest could keep its side open.
+**When something changes,** such as a rule, a share, or a person's access, the server checks `open` again for each open stream. It closes those that aren't allowed anymore, on its own side first. The proxy closes the guest's side when the supervisor passes it the new revision. The order matters, because a guest could keep its side open.
 
 ### Audit
 
@@ -499,7 +498,7 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 
 **A missing record can stop a grant, and never a refusal or an end.** A full disk must not keep a preview open that somebody has closed. [Record and effect](../audit/writing.md) has this rule for the whole of afakt.
 
-**The record of a session or a port forward** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, a [second one](../audit/record.md#intent-and-outcome) has the bytes in both directions, the duration, and the reason. It also has what happened in the guest: connected, refused, timed out, or stale. That's a [claim](../audit/claims.md), because the guest says it. The supervisor reports that to the server, and doesn't write a record itself.
+**The record of a session or a port forward** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, a [second one](../audit/record.md#intent-and-outcome) has the bytes in both directions, the duration, and the reason. It also has what happened in the guest: connected, refused, timed out, or stale. That's a [claim](../audit/claims.md), because the guest says it. The proxy reports that to the server, and no process on the host writes a record of its own for it.
 
 There's one pair of records for each session and each port forward (proposed). Connections and HTTP requests inside a session only show up in telemetry, because a page can make thousands of them with the same rights.
 
@@ -517,9 +516,9 @@ These numbers are a proposal:
 | Upload in one request | 1 GiB. A setting | `413` |
 | Bandwidth | A limit for each workload that nothing else shares. No number yet | It gets slower |
 
-**They have their own part of the guest connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest connection: 144 streams, and a window of 9 MiB for the connection.
+**They have their own part of the guest-proxy connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest-proxy connection: 144 streams, and a window of 9 MiB for the connection.
 
-**On the supervisor connection, the windows for flow control grow with the distance.** With the 64 KiB of the guest connection, an upload to a host 20 milliseconds away would stop at about 3 MiB/s. Go's HTTP/2 client adjusts them up to a cap, and the bandwidth limit covers the total.
+**On the proxy-server connection, the windows for flow control grow with the distance.** With the 64 KiB of the guest-proxy connection, an upload to a host 20 milliseconds away would stop at about 3 MiB/s. Go's HTTP/2 client adjusts them up to a cap, and the bandwidth limit covers the total.
 
 ## When something fails
 
@@ -529,9 +528,10 @@ These numbers are a proposal:
 | Another program takes the port | Close | The published port is `disabled` |
 | The worker restarts | Go on | Nothing |
 | The server restarts | Close | The browser connects again. Published ports, shares, and sessions are in the database, so cookies remain valid |
-| The supervisor connection breaks | Close. New ones fail at once | A page that tries again |
-| The guest connection breaks | Close | The same page. When the guest agent is back, the proxy starts a new watch. A published port stays `live` if its program is still there. Otherwise, it's `waiting` or `disabled` |
-| The supervisor or the proxy crashes | Close | The workload is `lost`, and the preview returns `410` |
+| The proxy-server connection breaks | Close. New ones fail at once | A page that tries again |
+| The supervisor-server connection stays down for 5 minutes | Close. New ones fail | A page that tries again |
+| The guest-proxy connection breaks | Close | In the first version, the instance ends. With a [second session](supervision.md#unresponsive-guest), the same page. When the guest agent is back, the proxy starts a new watch. A published port stays `live` if its program is still there. Otherwise, it's `waiting` or `disabled` |
+| The supervisor or the proxy crashes | Close | The instance is `Lost`, and the published port is `waiting` (proposed) |
 | The workload terminates | Close | `410`, forever. A new workload has new published ports |
 | Over the connection limit | Continue | `429` for new ones |
 
@@ -547,7 +547,9 @@ These numbers are a proposal:
 
 Viewers get the page with `503`. A page with live reload that tries to connect again gets the same answer, and stops. [Containment](containment.md#quarantine) has the steps on the host.
 
-**No port opens again by itself.** If the workload ends, the next one has new published ports with new addresses. If an operator [lifts the quarantine](containment.md#lift-a-quarantine), the owner has to confirm each published port, and share it again.
+**No port opens again by itself.** A workload that replaces this one has new published ports with new addresses. If an operator [lifts the quarantine](containment.md#lift-a-quarantine), the owner has to confirm each published port, and share it again.
+
+**A [destroy](containment.md#afterwards) moves the published ports from `disabled` to `waiting`,** and shares stay off. The server waits for an operator to allow the next instance.
 
 ### Egress block
 
@@ -559,7 +561,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 - **Changes.** Verify a restart of a development server, another program on the same port, and two programs with the same path. Check that `openPort` with an old generation gets `stale_listener`.
 - **Load.** Run a real browser against development servers with 48 connections at once. Commands and signals must remain fast.
 - **Closing.** Unpublish, end a share, and start a quarantine, each with an open WebSocket, an open event stream, and a port forward. Measure the time until the browser and the program notice. Repeat while a connection is opening, and with a second person whose access remains.
-- **Broken supervisor connection.** After 5 minutes without a revision, the supervisor refuses connections.
+- **Broken supervisor-server connection.** After 5 minutes without news from the server, the proxy refuses connections.
 - **One direction ends.** A client that has finished sending still gets its answer, and the place is free afterwards.
 - **Browser.** Test a cookie from one preview for the shared domain and a service worker after the end of its preview. Also test passing the code in a form with a `Lax` cookie.
 - **Requests between sites.** Check that a form from one preview to another and a preview in a frame both get `403`. Calls from a preview to the API or editor must also get `403`.
@@ -574,7 +576,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 
 The parts come in this order:
 
-1. The list of ports, and `port forward`. With `--local`, both work without a server. There's no BPF program yet.
+1. The list of ports, and `port forward`. There's no BPF program yet.
 2. Previews, `ports_publish`, and sharing with signed-in people, after the server's API has authentication. The editor needs previews.
 3. `external` and `public` shares, UDP, other workloads, and MCP servers in workloads.
 

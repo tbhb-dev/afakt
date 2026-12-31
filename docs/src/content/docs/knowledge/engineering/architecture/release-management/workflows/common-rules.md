@@ -36,7 +36,7 @@ Only one kind of work needs an agent that these workflows start themselves. The 
 | Work | Subject | Agent |
 | --- | --- | --- |
 | `notes` | The release | First a new one, and then whichever wrote the last version |
-| `review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never one that wrote the notes |
+| `Review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never one that wrote the notes |
 
 - **A workflow never creates a launch.** It calls `CreateAgent`, writes the agent's ID to the release, and then calls `Wait`, as [work management](../../work-management/workflows/agents.md#agents-and-their-launches) does.
 - **In the first build, an agent has one launch,** and its answer is the result. That's enough for both kinds. Until `Send` exists, each `notes` gets a new agent. That one finds the last version and all findings in the records.
@@ -49,7 +49,7 @@ Only one kind of work needs an agent that these workflows start themselves. The 
 | --- | --- | --- |
 | Somebody pauses the releases of the product | It doesn't start a build, an agent, or a review. What runs already can finish, and its result counts after the pause | It begins [no further write](publication/conditions.md#before-each-write) for a release. A [withdrawal](publication/conditions.md#conditions-for-a-withdrawal) goes on, and a new one can start. A write that's under way finishes |
 | The operator stops everything, or safe mode begins | The same. In the first case, its agents end too | It begins no further write, not even for a withdrawal. The only exception is a withdrawal that the operator asks for after that. A write that's under way finishes |
-| Somebody stops the agent for `notes` or the reviewer | The releases of the product get a pause, in the name of whoever did that (proposed) | The same as in every pause of the product |
+| Somebody cancels the task for `notes` or for the review, or interrupts the corresponding conversation | The releases of the product get a pause, in the name of whoever did that (proposed) | The same as in every pause of the product |
 | Somebody drops the release | The work service refuses that if [a destination could have it](release/channels.md#drop-or-withdraw). Otherwise, the workflow cancels what runs, such as its build. Once that has stopped, it ends | It finds the release `dropped`, and ends as `skipped` |
 | Somebody withdraws the release | It goes to `withdrawing` | It begins no other write for the release, and then [takes it out](publication/attempts.md#withdrawals) |
 | Somebody cancels the workflow itself | It passes that on to its agent and its review. Its publications go on, and the next wake starts it again | It finishes the write that's under way, stores the result, and ends. The next wake starts it again |

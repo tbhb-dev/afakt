@@ -21,7 +21,7 @@ x-afakt-relations:
 
 # Workload resources
 
-**The size of the virtual machine is the size of the workload.** `create` sets it once, before the [search for a worker](../scheduling.md#needs-of-a-workload). Defaults come from the template or the server, and never from a worker. Because the host enforces it, a program in the guest can't exceed it. The machine can't grow later. Machines in the warm pool boot before anybody knows the spec. A worker keeps some of each common size and set of images, and picks a matching one (proposed).
+**The size of the virtual machine can't change while its instance runs.** The server sets the size before the [search for a worker](../scheduling.md#needs-of-a-workload), and another size [takes a new instance](../instances.md#effect-of-a-change). Defaults come from the server, and never from a worker. Because the host enforces it, a program in the guest can't exceed it. The machine can't grow. Machines in the warm pool boot before anybody knows the spec. A worker keeps some of each common size and set of images, and picks a matching one (proposed).
 
 Limits on a container are different: the guest's own kernel applies them. They protect the main container from a sidecar that uses too much. Against a hostile guest they do nothing. `afakt workload update -c NAME` changes them while the container runs.
 

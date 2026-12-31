@@ -9,6 +9,9 @@ generated:
   at: "2026-12-29T08:23:03Z"
 tags: [afakt, incident-management, workflows, architecture]
 sidebar: {label: Overview, order: 0}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../../requirements/server/work-service/incident-leaves-nothing.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -23,7 +26,7 @@ This workflow takes one [incident](../../incidents.md) from `open` to `closed`. 
 | Started by | The [work service](../index.md#who-starts-what), as soon as an incident is there |
 | ID | `incident/INCIDENT`, with the ID of the incident's record |
 | Ends | With the incident `closed` or `dismissed`. Neither opens again |
-| Starts | Agents for `respond`, `verify`, and `reproduce`, and a review of each containment. Everything else that it needs, it writes as a record, and [others start the work](../index.md#who-starts-what) |
+| Starts | Agents for `respond`, `Verify`, and `reproduce`, and a review of each containment. Everything else that it needs, it writes as a record, and [others start the work](../index.md#who-starts-what) |
 
 These pages have the rest:
 
@@ -58,7 +61,7 @@ The checks go on in every state. The diagram shows each move only from the state
 | --- | --- | --- | --- |
 | Start | The incident is `open` | `responding` | Runs `ReadProblem`, and then starts `respond` with the workarounds |
 | `responding` | The responder picks an action, a containment, a change, or a withdrawal | `acting` | Does it, or writes the record for it. Before anything that would destroy logs, runs [`SaveEvidence`](steps.md#evidence-before-a-step) |
-| `responding` | Only the end of an outage outside or a repair of the code can help | `waiting` | Stores what it waits for. For a repair, it links to [the work item for it](steps.md#one-work-item-for-the-repair), or writes a `defect` |
+| `responding` | Only the end of an outage outside or a repair of the code can help | `waiting` | Stores what it waits for. For a repair, it links to [the work item for it](steps.md#one-work-item-for-the-repair), or writes a `Defect` |
 | `responding`, `watching` | The responder says that it isn't an incident, and the [conditions for that](end.md#not-an-incident) hold | `dismissed` | Runs `DismissIncident` |
 | `responding`, `watching` | The responder says that it's the same as an earlier incident, and it meets the [conditions for a merge](signals.md#duplicate-incidents) | `dismissed` | Runs `MergeIncidents` |
 | `responding` | The launch left nothing that afakt can use | `responding` | Counts a failed launch, and starts the next one with the timeline |
@@ -78,7 +81,7 @@ The checks go on in every state. The diagram shows each move only from the state
 | `responding`, `waiting`, `handed-over`, `checking` | The [end condition](end.md#checks-for-the-end) holds | `watching` | Runs `SetRestored`. If [nobody knows the cause](end.md#after-the-product-works-again), runs `AddCase` at once. Starts `respond` for the summary |
 | `watching`, `closing` | A check fails again | `responding` | Runs `OpenAgain`, and starts `respond` with what's new |
 | `watching`, `closing` | A check fails again, for the third time or while the operator has the incident | `handed-over` | Runs `OpenAgain`, and then `HandOver` if the operator doesn't have it yet |
-| `watching` | The [time to watch](end.md#after-the-product-works-again) is over | `closing` | Runs `AddCase` if no `defect` has an approval and there's no case yet. Works out what's missing |
+| `watching` | The [time to watch](end.md#after-the-product-works-again) is over | `closing` | Runs `AddCase` if no `Defect` has an approval and there's no case yet. Works out what's missing |
 | `closing` | The [conditions for closed](../../incidents.md#conditions-for-closed) hold | `closed` | Runs `CloseIncident` |
 | Any while the record is `open` | The operator takes over | `handed-over` | Starts nothing more. A step that's under way goes on to its end |
 | Any | The operator [ends it](end.md#ended-by-the-operator) with a reason, or merges it | `closed` or `dismissed` | Keeps the cleanup of its temporary steps. Cancels its agents and reviews, and waits until they have stopped |

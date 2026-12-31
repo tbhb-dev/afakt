@@ -1,0 +1,50 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "httpserver",
+    srcs = [
+        "body.go",
+        "caller.go",
+        "connections.go",
+        "listen.go",
+        "requests.go",
+        "server.go",
+        "tls.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/httpserver",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/osdrivers/sockets",
+        "//internal/platform/privatefolder",
+        "//internal/platform/problemdetails",
+        "//internal/platform/safego",
+    ],
+)
+
+go_test(
+    name = "httpserver_test",
+    size = "small",
+    srcs = [
+        "drain_internal_test.go",
+        "folder_internal_test.go",
+        "lifecycle_internal_test.go",
+        "places_internal_test.go",
+        "requests_internal_test.go",
+        "server_internal_test.go",
+        "tls_internal_test.go",
+    ],
+    embed = [":httpserver"],
+    deps = [
+        "//internal/platform/osdrivers/folders/folderstest",
+        "//internal/platform/osdrivers/sockets",
+        "//internal/platform/problemdetails",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Create
+x-afakt-id: 01mb2873ryebhtaka72a43pzch
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-profile.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: Creates a profile with a name. Planned, and `main` doesn't have it yet.

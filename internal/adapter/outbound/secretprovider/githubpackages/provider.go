@@ -79,29 +79,29 @@ func New(client *http.Client, now func() time.Time) *Provider {
 // tokenFormat matches the classic token format used by the github-pat scan.
 var tokenFormat = regexp.MustCompile(`^ghp_[A-Za-z0-9]{36,251}$`)
 
-// Clean refuses anything but a classic token, by its format.
-func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+// Complete refuses anything but a classic token, by its format.
+func (*Provider) Complete(data secret.Data) (secret.Result, error) {
 	var result secret.Result
 
-	raw := value.Reveal()
+	raw := []byte(data.Text(secret.GitHubPackagesToken.Field()))
 
 	token := bytes.TrimSpace(raw)
 	if !tokenFormat.Match(token) {
 		return result, invalidToken()
 	}
 
-	result.Value = secret.NewBytes(token)
+	result.Data = secret.TextData(secret.GitHubPackagesToken.Field(), string(token))
 
 	return result, nil
 }
 
 // Check asks GitHub to confirm the token's account, scope and expiration.
 func (p *Provider) Check(
-	ctx context.Context, _ string, value secret.Bytes,
+	ctx context.Context, _ string, data secret.Data,
 ) (secret.Account, error) {
 	var none secret.Account
 
-	raw := value.Reveal()
+	raw := []byte(data.Text(secret.GitHubPackagesToken.Field()))
 
 	if !tokenFormat.Match(raw) {
 		return none, invalidToken()

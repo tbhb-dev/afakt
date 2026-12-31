@@ -41,12 +41,6 @@
           "maxLength": 20,
           "pattern": "^[1-9][0-9]{0,19}$"
         },
-        "installationID": {
-          "description": "The installation of the GitHub App, missing without one.",
-          "type": "string",
-          "maxLength": 20,
-          "pattern": "^[1-9][0-9]{0,19}$"
-        },
         "version": {
           "description": "The newest commit.",
           "type": "string",

@@ -35,14 +35,14 @@ A workflow never creates a launch. It uses the [calls for agents](../../work-man
 | Work | Subject | Agent |
 | --- | --- | --- |
 | `respond` | The incident (proposed) | First a new one, and then the same for each next step |
-| `verify` | The end condition | Each time a new one, which had no part in the response |
+| `Verify` | The end condition | Each time a new one, which had no part in the response |
 | `reproduce` | The end condition (proposed) | Each time a new one, without secrets |
-| `review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never the responder |
+| `Review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never the responder |
 
 **The responder stays,** because it knows what it has tried. A new one takes over in these cases:
 
 1. An agent behind a [suspect](../response.md#agents-that-may-be-the-cause) is the same one. That includes a suspect that appears later.
-2. The next step needs an `action` of an alarm that joined later. The rights of an agent [never grow](../../agents/identity.md).
+2. The next step needs an `action` of an alarm that joined later. The current responder can use approved actions only for the alarms it started with. A new responder gets access to the action for the next step.
 3. Its last two launches have failed.
 4. Somebody has deleted it, or its provider is down.
 
@@ -83,7 +83,7 @@ After the start, this comes late:
 | What happens | Incident workflow |
 | --- | --- |
 | Somebody [pauses](../../work-management/waiting.md#pauses) the record | It doesn't start a launch or a step. What runs can finish. The checks, the hold, and the time go on. A result counts after the pause |
-| Somebody stops an agent | The incident gets a pause in the name of whoever did that |
+| Somebody cancels a task or interrupts a conversation for the responder or any other agent on the incident | The incident gets a pause in the name of whoever did that |
 | The operator stops everything, or safe mode begins | Its agents stop in the first case. An open incident is `handed-over`, because agents can't start. Actions don't start either. The operator can still have a release withdrawn. The checks go on |
 | Somebody cancels the workflow itself | It passes that on to its agents and reviews, and waits until they have stopped. The next wake starts it again. Whoever wants an incident to end [closes or dismisses it](incident/end.md#ended-by-the-operator) |
 | The workflow fails | Its agent goes on. The next wake starts the workflow again, and it finds its state in the records |
@@ -100,4 +100,4 @@ The [limits of work management](../../work-management/workflows/common-rules.md#
 | `SaveEvidence`, [before a step](incident/steps.md#evidence-before-a-step) that would destroy logs | 1 minute | 1 minute, and then the step starts |
 | An activity that only waits, for example for an agent | 5 minutes, with a heartbeat every 30 seconds | No limit on its tries. The launch that it waits for has one |
 | A launch for `respond` | 20 minutes | The third failure in a row leads to the handover |
-| A launch for `reproduce` or `verify` | 30 minutes | The third failure in a row leads to the handover |
+| A launch for `reproduce` or `Verify` | 30 minutes | The third failure in a row leads to the handover |

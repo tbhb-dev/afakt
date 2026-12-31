@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -20,7 +21,7 @@ type claimRow struct {
 	holder, outcome, reason   sql.NullString
 	reservation, run, control sql.NullInt64
 	limit                     sql.NullInt64
-	claimed, deadline, stop   storedTime
+	claimed, deadline, stop   dialect.Time
 }
 
 // claimKeys are a claim in the database's spelling.
@@ -37,8 +38,8 @@ type claimKeys struct {
 func (s Store) Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswer, error) {
 	var answer worker.ClaimAnswer
 
-	start, startErr := s.databaseID("workload_start", claim.StartID)
-	holder, holderErr := s.databaseID("worker", claim.WorkerID)
+	start, startErr := s.database.ID("workload_start", claim.StartID)
+	holder, holderErr := s.database.ID("worker", claim.WorkerID)
 
 	err := errors.Join(startErr, holderErr)
 	if err != nil {
@@ -47,7 +48,7 @@ func (s Store) Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswe
 
 	keys := claimKeys{start: start, worker: holder, claim: claim}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		var err error
 
 		answer, err = s.claim(ctx, transaction, keys)
@@ -163,12 +164,12 @@ func (s Store) newClaim(
 	}
 
 	// The disks are on this worker from here on.
-	err := writeOne(transaction.QueryRowContext(ctx, `UPDATE workloads SET
+	err := dialect.WriteOne(transaction.QueryRowContext(ctx, `UPDATE workloads SET
 		first_claimed_at=coalesce(first_claimed_at, $2), worker_id=$3,
 		state=CASE WHEN state IN ('waiting','exited') THEN 'provisioning' ELSE state END,
 		revision=revision+1 WHERE id=$1 AND termination_requested_at IS NULL
 		AND state NOT IN ('terminating','terminated','lost','quarantined') RETURNING id`,
-		parent, s.timeValue(now), keys.worker), worker.ErrClaimRefused)
+		parent, s.database.TimeValue(now), keys.worker), worker.ErrClaimRefused)
 	if err != nil {
 		return none, err
 	}
@@ -180,8 +181,8 @@ func (s Store) newClaim(
 
 	_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET state='claimed',
 		claimed_at=$2, claim_run=$3, claim_control_no=$4, deadline_at=$5, revision=revision+1
-		WHERE id=$1`, keys.start, s.timeValue(now), keys.claim.Run, number,
-		s.timeValue(deadline))
+		WHERE id=$1`, keys.start, s.database.TimeValue(now), keys.claim.Run, number,
+		s.database.TimeValue(deadline))
 	if err != nil {
 		return none, fmt.Errorf("claim the start: %w", err)
 	}
@@ -197,7 +198,7 @@ func (s Store) claimRow(ctx context.Context, transaction *sql.Tx, start string) 
 
 	err := transaction.QueryRowContext(ctx, `SELECT state, worker_id, outcome, reason,
 		reservation_no, claim_run, claim_control_no, active_deadline, claimed_at, deadline_at,
-		stop_requested_at FROM workload_starts WHERE id=$1`+s.forUpdate(), start).
+		stop_requested_at FROM workload_starts WHERE id=$1`+s.database.ForUpdate(), start).
 		Scan(&row.state, &row.holder, &row.outcome, &row.reason, &row.reservation, &row.run,
 			&row.control, &row.limit, &row.claimed, &row.deadline, &row.stop)
 	if err != nil {

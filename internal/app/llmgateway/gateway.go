@@ -138,7 +138,10 @@ var failures = []failure{ //nolint:gochecknoglobals // The table of refusals.
 	{secret.ErrNotFound, forbidden, "secret-not-found", "its secret was deleted"},
 	{llmprofile.ErrSecretNeedsRotation, forbidden, "secret-needs-rotation", "its secret is broken"},
 	{secrets.ErrUnusable, forbidden, "secret-needs-rotation", "its secret is broken"},
-	{llmprofile.ErrSecretMissing, forbidden, "secret-missing", "its secret has no stored value"},
+	{
+		llmprofile.ErrSecretMissing, forbidden, "secret-missing", "its secret has no stored " +
+			"value, so sign in again and use the new secret",
+	},
 	{secrets.ErrAuditUnavailable, down, "audit-unavailable", "the audit log can't be written"},
 	{secret.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
 	{secret.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},

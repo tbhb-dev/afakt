@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workload
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
+	api "go.tbhb.dev/afakt/sdk/go/workload"
+)
+
+// maxNumber is the largest run and reservation that the API's schema allows.
+const maxNumber = 1<<53 - 1
+
+// GetInstanceCredentials gives the supervisor of a claimed instance the credentials of its
+// workload. It's the only place that takes a token out of its wrapper.
+func (h *Handler) GetInstanceCredentials(
+	ctx context.Context, request GetInstanceCredentialsRequestObject,
+) (GetInstanceCredentialsResponseObject, error) {
+	var (
+		none     workloads.Claim
+		response GetInstanceCredentialsResponseObject
+	)
+
+	claim, valid := claimOf(request)
+	if !valid {
+		return h.refuse(ctx, none, invalidRequest()), nil
+	}
+
+	credentials, err := h.claims.Credentials(ctx, claim)
+	if err != nil {
+		response = h.refuse(ctx, claim, refusalOf(ctx, err))
+	} else {
+		response = found(credentials)
+	}
+
+	return response, nil
+}
+
+// found is the answer with the credentials of a claimed instance.
+func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResponse {
+	list := make(api.CredentialList, 0, len(credentials))
+	for _, credential := range credentials {
+		entry := api.Credential{
+			Name:        credential.Name,
+			Kind:        credential.Kind,
+			Token:       api.Token(credential.Token.Reveal()),
+			Placeholder: nil,
+		}
+		if credential.Placeholder != nil {
+			entry.Placeholder = &api.IssuedPlaceholder{
+				EnvNames: credential.Placeholder.EnvNames, Value: credential.Placeholder.Value,
+			}
+		}
+
+		list = append(list, entry)
+	}
+
+	return GetInstanceCredentials200JSONResponse{
+		Body:    api.Credentials{Credentials: list},
+		Headers: GetInstanceCredentials200ResponseHeaders{CacheControl: "no-store"},
+	}
+}
+
+// claimOf reads the claim that a request names.
+func claimOf(request GetInstanceCredentialsRequestObject) (workloads.Claim, bool) {
+	params := request.Params
+
+	return claimNamed(request.Id, params.Id, params.Run, params.Reservation)
+}
+
+// claimNamed reads a claim from its parts, each in the API's form.
+func claimNamed(instanceID, workerID string, run, reservation int) (workloads.Claim, bool) {
+	instance, instanceErr := typeid.Parse("workload_instance", instanceID)
+	worker, workerErr := typeid.Parse("worker", workerID)
+
+	claim := workloads.Claim{
+		InstanceID: instance, WorkerID: worker, Run: int64(run), Reservation: int64(reservation),
+	}
+
+	// The API wants the prefix, which Parse doesn't.
+	return claim, instanceErr == nil && workerErr == nil &&
+		instance == instanceID && worker == workerID &&
+		claim.Run >= 1 && claim.Run <= maxNumber &&
+		claim.Reservation >= 1 && claim.Reservation <= maxNumber
+}
+
+// refusalOf says how to answer an error of the claims. An answer about credentials
+// names no secret and no reason, and only a failure of the database has a cause to log.
+func refusalOf(ctx context.Context, err error) problem {
+	switch {
+	case errors.Is(err, workloads.ErrClaimRefused):
+		return problem{
+			http.StatusConflict, "CredentialsNotAccepted",
+			"this worker and run don't hold this instance's claim with this reservation, " +
+				"or the instance has ended or has a stop", nil,
+		}
+	case errors.Is(err, workloads.ErrWorkloadNotFound):
+		return problem{http.StatusNotFound, "NotFound", "no such instance", nil}
+	case ctx.Err() != nil:
+		return problem{
+			http.StatusServiceUnavailable, "Cancelled", "the request was cancelled", nil,
+		}
+	case errors.Is(err, workloads.ErrCredentialsUnavailable):
+		return problem{
+			http.StatusServiceUnavailable, "CredentialsUnavailable",
+			"the server can't hand out the workload's credentials", nil,
+		}
+	default:
+		return problem{
+			http.StatusServiceUnavailable, "DatabaseUnavailable", "couldn't read the instance", err,
+		}
+	}
+}
+
+// String formats the server response without revealing any token.
+func (r GetInstanceCredentials200JSONResponse) String() string {
+	return fmt.Sprintf("{Body:%s Headers:%+v}", r.Body.String(), r.Headers)
+}
+
+// GoString formats the server response as Go syntax without revealing any token.
+func (r GetInstanceCredentials200JSONResponse) GoString() string {
+	return fmt.Sprintf(
+		"workload.GetInstanceCredentials200JSONResponse{Body:%s, Headers:%#v}",
+		r.Body.GoString(),
+		r.Headers,
+	)
+}
+
+// Format writes the server response without revealing any token for every format verb.
+func (r GetInstanceCredentials200JSONResponse) Format(state fmt.State, verb rune) {
+	if verb == 'v' && state.Flag('#') {
+		_, _ = io.WriteString(state, r.GoString())
+
+		return
+	}
+
+	_, _ = io.WriteString(state, r.String())
+}
+
+// LogValue returns a structured log value without any token.
+func (r GetInstanceCredentials200JSONResponse) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.Any("body", r.Body.LogValue()),
+		slog.String("cacheControl", r.Headers.CacheControl),
+	)
+}

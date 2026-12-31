@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01mak76yb8f93999zht6mqbq22
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: a suspended workspace resumes on a computer with the same kind of processor
+  when: a workload gets a new instance with the same images
   system: worker
-  shall: give the agent the files from the last confirmed save
+  shall: give it each container's root filesystem and each volume on a disk with the files that the instance before it left
 x-afakt-reason: People can move work to a free computer without collecting the files by hand.
 x-afakt-relations:
   derived-from:
@@ -21,4 +21,8 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: For the same agent, the files in the workspace and `/output` are the same, byte for byte, as in the last confirmed save. For a workload without an agent, those in the home folder are too. The new computer isn't the old one.
+    shows: After a save, an instance on another computer with the same kind of processor has the same files as the last confirmed save, byte for byte, in the home folder, the workspace, the output, and `/tmp`.
+  after-a-crash:
+    method: test
+    level: whole
+    shows: After a crash, the next instance on the same computer has the disks as the crash left them.

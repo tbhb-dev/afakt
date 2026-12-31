@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: An instance that the worker has to prepare and claim.
+type: object
+additionalProperties: false
+required: [instance, reservation]
+properties:
+  instance:
+    description: The instance's ID.
+    type: string
+    maxLength: 44
+    pattern: '^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$'
+  reservation:
+    description: The number of the reservation.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991

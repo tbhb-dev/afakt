@@ -83,6 +83,9 @@ const (
 	ErrFilesLeft   Error = "workload stopped, but not all its files were deleted"
 	// ErrNotStarted marks a failure after which the main process certainly didn't run.
 	ErrNotStarted Error = "the main process didn't start"
+	// ErrManaged marks a workload from the server. A named worker keeps those,
+	// and no command for local workloads touches them.
+	ErrManaged Error = "it's a workload from the server, so --local commands don't reach it"
 	// ErrNotCheckedOut marks a workload that ended without a checkout of its repository.
 	ErrNotCheckedOut Error = "the repository wasn't checked out, so the command didn't start"
 )

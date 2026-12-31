@@ -2,7 +2,7 @@
 type: Term
 title: launch binding
 x-afakt-id: 01majw4zxvf2r93jjqek776kjq
-description: The server's association of a new stream from the guest with the workload's current launch, or the workload itself when none is active.
+description: The server's association of a new stream from the guest with the instance's current launch, or the workload itself when none is active.
 x-afakt-term-status: approved
 tags: [connections, agents]
 generated:
@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-The design gives the supervisor's own requests a separate identity and interface on the [supervisor connection](supervisor-connection.md). Before any agent uses a workload, it keeps the access from its creation, such as its LLM profile. Once an agent has used it, a request without a launch that's still open gets `403 launch-not-running` unless it reports ports or telemetry. afakt plans for the server to look the binding up in its own records each time a stream opens, out of the guest's reach. When an [agent launch](agent-launch.md) ends, its streams are to end too, but the server doesn't do any of this yet. [Agent identity](../engineering/architecture/agents/identity.md#attribution-of-a-request) describes the design.
+The design gives the supervisor's own requests a separate identity and interface on the [supervisor-server connection](supervisor-server-connection.md). Before any agent uses a workload, it keeps the access from its creation, such as its LLM profile. Once an agent has used it, a request without a launch that's still open gets `403 launch-not-running` unless it reports ports or telemetry. afakt plans for the server to look the binding up in its own records each time a stream opens, out of the guest's reach. When an [agent launch](agent-launch.md) ends, its streams are to end too, but the server doesn't do any of this yet. [Agent identity](../engineering/architecture/agents/identity.md#attribution-of-a-request) describes the design.

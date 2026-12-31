@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: appendInstanceOutput
+  summary: Send one part of an output stream for a claimed instance.
+  description: >-
+    Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the
+    next expected offset and whether the server takes no more of this stream. No log line contains any byte of the
+    output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB,
+    or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and
+    returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+  parameters:
+    - {$ref: ../parameters/InstanceID.yaml}
+    - {$ref: ../parameters/WorkerID.yaml}
+    - {$ref: ../parameters/Run.yaml}
+    - {$ref: ../parameters/Reservation.yaml}
+    - name: stream
+      in: query
+      required: true
+      description: The output stream.
+      schema: {type: string, enum: [Stdout, Stderr], maxLength: 6}
+    - name: offset
+      in: query
+      required: true
+      description: The offset of the first byte in this part.
+      schema: {type: integer, minimum: 0, maximum: 9007199254740991}
+    - name: digest
+      in: query
+      required: true
+      description: 'The SHA-256 digest of the part, as sha256: and 64 hexadecimal digits.'
+      schema: {type: string, maxLength: 71, pattern: '^sha256:[0-9a-f]{64}$'}
+  requestBody:
+    required: true
+    description: The raw bytes of this output part, at most 128 KiB.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary, maxLength: 131072}
+  responses:
+    '200':
+      description: How many bytes the server has stored for this stream and whether it takes no more.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/WorkloadOutputAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        InvalidRequest: a parameter is missing or malformed. ContentSizeMismatch: the part is empty or broke off.
+        ContentDigestMismatch: the part doesn't match digest.
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such instance.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        OutputNotAccepted: this worker and run don't hold this instance's claim with this reservation, or the instance
+        has ended. OutputConflict: the offset leaves a gap or has other bytes.
+    '503':
+      description: 'WorkersUnavailable, ContentStoreUnavailable, or DatabaseUnavailable.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    '507':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'ContentStoreFull: the store is full.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: Output bytes belong to the instance's content store and grant no credential, so this writes no ledger record.

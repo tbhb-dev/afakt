@@ -40,7 +40,7 @@ An activity called `MayStart` answers whether an agent can get work right now. W
 2. No [pause](../waiting.md#pauses) covers the record. This doesn't count for the review of a [pull of an attempt](pull/index.md#pulls-of-an-attempt), or for [`operate`](../../change-management/workflows/common-rules.md#agents).
 3. The item, if there is one, has every yes that [its origin](../origins.md#rights-of-each-origin) calls for. Completing the item's text and the review of that text don't need the operator's yes, because it comes only after the approval. A [stranger's text](../../project-management/integrations.md#edits-from-outside) still needs somebody to accept it first.
 4. If a loop for improvements started the work, its [share of launches](../origins.md#limits-for-improvements) has room.
-5. No other launch of the same kind works on the same record, and the agent that would get the work has no open launch.
+5. No other launch of the same kind works on the same record, and the agent that would get the work isn't in the middle of a turn. A launch that waits for the next message doesn't count.
 6. Fewer than three launches of this kind [have failed in a row](../waiting.md#kinds-of-wait) for this record. The count goes on when another agent takes over.
 
 If the last one isn't true, the operator gets a question. For the others, the workflow waits, and looks again after a wake or a minute.
@@ -51,16 +51,16 @@ If the last one isn't true, the operator gets a question. For the others, the wo
 
 A second build of the same item needs a [record](build/index.md#the-record-of-a-build) of its own, and so a key of its own. Its number is one more than the earlier attempts that are over, which means that they have a result or that their workflow no longer runs. Suppose that the starter had to begin again while an attempt runs. It gets the same number as before, and finds that attempt.
 
-The build's record keeps the number and the end of the attempt. A person's request without a work item has no number, because nothing repeats it. A `fix` of its pull has one. Launches count in the same way, and their [link to the record](../agents.md#parts-of-the-link) keeps both (proposed).
+The build's record keeps the number and the end of the attempt. A person's request without a work item has no number, because nothing repeats it. A `Fix` of its pull has one. Launches count in the same way, and their [link to the record](../agents.md#parts-of-the-link) keeps both (proposed).
 
 ## Pauses, stops, and cancellation
 
 | What happens | What every workflow does |
 | --- | --- |
 | Somebody pauses the record, or an item above it | It starts nothing new. What runs already can finish, and its result counts after the pause. A [pull of an attempt](pull/index.md#pulls-of-an-attempt) goes on |
-| Somebody stops an agent | The call returns `cancelled`. The agent has no launch then until somebody gives it work again. The server has paused the work behind it, and the workflow gives it work only after the end of that pause. This doesn't count as a failure |
-| The operator stops everything | Each agent stops, also with `cancelled`. The workflows stay and start nothing until the operator ends safe mode and says what stays paused |
-| Its starter cancels it, because the item is `dropped` or the pull is `closed`. Or a person cancels the build that they asked for without a work item | It passes that on to its agent and waits until that has stopped. Then it writes what it knows, and ends |
+| Somebody cancels a task or interrupts a conversation | A task ends as `Cancelled`, and any further work needs a new task. The current turn of a conversation ends as `Interrupted`, and the conversation can take another message. The server pauses the work in either case. The workflow waits for the pause to end before it gives out more work. The workflow excludes both outcomes from its count of failures |
+| The operator stops everything | Each agent stops. A task ends as `Cancelled`, and the current turn of a conversation as `Interrupted`. The workflows stay and start nothing until the operator ends safe mode and says what stays paused |
+| Its starter cancels it, because the item is `Dropped` or the pull is `Closed`. Or a person cancels the build that they asked for without a work item | It passes that on to its agent and waits until that has stopped. Then it writes what it knows, and ends |
 | It fails | [Its agent goes on](../../agents/execution.md#a-failed-calling-workflow) and finishes its launch. The next wake starts the workflow again, and `MayStart` holds back the next launch until that one has ended |
 
 **Nobody cancels a work item, goal, pull, or question workflow by hand.** The next wake would start it again. Whoever wants the work to stop pauses or drops the record.

@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+/* Layout, and stand-ins for two parts that the design system lacks. Colors come from its tokens. */
+.screen { max-width: 60rem; display: grid; gap: var(--afakt-space-24); }
+.screen h2, .screen p, .screen ul { margin: 0; }
+.group { display: grid; gap: var(--afakt-space-8); }
+.fault, .old {
+  display: grid;
+  gap: var(--afakt-space-12);
+  padding: var(--afakt-space-16);
+  border-radius: var(--afakt-shape-panel-corner);
+}
+.fault { border: calc(2 * var(--afakt-stroke-rule-width)) solid var(--afakt-color-fg-default); }
+.old { border: var(--afakt-stroke-rule-width) dashed var(--afakt-color-fg-muted); }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: var(--afakt-space-16); }
+.quiet { color: var(--afakt-color-fg-muted); }
+.elsewhere { list-style: none; padding: 0; display: grid; gap: var(--afakt-space-8); }
+.nav { display: grid; gap: var(--afakt-space-2); }
+.nav a { padding: var(--afakt-space-8) var(--afakt-space-12); color: var(--afakt-color-fg-default); text-decoration: none; }
+.nav a[aria-current] { background: var(--afakt-color-surface-selected); font-weight: var(--afakt-font-weight-semibold); }
+.refresh { display: inline-flex; align-items: center; gap: var(--afakt-space-12); }
+/* Left of the button, the ring and its word sit against it. */
+.refresh .spinner { justify-items: end; }

@@ -50,6 +50,8 @@ First, sign in with the service's own tool, or create a key there. Then paste th
 | `agy-login` | Antigravity with a Google Account | Send `agy`'s file through the [server's Unix socket](#store-an-agy-sign-in-through-the-server), or sign in with [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-agy) |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | The vendor's API | You paste a key |
 | `github-packages-token` | Private images on GitHub | You paste a classic token with only `read:packages` |
+| `ssh-key` | Nothing yet. Later, signing an agent's commits | Send the key's file through the [server's Unix socket](#store-an-ssh-key-through-the-server) |
+| `github-app` | Nothing yet. Later, pushing as a GitHub App | Send the App's ID and key through the [server's Unix socket](#store-the-key-of-a-github-app-through-the-server) |
 
 The server uses `claude` to check a Claude token and checks an imported Codex sign-in locally.
 
@@ -67,7 +69,7 @@ The server uses `claude` to check a Claude token and checks an imported Codex si
 : Read the key or token from standard input without a prompt. One line break at the end doesn't count.
 
 `--skip-check`
-: Store a key or a Claude token in the `unchecked` state. The server requires a check for `codex-login` and `github-packages-token`, including on a dry run.
+: Store a key or a Claude token in the `unchecked` state. The server requires a check for `codex-login`, `github-packages-token`, and `ssh-key`, including on a dry run.
 
 `--dry-run`
 : Check the name, the type, and the store, and stop there.
@@ -114,13 +116,14 @@ op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --st
 
 Give afakt a sign-in of its own. Don't send a copy of your everyday `~/.codex/auth.json`, because both copies would share one refresh token. The server's renewal could then end your own sign-in, and yours could end the server's.
 
-Sign in to ChatGPT with `codex login` in a new folder, with `cli_auth_credentials_store = "file"` in its `config.toml` so that Codex writes `auth.json`. Send the whole file to the server as base64. Keep it out of shell history and terminal output.
+Sign in to ChatGPT with `codex login` in a new folder, with `cli_auth_credentials_store = "file"` in its `config.toml` so that Codex writes `auth.json`. Send the whole file to the server as the string `auth` of `data`. Keep it out of shell history and terminal output. `iconv` stops at a file that isn't UTF-8, which `jq` would change without a word.
 
 ```sh
 folder=$(mktemp -d)
 echo 'cli_auth_credentials_store = "file"' >"$folder/config.toml"
 CODEX_HOME=$folder codex login
-jq -Rs '{name: "chat", type: "codex-login", value: @base64}' "$folder/auth.json" |
+iconv -f UTF-8 -t UTF-8 "$folder/auth.json" >/dev/null &&
+  jq -Rs '{name: "chat", type: "codex-login", data: {auth: .}}' "$folder/auth.json" |
   curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
 afakt llm profile create codex primary --secret chat
 ```
@@ -144,8 +147,8 @@ With `afakt server start` running on a Mac with its built-in database on disk, r
 ```bash
 (
   IFS= read -rs token
-  printf '{"name":"images","type":"github-packages-token","value":"%s"}' \
-    "$(printf '%s' "$token" | base64 | tr -d '\n')" |
+  printf '%s' "$token" |
+    jq -Rs '{name: "images", type: "github-packages-token", data: {token: .}}' |
     curl -q --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.sock" \
       --json @- http://localhost/api/v1/secrets
 )
@@ -155,11 +158,12 @@ Bash hides your input. afakt contacts GitHub without a proxy to check the token 
 
 ### Store an agy sign-in through the server
 
-A script can save a sign-in too. It gives `agy login --no-browser` a home folder of its own for afakt, and sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. `agy` then writes the file `antigravity-oauth-token-unified`. After the browser step, `agy` can ask for the number of a plan. Send the file to the server as base64, with `skipCheck` set to `true`:
+A script can save a sign-in too. It gives `agy login --no-browser` a home folder of its own for afakt, and sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. `agy` then writes the file `antigravity-oauth-token-unified`. After the browser step, `agy` can ask for the number of a plan. Send the file to the server as the string `signIn` of `data`, with `skipCheck` set to `true`:
 
 ```sh
-jq -Rs '{name: "agy-primary", type: "agy-login", value: @base64, skipCheck: true}' \
-  "$agy_home/.gemini/antigravity-cli/antigravity-oauth-token-unified" |
+file=$agy_home/.gemini/antigravity-cli/antigravity-oauth-token-unified
+iconv -f UTF-8 -t UTF-8 "$file" >/dev/null &&
+  jq -Rs '{name: "agy-primary", type: "agy-login", data: {signIn: .}, skipCheck: true}' "$file" |
   curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
 afakt llm profile create agy primary --secret agy-primary
 ```
@@ -167,6 +171,38 @@ afakt llm profile create agy primary --secret agy-primary
 Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server keeps the file unchanged, apart from space at both ends, and it doesn't need `agy` for this.
 
 The server can't check an `agy` sign-in yet, so the secret has the state `unchecked`. Without `skipCheck`, the response has status 502 and `check-failed`. A file without both tokens, their end time, and `"unified": true` gets status 422 and `value-invalid`. Sign in again as above, and send the whole file.
+
+### Store an SSH key through the server
+
+Make a key of its own for afakt, without a passphrase, because nobody is there to type one. The server takes an Ed25519, ECDSA, or RSA key in OpenSSH's format, and an RSA key needs at least 2,048 bits.
+
+```sh
+folder=$(mktemp -d)
+ssh-keygen -t ed25519 -N '' -C afakt-signing -f "$folder/signing"
+jq -Rs '{name: "signing", type: "ssh-key", data: {privateKey: .}}' "$folder/signing" |
+  curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
+```
+
+Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The response shows the state `ready`. Look for it before you go on, because `curl` also ends without an error if the server refuses the key.
+
+Then [add the public key to your GitHub account](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account) as a **signing key**. It's the file `signing.pub` in that folder, and afakt doesn't show it yet. After that, delete the folder.
+
+```sh
+cat "$folder/signing.pub"
+rm -r "$folder"
+```
+
+### Store the key of a GitHub App through the server
+
+At GitHub, open the settings of your App, note its App ID, and generate a private key. GitHub downloads it as a `.pem` file. Put the file's path and the ID into this command.
+
+```sh
+jq -Rs '{name: "app", type: "github-app", data: {appID: 123456, privateKey: .}, skipCheck: true}' \
+  "$HOME/Downloads/my-app.private-key.pem" |
+  curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
+```
+
+The server can't ask GitHub about the key yet, so the secret has the state `unchecked`. Without `skipCheck`, the response has status 502 and `check-failed`. Once the response shows that state, delete the file.
 
 ## Failures
 

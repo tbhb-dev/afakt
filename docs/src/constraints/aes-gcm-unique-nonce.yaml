@@ -8,7 +8,7 @@ x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: AES in Galois/Counter Mode
   fact: forbids two encryptions under one key with the same nonce when their plaintext or their associated data differs
-x-afakt-consequence: A repeated nonce for other input reveals both texts and lets somebody forge messages under that key. Both disks of a workspace use one key in every generation, so afakt derives each nonce from the plaintext and the whole associated data.
+x-afakt-consequence: A repeated nonce for other input reveals both texts and lets somebody forge messages under that key. The server gives each lasting disk a separate key, and the workload's `disksVersion` counts the versions of the disk set. A disk keeps one key for all its versions, so afakt derives each nonce from the plaintext and the whole associated data.
 x-afakt-platforms:
   - macOS
   - Linux

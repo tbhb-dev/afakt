@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load(
     "@afakt_rules_typescript//:defs.bzl",
     "biome_test",
@@ -31,7 +32,10 @@ vite_build(
     srcs = [":repo_files"],
     node_modules = ":node_modules",
     tool = ":vite",
-    visibility = ["//internal/adapter/inbound/web:__pkg__"],
+    visibility = [
+        "//internal/adapter/inbound/web:__pkg__",
+        "//internal/modules/web/internal/site:__pkg__",
+    ],
 )
 
 js_binary(
@@ -40,6 +44,17 @@ js_binary(
     entry_point = "dev.mjs",
 )
 
+playwright_js_test(
+    name = "dev_test",
+    size = "medium",
+    data = [
+        ":node_modules",
+        ":repo_files",
+    ],
+    entry_point = "dev.browser.mjs",
+)
+
+# The workspace link in :node_modules builds //sdk/ts:pkg and its generated types.
 [
     check(
         name = name,
@@ -77,8 +92,17 @@ eslint_test(
 depcruise_rules_test(
     name = "boundaries_rules_test",
     srcs = ["tsconfig.json"],
-    cases = {"testdata/boundaries/" + case: "not-in-allowed" for case in "api data data-test features import-of-main main new-folder routes".split(" ")} | {
+    cases = {"testdata/boundaries/" + case: "not-in-allowed" for case in (
+        "app routes index pages components api shared inner-file own-index import-of-main new-folder"
+    ).split(" ")} | {
+        # Only shared/api and a module's api folder may import the SDK.
+        "testdata/boundaries/sdk-" + layer: "not-in-allowed"
+        for layer in "app routes pages components shared".split(" ")
+    } | {
+        # Every permitted import, beside one that another rule refuses.
+        "testdata/boundaries/accepted": "no-test-import",
         "testdata/boundaries/cycle": "no-cycle",
+        "testdata/boundaries/module-cycle": "no-module-cycle",
         "testdata/boundaries/test-import": "no-test-import",
     },
     node_modules = [":node_modules"],

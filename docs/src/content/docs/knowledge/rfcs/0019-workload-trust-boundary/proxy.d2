@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Data flow diagram, level 2: the parts of the workload proxy.
+# An arrow `a <- b` goes from b to a. Written this way, it keeps a above b.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 16
+  }
+}
+
+direction: down
+classes: {
+  boundary.style.stroke-dash: 5
+  process.style.border-radius: 24
+  external.style.border-radius: 0
+  store: {
+    shape: cylinder
+    label.near: outside-right-center
+    height: 80
+    width: 100
+  }
+}
+
+guest: Guest {class: external; width: 200}
+server: afakt server {class: external; width: 520}
+supervisor: Supervisor {class: external}
+proxy: "Sandbox boundary" {
+  class: boundary
+  label.near: top-left
+  style.font-size: 16
+  session: Guest session {class: process; width: 380}
+  names: Name lookup {class: process; width: 420}
+  handler: HTTPS handler {class: process; width: 340}
+  matcher: Request matcher {class: process; width: 200}
+  client: Upstream client {class: process; width: 240}
+  dialer: Dialer {class: process; width: 340}
+  addresses: "Checked\naddresses" {class: store}
+  values: "Credentials\nin memory" {class: store}
+}
+internet: Internet {class: external; width: 200}
+
+guest -> proxy.session: "requests,\nHTTP/2"
+guest <- proxy.session: "answers,\nHTTP/2"
+proxy.session -> proxy.names: "DNS\nquery"
+proxy.session <- proxy.names: "DNS\nanswer"
+server <- proxy.names: "DNS\nquery"
+server -> proxy.names: "DNS\nanswer"
+proxy.names -> proxy.addresses: "addresses"
+proxy.addresses -> proxy.dialer: "address"
+proxy.session -> proxy.dialer: "unread\nbytes"
+proxy.session <- proxy.dialer: "unread\nbytes"
+proxy.session -> proxy.handler: "request,\nTLS"
+proxy.session <- proxy.handler: "answer,\nTLS"
+server <- proxy.handler: "model\nrequest"
+server -> proxy.handler: "model\nanswer"
+proxy.handler -> proxy.matcher: "method,\npath"
+proxy.handler <- proxy.matcher: "entry\nor none"
+proxy.handler -> proxy.client: "new\nrequest"
+proxy.handler <- proxy.client: "answer, headers\nredacted"
+supervisor -> proxy.values: "values,\npipe"
+proxy.values -> proxy.client: "one value"
+proxy.client -> proxy.dialer: "request,\nTLS"
+proxy.client <- proxy.dialer: "answer,\nTLS"
+proxy.dialer -> internet: "requests,\nTCP"
+proxy.dialer <- internet: "answers,\nTCP"

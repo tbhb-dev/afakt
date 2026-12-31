@@ -77,7 +77,7 @@ The operator has approved the design. These pages change next:
 | The terms [MCP gateway](../../../terms/mcp-gateway.md), [tool table](../../../terms/tool-table.md), [tool approval](../../../terms/tool-approval.md), and [agent profile](../../../terms/agent-profile.md) | The table has the accepted tools. Approvals come later, and from the operator |
 | [Threats](../../security/threats/index.md), [boundaries](../../security/boundaries/index.md), and [assets](../../security/assets/index.md) | The [additions](trust.md#changes-to-the-threat-model), each with its build |
 
-**RFC 0008 changes the model of workloads,** and the rights of an agent refer to it. Once that model moves into the architecture pages, the fields, names, and parents in [grants and records](calls.md) follow it. Builds 5, 7, and 8 wait for that. The others don't depend on it.
+**The rights of an agent refer to the model of workloads.** The fields, names, and parents in [grants and records](calls.md) follow [workloads and their instances](../workloads/instances.md), and [tasks and conversations](../agents/tasks-and-conversations.md). Builds 5, 7, and 8 need that model. The others don't depend on it.
 
 ## Draft records
 

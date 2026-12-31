@@ -29,7 +29,7 @@ These ran in October and November 2026, for a design with other parts.
 
 ## Trials for this RFC
 
-These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. The ones for signing and pushing ran on one Mac against local servers, and the others on one Linux host.
+These ran on 2026-12-29, with neither a virtual machine nor afakt's proxy. The ones for signing and pushing ran on one Mac against local servers, and the others on one Linux host.
 
 | Trial | Result |
 | --- | --- |
@@ -40,23 +40,32 @@ These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. 
 | Git 2.56.0 signs a commit through a filter in front of an SSH agent, and through a small program with Go's package | Both signatures passed `git verify-commit`. Both programs refused another namespace, and the removal of keys |
 | `ssh` with OpenSSH 10.5 logs in to two hosts through that filter, which allows one | The login to that host worked, and the filter refused the other. The request had the host's key in it |
 | Pushes through a small proxy that allows one change | Only the right one passed. The proxy refused another commit, another branch, two changes at once, a tag, a deletion, an option, and a way back with `--force` |
-| A push to a new branch and one to an existing branch, from a shallow clone, through the same proxy | It refused both, because Git sent a `shallow` line first. The [rules](signing.md#the-start-of-a-push) now accept such lines, and nobody has tried them yet |
+| A push to a new branch and one to an existing branch, from a shallow clone, through the same proxy | It refused both, because Git sent a `shallow` line first. The [rules](signing.md#the-start-of-a-push) now accept such lines, and a [later trial](#later-trials) passed them |
+
+## Later trials
+
+These used stand-ins, without a virtual machine, the real GitHub, or a real credential.
+
+| Trial | Result |
+| --- | --- |
+| Pushes of a new branch and an existing one, from full and shallow clones, through a stand-in with the [rules for the start of a push](signing.md#the-start-of-a-push) | The right ones passed. Among others, it refused another commit, another branch, a second change, a compressed body, and a `shallow` line after the change |
+| Git's hooks on a finished commit | The [build workflow](../../engineering/architecture/workloads/snapshots.md#the-build-workflow) has the procedure that came out of it |
 
 ## Unknowns
 
 | Unknown | Blocks |
 | --- | --- |
-| The speed of a large clone through the proxy and the server, also when eight run at once | Keeping the credential in the server for workers |
+| The speed of a large clone through the proxy, also when eight run at once | Reading with Git |
 | Whether `git`, `gh`, `go`, `npm`, `pip`, `cargo`, `curl`, and Bazel trust the certificate in a container without more settings, in both base images | The promise that programs work without settings |
-| Git through this proxy over HTTP/1.1. HTTP/2 through it remains untried, because the first version doesn't offer it | The first build |
+| Git through this proxy over HTTP/1.1. HTTP/2 through it remains untried, because the first version doesn't offer it | Reading with Git |
 | Whether a tool that needs a credential also needs HTTP/2 | Leaving HTTP/2 for later |
-| The real GitHub with a fine-grained token and, later, an installation token as `Basic` with `x-access-token`, and the answer for a renamed private repository | The GitHub types |
+| The real GitHub with a fine-grained token as `Bearer` for the API | The first version, which tries it |
+| The real GitHub with a stored token and an installation token as `Basic` with `x-access-token`, and the answer for a renamed private repository | Reading with Git |
 | `npm install` and `npm ci` of a private package through the proxy, from a real private registry, and the requests of `pnpm` and `yarn` | The npm example |
-| Whether 16 connections for each host are enough, when npm alone opens up to 15 | The limits |
 | A rotation and a removed entry during a running clone | The table of changes |
-| Whether the server's dialer refuses each private address from the server's own position | Brokering with a server that shares a network with others |
+| Whether the proxy's dialer refuses each private address from its own position | An agent that nobody watches |
 | Whether GitHub shows a commit as verified that a workload signed this way | `gitSigning` |
 | Whether programs and hooks in both base images find the socket and Git's options, and whether the images have `ssh-keygen` | `gitSigning` |
-| A push to the real GitHub through the server, also of a new branch, from a shallow clone, and with large files | `gitPush` |
-| Running a `pre-commit` hook on a finished commit. It reads the staged files, so the branch has to go back to the start commit first, with the files unchanged | The workload for the hooks |
+| A push to the real GitHub through the proxy, also of a new branch, from a shallow clone, and with large files | `gitPush` |
+| The whole build workflow with real workloads, snapshots, and credentials: signing, the hooks, and the push | `gitSigning` and `gitPush` |
 | What GitHub answers when a commit changes a file in `.github/workflows` and the App's token doesn't have the Workflows permission | `gitPush` with a `github-app` |

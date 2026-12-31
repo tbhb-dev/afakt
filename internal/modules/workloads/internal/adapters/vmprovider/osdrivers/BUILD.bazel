@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "osdrivers",
+    srcs = [
+        "host.go",
+        "host_unix.go",
+        "host_windows.go",
+        "pipe.go",
+        "pipe_unix.go",
+        "pipe_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
+    visibility = ["//internal/modules/workloads/internal/adapters/vmprovider:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "osdrivers_test",
+    srcs = [
+        "host_unix_test.go",
+        "host_windows_test.go",
+        "pipe_test.go",
+    ],
+    deps = [
+        ":osdrivers",
+        "//internal/platform/osdrivers/files",
+    ],
+)

@@ -36,7 +36,7 @@ These pages have the rest:
 
 ## States
 
-![A publication starts in ready. Once all conditions hold, sending follows, and after each write comes confirming. If the artifacts are there but another write is missing, such as the one for the channel, confirming leads back to sending. When the destination shows everything, the publication is published, or withdrawn after a withdrawal. After a failure that can pass, the publication is ready again. If a look then finds that an earlier write has arrived after all, ready leads straight to published or withdrawn. If the destination says no, sending and confirming lead to refused. From there, the publication goes back to ready if its work item is done without a pull, or ends as skipped. Another digest leads from ready or confirming to asking, and the operator's answer to ready or skipped. From ready, the publication is skipped if a newer release takes its place. A run that finds an attempt from before starts in confirming.](./states.d2)
+![A publication starts in ready. Once all conditions hold, sending follows, and after each write comes confirming. If the artifacts are there but another write is missing, such as the one for the channel, confirming leads back to sending. When the destination shows everything, the publication is published, or withdrawn after a withdrawal. After a failure that can pass, the publication is ready again. If a look then finds that an earlier write has arrived after all, ready leads straight to published or withdrawn. If the destination says no, sending and confirming lead to refused. From there, the publication goes back to ready if its work item is Done without a pull, or ends as skipped. Another digest leads from ready or confirming to asking, and the operator's answer to ready or skipped. From ready, the publication is skipped if a newer release takes its place. A run that finds an attempt from before starts in confirming.](./states.d2)
 
 | State | What happens |
 | --- | --- |
@@ -72,9 +72,9 @@ The diagram leaves out how a [withdrawal](attempts.md#withdrawals) interrupts `r
 | `confirming` | It doesn't show it within the limit | `ready` | Ends the attempt as `failed` |
 | `confirming` | It shows another digest | `asking` | Ends the attempt as `failed`, and asks the operator |
 | `confirming` | Somebody withdraws the release while a store has it in review | `ready` | Ends the attempt as `failed`, with the withdrawal as the cause. The attempt of the withdrawal takes it back from the store |
-| `refused` | The item is `done` without a pull, and no newer release has taken this one's place | `ready` | Looks again |
-| `refused` | The item is `done` with a pull | `refused` | Waits for the release with that pull, because these artifacts would only get the same answer |
-| `refused` | The item is `dropped`, or a newer release has taken this one's place | `skipped`, `published`, or `withdrawn`, as in the row for `ready` | Runs `EndPublication` with the refusal as the reason |
+| `refused` | The item is `Done` without a pull, and no newer release has taken this one's place | `ready` | Looks again |
+| `refused` | The item is `Done` with a pull | `refused` | Waits for the release with that pull, because these artifacts would only get the same answer |
+| `refused` | The item is `Dropped`, or a newer release has taken this one's place | `skipped`, `published`, or `withdrawn`, as in the row for `ready` | Runs `EndPublication` with the refusal as the reason |
 | `asking` | The operator says to look again | `ready` | Runs `LookAtDestination` |
 | `asking` | The operator says to leave it | `skipped`, or `published` if people can still get this release here | Runs `EndPublication` with the answer as the reason |
 | `refused`, `asking` | Somebody withdraws the release | `ready` | Withdraws the question. The item stays |

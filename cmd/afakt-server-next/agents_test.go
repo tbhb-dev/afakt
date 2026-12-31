@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package main
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	sdk "go.tbhb.dev/afakt/sdk/go"
+	"go.tbhb.dev/afakt/sdk/go/agents"
+	"go.tbhb.dev/afakt/sdk/go/models"
+	"go.tbhb.dev/afakt/sdk/go/secrets"
+	"go.tbhb.dev/afakt/sdk/go/worker"
+	"go.tbhb.dev/afakt/sdk/go/workloads"
+)
+
+const (
+	launchPrompt     = "say ready"
+	launchAnswer     = "ready\n"
+	launchRepository = "https://example.test/widgets.git"
+)
+
+// The whole program takes a launch, stores its prompt, and creates its workload with the
+// launch's repository. A stand-in worker claims it, reads the prompt as the input of its main process, and
+// sends the answer, which the launch's result has.
+func TestAgentLaunchWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+
+	t.Setenv("TMPDIR", "/tmp")
+
+	dir := t.TempDir()
+	apiSocket := filepath.Join(dir, apiSocketFile)
+	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
+	transport := unixClient(apiSocket)
+	t.Cleanup(transport.CloseIdleConnections)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	_, done := startServerWithLogs(ctx, t, args, defaultModules())
+
+	createLaunchProfile(t, transport)
+
+	client, err := agents.NewClientWithResponses(testAPI, agents.WithHTTPClient(transport))
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	launchID := submitPaddedLaunch(t, transport)
+	workloadID := runLaunchOnStandIn(t, apiSocket, filepath.Join(dir, linkSocketFile))
+	checkLaunchResult(t, client, launchID, workloadID)
+
+	cancel()
+
+	if code := <-done; code != 0 {
+		t.Fatalf("the server ended with %d", code)
+	}
+
+	// The server keeps the result over a restart.
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	_, done = startServerWithLogs(ctx, t, args, defaultModules())
+	checkLaunchResult(t, client, launchID, workloadID)
+	stop()
+
+	if code := <-done; code != 0 {
+		t.Fatalf("the server ended with %d", code)
+	}
+}
+
+// runLaunchOnStandIn waits for the workload of the one launch, and is its worker. It
+// returns the workload's ID.
+func runLaunchOnStandIn(t *testing.T, apiSocket, linkSocket string) string {
+	t.Helper()
+
+	people := workloadsClient(t, apiSocket)
+
+	work, err := worker.New(workloadSocket(linkSocket))
+	if err != nil {
+		t.Fatal(err)
+
+		return ""
+	}
+
+	record := awaitWorkload(t, people)
+	claim := offerTestInstance(t, work, record.FirstInstanceID)
+
+	claimed, err := work.ClaimInstanceWithResponse(t.Context(), record.FirstInstanceID, claim)
+	if err != nil || claimed == nil || claimed.JSON200 == nil || claimed.JSON200.Receipt == nil {
+		t.Fatalf("claim the launch's instance: %v", err)
+
+		return ""
+	}
+
+	checkLaunchReceipt(t, claimed.JSON200.Receipt)
+
+	input, err := work.ReadWorkloadInstanceInputWithResponse(t.Context(), record.FirstInstanceID,
+		&worker.ReadWorkloadInstanceInputParams{
+			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+		})
+	if err != nil || input == nil || string(input.Body) != launchPrompt {
+		t.Fatalf("read the input: %v", err)
+
+		return ""
+	}
+
+	finishTestInstance(t, work, record.FirstInstanceID, claim, launchAnswer)
+
+	return record.Id
+}
+
+// workloadsClient reads workloads on the API's socket, as a person does.
+func workloadsClient(t *testing.T, apiSocket string) *workloads.ClientWithResponses {
+	t.Helper()
+
+	api, err := sdk.New(workloadSocket(apiSocket))
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	people, err := workloads.NewClientWithResponses(api.URL(), workloads.WithHTTPClient(api))
+	if err != nil {
+		panic(err)
+	}
+
+	return people
+}
+
+// checkLaunchReceipt checks that the worker gets the prompt as stored input, and
+// the launch's repository.
+func checkLaunchReceipt(t *testing.T, receipt *worker.InstanceClaimReceipt) {
+	t.Helper()
+
+	if receipt.StdinContent == nil || receipt.StdinContent.Size != len(launchPrompt) ||
+		strings.Contains(strings.Join(receipt.Command, " "), launchPrompt) ||
+		receipt.Workspace == nil || receipt.Workspace.Git.Repository != launchRepository {
+		t.Fatalf("the receipt is %+v", receipt)
+	}
+}
+
+// awaitWorkload waits for the launch's workflow to create the one workload.
+func awaitWorkload(t *testing.T, client *workloads.ClientWithResponses) workloads.Workload {
+	t.Helper()
+
+	var missing workloads.Workload
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	for {
+		page, err := client.ListWorkloadsWithResponse(ctx,
+			&workloads.ListWorkloadsParams{Limit: nil, After: nil})
+		if err != nil || page == nil || page.JSON200 == nil {
+			t.Fatalf("list the workloads: %v", err)
+
+			return missing
+		}
+
+		if len(page.JSON200.Workloads) == 1 {
+			return readWorkload(t, client, page.JSON200.Workloads[0].Id)
+		}
+
+		select {
+		case <-ctx.Done():
+			t.Fatal("the launch got no workload")
+
+			return missing
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func readWorkload(
+	t *testing.T, client *workloads.ClientWithResponses, workloadID string,
+) workloads.Workload {
+	t.Helper()
+
+	var missing workloads.Workload
+
+	record, err := client.GetWorkloadWithResponse(t.Context(), workloadID)
+	if err != nil || record == nil || record.JSON200 == nil {
+		t.Fatalf("read the workload: %v", err)
+
+		return missing
+	}
+
+	return *record.JSON200
+}
+
+// createLaunchProfile saves a sign-in of Claude Code and a profile of it.
+func createLaunchProfile(t *testing.T, transport *http.Client) {
+	t.Helper()
+
+	secretClient, err := secrets.NewClientWithResponses(testAPI, secrets.WithHTTPClient(transport))
+	if err != nil || secretClient == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	modelClient, err := models.NewClientWithResponses(testAPI, models.WithHTTPClient(transport))
+	if err != nil || modelClient == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	claude := createRouteSecret(
+		t, secretClient, "claude", "claude-code-oauth-token", testClaudeAuth, true,
+	)
+	createRouteProfile(t, modelClient, claude)
+}
+
+// submitPaddedLaunch sends a request over the server's usual limit of a body, which the
+// route of a launch allows, and returns the launch's ID.
+func submitPaddedLaunch(t *testing.T, transport *http.Client) string {
+	t.Helper()
+
+	request := strings.Repeat(" ", 1200<<10) +
+		`{"harness":"claude","llmProfile":"claude-code:route-test","imageDigest":"sha256:` +
+		strings.Repeat("a", 64) + `","prompt":"` + launchPrompt + `",` +
+		`"workspace":{"git":{"repository":"` + launchRepository + `"}}}`
+
+	status, body := doBody(t, transport, testAPI+"/api/v1/agent-launch-requests", request)
+
+	_, rest, found := strings.Cut(body, `"launchID":"`)
+	launchID, _, ended := strings.Cut(rest, `"`)
+
+	if status != http.StatusAccepted || !found || !ended {
+		t.Fatalf("submit: %d %s", status, body)
+	}
+
+	return launchID
+}
+
+func doBody(t *testing.T, transport *http.Client, address, body string) (int, string) {
+	t.Helper()
+
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodPost, address, strings.NewReader(body),
+	)
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := transport.Do(request)
+	if err != nil {
+		panic(err)
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	answer, err := io.ReadAll(response.Body)
+	if err != nil {
+		panic(err)
+	}
+
+	return response.StatusCode, string(answer)
+}
+
+func checkLaunchResult(
+	t *testing.T, client *agents.ClientWithResponses, launchID, workloadID string,
+) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	for {
+		response, err := client.GetAgentLaunchResultWithResponse(ctx, launchID)
+		if err != nil || response == nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		if response.StatusCode() == http.StatusAccepted {
+			continue
+		}
+
+		got := response.JSON200
+		if got == nil || got.Outcome != agents.AgentLaunchResultOutcomeSucceeded ||
+			got.Stdout != launchAnswer || got.WorkloadID != workloadID || got.Worker != fixtureWorker {
+			t.Fatalf("result: %d %s", response.StatusCode(), response.Body)
+		}
+
+		return
+	}
+}

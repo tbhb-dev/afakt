@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work-management
+x-afakt-id: 01mb28bcb0ebt9742awsz0p0r0
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "somebody cancels a build while its agent works"
+  system: work service
+  shall: "push nothing, and keep the patch with the launch"
+x-afakt-reason: "A person who stops work doesn't expect any of it on the forge, but may still want to look at it."
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/stop-anything.yaml"
+x-afakt-verification:
+  cancel:
+    method: test
+    level: part
+    shows: "A person cancels a build during the agent's turn. The forge receives nothing, and the patch is there to read."

@@ -38,7 +38,7 @@ afakt's server for the Model Context Protocol (MCP) runs in `afakt-server`, outs
 | Cost in tokens | Only the command | The whole content, once more as output. For a page of 100 KB, that's about 30,000 tokens (estimated) | Only the path |
 | Images and other binary files | Yes | Only as text that's a third longer | Yes |
 | Size | [afakt's limits](model.md#limits) | Whatever the model can write in one answer | afakt's limits |
-| Works without shell commands | No. A list of [allowed commands](../agents/spec/allowed-commands.md) needs an entry for it | Yes | Yes |
+| Works without shell commands | No. Where the hook runs, the harness needs an entry for the command in its [list of allowed commands](../agents/spec/allowed-commands.md) | Yes | Yes |
 | Needs | `af` in the image, and `api.afakt.internal` | The MCP server | The MCP server, and a new request from the server into a running workload |
 | Can fail halfway | The command sees it, and can try again | The harness sees an error of the tool | The call has to wait for the transfer. In trials, Codex and `agy` stopped long calls after 285 and 165 seconds until [their time limit was longer](../agents/spec/rendering.md#tools-from-the-gateway) |
 
@@ -65,17 +65,17 @@ Each exists once, as a use case of the server. A route, a command, and a tool on
 
 | Operation | Input | Result | Its own errors |
 | --- | --- | --- | --- |
-| `create` | Files, `title`, optional `entry` and `note` | ID, version 1, address | `entry-missing`, `path-invalid`, `too-large`, `too-many-files`, `too-many-artifacts`, `project-full` |
-| `upload` | Files, artifact, `base`, optional `entry` and `note` | The new version, address | The same without `too-many-artifacts`, and [`version-outdated`](model.md#two-writers) |
+| `create` | Files, `title`, optional `entry` and `note` | ID, version 1, address | `EntryMissing`, `PathInvalid`, `TooLarge`, `TooManyFiles`, `TooManyArtifacts`, `ProjectFull` |
+| `upload` | Files, artifact, `base`, optional `entry` and `note` | The new version, address | The same without `TooManyArtifacts`, and [`VersionOutdated`](model.md#two-writers) |
 | `list` | Optional owner, `kind`, and whether it's promoted | Artifacts, the newest change first, in pages | None |
-| `view` | Artifact, optional version | The record, its versions, and the list of files | `version-expired` |
-| `download` | Artifact, and optionally a version or a path | The files | `version-expired` |
-| `edit` | Artifact, `title`, `revision` | The record | `revision-mismatch` |
-| `delete` | Artifact, `revision`, and `purge` for a person | Nothing | `revision-mismatch` |
-| `restore` | Artifact, an older version, `base` | The new version | `version-outdated`, `version-expired` |
-| `promote` | Artifact, `revision` | The record | `already-promoted`, `revision-mismatch` |
+| `view` | Artifact, optional version | The record, its versions, and the list of files | `VersionExpired` |
+| `download` | Artifact, and optionally a version or a path | The files | `VersionExpired` |
+| `edit` | Artifact, `title`, `revision` | The record | `RevisionMismatch` |
+| `delete` | Artifact, `revision`, and `purge` for a person | Nothing | `RevisionMismatch` |
+| `restore` | Artifact, an older version, `base` | The new version | `VersionOutdated`, `VersionExpired` |
+| `promote` | Artifact, `revision` | The record | `AlreadyPromoted`, `RevisionMismatch` |
 
-Any of them can also fail with `not-found`, `not-allowed`, `store-unavailable`, `store-full`, or `audit-unavailable`. An artifact of [another project](access.md#who-may-do-what) is `not-found`. The commands and tools also take an address in place of an ID, because a person may paste one into a prompt.
+Any of them can also fail with `NotFound`, `NotAllowed`, `StoreUnavailable`, `StoreFull`, or `AuditUnavailable`. An artifact of [another project](access.md#who-may-do-what) is `NotFound`. The commands and tools also take an address in place of an ID, because a person may paste one into a prompt.
 
 | Operation | `af`, for an agent | Tool, for an agent | `afakt`, for a person |
 | --- | --- | --- | --- |
@@ -116,11 +116,11 @@ An agent can only use what it knows about:
 
 `af artifact create --help` has the rest, for the moment when an agent needs it. A page can't load anything from outside, so its libraries have to be in the folder. Links to other sites need `target="_blank"`.
 
-An agent without the right gets neither the sentence nor the tools that write. If it runs the command anyway, the error `not-allowed` points to the setting in its profile.
+An agent without the right gets neither the sentence nor the tools that write. If it runs the command anyway, the error `NotAllowed` points to the setting in its profile.
 
 ## Files that a task names
 
-A task's result is an answer in text or data, and its code is the workspace's patch. Everything else goes into the workload's output, the folder `/mnt/workload/output`. RFC 0008 describes it, with the field `output` of a workload's spec. **A task can name files in there that become artifacts.** The others stay in the output, for a later step.
+A task's result is an answer in text or data, and its code is the workspace's patch. Everything else goes into the workload's output, the folder `/mnt/workload/output`. [A workload's input and output](../workloads/input-output.md) describes it, with the field `output` of a workload's spec. **A task can name files in there that become artifacts.** The others stay in the output, for a later step.
 
 For that, the spec of a task has a list, `artifacts`:
 
@@ -150,12 +150,12 @@ These cases need a rule:
 
 | Case | What happens |
 | --- | --- |
-| A required path is missing or too large | The launch is `failed` with `output-missing` or `output-too-large`. The other paths still become artifacts |
+| A required path is missing or too large | The launch is `Failed` with `OutputMissing` or `OutputTooLarge`. The other paths still become artifacts |
 | The launch fails, or runs out of time | afakt still publishes what's in the output, and the result says that the launch failed |
-| The output is `output-lost` | There's nothing to publish, and the result says so |
-| The workload that publishes fails | The output is still in the server, so afakt starts it once more. After that, the launch is `failed`, and a person can still get the files from the output |
+| The output is `Failed` with `OutputLost` | There's nothing to publish, and the result says so |
+| The workload that publishes fails | The output is still in the server, so afakt starts it once more. After that, the launch is `Failed`, and a person can still get the files from the output |
 | The agent has already published the same files in this launch | The result names that version, and no second artifact appears |
-| `updates` names an artifact that got another version since the launch started | The files become a new artifact of the agent. The result has `version-outdated`, and the work isn't lost |
+| `updates` names an artifact that got another version since the launch started | The files become a new artifact of the agent. The result has `VersionOutdated`, and the work isn't lost |
 | `updates` names an artifact that the agent may not change | The server refuses the task at its creation |
 
 **In a conversation, the agent publishes while it works.** Each turn has an output too, but nothing in there becomes an artifact by itself.
@@ -168,5 +168,5 @@ That server gets a design of its own. For artifacts, it has to provide:
 
 - the launch and its agent for each call, from the server's records and never from an argument,
 - a list of tools that depends on the agent's rights, fixed for a launch,
-- one form for errors with a code and fields, so that `version-outdated` can say which version is the newest,
+- one form for errors with a code and fields, so that `VersionOutdated` can say which version is the newest,
 - the same use cases as the API, with the same check of rights and the same audit record.

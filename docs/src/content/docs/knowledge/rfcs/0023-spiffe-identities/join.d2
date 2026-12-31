@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+cli: "afakt\n(operator)"
+server: "afakt-server"
+join: "afakt worker join\n(worker's computer)"
+worker: "afakt-worker"
+
+cli -> server: "POST /api/v1/worker-tokens"
+server -> cli: "WorkerToken, encoded string"
+cli -> join: "pasted command"
+join -> join: "show the server,\nask the operator"
+join -> worker: "encoded string,\nlocal socket"
+worker -> worker: "make both keys,\ncertificate request"
+worker -> server: "connect, TLS 1.3"
+server -> worker: "server's X.509-SVID"
+worker -> worker: "check the ID /server"
+worker -> server: "POST /v1/join\n(join token, certificate request,\npublic lasting key, signed statement)"
+server -> server: "use up the token,\ncreate the Worker"
+server -> worker: "201: Worker,\nX.509-SVID, trust bundle"
+worker -> server: "GET /v1/whoami\n(with the certificate)"
+server -> worker: "Worker"
+worker -> join: "joined"

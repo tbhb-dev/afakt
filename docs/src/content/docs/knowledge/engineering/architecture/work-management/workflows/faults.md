@@ -30,7 +30,7 @@ The pages have the faults of each workflow. These can happen in any of the six. 
 | The server ends in the middle of an activity | The same step runs twice | Nothing, because it's harmless | Every activity first looks for what an earlier try has left | 1 × 3 = 3 |
 | A read fails, and the code takes that for “nothing there” | Work starts twice, or an item finishes before its work is over | A test for each read | An error is never an empty answer. Without an answer, no move happens | 3 × 2 = 6, critical |
 | A result arrives for a version that's no longer current | An old verdict or build could count | The versions in the result | Store it, and don't count it | 1 × 3 = 3 |
-| A draft from an earlier launch is still in `/output` | An old text counts as the new result | The number of the attempt in the draft | Treat the draft as missing | 2 × 2 = 4 |
+| A draft from an earlier turn remains in `/mnt/workload/output` if the workload has an output disk | An old text could count as the new result | The workflow requires fresh [`results.json`](../../workloads/input-output.md#output) for this turn, checked against `resultsSchema` | Earlier files can stay in the output image. Use the validated result for this turn, and check its attempt number if the workflow needs one | 2 × 2 = 4 |
 | The agent is gone when it should get more work | `Send` has nobody to work | The answer to `Send` | Create a new agent, and give it the records | 1 × 2 = 2 |
 
 **Some faults of the earlier design are gone.** Its workflows sent each other commands, and needed a list of unanswered ones, which could go out twice or not at all. Now they share a database, and a wake can come any number of times. Temporal keeps their timers through a restart, so a lost timer isn't on the list either.

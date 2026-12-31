@@ -19,7 +19,7 @@ x-afakt-verification:
   lost-merge:
     method: test
     level: part
-    shows: A pull merges on the forge, and the test drops the event. Within 15 minutes, the pull in afakt has the state `merged`.
+    shows: A pull merges on the forge, and the test drops the event. Within 15 minutes, the pull in afakt has the state `Merged`.
   after-outage:
     method: test
     level: part

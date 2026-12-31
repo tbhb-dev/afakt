@@ -164,6 +164,7 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 		assetsEnv:                           assets,
 		"AFAKT_NATS_CREDENTIALS_FILE":       credentials,
 		"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE": secret,
+		"AFAKT_SECRET_KEY_FILE":             secret + ".key",
 	}
 	lookup := func(key string) (string, bool) {
 		value, ok := env[key]
@@ -177,7 +178,8 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 	}
 
 	if got.Port != 4321 || got.Source != "AFAKT_SERVER_PORT" || got.Folders.Assets != assets ||
-		got.NATSCredsFile != credentials || got.WebhookSecretFile != secret {
+		got.NATSCredsFile != credentials || got.WebhookSecretFile != secret ||
+		got.SecretKeyFile != secret+".key" {
 		t.Errorf("unexpected configuration: %+v", got)
 	}
 }
@@ -562,6 +564,52 @@ func TestLocal(t *testing.T) {
 	}
 }
 
+// found stands in for a driver that finds these folders for local workloads.
+type found struct {
+	resolver
+
+	paths folders.Folders
+	err   error
+}
+
+func (f found) Local(context.Context, folders.Lookup, folders.Assets) (folders.Folders, error) {
+	return f.paths, f.err
+}
+
+// Safety: the workloads from the server never share a folder with local ones.
+func TestManaged(t *testing.T) {
+	t.Parallel()
+
+	data := filepath.Join("data", "afakt")
+	lookup := func(string) (string, bool) { return "set", true }
+
+	for _, test := range []struct {
+		state, logs, wantState, wantLogs string
+		err                              error
+	}{
+		{filepath.Join(data, "local"), "", filepath.Join(data, "managed"), "", nil},
+		{
+			filepath.Join(data, "local"), "logs",
+			filepath.Join(data, "managed"), filepath.Join("logs", "managed"), nil,
+		},
+		{"", "", "", "", os.ErrInvalid},
+	} {
+		var driver found
+
+		driver.paths.State, driver.paths.Logs, driver.err = test.state, test.logs, test.err
+		driver.paths.Cache = "cache"
+
+		got, err := config.Loader{Folders: driver}.Managed(t.Context(), lookup)
+
+		want := driver.paths
+		want.State, want.Logs = test.wantState, test.wantLogs
+
+		if got != want || !errors.Is(err, test.err) {
+			t.Errorf("%+v: got %+v, %v", test, got, err)
+		}
+	}
+}
+
 func TestServerBinds(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -594,6 +642,7 @@ func TestServerBinds(t *testing.T) {
 
 	checkListeners(t, defaults)
 	checkWebListen(t, load, defaults)
+	checkWebhookListen(t, load, defaults)
 
 	custom := load(`[server]
 api_address="fd00::1"
@@ -629,7 +678,7 @@ func TestServerLongSocket(t *testing.T) {
 		API:                  loopbackIP,
 		Socket:               root + strings.Repeat("s", 103-len(root)),
 		UnauthenticatedBinds: []string{"loopback", "unix"},
-		WebOrigin:            "", WebAddresses: nil, WebPort: 0,
+		WebOrigin:            "", WebAddresses: nil, WebPort: 0, WebhookAddress: "", WebhookPort: 0,
 	}
 
 	err := server.Validate()
@@ -669,6 +718,31 @@ func checkWebListen(t *testing.T, load func(string) config.Server, defaults conf
 	}
 }
 
+// Only webhook_address turns the webhook's listener on, and the server refuses one that
+// the list doesn't allow.
+func checkWebhookListen(t *testing.T, load func(string) config.Server, defaults config.Server) {
+	t.Helper()
+
+	const table = "[server]\nunauthenticated_binds=['loopback']\nwebhook_address="
+
+	off := defaults.WebhookListen()
+	set := load(table + "'::1'")
+	other := load(table + "'127.0.0.1'\nwebhook_port=9")
+
+	got := fmt.Sprintf("%q %q %q", off, set.WebhookListen(), other.WebhookListen())
+	if got != `"" "[::1]:8084" "127.0.0.1:9"` || set.Validate() != nil {
+		t.Error("webhooks arrive on", got, set.Validate())
+	}
+
+	for _, address := range []string{anyIP, "::", "10.0.0.1", publicIP, "a.example"} {
+		refused := load(table + "'" + address + "'").Validate()
+		if !errors.Is(refused, config.ErrBind) ||
+			!strings.Contains(fmt.Sprint(refused), "server.webhook_address") {
+			t.Errorf("webhook_address %q: %v", address, refused)
+		}
+	}
+}
+
 func TestWebSettings(t *testing.T) {
 	t.Parallel()
 
@@ -678,6 +752,7 @@ func TestWebSettings(t *testing.T) {
 		server := config.Server{
 			API: loopbackIP, Socket: "", UnauthenticatedBinds: []string{"loopback"},
 			WebOrigin: origin, WebAddresses: addresses, WebPort: 8082,
+			WebhookAddress: "", WebhookPort: 0,
 		}
 
 		err := server.Validate()

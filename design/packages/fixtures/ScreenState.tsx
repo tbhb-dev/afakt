@@ -1,7 +1,7 @@
 import { RecordText } from '@afakt/ui'
 import React, { createContext, useContext, useState } from 'react'
 import { DemoShell } from './DemoShell'
-import { Button } from '@afakt/ui'
+import { Button, ContentSkeleton } from '@afakt/ui'
 import { Time } from '@afakt/ui'
 import { emptyResults } from './sb-c18-states-sweep'
 import { lastGood } from './sb-c18-states-sweep'
@@ -59,7 +59,7 @@ export function useScreenNotice(current: string) {
       </> : <>
         Reading {title.toLowerCase()}…
         <div aria-busy="true" aria-label={title} role="region">
-          <div aria-hidden="true" className="screen-skeleton"><span /><span /><span /><span /></div>
+          <ContentSkeleton />
         </div>
       </>}
     </section>

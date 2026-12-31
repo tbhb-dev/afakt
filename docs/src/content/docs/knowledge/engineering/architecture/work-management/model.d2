@@ -20,8 +20,8 @@ repository: Repository {
   class: forge
 }
 integration: Integration
-connection: Forge connection
-installation: Installation
+provider: Forge provider
+connection: Connection
 product: Product
 item: Work item {
   style.bold: true
@@ -49,9 +49,9 @@ knowledge: Knowledge base {
   requirement: Requirement
 }
 
-connection -> installation: has
+provider -> connection: has
 project -> integration: has
-integration -> installation: refers to
+integration -> connection: refers to
 integration -> repository: lists
 project -> repository: has
 project -> product: has

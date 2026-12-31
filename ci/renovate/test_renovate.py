@@ -331,15 +331,21 @@ def test_security_updates_skip_cooldown() -> None:
 
 
 def test_holds() -> None:
-    for name, limit in [("typescript", "<7"), ("@storybook-astro/framework", "<2")]:
-        (rule,) = [r for r in RULES if r.get("matchPackageNames") == [name]]
+    for name, files, limit in [
+        (
+            "typescript",
+            ["rules/astro/package.json", "rules/typescript/package.json"],
+            "<7",
+        ),
+        ("@storybook-astro/framework", None, "<2"),
+    ]:
+        (rule,) = [
+            r
+            for r in RULES
+            if r.get("matchPackageNames") == [name] and r.get("matchFileNames") == files
+        ]
         assert rule["matchManagers"] == ["npm"]
         assert rule["allowedVersions"] == limit
-        if name == "typescript":
-            assert rule["matchFileNames"] == [
-                "rules/astro/package.json",
-                "rules/typescript/package.json",
-            ]
 
 
 def test_validator_pin() -> None:
@@ -466,6 +472,27 @@ def test_vm_images_match() -> None:
     assert updated == expected
     (again,) = re.finditer(pattern, updated)
     assert again.group("currentValue", "amd64Digest", "arm64Digest") == tuple(new)
+
+
+def test_vm_images_ignore_next_tags() -> None:
+    """Renovate never matches or accepts a next-VERSION tag."""
+    (manager,) = [
+        m for m in CONFIG["customManagers"] if m.get("depNameTemplate") == VM_NAMES[0]
+    ]
+    pattern = manager["matchStrings"][0].replace("(?<", "(?P<")
+    versioning = (
+        manager["versioningTemplate"].removeprefix("regex:").replace("(?<", "(?P<")
+    )
+    next_version = "next-v0.2.0-dev.9999_abcdef0"
+    block = "\n".join(
+        [
+            f"# version: {next_version}",
+            f"{VM_NAMES[0]}@sha256:{'a' * 64}",
+            f"{VM_NAMES[1]}@sha256:{'b' * 64}",
+        ]
+    )
+    assert re.search(pattern, block) is None
+    assert re.fullmatch(versioning, next_version) is None
 
 
 def test_vm_images_wait_for_a_person() -> None:

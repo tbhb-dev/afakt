@@ -53,9 +53,9 @@ func documentsOf(t *testing.T, folder string, files schemas) (string, string, er
 
 	var lint jsontext.Value
 
-	load(t, "../../api", "lint.json", &lint)
+	load(t, "../../api", rulesFile, &lint)
 
-	api := fstest.MapFS{"lint.json": {Data: lint}} //nolint:exhaustruct_v5 // Only the data matters.
+	api := fstest.MapFS{rulesFile: mapFile(lint)}
 	for file, data := range files {
 		api[folder+"/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
 	}
@@ -111,7 +111,7 @@ func TestAllows(t *testing.T) {
 		`"propertyNames":{"pattern":"^[a-z]{1,8}$"}`,
 		`"maximum":9223372036854775807`, `"minimum":-9223372036854775808`, `"enum":[9007199254740991]`,
 		`"default":{"$ref":"b.json","required":["x"]}`,
-		`{"default":1e400,"description":"d","enum":["1e9999999"],"examples":[1e400],"maxLength":1e1,"type":"string"}`,
+		`{"default":1e400,"description":"d","enum":["1e9999999"],"maxLength":1e1,"type":"string"}`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %s in %s", want, got)
@@ -159,7 +159,7 @@ func TestFieldNames(t *testing.T) {
 			[]string{"id", "exitCode", "timeLimitSeconds", "sha256Digest", "launchID", "secretIDs", "idle", "isIdle"},
 			[]string{"exit_code", "_meta", "ExitCode", "launchId", "secretIds", "workloadIdAt"},
 		},
-		"events/v1": {[]string{"specversion", "installationID"}, []string{"installation_id", "installationId"}},
+		"events/v1": {[]string{"specversion", "repositoryID"}, []string{"repository_id", "repositoryId"}},
 		"guest/v1":  {[]string{"id", "exit_code", "_meta"}, []string{"exitCode"}},
 	} {
 		check := func(name string, refused bool) {
@@ -242,10 +242,10 @@ func TestDocuments(t *testing.T) {
 
 	var lint jsontext.Value
 
-	load(t, "../../api", "lint.json", &lint)
+	load(t, "../../api", rulesFile, &lint)
 
 	api := fstest.MapFS{
-		"lint.json":      {Data: lint},           //nolint:exhaustruct_v5 // Only the data matters.
+		rulesFile:        mapFile(lint),
 		"core/v1/a.json": {Data: []byte(source)}, //nolint:exhaustruct_v5 // Only the data matters.
 	}
 
@@ -398,7 +398,7 @@ func TestEveryRuleRefuses(t *testing.T) {
 
 	var lint jsontext.Value
 
-	load(t, "../../api", "lint.json", &lint)
+	load(t, "../../api", rulesFile, &lint)
 
 	texts := cases(t)
 	documents := make([]any, 0, len(texts))

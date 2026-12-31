@@ -1,14 +1,16 @@
 ---
-type: Term
+type: Term Alias
 title: link generation
-x-afakt-id: 01majexb47edyv74jgv5tn6tn9
-description: A counter that identifies successive connections in the link registry.
-x-afakt-term-status: draft
-tags: [connections]
+x-afakt-id: 01mb3wr6zxe4gtvphx3pymqd7w
+description: Link generation is the former name of the connection generation.
+x-afakt-term-alias-status: retired
+x-afakt-alias-kind: former-name
+x-afakt-relations:
+  alias-of: [connection-generation.md]
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T22:03:54Z"
-updated: "2026-12-23"
+  at: "2026-12-30T16:28:36Z"
+updated: "2026-12-30"
 ---
 
-The proposed registry uses the counter to identify an older connection when a link reconnects.
+Link generation is the former name of the [connection generation](connection-generation.md).

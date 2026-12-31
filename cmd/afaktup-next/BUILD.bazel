@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_binary(
+    name = "afaktup-next",
+    embed = [":afaktup-next_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afaktup-next",
+    pure = "on",
+    # Lint the program as built, without cgo.
+    tags = ["go-lint"],
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/afaktup-next:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_library(
+    name = "afaktup-next_lib",
+    srcs = [
+        "main.go",
+        "modules.go",
+        "run.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afaktup-next",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//internal/modules/afaktdistrib/afaktup",
+        "//internal/platform/cli",
+        "//internal/platform/program",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "afaktup-next_test",
+    srcs = ["main_test.go"],
+    embed = [":afaktup-next_lib"],
+    deps = ["//internal/platform/cli"],
+)
+
+linked_test(
+    name = "deps_test",
+    binary = ":afaktup-next",
+    # It starts no virtual machine, serves nothing, and links no old tree.
+    forbidden_prefixes = [
+        "github.com/Code-Hex/vz/",
+        "github.com/nats-io/",
+        "go.tbhb.dev/afakt/internal/adapter/",
+        "go.tbhb.dev/afakt/internal/app/",
+        "go.tbhb.dev/afakt/internal/bootstrap/",
+        "go.tbhb.dev/afakt/internal/cmd/",
+        "go.tbhb.dev/afakt/internal/cmdutil/",
+        "go.tbhb.dev/afakt/internal/domain/",
+        "go.tbhb.dev/afakt/internal/driver/",
+        "go.tbhb.dev/afakt/internal/modules/workloads/",
+        "go.tbhb.dev/afakt/internal/platform/database",
+        "go.tbhb.dev/afakt/internal/platform/httpserver",
+        "go.tbhb.dev/afakt/internal/support/",
+        "go.temporal.io/",
+        "runtime/cgo",
+    ],
+)

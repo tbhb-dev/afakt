@@ -40,7 +40,7 @@ afakt secret delete NAME
 
 ## Description
 
-A secret is a credential that afakt uses for its own calls to a service, such as a Claude sign-in or an API key. afakt keeps the value in the system's keychain, unless the server's configuration names another store. Agents never see a secret.
+A secret is a credential that afakt uses for its own calls to a service, such as a Claude sign-in or an API key. afakt keeps the value in the system's keychain, or, if the server has [`AFAKT_SECRET_KEY_FILE`](afakt-server-start.1.md#environment), encrypted in its database. Agents never see a secret.
 
 These commands talk to `afakt server` through its socket, so the server has to be running on the same machine. For a server on another machine, run them there over SSH.
 

@@ -362,3 +362,30 @@ func TestGateOrders(t *testing.T) {
 		}
 	})
 }
+
+// Safety: the slot is taken while any kind of workload holds it or can't be
+// looked at.
+func TestSlots(t *testing.T) {
+	t.Parallel()
+
+	free, held, unread, broken := newSlot(), newSlot("one"), newSlot(), newSlot()
+	unread.unread, broken.err = errUnread, errNoFolder
+
+	for name, test := range map[string]struct {
+		slots  app.Slots
+		held   int
+		unread error
+		err    error
+	}{
+		"nothing": {app.Slots{free, newSlot()}, 0, nil, nil},
+		"held":    {app.Slots{free, held}, 1, nil, nil},
+		"unread":  {app.Slots{unread, held}, 1, errUnread, nil},
+		"no look": {app.Slots{held, broken}, 1, nil, errNoFolder},
+	} {
+		locks, err := test.slots.Held(t.Context())
+		if len(locks.Held) != test.held || !errors.Is(locks.Unread, test.unread) ||
+			!errors.Is(err, test.err) {
+			t.Errorf("%s: %+v, %v", name, locks, err)
+		}
+	}
+}

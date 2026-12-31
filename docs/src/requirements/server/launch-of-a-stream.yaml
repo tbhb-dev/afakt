@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01maynsh1tepnsv56mfrrk9xc6
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a stream from a workload opens
+  when: a stream from a workload opens, or a request of a workload gets to the server's API
   system: server
-  shall: look up the open launch of the stream's boot in the database, and count the stream as part of that launch
+  shall: look up the open launch of the stream's instance in the database, and count the stream or request as part of that launch
 x-afakt-reason: A hostile guest could claim to serve any launch. The server's records say which one it runs.
 x-afakt-relations:
   derived-from:
@@ -17,10 +17,14 @@ x-afakt-verification:
     method: test
     level: whole
     shows: A stream that opens while a launch runs gets that launch's access, and its records have the launch and its agent.
-  late-boot:
+  api-request:
+    method: test
+    level: whole
+    shows: A request to the API while a launch runs counts for that launch, and its record has the launch and its agent.
+  older-instance:
     method: test
     level: part
-    shows: The first stream of an older boot, which arrives after the server bound a new launch, doesn't get that launch.
+    shows: The first stream of an older instance, which arrives after the server bound a new launch, doesn't get that launch.
   guest-header:
     method: test
     level: part

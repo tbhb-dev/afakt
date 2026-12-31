@@ -24,6 +24,7 @@ x-afakt-relations:
     - "../content/docs/knowledge/engineering/faults/wrong-database.md"
     - "../content/docs/knowledge/engineering/faults/built-in-temporal-cannot-start.md"
     - "../content/docs/knowledge/engineering/faults/server-port-taken.md"
+    - "../content/docs/knowledge/engineering/faults/server-address-not-allowed.md"
     - "../content/docs/knowledge/engineering/faults/socket-left-behind.md"
     - "../content/docs/knowledge/engineering/faults/migration-interrupted.md"
     - "../content/docs/knowledge/engineering/faults/server-older-than-database.md"

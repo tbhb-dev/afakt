@@ -3,7 +3,9 @@
 
 # Functions that no program reaches on Linux, for //:deadcode_test. Whoever deletes
 # or uses one takes it off, and nobody adds one: code for later comes with the
-# change that calls it.
+# change that calls it. The check skips `internal/modules/`, `internal/platform/`,
+# `internal/httpapi/`, `internal/guestclient/`, and `sdk/` until the new programs
+# replace the old ones, with tbhb-dev/afakt#3013, so nobody adds entries for them.
 
 # They keep a secret out of logs. Nothing should ever reach them, so they stay.
 internal/domain/secret/agysignin.go AgySignIn.Format

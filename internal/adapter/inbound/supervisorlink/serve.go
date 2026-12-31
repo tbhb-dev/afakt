@@ -17,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/domain/network"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const (
@@ -90,6 +91,8 @@ func serve(
 		IdleTimeout:       idleTimeout,
 	}
 	defer func() { _ = server.Close() }() // Cuts what Shutdown left open.
+
+	health.CloseUnused(server)
 
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()

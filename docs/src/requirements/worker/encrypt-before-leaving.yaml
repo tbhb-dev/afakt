@@ -5,15 +5,15 @@ tags:
 x-afakt-id: 01mayhcxnvedw8pcpd5brgn45h
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: the worker stores the disks of a workspace
+  when: the worker stores the disks of a workload
   system: worker
-  shall: encrypt each part with the workspace's data key before it leaves the computer
+  shall: encrypt each part with that disk's data key before it leaves the computer
 x-afakt-reason: A registry or a copy elsewhere would otherwise hold a person's work in plain form, beyond the protection of the host's own disk.
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
-  registry-copy:
+  server-copy:
     method: test
     level: whole
-    shows: A file with known content in the workspace doesn't occur in any blob or manifest that the registry receives.
+    shows: Known content of a file in the home folder and of one in the workspace doesn't occur in anything that the server receives for the disks.

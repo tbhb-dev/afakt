@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Workload
+x-afakt-id: 01mb2877xge58r232xg49hhybh
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-task.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/workload.md
+  count: one
+  says: The work runs in it.
