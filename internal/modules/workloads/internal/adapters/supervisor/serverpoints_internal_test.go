@@ -397,12 +397,12 @@ func verifyBackoff(t *testing.T, waits, times []time.Duration) {
 	waits = slices.DeleteFunc(waits, func(wait time.Duration) bool { return wait == time.Second })
 	want := 100 * time.Millisecond
 
-	for at, dialed := range times {
-		if at >= len(waits) || waits[at] != want {
-			t.Fatalf("want a wait of %s before dial %d, got the waits %v", want, at+1, waits)
+	for dial, dialed := range times {
+		if dial >= len(waits) || waits[dial] != want {
+			t.Fatalf("want a wait of %s before dial %d, got the waits %v", want, dial+1, waits)
 		}
 
-		if at > 0 && dialed-times[at-1] < want {
+		if dial > 0 && dialed-times[dial-1] < want {
 			t.Errorf(
 				"dial %d came too soon: want %s after the one before, at %v",
 				at+1,
