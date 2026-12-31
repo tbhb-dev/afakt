@@ -110,6 +110,8 @@ The new guest API detects [an incomplete connection report](../../faults/guest-c
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
 
+[A Linux worker has no user manager](../../faults/worker-without-user-manager.md): only `afakt-worker-next` starts supervisors this way, and nobody runs it for work yet. Once people do, it needs an alarm, because a stop of the service then loses their work.
+
 [A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim instances yet either. When they do, [a claimed instance that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
 
 The faults of a reserved instance don't affect anyone yet, because no route creates or reserves an instance:
