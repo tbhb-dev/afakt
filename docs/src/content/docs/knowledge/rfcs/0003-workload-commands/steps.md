@@ -19,6 +19,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T02:35:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T03:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 5}
@@ -47,11 +51,12 @@ The other two, a new loop for `exec` and `shell` and a timer in `run`, gave way 
 
 ## What comes first
 
-These aren't steps of this RFC. They come with [the move to the new tree](../0018-module-layout/moving.md):
+These aren't steps of this RFC, but its steps need them. The first three come with [the move to the new tree](../0018-module-layout/moving.md).
 
 - The new server serves create, read, stop, and output of workloads, and the workers' reports, claims, and results.
 - A new worker program starts supervisors and passes stops on.
 - `afakt-next workload run` is on main.
+- The supervisor keeps [a connection to the server](../../engineering/architecture/workloads/network-egress.md#supervisor-server-connection), which `exec` and `attach` go over. On main, it only asks the server for the credentials of a start.
 
 ## New steps
 
@@ -60,14 +65,15 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 ### Step 4: Ctrl-C reaches the command of `run` as `INT`
 
 - **Then a person can** stop a `run` with a call that sends `INT`. A command that cleans up on an interrupt does so, and ends within 15 seconds.
+- **The worker** sends its next report at once when the answer to an accepted report has a higher control number, and not only when it has a new reservation or stop. An answer without anything new still gets the wait, so that a worker can't send reports in a loop.
 - **Packages:** `api/workloads/v1`, `api/worker/v1`, the module's root, `internal/domain`, `internal/app`, `internal/store`, `internal/httpapi`, `internal/adapters/vmprovider`, and the worker program.
 - **Needs:** nothing more.
 - **Proves:** the part of `run-interrupt` inside the workload, with `INT` and with `TERM`. That covers a stop right after the worker's claim.
 
 ### Step 5: What `run` does after an interrupt
 
-- **Then a person can** press Ctrl-C and see the rest of the output and the command's status. A second Ctrl-C kills at once. Both work while nobody reads the output.
-- **Packages:** `internal/cli/afakt/workload/run` and `logs`, `afakt`, and `internal/app` and `internal/adapters/vmprovider` for the shorter second stop.
+- **Then a person can** press Ctrl-C and see the rest of the output and the command's status. A second Ctrl-C kills at once, and returns within 2 seconds. Both work while nobody reads the output.
+- **Packages:** `internal/cli/afakt/workload/run` and `logs`, `afakt`, `internal/app` and `internal/adapters/vmprovider` for the shorter second stop, and `api/workloads/v1`, `sdk/go`, and `internal/httpapi/workloads` for the request key.
 - **Needs:** step 4. A Ctrl-C before the start also needs a route that deletes a workload.
 - **Proves:** `run-interrupt`, and with that route `run-interrupted-start`.
 
@@ -80,9 +86,9 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 
 ### Step 7: Commands in the server's API
 
-- **Then a program can** start a command through the server's API and read its output and status. No command line has it yet.
-- **Packages:** `api/workloads/v1`, `sdk/go`, `internal/httpapi/workloads`, `internal/app`, `internal/store`, and `internal/adapters/supervisor` and `control`, which refuse `exec` today.
-- **Needs:** nothing more.
+- **Then a program can** start a command through the server's API and read its output and status. A repeated request with the same `Idempotency-Key` gets the same command. No command line has it yet.
+- **Packages:** `api/workloads/v1`, `sdk/go`, `internal/httpapi/workloads`, `internal/app`, `internal/store`, and `internal/adapters/supervisor`, which refuses `exec` today. `internal/adapters/control` already passes it on.
+- **Needs:** the supervisor's connection to the server.
 - **Proves:** none by itself.
 
 ### Step 8: `exec`
@@ -94,7 +100,7 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 
 ### Step 9: Ctrl-C and `SIGTERM` in `exec`
 
-- **Then a person can** stop an `exec` with Ctrl-C, also if their laptop sleeps right after.
+- **Then a person can** stop an `exec` with Ctrl-C, also if their laptop sleeps right after. A second Ctrl-C returns within 2 seconds.
 - **Packages:** `api/workloads/v1`, `api/guest/v1`, `internal/app`, `internal/adapters/supervisor`, the guest's runtime, and `internal/cli/afakt/workload/exec`.
 - **Needs:** step 8.
 - **Proves:** `exec-interrupt`, `exec-second-interrupt`, `interrupted-input`.
@@ -108,9 +114,9 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 
 ### Step 11: `attach`
 
-- **Then a person can** get back to a command or a main process. They see its output from the start and can type into it.
+- **Then a person can** get back to a command or a main process. They see its output from the start and can type into it. Ctrl-C does what [`attach`](commands.md#attach) says.
 - **Packages:** `internal/cli/afakt/workload/attach`, the shared package, `api/workloads/v1`, `internal/app`, and `internal/adapters/supervisor`.
-- **Needs:** step 10.
+- **Needs:** steps 4, 9, and 10. Without a terminal, Ctrl-C stops a main process with `INT`, and signals a command with `killAfter`.
 - **Proves:** none by itself. The leave keys need it.
 
 ### Step 12: List and stop commands
@@ -138,5 +144,5 @@ Each step is one pull request. Nobody has measured their sizes, and a step that 
 
 - **Then a person can** close the terminal of a `run` or lose the network. The command stops after 30 seconds, and a shorter break doesn't affect it.
 - **Packages:** `internal/app`, `internal/httpapi/workloads`, and `internal/cli/afakt/workload/run`, which no longer stops at once for a lost stream or a `SIGHUP`.
-- **Needs:** steps 6 and 11, because the server has to hold a connection of the client to know that it's there.
+- **Needs:** steps 4, 6, 11, and 14. The server has to hold a connection of the client to know that it's there. Step 4 has the stop with `HUP`, and step 14 has `run -t`.
 - **Proves:** `run-disconnect`.

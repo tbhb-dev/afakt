@@ -21,6 +21,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-sonnet-5-6
       at: "2026-12-31T02:35:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T03:30:00Z"
 tags: [workloads, signals]
 sidebar: {label: Overview, order: 0}
 ---
@@ -34,7 +38,7 @@ sidebar: {label: Overview, order: 0}
 
 You run `afakt workload run`, `exec`, or `shell` on your laptop. The workload can be on another computer, and every command goes through the afakt server. This RFC says what's in it for you:
 
-- **One Ctrl-C ends `run` within 15 seconds,** also when the command ignores it.
+- **One Ctrl-C ends `run` within 15 seconds,** also when the command ignores it. After a second one, `run` returns within 2 seconds, also when the server doesn't answer.
 - **Leaving a `shell` or an `exec` doesn't end it.** That goes for Ctrl-P and then Ctrl-Q, a closed terminal, and a lost network. `afakt workload attach` gets you back.
 - **`run` is different.** If you close its terminal or lose your network for 30 seconds, its command stops.
 - **Your terminal gets its mode back** after every end, and afakt never sends your input twice.
@@ -64,7 +68,7 @@ In short:
 1. **The command line's job is your terminal.** It takes the keys, the window's size, and the signals, and returns the exit status. It sends each signal to the server as a call of its own.
 2. **The time until `KILL` runs beside the workload.** A laptop that sleeps after your Ctrl-C can't keep the command alive.
 3. **A lost connection isn't a signal.** The command line connects again where it stopped, for up to 30 seconds. After that, it prints the `attach` command.
-4. **The API needs three new fields.** A stop gets `signal`, so that Ctrl-C reaches the command of a `run` as `INT`. A signal to a command gets `killAfter`, and the guest's API gets `kill_after_ms`. [Signals](signals.md#changes-to-the-api) has them.
+4. **The API needs some additions.** A stop gets `signal`, so that Ctrl-C reaches the command of a `run` as `INT`. A signal to a command gets `killAfter`, and the guest's API gets `kill_after_ms`. The answer to `attach` says whether there's a terminal and an input. A request that creates a workload or a command takes an `Idempotency-Key`. [Signals](signals.md#changes-to-the-api) has them.
 
 ## What changes
 
@@ -95,14 +99,21 @@ The present `afakt`, with `--local`, keeps working until the switch.
 
 ## Questions
 
+The [order of work](steps.md) is part of the approval of this RFC, so it isn't a question of its own. In it, `run` comes first, because the operator has approved its requirement, and `attach` comes before the leave keys.
+
 | # | Question | Recommendation |
 | --- | --- | --- |
-| 1 | With a terminal, what does a `SIGTERM` to afakt do? The design's row for `SIGTERM` doesn't say whether it also holds with a terminal, and `shell` is `exec -it` | The command goes on, as after a closed terminal. Without a terminal, afakt passes the signal on, and `KILL` follows after 3 seconds |
-| 2 | On Windows, a closing console arrives as `SIGTERM`. Should `exec` then end its command? | No. On Windows, afakt counts a `SIGTERM` as a terminal that's gone |
+| 1 | With `-i` and `-t`, what does a `SIGTERM` to afakt do? The design's row for `SIGTERM` doesn't say whether it also holds with a terminal, and `shell` is `exec -it` | The command goes on, as after a closed terminal. Without both flags, afakt passes the signal on, and `KILL` follows after 3 seconds |
+| 2 | On Windows, a closing console arrives as `SIGTERM`. Should `exec` then end its command? The approved requirements contradict each other there, because [`exec-disconnect`](../../../../../requirements/supervisor/exec-disconnect.yaml) keeps the command after a closed terminal, and [`exec-interrupt`](../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-interrupt.yaml) ends it after a `SIGTERM` | No. On Windows, afakt counts a `SIGTERM` as a terminal that's gone |
 | 3 | The design has a WebSocket between the command line and the server. [RFC 0018's page on the API](../0018-module-layout/api.md#streams) has streams of JSON lines and of bytes, and no WebSocket. Which one is a command's stream? | The WebSocket, because one connection has the input, the size, and the output, and the web UI's terminal can use it too. Add it to the page on the API |
-| 4 | The [design](../../engineering/architecture/workloads/command-execution.md#path-of-a-command) gives a start 10 seconds, and the requirements for [`exec`](../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-answer.yaml) and [`shell`](../../../../../requirements/command-line-tool/workload-commands/shell-command/shell-no-answer.yaml) give a silent workload 60. Which holds? | Both. The server waits up to 60 seconds for a silent guest, and a guest that answers has 10 to start the command |
-| 5 | A worker can learn of a stop up to 10 seconds late, so `run` can take up to 20 seconds to end. [Signals](signals.md#a-stop-can-arrive-too-late) has the reason | A worker sends its next report at once after an answer that gave it something new |
-| 6 | What does Ctrl-C do for a second person who only reads? | It ends only their own view. Only the writer sends signals from `attach` |
-| 7 | Do Ctrl-P and Ctrl-Q leave `run -it` too? Today they reach the program | Yes, as [the design proposes](../../engineering/architecture/workloads/lifecycle.md#disconnects). The workload goes on |
-| 8 | How does `create --repo` get a commit from a laptop to the server? The design's [`folder` source](../../engineering/architecture/workspaces/volume.md#sources) is a folder on the server's computer, and the route for inputs takes 8 MiB | The command line makes the bundle and the server stores it, with a limit of its own. It needs its own design, and no step here has it |
-| 9 | Is the order of work right? | Yes. `run` comes first, because the operator has approved its requirement. `attach` comes before the leave keys |
+| 4 | How does `create --repo` get a commit from a laptop to the server? The design's [`folder` source](../../engineering/architecture/workspaces/volume.md#sources) is a folder on the server's computer, and the route for inputs takes 8 MiB. This RFC leaves `create --repo` out until it has its own design | The command line makes the bundle and the server stores it, with a limit of its own |
+
+## Settled without a question
+
+| What holds | Where it comes from |
+| --- | --- |
+| The server waits up to 60 seconds for a silent guest, and a guest that answers has 10 to start the command | The requirements [`exec-no-answer`](../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-answer.yaml) and [`shell-no-answer`](../../../../../requirements/command-line-tool/workload-commands/shell-command/shell-no-answer.yaml), and the design's [path of a command](../../engineering/architecture/workloads/command-execution.md#path-of-a-command) |
+| A worker sends its next report at once when the answer to an accepted report has a higher control number | [`run-interrupt`](../../../../../requirements/command-line-tool/workload-commands/run-command/run-interrupt.yaml), which gives `run` 15 seconds. [Signals](signals.md#a-stop-can-arrive-too-late) has the reason |
+| A reader's Ctrl-C ends only their own view | [Writers and readers](../../engineering/architecture/workloads/command-execution.md#writers-and-readers) in the design, where only the writer sends signals |
+| Ctrl-P and then Ctrl-Q leave `run -it` too, and the workload goes on (proposed) | The design's [disconnects](../../engineering/architecture/workloads/lifecycle.md#disconnects), and [`run-disconnect`](../../../../../requirements/supervisor/run-disconnect.yaml), which lets a person ask to detach |
+| In `attach` to a main process without a terminal, the writer's Ctrl-C stops the instance. `attach` says so when it starts | The writer sends signals, as in the design, and Ctrl-C does what it does in `run`. [`logs --follow`](commands.md#attach) is for somebody who only wants to look |
