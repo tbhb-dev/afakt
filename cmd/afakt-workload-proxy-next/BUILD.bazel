@@ -43,23 +43,6 @@ go_test(
     deps = ["//internal/platform/cli"],
 )
 
-# The proxy takes descriptors 3 and 4 here, which a test process on macOS has in use for itself. Gazelle would add the
-# file to the test above, which runs there.
-# gazelle:exclude inherit_test.go
-[
-    go_test(
-        name = "inherit_%s_test" % system,
-        srcs = ["inherit_test.go"],
-        embed = [":afakt-workload-proxy-next_lib"],
-        target_compatible_with = ["@platforms//os:" + system],
-        deps = ["//internal/platform/cli"],
-    )
-    for system in [
-        "linux",
-        "windows",
-    ]
-]
-
 # The proxy reads what a guest sends, and it has the guest's token, so it links only what this list names (M28).
 linked_test(
     name = "linked_test",

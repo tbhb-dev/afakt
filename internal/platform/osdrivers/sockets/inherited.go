@@ -10,8 +10,15 @@ import (
 )
 
 // Inherited returns the connection that the program which started this one left at a descriptor, and closes the
-// descriptor. It works for a socket of Unix or of the internet, and always fails on Windows.
+// descriptor. It works for a socket of Unix or of the internet, and always fails on Windows. What's no socket stays
+// open: a program that got nothing there can have its runtime's own descriptor at that number, and on macOS the runtime
+// ends the program once that one is closed.
 func Inherited(descriptor uintptr, name string) (net.Conn, error) {
+	err := checkSocket(descriptor)
+	if err != nil {
+		return nil, fmt.Errorf("descriptor %d: %w", descriptor, err)
+	}
+
 	file := os.NewFile(descriptor, name)
 	if file == nil {
 		return nil, fmt.Errorf("descriptor %d: %w", descriptor, os.ErrInvalid)
