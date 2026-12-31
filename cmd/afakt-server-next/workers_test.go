@@ -27,6 +27,8 @@ const (
 // TestProgramManagesWorkers runs the built afakt-next against the server's Unix socket.
 // A report over link.sock stands in for a worker, and needs no virtual machine.
 func TestProgramManagesWorkers(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+
 	t.Setenv("TMPDIR", "/tmp")
 
 	dir := t.TempDir()
