@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package join hands the string that a server's operator pasted to the worker on this
+// computer, once a person has agreed to it.
+package join
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+)
+
+const (
+	// inputLimit is more than a join string can have, with the white space around it.
+	inputLimit = 64 << 10
+	// addressLimit is the most of an address that a person can check: https://, a host
+	// name of 253 characters, and a port.
+	addressLimit = 270
+	// joinLimit is a minute more than the worker gives a join, so that its answer arrives.
+	joinLimit = 7 * time.Minute
+)
+
+// The errortype analyzer needs this to know how fs.PathError is used.
+var _ error = (*fs.PathError)(nil)
+
+// notInName is what a worker's name can't have.
+var notInName = regexp.MustCompile(`[^a-z0-9-]+`)
+
+// Worker is what the command asks the worker on this computer.
+type Worker interface {
+	// Join has the worker join the server of the string join under name.
+	Join(ctx context.Context, join, name string) (workloads.WorkerServer, error)
+}
+
+// Options is what the command gets from its program.
+type Options struct {
+	// Connect finds the worker of dataDir, or of the environment if it's empty.
+	Connect func(dataDir string) (Worker, error)
+	// Ask shows text at the person's terminal and asks the question there.
+	Ask            func(ctx context.Context, text, question string) (bool, error)
+	Stdin          io.Reader
+	Hostname       func() (string, error)
+	FolderVariable string
+}
+
+// Request is one request to join a server.
+type Request struct {
+	FromStdin bool // The string is on standard input.
+	Token     string
+	TokenFile string
+	Name      string // The worker's name, or empty for the computer's.
+	DataDir   string
+	Yes       bool
+	Out       io.Writer
+	Err       io.Writer
+}
+
+// Runner joins a server.
+type Runner func(context.Context, Options, Request) error
+
+// NewCmdJoin constructs the join command.
+func NewCmdJoin(opts Options, run Runner) *cobra.Command {
+	var request Request
+
+	cmd := new(cobra.Command)
+	cmd.Use, cmd.Short = "join [-]", "Join this computer's worker to a server"
+	cmd.Long = "Join the worker that runs on this computer to a server, with the string " +
+		"that the server's operator got for it. Give the string in one of three ways: - " +
+		"reads it from standard input, --token takes it on the command line, and " +
+		"--token-file reads it from a file. Other programs on this computer can see " +
+		"--token.\n\n" +
+		"The command shows the server and its trust domain, and asks before it joins. " +
+		"Whoever runs that server can then run virtual machines on this computer and use " +
+		"its network. The answer comes from the terminal. Without one, the command does " +
+		"nothing unless --yes says to join.\n\n" +
+		"Exit status: 0 on success or help, 1 on failure or without a yes, 2 on an interrupt."
+	cmd.Example = "  afakt worker join - < token.txt\n" +
+		"  afakt worker join --token-file token.txt --name studio"
+	cmd.Args = func(command *cobra.Command, args []string) error {
+		// Never the argument itself, which can be the string.
+		if len(args) > 1 || len(args) == 1 && args[0] != "-" {
+			return cli.FlagErrorFunc(command, errors.New("the only argument is -, which "+
+				"reads the string from standard input; --token takes the string itself"))
+		}
+
+		return nil
+	}
+	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
+		return cli.FlagErrorFunc(command, errors.New(withoutString(err.Error())))
+	})
+
+	flags := cmd.Flags()
+	flags.StringVar(&request.Token, "token", "", "The string to join with")
+	flags.StringVar(&request.TokenFile, "token-file", "", "A file with the string to join with")
+	flags.StringVar(&request.Name, "name", "", "The worker's name (default the computer's)")
+	flags.BoolVar(&request.Yes, "yes", false, "Join without asking")
+	flags.StringVar(&request.DataDir, "data-dir", "",
+		"Absolute folder of the running worker ("+opts.FolderVariable+")")
+
+	cmd.RunE = func(command *cobra.Command, args []string) error {
+		request.FromStdin = len(args) == 1
+		ways := 0
+
+		for _, given := range []bool{
+			request.FromStdin, flags.Changed("token"), flags.Changed("token-file"),
+		} {
+			if given {
+				ways++
+			}
+		}
+
+		if ways != 1 {
+			return cli.FlagErrorFunc(command, errors.New("give the string in exactly one "+
+				"way: -, --token, or --token-file"))
+		}
+
+		request.Out, request.Err = command.OutOrStdout(), command.ErrOrStderr()
+
+		return run(command.Context(), opts, request)
+	}
+
+	return cmd
+}
+
+var joinString = regexp.MustCompile(`afakt_wt_[A-Za-z0-9_-]+`)
+
+// withoutString takes any join string out of a message.
+func withoutString(message string) string {
+	return joinString.ReplaceAllString(message, "[secret]")
+}
+
+// Run reads the string, shows where it leads, and gives it to the worker after a yes.
+func Run(ctx context.Context, opts Options, request Request) error {
+	text, err := read(opts, request)
+	if err != nil {
+		return err
+	}
+
+	join, err := workloads.ParseJoinString(text)
+	if err == nil && len(join.Address) > addressLimit {
+		err = fmt.Errorf("%w: its address is too long", workloads.ErrInvalidJoinString)
+	}
+
+	if err != nil {
+		// The reason names a part of the string, and has none of it.
+		return cli.NewCodeError("invalid-join-string", "This "+err.Error()+
+			". Copy the whole command that the server printed.")
+	}
+
+	name, err := workerName(opts, request.Name)
+	if err != nil {
+		return err
+	}
+
+	worker, err := opts.Connect(request.DataDir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = agree(ctx, opts, request, join)
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, joinLimit)
+	defer cancel()
+
+	_, err = worker.Join(ctx, text, name)
+	if cli.Interrupted(err) {
+		_, _ = fmt.Fprintln(request.Err, "The worker goes on with the join. Run the command "+
+			"again later to see if it has joined.")
+
+		return err
+	}
+
+	if err != nil {
+		return failed(err, name)
+	}
+
+	_, err = fmt.Fprintf(request.Out, "Joined %s as %s.\n",
+		cli.EscapeASCII(join.TrustDomain), name)
+
+	return errors.Join(err)
+}
+
+// read returns the string from where the request says that it is.
+func read(opts Options, request Request) (string, error) {
+	switch {
+	case request.FromStdin:
+		data, err := io.ReadAll(io.LimitReader(opts.Stdin, inputLimit))
+		if err != nil {
+			return "", cli.NewCodeError("stdin-unreadable", "Can't read standard input.")
+		}
+
+		return strings.TrimSpace(string(data)), nil
+	case request.TokenFile != "":
+		data, err := readFile(request.TokenFile)
+		if err != nil {
+			// Without the path, which is the string if somebody took one flag for the other.
+			reason := "it can't be read"
+			if failure, ok := errors.AsType[*fs.PathError](err); ok {
+				reason = failure.Err.Error()
+			}
+
+			return "", cli.NewCodeError("token-file-unreadable",
+				"Can't read the file of --token-file: "+reason+".")
+		}
+
+		return strings.TrimSpace(string(data)), nil
+	default:
+		return strings.TrimSpace(request.Token), nil
+	}
+}
+
+func readFile(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { _ = file.Close() }()
+
+	return io.ReadAll(io.LimitReader(file, inputLimit))
+}
+
+// workerName returns given, or the computer's name in the form that a worker's may have.
+func workerName(opts Options, given string) (string, error) {
+	if given != "" {
+		if !workloads.ValidWorkerName(given) {
+			return "", cli.NewCodeError("invalid-worker-name", "--name takes small letters, "+
+				"digits and hyphens, up to 63, and starts with a letter.")
+		}
+
+		return given, nil
+	}
+
+	host, err := opts.Hostname()
+
+	name := strings.TrimSuffix(strings.ToLower(strings.TrimSuffix(host, ".")), ".local")
+	name = strings.TrimLeft(notInName.ReplaceAllString(name, "-"), "-0123456789")
+	name = strings.TrimRight(name[:min(len(name), 63)], "-")
+
+	if err != nil || !workloads.ValidWorkerName(name) {
+		return "", cli.NewCodeError("worker-name-required", "This computer's name can't be "+
+			"a worker's, so pass one with --name.")
+	}
+
+	return name, nil
+}
+
+// agree shows the server, and returns nil once the person has said yes to it, or has
+// done so ahead with --yes.
+func agree(
+	ctx context.Context, opts Options, request Request, join workloads.JoinString,
+) error {
+	server := fmt.Sprintf("Server:        %s\nTrust domain:  %s\n",
+		cli.EscapeASCII(join.Address), cli.EscapeASCII(join.TrustDomain))
+
+	if request.Yes {
+		_, err := io.WriteString(request.Out, server)
+
+		return errors.Join(err)
+	}
+
+	yes, err := opts.Ask(ctx, server+"\nThis server can then run virtual machines on this "+
+		"computer and use its network.\n", "Join it?")
+
+	switch {
+	case errors.Is(err, cliprompt.ErrInteractiveRequired):
+		return cli.NewCodeError("interactive-required", "No person can answer at a terminal "+
+			"here, so the worker didn't get the string. Run the command at a terminal, or "+
+			"pass --yes to join without the question.")
+	case err != nil:
+		return errors.Join(err)
+	case !yes:
+		return cli.NewCodeError("not-confirmed", "Without a yes, the worker didn't get the "+
+			"string.")
+	}
+
+	return nil
+}
+
+// failed says why the worker didn't join, and what to do about it.
+func failed(err error, name string) error {
+	if missing, ok := errors.AsType[*workloads.NoWorkerError](err); ok {
+		return cli.NewCodeError("no-worker", "No worker runs with the folder "+
+			missing.Folder+". Start it with afakt worker start, and run this command again. "+
+			"The token still works until it ends.")
+	}
+
+	if has, ok := errors.AsType[*workloads.WorkerHasServerError](err); ok {
+		return cli.NewCodeError("worker-has-server", "The worker has a server already, "+
+			cli.EscapeASCII(has.Server.Address)+" of the trust domain "+
+			cli.EscapeASCII(has.Server.TrustDomain)+", and keeps it. To join another, "+
+			"first run: afakt worker leave")
+	}
+
+	if used, ok := errors.AsType[*workloads.WorkerTokenUsedError](err); ok {
+		return cli.NewCodeError("worker-token-used", "Another worker has used the token "+
+			cli.EscapeASCII(used.TokenID)+", so somebody else may have been first. On the "+
+			"server's computer, afakt worker token list shows which worker it was, and "+
+			"afakt worker remove ends that one.")
+	}
+
+	for _, known := range []struct {
+		cause         error
+		code, message string
+	}{
+		{
+			workloads.ErrWorkerWrongServer, "wrong-server",
+			"The server at the address isn't the one of the string, so the worker didn't " +
+				"send it the token.",
+		},
+		{
+			workloads.ErrNameInUse, "name-in-use",
+			"Another worker has the name " + name + ". Pick one with --name, and run the " +
+				"command again. The token still works.",
+		},
+		{
+			workloads.ErrWorkerTokenEnded, "worker-token-ended",
+			"The token has ended. Get a new command on the server's computer with: " +
+				"afakt worker token create",
+		},
+		{
+			workloads.ErrWorkerNoKeyStore, "no-key-store",
+			"The worker found no store for its key, as after a logon over SSH on Windows. " +
+				"Start the worker with --key-in-file or AFAKT_NEXT_WORKER_KEY_IN_FILE=true, " +
+				"which keeps the key as a file in its folder, and run the command again. " +
+				"The token still works.",
+		},
+		{
+			workloads.ErrWorkerKeychain, "keychain-unavailable",
+			"The keychain of the worker's computer doesn't answer, so the worker didn't " +
+				"join. Unlock it, and run the command again. The token still works.",
+		},
+		{
+			workloads.ErrWorkerServerAway, "server-unavailable",
+			"The worker got no answer from the server. Check that it runs and that this " +
+				"computer can reach it, and run the command again. The token works until it " +
+				"ends.",
+		},
+		{
+			workloads.ErrInvalidJoinString, "invalid-join-string",
+			"The worker can't use this string. Copy the whole command that the server printed.",
+		},
+	} {
+		if errors.Is(err, known.cause) {
+			return cli.NewCodeError(known.code, known.message)
+		}
+	}
+
+	return errors.Join(err)
+}

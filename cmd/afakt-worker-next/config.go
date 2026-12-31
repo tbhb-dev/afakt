@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/service"
 	"go.tbhb.dev/afakt/internal/platform/config"
@@ -29,7 +30,7 @@ const (
 
 	dataDirEnv       = "AFAKT_NEXT_STORAGE_ASSETS"
 	linkSocketEnv    = "AFAKT_NEXT_LINK_SOCKET"
-	workerNameEnv    = "AFAKT_NEXT_WORKER_NAME"
+	keyInFileEnv     = "AFAKT_NEXT_WORKER_KEY_IN_FILE"
 	vmImageEnv       = "AFAKT_NEXT_VM_IMAGE"
 	healthAddressEnv = "AFAKT_NEXT_HEALTH_ADDRESS"
 	logLevelEnv      = "AFAKT_NEXT_LOG_LEVEL"
@@ -46,16 +47,10 @@ var (
 	errRelativeDataDir = errors.New(
 		"data folder must be an absolute path: pass --data-dir or set AFAKT_NEXT_STORAGE_ASSETS",
 	)
-	errMissingLinkSocket = errors.New(
-		"a server link socket is required: pass --link-socket or set AFAKT_NEXT_LINK_SOCKET " +
-			"to an absolute path",
-	)
 	errRelativeLinkSocket = errors.New(
 		"server link socket must be an absolute path: pass --link-socket or set AFAKT_NEXT_LINK_SOCKET",
 	)
-	errMissingWorkerName = errors.New(
-		"a worker name is required: pass --name or set AFAKT_NEXT_WORKER_NAME",
-	)
+	errKeyInFile       = errors.New("AFAKT_NEXT_WORKER_KEY_IN_FILE must be true or false")
 	errRelativeVMImage = errors.New(
 		"VM image file must be an absolute path: pass --vm-image or set AFAKT_NEXT_VM_IMAGE",
 	)
@@ -66,19 +61,24 @@ var (
 
 type workerConfig struct {
 	dataDir       string
-	linkSocket    string
-	name          string
+	linkSocket    string // Empty without one: then workloads can't run here.
 	vmImage       string
+	keyInFile     bool
 	healthAddress string
 	logLevel      slog.Level
 	logFormat     string
 }
 
+// adminSocket is the socket of the worker's own API, which join and leave use.
+func (c workerConfig) adminSocket() string {
+	return filepath.Join(c.dataDir, workloads.WorkerSocket)
+}
+
 type rawFlags struct {
 	dataDir       string
 	linkSocket    string
-	name          string
 	vmImage       string
+	keyInFile     bool
 	healthAddress string
 	logLevel      string
 	logFormat     string
@@ -88,7 +88,8 @@ type rawFlags struct {
 // load parses flags and environment variables for afakt-worker. It returns
 // showVersion as true when --version was passed.
 //
-// The data folder, server link socket, and worker name have no defaults.
+// The data folder has no default. Nothing names a server: the worker gets one from
+// afakt worker join.
 func load(proc cli.Process) (workerConfig, bool, error) {
 	var (
 		cfg workerConfig
@@ -139,8 +140,8 @@ func newRootCommand(raw *rawFlags) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = programName
 	cmd.Short = "Start the afakt worker"
-	cmd.Example = "  afakt-worker --data-dir /var/lib/afakt-worker " +
-		"--link-socket /var/lib/afakt/link.sock --name host-1"
+	cmd.Example = "  afakt-worker --data-dir /var/lib/afakt-worker\n" +
+		"  afakt-worker --data-dir /var/lib/afakt-worker --link-socket /var/lib/afakt/link.sock"
 	cmd.Args = cli.WrapArgs(cobra.NoArgs)
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true
@@ -149,9 +150,11 @@ func newRootCommand(raw *rawFlags) *cobra.Command {
 	flags.StringVar(&raw.dataDir, "data-dir", "", "Absolute data folder ("+dataDirEnv+", required)")
 	flags.StringVar(
 		&raw.linkSocket, "link-socket", "",
-		"Absolute path to the server's link.sock ("+linkSocketEnv+", required)",
+		"Absolute path to the server's link.sock, for workloads on the server's computer ("+
+			linkSocketEnv+")",
 	)
-	flags.StringVar(&raw.name, "name", "", "Worker name ("+workerNameEnv+", required)")
+	flags.BoolVar(&raw.keyInFile, "key-in-file", false,
+		"Keep the worker's lasting key as a file in the data folder ("+keyInFileEnv+")")
 	flags.StringVar(
 		&raw.vmImage, "vm-image", "",
 		"Absolute path to a local VM image archive ("+vmImageEnv+")",
@@ -187,7 +190,7 @@ func resolveConfig(
 		return workerConfig{}, err
 	}
 
-	name, err := resolveWorkerName(flags.Changed("name"), lookup, raw.name)
+	keyInFile, err := resolveKeyInFile(flags.Changed("key-in-file"), lookup, raw.keyInFile)
 	if err != nil {
 		return workerConfig{}, err
 	}
@@ -217,8 +220,8 @@ func resolveConfig(
 	return workerConfig{
 		dataDir:       dataDir,
 		linkSocket:    linkSocket,
-		name:          name,
 		vmImage:       vmImage,
+		keyInFile:     keyInFile,
 		healthAddress: healthAddress,
 		logLevel:      level,
 		logFormat:     format,
@@ -239,9 +242,19 @@ func resolvePaths(
 		return "", "", fmt.Errorf("%w: %q", errRelativeDataDir, dataDir)
 	}
 
+	dataDir = filepath.Clean(dataDir)
+
+	err := config.CheckSocket(filepath.Join(dataDir, workloads.WorkerSocket))
+	if err != nil {
+		return "", "", fmt.Errorf(
+			"validate the worker's socket (set --data-dir or %s to a shorter path): %w",
+			dataDirEnv, err,
+		)
+	}
+
 	linkSocket := pickValue(linkChanged, raw.linkSocket, linkSocketEnv, lookup, "")
 	if linkSocket == "" {
-		return "", "", errMissingLinkSocket
+		return dataDir, "", nil
 	}
 
 	if !filepath.IsAbs(linkSocket) {
@@ -250,7 +263,7 @@ func resolvePaths(
 
 	cleanedSocket := filepath.Clean(linkSocket)
 
-	err := config.CheckSocket(cleanedSocket)
+	err = config.CheckSocket(cleanedSocket)
 	if err != nil {
 		return "", "", fmt.Errorf(
 			"validate link socket (set --link-socket or %s to a shorter absolute path): %w",
@@ -258,25 +271,20 @@ func resolvePaths(
 		)
 	}
 
-	return filepath.Clean(dataDir), cleanedSocket, nil
+	return dataDir, cleanedSocket, nil
 }
 
-func resolveWorkerName(
-	changed bool, lookup func(string) (string, bool), rawName string,
-) (string, error) {
-	name := pickValue(changed, rawName, workerNameEnv, lookup, "")
-	if name == "" {
-		return "", errMissingWorkerName
-	}
+func resolveKeyInFile(
+	changed bool, lookup func(string) (string, bool), flag bool,
+) (bool, error) {
+	text := pickValue(changed, strconv.FormatBool(flag), keyInFileEnv, lookup, "false")
 
-	err := config.CheckWorkerName(name)
+	set, err := strconv.ParseBool(text)
 	if err != nil {
-		return "", fmt.Errorf(
-			"invalid worker name %q (from --name or %s): %w", name, workerNameEnv, err,
-		)
+		return false, fmt.Errorf("%w: %q", errKeyInFile, text)
 	}
 
-	return name, nil
+	return set, nil
 }
 
 func resolveVMImage(

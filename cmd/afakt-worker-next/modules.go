@@ -8,29 +8,36 @@ import (
 	"fmt"
 	"log/slog"
 
+	adminapi "go.tbhb.dev/afakt/internal/httpapi/admin"
+	secretsworker "go.tbhb.dev/afakt/internal/modules/secrets/afaktworker"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworker"
 	"go.tbhb.dev/afakt/internal/platform/health"
-	sdk "go.tbhb.dev/afakt/sdk/go"
-	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
-const serverLinkCheckName = "server-link"
+const serverCheckName = "server"
 
 type runnerFunc func(context.Context) error
 
 // moduleDeps is what modules receive when wired into the worker.
 type moduleDeps struct {
-	name, version     string
+	version           string
 	dataDir, linkPath string
 	vmImage           string
-	link              sdk.Config // How to reach the server's link.sock.
+	keyInFile         bool
 	health            health.Registry
 	log               *slog.Logger
 }
 
+// wired is what the modules give the program: its runners, and what the worker's
+// own API calls.
+type wired struct {
+	runners []runnerFunc
+	worker  adminapi.Worker // Nil without one, which leaves the socket closed.
+}
+
 // moduleSet defines the wiring for the modules compiled into the worker.
 type moduleSet struct {
-	register func(context.Context, moduleDeps) ([]runnerFunc, error)
+	register func(context.Context, moduleDeps) (wired, error)
 }
 
 func defaultModules() moduleSet {
@@ -40,24 +47,23 @@ func defaultModules() moduleSet {
 }
 
 // registerModules builds and registers every module of afakt-worker.
-func registerModules(ctx context.Context, deps moduleDeps) ([]runnerFunc, error) {
-	wire, err := worker.New(deps.link)
-	if err != nil {
-		return nil, fmt.Errorf("connect workloads to the server: %w", err)
-	}
-
+func registerModules(ctx context.Context, deps moduleDeps) (wired, error) {
 	module := afaktworker.Connect(ctx, afaktworker.HostConfig{
-		Name: deps.name, Version: deps.version, DataDir: deps.dataDir, LinkPath: deps.linkPath,
-		VMImage: deps.vmImage,
-	}, wire, deps.log)
+		Version: deps.version, DataDir: deps.dataDir, LinkPath: deps.linkPath,
+		VMImage: deps.vmImage, KeyInFile: deps.keyInFile,
+	}, secretsworker.New(), deps.log)
 
-	return []runnerFunc{module.Run}, nil
+	// The worker is ready once its server has taken a report from this program.
+	deps.health.Ready(serverCheckName, func(context.Context) bool { return module.Ready() })
+
+	return wired{runners: []runnerFunc{module.Run}, worker: module}, nil
 }
 
 // program holds the health checks and background runners built by modules.go.
 type program struct {
 	checks  *health.Checklist
 	modules []runnerFunc
+	worker  adminapi.Worker
 }
 
 func build(
@@ -65,27 +71,24 @@ func build(
 	cfg workerConfig,
 	version string,
 	log *slog.Logger,
-	conn connections,
 	mods moduleSet,
 ) (*program, error) {
 	checks := new(health.Checklist)
-	checks.Ready(serverLinkCheckName, conn.link.ready)
 
 	var (
-		modules []runnerFunc
-		err     error
+		built wired
+		err   error
 	)
 
 	if mods.register != nil {
-		modules, err = mods.register(ctx, moduleDeps{
-			name:     cfg.name,
-			version:  version,
-			dataDir:  cfg.dataDir,
-			linkPath: cfg.linkSocket,
-			vmImage:  cfg.vmImage,
-			link:     conn.link.config(),
-			health:   checks,
-			log:      log,
+		built, err = mods.register(ctx, moduleDeps{
+			version:   version,
+			dataDir:   cfg.dataDir,
+			linkPath:  cfg.linkSocket,
+			vmImage:   cfg.vmImage,
+			keyInFile: cfg.keyInFile,
+			health:    checks,
+			log:       log,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("register modules: %w", err)
@@ -94,6 +97,7 @@ func build(
 
 	return &program{
 		checks:  checks,
-		modules: modules,
+		modules: built.runners,
+		worker:  built.worker,
 	}, nil
 }

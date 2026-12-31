@@ -119,13 +119,10 @@ type StopStore interface {
 type ReportStore interface {
 	InstanceRows
 
-	// LockOrRegisterWorker locks the row of the report's worker. Without one, it
-	// writes one from the report, and registered is true. It fails with
-	// [workloads.ErrNameInUse].
-	LockOrRegisterWorker(ctx context.Context, report workloads.Report) (
-		row domain.WorkerRow, registered bool, err error)
-	// SaveWorker writes a newer report on a locked worker. It fails with
-	// [workloads.ErrNameInUse].
+	// LockWorker locks a worker's row, also one of a removed worker. It fails with
+	// [workloads.ErrWorkerNotFound] without a row.
+	LockWorker(ctx context.Context, workerID string) (domain.WorkerRow, error)
+	// SaveWorker writes a newer report on a locked worker. It leaves the name alone.
 	SaveWorker(ctx context.Context, report workloads.Report) error
 	// OpenInstances returns the reserved and claimed instances of a locked worker, in
 	// the order of their workloads' IDs. None of them changes its state while the

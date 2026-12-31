@@ -140,7 +140,11 @@ func checkInputReaders(t *testing.T, life *lifecycle, instance string, member *t
 			t.Errorf("%s got the input", name)
 		}
 
-		wantError(t, err, workloads.ErrClaimRefused)
+		if name == "another worker" {
+			wantError(t, err, workloads.ErrWorkloadNotFound)
+		} else {
+			wantError(t, err, workloads.ErrClaimRefused)
+		}
 	}
 
 	// An object with other bytes is damaged, never a shorter or another answer.

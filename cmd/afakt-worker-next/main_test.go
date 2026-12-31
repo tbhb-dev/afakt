@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -16,25 +15,26 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
+	"go.tbhb.dev/afakt/sdk/go/admin"
 )
 
 const (
 	testDataDirFlag = "--data-dir=/tmp/afw"
 	testLinkFlag    = "--link-socket=/tmp/afw/link.sock"
-	testNameFlag    = "--name=worker-1"
-	testWorker2Flag = "--name=worker-2"
 	testHealthFlag  = "--health-address=127.0.0.1:0"
 )
-
-const testWorkerName = "worker-1"
 
 // The made-up settings that the tests put into the environment.
 const (
@@ -61,36 +61,34 @@ type cliCase struct {
 func cliCases() []cliCase {
 	dir := testDataDirFlag
 	link := testLinkFlag
-	name := testNameFlag
 	relLink := "--link-socket=link.sock"
 	badLvl := "--log-level=verbose"
 	badFmt := "--log-format=yaml"
 	badHealth := "--health-address=nope"
 	tooLongLink := "--link-socket=/tmp/" + strings.Repeat("a", 120) + "/link.sock"
+	tooLongDir := "--data-dir=/tmp/" + strings.Repeat("a", 120)
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, nil, 0, "v1.2.3\n", ""},
 		{"default version", "", []string{"--version"}, nil, 0, "dev\n", ""},
 		{"unknown flag", "", []string{"--bad"}, nil, 1, "", "error: usage: unknown flag: --bad"},
-		{"missing data dir", "", []string{link, name}, nil, 1, "", "AFAKT_NEXT_STORAGE_ASSETS"},
-		{"relative data dir", "", []string{"--data-dir=rel", link, name}, nil, 1, "", "absolute"},
-		{"missing link socket", "", []string{dir, name}, nil, 1, "", "AFAKT_NEXT_LINK_SOCKET"},
-		{"relative link socket", "", []string{dir, relLink, name}, nil, 1, "", "absolute"},
-		{"too long link socket", "", []string{dir, tooLongLink, name}, nil, 1, "", "link-socket"},
-		{"missing worker name", "", []string{dir, link}, nil, 1, "", "AFAKT_NEXT_WORKER_NAME"},
-		{"invalid worker name", "", []string{dir, link, "--name=Bad_Name"}, nil, 1, "", "name"},
+		{"no name anymore", "", []string{dir, "--name=w"}, nil, 1, "", "unknown flag: --name"},
+		{"missing data dir", "", []string{link}, nil, 1, "", "AFAKT_NEXT_STORAGE_ASSETS"},
+		{"relative data dir", "", []string{"--data-dir=rel"}, nil, 1, "", "absolute"},
+		{"too long data dir", "", []string{tooLongDir}, nil, 1, "", "--data-dir"},
+		{"relative link socket", "", []string{dir, relLink}, nil, 1, "", "absolute"},
+		{"too long link socket", "", []string{dir, tooLongLink}, nil, 1, "", "link-socket"},
 		{
-			"relative vm image",
-			"",
-			[]string{dir, link, name, "--vm-image=next.tar"},
-			nil,
-			1,
-			"",
-			"AFAKT_NEXT_VM_IMAGE",
+			"relative vm image", "", []string{dir, "--vm-image=next.tar"}, nil,
+			1, "", "AFAKT_NEXT_VM_IMAGE",
 		},
-		{"bad log level", "", []string{dir, link, name, badLvl}, nil, 1, "", "level"},
-		{"bad log format", "", []string{dir, link, name, badFmt}, nil, 1, "", "format"},
-		{"bad health addr", "", []string{dir, link, name, badHealth}, nil, 1, "", "health"},
+		{
+			"bad key in file", "", []string{dir}, map[string]string{keyInFileEnv: "maybe"},
+			1, "", "AFAKT_NEXT_WORKER_KEY_IN_FILE",
+		},
+		{"bad log level", "", []string{dir, badLvl}, nil, 1, "", "level"},
+		{"bad log format", "", []string{dir, badFmt}, nil, 1, "", "format"},
+		{"bad health addr", "", []string{dir, badHealth}, nil, 1, "", "health"},
 	}
 }
 
@@ -147,13 +145,11 @@ func TestCLI(t *testing.T) {
 	}
 }
 
-// loadNamed loads a worker's configuration from env, a name flag, and more flags.
-func loadNamed(t *testing.T, env map[string]string, more ...string) workerConfig {
+// loaded loads a worker's configuration from env and flags.
+func loaded(t *testing.T, env map[string]string, args ...string) workerConfig {
 	t.Helper()
 
 	var stdout, stderr bytes.Buffer
-
-	args := append([]string{"--name=flag-worker"}, more...)
 
 	cfg, showVersion, err := load(newTestProcess(args, env, &stdout, &stderr, "test"))
 	if err != nil || showVersion {
@@ -169,21 +165,17 @@ func TestConfigPrecedence(t *testing.T) {
 	env := map[string]string{
 		dataDirEnv:       envDir,
 		linkSocketEnv:    envLink,
-		workerNameEnv:    "env-worker",
+		keyInFileEnv:     "true",
 		vmImageEnv:       envImage,
 		healthAddressEnv: envHealth,
 		logLevelEnv:      "debug",
 		logFormatEnv:     envFormat,
 	}
 
-	cfg := loadNamed(t, env)
+	cfg := loaded(t, env)
 
-	if cfg.dataDir != envDir || cfg.linkSocket != envLink {
-		t.Errorf("paths = (%q, %q)", cfg.dataDir, cfg.linkSocket)
-	}
-
-	if cfg.name != "flag-worker" {
-		t.Errorf("name = %q, want flag-worker", cfg.name)
+	if cfg.dataDir != envDir || cfg.linkSocket != envLink || !cfg.keyInFile {
+		t.Errorf("got %+v", cfg)
 	}
 
 	if cfg.vmImage != envImage {
@@ -193,6 +185,19 @@ func TestConfigPrecedence(t *testing.T) {
 	if cfg.healthAddress != envHealth || cfg.logFormat != envFormat {
 		t.Errorf("health/format = (%q, %q)", cfg.healthAddress, cfg.logFormat)
 	}
+
+	if loaded(t, env, "--key-in-file=false").keyInFile {
+		t.Error("the flag didn't win over the variable")
+	}
+
+	alone := loaded(t, nil, testDataDirFlag)
+	if alone.linkSocket != "" || alone.keyInFile {
+		t.Errorf("without them, got %+v", alone)
+	}
+
+	if !loaded(t, nil, testDataDirFlag, "--key-in-file").keyInFile {
+		t.Error("--key-in-file set nothing")
+	}
 }
 
 // Safety: a variable of the other afakt-worker, without NEXT, changes no setting.
@@ -200,32 +205,27 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 	t.Parallel()
 
 	old := map[string]string{
-		"AFAKT_STORAGE_ASSETS": envDir,
-		"AFAKT_LINK_SOCKET":    envLink,
-		"AFAKT_WORKER_NAME":    "env-worker",
-		"AFAKT_VM_IMAGE":       envImage,
-		"AFAKT_HEALTH_ADDRESS": envHealth,
-		"AFAKT_LOG_LEVEL":      "debug",
-		"AFAKT_LOG_FORMAT":     envFormat,
+		"AFAKT_STORAGE_ASSETS":     envDir,
+		"AFAKT_LINK_SOCKET":        envLink,
+		"AFAKT_WORKER_KEY_IN_FILE": "true",
+		"AFAKT_VM_IMAGE":           envImage,
+		"AFAKT_HEALTH_ADDRESS":     envHealth,
+		"AFAKT_LOG_LEVEL":          "debug",
+		"AFAKT_LOG_FORMAT":         envFormat,
 	}
 
-	cfg := loadNamed(t, old, testDataDirFlag, testLinkFlag)
-	if cfg.vmImage != "" || cfg.healthAddress != defaultHealthAddress ||
-		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat {
+	cfg := loaded(t, old, testDataDirFlag)
+	if cfg.linkSocket != "" || cfg.keyInFile || cfg.vmImage != "" ||
+		cfg.healthAddress != defaultHealthAddress || cfg.logLevel != slog.LevelInfo ||
+		cfg.logFormat != defaultLogFormat {
 		t.Errorf("an old name changed an optional setting: %+v", cfg)
 	}
 
-	// Each of the three required settings, with the other two as flags.
-	required := []string{testDataDirFlag, testLinkFlag, testNameFlag}
-	for i, flag := range required {
-		var stdout, stderr bytes.Buffer
+	var stdout, stderr bytes.Buffer
 
-		args := slices.Concat(required[:i], required[i+1:])
-
-		_, _, err := load(newTestProcess(args, old, &stdout, &stderr, "test"))
-		if err == nil {
-			t.Errorf("an old name stood in for %s", flag)
-		}
+	_, _, err := load(newTestProcess(nil, old, &stdout, &stderr, "test"))
+	if err == nil {
+		t.Error("an old name stood in for --data-dir")
 	}
 }
 
@@ -233,126 +233,76 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 func TestVMImageFlag(t *testing.T) {
 	t.Parallel()
 
-	env := map[string]string{
-		dataDirEnv:    envDir,
-		linkSocketEnv: envLink,
-		vmImageEnv:    envImage,
-	}
+	env := map[string]string{dataDirEnv: envDir, vmImageEnv: envImage}
 
 	for _, test := range []struct{ flag, want string }{
 		{"--vm-image=/tmp/flag-vm.tar", "/tmp/flag-vm.tar"},
 		{"--vm-image=", ""},
 	} {
-		if cfg := loadNamed(t, env, test.flag); cfg.vmImage != test.want {
+		if cfg := loaded(t, env, test.flag); cfg.vmImage != test.want {
 			t.Errorf("%s: vmImage = %q, want %q", test.flag, cfg.vmImage, test.want)
 		}
 	}
 }
 
-type stubLinkServer struct {
-	socket   string
-	listener net.Listener
-	server   *http.Server
-	done     chan struct{}
+// logged is what a worker has written to its log.
+type logged struct {
+	mutex sync.Mutex
+	text  bytes.Buffer
 }
 
-func startStubLinkServer(t *testing.T, socket string) *stubLinkServer {
-	t.Helper()
+func (l *logged) Write(data []byte) (int, error) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /ping", func(writer http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(writer, "pong")
-	})
-
-	var lc net.ListenConfig
-
-	listener, err := lc.Listen(t.Context(), "unix", socket)
-	if err != nil {
-		t.Fatalf("listen %s: %v", socket, err)
-	}
-
-	srv := new(http.Server)
-	srv.Handler = mux
-	srv.ReadHeaderTimeout = 5 * time.Second
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		_ = srv.Serve(listener)
-	}()
-
-	stub := &stubLinkServer{
-		socket:   socket,
-		listener: listener,
-		server:   srv,
-		done:     done,
-	}
-	t.Cleanup(stub.stop)
-
-	return stub
+	return l.text.Write(data)
 }
 
-func (s *stubLinkServer) stop() {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
+func (l *logged) String() string {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
 
-	_ = s.server.Shutdown(ctx)
-	_ = s.listener.Close()
-	<-s.done
+	return l.text.String()
 }
 
 func startWorker(
-	ctx context.Context,
-	t *testing.T,
-	dataDir, linkSocket, name string,
-	mods moduleSet,
+	ctx context.Context, t *testing.T, log *logged, mods moduleSet, args ...string,
 ) (string, <-chan int) {
 	t.Helper()
 
-	reader, writer := io.Pipe()
 	done := make(chan int, 1)
+	all := append([]string{testHealthFlag}, args...)
 
-	go func() {
-		defer func() { _ = writer.Close() }()
+	go func() { done <- run(ctx, newTestProcess(all, nil, io.Discard, log, "test"), mods) }()
 
-		args := []string{
-			"--data-dir=" + dataDir,
-			"--link-socket=" + linkSocket,
-			"--name=" + name,
-			testHealthFlag,
-		}
-		done <- run(ctx, newTestProcess(args, nil, io.Discard, writer, "test"), mods)
-	}()
-
-	return awaitHealthAddress(t, reader), done
+	return awaitHealthAddress(t, log, done), done
 }
 
-func awaitHealthAddress(t *testing.T, reader io.Reader) string {
+func awaitHealthAddress(t *testing.T, log *logged, done <-chan int) string {
 	t.Helper()
 
-	scanner := bufio.NewScanner(reader)
-	for scanner.Scan() {
-		var entry struct {
-			Listener string `json:"listener"`
-			Msg      string `json:"msg"`
-			Address  string `json:"address"`
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); {
+		for line := range strings.Lines(log.String()) {
+			var entry struct {
+				Listener string `json:"listener"`
+				Msg      string `json:"msg"`
+				Address  string `json:"address"`
+			}
+
+			err := json.Unmarshal([]byte(line), &entry)
+			if err == nil && entry.Listener == "health" && entry.Msg == "listening" {
+				return entry.Address
+			}
 		}
 
-		err := json.Unmarshal(scanner.Bytes(), &entry)
-		if err != nil {
-			continue
-		}
-
-		if entry.Listener == "health" && entry.Msg == "listening" && entry.Address != "" {
-			// Drain remaining logs so the pipe writer never blocks.
-			go func() { _, _ = io.Copy(io.Discard, reader) }()
-
-			return entry.Address
+		select {
+		case code := <-done:
+			t.Fatalf("the worker ended with %d: %s", code, log)
+		case <-time.After(20 * time.Millisecond):
 		}
 	}
 
-	t.Fatalf("health listener did not start: %v", scanner.Err())
+	t.Fatalf("health listener did not start: %s", log)
 
 	return ""
 }
@@ -404,20 +354,14 @@ func waitReady(
 	}
 }
 
-func runSecondWorker(t *testing.T, dataDir, linkSocket, wantErr string) {
+func runSecondWorker(t *testing.T, dataDir, wantErr string) {
 	t.Helper()
 
 	var stderr bytes.Buffer
 
-	args := []string{
-		"--data-dir=" + dataDir,
-		"--link-socket=" + linkSocket,
-		testWorker2Flag,
-		testHealthFlag,
-	}
+	args := []string{"--data-dir=" + dataDir, testHealthFlag}
 	status := run(
-		t.Context(), newTestProcess(args, nil, io.Discard, &stderr, "test"),
-		defaultModules(),
+		t.Context(), newTestProcess(args, nil, io.Discard, &stderr, "test"), defaultModules(),
 	)
 
 	if status == 0 || !strings.Contains(stderr.String(), wantErr) {
@@ -426,176 +370,87 @@ func runSecondWorker(t *testing.T, dataDir, linkSocket, wantErr string) {
 	}
 }
 
-func assertDuplicateWorkersRefused(t *testing.T, dataDir, linkSocket string) {
+// joinedServer asks the worker's own API for its server.
+func joinedServer(t *testing.T, dataDir string) *admin.WorkerServer {
 	t.Helper()
 
-	const wantLocked = "another afakt worker uses the folder"
-
-	runSecondWorker(t, dataDir, linkSocket, wantLocked)
-
-	// Symlinked data folder is refused by privatefolder.Prepare.
-	symlinkDir := filepath.Join(t.TempDir(), "link-dir")
-
-	err := os.Symlink(dataDir, symlinkDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	runSecondWorker(t, symlinkDir, linkSocket, "not a directory")
-
-	// Symlinked parent pointing to the same folder is refused by the lock.
-	symlinkParent := filepath.Join(t.TempDir(), "parent-link")
-
-	err = os.Symlink(filepath.Dir(dataDir), symlinkParent)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	runSecondWorker(t, filepath.Join(symlinkParent, filepath.Base(dataDir)), linkSocket, wantLocked)
-}
-
-func newLifecycleModule(t *testing.T, saveLink func(sdk.Config)) moduleSet {
-	t.Helper()
-
-	return moduleSet{
-		register: func(_ context.Context, deps moduleDeps) ([]runnerFunc, error) {
-			if deps.name != testWorkerName {
-				t.Errorf("moduleDeps.name = %q, want worker-1", deps.name)
-			}
-
-			if deps.vmImage != "" {
-				t.Errorf("moduleDeps.vmImage = %q, want empty", deps.vmImage)
-			}
-
-			saveLink(deps.link)
-			deps.health.Ready("probe", func(context.Context) bool { return true })
-
-			return []runnerFunc{func(ctx context.Context) error {
-				<-ctx.Done()
-
-				return nil
-			}}, nil
-		},
-	}
-}
-
-func assertLinkAnswers(t *testing.T, link sdk.Config) {
-	t.Helper()
-
-	client, err := sdk.New(link)
-	if err != nil {
+	transport, err := sdk.New(sdk.Config{
+		Address: "", Socket: filepath.Join(dataDir, workloads.WorkerSocket),
+		CheckPeer: func(conn *net.UnixConn) error { return sockets.CheckPeer(conn) },
+		Timeout:   10 * time.Second, MaxAnswer: 0,
+	})
+	if err != nil || transport == nil {
 		t.Fatal(err)
 
-		return
+		return nil
 	}
 
-	url := client.URL() + "/ping"
-
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
-	if err != nil {
+	client, err := admin.NewClientWithResponses(transport.URL(), admin.WithHTTPClient(transport))
+	if err != nil || client == nil {
 		t.Fatal(err)
 
-		return
+		return nil
 	}
 
-	answer, err := client.Do(request)
-	if err != nil {
-		t.Fatalf("GET /ping over the link: %v", err)
+	answer, err := client.GetWorkerServerWithResponse(t.Context())
+	if err != nil || answer == nil || answer.JSON200 == nil {
+		t.Fatalf("the worker's own API: %v", err)
 
-		return
+		return nil
 	}
 
-	defer func() { _ = answer.Body.Close() }()
-
-	body, err := io.ReadAll(answer.Body)
-	if err != nil || answer.StatusCode != http.StatusOK || string(body) != "pong" {
-		t.Fatalf("GET /ping = %d %q err=%v, want 200 pong", answer.StatusCode, body, err)
-	}
+	return answer.JSON200.Server
 }
 
-func assertServerTransitions(
-	t *testing.T, httpClient *http.Client, link sdk.Config, healthAddr, dataDir, linkSocket string,
-) {
-	t.Helper()
+// A worker starts, stops and starts again without a server, says once that it waits
+// for one, answers on its own socket, and is alive and not ready.
+func TestWorkerWithoutServer(t *testing.T) {
+	t.Parallel()
 
-	// Server appears -> worker becomes ready and the modules' link reaches it.
-	stub1 := startStubLinkServer(t, linkSocket)
-	checks := waitReady(t, httpClient, healthAddr, http.StatusOK)
-
-	if !checks[serverLinkCheckName] || !checks["probe"] {
-		t.Errorf("expected both checks true, got %v", checks)
-	}
-
-	assertLinkAnswers(t, link)
-
-	assertDuplicateWorkersRefused(t, dataDir, linkSocket)
-
-	// Server goes away -> worker becomes not ready.
-	stub1.stop()
-
-	checks = waitReady(t, httpClient, healthAddr, http.StatusServiceUnavailable)
-	if checks[serverLinkCheckName] {
-		t.Errorf("expected %s=false after server stops, got %v", serverLinkCheckName, checks)
-	}
-
-	// Server comes back -> worker becomes ready again. (t.Cleanup stops stub2.)
-	_ = startStubLinkServer(t, linkSocket)
-
-	checks = waitReady(t, httpClient, healthAddr, http.StatusOK)
-	if !checks[serverLinkCheckName] {
-		t.Errorf("expected %s=true after server returns, got %v", serverLinkCheckName, checks)
-	}
-}
-
-func TestWorkerLifecycle(t *testing.T) {
-	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
-	t.Setenv("TMPDIR", "/tmp")
-
-	dataDir := t.TempDir()
-	linkSocket := filepath.Join(t.TempDir(), "link.sock")
-
-	var gotLink sdk.Config
-
-	mods := newLifecycleModule(t, func(link sdk.Config) { gotLink = link })
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	// Start worker BEFORE the server exists.
-	healthAddr, done := startWorker(ctx, t, dataDir, linkSocket, testWorkerName, mods)
+	dataDir := workloadstest.Folder(t)
 	httpClient := new(http.Client)
 	httpClient.Timeout = 5 * time.Second
 
-	assertHealthy(t, httpClient, healthAddr)
+	for start := range 2 {
+		log := new(logged)
+		ctx, cancel := context.WithCancel(t.Context())
+		healthAddr, done := startWorker(ctx, t, log, defaultModules(), "--data-dir="+dataDir)
 
-	checks := waitReady(t, httpClient, healthAddr, http.StatusServiceUnavailable)
-	if checks[serverLinkCheckName] {
-		t.Errorf("expected %s=false before server starts, got %v", serverLinkCheckName, checks)
-	}
+		assertHealthy(t, httpClient, healthAddr)
 
-	info, err := os.Stat(dataDir)
-	if err != nil || info.Mode().Perm() != 0o700 {
-		t.Errorf("data dir mode = %v, err = %v; want 700", info, err)
-	}
+		checks := waitReady(t, httpClient, healthAddr, http.StatusServiceUnavailable)
+		if checks[serverCheckName] {
+			t.Errorf("a worker without a server is ready: %v", checks)
+		}
 
-	assertServerTransitions(t, httpClient, gotLink, healthAddr, dataDir, linkSocket)
+		if server := joinedServer(t, dataDir); server != nil {
+			t.Errorf("a new worker has the server %+v", server)
+		}
 
-	cancel()
+		if start == 0 {
+			info, err := os.Stat(dataDir)
+			if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
+				t.Errorf("data dir mode = %v, err = %v; want 700", info, err)
+			}
 
-	if code := <-done; code != 0 {
-		t.Fatalf("worker exit = %d, want 0", code)
-	}
+			runSecondWorker(t, dataDir, "another afakt worker uses the folder")
+		}
 
-	// Lock is released: a new worker can start on the same folder.
-	ctx2, cancel2 := context.WithCancel(t.Context())
-	defer cancel2()
+		// Long enough for two looks at a server, if there were one.
+		time.Sleep(time.Second)
+		cancel()
 
-	healthAddr2, done2 := startWorker(ctx2, t, dataDir, linkSocket, "worker-2", defaultModules())
-	waitReady(t, httpClient, healthAddr2, http.StatusOK)
-	cancel2()
+		if code := <-done; code != 0 {
+			t.Fatalf("worker exit = %d: %s", code, log)
+		}
 
-	if code := <-done2; code != 0 {
-		t.Fatalf("second worker after stop exit = %d, want 0", code)
+		const waits = "the worker has no server, and waits for afakt worker join"
+
+		text := log.String()
+		if strings.Count(text, waits) != 1 || strings.Contains(text, `"level":"WARN"`) ||
+			strings.Contains(text, `"level":"ERROR"`) {
+			t.Errorf("start %d: %s", start, text)
+		}
 	}
 }
 
@@ -627,10 +482,10 @@ func newShutdownModule(
 	modCanceled chan struct{}, releaseMod <-chan struct{}, record func(string),
 ) moduleSet {
 	return moduleSet{
-		register: func(_ context.Context, deps moduleDeps) ([]runnerFunc, error) {
+		register: func(_ context.Context, deps moduleDeps) (wired, error) {
 			deps.health.Ready("probe", func(context.Context) bool { return true })
 
-			return []runnerFunc{func(ctx context.Context) error {
+			return wired{runners: []runnerFunc{func(ctx context.Context) error {
 				<-ctx.Done()
 				record("module-canceled")
 				close(modCanceled)
@@ -639,19 +494,13 @@ func newShutdownModule(
 				record("module-stopped")
 
 				return nil
-			}}, nil
+			}}, worker: nil}, nil
 		},
 	}
 }
 
 func TestShutdownOrder(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
-
-	dataDir := t.TempDir()
-	linkSocket := filepath.Join(t.TempDir(), "link.sock")
-	stub := startStubLinkServer(t, linkSocket)
-
-	defer stub.stop()
+	t.Parallel()
 
 	var (
 		lock  sync.Mutex
@@ -673,7 +522,7 @@ func TestShutdownOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	healthAddr, done := startWorker(ctx, t, dataDir, linkSocket, testWorkerName, mods)
+	healthAddr, done := startWorker(ctx, t, new(logged), mods, "--data-dir="+workloadstest.Folder(t))
 	httpClient := new(http.Client)
 	httpClient.Timeout = 5 * time.Second
 
@@ -705,19 +554,13 @@ func TestShutdownOrder(t *testing.T) {
 }
 
 func TestModuleErrorStopsWorker(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
-
-	dataDir := t.TempDir()
-	linkSocket := filepath.Join(t.TempDir(), "link.sock")
-	stub := startStubLinkServer(t, linkSocket)
-
-	defer stub.stop()
+	t.Parallel()
 
 	otherStopped := make(chan struct{})
 
 	mods := moduleSet{
-		register: func(_ context.Context, _ moduleDeps) ([]runnerFunc, error) {
-			return []runnerFunc{
+		register: func(_ context.Context, _ moduleDeps) (wired, error) {
+			return wired{runners: []runnerFunc{
 				func(context.Context) error {
 					return errProbeBoom
 				},
@@ -727,18 +570,13 @@ func TestModuleErrorStopsWorker(t *testing.T) {
 
 					return nil
 				},
-			}, nil
+			}, worker: nil}, nil
 		},
 	}
 
 	var stderr bytes.Buffer
 
-	args := []string{
-		"--data-dir=" + dataDir,
-		"--link-socket=" + linkSocket,
-		"--name=worker-1",
-		testHealthFlag,
-	}
+	args := []string{"--data-dir=" + workloadstest.Folder(t), testHealthFlag}
 
 	code := run(t.Context(), newTestProcess(args, nil, io.Discard, &stderr, "test"), mods)
 	if code == 0 {
@@ -756,33 +594,33 @@ func TestModuleErrorStopsWorker(t *testing.T) {
 	}
 }
 
-func TestModuleStopTimeout(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
+// testConfig is a worker's configuration in a folder.
+func testConfig(dataDir string) workerConfig {
+	return workerConfig{
+		dataDir:       dataDir,
+		linkSocket:    "",
+		vmImage:       "",
+		keyInFile:     true,
+		healthAddress: "127.0.0.1:0",
+		logLevel:      0,
+		logFormat:     "json",
+	}
+}
 
-	dataDir := t.TempDir()
-	linkSocket := filepath.Join(t.TempDir(), "link.sock")
+func TestModuleStopTimeout(t *testing.T) {
+	t.Parallel()
 
 	release := make(chan struct{})
 	defer close(release)
 
 	mods := moduleSet{
-		register: func(_ context.Context, _ moduleDeps) ([]runnerFunc, error) {
-			return []runnerFunc{func(context.Context) error {
+		register: func(_ context.Context, _ moduleDeps) (wired, error) {
+			return wired{runners: []runnerFunc{func(context.Context) error {
 				<-release
 
 				return nil
-			}}, nil
+			}}, worker: nil}, nil
 		},
-	}
-
-	cfg := workerConfig{
-		dataDir:       dataDir,
-		linkSocket:    linkSocket,
-		name:          testWorkerName,
-		vmImage:       "",
-		healthAddress: "127.0.0.1:0",
-		logLevel:      0,
-		logFormat:     "json",
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -791,14 +629,8 @@ func TestModuleStopTimeout(t *testing.T) {
 	var logBuf bytes.Buffer
 
 	log := newLogger(&logBuf, 0, "json")
-	opts := runtimeOptions{
-		probe: probeTiming{
-			initialBackoff: 20 * time.Millisecond,
-			maxBackoff:     50 * time.Millisecond,
-			interval:       20 * time.Millisecond,
-		},
-		stopLimit: 50 * time.Millisecond,
-	}
+	opts := runtimeOptions{stopLimit: 50 * time.Millisecond}
+	cfg := testConfig(workloadstest.Folder(t))
 
 	done := make(chan error, 1)
 
@@ -815,81 +647,32 @@ func TestModuleStopTimeout(t *testing.T) {
 	}
 }
 
-func TestBuildPassesVMImage(t *testing.T) {
+func TestBuildPassesSettings(t *testing.T) {
 	t.Parallel()
 
 	const vmPath = "/tmp/local-vm.tar"
 
-	var got string
+	var got moduleDeps
 
-	cfg := workerConfig{
-		dataDir:       "/tmp/afw",
-		linkSocket:    "/tmp/afw/link.sock",
-		name:          testWorkerName,
-		vmImage:       vmPath,
-		healthAddress: "127.0.0.1:0",
-		logLevel:      0,
-		logFormat:     "json",
-	}
+	cfg := testConfig("/tmp/afw")
+	cfg.vmImage = vmPath
 
 	mods := moduleSet{
-		register: func(_ context.Context, deps moduleDeps) ([]runnerFunc, error) {
-			got = deps.vmImage
+		register: func(_ context.Context, deps moduleDeps) (wired, error) {
+			got = deps
 
-			return nil, nil
+			return wired{runners: nil, worker: nil}, nil
 		},
 	}
 
-	var conn connections
-
-	conn.link = newLinkConn(cfg.linkSocket, defaultProbeTiming())
-
-	_, err := build(t.Context(), cfg, "test", newLogger(io.Discard, 0, "json"), conn, mods)
+	_, err := build(t.Context(), cfg, "test", newLogger(io.Discard, 0, "json"), mods)
 	if err != nil {
 		t.Fatalf("build() err = %v", err)
 	}
 
-	if got != vmPath {
-		t.Fatalf("moduleDeps.vmImage = %q, want %q", got, vmPath)
+	if got.vmImage != vmPath || !got.keyInFile || got.dataDir != cfg.dataDir || got.linkPath != "" {
+		t.Fatalf("moduleDeps = %+v", got)
 	}
 }
 
 func emptyEnv(string) (string, bool) { return "", false }
-
-func TestLinkClientRefusesNonSocketAndSymlink(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp")
-
-	dir := t.TempDir()
-	regularFile := filepath.Join(dir, "not-a-socket")
-
-	err := os.WriteFile(regularFile, []byte("x"), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	link := newLinkConn(regularFile, defaultProbeTiming())
-
-	err = link.probe(t.Context())
-	if !errors.Is(err, errLinkNotSocket) {
-		t.Errorf("regular file probe = %v, want %v", err, errLinkNotSocket)
-	}
-
-	realSocket := filepath.Join(dir, "real.sock")
-	stub := startStubLinkServer(t, realSocket)
-
-	defer stub.stop()
-
-	symSocket := filepath.Join(dir, "sym.sock")
-
-	err = os.Symlink(realSocket, symSocket)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	symLink := newLinkConn(symSocket, defaultProbeTiming())
-
-	err = symLink.probe(t.Context())
-	if !errors.Is(err, errLinkNotSocket) {
-		t.Errorf("symlink probe = %v, want %v", err, errLinkNotSocket)
-	}
-}

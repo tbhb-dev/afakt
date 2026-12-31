@@ -9,6 +9,8 @@ repo_files()
 go_library(
     name = "worker",
     srcs = [
+        "ask.go",
+        "local.go",
         "server.go",
         "worker.go",
     ],
@@ -17,14 +19,18 @@ go_library(
     deps = [
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/cli/afakt/worker/cordon",
+        "//internal/modules/workloads/internal/cli/afakt/worker/join",
         "//internal/modules/workloads/internal/cli/afakt/worker/label",
+        "//internal/modules/workloads/internal/cli/afakt/worker/leave",
         "//internal/modules/workloads/internal/cli/afakt/worker/list",
         "//internal/modules/workloads/internal/cli/afakt/worker/remove",
         "//internal/modules/workloads/internal/cli/afakt/worker/token",
         "//internal/modules/workloads/internal/cli/afakt/worker/uncordon",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
+        "//internal/platform/cliprompt",
         "//sdk/go",
+        "//sdk/go/admin",
         "//sdk/go/workers",
         "//vendor/github.com/spf13/cobra",
     ],
@@ -32,11 +38,18 @@ go_library(
 
 go_test(
     name = "worker_test",
-    srcs = ["server_internal_test.go"],
+    srcs = [
+        "join_test.go",
+        "server_internal_test.go",
+        "shell_test.go",
+    ],
     embed = [":worker"],
     deps = [
         "//internal/modules/workloads",
         "//internal/platform/cli",
+        "//internal/platform/cli/shellword",
         "//sdk/go",
+        "//vendor/github.com/creack/pty",
+        "//vendor/github.com/spf13/cobra",
     ],
 )

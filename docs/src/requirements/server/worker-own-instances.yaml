@@ -18,4 +18,13 @@ x-afakt-verification:
   token-answer:
     method: test
     level: part
-    shows: "`TestSQLite` and `TestPostgres` in `internal/modules/workloads/internal/store` ask whether a worker may get a token for another worker's instance: claimed, reserved, or ended. Each answer is the one for an instance that doesn't exist, in the text too. No route of the worker API calls this yet, so each route below `/v1/workload-instances/{id}/` still needs its test."
+    shows: "`TestSQLite` and `TestPostgres` in `internal/modules/workloads/internal/store` ask whether a worker may get a token for another worker's instance: claimed, reserved, or ended. Each answer is the one for an instance that doesn't exist, in the text too."
+  reissue:
+    method: test
+    level: part
+    shows: "`TestWorkloadAPIReissueOnlyOwn` of `cmd/afakt-server-next` asks the route to reissue for another worker's instance and for one that doesn't exist. Apart from the ID of the request, both get the same answer. Neither does a removed worker, an older run or an ended instance get a token."
+  each-route:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestWorkerAPINoWorkerActsForAnother` of `cmd/afakt-server-next` calls each route below `/v1/workload-instances/{id}/` over TLS with another worker's certificate, for a reserved and a claimed instance. Each gets the 404 of an ID that doesn't exist, and the records of the instances don't change."

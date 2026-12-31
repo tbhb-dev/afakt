@@ -97,16 +97,6 @@ func noTakeover(t *testing.T, suite *joining) {
 	}
 
 	suite.wantKey(t, live.ID, key, nil)
-
-	// A worker that registers with its first report has no key to take over.
-	legacy := sample(workerPrefix+"1", "legacy")
-	must(t, suite.first.SaveWorkerReport(ctx, legacy))
-	suite.wantKey(t, legacy.ID, nil, workloads.ErrWorkerNotFound)
-	suite.refused(
-		t,
-		joinRequest(suite.token(t).ID, suite.newKey(t), "legacy"),
-		workloads.ErrNameInUse,
-	)
 }
 
 // newWorker checks that a worker without a report gets nothing.

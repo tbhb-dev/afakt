@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jvqm9f46acsbw0x73p2kw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a certificate is valid and isn't on the server's list
+  system: server
+  shall: refuse it, and raise an alarm
+x-afakt-reason: Such a certificate means that somebody else has the authority's key, or that an older backup is back.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  stolen-key:
+    method: test
+    level: part
+    shows: "`TestWorkerAPICertificateNotIssued` of `cmd/afakt-server-next` signs certificates with a copy of the authority's key, also with a listed serial number. The server refuses them and writes an audit record with a warning in the log."
+  alarm:
+    method: test
+    level: part
+    shows: "The server raises an alarm for such a certificate. This part waits for the module for alarms."

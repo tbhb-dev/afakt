@@ -31,8 +31,8 @@ const (
 )
 
 // Session has the worker's present certificate, renews it, and sends the
-// requests of the rest of the worker with it. After [workloads.ErrRemoved], it
-// sends nothing more. It ends no workload.
+// requests of the rest of the worker with it. After [workloads.ErrRemoved] or
+// [Session.End], it sends nothing more. It ends no workload.
 type Session struct {
 	member  Membership
 	log     *slog.Logger
@@ -45,6 +45,9 @@ type Session struct {
 	mu      sync.Mutex
 	present *connection // The present certificate's, nil before the first.
 	refused bool        // The server takes the present one no longer.
+	// renewed is closed, and replaced, when a new certificate takes the place of
+	// another one.
+	renewed chan struct{}
 	// doubted has the next renewal use a statement, after one with the present
 	// certificate got no answer.
 	doubted bool
@@ -78,7 +81,8 @@ func NewSession(member Membership, log *slog.Logger) (*Session, error) {
 	session := &Session{
 		member: member, log: log, address: server.Address, worker: spiffe.ID{},
 		trust: atomic.Pointer[spiffe.Bundle]{}, ended: make(chan struct{}),
-		mu: sync.Mutex{}, present: nil, refused: false, doubted: false, renewal: nil, final: nil,
+		mu: sync.Mutex{}, present: nil, refused: false, renewed: make(chan struct{}),
+		doubted: false, renewal: nil, final: nil,
 		failure: nil, failures: 0, failedAt: time.Time{}, retry: time.Time{},
 	}
 
@@ -100,6 +104,35 @@ func NewSession(member Membership, log *slog.Logger) (*Session, error) {
 	session.trust.Store(&bundle)
 
 	return session, nil
+}
+
+// WorkerID is the ID of the worker that the session is of.
+func (s *Session) WorkerID() string { return s.worker.Part() }
+
+// Renewed is closed once a new certificate has taken the place of the one that
+// requests show now. A request that stays open goes on with the old one, so a long
+// one is opened again then.
+func (s *Session) Renewed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.renewed
+}
+
+// End ends the session for good, for this reason. No request leaves after it.
+func (s *Session) End(ctx context.Context, reason error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.end(ctx, reason)
+}
+
+// Final returns why the session has ended for good, or nil.
+func (s *Session) Final() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.final
 }
 
 // URL is the base URL of the worker API, for a client that sends through
@@ -196,7 +229,12 @@ func (s *Session) end(ctx context.Context, final error) {
 		s.present.link.Close()
 	}
 
-	s.log.WarnContext(ctx, "the worker's session has ended", "error", final)
+	level := slog.LevelWarn
+	if errors.Is(final, ErrNoServer) { // The worker left, which it was told to.
+		level = slog.LevelDebug
+	}
+
+	s.log.Log(ctx, level, "the worker's session has ended", "error", final)
 }
 
 // valid says whether the present certificate can still prove the worker. The
@@ -316,6 +354,8 @@ func (s *Session) renew(ctx context.Context) (*connection, error) {
 	// New requests use a new connection, and open ones finish on the old.
 	if s.present != nil {
 		s.present.link.Close()
+		close(s.renewed)
+		s.renewed = make(chan struct{})
 	}
 
 	s.present, s.refused, s.doubted, s.failure, s.failures = next, false, false, nil, 0

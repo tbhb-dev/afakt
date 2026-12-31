@@ -413,7 +413,7 @@ func workerReport(t *testing.T, loop *delivery, sender workloads.Claim) workload
 
 	report.ID, report.Run = sender.WorkerID, sender.Run
 
-	_, err := loop.attempt(t.Context(), loop.log, &report)
+	_, err := loop.attempt(t.Context(), loop.log, &report, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

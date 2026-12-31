@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"time"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
@@ -25,6 +26,7 @@ import (
 	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/github"
 	githubserver "go.tbhb.dev/afakt/internal/modules/github/afaktserver"
+	identityserver "go.tbhb.dev/afakt/internal/modules/identity/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/models"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/projects"
@@ -32,6 +34,7 @@ import (
 	secretsactions "go.tbhb.dev/afakt/internal/modules/secrets/actions"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloadsactions "go.tbhb.dev/afakt/internal/modules/workloads/actions"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
@@ -62,6 +65,13 @@ type moduleDeps struct {
 	folder        string
 	home          string
 	version       string
+	server        serverSettings
+	// now is the clock of the authority, of joins and of the worker API's proofs.
+	now func() time.Time
+	// vouchClock is the clock of the 24 hours for which a supervisor renews without
+	// its worker. A test moves it alone, because the check of a token's own times
+	// reads the computer's clock, so a token can't be signed hours away from it.
+	vouchClock func() time.Time
 }
 
 // moduleStarter starts a module before listeners open. When a later start fails,
@@ -77,9 +87,12 @@ type moduleHooks struct {
 	starts      []moduleStarter
 	runners     []runnerFunc
 	linkStreams []string
-	linkWatches []string //exhaustruct:optional
 	// apiLimits has the API routes whose bodies can be over the usual limit.
 	apiLimits map[string]int64 //exhaustruct:optional
+	// workerAPI and workloadAPI are what the addresses for workers and for
+	// supervisors serve. Both are nil without the origins.
+	workerAPI   *remoteAPI //exhaustruct:optional
+	workloadAPI *remoteAPI //exhaustruct:optional
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -92,6 +105,7 @@ func defaultModules() moduleSet {
 	return moduleSet{
 		migrations: []fs.FS{
 			auditserver.Migrations(),
+			identityserver.Migrations(),
 			projectsserver.Migrations(),
 			secretsserver.Migrations(),
 			modelsserver.Migrations(),
@@ -117,7 +131,15 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	secretsMod, err := buildSecretsModule(deps)
+	auditMod, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
+		Created: secretsactions.Created(),
+		Granted: secretsactions.Granted(),
+	})
+	if err != nil {
+		return nil, moduleHooks{}, fmt.Errorf("build audit module: %w", err)
+	}
+
+	secretsMod, err := buildSecretsModule(deps, auditMod)
 	if err != nil {
 		return nil, moduleHooks{}, err
 	}
@@ -153,7 +175,7 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	workloadsMod, err := registerWorkloads(deps, secretsMod.ForWorkloads(), &hooks)
+	workloadsMod, err := registerWorkers(deps, secretsMod, auditMod, &hooks)
 	if err != nil {
 		return nil, moduleHooks{}, err
 	}
@@ -182,15 +204,35 @@ func buildProjectsAndForge(server *database.DB) (*projectsserver.Module, error) 
 	return projectsMod, nil
 }
 
-func buildSecretsModule(deps moduleDeps) (*secretsserver.Module, error) {
-	auditLog, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
-		Created: secretsactions.Created(),
-		Granted: secretsactions.Granted(),
-	})
+// registerWorkers wires the module of workloads, and the worker API, which needs the
+// keys that secrets keeps and so comes after it.
+func registerWorkers(
+	deps moduleDeps,
+	secretsMod *secretsserver.Module,
+	auditMod *auditserver.Module,
+	hooks *moduleHooks,
+) (*workloadsserver.Module, error) {
+	records, err := auditMod.Logger(workloadsactions.All()...)
 	if err != nil {
-		return nil, fmt.Errorf("build audit module: %w", err)
+		return nil, fmt.Errorf("build workloads module: %w", err)
 	}
 
+	module, err := registerWorkloads(deps, secretsMod.ForWorkloads(), records, hooks)
+	if err != nil {
+		return nil, err
+	}
+
+	err = registerWorkerAPI(deps, secretsMod.ForIdentity(), module, auditMod, records, hooks)
+	if err != nil {
+		return nil, err
+	}
+
+	return module, nil
+}
+
+func buildSecretsModule(
+	deps moduleDeps, auditLog *auditserver.Module,
+) (*secretsserver.Module, error) {
 	secretsMod, err := secretsserver.New(secretsserver.Deps{
 		DB:           deps.db.For("secrets"),
 		DeploymentID: deps.db.DeploymentID,
@@ -308,8 +350,7 @@ func registerAgents(
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built
-// by modules.go. The link mux stays separate from its listener so a future TLS
-// listener for remote workers can serve the same mux.
+// by modules.go.
 type program struct {
 	bus         nats.Bus
 	apiMux      *http.ServeMux
@@ -318,8 +359,9 @@ type program struct {
 	starts      []moduleStarter
 	modules     []runnerFunc
 	linkStreams []string
-	linkWatches []string
 	apiLimits   map[string]int64
+	workerAPI   *remoteAPI // Nil without the origins.
+	workloadAPI *remoteAPI
 }
 
 func build(
@@ -357,6 +399,9 @@ func build(
 			folder:        cfg.dataDir,
 			home:          home,
 			version:       version,
+			server:        cfg.server,
+			now:           time.Now,
+			vouchClock:    time.Now,
 		})
 		if err != nil {
 			bus.Stop()
@@ -373,7 +418,8 @@ func build(
 		starts:      hooks.starts,
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
-		linkWatches: hooks.linkWatches,
 		apiLimits:   hooks.apiLimits,
+		workerAPI:   hooks.workerAPI,
+		workloadAPI: hooks.workloadAPI,
 	}, nil
 }
