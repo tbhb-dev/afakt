@@ -9,10 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	systemapi "go.tbhb.dev/afakt/sdk/go/system"
 )
 
@@ -32,7 +32,7 @@ func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dir := t.TempDir()
+	dir := dataFolder(t)
 
 	for _, logName := range []string{"first.log", "restart.log"} {
 		stop := startProcess(t, dir, binary, logName, os.DevNull)
@@ -71,6 +71,7 @@ func runProgram(t *testing.T, dir, binary, logName, configFile string) *exec.Cmd
 	cmd.Args = []string{binary, "--data-dir=" + dir, testHealthFlag}
 	cmd.Env = []string{"HOME=" + dir, configEnv + "=" + configFile}
 	cmd.Stdout, cmd.Stderr = log, log
+	process.Interruptible(cmd)
 
 	err = errors.Join(cmd.Start(), log.Close(), root.Close())
 	if err != nil {
@@ -80,8 +81,40 @@ func runProgram(t *testing.T, dir, binary, logName, configFile string) *exec.Cmd
 	return cmd
 }
 
-// startProcess starts the program on dir, waits until it's ready, and returns what stops it.
-func startProcess(t *testing.T, dir, binary, logName, configFile string) func() {
+// A killed server leaves its sockets behind, and the next one still starts.
+func TestProgramStartsAfterKill(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
+
+	binary, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := dataFolder(t)
+	cmd, finished, _ := launchProcess(t, dir, binary, "killed.log", os.DevNull)
+
+	err = cmd.Process.Kill()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	<-finished
+
+	for _, socket := range []string{apiSocketFile, linkSocketFile} {
+		_, err = os.Lstat(filepath.Join(dir, socket))
+		if err != nil {
+			t.Fatalf("the killed server left no socket: %v", err)
+		}
+	}
+
+	startProcess(t, dir, binary, "after.log", os.DevNull)()
+}
+
+// launchProcess starts the program on dir and waits until it's ready. The channel closes
+// when the program ends, and the error then says how.
+func launchProcess(
+	t *testing.T, dir, binary, logName, configFile string,
+) (*exec.Cmd, <-chan struct{}, *error) {
 	t.Helper()
 
 	cmd := runProgram(t, dir, binary, logName, configFile)
@@ -108,20 +141,26 @@ func startProcess(t *testing.T, dir, binary, logName, configFile string) func() 
 	// A new client for each process, so that no connection to the one before is left.
 	transport := unixClient(filepath.Join(dir, apiSocketFile))
 	awaitProcess(t, transport, cmd.Process.Pid, finished)
+	transport.CloseIdleConnections()
+
+	return cmd, finished, &exitErr
+}
+
+// startProcess starts the program on dir, waits until it's ready, and returns what stops it.
+func startProcess(t *testing.T, dir, binary, logName, configFile string) func() {
+	t.Helper()
+
+	cmd, finished, exitErr := launchProcess(t, dir, binary, logName, configFile)
 
 	return func() {
 		t.Helper()
-		transport.CloseIdleConnections()
 
-		err := cmd.Process.Signal(syscall.SIGTERM)
-		if err != nil {
-			t.Fatal(err)
-		}
+		askToStop(t, cmd)
 
 		select {
 		case <-finished:
-			if exitErr != nil {
-				t.Fatalf("server exit: %v", exitErr)
+			if *exitErr != nil {
+				t.Fatalf("server exit: %v", *exitErr)
 			}
 		case <-time.After(processLimit):
 			t.Fatalf("server failed to stop within %v", processLimit)
@@ -147,6 +186,10 @@ func awaitProcess(
 	defer cancel()
 
 	awaitHealthy(ctx, t, system, finished)
+
+	if onWindows {
+		return // tbhb-dev/afakt#2500: the status is a protected route.
+	}
 
 	status, err := system.GetStatusWithResponse(ctx)
 	if err != nil || status == nil || status.JSON200 == nil {

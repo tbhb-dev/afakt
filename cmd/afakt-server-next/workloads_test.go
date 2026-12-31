@@ -140,9 +140,11 @@ func checkWorkloadResponse(t *testing.T, body []byte, got, want int) {
 }
 
 func TestWorkloadsWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := dataFolder(t)
 	apiSocket, linkSocket := filepath.Join(dir, apiSocketFile), filepath.Join(dir, linkSocketFile)
 	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
 
@@ -185,9 +187,7 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	}
 
 	record := createTestWorkload(t, people)
-	claim := claimTestStart(t, work, record.FirstStartID)
-	checkStartToken(t, supervisor, record.FirstStartID, claim)
-	finishTestStart(t, work, record.FirstStartID, claim)
+	runTestStart(t, work, supervisor, record.FirstStartID)
 	checkFinishedWorkload(t, people, record)
 	cancel()
 	checkWorkloadShutdown(t, done, logs, dir)
@@ -199,6 +199,21 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	checkFinishedWorkload(t, people, record)
 	stop()
 	checkWorkloadShutdown(t, done, logs, dir)
+}
+
+// runTestStart claims a workload's start as its worker, reads its token as its
+// supervisor, and finishes it.
+func runTestStart(
+	t *testing.T,
+	work *worker.ClientWithResponses,
+	supervisor *workload.ClientWithResponses,
+	startID string,
+) {
+	t.Helper()
+
+	claim := claimTestStart(t, work, startID)
+	checkStartToken(t, supervisor, startID, claim)
+	finishTestStart(t, work, startID, claim)
 }
 
 func assertWorkloadSocketPeers(t *testing.T, paths ...string) {

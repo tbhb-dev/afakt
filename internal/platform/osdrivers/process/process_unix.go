@@ -53,6 +53,18 @@ func terminate(target *os.Process) error {
 	return nil
 }
 
+func interrupt(target *os.Process) error {
+	err := target.Signal(os.Interrupt)
+	if err != nil {
+		return fmt.Errorf("interrupt process %d: %w", target.Pid, err)
+	}
+
+	return nil
+}
+
+// Every process takes a signal.
+func interruptible(*exec.Cmd) {}
+
 func attributes(command *exec.Cmd) *syscall.SysProcAttr {
 	if command.SysProcAttr == nil {
 		command.SysProcAttr = new(syscall.SysProcAttr)

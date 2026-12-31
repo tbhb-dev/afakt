@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/events"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
@@ -45,6 +46,13 @@ func connect(
 	hold, release, err := ownership.Take(ctx, folder.Acquire, nil, false, log)
 	if err != nil {
 		return connections{}, fmt.Errorf("acquire data folder lock: %w", err)
+	}
+
+	err = removeLeftoverSockets(ctx, cfg)
+	if err != nil {
+		release()
+
+		return connections{}, err
 	}
 
 	// Every module's changes go into the outbox and the history, so they come first.
@@ -81,6 +89,21 @@ func connect(
 	}
 
 	return conn, nil
+}
+
+// removeLeftoverSockets removes the sockets that a killed server left in the data folder,
+// which on Windows would stop the next start. Call it only with the folder's lock, which
+// says that no other server has them.
+func removeLeftoverSockets(ctx context.Context, cfg serverConfig) error {
+	err := errors.Join(
+		files.RemoveLeftoverSocket(ctx, cfg.apiSocket()),
+		files.RemoveLeftoverSocket(ctx, cfg.linkSocket()),
+	)
+	if err != nil {
+		return fmt.Errorf("remove the sockets from before: %w", err)
+	}
+
+	return nil
 }
 
 // close stops Temporal, shuts down the database, flushes telemetry, and releases the

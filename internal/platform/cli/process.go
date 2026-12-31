@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -42,15 +43,42 @@ func (p Process) Getenv(key string) string {
 	return value
 }
 
-// plainWord is a word that a shell takes as it is.
-var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+// A word that a shell takes as it is. PowerShell reads @ and , as syntax, and takes a
+// backslash in a path.
+var (
+	plainWord           = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+	plainPowerShellWord = regexp.MustCompile(`^[A-Za-z0-9_%+=:./\\-]+$`)
+)
 
-// ShellWord writes word so that a POSIX shell reads it back as one word, for a command
-// that a person pastes.
-func ShellWord(word string) string {
+// ShellWord writes word so that the system's shell reads it back as one word, for a
+// command that a person pastes. That's a POSIX shell on Linux and macOS, and PowerShell
+// on Windows.
+func ShellWord(word string) string { return shellWord(runtime.GOOS, word) }
+
+// shellWord is ShellWord for the system with this name.
+func shellWord(system, word string) string {
+	if system == "windows" {
+		return powerShellWord(word)
+	}
+
 	if plainWord.MatchString(word) {
 		return word
 	}
 
 	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
+}
+
+// powerShellWord doubles each apostrophe, and each of the curly ones that PowerShell
+// reads as an apostrophe.
+func powerShellWord(word string) string {
+	if plainPowerShellWord.MatchString(word) {
+		return word
+	}
+
+	doubled := strings.NewReplacer(
+		"'", "''", "\u2018", "\u2018\u2018", "\u2019", "\u2019\u2019",
+		"\u201a", "\u201a\u201a", "\u201b", "\u201b\u201b",
+	)
+
+	return "'" + doubled.Replace(word) + "'"
 }

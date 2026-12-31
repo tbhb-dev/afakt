@@ -6,7 +6,9 @@ package main
 import (
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -45,6 +47,14 @@ func pasted(t *testing.T, line string) []string {
 	shell := exec.CommandContext(t.Context(), "/bin/sh")
 	shell.Stdin = strings.NewReader(`printf '%s\0' ` + line)
 
+	if onWindows {
+		// PowerShell has no program to name the words, so a function of that name does.
+		shell = exec.CommandContext(t.Context(), "powershell", "-NoProfile", "-Command", "-")
+		shell.Stdin = strings.NewReader("function " + e2eProgram +
+			" { foreach ($word in @('" + e2eProgram + "') + $args) " +
+			"{ [Console]::Out.Write($word + [char]0) } }\n" + line + "\n")
+	}
+
 	out, err := shell.Output()
 	if err != nil {
 		t.Fatalf("a shell can't read %q: %v", line, err)
@@ -62,6 +72,7 @@ func pasted(t *testing.T, line string) []string {
 // recommends reaches the same server when a person pastes it.
 func TestRecommendedCommands(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	const value = "made-up-value-for-this-test"
 
@@ -156,6 +167,7 @@ func failsWith(t *testing.T, server otherServer, stdin string, args ...string) s
 // A failed command says both versions and what to do, if the versions differ.
 func TestOtherServerVersion(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	const unknown = "error: not-found: no such route. " + olderAdvice
 
@@ -196,13 +208,23 @@ func TestOtherServerVersion(t *testing.T) {
 // The command that goes on from an unread answer stays at the end.
 func TestOtherVersionOfSecretCreate(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	stderr := failsWith(t, otherServer{newVersion, unreadable}, "value",
 		"secret", "create", "github-token", "work")
 
 	want := "error: unknown-result: " + newerAdvice + " The server's answer can't be read, " +
 		"so it may have the value, as the secret work."
-	start := "use the secret: " + e2eProgram + " " + socketOption + " /tmp/"
+
+	// The socket's folder is in /tmp. On Windows, it's on the temporary folder's drive,
+	// and a shell may need its path quoted.
+	folder := "/tmp/"
+	if onWindows {
+		folder = filepath.VolumeName(os.TempDir())
+		stderr = strings.Replace(stderr, socketOption+" '", socketOption+" ", 1)
+	}
+
+	start := "use the secret: " + e2eProgram + " " + socketOption + " " + folder
 	end := " workload create --image IMAGE --github-token work\n"
 
 	if !strings.HasPrefix(stderr, want) || !strings.Contains(stderr, start) ||
@@ -214,6 +236,7 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 // JSON output stays JSON.
 func TestOtherVersionInJSON(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	stderr := failsWith(t, otherServer{oldVersion, unknownRoute}, "",
 		"--json", workloadWord, "view", e2eWorkloadID)
@@ -226,6 +249,7 @@ func TestOtherVersionInJSON(t *testing.T) {
 // A version mismatch on workload run preserves afakt's exit status 125.
 func TestOtherVersionWorkloadRun(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	socket := serve(t, shortName, otherServer{oldVersion, unknownRoute})
 
@@ -241,6 +265,7 @@ func TestOtherVersionWorkloadRun(t *testing.T) {
 // TestWorkloadRunEndToEnd exercises workload run over a Unix socket stand-in server.
 func TestWorkloadRunEndToEnd(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	standIn := new(standInServer)
 	socket := serve(

@@ -5,6 +5,7 @@ package cli_test
 
 import (
 	"os"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -54,14 +55,21 @@ func TestGetenvUnset(t *testing.T) {
 func TestShellWord(t *testing.T) {
 	t.Parallel()
 
-	for word, want := range map[string]string{
+	words := map[string]string{
 		"afakt-next":         "afakt-next",
 		"/run/a.b/s_1.sock":  "/run/a.b/s_1.sock",
 		"":                   "''",
 		"/Application Sup/s": "'/Application Sup/s'",
 		"it's $HOME;`x`":     "'it'\\''s $HOME;`x`'",
 		"~/s":                "'~/s'",
-	} {
+	}
+	if runtime.GOOS == "windows" {
+		words["it's $HOME;`x`"] = "'it''s $HOME;`x`'"
+		words[`C:\a.b\s.sock`] = `C:\a.b\s.sock`
+		words["a,@b"] = "'a,@b'"
+	}
+
+	for word, want := range words {
 		if got := cli.ShellWord(word); got != want {
 			t.Errorf("%q: got %s, want %s", word, got, want)
 		}

@@ -86,7 +86,7 @@ func TestDefaultModulesStartAndRestart(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := dataFolder(t)
 	dbPath := filepath.Join(dir, "server.db")
 
 	for range 2 {
@@ -145,7 +145,7 @@ func TestFailedModuleStartStopsStarted(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := dataFolder(t)
 
 	var (
 		order  []string
@@ -197,7 +197,7 @@ func TestFailedListenerStartStopsStarted(t *testing.T) {
 		stderr bytes.Buffer
 	)
 
-	args := []string{"--data-dir=" + t.TempDir(), "--health-address=" + busy.Addr().String()}
+	args := []string{"--data-dir=" + dataFolder(t), "--health-address=" + busy.Addr().String()}
 	code := run(t.Context(), newTestProcess(args, io.Discard, &stderr, "test"),
 		recordingStarts(&order, -1))
 
@@ -212,10 +212,12 @@ func TestFailedListenerStartStopsStarted(t *testing.T) {
 }
 
 func TestSystemStatusRefusedOnHealthAndLink(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := dataFolder(t)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

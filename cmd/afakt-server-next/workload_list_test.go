@@ -27,6 +27,8 @@ const (
 // TestProgramListsWorkloads runs the CLI against the built server over its Unix socket.
 // The database fixtures stand in for worker reports and need no virtual machine.
 func TestProgramListsWorkloads(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+
 	t.Setenv("TMPDIR", "/tmp")
 
 	server, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
@@ -34,7 +36,7 @@ func TestProgramListsWorkloads(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dir := t.TempDir()
+	dir := dataFolder(t)
 	stop := startProcess(t, dir, server, "workload-list.log", os.DevNull)
 
 	defer stop()

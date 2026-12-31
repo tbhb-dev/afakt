@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
@@ -157,7 +159,10 @@ func TestVariables(t *testing.T) {
 func TestSocket(t *testing.T) {
 	t.Parallel()
 
-	const relative, absolute, refused = "server.sock", "/run/server.sock", "socket-not-absolute"
+	const relative, refused = "server.sock", "socket-not-absolute"
+
+	// Windows wants a drive in an absolute path.
+	absolute := filepath.VolumeName(t.TempDir()) + filepath.FromSlash("/run/server.sock")
 
 	for _, test := range []struct{ flag, variable, code string }{
 		{"", "", "socket-required"},
@@ -190,15 +195,24 @@ func TestSocket(t *testing.T) {
 	}
 }
 
-// shortFolder returns a folder for a Unix socket, whose name starts with prefix. Bazel's
-// test folder can be too long for one.
-func shortFolder(prefix string) (string, error) { return os.MkdirTemp("/tmp", prefix) }
+const onWindows = runtime.GOOS == "windows"
+
+// skipWhileCallersAreRefused skips a test whose command calls the server. On Windows, the
+// client can't name the user at the other end of a socket yet, so it sends nothing.
+func skipWhileCallersAreRefused(t *testing.T) {
+	t.Helper()
+
+	if onWindows {
+		t.Skip("tbhb-dev/afakt#2500: the client refuses every server on Windows")
+	}
+}
 
 // A request can hold a secret, so it goes only to a process of the same user.
 func TestSameUser(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
-	folder, err := shortFolder(shortName)
+	folder, err := testutil.ShortFolder(shortName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +531,7 @@ func startStandIn(t *testing.T) (*standInServer, string) {
 func serve(t *testing.T, prefix string, handler http.Handler) string {
 	t.Helper()
 
-	folder, err := shortFolder(prefix)
+	folder, err := testutil.ShortFolder(prefix)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -594,6 +608,7 @@ func assertValueOnce(t *testing.T, requests []recordedRequest, runner *e2eRunner
 // the single secret-create request body.
 func TestEndToEnd(t *testing.T) {
 	t.Parallel()
+	skipWhileCallersAreRefused(t)
 
 	standIn, socketPath := startStandIn(t)
 	runner := &e2eRunner{t: t, socket: socketPath, output: strings.Builder{}, args: nil}
