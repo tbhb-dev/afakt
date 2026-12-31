@@ -7,7 +7,6 @@ import (
 	"context"
 	"net"
 	"net/http"
-	"os"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
@@ -16,7 +15,9 @@ import (
 // Caller is who makes a request, as far as the server knows. It doesn't say how the proof
 // went.
 type Caller struct {
-	UID int //exhaustruct:optional // The user of the program at the other end of a Unix socket.
+	// Actor names the user of the program at the other end of a Unix socket, the way a
+	// record keeps it, as [sockets.Self] does.
+	Actor string //exhaustruct:optional
 	// ID is what the caller proved to be, such as a worker's ID, or empty.
 	ID string //exhaustruct:optional
 	// Instance is the number of a workload's instance, from 1 up, or 0 for another caller.
@@ -72,11 +73,16 @@ func (s *Server) check(response *answer, request *http.Request, open bool) (*Cal
 }
 
 // withSocketUser marks the context of a connection's requests when the server's own user is
-// at the other end of a Unix socket. Systems that can't say who connects mark none.
+// at the other end of a Unix socket, as [sockets.SameUser] tells.
 func withSocketUser(ctx context.Context, conn net.Conn) context.Context {
 	if !sockets.SameUser(conn) {
 		return ctx
 	}
 
-	return context.WithValue(ctx, socketUserKey{}, Caller{UID: os.Geteuid()})
+	actor, err := sockets.Self()
+	if err != nil {
+		return ctx // Without a name for the caller, the server doesn't know it.
+	}
+
+	return context.WithValue(ctx, socketUserKey{}, Caller{Actor: actor})
 }
