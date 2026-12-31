@@ -120,7 +120,7 @@ func (r GetInstanceCredentials200JSONResponse) String() string {
 // GoString formats the server response as Go syntax without revealing any token.
 func (r GetInstanceCredentials200JSONResponse) GoString() string {
 	return fmt.Sprintf(
-		"workload.GetStartCredentials200JSONResponse{Body:%s, Headers:%#v}",
+		"workload.GetInstanceCredentials200JSONResponse{Body:%s, Headers:%#v}",
 		r.Body.GoString(),
 		r.Headers,
 	)
