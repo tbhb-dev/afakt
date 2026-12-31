@@ -32,9 +32,9 @@ type Options struct {
 	// Connect finds the worker of dataDir, or of the environment if it's empty.
 	Connect func(dataDir string) (Worker, error)
 	// Ask shows text at the person's terminal and asks the question there.
-	Ask            func(ctx context.Context, text, question string) (bool, error)
+	Ask            func(ctx context.Context, mode cli.OutputMode, text, question string) (bool, error)
 	FolderVariable string
-	// Process and Output say in which format an error is written.
+	// Process and Output say in which format an error is written, and whether to ask.
 	Process cli.Process
 	Output  *cli.OutputFlags
 }
@@ -44,6 +44,7 @@ type Request struct {
 	NewKey  bool
 	Yes     bool
 	DataDir string
+	Mode    cli.OutputMode
 	Out     io.Writer
 }
 
@@ -72,17 +73,19 @@ func NewCmdLeave(opts Options, run Runner) *cobra.Command {
 		"Absolute folder of the running worker ("+opts.FolderVariable+")")
 
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
-		// Before anything is sent, so that wrong output flags stop the command.
-		mode, err := opts.Process.ReadOutput(opts.Output, command.OutOrStdout())
+		// Before anything is sent, so that wrong output flags stop the command. As for a
+		// terminal, so that only a format that somebody asked for isn't human: the
+		// question also comes while standard output goes to a file.
+		mode, err := opts.Output.Mode(opts.Process.Getenv, true)
 		if err != nil {
 			return cli.FlagErrorFunc(command, err)
 		}
 
-		request.Out = command.OutOrStdout()
+		request.Mode, request.Out = mode, command.OutOrStdout()
 
 		err = run(command.Context(), opts, request)
 		if err != nil {
-			return &cli.ModeError{Err: err, Mode: mode.OutputMode}
+			return &cli.ModeError{Err: err, Mode: mode}
 		}
 
 		return nil
@@ -152,7 +155,7 @@ func agree(
 		text += "It forgets its lasting key too, so that a later join makes another worker.\n"
 	}
 
-	yes, err := opts.Ask(ctx, text, question)
+	yes, err := opts.Ask(ctx, request.Mode, text, question)
 
 	switch {
 	case errors.Is(err, cliprompt.ErrInteractiveRequired):

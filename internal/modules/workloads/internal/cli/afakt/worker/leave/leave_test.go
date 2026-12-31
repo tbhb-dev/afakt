@@ -67,7 +67,7 @@ func run(
 	output := cli.RegisterOutputFlags(root, "AFAKT_TEST_")
 	root.AddCommand(leave.NewCmdLeave(leave.Options{
 		Connect: func(string) (leave.Worker, error) { return stand, nil },
-		Ask: func(_ context.Context, text, question string) (bool, error) {
+		Ask: func(_ context.Context, _ cli.OutputMode, text, question string) (bool, error) {
 			asked = append(asked, text, question)
 
 			return answer, noAnswer

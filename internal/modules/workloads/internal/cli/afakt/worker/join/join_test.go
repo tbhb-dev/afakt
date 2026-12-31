@@ -73,7 +73,7 @@ func (attempt *trial) run(t *testing.T, args ...string) error {
 	output := cli.RegisterOutputFlags(root, "AFAKT_TEST_")
 	root.AddCommand(join.NewCmdJoin(join.Options{
 		Connect: func(string) (join.Worker, error) { return &attempt.worker, nil },
-		Ask: func(_ context.Context, text, question string) (bool, error) {
+		Ask: func(_ context.Context, _ cli.OutputMode, text, question string) (bool, error) {
 			attempt.asked = append(attempt.asked, text, question)
 
 			return attempt.answer, attempt.noAnswer
@@ -512,7 +512,9 @@ func TestJoinInterrupted(t *testing.T) {
 	attempt.worker.ends = true
 	err := attempt.run(t, "-")
 
-	if !errors.Is(err, context.Canceled) || !strings.Contains(attempt.stderr.String(), "goes on") {
+	// Only the error says it, so that the program writes one diagnostic.
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "goes on") ||
+		attempt.stderr.String() != "" {
 		t.Errorf("said %q, %v", attempt.stderr.String(), err)
 	}
 }

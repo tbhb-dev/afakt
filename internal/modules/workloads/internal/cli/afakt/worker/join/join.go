@@ -76,11 +76,11 @@ type Options struct {
 	// Connect finds the worker of dataDir, or of the environment if it's empty.
 	Connect func(dataDir string) (Worker, error)
 	// Ask shows text at the person's terminal and asks the question there.
-	Ask            func(ctx context.Context, text, question string) (bool, error)
+	Ask            func(ctx context.Context, mode cli.OutputMode, text, question string) (bool, error)
 	Stdin          io.Reader
 	Hostname       func() (string, error)
 	FolderVariable string
-	// Process and Output say in which format an error is written.
+	// Process and Output say in which format an error is written, and whether to ask.
 	Process cli.Process
 	Output  *cli.OutputFlags
 }
@@ -93,8 +93,8 @@ type Request struct {
 	Name      string // The worker's name, or empty for the computer's.
 	DataDir   string
 	Yes       bool
+	Mode      cli.OutputMode
 	Out       io.Writer
-	Err       io.Writer
 }
 
 // Runner joins a server.
@@ -143,11 +143,13 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 	return cmd
 }
 
-// runE settles the format of errors and where the string is, and then runs run.
+// runE settles the output mode and where the string is, and then runs run.
 func runE(opts Options, run Runner, request *Request) func(*cobra.Command, []string) error {
 	return func(command *cobra.Command, args []string) error {
 		// Before anything is read or sent, so that wrong output flags stop the command.
-		mode, err := opts.Process.ReadOutput(opts.Output, command.OutOrStdout())
+		// As for a terminal, so that only a format that somebody asked for isn't human:
+		// the question also comes while standard output goes to a file.
+		mode, err := opts.Output.Mode(opts.Process.Getenv, true)
 		if err != nil {
 			return cli.FlagErrorFunc(command, err)
 		}
@@ -168,11 +170,11 @@ func runE(opts Options, run Runner, request *Request) func(*cobra.Command, []str
 			return cli.FlagErrorFunc(command, errOneSource)
 		}
 
-		request.Out, request.Err = command.OutOrStdout(), command.ErrOrStderr()
+		request.Mode, request.Out = mode, command.OutOrStdout()
 
 		err = run(command.Context(), opts, *request)
 		if err != nil {
-			return &cli.ModeError{Err: err, Mode: mode.OutputMode}
+			return &cli.ModeError{Err: err, Mode: mode}
 		}
 
 		return nil
@@ -224,10 +226,7 @@ func Run(ctx context.Context, opts Options, request Request) error {
 
 	_, err = worker.Join(ctx, text, name)
 	if cli.Interrupted(err) {
-		_, _ = fmt.Fprintln(request.Err, "The worker goes on with the join. Run the command "+
-			"again later to see if it has joined.")
-
-		return err
+		return &goingOnError{cause: err}
 	}
 
 	if err != nil {
@@ -356,8 +355,8 @@ func agree(
 		return errors.Join(err)
 	}
 
-	yes, err := opts.Ask(ctx, server+"\nThis server can then run virtual machines on this "+
-		"computer and use its network.\n", "Join it?")
+	yes, err := opts.Ask(ctx, request.Mode, server+"\nThis server can then run virtual "+
+		"machines on this computer and use its network.\n", "Join it?")
 
 	switch {
 	case errors.Is(err, cliprompt.ErrInteractiveRequired):
@@ -373,6 +372,17 @@ func agree(
 
 	return nil
 }
+
+// goingOnError is an interrupt while the worker joins. Its message says that the worker
+// goes on, so that the one diagnostic has it, also as JSON.
+type goingOnError struct{ cause error }
+
+func (*goingOnError) Error() string {
+	return "The worker goes on with the join. Run the command again later to see if it " +
+		"has joined."
+}
+
+func (e *goingOnError) Unwrap() error { return e.cause }
 
 // failed says why the worker didn't join, and what to do about it.
 func failed(err error, name string) error {
