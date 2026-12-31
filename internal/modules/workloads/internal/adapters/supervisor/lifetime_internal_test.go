@@ -20,8 +20,9 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/httpapi/guest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
@@ -66,6 +67,20 @@ func TestKilledProxyEndsSession(t *testing.T) {
 	if sessionState.Err() == nil {
 		t.Fatal("the supervisor treated proxy death as a successful command")
 	}
+
+	// An order after the proxy's end says that the guest is lost, and one that its caller gave up says so.
+	_, err = sessionState.Health(ctx, guestv1.HealthParams{UnderscoreMeta: nil})
+	if !errors.Is(err, control.ErrGuestLost) {
+		t.Errorf("an order without a proxy got %v", err)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+
+	_, err = sessionState.Health(canceled, guestv1.HealthParams{UnderscoreMeta: nil})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("a canceled order got %v", err)
+	}
 }
 
 func TestProxyDiesWithSupervisor(t *testing.T) {
@@ -80,8 +95,8 @@ func TestProxyDiesWithSupervisor(t *testing.T) {
 	}
 }
 
-// verifyParentDeath starts a supervisor that takes a guest's connection and hands it to the built proxy, sends a
-// request across, and then kills it.
+// verifyParentDeath starts a supervisor that takes a guest's connection and hands it to the built proxy, waits for
+// the guest's sign-in, and then kills it.
 func verifyParentDeath(t *testing.T, mode string) {
 	t.Helper()
 
@@ -185,7 +200,7 @@ func proveProxyEnds(ctx context.Context, t *testing.T, lines *bufio.Reader, pare
 
 	line, err := lines.ReadString('\n')
 	if err != nil || line != "ready\n" {
-		t.Fatal("no request crossed the proxy:", line, err)
+		t.Fatal("the guest did not sign in:", line, err)
 	}
 
 	err = parent.Kill()
@@ -201,8 +216,51 @@ func proveProxyEnds(ctx context.Context, t *testing.T, lines *bufio.Reader, pare
 	}
 }
 
-// runFixtureParent is a supervisor as far as the handover: it takes the guest's connection, starts the proxy, and
-// sends one request across it.
+// signInThrough passes the guest's connection to the fixture proxy, and waits for the proxy to report the sign-in.
+func signInThrough(
+	ctx context.Context, guests *proxyproc.Guests, guest, control net.Conn,
+) error {
+	socket, err := proxyproc.Export(guest)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = socket.Close() }()
+
+	err = guests.Pass(socket)
+	if err != nil {
+		return err
+	}
+
+	orders, err := openOrders(ctx, control)
+	if err != nil {
+		return err
+	}
+
+	_, _, err = signedIn(ctx, orders, time.After(testLimit))
+
+	return err
+}
+
+// acceptGuest writes the address that it listens on, and takes one connection there.
+func acceptGuest(ctx context.Context) (net.Conn, error) {
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	_, err = fmt.Fprintln(os.Stdout, listener.Addr())
+	if err != nil {
+		return nil, err
+	}
+
+	return listener.Accept()
+}
+
+// runFixtureParent is a supervisor as far as the sign-in: it takes the guest's connection, starts the proxy, and
+// passes the connection to it.
 func runFixtureParent() error {
 	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
 	defer cancel()
@@ -212,23 +270,13 @@ func runFixtureParent() error {
 		return err
 	}
 
-	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
+	guest, err := acceptGuest(ctx)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = guest.Close() }()
 
-	_, err = fmt.Fprintln(os.Stdout, listener.Addr())
-	if err != nil {
-		return err
-	}
-
-	socket, err := accept(ctx, listener)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = socket.Close() }()
-
-	links, control, err := proxyproc.NewLinks(socket)
+	links, control, err := proxyproc.NewLinks()
 	if err != nil {
 		return err
 	}
@@ -245,12 +293,13 @@ func runFixtureParent() error {
 		proxyproc.KillWithParent(cmd)
 	}
 
-	proxy, _, err := launchProxy(cmd, links, control, document)
+	proxy, guests, err := launchProxy(cmd, links, control, document)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = guests.Close() }()
 
-	err = sendAcross(ctx, control)
+	err = signInThrough(ctx, guests, guest, control)
 	if err != nil {
 		return err
 	}
@@ -259,19 +308,6 @@ func runFixtureParent() error {
 	if err == nil {
 		<-proxy.done
 	}
-
-	return err
-}
-
-// sendAcross sends one request to the guest through the proxy.
-func sendAcross(ctx context.Context, control net.Conn) error {
-	session, err := guestclient.ConnectPlain(ctx, control)
-	if err != nil {
-		return err
-	}
-
-	now := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
-	_, err = session.SyncClockWithResponse(ctx, now)
 
 	return err
 }
@@ -301,7 +337,7 @@ func TestSuperviseImageCommand(t *testing.T) {
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Receipt.Command = []string{}
-	instance.Create.Args = new([]string{"/usr/bin/image-default"})
+	instance.Create.Args = []string{"/usr/bin/image-default"}
 
 	booted, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || booted == nil {

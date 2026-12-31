@@ -108,7 +108,9 @@ func TestSuperviseGivesTheWholeInput(t *testing.T) {
 
 	for name, data := range map[string][]byte{
 		"empty": {},
-		"large": bytes.Repeat([]byte("abc\x00"), 1<<18),
+		// The most that the server stores, which the order to the workload proxy has to take.
+		"largest": bytes.Repeat([]byte("a"), domain.MaxInputSize),
+		"large":   bytes.Repeat([]byte("abc\x00"), 1<<18),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

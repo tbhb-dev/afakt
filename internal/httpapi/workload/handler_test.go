@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	api "go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 const (
@@ -85,7 +86,8 @@ func TestCredentials(t *testing.T) {
 		"one": {
 			[]workloads.Credential{{
 				Name: "forge", Kind: workloads.GitHubTokenKind,
-				Token: workloads.NewCredentialToken(madeUp),
+				Token:       workloads.NewCredentialToken(madeUp),
+				Placeholder: nil,
 			}},
 			`{"credentials":[{"kind":"github-token","name":"forge","token":"` + madeUp + `"}]}`,
 		},
@@ -222,5 +224,22 @@ func TestNewNeedsItsDependencies(t *testing.T) {
 		if err == nil || handler != nil {
 			t.Errorf("New(%+v) = %v, %v", deps, handler, err)
 		}
+	}
+}
+
+// The Go syntax of a credentials answer names its own type and never has a token.
+func TestAnswerGoSyntax(t *testing.T) {
+	t.Parallel()
+
+	answer := workload.GetInstanceCredentials200JSONResponse{
+		Body: api.Credentials{Credentials: api.CredentialList{
+			{Kind: workloads.GitHubTokenKind, Name: secretName, Token: madeUp, Placeholder: nil},
+		}},
+		Headers: workload.GetInstanceCredentials200ResponseHeaders{CacheControl: "no-store"},
+	}
+
+	got := fmt.Sprintf("%#v", answer)
+	if !strings.HasPrefix(got, fmt.Sprintf("%T{", answer)) || strings.Contains(got, madeUp) {
+		t.Errorf("got %s", got)
 	}
 }

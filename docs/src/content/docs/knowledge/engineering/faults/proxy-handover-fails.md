@@ -23,8 +23,14 @@ x-afakt-tests:
 x-afakt-code:
   - file: internal/modules/workloads/internal/adapters/supervisor/proxy.go
     names: [startProxy, launchProxy, run]
+  - file: internal/modules/workloads/internal/adapters/supervisor/supervisor.go
+    names: [connect, noSignIn, signedIn]
+  - file: internal/modules/workloads/internal/adapters/supervisor/port.go
+    names: [accept, pass]
   - file: internal/modules/workloads/afaktworkloadproxy/module.go
     names: [New]
+  - file: internal/modules/workloads/afaktworkloadproxy/signin.go
+    names: [signIn]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 ---
@@ -56,17 +62,25 @@ None.
 
 ## Detection
 
-The start fails with the step, such as `pass the guest's socket to the workload proxy`, `limit the workload proxy`, or `the workload proxy did not send its ready line`. A supervisor that can't set error reporting says `disable core dumps before reading credentials`. If only the proxy can't, the supervisor's log has `keep the handover out of crash reports`.
+The start fails. The error has `pass the guest's socket to the workload proxy` if the system refused the socket, and `the workload proxy did not report the guest's sign-in` if the proxy ended or the guest didn't sign in. After a minute without a sign-in, it starts with this:
+
+```text
+no guest signed in within a minute
+```
+
+On Windows, the error can also have `limit the workload proxy`, or `give the proxy the` and the name of a pipe. A supervisor that can't set error reporting says `disable core dumps before reading credentials`. If only the proxy can't, the supervisor's log has `keep the handover out of crash reports`.
+
+A connection that doesn't sign in doesn't fail the start by itself. The supervisor keeps the port open and passes each new connection on until the guest has signed in.
 
 ## Handling
 
 ### What afakt does
 
-The start fails. The supervisor ends a running proxy and destroys the virtual machine. It never reads the connection itself.
+The supervisor ends the proxy and the virtual machine, and the start fails with the step's error. It never reads the guest's connection itself.
 
 ### What to do
 
-Read the reason in the supervisor's log, and create a new workload. If it fails again, report the reason.
+Read the supervisor's log, which has the proxy's own lines, and start the workload again. If it fails again, report the reason.
 
 ### Not built yet
 

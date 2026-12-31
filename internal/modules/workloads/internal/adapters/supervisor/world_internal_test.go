@@ -5,34 +5,32 @@ package supervisor
 
 import (
 	"crypto/x509"
-	"errors"
+	"path/filepath"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 )
 
-// needsPeerCheck skips a test of a whole boot where the server's socket can't say
-// who listens, which is Windows yet.
-func needsPeerCheck(t *testing.T) {
+// needsUnixPaths skips a test whose sockets are Unix paths under /tmp, and whose stand-ins for the proxy are links to
+// a program without an ending, which Windows doesn't run.
+func needsUnixPaths(t *testing.T) {
 	t.Helper()
 
-	_, err := sockets.Peer(0)
-	if errors.Is(err, errors.ErrUnsupported) {
-		t.Skip("the supervisor can't check the server's socket here: tbhb-dev/afakt#2500")
+	if !filepath.IsAbs("/tmp") {
+		t.Skip("the test's sockets are Unix paths under /tmp")
 	}
 }
 
 // linkIdentities are the two ends' certificates of one boot's link.
-func linkIdentities(t *testing.T) (guestclient.Identity, guestapi.Identity) {
+func linkIdentities(t *testing.T) (bootfiles.Identity, guestapi.Identity) {
 	t.Helper()
 
 	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
 	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
 
-	return guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
+	return bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
 		guestapi.Identity{Certificate: guest, Host: host.Certificate[0]}
 }
 
@@ -40,6 +38,7 @@ func newTestGuest() *testGuest {
 	return &testGuest{
 		Operations:  nil,
 		created:     make(chan workloads.GuestContainer, 1),
+		started:     make(chan struct{}, 2),
 		exited:      make(chan struct{}),
 		output:      new(testOutput),
 		input:       new(testInput),

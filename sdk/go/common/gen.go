@@ -35,6 +35,9 @@ type FieldError struct {
 	Field string `json:"field"`
 }
 
+// PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
+type PlaceholderEnvNames = []string
+
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = string
 

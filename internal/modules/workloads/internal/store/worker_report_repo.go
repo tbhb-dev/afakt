@@ -36,7 +36,7 @@ func (s *Store) LockOrRegisterWorker(
 		return row, false, err
 	}
 
-	args, err := s.reportArgs(report)
+	args, err := s.reportArgs(report, time.Now())
 	if err != nil {
 		return row, false, err
 	}
@@ -68,7 +68,7 @@ func (s *Store) LockOrRegisterWorker(
 // SaveWorker writes a newer report on a locked worker. It fails with
 // [workloads.ErrNameInUse].
 func (s *Store) SaveWorker(ctx context.Context, report workloads.Report) error {
-	args, err := s.reportArgs(report)
+	args, err := s.reportArgs(report, time.Now())
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (s *Store) SaveWorker(ctx context.Context, report workloads.Report) error {
 	return err
 }
 
-func (s *Store) reportArgs(report workloads.Report) ([]any, error) {
+func (s *Store) reportArgs(report workloads.Report, reportedAt time.Time) ([]any, error) {
 	key, err := s.db.ID("worker", report.ID)
 	if err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func (s *Store) reportArgs(report workloads.Report) ([]any, error) {
 		key, report.Name, report.OS, report.Architecture, report.Hypervisor, report.Version,
 		all.CPUs, all.MemoryBytes, all.Workloads, free.CPUs, free.MemoryBytes, free.Workloads,
 		report.OverheadMemoryBytes, report.NotReadyReason, report.Run, report.Sequence,
-		s.db.TimeValue(time.Now()), report.IsolationLevel,
+		s.db.TimeValue(reportedAt), report.IsolationLevel,
 	}, nil
 }
 

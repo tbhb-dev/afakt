@@ -13,6 +13,8 @@ go_library(
         "programs_darwin.go",
         "programs_linux.go",
         "programs_windows.go",
+        "vendors_unix.go",
+        "vendors_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/programs",
     visibility = ["//:__subpackages__"],
@@ -31,8 +33,13 @@ go_test(
         "programs_darwin_test.go",
         "programs_linux_test.go",
         "programs_windows_test.go",
+        "vendors_unix_test.go",
+        "vendors_windows_test.go",
     ],
     deps = select({
+        "@rules_go//go/platform:aix": [
+            ":programs",
+        ],
         "@rules_go//go/platform:android": [
             ":programs",
             "//internal/platform/osdrivers/programs/programstest",
@@ -41,6 +48,15 @@ go_test(
             ":programs",
             "//internal/platform/osdrivers/programs/programstest",
         ],
+        "@rules_go//go/platform:dragonfly": [
+            ":programs",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            ":programs",
+        ],
+        "@rules_go//go/platform:illumos": [
+            ":programs",
+        ],
         "@rules_go//go/platform:ios": [
             ":programs",
             "//internal/platform/osdrivers/programs/programstest",
@@ -48,6 +64,15 @@ go_test(
         "@rules_go//go/platform:linux": [
             ":programs",
             "//internal/platform/osdrivers/programs/programstest",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            ":programs",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            ":programs",
+        ],
+        "@rules_go//go/platform:solaris": [
+            ":programs",
         ],
         "@rules_go//go/platform:windows": [
             ":programs",

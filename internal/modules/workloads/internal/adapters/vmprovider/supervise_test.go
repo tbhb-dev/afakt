@@ -37,14 +37,14 @@ type standIn struct {
 
 	ended chan struct{}
 	save  func(context.Context) error
-	err   error // Nil is errGone.
+	why   error // Nil means [errGone].
 }
 
 func (s standIn) Ended() <-chan struct{} { return s.ended }
 
 func (s standIn) Err() error {
-	if s.err != nil {
-		return s.err
+	if s.why != nil {
+		return s.why
 	}
 
 	return errGone
@@ -59,7 +59,7 @@ func (standIn) MainOutputDone() <-chan struct{}                         { return
 func (standIn) Close()                                                  {}
 
 func guestThat(save func(context.Context) error) standIn {
-	return standIn{Backend: nil, ended: make(chan struct{}), save: save, err: nil}
+	return standIn{Backend: nil, ended: make(chan struct{}), save: save, why: nil}
 }
 
 func saves(context.Context) error { return nil }
@@ -169,6 +169,116 @@ func (test superviseCase) run(t *testing.T) {
 	}
 }
 
+// Safety: a guest's connection that ends is reported as what it was, and never leaves the machine running: the
+// hypervisor's end, which the proxy can see first, a stop, or a connection that broke while the machine ran.
+func TestSuperviseDecidesWhyTheConnectionEnded(t *testing.T) {
+	t.Parallel()
+
+	const soon = lastLimit / 100
+
+	for name, test := range map[string]struct {
+		then func(*endingVM, *halt)
+		want string
+		took time.Duration
+	}{
+		"the hypervisor failed": {
+			func(machine *endingVM, _ *halt) {
+				time.AfterFunc(soon, func() {
+					machine.exited <- workloads.VMExit{Status: 137, Reason: workloads.VMFailed}
+				})
+			}, "the workload ended: " + errVMFailed.Error(), soon,
+		},
+		"the VM powered off": {
+			func(machine *endingVM, _ *halt) {
+				machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+			}, "the workload ended: the VM ended by itself", 0,
+		},
+		"a stop": {
+			func(_ *endingVM, stopping *halt) { time.AfterFunc(soon, stopping.stop) },
+			"", lastLimit,
+		},
+		"a broken connection": {
+			func(*endingVM, *halt) {},
+			"the workload ended: the guest's connection ended", lastLimit,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				machine, stopping := newEndingVM(), newHalt()
+				guest := guestThat(fails)
+				guest.why = ErrDisconnected
+
+				close(guest.ended)
+				test.then(machine, stopping)
+
+				began := time.Now()
+				err := supervise(machine, guest, stopping, io.Discard)
+
+				got := ""
+				if err != nil {
+					got = err.Error()
+				}
+
+				if got != test.want || !machine.destroyed.Load() || time.Since(began) != test.took {
+					t.Fatalf("%q after %s", got, time.Since(began))
+				}
+			})
+		})
+	}
+}
+
+// Liveness: after the VM has ended, the proxy gets until lastLimit to send the last that it has, and no longer.
+func TestSuperviseWaitsForTheProxysLastWords(t *testing.T) {
+	t.Parallel()
+
+	const soon = lastLimit / 100
+
+	for name, test := range map[string]struct {
+		ends bool
+		took time.Duration
+	}{
+		"a proxy that's done":  {true, soon},
+		"a proxy that says on": {false, lastLimit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				machine, stopping := newEndingVM(), newHalt()
+				guest := guestThat(saves)
+
+				machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+
+				if test.ends {
+					time.AfterFunc(soon, func() { close(guest.ended) })
+				}
+
+				var stopped atomic.Bool
+
+				context.AfterFunc(stopping.forced, func() { stopped.Store(true) })
+
+				began := time.Now()
+
+				time.AfterFunc(test.took/2, func() {
+					if stopped.Load() {
+						t.Error("the session was cut before its end")
+					}
+				})
+
+				_ = supervise(machine, guest, stopping, io.Discard)
+
+				if time.Since(began) != test.took {
+					t.Fatalf("it took %s", time.Since(began))
+				}
+
+				synctest.Wait()
+			})
+		})
+	}
+}
+
 // Safety: a guest that powers off after its wait isn't forced. Liveness: a guest
 // that hangs is forced, once powerLimit is over.
 func TestSuperviseWaitsForPowerOff(t *testing.T) {
@@ -235,51 +345,24 @@ func TestSuperviseNamesTheVM(t *testing.T) {
 	}
 }
 
-// Safety: a connection that breaks because the VM ended is the VM's end, not the
-// guest's. Liveness: without an exit, the connection's reason stands after
-// exitWait. An end that the supervisor made itself waits for nothing.
-func TestSuperviseWaitsForTheExit(t *testing.T) {
+// Safety: a proxy that was ended for its memory is the reason, also when its connection to the guest broke first.
+// Liveness: that end waits for no exit of the VM.
+func TestSuperviseKeepsTheProxysMemoryAsTheReason(t *testing.T) {
 	t.Parallel()
 
-	const late = exitWait - 100*time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		machine, guest := newEndingVM(), guestThat(fails)
+		guest.why = errors.Join(ErrProxyMemory, ErrDisconnected)
 
-	for name, test := range map[string]struct {
-		exit       time.Duration // Zero for a VM that runs on.
-		err        error
-		want       error
-		took       time.Duration
-		keepsCause bool
-	}{
-		"the VM's exit comes late": {late, nil, errVMFailed, late, false},
-		"the VM runs on":           {0, nil, errGone, exitWait, true},
-		"the proxy's memory":       {0, errors.Join(ErrProxyMemory, errGone), ErrProxyMemory, 0, true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		close(guest.ended)
 
-			synctest.Test(t, func(t *testing.T) {
-				machine, guest := newEndingVM(), guestThat(fails)
-				guest.err = test.err
+		began := time.Now()
+		err := supervise(machine, guest, newHalt(), io.Discard)
 
-				if test.exit != 0 {
-					time.AfterFunc(test.exit, func() {
-						machine.exited <- workloads.VMExit{Status: -1, Reason: workloads.VMFailed}
-					})
-				}
-
-				close(guest.ended)
-
-				began := time.Now()
-				err := supervise(machine, guest, newHalt(), io.Discard)
-				took := time.Since(began)
-
-				kept := errors.Is(err, errGone)
-				if !errors.Is(err, test.want) || kept != test.keepsCause || took != test.took {
-					t.Fatalf("after %v: %v", took, err)
-				}
-			})
-		})
-	}
+		if !errors.Is(err, ErrProxyMemory) || time.Since(began) != 0 {
+			t.Fatalf("after %v: %v", time.Since(began), err)
+		}
+	})
 }
 
 // needsUnix skips a test of what the provider doesn't do yet on a system whose

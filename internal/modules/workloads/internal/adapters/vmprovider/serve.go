@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
@@ -37,11 +36,10 @@ const (
 	// powerLimit is how long a saved guest has to power off. The guest first waits
 	// a second, so that its answer to shutdown leaves, so this is clearly longer.
 	powerLimit = 5 * time.Second
+	// lastLimit is how long one of the hypervisor and the workload proxy may take to end after the other one.
+	lastLimit  = time.Second
 	pingEvery  = 5 * time.Second       // Between checks for a silent guest.
 	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
-	// exitWait is how long an end of the guest's connection waits for the VM's
-	// exit, which would explain it.
-	exitWait = time.Second
 )
 
 // machine clones the workload's disks and describes the VM to boot.
@@ -103,7 +101,7 @@ func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) err
 }
 
 func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
-	// Recorded here, so a worker that dies right after the instance leaves it behind.
+	// Recorded here, so a worker that dies right after the start leaves it behind.
 	err := recordProcess(".", os.Getpid())
 	if err != nil {
 		return err
@@ -286,7 +284,7 @@ func (plan boot) run(
 
 //coverage:ignore Only a signed supervisor opens a live guest session.
 func (plan boot) runGuest(
-	ctx context.Context, machine hypervisor.VM, identity guestclient.Identity,
+	ctx context.Context, machine hypervisor.VM, identity bootfiles.Identity,
 	room *reception, attached attachment, superviseFn Supervise,
 	exit mainExit, over <-chan struct{}, finish finishGuest,
 ) error {
@@ -346,10 +344,10 @@ func (plan boot) runGuest(
 
 // sign gives the machine an initramfs with new certificates for this boot, and
 // returns the host's identity for them.
-func sign(spec *workloads.Machine) (guestclient.Identity, error) {
+func sign(spec *workloads.Machine) (bootfiles.Identity, error) {
 	identity, credentials, err := bootfiles.New()
 	if err != nil {
-		return guestclient.Identity{}, errors.Join(err)
+		return bootfiles.Identity{}, errors.Join(err)
 	}
 
 	// An offline workload has no folder yet.
@@ -383,7 +381,7 @@ func supervise(machine hypervisor.VM, guest Session, stopping *halt, log io.Writ
 
 	go guest.Watch(watching, pingEvery, log)
 
-	exit, ended, why := awaitReason(machine.Exited(), guest, stopping)
+	exit, ended, why := decide(machine.Exited(), guest, stopping)
 	if why != nil {
 		_, _ = fmt.Fprintln(log, "ending the VM:", why)
 
@@ -439,9 +437,43 @@ func saveGuest(ctx context.Context, guest Session, log io.Writer) bool {
 	return err == nil
 }
 
+// decide waits for a reason to end the VM, as [awaitReason] does, and then finds out what the end of a session was.
+func decide(
+	exited <-chan workloads.VMExit, guest Session, stopping *halt,
+) (workloads.VMExit, bool, error) {
+	exit, ended, why := awaitReason(exited, guest, stopping)
+
+	switch {
+	case ended:
+		// The proxy gets a moment to send the last that it has.
+		awaitLast(stopping.forced, guest.Ended())
+	case errors.Is(why, ErrDisconnected) && !errors.Is(why, ErrProxyMemory):
+		// The proxy can see the end of the hypervisor before the supervisor does.
+		// A proxy that the supervisor ended for its memory needs no other explanation.
+		exit, ended = awaitEnd(stopping.forced, exited, lastLimit)
+
+		switch {
+		case ended:
+			why = errVMEnded
+		case stopping.stopped.Err() != nil:
+			why = nil // The stop ends the connection.
+		}
+	}
+
+	return exit, ended, why
+}
+
+// awaitLast waits for the end of the session of a VM that has ended. A forced stop ends the wait.
+func awaitLast(forced context.Context, ended <-chan struct{}) {
+	select {
+	case <-ended:
+	case <-forced.Done():
+	case <-time.After(lastLimit):
+	}
+}
+
 // awaitReason waits for a reason to end the VM. It returns nil for a request,
-// and keeps the VM's exit value if the VM ended by itself. A VM that ends takes
-// its guest's connection along, so a lost connection first waits for the exit.
+// and keeps the VM's exit value if the VM ended by itself.
 func awaitReason(
 	exited <-chan workloads.VMExit, guest Session, stopping *halt,
 ) (workloads.VMExit, bool, error) {
@@ -450,25 +482,11 @@ func awaitReason(
 	select {
 	case <-stopping.stopped.Done():
 		return none, false, nil
-	case exit := <-exited:
-		return exit, true, errVMEnded
 	case <-guest.Ended():
-	}
-
-	why := errors.Join(guest.Err())
-	// The supervisor ended the proxy itself, so that needs no other explanation.
-	if why == nil || errors.Is(why, ErrProxyMemory) {
-		return none, false, why
-	}
-
-	select {
+		return none, false, errors.Join(guest.Err())
 	case exit := <-exited:
 		return exit, true, errVMEnded
-	case <-stopping.stopped.Done():
-	case <-time.After(exitWait):
 	}
-
-	return none, false, why
 }
 
 // awaitEnd waits for the VM to end by itself. A forced stop ends the wait.

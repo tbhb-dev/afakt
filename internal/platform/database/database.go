@@ -71,5 +71,9 @@ func (db *DB) Close() error {
 	return nil
 }
 
+// LimitConnections keeps the pool to most connections, and a caller waits for a
+// free one. No program calls it: it's for tests that share a PostgreSQL server.
+func (db *DB) LimitConnections(most int) { db.pool.SetMaxOpenConns(most) }
+
 // Connected checks the live pool.
 func (db *DB) Connected(ctx context.Context) bool { return db.pool.PingContext(ctx) == nil }

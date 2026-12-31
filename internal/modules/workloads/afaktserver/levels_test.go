@@ -87,7 +87,7 @@ func statedLevel(t *testing.T, trial *rapid.T, module *afaktserver.Module, key s
 	request.Spec.Type = "job"
 	request.Spec.Resources.VCPUs, request.Spec.Resources.Memory = 1, "1GiB"
 	request.Spec.Containers = []workloads.JobContainer{{
-		Name: "main", Command: nil, Image: image, StdinContent: nil,
+		Name: mainContainer, Command: nil, Image: image, StdinContent: nil,
 	}}
 
 	_, level, err := module.CreateWorkload(t.Context(), request)

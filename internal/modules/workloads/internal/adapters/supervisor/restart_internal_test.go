@@ -34,10 +34,10 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
@@ -83,7 +83,7 @@ type restartCase struct {
 // refused, and no command runs for them.
 func TestSuperviseAfterWorkerRestart(t *testing.T) {
 	t.Parallel()
-	needsPeerCheck(t)
+	needsUnixPaths(t)
 
 	for name, test := range map[string]restartCase{
 		"the new run with a token":     {token: true, stopped: false, run: 2, ran: true},
@@ -352,6 +352,7 @@ func (world *restart) create(ctx context.Context, token bool) {
 			GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: "demo-token",
 			},
+			Placeholder: nil,
 		}}
 	}
 
@@ -593,6 +594,11 @@ func (fixtureTokens) GitHubToken(
 	return workloads.NewCredentialToken(testToken), nil
 }
 
+func (fixtureTokens) CheckGitHubPlaceholder(context.Context, string, string) error { return nil }
+
+// No spec of these tests asks for a placeholder.
+func (fixtureTokens) GitHubPlaceholder() string { return "" }
+
 // inputObjects is an object store in memory.
 type inputObjects struct {
 	mu     sync.Mutex
@@ -712,11 +718,12 @@ func standInGuest(
 		return err
 	}
 
-	boot.Identity = guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]}
+	boot.Identity = bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]}
 
 	fake := &testGuest{
 		Operations:  nil,
 		created:     make(chan workloads.GuestContainer, 1),
+		started:     make(chan struct{}, 2),
 		exited:      make(chan struct{}),
 		output:      new(testOutput),
 		input:       new(testInput),

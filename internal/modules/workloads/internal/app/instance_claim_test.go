@@ -21,7 +21,10 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-const projectID = "project"
+const (
+	projectID = "project"
+	jobType   = "job"
+)
 
 // oneInstance is a worker w in run 2 with the reserved instance s of the workload a,
 // and another worker x.

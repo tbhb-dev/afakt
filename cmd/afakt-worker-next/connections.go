@@ -155,7 +155,7 @@ func (l *linkConn) check(conn *net.UnixConn) error {
 		return err
 	}
 
-	err = sockets.CheckPeer(conn, l.uid, sockets.Peer)
+	err = sockets.CheckPeer(conn)
 	if err != nil {
 		return fmt.Errorf("%w: %q: %w", errLinkPeerOther, l.socket, err)
 	}
