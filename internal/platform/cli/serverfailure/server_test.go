@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package cli_test
+package serverfailure_test
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/common"
 )
@@ -49,18 +50,20 @@ func TestServerError(t *testing.T) {
 			"%w: %w", sdk.ErrUnknownResult, context.Canceled,
 		),
 		"1 error: failure: unexpected EOF": io.ErrUnexpectedEOF,
-		"1 error: server-answer: The afakt server gave an answer that this afakt can't read.": cli.AnswerError(),
+		"1 error: server-answer: The afakt server gave an answer that this afakt can't read.": serverfailure.AnswerError(),
 		"0 ": nil,
 	} {
 		var stderr strings.Builder
 
-		status := cli.Exit(cli.ServerError(err), &stderr, cli.OutputMode{Format: "", Agent: false})
+		mode := cli.OutputMode{Format: "", Agent: false}
+
+		status := cli.Exit(serverfailure.ServerError(err), &stderr, mode)
 		if got := fmt.Sprint(status, " ", strings.TrimSuffix(stderr.String(), "\n")); got != want {
 			t.Errorf("%v: got %q, want %q", err, got, want)
 		}
 	}
 
-	if !errors.Is(cli.ServerError(context.Canceled), context.Canceled) {
+	if !errors.Is(serverfailure.ServerError(context.Canceled), context.Canceled) {
 		t.Error("an interrupt became something else")
 	}
 }

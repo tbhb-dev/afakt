@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package cli
+// Package serverfailure turns a failed request to the afakt server into a command's
+// failure, and says when another version of the server explains it.
+package serverfailure
 
 import (
 	"errors"
 	"strings"
 	"unicode"
 
+	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -18,7 +21,7 @@ func ServerError(err error) error {
 	refused, answered := errors.AsType[*sdk.Error](err)
 
 	switch {
-	case interrupted(err):
+	case cli.Interrupted(err):
 		return err
 	case answered && refused.Problem.Code != "":
 		code, text := serverCode(refused.Problem.Code), serverText(refused)
@@ -26,13 +29,13 @@ func ServerError(err error) error {
 			return doubted(code, text, false)
 		}
 
-		return NewCodeError(code, text)
+		return cli.NewCodeError(code, text)
 	case answered:
 		return doubted(codeAnswer, refused.Error(), true)
 	case errors.Is(err, sdk.ErrUnreachable):
-		return NewCodeError("server-unreachable", err.Error())
+		return cli.NewCodeError("server-unreachable", err.Error())
 	case errors.Is(err, sdk.ErrUnknownResult):
-		return NewCodeError("unknown-result", err.Error())
+		return cli.NewCodeError("unknown-result", err.Error())
 	case Unreadable(err):
 		// A decoder's text can quote the answer.
 		return AnswerError()
