@@ -1,0 +1,82 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Each column follows one observer through the numbered example on the page.
+const moments = [
+  ["Start", "Waiting for a success", "Waiting", "No write from B"],
+  ["Choice", "A wins", "Waiting", "No write from B"],
+  ["Reply", "Requested stop for B, sent A", "Received A", "No write from B"],
+  ["Write", "Requested stop for B, sent A", "Received A", "B's write committed"],
+]
+---
+<fieldset class="not-content">
+  <legend>Choose a point in the example</legend>
+  <div class="timeline">
+    {moments.map(([name, interpreter, caller, service], i) => (
+      <>
+        <label>
+          <input type="radio" name="first-success" value={name} checked={i === 0} aria-describedby={`moment-${i}`} />
+          {i + 1}. {name}
+        </label>
+        <dl id={`moment-${i}`} aria-label={name}>
+          <div><dt>Interpreter</dt><dd>{interpreter}</dd></div>
+          <div><dt>Caller</dt><dd>{caller}</dd></div>
+          <div><dt>Service</dt><dd>{service}</dd></div>
+        </dl>
+      </>
+    ))}
+  </div>
+</fieldset>
+
+<style>
+  fieldset {
+    min-inline-size: 0;
+    margin: var(--afakt-space-24) 0;
+    padding: var(--afakt-space-16);
+    border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
+    border-radius: var(--afakt-shape-panel-corner);
+    background: var(--afakt-color-surface-level-1);
+    color: var(--afakt-color-fg-default);
+    font: var(--afakt-text-body-medium);
+    letter-spacing: var(--afakt-letter-spacing-16);
+  }
+  legend, label, dt { font: var(--afakt-text-label-medium); }
+  .timeline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--afakt-space-8);
+  }
+  label {
+    display: flex;
+    flex: 1 1 7rem;
+    align-items: center;
+    gap: var(--afakt-space-8);
+    padding: var(--afakt-space-8);
+    border-block-end: var(--afakt-stroke-selection-width) solid var(--afakt-color-border-default);
+    cursor: pointer;
+  }
+  input { margin: 0; accent-color: var(--afakt-color-accent-border); }
+  label:has(:checked) {
+    border-color: var(--afakt-color-accent-border);
+    background: var(--afakt-color-accent-subtle);
+    color: var(--afakt-color-accent-fg-on-subtle);
+  }
+  label:has(:focus-visible) {
+    outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus);
+    outline-offset: var(--afakt-stroke-focus-offset);
+  }
+  dl {
+    display: none;
+    order: 1;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--afakt-space-12);
+    margin: var(--afakt-space-8) 0 0;
+  }
+  label:has(:checked) + dl { display: grid; }
+  dd { margin: var(--afakt-space-4) 0 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    label { transition: background-color var(--afakt-motion-state) var(--afakt-motion-easing-standard); }
+  }
+</style>
