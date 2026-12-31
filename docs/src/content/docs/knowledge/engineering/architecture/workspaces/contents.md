@@ -120,7 +120,7 @@ A **workspace image** is one read-only ext4 file system with a checkout of the r
 ### The build
 
 1. The server queues a build for each new commit that afakt records on a branch of the repository, once for each CPU architecture of its workers (proposed). It ignores late or repeated notices.
-2. A [builder](../workloads/model.md) clones the repository through the [forge proxy](../workloads/network-credentials.md#git). It's a workload without an agent and without a home disk. For a private repository, its entry of `credentials` allows requests for as long as the instance has it.
+2. A [builder](../workloads/model.md) clones the repository. It's a workload without an agent and without a home disk. For a private repository, it has an entry of [`credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-volumes), and its workload proxy adds the token. The entry allows its requests for as long as the instance has it.
 3. Next, the builder runs the repository's setup script, `.afakt/setup.sh`, if there is one.
 4. With `workspace.export`, the guest prepares the image:
    1. First it removes the remote and the hooks, and resets `.git/config`.
@@ -161,7 +161,7 @@ A repository can have an executable `.afakt/setup.sh` at its root. It's for what
 - **It runs at a build.** It has to work when its own results are already there. Whether it runs again at a start from an older image is part of the design of [prebuilt workspaces](volume.md#prebuilt-workspaces-later).
 - **It may change only files that Git doesn't track.** The build checks that, and the report of a hydration says whether it held.
 - **It runs as the run user,** in `/workspace` (proposed). `AFAKT_SETUP_PHASE` is `build` in a builder, and `hydrate` otherwise (proposed).
-- **It has no forge credential.** Its network follows the rules of the workload.
+- **It gets no real secret, but it can use every active entry** of the workload, also the one for a builder's clone. Its network follows the rules of the workload.
 - **At a hydration, the report gets the last 4 KiB of its output.** But first, that needs the design of [prebuilt workspaces](volume.md#prebuilt-workspaces-later), so until then an init container of the spec has to do such work.
 
 ## The toolchain of a build

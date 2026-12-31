@@ -86,6 +86,8 @@ If the server stops after Google or OpenAI accepted the old refresh token but be
 [`afakt secret rotate`](../../../../manual/reference/commands/afakt/afakt-secret-rotate.1.md) is a future command. Its design uses the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
 
 - **The account has to match,** where the type can tell it. Otherwise the command fails with `account-mismatch`.
+- **A running workload gets the new value** (planned). The server sends it to each instance that has an entry for the secret. The next request uses it, and requests that run finish with the old one. Until RFC-0019's [step for renewal](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps), a running workload keeps the old value.
+- **A signing key is different.** Instances that already run [keep signing with the old one](../../../rfcs/0009-credential-brokering/signing.md#the-secret-type-ssh-key) until they end (proposed), unless somebody deletes the secret.
 - **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.
 - **To replace a GitHub packages token,** create a new token at GitHub, store it under a new name, and revoke the old token when you no longer need it.
 
@@ -97,7 +99,7 @@ Once an hour, the server compares `expiresAt` with the clock. It warns 30 days, 
 
 `afakt secret delete` refuses while a profile or a setting refers to the secret, unless the caller adds `--force`. Then the server takes these steps (proposed):
 
-1. **It ends every [grant](access.md#grants) of the secret in its memory, and gives out no new one.** The gateway drops the value. Requests that it has already sent to the vendor finish. The next request of each launch [fails](failures.md#running-agents).
+1. **It ends every [grant](access.md#grants) of the secret in its memory, and gives out no new one.** The gateway drops the value. Requests that it has already sent to the vendor finish. The next request of each launch [fails](failures.md#running-agents). Requests with a [workload's entry](access.md#values-for-the-entries-of-a-workload) don't finish (planned): their proxy ends them, because a clone can run for a long time.
 2. **It deletes every item of the secret from the store,** also a new one from a refresh. If a refresh still runs, it can't write another one.
 3. It sets the state to `deleted` and writes the [audit record](../audit/writing.md#effect-first), in one transaction. The name is free again.
 
@@ -107,7 +109,7 @@ The secret's record remains, and its audit records do [for their time](../audit/
 
 **What if the server restarts before the database knows?** The record still says that the secret is ready. Its value is gone, so no grant can load it, and the state becomes `missing`. If the store didn't answer either, the secret works again after the restart. The command says that too, and the person repeats it.
 
-Keeping the value until the last launch ends lost, because `--force` should stop the use.
+Keeping the value until the last launch ends lost, because `--force` should stop the use. Until withdrawal is built, only the end of a workload takes a value back from its proxy.
 
 ## Open questions
 

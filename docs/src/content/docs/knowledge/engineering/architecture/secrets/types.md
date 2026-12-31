@@ -29,7 +29,7 @@ x-afakt-relations:
 
 # Secrets and their types
 
-A secret is a credential that afakt keeps for one project and uses for its own work with a service, such as a call or the check of a webhook. This page is for people and agents who build the secrets service, or a part that uses a secret.
+A secret is a credential that afakt keeps for one project and uses for its own work with a service, such as a call or the check of a webhook, or for the entries of workloads. This page is for people and agents who build the secrets service, or a part that uses a secret.
 
 ## Record and value
 
@@ -49,9 +49,9 @@ afakt keeps the value of a secret, its [`data`](#data), in the [secret store](st
 
 ## Data
 
-`data` is an object with the fields of one secret. Each type has a schema file of its own in `api/server/secrets/v1/`. For the types here, every field is secret.
+`data` is an object with the fields of one secret. Each type has a schema file of its own in `api/server/secrets/v1/`. Today, every field is secret. In [RFC-0010](../../../rfcs/0010-secret-types/types.md#public-fields), a field is secret unless its schema says that it's public, and a public one is also in the record.
 
-The schema requires each field and gives it the type `string`, or `integer` for the `appID` of a `github-app`. It doesn't allow other fields. Before the type's [provider](providers.md) gets `data`, the server checks it against that file, and it checks again when it reads an item from the store. The error gives a field and a rule, such as `token: TooLong`. It leaves out the name of an unknown field, because a person could have pasted a token there.
+The schema requires each field that a person gives, and gives it the type `string`, `integer` for the `appID` of a `github-app`, or a list of strings for `hosts`. It doesn't allow other fields. Before the type's [provider](providers.md) gets `data`, the server checks it against that file, and it checks again when it reads an item from the store. The error gives a field and a rule, such as `token: TooLong`. It leaves out the name of an unknown field, because a person could have pasted a token there.
 
 **The store has the encoded `data` as one item.** A sign-in file is one string with the whole file, byte for byte. A file or a request that isn't UTF-8 is refused, and nothing repairs it.
 
@@ -81,24 +81,35 @@ Expiry isn't a state, and [warnings](rotation.md#expiry) cover it. An exhausted 
 
 ## Types
 
-Each type has a [provider](providers.md) of the same name:
+Each type has a [provider](providers.md) of the same name. Public fields are marked:
 
-| Type | Field of `data` | Expiry | Changes in use | Account | Used by |
+| Type | Fields of `data` | Expiry | Changes in use | Account | Used by |
 | --- | --- | --- | --- | --- | --- |
 | `claude-code-oauth-token` | `token`, one token | `estimated`: one year after the [sign-in](https://code.claude.com/docs/en/authentication), or after the day when a person pasted the token | No | Unknown | LLM provider `claude-code` |
 | `codex-login` | `auth`, the file `auth.json` | `unknown` | Yes | In the saved value | LLM provider `codex` |
 | `agy-login` | `signIn`, the file `antigravity-oauth-token-unified` of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | `apiKey`, one key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
-| `github-packages-token` | `token`, a classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
-| `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase | `unknown` | No | Unknown | Nothing yet |
-| `github-app` | `appID`, a whole number, and `privateKey`, an RSA key as in a `.pem` file | `unknown` | No | Unknown | Nothing yet |
+| `github-packages-token` | `token`, a classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images), until `http-basic` replaces it |
+| `github-token` | `token`, a fine-grained or classic token | `unknown` | No | Unknown | Entries of the kinds `githubPersonalAccessToken`, `http`, and `gitPush` |
+| `github-app` | `appID` (public), a whole number, and `privateKey`, an RSA key as in a `.pem` file | `unknown` | No | Unknown | The server alone, which makes tokens for `githubAppInstallationToken` and `gitPush` entries and for tools |
+| `http-basic` | `password`, with `username` and `hosts` (public) | `unknown` | No | Unknown | Entries of the kinds `http` and `gitPush`, and image registries |
+| `http-token` | `token`, with `hosts` (public) | `unknown` | No | Unknown | Entries of the kind `http` |
+| `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase, with `publicKey`, which the server computes, and `use` (both public) | `unknown` | No | Unknown | `gitSigning` entries. The server signs, and never sends the key |
 | `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#app-and-secret) |
+
+**Much of this table is planned.** afakt has no `http-basic` or `http-token` yet, and nothing adds a value to a workload's request. The first [use in a workload](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) is a `github-token` for GitHub's API.
+
+**The hosts of a value are fixed.** A `github-token` or a token of a `github-app` goes only to `github.com` and `api.github.com`. The `hosts` of an `http-basic` or `http-token` are set at creation, and [never change](../../../rfcs/0009-credential-brokering/rules.md#secret-types).
+
+**A `github-token` can do at GitHub's API whatever the token may do.** A [`githubPersonalAccessToken` entry](../../../rfcs/0009-credential-brokering/rules.md#githubs-api) adds it to six methods on every path of `api.github.com`, and its list of repositories doesn't limit that. afakt doesn't ask GitHub what a token may do.
+
+**[RFC-0020](../../../rfcs/0020-secret-providers/index.md) replaces the types for registries and Apps.** An `http-basic` that an `ImageRegistry` refers to takes the place of `github-packages-token`, and one `github-app` serves Git and tools. A secret that an image registry or an MCP server uses can't also be in a workload's entries.
 
 No entry in a workload's spec takes a `github-webhook-secret`. Its schema is beside the pages of the [integration service](../project-management/integration-service/calls.md#credentials).
 
 For a `codex-login` and an `agy-login`, the server [renews the access token](rotation.md#sign-ins-that-change-in-use). The end of that token isn't the end of the sign-in. Expiry stays `unknown`.
 
-**The limit for the encoded `data` of a new secret is 32 KiB.** A [renewed sign-in](rotation.md#sign-ins-that-change-in-use) can be longer. Only the part in the last column can get the value, which is the one field in the second column. Where the type can tell the account, the secrets service refuses a rotation to a different one. It warns about a second secret for the same account.
+**The limit for the encoded `data` of a new secret is 32 KiB.** A [renewed sign-in](rotation.md#sign-ins-that-change-in-use) can be longer. Only the part in the last column can use the secret field of a value. Where the type can tell the account, the secrets service refuses a rotation to a different one. It warns about a second secret for the same account.
 
 ## Secrets outside the model
 

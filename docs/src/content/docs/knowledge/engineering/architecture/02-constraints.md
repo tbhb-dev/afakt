@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T06:17:29Z"
 status: draft
-updated: "2026-12-30"
+updated: "2026-12-31"
 tags: [afakt, architecture]
 title: Constraints
 type: Architecture Overview
@@ -39,7 +39,7 @@ sidebar: {order: 2}
 | --- | --- |
 | Public repository | The code and these pages are public under Apache-2.0. They leave out private hosts, accounts, and credentials. |
 | Subscriptions first | Model access starts from subscription sign-ins, captured from each provider's own command-line tool. Provider API keys are a second source, billed per token, which need the operator's approval. |
-| No forge actions inside a run | Agents never receive a forge credential. Pushes and pull requests come from afakt's own workflows and workloads after the run. |
+| No ambient forge credential in a run | A run gets no ambient forge credential and no push authority of the workflow. Its programs may use what the token of an explicit entry of [`credentials`](../../rfcs/0009-credential-brokering/rules.md#kinds-for-github) permits in GitHub's API. The push and the pull request of a build come from afakt's own workflows and workloads. |
 | Every change reviewed | A change merges after an independent review and green CI, never before. |
 | Every push to main is a release | Each push produces a signed development release. |
 

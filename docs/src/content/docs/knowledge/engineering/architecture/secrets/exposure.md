@@ -32,8 +32,9 @@ This page says what an attacker gets, and what limits it. It's for people who re
 
 | Someone controls | They get |
 | --- | --- |
-| A workload or its agent | Model requests through the gateway, until the launch ends. No value, and no list of secrets |
-| A worker | The same, for each workload on it. No value |
+| A workload or its agent | Model requests through the gateway, until the launch ends, and whatever its entries allow. afakt gives it no value and no list of secrets, but a site can [repeat a value or issue a short-lived credential](../../../rfcs/0009-credential-brokering/security.md#limits-of-the-protection) |
+| A workload's proxy | The values of that workload's entries. In the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#gaps), it has no sandbox, and so the rights of the user's account |
+| A worker's computer | What each workload on it has, [also the values of its entries](../../../rfcs/0023-spiffe-identities/security.md#accepted). The worker itself never gets a value |
 | The database, read-only, or a backup of it | Names, types, LLM profiles, and the audit log. No value |
 | The database, with writes | Also the power to point a profile at another secret of the right type. No value |
 | Another program of the server's user | What's in the clipboard, and on some systems the [temporary home](providers.md#vendors-tools) during a run. On Linux and Windows, everything in the store. On macOS, a prompt appears first. Through the socket, asking the server to download any version of the [private image](access.md#tokens-for-private-images) that the workflow ever signed into the user's cache (never the token or a link). For the seconds of a [check](providers.md#checks), a Gemini key (proposed) and the Claude token in a mode `0600` settings file inside the temporary home |
@@ -41,6 +42,8 @@ This page says what an attacker gets, and what limits it. It's for people who re
 | The machine as administrator | Everything |
 
 A thief can use a value until someone revokes it at the vendor. For that reason, each account has a secret of its own, and a deployment has accounts of its own.
+
+**The values of a workload's entries are on its host** (planned). Each comes from the server to the supervisor, which passes it on and keeps no copy, and the proxy has it only in memory. A guest that takes over the proxy gets them. To limit that, use a token with few rights and an end date, or a GitHub App, whose tokens work for an hour at most. After a leak, revoke a stored token at the site, and then rotate it. Taking the right away in afakt ends the proxy's use only once withdrawal is built. Until then, end the workload. Model accounts, signing keys, and the keys of GitHub Apps stay in the server.
 
 ## The way of a Claude token
 
@@ -62,7 +65,7 @@ The terminal hides everything that arrives from the prompt until the command end
 
 ## Protections
 
-- **Memory (proposed):** the server turns core dumps off at start. Today, it doesn't. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
+- **Memory (proposed):** the server turns core dumps off at start. Today, it doesn't. The [supervisor and the proxy](../../../rfcs/0019-workload-trust-boundary/credentials.md#forbidden-places-for-a-value) turn theirs off too. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
 - **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. The gateway passes a provider's answers on unchanged, and doesn't search them for a value.
 - **Command lines and environment:** other programs of the user can see both. A value is never in a command line, and no command has an option that takes one.
 - **Backups:** with a keychain, the database has no values. With a key file, it has them encrypted, and the key [doesn't belong in the same backup](stores.md#linux-server).

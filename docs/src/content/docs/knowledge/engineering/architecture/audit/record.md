@@ -246,7 +246,11 @@ Here a launch sends its first request to a model:
 
 **A grant only says that a launch could have the value.** The log can list one that never got it, but it never misses one that did. After a leak, that's the safe side.
 
-A refresh, a check, a report about usage, a token for an image, and access to a forge each have a grant with a purpose of their own. The use itself can have records too. A push is a `forge.push`, with the grant's ID in it.
+A refresh, a check, a report about usage, a token for an image, and access to a forge each have a grant with a purpose of their own.
+
+**Each delivery of a value for a workload's entry has a grant of its own,** with its own ID. It has the [instance, entry, host, secret, and version](../../../rfcs/0009-credential-brokering/requests.md#records). The server writes it before the value goes to the supervisor, and keeps the value if it can't. When the server gives the value out again, such as after a lost connection, that's a new grant. The server doesn't see the requests that use the value, so they have no record here. The proxy's ordinary log has a line for each matching one. These records come with the [step for renewal](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps), and not with the first version.
+
+**Each signature has a record,** written before the server answers. It has the instance, its agent if there is one, the secret's version, and the [full hash](../../../rfcs/0009-credential-brokering/signing.md#meaning-of-a-signature) of what was signed. Without the record, the server doesn't sign.
 
 ## Claims
 

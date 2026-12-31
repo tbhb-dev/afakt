@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:a0ecb0699f263ff2
     at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-30"
+updated: "2026-12-31"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
@@ -18,7 +18,7 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-afakt plans joining with a grant, so workers don't join a server today. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
+afakt plans joining with a worker token, so workers don't join a server today. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
 
 ## Embedded mode
 
@@ -26,22 +26,22 @@ In embedded mode, one `afakt-server` runs SQLite, Temporal, and NATS. Its API li
 
 Under `nats/` in the server's data folder, NATS keeps the stream for external events and the `AFAKT_CONTENT` bucket in files. Without a data folder, NATS uses a temporary one that it removes at shutdown. In the bucket are uploaded inputs and the output that workers sent, with a record of each one in the database.
 
-If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a grant on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). The server schedules workloads on that worker the same way it schedules workloads on another machine.
+If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a [worker token](../../rfcs/0023-spiffe-identities/joining.md) on the server and gives it to the worker, which then joins like any other. The server schedules workloads on that worker the same way it schedules workloads on another machine.
 
 ## Hosted mode
 
-![Clients connect to the servers through the ingress gateway. Workers exchange reports, reservations, and stops with the servers through a TCP passthrough connection balancer. Workload supervisors use the same balancer for their connections. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
+![Clients connect to the servers through the ingress gateway. Workers exchange reports, reservations, and stops with the servers through a TCP passthrough connection balancer. Workload supervisors use the same balancer for their connections. Each supervisor passes sockets, keys, and values to its proxy. The guest connects to the proxy, which connects to sites on the Internet and to a server through the balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
 
 - **Servers.** One or more `afakt-server` processes behind the ingress gateway. Any server can serve any request. The design proposes active-active servers in one region and requires at least failover.
 - **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream. On creation, afakt requests three copies of `AFAKT_CONTENT`. An existing bucket keeps its number of copies.
 - **Ingress gateway.** The front door for the web UI, the command-line tool, session attach, previews and sign-in, with no stickiness.
-- **Connection balancer.** TCP passthrough for worker-server connections and supervisor-server connections, so mutual Transport Layer Security (TLS) ends at a server. Each connection's hello raises a counter, and the server holding the older count closes its copy (proposed).
+- **Connection balancer.** TCP passthrough for worker-server, supervisor-server, and proxy-server connections, so Transport Layer Security (TLS) ends at a server. A worker shows a certificate. Later, a supervisor and its proxy each show a [token for one service](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#services-and-addresses). Each connection's hello raises a counter, and the server holding the older count closes its copy (proposed).
 - **Telemetry.** Servers export OpenTelemetry data to the operator's own stack.
 - **Identity.** afakt's own certificate authority and one trust domain per deployment. Each server needs its own intermediate before a second server runs.
 
 ## Worker hosts
 
-Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a confined child, `afakt-workload-proxy`, that reads what the guest sends. On macOS a custom sandbox profile confines the child. A worker restart leaves the supervisor running. [Supervision](workloads/supervision.md#start) says how it stays on each system, and [how the next worker adopts it](workloads/supervision.md#adoption).
+Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a child, `afakt-workload-proxy`, that reads what the guest sends, connects to sites, and has its own connection to the server. In RFC-0019's [first version](../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), that connection and the supervisor's are the server's Unix socket, used as the same user, and the proxy has no sandbox. A later step confines it, on macOS with a custom sandbox profile. A worker restart leaves the supervisor running. [Supervision](workloads/supervision.md#start) says how it stays on each system, and [how the next worker adopts it](workloads/supervision.md#adoption).
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ Workers run directly on their hosts, not in containers, because they start light
 | Secret store | Keychain | Secret Service (proposed). A daemon encrypts in the database, with a key file. | Credential Manager |
 | Service manager | launchd | systemd | Windows service manager |
 
-A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It joins with a single-use, short-lived grant, then keeps an enrollment key and renews its certificate over the worker-server connection.
+A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It joins with a single-use, short-lived worker token, then keeps a lasting key and renews its certificate with the server.
 
 On amd64, one guest kernel boots under `cloud-hypervisor` and Firecracker alike, through Advanced Configuration and Power Interface (ACPI) tables and Peripheral Component Interconnect (PCI) devices. CI boots it on both, so a later Firecracker driver can reuse it.
 

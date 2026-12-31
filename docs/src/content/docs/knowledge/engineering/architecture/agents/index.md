@@ -3,7 +3,7 @@ type: Index
 title: Agent architecture
 description: How afakt runs coding agents on top of workloads, and how it knows which agent asked, for people and agents who change that code.
 status: draft
-updated: "2026-12-30"
+updated: "2026-12-31"
 tags: [afakt, agents, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -73,7 +73,7 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | Sessions and `afakt agent start` | Planned, with a design of its own later | [Sessions](execution.md#sessions-and-agent-start) |
 | IDs for agents and launches, and the attribution of requests | Planned | [Agent identity](identity.md) |
 | More than one provider for an agent, one for each instance | Planned | [Providers](identity.md#providers) |
-| The launch token | Planned, partly open | [The launch token](identity.md#the-launch-token) |
+| Tokens for a workload, from which the server finds the launch | Planned | [The workload's token](identity.md#the-workloads-token) |
 
 ## The boundary
 
@@ -86,10 +86,10 @@ These places mix agents with workloads. Each row says which side the thing belon
 | `LocalOptions.LLMProfile`, `AllowModel` in the supervisor | Access to models | Workloads | Unchanged. For a launch, the agents layer requests a workload with the right LLM profile |
 | Migrations `0005` and `0006`: `workloads.type` allows `agent`, and `workload_execs.agent_launch_id` | Words for agents in two tables that no code used | Agents | None left. Migration `0019` drops both tables, and the files that created them stay. A launch points to its workload |
 | `secret_audit_events.launch_id` | The launch of a use of a secret. Only `GrantModelRequests` sets it, and only tests call that. A check ties it to the purpose `model-requests` | Agents | The column, that function, and the check go in a change of their own. The column comes back when the server's join fills it |
-| `llmlink` sends `Afakt-Workload-Id` and `Afakt-Profile`, and `supervisorlink` believes them | The workload's ID without proof | Workloads | The supervisor's connection proves the workload and its boot |
+| `llmlink` sends `Afakt-Workload-Id` and `Afakt-Profile`, and `supervisorlink` believes them | The workload's ID without proof | Workloads | The proxy's [token](identity.md#the-workloads-token) proves the workload and its instance |
 | `/result` in `internal/guest/runtime`, and `/input`, `/context`, `/output` in the Landlock rules | Folders for a run | Workloads mount them, agents fill them | [The run's folders](execution.md#the-runs-folders) |
 | [Network credentials](../workloads/network-credentials.md), in the path, the limits, and the errors of a model request | The gateway's view of a launch | Workloads, except the step that finds the launch | Each of them counts for the workload's boot. The server's join adds the launch. `403 launch-not-running` comes from the agents layer's lookup |
-| [Workload identity](../workloads/identity.md), in the table of keys and the tests from inside a guest | A token of the agents layer | Workloads | An opaque token from the server, which the supervisor adds without reading it |
+| [Workload identity](../workloads/identity.md), in the table of keys and the tests from inside a guest | A token for each launch | Workloads | No launch has a token. A workload's token names its instance, and the server finds the launch |
 | [Container hardening](../workloads/container-hardening.md), [Security presets](../workloads/security-presets.md), [Network policies](../workloads/network-policies.md), and [Container init](../workloads/container-init.md). They have rules and variables for agents | Settings that an agent needs | Workloads | The agents layer puts them into the spec. The workload applies them without knowing why |
 | [Network ingress](../workloads/network-ingress.md), where tool calls from a port count as the launch's, and a preview keeps a launch running | Attribution and an idle timer | Agents for the attribution, workloads for the ports | The server's join attributes the calls. The agents layer reads the workload's open previews |
 | [Runtime view](../06-runtime-view.md), in the model request, the tool call, and the restarts | The join, and the restart of a launch | Agents | They stay there, as views across the layers |
@@ -109,7 +109,7 @@ For telemetry, the agents layer passes a [trace context](https://www.w3.org/TR/t
 
 ## Records
 
-The design describes these records. This change brings the drafts for the agent commands, the run's folders, the principal of a boot, and the launch token.
+The design describes these records. This change brings the drafts for the agent commands, the run's folders, the principal of a boot, and the token.
 
 - **Systems.** They're the [server](../../../../../../systems/server.yaml), the [worker](../../../../../../systems/worker.yaml), the [supervisor](../../../../../../systems/supervisor.yaml), the [workload](../../../../../../systems/workload.yaml), and the [agent commands](../../../../../../systems/agent-commands.yaml), whose requirements are in `requirements/command-line-tool/agent-commands/`.
 - **Requirements of the server.** They're [accepted launch](../../../../../../requirements/server/accepted-launch.yaml), [launch without a result](../../../../../../requirements/server/launch-without-result.yaml), [result without a worker](../../../../../../requirements/server/result-without-worker.yaml), [cause of a failed start](../../../../../../requirements/server/cause-of-failed-start.yaml), [records after a restart](../../../../../../requirements/server/records-after-restart.yaml), [retried launch](../../../../../../requirements/server/retried-launch.yaml), [silent worker](../../../../../../requirements/server/silent-worker.yaml), [no worker fits](../../../../../../requirements/server/no-worker-fits.yaml), and [worker that fits](../../../../../../requirements/server/worker-that-fits.yaml).
@@ -136,11 +136,3 @@ The design departs from these readings of the ruling that fixes an agent's right
 - **The server fixes the principal of a boot, and not the host.** The reading has the host fix it at the boot. Here, the host starts a virtual machine without knowing the agent, and only knows the instance's number. The server's records bind the launch to the workload before the boot, and the boot's first stream ties the boot to that launch. See [One principal for each boot](identity.md#one-principal-for-each-boot).
 
 The run's folders also differ from the ruling on `/output` and `/input`. They're below `/mnt/workload`, each only if the workload enables it, and there's no folder for context. See [The run's folders](execution.md#the-runs-folders).
-
-## Open questions
-
-This question changes the design, and has a recommendation.
-
-- **What's the subject of the launch token?** The token's design, which the operator approved, puts a token for each launch on the streams of the supervisor-server connection, with the subject `workload/ID/launch/ID` under the workload. Recommendation: the subject `agent/ID/launch/ID`. With either subject, the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
-  - **With a yes,** the token's subject has the agent and the launch, and no longer the workload. A claim binds it to the supervisor's certificate, and the server checks in its records that the launch runs in that certificate's workload.
-  - **With a no,** the subject stays under the workload, and the workload's identities contain its launches. The supervisor still adds the token without reading it, and the agent comes only from the server's records.

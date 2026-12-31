@@ -10,6 +10,7 @@ vars: {
 
 direction: right
 
+proxy: "afakt-workload-proxy"
 supervisor: "afakt-workload,\non a worker's\ncomputer"
 file: "File" {
   shape: cylinder
@@ -19,6 +20,8 @@ database: "Database" {
   shape: cylinder
 }
 
+proxy -> supervisor: "record content,\npipe"
 supervisor -> file: "writes\nhere first"
-supervisor <-> server: "signed\nrecords,\nsigned\nreceipt"
-server -> database: records
+supervisor -> server: "numbered records,\nHTTP/2"
+server -> supervisor: "acknowledgement,\nHTTP/2"
+server -> database: "records, SQL"
