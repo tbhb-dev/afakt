@@ -20,11 +20,11 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/modules/workloads/internal/adapters/supervisor/identity_internal_test.go#TestIdentityStartsItsWaitsOver"
     shows: stand-in
-  - test: "internal/modules/workloads/internal/adapters/supervisor/identity_internal_test.go#TestIdentityGoesToItsWorkerAfterADay"
+  - test: "internal/modules/workloads/internal/adapters/supervisor/identitynever_internal_test.go#TestIdentityGoesToItsWorkerAfterADay"
     shows: stand-in
-  - test: "internal/modules/workloads/internal/adapters/supervisor/identity_internal_test.go#TestIdentityDoesNotUseATokenThatRanOutInASleep"
+  - test: "internal/modules/workloads/internal/adapters/supervisor/identitynever_internal_test.go#TestIdentityDoesNotUseATokenThatRanOutInASleep"
     shows: stand-in
-  - test: "internal/modules/workloads/internal/adapters/supervisor/identity_internal_test.go#TestIdentityGivesNothingAfterTheEnd"
+  - test: "internal/modules/workloads/internal/adapters/supervisor/identitynever_internal_test.go#TestIdentityGivesNothingAfterTheEnd"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
