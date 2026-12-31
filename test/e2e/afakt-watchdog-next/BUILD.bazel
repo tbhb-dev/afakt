@@ -10,16 +10,29 @@ repo_files()
 
 go_test(
     name = "afakt-watchdog-next_test",
-    srcs = ["afaktwatchdog_test.go"],
-    data = ["//cmd/afakt-watchdog-next"],  # keep: scripts run it
+    size = "medium",
+    srcs = [
+        "afaktwatchdog_test.go",
+        "server_test.go",
+    ],
+    # keep: the tests run them
+    data = [
+        "//cmd/afakt-server-next",
+        "//cmd/afakt-watchdog-next",
+    ],
     embedsrcs = [
         "testdata/check.txt",
         "testdata/options.txt",
+        "testdata/server.txt",
     ],
-    env = {"AFAKT_WATCHDOG_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-watchdog-next)"},
+    env = {
+        "AFAKT_SERVER_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-server-next)",
+        "AFAKT_WATCHDOG_NEXT_TEST_BINARY": "$(rootpath //cmd/afakt-watchdog-next)",
+    },
     rundir = ".",
     x_defs = {"version": "{BUILD_EMBED_LABEL}"},
     deps = [
+        "//internal/platform/stackdump",
         "//internal/platform/testutil",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
     ],

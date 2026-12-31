@@ -77,6 +77,7 @@ func TestScripts(t *testing.T) {
 		stopped.Store(true)
 	}
 
+	newServer(t, &params)
 	testscript.Run(t, params)
 }
 

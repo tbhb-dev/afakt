@@ -14,7 +14,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/events"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/signals"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
+	"go.tbhb.dev/afakt/internal/platform/stackdump"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
 
@@ -31,7 +33,8 @@ type connections struct {
 }
 
 // connect locks the data folder, opens the SQLite database with the given module
-// migrations, starts telemetry, and opens Temporal.
+// migrations, starts telemetry, and opens Temporal. While the server has the lock, it
+// writes a stack dump into the folder at each SIGQUIT.
 func connect(
 	ctx context.Context,
 	log *slog.Logger,
@@ -42,9 +45,16 @@ func connect(
 ) (connections, error) {
 	folder := sqlite.Folder{State: cfg.dataDir, Log: log}
 
-	hold, release, err := ownership.Take(ctx, folder.Acquire, nil, false, log)
+	hold, unlock, err := ownership.Take(ctx, folder.Acquire, nil, false, log)
 	if err != nil {
 		return connections{}, fmt.Errorf("acquire data folder lock: %w", err)
+	}
+
+	// The lock has made the folder private, as the dumps need it.
+	endDumps := stackdump.Catch(ctx, log, cfg.dataDir, signals.Driver{}.Quit)
+	release := func() {
+		endDumps()
+		unlock()
 	}
 
 	// Every module's changes go into the outbox and the history, so they come first.
