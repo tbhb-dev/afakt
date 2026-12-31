@@ -105,6 +105,21 @@ func TestFolderResult(t *testing.T) {
 	})
 }
 
+// A virtual machine that's gone without an exit code or a marker never got to
+// the point where a command may run.
+func TestFolderResultNotStarted(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Gone = true
+
+	result, decided := folder.Result()
+	if !decided || result.Reason != workloads.NotStartedReason {
+		t.Errorf("decided %t with reason %q", decided, result.Reason)
+	}
+}
+
 // Only a stop with a number beyond the known one is new.
 func TestNewSince(t *testing.T) {
 	t.Parallel()
