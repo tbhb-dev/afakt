@@ -24,7 +24,7 @@ type contentFixture struct {
 	key      func(string, string) string
 	objects  *objects
 	service  *app.ContentService
-	// parents has the workload of each start that the fixture added.
+	// parents has the workload of each instance that the fixture added.
 	parents map[string]string
 }
 
@@ -68,7 +68,7 @@ type failer interface {
 // unattached creates output content with no part referring to it, so the
 // sweep can take it after it expires.
 func (fixture *contentFixture) unattached(
-	ctx context.Context, t *testing.T, start, data string,
+	ctx context.Context, t *testing.T, instance, data string,
 ) workloads.Content {
 	t.Helper()
 
@@ -77,7 +77,7 @@ func (fixture *contentFixture) unattached(
 	now := time.Now()
 	content.ID = typeid.New("workload_content", now, idbytes.New())
 	content.ProjectID, content.ObjectName = defaultProject, "fixtures/"+content.ID
-	content.StartID, content.Stream = start, workloads.Stdout
+	content.InstanceID, content.Stream = instance, workloads.Stdout
 	content.Digest, content.Size = domain.Digest([]byte(data)), int64(len(data))
 	content.CreatedAt, content.WriteUntil = now, now.Add(time.Minute)
 
@@ -89,27 +89,27 @@ func (fixture *contentFixture) unattached(
 	return content
 }
 
-// start adds a workload with a waiting start, and returns the start's ID.
-func (fixture *contentFixture) start(ctx context.Context, test failer) string {
+// instance adds a workload with a waiting instance, and returns the instance's ID.
+func (fixture *contentFixture) instance(ctx context.Context, test failer) string {
 	test.Helper()
 
 	workloadID := typeid.New("workload", time.Now(), idbytes.New())
-	startID := typeid.New("workload_start", time.Now(), idbytes.New())
+	instanceID := typeid.New("workload_instance", time.Now(), idbytes.New())
 
 	err := InsertWorkload(ctx, fixture.database, fixture.key("workload", workloadID),
 		fixture.key("project", defaultProject), "", "{}")
 	if err == nil {
-		err = InsertStart(ctx, fixture.database, fixture.key("workload_start", startID),
-			fixture.key("workload", workloadID), startID, `["true"]`)
+		err = InsertInstance(ctx, fixture.database, fixture.key("workload_instance", instanceID),
+			fixture.key("workload", workloadID), instanceID, `["true"]`)
 	}
 
 	if err != nil {
 		test.Fatal(err)
 	}
 
-	fixture.parents[startID] = workloadID
+	fixture.parents[instanceID] = workloadID
 
-	return startID
+	return instanceID
 }
 
 // age makes content old enough for the sweep, whatever its state.
@@ -184,9 +184,9 @@ func checkInterruptions(t *testing.T, fixture *contentFixture) {
 		fixture.empty(t)
 		life := &lifecycle{fixture}
 		worker := life.worker(t)
-		start := life.claimed(ctx, t, worker)
+		instance := life.claimed(ctx, t, worker)
 		data := "never there"
-		part := part(start, workloads.Stdout, 0, []byte(data))
+		part := part(instance, workloads.Stdout, 0, []byte(data))
 		part.WorkerID = worker.id
 
 		fixture.objects.failing(step)
@@ -223,7 +223,7 @@ func checkStoppedSweeps(t *testing.T, fixture *contentFixture) {
 	ctx := t.Context()
 	fixture.empty(t)
 
-	ref := fixture.unattached(ctx, t, fixture.start(ctx, t), "old")
+	ref := fixture.unattached(ctx, t, fixture.instance(ctx, t), "old")
 
 	fixture.age(ctx, t, ref.ID)
 
@@ -278,14 +278,14 @@ func checkLateContent(t *testing.T, fixture *contentFixture) {
 	t.Helper()
 
 	ctx := t.Context()
-	start := fixture.start(ctx, t)
+	instance := fixture.instance(ctx, t)
 
 	var content workloads.Content
 
 	now := time.Now()
 	content.ID = typeid.New("workload_content", now, idbytes.New())
 	content.ProjectID, content.ObjectName = defaultProject, "writing"
-	content.StartID, content.Stream = start, workloads.Stdout
+	content.InstanceID, content.Stream = instance, workloads.Stdout
 	content.Digest, content.Size = domain.Digest([]byte("one")), 3
 	content.CreatedAt, content.WriteUntil = now, now.Add(time.Minute)
 	must(t, fixture.records.BeginContent(ctx, content))

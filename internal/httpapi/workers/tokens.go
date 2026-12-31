@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	api "go.tbhb.dev/afakt/sdk/go/workers"
 )
@@ -48,8 +50,9 @@ type Tokens interface {
 
 // Authority is what the authority does for a new worker token.
 type Authority interface {
-	// JoinToken signs the join token of a worker token, which ends at expiresAt.
-	JoinToken(ctx context.Context, tokenID string, expiresAt time.Time) (string, error)
+	// JoinToken signs the join token of a worker token. The issuer of the module
+	// of identity has this method.
+	JoinToken(tokenID string) (identity.Token, error)
 	// TrustBundle returns the current trust bundle in the SPIFFE format.
 	TrustBundle(ctx context.Context) ([]byte, error)
 }
@@ -61,7 +64,7 @@ type TokenDeps struct {
 	Authority Authority
 	// Paste writes the string that a person pastes on the worker's computer, with
 	// the server's address and trust domain.
-	Paste func(joinToken string, trustBundle []byte) (string, error)
+	Paste func(joinToken secrets.Bytes, trustBundle []byte) (string, error)
 }
 
 // TokenHandler answers the operations on worker tokens.
@@ -114,7 +117,7 @@ func (h *TokenHandler) CreateWorkerToken(
 
 	var bundle []byte
 
-	joinToken, err := h.deps.Authority.JoinToken(ctx, record.ID, record.ExpiresAt)
+	joinToken, err := h.deps.Authority.JoinToken(record.ID)
 	if err == nil {
 		bundle, err = h.deps.Authority.TrustBundle(ctx)
 	}
@@ -126,7 +129,7 @@ func (h *TokenHandler) CreateWorkerToken(
 		return nil, fmt.Errorf("%w: %w", unsigned, err)
 	}
 
-	pasted, err := h.deps.Paste(joinToken, bundle)
+	pasted, err := h.deps.Paste(joinToken.Value, bundle)
 	if err != nil {
 		return nil, errNotPasted
 	}

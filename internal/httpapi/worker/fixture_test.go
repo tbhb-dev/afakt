@@ -34,6 +34,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/httpapi/worker"
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	api "go.tbhb.dev/afakt/sdk/go/worker"
@@ -72,8 +74,9 @@ type stand struct {
 	created int
 
 	// Authority.
-	failSigning int
-	signed      []string // The ID in each certificate, in order.
+	failSigning   int
+	refuseRequest error
+	signed        []string // The ID in each certificate, in order.
 
 	// Proofs.
 	tokens     map[string]proofOf
@@ -331,21 +334,42 @@ func (s *stand) LastingKey(ctx context.Context, workerID string) ([]byte, error)
 
 // WorkerCertificate implements worker.Authority.
 func (s *stand) WorkerCertificate(
-	_ context.Context, workerID string, key crypto.PublicKey,
-) ([][]byte, error) {
+	_ context.Context, workerID string, request secrets.Bytes,
+) (*x509.Certificate, error) {
 	s.mu.Lock()
+
+	failure := s.refuseRequest
 
 	if s.failSigning > 0 {
 		s.failSigning--
+		failure = errBroken
+	}
+
+	if failure != nil {
 		s.mu.Unlock()
 
-		return nil, errBroken
+		return nil, failure
 	}
 
 	s.signed = append(s.signed, workerID)
 	s.mu.Unlock()
 
-	return [][]byte{s.certificate("/worker/"+workerID, key)}, nil
+	block, _ := pem.Decode(request.Reveal())
+	if block == nil {
+		return nil, identity.ErrRequest
+	}
+
+	parsed, err := x509.ParseCertificateRequest(block.Bytes)
+	if err != nil {
+		return nil, identity.ErrRequest
+	}
+
+	certificate, err := x509.ParseCertificate(s.certificate("/worker/"+workerID, parsed.PublicKey))
+	if err != nil {
+		return nil, fmt.Errorf("read the signed certificate: %w", err)
+	}
+
+	return certificate, nil
 }
 
 // TrustBundle implements worker.Authority.

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/httpapi/worker"
+	"go.tbhb.dev/afakt/internal/modules/identity"
 	api "go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -288,8 +289,8 @@ func TestRefusalsOfTheRecords(t *testing.T) {
 	world.noSecrets()
 }
 
-// secrets is what a test of secrets sends.
-type secrets struct {
+// sentSecrets is what a test of secrets sends.
+type sentSecrets struct {
 	*stand
 
 	server                    *httptest.Server
@@ -301,14 +302,14 @@ type secrets struct {
 	good                      api.JoinRequest
 }
 
-func newSecrets(t *testing.T) *secrets {
+func newSecrets(t *testing.T) *sentSecrets {
 	t.Helper()
 
 	world := newStand(t)
 	server := world.serve(world.deps())
 	old := world.known(oldWorker)
 	key, csr := world.lasting(), world.request()
-	sent := &secrets{
+	sent := &sentSecrets{
 		stand:     world,
 		server:    server,
 		using:     client(t, server, nil),
@@ -339,7 +340,7 @@ type badJoin struct {
 	authorization []string
 }
 
-func (s *secrets) tampered(change func(*api.JoinRequest)) api.JoinRequest {
+func (s *sentSecrets) tampered(change func(*api.JoinRequest)) api.JoinRequest {
 	body := s.good
 	change(&body)
 
@@ -347,7 +348,7 @@ func (s *secrets) tampered(change func(*api.JoinRequest)) api.JoinRequest {
 }
 
 // badForms are joins whose bodies don't have their form.
-func (s *secrets) badForms() []badJoin {
+func (s *sentSecrets) badForms() []badJoin {
 	text, err := json.Marshal(s.good)
 	if err != nil || len(text) == 0 {
 		s.t.Fatal(err)
@@ -395,7 +396,7 @@ func (s *secrets) badForms() []badJoin {
 }
 
 // badProofs are joins with a token or a statement that isn't one.
-func (s *secrets) badProofs() []badJoin {
+func (s *sentSecrets) badProofs() []badJoin {
 	long := "head." + strings.Repeat("a", 4<<10) + ".signature"
 	s.secret = append(s.secret, long[:64])
 
@@ -474,8 +475,24 @@ func TestNoSecretFromABrokenCheck(t *testing.T) {
 	sent.noSecrets()
 }
 
+// A request that the authority refuses is the sender's mistake, and no 503.
+func TestAuthorityRefusesTheRequest(t *testing.T) {
+	t.Parallel()
+
+	world := newStand(t)
+	server := world.serve(world.deps())
+	world.known(oldWorker)
+	world.refuseRequest = identity.ErrRequest
+	got := world.send(client(t, server, world.identity("/worker/"+oldWorker)), http.MethodPost,
+		server.URL+"/v1/token", renewal(world.request().text))
+
+	if got.String() != badRequest {
+		t.Errorf("got %s", got)
+	}
+}
+
 // renewalsWithBadBodies sends renewals whose bodies no proof makes good.
-func (s *secrets) renewalsWithBadBodies() {
+func (s *sentSecrets) renewalsWithBadBodies() {
 	s.t.Helper()
 
 	for name, body := range map[string]any{

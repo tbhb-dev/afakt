@@ -90,13 +90,13 @@ func NewHandler(deps Deps) (*Handler, error) {
 	routes := make(map[string]apiwire.Route)
 
 	for pattern, schema := range map[string]string{
-		ReportRoute:                    "WorkerReport",
-		"POST /v1/starts/{id}/claim":   "StartClaimRequest",
-		"POST /v1/starts/{id}/refusal": "StartRefusal",
-		"POST /v1/starts/{id}/outcome": "StartOutcomeReport",
-		"POST /v1/starts/{id}/end":     "StartEndReport",
-		joinRoute:                      "JoinRequest",
-		renewalRoute:                   "RenewalRequest",
+		ReportRoute:                                "WorkerReport",
+		"POST /v1/workload-instances/{id}/claim":   "InstanceClaimRequest",
+		"POST /v1/workload-instances/{id}/refusal": "InstanceRefusal",
+		"POST /v1/workload-instances/{id}/outcome": "InstanceOutcomeReport",
+		"POST /v1/workload-instances/{id}/end":     "InstanceEndReport",
+		joinRoute:                                  "JoinRequest",
+		renewalRoute:                               "RenewalRequest",
 	} {
 		routes[pattern] = apiwire.Route{
 			Schema: "worker/v1/schemas/" + schema + ".yaml", Limit: bodyLimit, Refusal: nil,

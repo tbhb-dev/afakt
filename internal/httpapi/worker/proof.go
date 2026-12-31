@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
@@ -90,8 +91,8 @@ type proven struct {
 	worker workloads.WorkerRecord
 	// joining is what a join asks the records for.
 	joining Joining
-	// key is the public key of the certificate request.
-	key crypto.PublicKey
+	// request is the certificate request in PEM, whose signature fits.
+	request secrets.Bytes
 }
 
 type provenKey struct{}
@@ -193,7 +194,7 @@ func (h *Handler) checkJoin(
 		return who, refusal(err, invalidStatement())
 	}
 
-	who.key = csr.PublicKey
+	who.request = secrets.NewBytes([]byte(body.CertificateRequest))
 	who.joining = Joining{
 		TokenID:      tokenID,
 		LastingKey:   der,
@@ -242,7 +243,7 @@ func (h *Handler) checkRenewal(
 		return who, invalid()
 	}
 
-	who.key = csr.PublicKey
+	who.request = secrets.NewBytes([]byte(message.Body.CertificateRequest))
 
 	return who, nil
 }

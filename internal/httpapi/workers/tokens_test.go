@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/httpapi/workers"
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 )
 
@@ -35,7 +37,6 @@ var errBroken = errors.New("the stand-in is broken")
 // stand is the records, the authority, and the writer of the pasted string.
 type stand struct {
 	records, signing, pasting error
-	ended                     time.Time // The end that the authority got.
 }
 
 func (s *stand) CreateWorkerToken(context.Context) (workers.Token, error) {
@@ -60,17 +61,17 @@ func (s *stand) DeleteWorkerToken(_ context.Context, id string) error {
 	}
 }
 
-func (s *stand) JoinToken(_ context.Context, _ string, expiresAt time.Time) (string, error) {
-	s.ended = expiresAt
-
-	return signedJWT, s.signing
+func (s *stand) JoinToken(string) (identity.Token, error) {
+	return identity.Token{
+		Value: secrets.NewBytes([]byte(signedJWT)), ID: "a-jti", ExpiresAt: time.Time{},
+	}, s.signing
 }
 
 func (s *stand) TrustBundle(context.Context) ([]byte, error) { return []byte(`{}`), nil }
 
-func (s *stand) paste(joinToken string, _ []byte) (string, error) {
+func (s *stand) paste(joinToken secrets.Bytes, _ []byte) (string, error) {
 	if s.pasting != nil {
-		return "", fmt.Errorf("%w: %s", s.pasting, joinToken)
+		return "", fmt.Errorf("%w: %s", s.pasting, joinToken.Reveal())
 	}
 
 	return pasted, nil

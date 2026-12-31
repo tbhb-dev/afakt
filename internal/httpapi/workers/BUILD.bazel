@@ -26,6 +26,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/httpapi/apiwire",
+        "//internal/modules/identity",
+        "//internal/modules/secrets",
         "//internal/platform/problemdetails",
         "//sdk/go/workers",
         "//vendor/github.com/oapi-codegen/runtime",
@@ -37,6 +39,8 @@ go_test(
     srcs = ["tokens_test.go"],
     deps = [
         ":workers",
+        "//internal/modules/identity",
+        "//internal/modules/secrets",
         "//internal/platform/httpserver",
     ],
 )

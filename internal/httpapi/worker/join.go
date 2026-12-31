@@ -5,15 +5,16 @@ package worker
 
 import (
 	"context"
-	"crypto"
+	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
@@ -57,10 +58,13 @@ type Records interface {
 
 // Authority is what the authority does for the routes to join.
 type Authority interface {
-	// WorkerCertificate signs a certificate with the ID of the worker for a
-	// public key. It returns the certificate, and any that lead from it to the
-	// trust bundle, each in DER.
-	WorkerCertificate(ctx context.Context, workerID string, key crypto.PublicKey) ([][]byte, error)
+	// WorkerCertificate signs a certificate with the ID of this worker for the
+	// public key of the request, which is in PEM. It takes nothing else from the
+	// request, and fails with [identity.ErrRequest] for one that it refuses. The
+	// issuer of the module of identity has this method.
+	WorkerCertificate(
+		ctx context.Context, workerID string, request secrets.Bytes,
+	) (*x509.Certificate, error)
 	// TrustBundle returns the current trust bundle in the SPIFFE format.
 	TrustBundle(ctx context.Context) ([]byte, error)
 }
@@ -79,7 +83,7 @@ func (h *Handler) JoinWorker(
 		return nil, recordFailure(err, invalidToken())
 	}
 
-	certificate, bundle, err := h.issue(ctx, record.ID, who.key)
+	certificate, bundle, err := h.issue(ctx, record.ID, who.request)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +102,7 @@ func (h *Handler) RenewWorkerCertificate(
 		return nil, errNotProven
 	}
 
-	certificate, bundle, err := h.issue(ctx, who.worker.ID, who.key)
+	certificate, bundle, err := h.issue(ctx, who.worker.ID, who.request)
 	if err != nil {
 		return nil, err
 	}
@@ -123,29 +127,28 @@ func (h *Handler) GetWhoami(
 // issue has the authority sign a certificate for a worker, in PEM. A failure
 // asks the worker to send the same request again.
 func (h *Handler) issue(
-	ctx context.Context, workerID string, key crypto.PublicKey,
+	ctx context.Context, workerID string, request secrets.Bytes,
 ) (string, api.TrustBundle, error) {
 	var bundle []byte
 
-	chain, err := h.join.Authority.WorkerCertificate(ctx, workerID, key)
+	certificate, err := h.join.Authority.WorkerCertificate(ctx, workerID, request)
 	if err == nil {
 		bundle, err = h.join.Authority.TrustBundle(ctx)
 	}
 
-	if err != nil {
+	switch {
+	case errors.Is(err, identity.ErrRequest):
+		return "", nil, invalid()
+	case err != nil:
 		unsigned := problemdetails.New(http.StatusServiceUnavailable, "SigningFailed",
 			"the server has no certificate for now: send the same request again")
 
 		return "", nil, fmt.Errorf("%w: %w", unsigned, err)
 	}
 
-	var text strings.Builder
+	block := &pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: certificate.Raw}
 
-	for _, der := range chain {
-		text.Write(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: der}))
-	}
-
-	return text.String(), bundle, nil
+	return string(pem.EncodeToMemory(block)), bundle, nil
 }
 
 // recordFailure answers an error of the records. unknown is the answer for a

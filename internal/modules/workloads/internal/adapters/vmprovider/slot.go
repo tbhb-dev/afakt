@@ -17,11 +17,11 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
-// workerLockStart begins the name of the lock of each worker's slot.
-const workerLockStart = ".worker-"
+// workerLockInstance begins the name of the lock of each worker's slot.
+const workerLockInstance = ".worker-"
 
 func (p Provider) workerLock(name string) string {
-	return filepath.Join(p.State, workerLockStart+name)
+	return filepath.Join(p.State, workerLockInstance+name)
 }
 
 // HeldSlots tries the lock of each worker's slot in the state folder once, without
@@ -39,7 +39,7 @@ func (p Provider) HeldSlots() ([]string, error) {
 	failed := []error{err}
 
 	for _, entry := range entries {
-		if !strings.HasPrefix(entry.Name(), workerLockStart) {
+		if !strings.HasPrefix(entry.Name(), workerLockInstance) {
 			continue
 		}
 
