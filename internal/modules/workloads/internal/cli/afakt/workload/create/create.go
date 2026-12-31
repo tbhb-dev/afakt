@@ -14,6 +14,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -74,6 +76,7 @@ type Request struct {
 	Image       string
 	VCPUs       int
 	Memory      string
+	Disks       []string // As NAME=SIZE, such as workspace=64GiB.
 	LLMProfile  string
 	GitHubToken string // Name of a stored github-token secret, never a value.
 	Command     []string
@@ -87,8 +90,8 @@ type Runner func(context.Context, Server, Request) error
 // NewCmdCreate constructs the create command.
 func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "create --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] " +
-		"[--github-token SECRET] [-- COMMAND [ARG...]]"
+	cmd.Use = "create --image REF [--vcpus N] [--memory SIZE] [--disk NAME=SIZE]... " +
+		"[--llm-profile PROVIDER:NAME] [--github-token SECRET] [-- COMMAND [ARG...]]"
 	cmd.Short = "Create a workload"
 	cmd.Long = "Create a workload on the server and print its ID. A command after -- is the " +
 		"container's own main process, sent as typed with no wrapper.\n\n" +
@@ -145,6 +148,8 @@ func AddFlags(cmd *cobra.Command, request *Request) {
 	cmd.Flags().IntVar(&request.VCPUs, "vcpus", defaultVCPUs, "Virtual processors")
 	cmd.Flags().StringVar(&request.Memory, "memory", defaultMemory,
 		"Memory with its unit, as in 6GiB")
+	cmd.Flags().StringArrayVar(&request.Disks, "disk", nil,
+		"Set a disk size (workspace or scratch, NAME=SIZE)")
 	cmd.Flags().StringVar(&request.LLMProfile, "llm-profile", "",
 		"Name of an existing LLM profile, as PROVIDER:NAME")
 	cmd.Flags().StringVar(&request.GitHubToken, "github-token", "",
@@ -163,6 +168,11 @@ func CheckFlags(command *cobra.Command, request Request) error {
 	err = checkResources(request.VCPUs, request.Memory)
 	if err != nil {
 		return err
+	}
+
+	_, err = domain.ParseDisks(request.Disks)
+	if err != nil {
+		return errors.Join(err)
 	}
 
 	if command.Flags().Changed("llm-profile") &&
@@ -224,11 +234,17 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 		command = []string{}
 	}
 
+	disks, err := namedDisks(request.Disks)
+	if err != nil {
+		return nil, err
+	}
+
 	spec := workloads.WorkloadSpec{
 		Type: workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{
 			Vcpus:  request.VCPUs,
 			Memory: request.Memory,
+			Disks:  disks,
 		},
 		Containers: []workloads.WorkloadContainer{{
 			Name:    mainContainer,
@@ -265,6 +281,26 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 	}
 
 	return created, nil
+}
+
+// namedDisks is the disks that values name, rounded up. The server gives the
+// others their defaults, and without any name, the request has no disks.
+func namedDisks(values []string) (*workloads.WorkloadDisks, error) {
+	sizes, err := domain.ParseDisks(values)
+	if err != nil || len(values) == 0 {
+		return nil, errors.Join(err)
+	}
+
+	disks := new(workloads.WorkloadDisks)
+	if sizes.Workspace != 0 {
+		disks.Workspace = new(bytesize.FormatBytes(sizes.Workspace))
+	}
+
+	if sizes.Scratch != 0 {
+		disks.Scratch = new(bytesize.FormatBytes(sizes.Scratch))
+	}
+
+	return disks, nil
 }
 
 // Run creates the workload and writes its ID.

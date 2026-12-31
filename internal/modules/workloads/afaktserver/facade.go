@@ -111,14 +111,11 @@ func (m *Module) Report(ctx context.Context, report workloads.Report) (workloads
 	return m.reports.Answer(ctx, report)
 }
 
-// Preparation returns what a worker needs to prepare a start, and the sizes of
-// its writable disks.
+// Preparation returns what a worker needs to prepare a start.
 func (m *Module) Preparation(
 	ctx context.Context, claim workloads.Claim,
-) (workloads.Preparation, workloads.DiskSizes, error) {
-	preparation, err := m.claims.Preparation(ctx, claim)
-
-	return preparation, workloads.DefaultDiskSizes(), err
+) (workloads.Preparation, error) {
+	return m.claims.Preparation(ctx, claim)
 }
 
 // Claim gives a reserved start to its worker.

@@ -282,6 +282,7 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 		Type: apiwire.Reason(string(spec.Type)),
 		Resources: workloads.JobResources{
 			VCPUs: spec.Resources.Vcpus, Memory: spec.Resources.Memory,
+			Disks: disksOf(spec.Resources.Disks),
 		},
 		Containers: nil, LLMProfile: "", Credentials: nil,
 	}
@@ -309,6 +310,24 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 	return job
 }
 
+// disksOf is the sizes that a spec of the API asks for.
+func disksOf(disks *api.WorkloadDisks) workloads.JobDisks {
+	asked := workloads.JobDisks{Workspace: "", Scratch: ""}
+	if disks == nil {
+		return asked
+	}
+
+	if disks.Workspace != nil {
+		asked.Workspace = *disks.Workspace
+	}
+
+	if disks.Scratch != nil {
+		asked.Scratch = *disks.Scratch
+	}
+
+	return asked
+}
+
 // workloadView is a workload as the API shows it.
 func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	var (
@@ -326,6 +345,10 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	view.Spec.Type = api.WorkloadSpecType(apiwire.Code(job.Type))
 	view.Spec.Resources = api.WorkloadResources{
 		Vcpus: job.Resources.VCPUs, Memory: job.Resources.Memory,
+		Disks: &api.WorkloadDisks{
+			Workspace: optional(job.Resources.Disks.Workspace),
+			Scratch:   optional(job.Resources.Disks.Scratch),
+		},
 	}
 	view.Spec.LlmProfile = optional(job.LLMProfile)
 	view.Spec.Containers = make([]api.WorkloadContainer, 0, len(job.Containers))

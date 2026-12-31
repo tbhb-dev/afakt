@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  The sizes of the workload's writable disks. Each size rounds up to a power of two, from 2GiB to 1TiB. A disk
+  that a new workload doesn't name gets the server's default.
+type: object
+additionalProperties: false
+properties:
+  workspace:
+    description: The size of the disk at /workspace with its unit, as in 64GiB.
+    type: string
+    maxLength: 32
+    pattern: '^[0-9]+(\.[0-9]+)?(B|KiB|MiB|GiB|TiB)$'
+  scratch:
+    description: The size of the scratch disk, which holds /tmp and the home folder, with its unit.
+    type: string
+    maxLength: 32
+    pattern: '^[0-9]+(\.[0-9]+)?(B|KiB|MiB|GiB|TiB)$'

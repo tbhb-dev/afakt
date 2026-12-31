@@ -164,8 +164,7 @@ func TestPreparation(t *testing.T) {
 		checkRoute(t, req, http.MethodGet, startPath+"/preparation")
 		checkQuery(t, req, map[string]string{"id": workerID, "run": "2", "reservation": "5"})
 		reply(t, writer, `{"workloadID":"workload","image":"alpine","imageDigest":"`+digest+`",
-			"resources":{"vcpus":2,"memory":"2GiB"},"disks":[{"name":"Scratch","size":"4GiB"},
-			{"name":"Workspace","size":"8GiB"}]}`)
+			"resources":{"vcpus":2,"memory":"2GiB","disks":{"scratch":"4GiB","workspace":"8GiB"}}}`)
 	})
 	want := workloads.Preparation{
 		WorkloadID: "workload", Image: "alpine", ImageDigest: digest,
@@ -175,6 +174,26 @@ func TestPreparation(t *testing.T) {
 	prepared, err := client.Preparation(t.Context(), testClaim())
 	if err != nil || prepared != want {
 		t.Fatalf("preparation = %+v, %v", prepared, err)
+	}
+}
+
+// A worker that booted without a size would use a default that nobody asked for.
+func TestPreparationWithoutASize(t *testing.T) {
+	t.Parallel()
+
+	for _, disks := range []string{
+		"", `,"disks":{}`, `,"disks":{"workspace":"8GiB"}`, `,"disks":{"scratch":"8GiB"}`,
+		`,"disks":{"workspace":"0B","scratch":"8GiB"}`, `,"disks":{"workspace":"8GiB","scratch":"8GB"}`,
+	} {
+		client := serving(t, func(writer http.ResponseWriter, _ *http.Request) {
+			reply(t, writer, `{"workloadID":"workload","image":"alpine","imageDigest":"`+digest+`",
+				"resources":{"vcpus":2,"memory":"2GiB"`+disks+`}}`)
+		})
+
+		prepared, err := client.Preparation(t.Context(), testClaim())
+		if err == nil {
+			t.Errorf("%q: got %+v", disks, prepared)
+		}
 	}
 }
 

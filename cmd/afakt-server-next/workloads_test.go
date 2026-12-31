@@ -285,7 +285,7 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 
 	spec := workloads.WorkloadSpec{
 		Type:      workloads.WorkloadSpecTypeJob,
-		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
+		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB", Disks: nil},
 		Containers: []workloads.WorkloadContainer{{
 			Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
 			Command: []string{"printf", fixtureOutput},

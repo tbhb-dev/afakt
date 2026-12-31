@@ -4,6 +4,7 @@
 package domain_test
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/bytesize"
 )
 
 func TestParseDisks(t *testing.T) {
@@ -65,7 +67,7 @@ func TestParseDisksBoundaries(t *testing.T) {
 
 	for value, size := range cases {
 		got, err := domain.ParseDisks([]string{"workspace=" + value})
-		want := workloads.DiskSizes{Workspace: size, Scratch: 64 << 30}
+		want := workloads.DiskSizes{Workspace: size, Scratch: 0}
 
 		if size > 1<<40 {
 			if err == nil {
@@ -130,6 +132,68 @@ func TestParseDisksProperties(t *testing.T) {
 func validRoundedSize(size int64, request *big.Int, scaled func(int64) *big.Int) bool {
 	return size >= 2<<30 && size <= 1<<40 && size&(size-1) == 0 &&
 		request.Cmp(scaled(size)) <= 0 && (size == 2<<30 || request.Cmp(scaled(size/2)) > 0)
+}
+
+// The spec of a new job never keeps another size than a power of two from 2 GiB
+// to 1 TiB, and a disk that nobody asked a size for has its default.
+func TestStoredDisks(t *testing.T) {
+	t.Parallel()
+
+	const smallest, medium, large = "2GiB", "32GiB", "64GiB"
+
+	for asked, want := range map[workloads.JobDisks]workloads.JobDisks{
+		{Workspace: "", Scratch: ""}:           {Workspace: medium, Scratch: large},
+		{Workspace: "63GiB", Scratch: ""}:      {Workspace: large, Scratch: large},
+		{Workspace: "", Scratch: "1B"}:         {Workspace: medium, Scratch: smallest},
+		{Workspace: "1TiB", Scratch: "1.5GiB"}: {Workspace: "1TiB", Scratch: smallest},
+	} {
+		got, err := domain.StoredDisks(asked)
+		if err != nil || got != want {
+			t.Errorf("%+v: got %+v, %v, want %+v", asked, got, err, want)
+		}
+	}
+
+	for _, bad := range []string{"0B", "2TiB", "1GB", "workspace", "-1GiB"} {
+		for _, asked := range []workloads.JobDisks{{Workspace: bad, Scratch: ""}, {Workspace: "", Scratch: bad}} {
+			got, err := domain.StoredDisks(asked)
+			if !errors.Is(err, workloads.ErrInvalidWorkload) ||
+				got != (workloads.JobDisks{Workspace: "", Scratch: ""}) {
+				t.Errorf("%+v: got %+v, %v", asked, got, err)
+			}
+		}
+	}
+}
+
+func TestStoredDisksProperties(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		size := rapid.OneOf(
+			rapid.Just(""),
+			rapid.StringMatching(`[0-9]{1,13}(\.[0-9]{1,3})?(B|KiB|MiB|GiB|TiB)`),
+		)
+		asked := workloads.JobDisks{
+			Workspace: size.Draw(draw, "workspace"),
+			Scratch:   size.Draw(draw, "scratch"),
+		}
+
+		got, err := domain.StoredDisks(asked)
+		if err != nil {
+			return
+		}
+
+		for _, kept := range []string{got.Workspace, got.Scratch} {
+			bytes, err := bytesize.ParseBytes(kept)
+			if err != nil || bytes < 2<<30 || bytes > 1<<40 || bytes&(bytes-1) != 0 {
+				draw.Fatalf("%+v: kept %q", asked, kept)
+			}
+		}
+
+		again, err := domain.StoredDisks(got)
+		if err != nil || again != got {
+			draw.Fatalf("a kept size changed: %+v, %v", again, err)
+		}
+	})
 }
 
 func FuzzParseDisks(f *testing.F) {

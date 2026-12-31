@@ -599,6 +599,14 @@ jobs:
           //internal/driver/... //internal/platform/osdrivers/...
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
+          //internal/httpapi/workloads:workloads_test
+          //internal/modules/workloads/internal/adapters/workerapi:workerapi_test
+          //internal/modules/workloads/internal/cli/afakt/workload:workload_test
+          //internal/modules/workloads/internal/cli/afakt/workload/create:create_test
+          //internal/modules/workloads/internal/cli/afakt/workload/run:run_test
+          //internal/modules/workloads/internal/cli/afakt/workload/view:view_test
+          //internal/modules/workloads/internal/domain:domain_test
+          //internal/modules/workloads/internal/store:store_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4

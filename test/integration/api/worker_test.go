@@ -119,10 +119,9 @@ func (s *workerServer) getPreparation(
 		WorkloadID:  workloadID,
 		Image:       "example.test/tools:1",
 		ImageDigest: digest,
-		Resources:   workloads.WorkloadResources{Vcpus: 2, Memory: "4GiB"},
-		Disks: []worker.StartDisk{
-			{Name: worker.StartDiskNameWorkspace, Size: "32GiB"},
-			{Name: worker.StartDiskNameScratch, Size: "64GiB"},
+		Resources: workloads.WorkloadResources{
+			Vcpus: 2, Memory: "4GiB",
+			Disks: &workloads.WorkloadDisks{Workspace: new("32GiB"), Scratch: new("64GiB")},
 		},
 	}, nil
 }
@@ -392,8 +391,8 @@ func checkWorkerPreparation(t *testing.T, client *worker.ClientWithResponses) {
 	)
 
 	if err != nil || prep == nil || prep.JSON200 == nil || prep.JSON200.WorkloadID != workloadID ||
-		prep.JSON200.Resources.Vcpus != 2 || len(prep.JSON200.Disks) != 2 ||
-		prep.JSON200.Disks[0].Name != worker.StartDiskNameWorkspace {
+		prep.JSON200.Resources.Vcpus != 2 || prep.JSON200.Resources.Disks == nil ||
+		*prep.JSON200.Resources.Disks.Workspace != "32GiB" {
 		t.Fatalf("preparation: resp=%v err=%v", prep, err)
 	}
 }

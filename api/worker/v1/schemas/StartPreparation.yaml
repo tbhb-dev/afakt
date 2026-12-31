@@ -7,7 +7,7 @@ description: >-
   or credential.
 type: object
 additionalProperties: false
-required: [workloadID, image, imageDigest, resources, disks]
+required: [workloadID, image, imageDigest, resources]
 properties:
   workloadID:
     description: The ID of the start's workload.
@@ -24,8 +24,3 @@ properties:
     maxLength: 71
     pattern: '^sha256:[0-9a-f]{64}$'
   resources: {$ref: ../../../workloads/v1/schemas/WorkloadResources.yaml}
-  disks:
-    description: The writable disks that the start needs.
-    type: array
-    maxItems: 2
-    items: {$ref: ./StartDisk.yaml}

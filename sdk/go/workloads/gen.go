@@ -260,6 +260,15 @@ type WorkloadCredential struct {
 	Name string `json:"name"`
 }
 
+// WorkloadDisks The sizes of the workload's writable disks. Each size rounds up to a power of two, from 2GiB to 1TiB. A disk that a new workload doesn't name gets the server's default.
+type WorkloadDisks struct {
+	// Scratch The size of the scratch disk, which holds /tmp and the home folder, with its unit.
+	Scratch *string `json:"scratch,omitempty"`
+
+	// Workspace The size of the disk at /workspace with its unit, as in 64GiB.
+	Workspace *string `json:"workspace,omitempty"`
+}
+
 // WorkloadOutputBytes Raw bytes that a workload wrote. They're data from a guest, and nothing about them is checked.
 type WorkloadOutputBytes = string
 
@@ -280,6 +289,9 @@ type WorkloadPage struct {
 
 // WorkloadResources The size of the virtual machine.
 type WorkloadResources struct {
+	// Disks The sizes of the writable disks.
+	Disks *WorkloadDisks `json:"disks,omitempty"`
+
 	// Memory Memory with its unit, as in 8GiB.
 	Memory string `json:"memory"`
 

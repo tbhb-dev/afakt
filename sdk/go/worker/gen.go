@@ -19,24 +19,6 @@ import (
 	workloads "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
-// Defines values for StartDiskName.
-const (
-	StartDiskNameScratch   StartDiskName = "Scratch"
-	StartDiskNameWorkspace StartDiskName = "Workspace"
-)
-
-// Valid indicates whether the value is a known member of the StartDiskName enum.
-func (e StartDiskName) Valid() bool {
-	switch e {
-	case StartDiskNameScratch:
-		return true
-	case StartDiskNameWorkspace:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for StartDispositionOutcome.
 const (
 	StartDispositionOutcomeFailed    StartDispositionOutcome = "Failed"
@@ -193,18 +175,6 @@ type StartClaimRequest struct {
 	Run int `json:"run"`
 }
 
-// StartDisk One writable disk.
-type StartDisk struct {
-	// Name The disk's name.
-	Name StartDiskName `json:"name"`
-
-	// Size The logical size with its unit, as in 32GiB.
-	Size string `json:"size"`
-}
-
-// StartDiskName The disk's name.
-type StartDiskName string
-
 // StartDisposition A start that has ended. The worker doesn't boot it.
 type StartDisposition struct {
 	// Outcome How the start ended.
@@ -252,9 +222,6 @@ type StartOutcomeReport struct {
 
 // StartPreparation What a worker needs to prepare a start before it claims it. It has no command, environment, repository folder, or credential.
 type StartPreparation struct {
-	// Disks The writable disks that the start needs.
-	Disks []StartDisk `json:"disks"`
-
 	// Image The image reference, as the workload's caller wrote it.
 	Image string `json:"image"`
 
@@ -465,6 +432,9 @@ type WorkerStop struct {
 
 // WorkloadCommand The program and its arguments, without a shell.
 type WorkloadCommand = workloads.WorkloadCommand
+
+// WorkloadDisks The sizes of the workload's writable disks. Each size rounds up to a power of two, from 2GiB to 1TiB. A disk that a new workload doesn't name gets the server's default.
+type WorkloadDisks = workloads.WorkloadDisks
 
 // WorkloadOutputAnswer The server's answer to a part of an output stream that a worker sends.
 type WorkloadOutputAnswer struct {

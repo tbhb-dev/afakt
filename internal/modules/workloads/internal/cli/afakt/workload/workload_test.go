@@ -4,6 +4,7 @@
 package workload_test
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -74,6 +75,11 @@ func TestRunUsageErrorsExit125(t *testing.T) {
 		{"--image " + testImage + " --llm-profile bad", "--llm-profile"},
 		{"--image " + testImage + " --github-token " + marker, "--github-token"},
 		{"--image " + testImage + " echo hi", "put -- before the command"},
+		{"--image " + testImage + " --disk workspace", "--disk needs NAME=SIZE, such as workspace=64GiB"},
+		{"--image " + testImage + " --disk home=4GiB", "--disk home: a local workload keeps"},
+		{"--image " + testImage + " --disk system=4GiB", `no disk "system": use workspace or scratch`},
+		{"--image " + testImage + " --disk scratch=4GiB --disk scratch=4GiB", "--disk scratch is given twice"},
+		{"--image " + testImage + " --disk workspace=2TiB", "--disk workspace needs a size above zero"},
 	} {
 		args := append([]string{"workload", "run"}, strings.Fields(test.args)...)
 		status, out := runWorkload(t, "http://never.invalid", args...)
@@ -161,6 +167,10 @@ func TestRunTerminalEscaping(t *testing.T) {
 	)
 
 	terminal, user, err := pty.Open()
+	if errors.Is(err, pty.ErrUnsupported) {
+		t.Skip("this system has no pseudo terminal")
+	}
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,4 +209,72 @@ func TestRunTerminalEscaping(t *testing.T) {
 	if shown := <-got; shown != visible {
 		t.Errorf("terminal got %q, want %q", shown, visible)
 	}
+}
+
+// A size that either command gets reaches the request, rounded up, and only for
+// the disks that it names. A refused size sends no request.
+func TestDiskSizesReachTheRequest(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct{ flags, want string }{
+		{"", ""},
+		{"--disk workspace=63GiB", `"disks":{"workspace":"64GiB"}`},
+		{"--disk scratch=1B", `"disks":{"scratch":"2GiB"}`},
+		{"--disk scratch=4GiB --disk workspace=1.5TiB", ""},
+		{"--disk scratch=4GiB --disk workspace=0.5TiB", `"disks":{"scratch":"4GiB","workspace":"512GiB"}`},
+	} {
+		for _, command := range []string{"create", "run"} {
+			sent := make(chan string, 1)
+			server := diskServer(t, sent)
+
+			args := append(
+				[]string{"workload", command, "--image", testImage},
+				strings.Fields(test.flags)...,
+			)
+			status, out := runWorkload(t, server.URL, args...)
+
+			checkDiskRequest(t, command+" "+test.flags, test.want, status, out, sent)
+		}
+	}
+}
+
+func checkDiskRequest(t *testing.T, name, want string, status int, out string, sent <-chan string) {
+	t.Helper()
+
+	refused := strings.Contains(name, "1.5TiB")
+
+	select {
+	case body := <-sent:
+		switch {
+		case refused:
+			t.Errorf("%s: sent %s", name, body)
+		case want == "" && strings.Contains(body, `"disks"`):
+			t.Errorf("%s: sent disks in %s", name, body)
+		case !strings.Contains(body, want):
+			t.Errorf("%s: sent %s, want %s", name, body, want)
+		}
+	default:
+		if !refused || status == 0 {
+			t.Errorf("%s: no request, exit %d, out %q", name, status, out)
+		}
+	}
+}
+
+// diskServer keeps the body of a create request, and then fails it.
+func diskServer(t *testing.T, sent chan<- string) *httptest.Server {
+	t.Helper()
+
+	server := httptest.NewServer(
+		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			body, err := io.ReadAll(req.Body)
+			if err == nil {
+				sent <- string(body)
+			}
+
+			writer.WriteHeader(http.StatusInternalServerError)
+		}),
+	)
+	t.Cleanup(server.Close)
+
+	return server
 }

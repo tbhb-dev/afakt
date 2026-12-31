@@ -27,8 +27,17 @@ type JobSpec struct {
 
 // JobResources is the size of the workload's virtual machine.
 type JobResources struct {
-	VCPUs  int    `json:"vcpus"`
-	Memory string `json:"memory"`
+	VCPUs  int      `json:"vcpus"`
+	Memory string   `json:"memory"`
+	Disks  JobDisks `json:"disks"`
+}
+
+// JobDisks are the sizes of the writable disks of a job, each with its unit, as
+// in 64GiB. In a request, an empty size asks for the server's default. In a
+// stored spec, both sizes are there.
+type JobDisks struct {
+	Workspace string `json:"workspace"`
+	Scratch   string `json:"scratch"`
 }
 
 // JobContainer is the main container of a job.

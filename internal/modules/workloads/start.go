@@ -203,8 +203,8 @@ type Preparation struct {
 	VCPUs              int
 	// Memory is the size of the guest with its unit, as in 8GiB.
 	Memory string
-	// WorkspaceBytes and ScratchBytes are the sizes of the writable disks. The
-	// server's store leaves them zero, and its answer has the sizes of every job.
+	// WorkspaceBytes and ScratchBytes are the sizes of the writable disks, as
+	// the workload's spec keeps them.
 	WorkspaceBytes, ScratchBytes int64
 }
 

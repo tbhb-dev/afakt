@@ -28,6 +28,12 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
+	// The spec keeps the sizes, so that every instance of the workload gets them.
+	request.Spec.Resources.Disks, err = domain.StoredDisks(request.Spec.Resources.Disks)
+	if err != nil {
+		return none, err
+	}
+
 	record, start, err := waitingWorkload(request, time.Now().UTC())
 	if err != nil {
 		return none, err

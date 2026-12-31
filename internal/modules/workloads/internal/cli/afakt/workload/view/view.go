@@ -190,6 +190,19 @@ func writeSpec(row func(string, string), spec workloads.WorkloadSpec) {
 	row("Resources", fmt.Sprintf("%d vCPU, %s", spec.Resources.Vcpus,
 		cli.Escape(spec.Resources.Memory)))
 
+	if disks := spec.Resources.Disks; disks != nil {
+		var sizes []string
+		if disks.Workspace != nil {
+			sizes = append(sizes, "workspace "+cli.Escape(*disks.Workspace))
+		}
+
+		if disks.Scratch != nil {
+			sizes = append(sizes, "scratch "+cli.Escape(*disks.Scratch))
+		}
+
+		row("Disks", strings.Join(sizes, ", "))
+	}
+
 	if spec.LlmProfile != nil && *spec.LlmProfile != "" {
 		row("LLM profile", cli.Escape(*spec.LlmProfile))
 	} else {

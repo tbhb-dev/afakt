@@ -28,7 +28,7 @@ afakt-next-workload-run - run a command in a new workload through the server
 ## Synopsis
 
 ```text
-afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] [--github-token SECRET] [-- COMMAND [ARG...]]
+afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [--disk NAME=SIZE]... [--llm-profile PROVIDER:NAME] [--github-token SECRET] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -58,6 +58,13 @@ When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next wo
 
 `--memory SIZE`
 : Set the workload's memory. Give a positive whole number with a `B`, `KiB`, `MiB`, `GiB`, or `TiB` suffix. The default is `6GiB`.
+
+`--disk NAME=SIZE`
+: Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. The disk at `/workspace` is `workspace`. The home folder and `/tmp` are on `scratch`. Give the option once per disk.
+
+  Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB. The size rounds up to a power of two, starting at 2 GiB. The defaults are 32 GiB for `workspace` and 64 GiB for `scratch`.
+
+  The server keeps both sizes with the workload, and each instance of it gets them. You can't change the size of a disk later. `afakt-next workload view ID` shows the sizes. `df` in the workload shows somewhat less than the size, because the file system takes a part.
 
 `--llm-profile PROVIDER:NAME`
 : Let the workload use a stored LLM profile, such as `claude-code:primary`.

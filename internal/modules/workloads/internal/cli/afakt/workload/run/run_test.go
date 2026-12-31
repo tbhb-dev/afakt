@@ -186,7 +186,7 @@ func fakeCreate(
 ) (*workloads.Workload, error) {
 	resp, err := server.CreateWorkloadWithResponse(ctx, workloads.WorkloadSpec{
 		Type:      workloads.WorkloadSpecTypeJob,
-		Resources: workloads.WorkloadResources{Vcpus: spec.VCPUs, Memory: spec.Memory},
+		Resources: workloads.WorkloadResources{Vcpus: spec.VCPUs, Memory: spec.Memory, Disks: nil},
 		Containers: []workloads.WorkloadContainer{
 			{Name: "main", Image: spec.Image, Command: spec.Command},
 		},
@@ -284,6 +284,7 @@ func baseRequest(fake *fakeServer, out, errOut, errs io.Writer) run.Request {
 			Image:       testImage,
 			VCPUs:       2,
 			Memory:      "4GiB",
+			Disks:       nil,
 			LLMProfile:  testProfile,
 			GitHubToken: testSecretName,
 			Command:     []string{"/bin/agent"},
