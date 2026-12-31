@@ -54,7 +54,7 @@ The verdict in each table is one of three. _Exists_ is a part that's ready to us
 | Waiting for a timer or event | extend `Countdown` | What the step waits for, and its deadline |
 | Workspace | extend `AppShell` | Graph and inspector, with a row for each run in the left panel |
 
-No frame shows the connection state, a node's body that opens, the canvas controls, automatic layout, the run as a table, the switch between canvas and list, a wait for a timer or event, or the left panel of the workspace. Of the visits of a step, a frame shows only the list. The canvas in the frames scrolls, but doesn't zoom, fit, or follow.
+No frame shows a node's body that opens, the canvas controls, the layout while it arranges, the run as a table, the switch between canvas and list, or the left panel of the workspace. Of the visits of a step, a frame shows only the list. The canvas in the frames scrolls, but doesn't zoom, fit, or follow.
 
 ### Second set: editing
 
@@ -169,7 +169,12 @@ Before a build, each part has to work from the keyboard with a visible focus. It
 
 ## Decisions to make
 
-No separate design decisions remain open. Approving this proposal confirms the two-set order, the parts in each set, and putting the inspector or change preview before the step list on a phone.
+| Choice | Recommendation and reason |
+| --- | --- |
+| Two-set order and parts in each set | Build the read-only run view first and editing second, because viewing a run delivers value first and leaves time for the keyboard editing trial |
+| React Flow's credit link on the canvas | Keep the credit link and style it with a contrast-checked token, because removing it requires a paid license |
+| Selecting a step or route on a phone | Make each step and route row a selectable button that opens its inspector or route editor above the list, because a phone has no room beside the list and placing the panel first keeps the details in view and first in keyboard order |
+| Graphs that outgrow the canvas | Use the ordered list now and add search later, because keeping every step in the page preserves keyboard and screen reader access at ordinary sizes without adding search to the first set |
 
 ## Parts that the design system lacks
 
@@ -188,4 +193,4 @@ These parts share a name with what a graph needs, but only play a fixed demo: `T
 
 `LineOverview` shows a selected stop as Selected in place of its state, and a segment takes one state. Its line grammar moves to the graph with selection as a second value.
 
-For the text of a definition, the editor is CodeMirror 6, which the trial of code views recommends for editing.
+Read-only code views stay with `CodeBlock` and Shiki. For editing the raw text of a definition, CodeMirror 6 provides syntax-highlighted editing with keyboard support, so the design system doesn't build an editor on top of its read-only code viewer.

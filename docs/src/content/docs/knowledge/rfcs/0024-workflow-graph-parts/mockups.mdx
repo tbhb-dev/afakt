@@ -30,7 +30,27 @@ The inspector lists the visits of the selected step, why each route did or didn'
 
 <Mockup name="0024-workflow-graph-parts/run" state="inspect" title="The same run, with its inspector" />
 
+## Waiting for a timer or event
+
+The `delay` step waits for a timer, and `signed` waits for an event. Selecting either shows its countdown, what it waits for, and its deadline.
+
+<Mockup name="0024-workflow-graph-parts/run" state="waiting" title="Steps waiting for a timer and for an event" />
+
+## Disconnected
+
+When the live stream drops, the view marks the last known state as stale. Active routes switch to dashes, and unconfirmed steps show Unknown until the connection returns.
+
+<Mockup name="0024-workflow-graph-parts/run" state="disconnected" title="Connection lost, showing last known state" />
+
+## Failed layout
+
+When automatic layout fails, a fault box explains what happened and offers a retry. The ordered list shows below it so a person can still read and inspect every step.
+
+<Mockup name="0024-workflow-graph-parts/run" state="layout-failed" title="Layout failed, falling back to the ordered list" />
+
 ## On a phone
+
+Tap or press any step or route button to select it and open its inspector above the list.
 
 <Mockup name="0024-workflow-graph-parts/run" title="The run as a list" phone />
 
