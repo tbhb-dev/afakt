@@ -24,6 +24,9 @@ type Deps struct {
 	WorkerFolderVariable string
 	// Terminal opens the terminal that the person is at, to ask a question there.
 	Terminal func() (keyboard, screen *os.File, err error)
+	// ServerFlags returns the flags that a person gave to name the server, as a shell
+	// reads them and with a space before them, or nothing.
+	ServerFlags func() string
 }
 
 // Module is the commands for workloads and workers.

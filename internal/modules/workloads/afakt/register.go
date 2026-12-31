@@ -18,5 +18,6 @@ func (m *Module) RegisterCLI(root *cobra.Command) {
 		Client: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
 		Worker: m.deps.Worker, FolderVariable: m.deps.WorkerFolderVariable,
 		Terminal: m.deps.Terminal,
+		ServerFlags: m.deps.ServerFlags,
 	}))
 }

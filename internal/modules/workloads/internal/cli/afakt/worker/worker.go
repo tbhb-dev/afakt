@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/leave"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/list"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/remove"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/token"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/uncordon"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
@@ -31,13 +32,16 @@ type Options struct {
 	FolderVariable string
 	// Terminal opens the terminal that the person is at, to ask a question there.
 	Terminal func() (keyboard, screen *os.File, err error)
+	// ServerFlags returns the flags that a person gave to name the server, as a shell
+	// reads them and with a space before them, or nothing.
+	ServerFlags func() string
 }
 
 // NewCmdWorker builds the worker command group.
 func NewCmdWorker(opts Options) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "worker", "Manage workers"
-	cmd.Args = cli.WrapArgs(cobra.NoArgs)
+	cmd.Args = cli.WrapArgs(cli.CommandGroupArgs)
 	cmd.RunE = func(c *cobra.Command, _ []string) error {
 		return c.Help()
 	}
@@ -67,6 +71,10 @@ func NewCmdWorker(opts Options) *cobra.Command {
 			Connect: func(dataDir string) (leave.Worker, error) { return opts.dialLocal(dataDir) },
 			Ask:     opts.ask, FolderVariable: opts.FolderVariable,
 		}, leave.Run),
+		token.NewCmdToken(token.Options{
+			Client: opts.Client, Process: opts.Process, Output: opts.Output,
+			ServerFlags: opts.ServerFlags,
+		}),
 	)
 
 	return cmd

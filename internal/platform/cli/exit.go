@@ -14,8 +14,17 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/platform/errs"
+)
+
+var _ error = (*pflag.InvalidValueError)(nil) // Tells errortype how pflag uses it.
+
+// The static parts of usage errors that say more.
+var (
+	errUnknownCommand = errors.New("unknown command")
+	errFlagValue      = errors.New("invalid value")
 )
 
 // FlagError reports invalid arguments or flags.
@@ -42,9 +51,55 @@ func WrapArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 	}
 }
 
+// CommandGroupArgs refuses each argument of a command group, which can only be a
+// command that the group doesn't have, and names the ones that it has. It doesn't repeat
+// the argument, which can be a pasted token. The group needs a RunE, because Cobra
+// checks no arguments of a command without one.
+func CommandGroupArgs(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+
+	var names []string
+
+	for _, child := range cmd.Commands() {
+		if child.IsAvailableCommand() {
+			names = append(names, child.Name())
+		}
+	}
+
+	return fmt.Errorf("%w for %q, which has these commands: %s",
+		errUnknownCommand, cmd.CommandPath(), strings.Join(names, ", "))
+}
+
 // FlagErrorFunc adapts Cobra flag parsing failures for SetFlagErrorFunc.
 func FlagErrorFunc(cmd *cobra.Command, err error) error {
-	return &FlagError{Err: err, hint: cmd.CommandPath() + " --help"}
+	return &FlagError{Err: withoutValue(err), hint: cmd.CommandPath() + " --help"}
+}
+
+// withoutValue replaces pflag's error about the value of a flag, which repeats the
+// value, and so does its cause. A value can be a token that someone pasted. A flag that
+// has more to say returns a coded error, whose message never has a value.
+func withoutValue(err error) error {
+	invalid, ok := errors.AsType[*pflag.InvalidValueError](err)
+	if !ok {
+		return err
+	}
+
+	if coded, ok := errors.AsType[*errs.CodeError](invalid.Unwrap()); ok {
+		return coded
+	}
+
+	flag := invalid.GetFlag()
+
+	// A flag from [pflag.FlagSet.TextVar] has no name for its type, so its help text
+	// says what it takes.
+	takes := "the type " + flag.Value.Type()
+	if flag.Value.Type() == "" {
+		takes = flag.Usage
+	}
+
+	return fmt.Errorf("%w for --%s, which takes %s", errFlagValue, flag.Name, takes)
 }
 
 // SilentError marks a failure that the command has already reported.
