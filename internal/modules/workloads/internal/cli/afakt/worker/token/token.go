@@ -14,6 +14,7 @@ import (
 	remove "go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/token/delete"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/token/list"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -64,7 +65,7 @@ func programName(path string) string {
 		name = strings.TrimSuffix(name, extension)
 	}
 
-	if path == "" || cli.ShellWord(name) != name {
+	if path == "" || shellword.Quote(name) != name {
 		return "afakt"
 	}
 
