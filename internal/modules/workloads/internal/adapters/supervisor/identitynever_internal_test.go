@@ -10,8 +10,12 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +23,64 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
+
+// Never a token after the end.
+func TestIdentityGivesNothingAfterTheEnd(t *testing.T) {
+	t.Parallel()
+
+	for name, end := range map[string]func(*identityWorld){
+		"the server says it to a renewal": func(world *identityWorld) {
+			world.server.how.Store(hasEnded)
+			world.clock.Advance(9 * time.Minute)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			world := startIdentity(t, identityOptions{})
+
+			end(world)
+			reportsTheEnd(t, world)
+			staysEnded(t, world)
+		})
+	}
+}
+
+func reportsTheEnd(t *testing.T, world *identityWorld) {
+	t.Helper()
+
+	var failed error
+
+	world.eventually("the end", time.Second, func() bool {
+		select {
+		case failed = <-world.ran:
+			return true
+		default:
+			return false
+		}
+	})
+
+	if !errors.Is(failed, ErrInstanceEnded) {
+		t.Fatal(failed)
+	}
+}
+
+func staysEnded(t *testing.T, world *identityWorld) {
+	t.Helper()
+
+	requests, dials := len(world.server.requests()), len(world.wire.dials)
+
+	world.clock.Advance(day)
+	time.Sleep(20 * time.Millisecond)
+
+	if len(world.server.requests()) != requests || len(world.wire.dials) != dials {
+		t.Error("something left after the end")
+	}
+
+	if count := strings.Count(world.log.String(), ErrInstanceEnded.Error()); count != 1 {
+		t.Errorf("the end is %d times in the log:\n%s", count, world.log.String())
+	}
+}
 
 // Each refusal that means that the instance is over.
 func TestIdentityReadsEachWayToSayThatTheInstanceEnded(t *testing.T) {
@@ -46,6 +108,76 @@ func TestIdentityReadsEachWayToSayThatTheInstanceEnded(t *testing.T) {
 		ErrInstanceEnded,
 	) {
 		t.Error("a 500 ended the instance")
+	}
+}
+
+// Never a token that somebody can find.
+func TestIdentityKeepsEachTokenOutOfSight(t *testing.T) {
+	folder := t.TempDir()
+	t.Setenv("HOME", folder)
+	t.Setenv("TMPDIR", folder)
+	t.Chdir(folder)
+
+	world := startIdentity(t, identityOptions{})
+	seen := append([]any{world.grant()}, eachWayToFail(world)...)
+
+	// Once Run has ended, nothing writes to the identity anymore, and printing all of it is safe.
+	<-world.identity.stopped
+	seen = append(seen, world.identity, *world.identity, world.identity.config)
+
+	printed := printedAs(seen)
+
+	world.noTokenIn("what prints", printed)
+	world.noTokenIn("the log", world.log.String())
+	world.noTokenIn("the environment", strings.Join(os.Environ(), "\n"))
+	world.noTokenIn("the arguments", strings.Join(os.Args, "\n"))
+
+	if text := printed + world.log.String(); strings.Contains(text, startText) {
+		t.Errorf("what the other side said is in an error or the log:\n%s", text)
+	}
+
+	noFileIn(t, folder)
+}
+
+// eachWayToFail takes the identity through a broken server, a renewal, and the end. It returns the error that came
+// out.
+func eachWayToFail(world *identityWorld) []any {
+	world.server.how.Store(breaks)
+	world.pass(9 * time.Minute)
+	world.server.how.Store(answers)
+	world.pass(time.Minute)
+	world.server.how.Store(hasEnded)
+	world.pass(9 * time.Minute)
+
+	return []any{<-world.ran}
+}
+
+// printedAs is what fmt and slog show of each value.
+func printedAs(values []any) string {
+	var printed strings.Builder
+
+	for _, value := range values {
+		fmt.Fprintf(&printed, "%v %+v %#v %s\n", value, value, value, value)
+
+		slog.New(slog.NewJSONHandler(&printed, nil)).Info("a value", "value", value)
+		slog.New(slog.NewTextHandler(&printed, nil)).Info("a value", "value", value)
+	}
+
+	return printed.String()
+}
+
+func noFileIn(t *testing.T, folder string) {
+	t.Helper()
+
+	err := fs.WalkDir(os.DirFS(folder), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			t.Errorf("there's a file: %s", filepath.Join(folder, path))
+		}
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

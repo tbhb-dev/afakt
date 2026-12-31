@@ -16,8 +16,45 @@ import (
 )
 
 const (
+	apiLife       = 15 * time.Minute
 	proxyLifetime = 5 * time.Minute
+	day           = 24 * time.Hour
 )
+
+func TestIdentityRenewsAtARandomMomentOfTheMiddleFifth(t *testing.T) {
+	t.Parallel()
+
+	world := startIdentity(t, identityOptions{noModels: true})
+	moments := make(map[time.Duration]bool)
+
+	for range 20 {
+		seen, _ := world.clock.latest()
+		issued := seen.until - apiLife
+		after := seen.renewAt - issued
+		moments[after] = true
+
+		if after < apiLife*2/5 || after > apiLife*3/5 {
+			t.Fatalf("a renewal is due after %s of %s", after, apiLife)
+		}
+
+		before := len(world.server.requests())
+		world.elapse(seen.renewAt-world.clock.Now()-time.Second, time.Minute)
+
+		if now := len(world.server.requests()); now != before {
+			t.Fatal("it renewed before the moment that it drew")
+		}
+
+		world.eventually("a renewal", time.Second, func() bool {
+			now, _ := world.clock.latest()
+
+			return now.token.Reveal() != seen.token.Reveal()
+		})
+	}
+
+	if len(moments) < 15 {
+		t.Errorf("20 renewals had only %d different moments", len(moments))
+	}
+}
 
 func TestIdentityGivesTheProxyOneTokenForModels(t *testing.T) {
 	t.Parallel()

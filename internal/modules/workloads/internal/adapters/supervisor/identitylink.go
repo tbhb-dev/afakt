@@ -215,12 +215,47 @@ func (c IdentityConfig) open(
 	return &serverConn{raw: raw, client: client, origin: origin, bundle: bundle, made: 0}, nil
 }
 
+// flight is one request for a token.
+type flight struct {
+	sent   time.Duration
+	cancel context.CancelFunc
+	got    chan answer // It has room for the answer, so that a flight that nobody waits for ends.
+}
+
+func (f *flight) answered() <-chan answer {
+	if f == nil {
+		return nil
+	}
+
+	return f.got
+}
+
 // answer is what a request for a token came to.
 type answer struct {
 	audience workload.Audience
 	token    serverlink.Token
 	bundle   spiffe.Bundle
 	err      error
+}
+
+// send asks the server for a new token of one audience, on the connection there is.
+func (i *Identity) send(
+	ctx context.Context,
+	now time.Duration,
+	audience workload.Audience,
+) *flight {
+	ctx, cancel := context.WithCancel(ctx)
+	made := &flight{sent: now, cancel: cancel, got: make(chan answer, 1)}
+	conn, token, bundle, origin := i.link.conn.client, i.token, i.bundle, i.origin
+
+	go func() {
+		got := requestToken(ctx, doer{conn}, Grant{
+			Token: serverlink.Token{Value: token, Left: 0}, Bundle: bundle, Origin: origin,
+		}, audience)
+		made.got <- got
+	}()
+
+	return made
 }
 
 // requestToken sends one request with the token of with, to its origin.

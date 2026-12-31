@@ -38,9 +38,23 @@ import (
 
 const (
 	identityWorkload = "01kd2y8m3zf5s9q7v4x6n0t1ab"
+	// startText is in the worker's and the server's own errors, which mustn't reach anybody.
+	startText = "what-only-the-other-side-says"
 )
 
-var errDown = errors.New("nothing listens")
+var (
+	errDown    = errors.New("nothing listens")
+	errStandIn = errors.New("the stand-in is broken")
+)
+
+// How the server and the worker of a test behave.
+const (
+	answers  = iota // As they should.
+	refuses         // 401, or no worker.
+	breaks          // 503.
+	holds           // Nothing until the test says so.
+	hasEnded        // The instance is over.
+)
 
 // issuedToken is what the server knows about a token that it signed.
 type issuedToken struct {
@@ -61,8 +75,10 @@ type identityServer struct {
 	clock     serverlink.Clock
 	authority *spiffetest.Authority
 
+	how atomic.Int32 //exhaustruct:optional
 	// epoch is the server's time when the test's clock stood at nothing, so that its 24 hours pass with that clock.
-	epoch time.Time
+	epoch   time.Time
+	release chan struct{} // Lets one held request go.
 
 	mu     sync.Mutex //exhaustruct:optional
 	issued map[string]issuedToken
@@ -71,7 +87,7 @@ type identityServer struct {
 
 // Token is as [workloadapi.Proofs] says, with the end of a token by the test's clock.
 func (s *identityServer) Token(
-	_ context.Context, authorization secrets.Bytes, audience identity.Audience,
+	ctx context.Context, authorization secrets.Bytes, audience identity.Audience,
 ) (workloadapi.Proof, error) {
 	var none workloadapi.Proof
 
@@ -82,11 +98,16 @@ func (s *identityServer) Token(
 	known, found := s.issued[value]
 	s.mu.Unlock()
 
+	err := s.misbehave(ctx, value)
+	if err != nil {
+		return none, err
+	}
+
 	if !found || known.audience != audience || s.clock.Now() >= known.end {
 		return none, workloadapi.ErrProofRefused
 	}
 
-	err := s.checkForm(value, audience)
+	err = s.checkForm(value, audience)
 	if err != nil {
 		return none, err
 	}
@@ -102,6 +123,10 @@ func (s *identityServer) Token(
 func (s *identityServer) Current(
 	context.Context, string, int64,
 ) (workloads.CurrentInstance, error) {
+	if s.how.Load() == hasEnded {
+		return workloads.CurrentInstance{}, workloads.ErrInstanceNotCurrent
+	}
+
 	return workloads.CurrentInstance{
 		ID:           "instance_1",
 		ProjectID:    "project_1",
@@ -173,6 +198,25 @@ func (s *identityServer) mint(
 	return value, lifetime
 }
 
+// misbehave does what the test has told the server to do with a request. Its errors quote the token, which mustn't
+// reach the caller.
+func (s *identityServer) misbehave(ctx context.Context, value string) error {
+	switch s.how.Load() {
+	case refuses:
+		return fmt.Errorf("%w: %s %s", workloadapi.ErrProofRefused, startText, value)
+	case breaks:
+		return fmt.Errorf("%w: %s %s", errStandIn, startText, value)
+	case holds:
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return fmt.Errorf("a held request: %w", context.Cause(ctx))
+		}
+	}
+
+	return nil
+}
+
 // checkForm runs the server's own checks of a token, unless the test moved the times that the token claims.
 func (s *identityServer) checkForm(value string, audience identity.Audience) error {
 	_, err := spiffe.CheckWorkloadToken(
@@ -199,6 +243,19 @@ func (s *identityServer) token(value string) issuedToken {
 	defer s.mu.Unlock()
 
 	return s.issued[value]
+}
+
+// every returns each token that the server signed.
+func (s *identityServer) every() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	all := make([]string, 0, len(s.issued))
+	for value := range s.issued {
+		all = append(all, value)
+	}
+
+	return all
 }
 
 // wire is what the identity dials through. A cut one has no connection, as with a server that restarts.
@@ -262,8 +319,10 @@ func (w *wire) mend() {
 
 // glance is what an identity has, as seen between two of its steps.
 type glance struct {
-	now                time.Duration //exhaustruct:optional
-	dialing, connected bool          //exhaustruct:optional
+	now                        time.Duration //exhaustruct:optional
+	flight, dialing, connected bool          //exhaustruct:optional
+	until, renewAt, sent       time.Duration //exhaustruct:optional
+	token                      spiffe.Secret //exhaustruct:optional
 }
 
 // watched is a clock that also looks at the identity each time it waits, which its own goroutine does between two
@@ -292,7 +351,13 @@ func (w *watched) After(wait time.Duration) <-chan time.Time {
 
 func (w *watched) look(subject *Identity) {
 	seen := glance{
-		now: w.Now(), dialing: subject.link.dialing != nil, connected: subject.link.conn != nil,
+		now: w.Now(), flight: subject.flight != nil, dialing: subject.link.dialing != nil,
+		connected: subject.link.conn != nil, until: subject.until, renewAt: subject.renewAt,
+		token: subject.token,
+	}
+
+	if subject.flight != nil {
+		seen.sent = subject.flight.sent
 	}
 
 	w.mu.Lock()
@@ -313,6 +378,7 @@ func (w *watched) latest() (glance, <-chan struct{}) {
 // failer is what a test and a run of rapid have.
 type failer interface {
 	Fatalf(format string, args ...any)
+	Errorf(format string, args ...any)
 }
 
 type identityWorld struct {
@@ -414,7 +480,7 @@ func newIdentityWorld(tb testing.TB, fail failer, _ identityOptions) *identityWo
 		stop: nil, close: nil,
 	}
 	made.server = &identityServer{
-		tb: tb, clock: clock, authority: made.authority,
+		tb: tb, clock: clock, authority: made.authority, release: make(chan struct{}),
 		issued: map[string]issuedToken{}, epoch: time.Now().Add(-clock.Now()),
 	}
 	serving, stopServing := context.WithCancel(context.Background())
@@ -487,6 +553,66 @@ func (w *identityWorld) until(what string, done func(glance) bool) {
 				what,
 				seen,
 				w.log.String(),
+			)
+
+			return
+		}
+	}
+}
+
+// idle says that the identity has done all that's due, apart from waiting for a server or a worker that hangs.
+func (w *identityWorld) idle(seen glance) bool {
+	switch {
+	case seen.now != w.clock.Now() || seen.dialing:
+		return false
+	case !seen.flight:
+		return true
+	case w.server.how.Load() != holds:
+		return false
+	}
+
+	calls := w.server.requests()
+
+	return len(calls) > 0 && calls[len(calls)-1].at >= seen.sent // It has reached the server.
+}
+
+// pass moves the clock on by at least a second, and waits until the identity has done what was due.
+func (w *identityWorld) pass(by time.Duration) {
+	w.clock.Advance(by)
+	w.until("the identity is idle", w.idle)
+}
+
+// elapse passes this much time in steps.
+func (w *identityWorld) elapse(all, step time.Duration) {
+	for gone := time.Duration(0); all-gone >= time.Second; gone += step {
+		w.pass(min(step, all-gone))
+	}
+}
+
+// eventually moves the clock on in steps of a second or more until done says so.
+func (w *identityWorld) eventually(what string, step time.Duration, done func() bool) {
+	late := time.Now().Add(patience)
+
+	for !done() {
+		if time.Now().After(late) {
+			w.fail.Fatalf("it didn't happen: %s; the identity logged:\n%s", what, w.log.String())
+
+			return
+		}
+
+		w.pass(step)
+		time.Sleep(time.Millisecond) // What the identity has started gets to run.
+	}
+}
+
+// noTokenIn fails if a text has a token that the server signed.
+func (w *identityWorld) noTokenIn(where, text string) {
+	for _, value := range w.server.every() {
+		if strings.Contains(text, value) {
+			w.fail.Errorf(
+				"a token is in %s: %s",
+				where,
+				strings.ReplaceAll(text, value, "THE-TOKEN"),
 			)
 
 			return
