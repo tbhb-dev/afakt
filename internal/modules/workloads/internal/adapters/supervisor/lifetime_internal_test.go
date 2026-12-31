@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -293,7 +294,10 @@ func runFixtureParent() error {
 		proxyproc.KillWithParent(cmd)
 	}
 
-	proxy, guests, err := launchProxy(ctx, cmd, "instance", links, control, document)
+	// The two cases run at once, so each names a sandbox of its own, as each instance does.
+	instance := "lifetime-" + strconv.Itoa(os.Getpid())
+
+	proxy, guests, err := launchProxy(ctx, cmd, instance, links, control, document)
 	if err != nil {
 		return err
 	}

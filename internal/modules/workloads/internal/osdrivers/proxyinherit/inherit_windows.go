@@ -60,7 +60,7 @@ func Inherit(described []byte) (net.Listener, net.Listener, net.Conn, error) {
 
 	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Guests == 0 ||
 		said.Control == 0 || said.Servers == 0 {
-		return nil, nil, nil, fmt.Errorf("the supervisor's pipes: %w", errNoLinks)
+		return nil, nil, nil, fmt.Errorf("the guest's connections: %w", errNoLinks)
 	}
 
 	control := sockets.NewChannel(windows.Handle(said.Control), "supervisor")
