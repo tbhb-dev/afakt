@@ -180,10 +180,15 @@ func tokenKeyErrors(t *testing.T, server *server) []error {
 	issuer := server.start(t)
 	lost := tokenItem + server.signs(t, issuer)
 
-	// The store's key isn't the row's, and then the store has none.
-	err := server.keys.Delete(t.Context(), lost)
+	// The store's key isn't the row's, and then the store has none. The recorder makes the
+	// other one, so that the search has it too.
+	other, err := server.pki.NewKey()
 	if err == nil {
-		_, err = server.keys.Put(t.Context(), lost, otherKey(t))
+		err = server.keys.Delete(t.Context(), lost)
+	}
+
+	if err == nil {
+		_, err = server.keys.Put(t.Context(), lost, other.Reveal())
 	}
 
 	if err != nil {
