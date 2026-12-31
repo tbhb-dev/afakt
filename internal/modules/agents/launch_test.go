@@ -47,10 +47,18 @@ func TestLaunchWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	secret := "hidden"
+
 	for field, git := range map[string]*workloads.JobGit{
-		"workspace.git":            nil,
-		"workspace.git.repository": {Repository: "https://someone:hidden@example.test/widgets.git"},
-		"workspace.git.ref":        {Repository: "https://example.test/widgets.git", Ref: "--hidden"},
+		"workspace.git": nil,
+		"workspace.git.repository": {
+			Repository: "https://someone:" + secret + "@example.test/widgets.git",
+			Ref:        "", Branch: "", CreateBranch: false,
+		},
+		"workspace.git.ref": {
+			Repository: "https://example.test/widgets.git",
+			Ref:        "--" + secret, Branch: "", CreateBranch: false,
+		},
 	} {
 		named.Workspace = &workloads.JobWorkspace{Git: git}
 		got := named.Validate()

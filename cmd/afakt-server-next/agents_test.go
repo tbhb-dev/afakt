@@ -80,19 +80,7 @@ func TestAgentLaunchWholeProgram(t *testing.T) {
 func runLaunchOnStandIn(t *testing.T, apiSocket, linkSocket string) string {
 	t.Helper()
 
-	api, err := sdk.New(workloadSocket(apiSocket))
-	if err != nil {
-		t.Fatal(err)
-
-		return ""
-	}
-
-	people, err := workloads.NewClientWithResponses(api.URL(), workloads.WithHTTPClient(api))
-	if err != nil {
-		t.Fatal(err)
-
-		return ""
-	}
+	people := workloadsClient(t, apiSocket)
 
 	work, err := worker.New(workloadSocket(linkSocket))
 	if err != nil {
@@ -111,12 +99,7 @@ func runLaunchOnStandIn(t *testing.T, apiSocket, linkSocket string) string {
 		return ""
 	}
 
-	receipt := claimed.JSON200.Receipt
-	if receipt.StdinContent == nil || receipt.StdinContent.Size != len(launchPrompt) ||
-		strings.Contains(strings.Join(receipt.Command, " "), launchPrompt) ||
-		receipt.Workspace == nil || receipt.Workspace.Git.Repository != launchRepository {
-		t.Fatalf("the receipt is %+v", receipt)
-	}
+	checkLaunchReceipt(t, claimed.JSON200.Receipt)
 
 	input, err := work.ReadWorkloadInstanceInputWithResponse(t.Context(), record.FirstInstanceID,
 		&worker.ReadWorkloadInstanceInputParams{
@@ -133,6 +116,35 @@ func runLaunchOnStandIn(t *testing.T, apiSocket, linkSocket string) string {
 	return record.Id
 }
 
+// workloadsClient reads workloads on the API's socket, as a person does.
+func workloadsClient(t *testing.T, apiSocket string) *workloads.ClientWithResponses {
+	t.Helper()
+
+	api, err := sdk.New(workloadSocket(apiSocket))
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	people, err := workloads.NewClientWithResponses(api.URL(), workloads.WithHTTPClient(api))
+	if err != nil {
+		panic(err)
+	}
+
+	return people
+}
+
+// checkLaunchReceipt checks that the worker gets the prompt as stored input, and
+// the launch's repository.
+func checkLaunchReceipt(t *testing.T, receipt *worker.InstanceClaimReceipt) {
+	t.Helper()
+
+	if receipt.StdinContent == nil || receipt.StdinContent.Size != len(launchPrompt) ||
+		strings.Contains(strings.Join(receipt.Command, " "), launchPrompt) ||
+		receipt.Workspace == nil || receipt.Workspace.Git.Repository != launchRepository {
+		t.Fatalf("the receipt is %+v", receipt)
+	}
+}
+
 // awaitWorkload waits for the launch's workflow to create the one workload.
 func awaitWorkload(t *testing.T, client *workloads.ClientWithResponses) workloads.Workload {
 	t.Helper()
@@ -143,7 +155,8 @@ func awaitWorkload(t *testing.T, client *workloads.ClientWithResponses) workload
 	defer cancel()
 
 	for {
-		page, err := client.ListWorkloadsWithResponse(ctx, &workloads.ListWorkloadsParams{})
+		page, err := client.ListWorkloadsWithResponse(ctx,
+			&workloads.ListWorkloadsParams{Limit: nil, After: nil})
 		if err != nil || page == nil || page.JSON200 == nil {
 			t.Fatalf("list the workloads: %v", err)
 
@@ -151,14 +164,7 @@ func awaitWorkload(t *testing.T, client *workloads.ClientWithResponses) workload
 		}
 
 		if len(page.JSON200.Workloads) == 1 {
-			record, err := client.GetWorkloadWithResponse(ctx, page.JSON200.Workloads[0].Id)
-			if err != nil || record == nil || record.JSON200 == nil {
-				t.Fatalf("read the workload: %v", err)
-
-				return missing
-			}
-
-			return *record.JSON200
+			return readWorkload(t, client, page.JSON200.Workloads[0].Id)
 		}
 
 		select {
@@ -169,6 +175,23 @@ func awaitWorkload(t *testing.T, client *workloads.ClientWithResponses) workload
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+func readWorkload(
+	t *testing.T, client *workloads.ClientWithResponses, workloadID string,
+) workloads.Workload {
+	t.Helper()
+
+	var missing workloads.Workload
+
+	record, err := client.GetWorkloadWithResponse(t.Context(), workloadID)
+	if err != nil || record == nil || record.JSON200 == nil {
+		t.Fatalf("read the workload: %v", err)
+
+		return missing
+	}
+
+	return *record.JSON200
 }
 
 // createLaunchProfile saves a sign-in of Claude Code and a profile of it.

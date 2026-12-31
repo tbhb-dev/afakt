@@ -590,30 +590,6 @@ func verifyTrust(t *testing.T, create workloads.GuestContainer) {
 	}
 }
 
-type testGuest struct {
-	guestapi.Operations
-
-	created     chan workloads.GuestContainer
-	exited      chan struct{}
-	output      *testOutput
-	input       *testInput
-	connections chan *testConnection
-	accepted    chan *testConnection
-
-	// What the guest answers to workspace.hydrate, and what it was asked.
-	workspace workloads.WorkspaceStatus
-	refusal   error
-	hydrated  chan workloads.GuestHydration
-}
-
-func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
-	var process testProcess
-
-	process.exited, process.input = g.exited, g.input
-
-	return workloads.GuestTask{Process: process, Output: g.output}, nil
-}
-
 func (g *testGuest) Hello(context.Context) error               { return nil }
 func (g *testGuest) SetClock(context.Context, time.Time) error { return nil }
 func (g *testGuest) Health(context.Context) (workloads.GuestHealth, error) {
