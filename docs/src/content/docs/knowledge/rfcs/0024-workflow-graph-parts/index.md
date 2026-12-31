@@ -171,7 +171,7 @@ Before a build, each part has to work from the keyboard with a visible focus. It
 
 | Choice | Decision and reason |
 | --- | --- |
-| Two-set order and parts in each set | The read-only run view gets built first and editing second, with the parts listed under each set, because viewing a run delivers value first and leaves time for the keyboard editing trial |
+| Two-set order and parts in each set | The read-only run view comes first and editing second, with the parts listed under each set, because viewing a run delivers value first and leaves time for the keyboard editing trial |
 | React Flow's credit link on the canvas | The canvas keeps the credit link and styles it with a contrast-checked token, because React Flow has the MIT license and its makers [ask those who remove the link to subscribe](https://reactflow.dev/learn/troubleshooting/remove-attribution) |
 | Selecting a step or route on a phone | Each step and route row is a selectable button that opens its inspector or route editor above the list, because a phone has no room beside the list and placing the panel first keeps the details in view and first in keyboard order |
 | Graphs that outgrow the canvas | The ordered list serves them now, and search comes later, because keeping every step in the page preserves keyboard and screen reader access at ordinary sizes without adding search to the first set |
