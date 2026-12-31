@@ -290,9 +290,13 @@ func (d *delivery) prepare(ctx context.Context, claim workloads.Claim) error {
 // refuse tells the server why the worker doesn't take an instance.
 func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause error) error {
 	refusal := workloads.Refusal{Claim: claim, Reason: domain.PreparationFailed, Message: ""}
+
+	why := cause
 	if unprepared, ok := errors.AsType[workloads.PreparationError](cause); ok {
-		refusal.Reason = unprepared.Reason
+		refusal.Reason, why = unprepared.Reason, unprepared.Cause
 	}
+
+	refusal.Message = domain.ShortText(why.Error())
 
 	d.log.WarnContext(ctx, "the worker doesn't take an instance",
 		"instance", claim.InstanceID, "reason", refusal.Reason, "error", cause)

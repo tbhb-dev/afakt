@@ -5,6 +5,7 @@ package afaktworker
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 
@@ -33,6 +34,30 @@ type HostConfig struct {
 	VMImage string
 }
 
+// CheckDataDir refuses a data folder in which no instance could start, because
+// the paths of their control sockets would be too long.
+func CheckDataDir(dataDir string) error {
+	err := local.CheckFolders(hostFolders(dataDir, ""))
+	if err != nil {
+		return fmt.Errorf("data folder %s is too long for a worker: %w", dataDir, err)
+	}
+
+	return nil
+}
+
+// hostFolders are the folders of the worker with this data folder.
+func hostFolders(dataDir, linkPath string) folders.Folders {
+	var paths folders.Folders
+
+	paths.Assets = dataDir
+	paths.State = filepath.Join(dataDir, "workloads")
+	paths.Cache = filepath.Join(dataDir, "cache")
+	paths.Logs = filepath.Join(dataDir, "logs")
+	paths.Runtime, paths.Link = filepath.Join(dataDir, "run"), linkPath
+
+	return paths
+}
+
 // Connect wires the named worker to its implementation of the host and server ports.
 func Connect(
 	ctx context.Context,
@@ -40,14 +65,7 @@ func Connect(
 	wire *worker.ClientWithResponses,
 	log *slog.Logger,
 ) *Module {
-	var paths folders.Folders
-
-	paths.Assets = cfg.DataDir
-	paths.State = filepath.Join(cfg.DataDir, "workloads")
-	paths.Cache = filepath.Join(cfg.DataDir, "cache")
-	paths.Logs = filepath.Join(cfg.DataDir, "logs")
-	paths.Runtime, paths.Link = filepath.Join(cfg.DataDir, "run"), cfg.LinkPath
-
+	paths := hostFolders(cfg.DataDir, cfg.LinkPath)
 	reserve := workloads.DefaultConfig()
 
 	return New(Deps{

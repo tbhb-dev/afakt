@@ -32,6 +32,19 @@ func RefuseInstance(
 	return after
 }
 
+// Explain returns an instance that ended on its worker with the worker's words
+// for why, such as where the log of a failed boot is. Words for another reason
+// than the one that the instance ended with change nothing.
+func Explain(instance InstanceRecord, worker string, result workloads.Result) InstanceRecord {
+	after := instance
+	if result.Message != "" && result.Reason != "" && instance.Reason == result.Reason {
+		after.RefusedBy, after.RefusalReason = worker, result.Reason
+		after.RefusalMessage = CleanText(result.Message)
+	}
+
+	return after
+}
+
 // Withdraw takes a reservation back and frees its room. The instance keeps its age.
 func Withdraw(instance InstanceRecord) InstanceRecord {
 	if instance.State == workloads.InstanceReserved {

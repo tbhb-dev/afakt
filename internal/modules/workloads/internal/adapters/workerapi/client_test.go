@@ -211,13 +211,16 @@ func TestClaim(t *testing.T) {
 func TestMessages(t *testing.T) {
 	t.Parallel()
 
+	const words = `{"message":"its log is /logs/a.failed.log",`
+
 	lost := `{"reason":"Lost","startedAt":"` + stamp + `","finishedAt":"` + stamp + `",
 		"stdout":{"size":8,"missing":true},"stderr":{"size":0,"missing":false}}`
 	payloads := map[string]string{
 		instancePath + "/refusal": `{"id":"worker","run":2,"reservation":5,"reason":"ImageNotFound",` +
 			`"message":"image missing"}`,
 		instancePath + "/outcome": `{"id":"worker","run":2,"reservation":5,"result":` + lost + `}`,
-		instancePath + "/end":     `{"id":"worker","run":2,"reservation":5,"creationMarker":true,"result":` + lost + `}`,
+		instancePath + "/end": `{"id":"worker","run":2,"reservation":5,"creationMarker":true,` +
+			`"result":` + strings.Replace(lost, `{`, words, 1) + `}`,
 	}
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
 		checkRoute(t, req, http.MethodPost, req.URL.Path)
@@ -233,13 +236,16 @@ func TestMessages(t *testing.T) {
 	result.Reason, result.StartedAt, result.FinishedAt = workloads.LostReason, at, at
 	result.Stdout = workloads.ResultStream{Size: 8, Missing: true}
 
+	explained := result
+	explained.Message = "its log is /logs/a.failed.log"
+
 	err := errors.Join(
 		client.Refuse(
 			ctx,
 			workloads.Refusal{Claim: claim, Reason: "image-not-found", Message: "image missing"},
 		),
 		client.Outcome(ctx, workloads.OutcomeReport{Claim: claim, Result: result}),
-		client.End(ctx, workloads.EndReport{Claim: claim, Result: result, CreationMarker: true}),
+		client.End(ctx, workloads.EndReport{Claim: claim, Result: explained, CreationMarker: true}),
 	)
 	if err != nil {
 		t.Fatal(err)

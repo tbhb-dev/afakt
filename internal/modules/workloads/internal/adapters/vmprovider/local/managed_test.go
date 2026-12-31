@@ -264,7 +264,7 @@ func TestServerRoundTrip(t *testing.T) {
 	mustOK(t, server.Cause(t.Context(), instance, workloads.Cause{
 		Reason: workloads.StoppedReason,
 		At:     time.Now().UTC().Round(0),
-		Grace:  time.Second,
+		Grace:  time.Second, Message: "",
 	}))
 
 	instance = server.Scan(t.Context()).Instances[0]

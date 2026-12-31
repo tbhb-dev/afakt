@@ -37,6 +37,12 @@ type Server struct {
 	VMImage string
 }
 
+// CheckFolders reports folders in which no instance could start, because the path
+// of a control socket there would be too long.
+func CheckFolders(paths folders.Folders) error {
+	return errors.Join(managed(paths).CheckControlPath())
+}
+
 // Scan looks at each folder, and changes nothing. A list that may lack an instance
 // says why.
 func (s Server) Scan(ctx context.Context) workloads.Folders {

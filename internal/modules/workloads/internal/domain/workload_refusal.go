@@ -52,6 +52,24 @@ func RetryDelay(refusals int) time.Duration {
 	return delay
 }
 
+// keptHead is how much of the start of a text [ShortText] keeps.
+const keptHead = 60
+
+// ShortText cuts text from the middle until it has at most [MaxRefusalText]
+// characters, because a worker's error ends with the path of its log.
+func ShortText(text string) string {
+	const gap = " ... "
+
+	runes := []rune(strings.ToValidUTF8(text, " "))
+	if len(runes) <= MaxRefusalText {
+		return string(runes)
+	}
+
+	tail := MaxRefusalText - keptHead - len(gap)
+
+	return string(runes[:keptHead]) + gap + string(runes[len(runes)-tail:])
+}
+
 // CleanText makes a worker's text safe to store and to show. Each control and
 // format character, and each line break, becomes a space, and it keeps at most
 // [MaxRefusalText] characters.

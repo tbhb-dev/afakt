@@ -470,6 +470,7 @@ func checkWorkerLifecycle(
 	result := worker.InstanceResult{
 		ExitCode:   &exitCode,
 		Reason:     nil,
+		Message:    nil,
 		StartedAt:  nil,
 		FinishedAt: nil,
 		Stdout:     worker.InstanceStreamResult{Size: 6, Missing: false},

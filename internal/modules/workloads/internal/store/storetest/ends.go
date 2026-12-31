@@ -54,6 +54,7 @@ func checkEnds(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	checkRepeatedEnd(t, fixture)
+	checkExplainedEnd(t, fixture)
 	checkEndAroundOutcome(t, fixture)
 	checkAbsentOutput(t, fixture)
 	checkEndsAtOnce(t, fixture)
@@ -96,6 +97,27 @@ func checkRepeatedEnd(t *testing.T, fixture *lifecycle) {
 	if state := fixture.read(ctx, t, newer).State; state != workloads.InstanceClaimed ||
 		fixture.room(ctx, t, mine) != 1 {
 		t.Errorf("the newer instance is %s", state)
+	}
+}
+
+// An end after a failed boot keeps the worker's words, such as where its log is.
+func checkExplainedEnd(t *testing.T, fixture *lifecycle) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine := fixture.worker(t)
+	instance := fixture.claimed(ctx, t, mine)
+
+	var result workloads.Result
+
+	result.Reason, result.Message = workloads.BootFailedReason, "its log is /logs/a.failed.log"
+	must(t, fixture.end(ctx, mine.claim(instance), result))
+
+	got := fixture.read(ctx, t, instance)
+	if got.Outcome != workloads.OutcomeFailed || got.Reason != workloads.BootFailedReason ||
+		got.RefusalReason != got.Reason || got.RefusedBy != mine.report.Name ||
+		got.RefusalMessage != result.Message {
+		t.Errorf("got %+v", got)
 	}
 }
 

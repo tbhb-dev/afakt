@@ -173,7 +173,8 @@ func restartWithLateCause(
 	// A stop writer could have read the folder before the supervisor recorded
 	// the loss. The cause on disk still comes after the finish time.
 	record.Folder.Cause = &workloads.Cause{
-		Reason: workloads.StoppedReason, At: record.Folder.FinishedAt.Add(time.Second), Grace: 0,
+		Reason: workloads.StoppedReason, At: record.Folder.FinishedAt.Add(time.Second),
+		Grace: 0, Message: "",
 	}
 	saveWorkerRecords(t, record)
 
@@ -221,7 +222,7 @@ func TestWorkerRecoversMarkerWithoutStart(t *testing.T) {
 				instance.Cause = &workloads.Cause{
 					Reason: workloads.StoppedReason,
 					At:     time.Now(),
-					Grace:  0,
+					Grace:  0, Message: "",
 				}
 			}
 		}
@@ -431,6 +432,7 @@ func TestWorkerRefusesFailedPreparation(t *testing.T) {
 	workerPass(t, loop, &claim)
 
 	if server.refusal.Claim != claim || server.refusal.Reason != workloads.ImageReason ||
+		server.refusal.Message != errWorkerFixture.Error() ||
 		len(disk.Scan(t.Context()).Instances) != 0 || len(server.claims) != 0 {
 		t.Fatalf("refusal %+v, claims %v", server.refusal, server.claims)
 	}

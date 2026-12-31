@@ -294,6 +294,9 @@ type InstanceResult struct {
 	// FinishedAt When the main process ended, in RFC 3339.
 	FinishedAt *string `json:"finishedAt,omitempty"`
 
+	// Message The worker's own words for the reason, such as why a boot failed and where on the worker's host its log is. The server keeps no control characters of it.
+	Message *string `json:"message,omitempty"`
+
 	// Reason Why the instance ended. DeadlineExceeded, Stopped, and Lost are what the host saw, and count in place of an exit status.
 	Reason *string `json:"reason,omitempty"`
 

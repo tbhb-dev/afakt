@@ -34,7 +34,7 @@ func (p Provider) Cause(instance workloads.Folder, cause workloads.Cause) error 
 
 	record := caused{
 		ManagedInstance: identity, Reason: cause.Reason, At: cause.At.UTC().Round(0),
-		Grace: cause.Grace,
+		Grace: cause.Grace, Message: cause.Message,
 	}
 
 	return writeFirst(p.records, instance.Dir, causeRecord, record)
@@ -75,7 +75,9 @@ func readCause(dir string, instance ManagedInstance) (*workloads.Cause, error) {
 		return nil, fmt.Errorf("record %s of %s: %w", causeRecord, dir, errContradiction)
 	}
 
-	return &workloads.Cause{Reason: record.Reason, At: record.At, Grace: record.Grace}, nil
+	return &workloads.Cause{
+		Reason: record.Reason, At: record.At, Grace: record.Grace, Message: record.Message,
+	}, nil
 }
 
 // Stop ends the virtual machine of the instance, with grace between TERM and KILL

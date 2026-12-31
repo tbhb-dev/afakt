@@ -346,7 +346,8 @@ func outcomeCases() []outcomeCase {
 			instance: endedInstance(workloads.WorkloadInstanceOutcomeFailed, 137, ""),
 			missing:  true,
 			wantCode: 137,
-			wantErr:  "error: output-missing: Some output from the workload was lost.\n",
+			wantErr: "error: output-missing: Some output from the workload was lost. Also, " +
+				"if nobody killed the command, the workload may have run out of memory: it has 4GiB.\n",
 		},
 		{
 			name:     "child exit 0 with missing output",

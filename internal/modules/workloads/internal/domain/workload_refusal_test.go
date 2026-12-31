@@ -12,6 +12,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
@@ -70,4 +71,56 @@ func TestCleanText(t *testing.T) {
 			run.Fatalf("got %q", got)
 		}
 	})
+}
+
+// A worker's error ends with the path of its log, which a long cause mustn't cut off.
+func TestShortText(t *testing.T) {
+	t.Parallel()
+
+	short := strings.Repeat("é", domain.MaxRefusalText)
+	if got := domain.ShortText(short); got != short {
+		t.Errorf("cut a text that fits: %q", got)
+	}
+
+	const path = ": its log is /data/logs/0123456789abcdef01234567.failed.log"
+
+	got := domain.ShortText("the workload ended: " + strings.Repeat("é", 400) + path)
+	if utf8.RuneCountInString(got) != domain.MaxRefusalText ||
+		!strings.HasPrefix(got, "the workload ended: ") || !strings.HasSuffix(got, path) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestExplain(t *testing.T) {
+	t.Parallel()
+
+	const (
+		words  = "its log is /logs/a\x1b.failed.log"
+		failed = "boot-failed"
+	)
+
+	for name, test := range map[string]struct {
+		reason, message, ended, want string
+	}{
+		"a failed boot":  {failed, words, failed, "its log is /logs/a .failed.log"},
+		"no words":       {failed, "", failed, ""},
+		"no reason":      {"", words, "", ""},
+		"another reason": {failed, words, "stopped", ""},
+	} {
+		var (
+			instance domain.InstanceRecord
+			result   workloads.Result
+		)
+
+		instance.Reason = test.ended
+		result.Reason, result.Message = test.reason, test.message
+
+		got := domain.Explain(instance, "w1", result)
+		if got.RefusalMessage != test.want ||
+			test.want != "" && (got.RefusedBy != "w1" || got.RefusalReason != test.reason) ||
+			test.want == "" && (got.RefusedBy != "" || got.RefusalReason != "") {
+			t.Errorf("%s: got %q by %q for %q", name, got.RefusalMessage, got.RefusedBy,
+				got.RefusalReason)
+		}
+	}
 }

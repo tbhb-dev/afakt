@@ -21,7 +21,10 @@ go_library(
 
 go_test(
     name = "run_test",
-    srcs = ["run_test.go"],
+    srcs = [
+        "diagnostics_test.go",
+        "run_test.go",
+    ],
     deps = [
         ":run",
         "//internal/platform/cli",

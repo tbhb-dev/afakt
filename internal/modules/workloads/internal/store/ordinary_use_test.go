@@ -172,7 +172,7 @@ func TestOrdinaryUse(t *testing.T) {
 	noError(t, claims.ConfirmEnd(ctx, workloads.EndReport{
 		Claim: claim, CreationMarker: true,
 		Result: workloads.Result{
-			ExitCode: nil, Reason: workloads.StoppedReason,
+			ExitCode: nil, Reason: workloads.StoppedReason, Message: "",
 			StartedAt: time.Time{}, FinishedAt: time.Time{},
 			Stdout: workloads.ResultStream{Size: size, Missing: false},
 			Stderr: workloads.ResultStream{Size: 0, Missing: false},

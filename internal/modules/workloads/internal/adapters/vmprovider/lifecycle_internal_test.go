@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -387,6 +388,23 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 
 	if reason := storedCause(t, instance.Dir); reason != workloads.BootFailedReason {
 		t.Errorf("cause = %q, want %q", reason, workloads.BootFailedReason)
+	}
+
+	checkReportedLog(t, provider)
+}
+
+// checkReportedLog expects that the worker's report has where the log of a failed
+// boot is, for the person who ran the command.
+func checkReportedLog(t *testing.T, provider Provider) {
+	t.Helper()
+
+	ended := onlyInstance(t, provider)
+	ended.Gone = true
+
+	result, decided := ended.Result()
+	if !decided || result.Reason != workloads.BootFailedReason ||
+		!strings.HasSuffix(result.Message, filepath.Base(provider.failedLog(ended.Dir))) {
+		t.Errorf("result = %+v, decided %t", result, decided)
 	}
 }
 

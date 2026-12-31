@@ -267,7 +267,7 @@ func (p Provider) Received(instance workloads.Folder, answer workloads.ClaimAnsw
 	}
 
 	return p.Cause(instance, workloads.Cause{
-		Reason: reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace,
+		Reason: reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace, Message: "",
 	})
 }
 

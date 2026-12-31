@@ -524,7 +524,7 @@ func finishTestInstance(
 	at := time.Now().UTC().Format(time.RFC3339)
 	result := worker.InstanceResult{
 		ExitCode: new(0), StartedAt: &at, FinishedAt: &at,
-		Reason: nil,
+		Reason: nil, Message: nil,
 		Stdout: worker.InstanceStreamResult{Size: offset, Missing: false},
 		Stderr: worker.InstanceStreamResult{Size: 0, Missing: false},
 	}

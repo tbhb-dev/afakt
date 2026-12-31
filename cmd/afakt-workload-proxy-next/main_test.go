@@ -10,13 +10,30 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 const madeUp = "a-made-up-value"
+
+// The proxy looks for the guest's connection at descriptor 3, and closes it. On
+// macOS, Go's runtime can hold that descriptor itself, so the tests take it before
+// anything else does.
+var _ = reserveDescriptor()
+
+func reserveDescriptor() error {
+	file, err := os.Open(os.DevNull)
+	if err == nil {
+		// The timer keeps the file, and with it the descriptor, while the tests run.
+		time.AfterFunc(time.Hour, func() { _ = file.Close() })
+	}
+
+	return err
+}
 
 func started(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()

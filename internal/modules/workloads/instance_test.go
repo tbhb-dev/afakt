@@ -29,10 +29,10 @@ func everyFolder() []workloads.Folder {
 		func(f *workloads.Folder) { f.ExitCode, f.FinishedAt = new(3), time.Unix(200, 0) },
 		func(f *workloads.Folder) { f.FinishedAt = time.Unix(200, 0) }, // A loss.
 		func(f *workloads.Folder) {
-			f.Cause = &workloads.Cause{At: time.Unix(150, 0), Reason: workloads.StoppedReason, Grace: 0}
+			f.Cause = &workloads.Cause{At: time.Unix(150, 0), Reason: workloads.StoppedReason, Grace: 0, Message: ""}
 		},
 		func(f *workloads.Folder) {
-			f.Cause = &workloads.Cause{At: time.Unix(250, 0), Reason: workloads.StoppedReason, Grace: 0}
+			f.Cause = &workloads.Cause{At: time.Unix(250, 0), Reason: workloads.StoppedReason, Grace: 0, Message: ""}
 		},
 		func(f *workloads.Folder) { f.Unclaimed = true },
 		func(f *workloads.Folder) { f.Claimed = true },
@@ -454,7 +454,9 @@ func TestFolderEndPrecedesLateStop(t *testing.T) {
 		offset := rapid.IntRange(-10, 10).Draw(run, "finish offset")
 		folder.Gone, folder.Marker = true, true
 		folder.FinishedAt = stoppedAt.Add(time.Duration(offset))
-		folder.Cause = &workloads.Cause{At: stoppedAt, Reason: workloads.StoppedReason, Grace: 0}
+		folder.Cause = &workloads.Cause{
+			At: stoppedAt, Reason: workloads.StoppedReason, Grace: 0, Message: "",
+		}
 
 		if rapid.Bool().Draw(run, "exit code") {
 			folder.ExitCode = new(3)
