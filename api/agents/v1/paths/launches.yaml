@@ -4,7 +4,7 @@
 ---
 post:
   operationId: submitAgentLaunch
-  summary: Launch an agent on a named worker.
+  summary: Launch an agent in a workload.
   description: The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the
     model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding
     the request. Set a request context deadline that allows for these limits when using the Go SDK.
@@ -37,11 +37,11 @@ post:
       description: 'PromptTooLarge or RequestTooLarge: the prompt or request is over its limit.'
     '422':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'ProfileNotReady or UnsupportedRepository: the profile is unavailable or the commit cannot be
-        read.'
+      description: 'ProfileNotReady or UnsupportedRepository: the profile is unavailable, or the request has a
+        repository, which a workload can''t have yet.'
     '503':
-      description: TemporalUnavailable or Cancelled. If Location is present, look up the result there before submitting
-        again.
+      description: TemporalUnavailable, SecretStoreUnavailable, or Cancelled. If Location is present, the server has
+        recorded the launch, so look up the result there before submitting again.
       headers:
         Location:
           description: The path where the caller reads the result of the launch.
