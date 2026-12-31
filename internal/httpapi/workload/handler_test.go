@@ -97,7 +97,8 @@ func TestCredentials(t *testing.T) {
 		"one": {
 			[]workloads.Credential{{
 				Name: "forge", Kind: workloads.GitHubTokenKind,
-				Token: workloads.NewCredentialToken(madeUp),
+				Token:       workloads.NewCredentialToken(madeUp),
+				Placeholder: nil,
 			}},
 			`{"credentials":[{"kind":"github-token","name":"forge","token":"` + madeUp + `"}]}`,
 		},
@@ -308,7 +309,7 @@ func TestAnswerGoSyntax(t *testing.T) {
 
 	answer := workload.GetInstanceCredentials200JSONResponse{
 		Body: api.Credentials{Credentials: api.CredentialList{
-			{Kind: workloads.GitHubTokenKind, Name: secretName, Token: madeUp},
+			{Kind: workloads.GitHubTokenKind, Name: secretName, Token: madeUp, Placeholder: nil},
 		}},
 		Headers: workload.GetInstanceCredentials200ResponseHeaders{CacheControl: "no-store"},
 	}

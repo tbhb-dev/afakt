@@ -7,6 +7,7 @@ package secretgrants
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
@@ -36,3 +37,20 @@ func (t Tokens) GitHubToken(
 		granted[secretName].Text(secrets.GitHubToken.Field()),
 	), nil
 }
+
+// CheckGitHubPlaceholder checks the named secret without granting its token.
+func (t Tokens) CheckGitHubPlaceholder(ctx context.Context, projectID, secretName string) error {
+	err := t.grants.CheckWorkloadPlaceholder(ctx, projectID, secretName)
+	switch {
+	case errors.Is(err, secrets.ErrNotAllowed), errors.Is(err, secrets.ErrNotFound),
+		errors.Is(err, secrets.ErrInvalidName):
+		return workloads.ErrInvalidWorkload
+	case err != nil:
+		return workloads.ErrCredentialsUnavailable
+	default:
+		return nil
+	}
+}
+
+// GitHubPlaceholder makes a fresh substitute for a GitHub token.
+func (t Tokens) GitHubPlaceholder() string { return t.grants.WorkloadPlaceholder(secrets.GitHubToken) }
