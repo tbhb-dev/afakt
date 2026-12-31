@@ -99,7 +99,7 @@ type Instance struct {
 // Outcome says how one instance ended. An empty one isn't known yet.
 type Outcome string
 
-// Only a succeeded start has to have the exit code zero.
+// Only a succeeded instance has to have the exit code zero.
 const (
 	OutcomeSucceeded Outcome = "succeeded"
 	OutcomeFailed    Outcome = "failed"

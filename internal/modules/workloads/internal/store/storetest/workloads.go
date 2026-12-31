@@ -301,7 +301,7 @@ func checkInstances(
 }
 
 // A namespace keeps its keys apart from the other's: the same key is another
-// start there, and no other namespace exists. The workload already has an open
+// instance there, and no other namespace exists. The workload already has an open
 // instance of the first namespace, which it keeps.
 func checkNamespaces(
 	t *testing.T, database *sql.DB, key func(string, string) string, parent string,
