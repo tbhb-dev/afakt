@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -267,6 +268,31 @@ func runFixtureParent() error {
 	}
 
 	return err
+}
+
+// A claim without a command boots the container that the host made from the
+// image's own command.
+func TestSuperviseImageCommand(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	start := fixture.start(ctx, http.StatusOK)
+	start.Receipt.Command = []string{}
+	start.Create.Args = new([]string{"/usr/bin/image-default"})
+
+	booted, err := fixture.supervisor.Supervise(ctx, start)
+	if err != nil || booted == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(booted.Close)
+
+	create := receive(ctx, t, fixture.guest.created)
+	if create == nil || !slices.Equal(create.Args, []string{"/usr/bin/image-default"}) {
+		t.Fatalf("the guest got %+v", create)
+	}
 }
 
 func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {

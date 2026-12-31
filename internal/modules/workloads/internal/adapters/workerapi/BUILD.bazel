@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "workerapi",
+    srcs = [
+        "client.go",
+        "report.go",
+        "starts.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerapi",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/app",
+        "//internal/platform/bytesize",
+        "//sdk/go",
+        "//sdk/go/worker",
+    ],
+)
+
+go_test(
+    name = "workerapi_test",
+    srcs = ["client_test.go"],
+    deps = [
+        ":workerapi",
+        "//internal/modules/workloads",
+        "//sdk/go",
+        "//sdk/go/worker",
+    ],
+)

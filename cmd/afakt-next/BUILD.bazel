@@ -43,6 +43,7 @@ go_binary(
 go_test(
     name = "afakt-next_test",
     srcs = [
+        "configcommands_test.go",
         "main_test.go",
         "process_test.go",
         "server_test.go",

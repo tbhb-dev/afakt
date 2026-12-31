@@ -212,7 +212,8 @@ func (p Provider) machineElsewhere(ctx context.Context, own string) bool {
 }
 
 // spec is what a start boots: the image by exactly its digest, the sizes of the
-// stored workload, and the command of the receipt.
+// stored workload, and the command of the receipt. An empty command runs the
+// image's own.
 func (d due) spec() (workloads.WorkloadSpec, error) {
 	var spec workloads.WorkloadSpec
 
@@ -227,6 +228,7 @@ func (d due) spec() (workloads.WorkloadSpec, error) {
 	spec.Resources.Disks.Scratch = d.intent.Scratch
 	spec.Labels = map[string]string{idLabel: d.intent.Workload}
 	spec.Command = d.claim.Command
+	spec.ImageCommand = len(d.claim.Command) == 0
 
 	return spec, nil
 }
