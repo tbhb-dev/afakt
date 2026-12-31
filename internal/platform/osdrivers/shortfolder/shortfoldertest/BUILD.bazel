@@ -18,6 +18,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
+            "//internal/platform/osdrivers/folders",
             "//internal/platform/osdrivers/shortfolder",
         ],
         "//conditions:default": [],

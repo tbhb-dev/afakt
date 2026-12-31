@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder"
 )
 
@@ -17,6 +18,17 @@ func Data(t *testing.T) string {
 	const prefix = "af"
 
 	folder, err := os.MkdirTemp(shortfolder.Parent(os.TempDir(), prefix), prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A server takes only a folder with the access list that PrepareDirectory sets, and
+	// that sets it only on a folder that it creates.
+	err = os.Remove(folder)
+	if err == nil {
+		err = folders.PrepareDirectory(folder)
+	}
+
 	if err != nil {
 		t.Fatal(err)
 	}

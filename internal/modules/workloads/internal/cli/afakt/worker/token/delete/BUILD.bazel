@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "delete",
+    srcs = ["delete.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/token/delete",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = [
+        "//internal/platform/cli",
+        "//internal/platform/cli/serverfailure",
+        "//internal/platform/cli/shellword",
+        "//sdk/go",
+        "//sdk/go/workers",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)

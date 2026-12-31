@@ -30,12 +30,11 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
                 api = component "API server" "Serves REST and JSON under /api/v1, attach and exec streams, and the event watch. Admits each operation with Cedar. The application code behind it writes the audit records that the operation states (proposed)." "Go, chi"
                 webhooks = component "Webhook receiver" "Takes GitHub's webhooks on a port of its own, checks the signature and publishes an external event." "Go"
                 sessionOwner = component "Session owner" "The ACP client of each agent session it owns. Appends the transcript and fences writer actions." "Go"
-                llmGateway = component "LLM gateway" "Binds each model request to its open launch, records it, adds the secret of the launch's LLM profile and forwards it. Keeps the spend ledger." "Go"
+                llmGateway = component "LLM gateway" "Binds each model request to the instance that sends it, and looks up its launch if there is one. Records it, adds the secret of the LLM profile of the launch, or of the workload's spec without an agent, and forwards it. Keeps the spend ledger." "Go"
                 mcpGateway = component "MCP gateway" "One MCP endpoint per launch, also for afakt's own tools. Freezes the tool table, handles approvals, and decides and records each call." "Go"
-                forgeProxy = component "Forge proxy" "Proposed. Adds a token to the Git requests of a workload, as its credentials allow, such as a fetch or a push of one commit." "Go"
-                connections = component "Connection endpoint" "Accepts worker-server connections and supervisor-server connections. Verifies SVIDs and checks the launch token on each stream from a managed launch. Binds each stream to its launch. Checks and confirms signed audit records (proposed)." "Go"
-                identity = component "Certificate authority" "Issues SPIFFE X.509 SVIDs to servers, workers and workload supervisors." "Go, go-spiffe"
-                secrets = component "Secrets service" "Creates, refreshes and lends secrets. Each type has a provider in the server's code." "Go"
+                connections = component "Connection endpoint" "Accepts the worker-server, supervisor-server and proxy-server connections. Checks who a workload is and that its instance is current, and looks up the launch in the server's records. Takes and acknowledges audit records (proposed)." "Go"
+                identity = component "Certificate authority" "Signs SPIFFE certificates for the server, workers and workloads, and short tokens for one service each." "Go"
+                secrets = component "Secrets service" "Creates, refreshes and lends secrets. Gives out a value for a workload's entry only after checking the right and recording the grant, and signs commits. Each type has a provider in the server's code." "Go"
                 faultManager = component "Fault manager" "Collects fault reports, finds a common cause, starts recovery, gives permits for new work and keeps safe mode." "Go"
                 collector = component "Telemetry collector" "Proposed. Receives telemetry from commands, the web UI, workers, supervisors and the server. Stores or exports it. Agents, the web UI and detectors read it through the server." "Go, OpenTelemetry"
                 workflowsServer = component "Server workflows" "The agent dispatcher, the Workload workflow, the session workflows, the outbox relay, alarm response and the scheduled sweeps." "Go, Temporal SDK"
@@ -49,18 +48,19 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
                 harnessTelemetry = component "Telemetry endpoint" "Proposed. Accepts and limits harness telemetry and supplies the workload identity." "Go, OpenTelemetry"
             }
 
-            supervisor = container "Workload supervisor" "afakt-workload, one process per workload. Holds the VM and the keys, and makes every connection. Never parses guest data. Outlives worker restarts." "Go" {
-                control = component "Workload control" "Serves the control socket. Starts and ends the VM and the proxy, and keeps the lease, the quarantine flag and the logs." "Go"
-                egressMediator = component "Egress mediator" "Resolves each name, checks its addresses against the built-in deny list and then applies Cedar policy. The supervisor dials an address it checked." "Go, Cedar"
+            supervisor = container "Workload supervisor" "afakt-workload, one process per workload. Holds the VM and the keys, and passes the guest's connection to the proxy. Gets the workload's values from the server and keeps no copy. Reads nothing from the guest once the proxy has its sandbox. Outlives worker restarts." "Go" {
+                control = component "Workload control" "Serves the control socket. Starts and ends the VM and the proxy, and passes the proxy its sockets, keys and values. Numbers, stores and sends audit records, and keeps the lease, the quarantine flag and the logs." "Go"
                 driverMacos = component "macOS driver" "Runs the VM with Apple's Virtualization framework (vz)." "Go, cgo" "Driver"
                 driverLinux = component "Linux driver" "Runs the VM in a confined cloud-hypervisor process, without root." "Go" "Driver"
                 driverWindows = component "Windows driver" "Runs the VM with the Host Compute Service (hcs), through a privileged VM service." "Go" "Driver"
             }
 
-            proxy = container "Workload proxy" "afakt-workload-proxy, the confined child of each workload supervisor. Reads everything the guest sends and can't open a file, a socket or a program." "Go" {
-                guestEndpoint = component "Guest endpoint" "Ends the guest-proxy connection: TLS 1.3 that accepts only this guest's client certificate, then HTTP/2 for network, control and tunnels." "Go"
+            proxy = container "Workload proxy" "afakt-workload-proxy, the child of each workload supervisor. Reads everything the guest sends, checks it, connects to sites and adds credentials. Its sandbox, which comes after the first version, refuses files and programs." "Go" {
+                guestEndpoint = component "Guest endpoint" "Ends the guest-proxy connection, which the guest dials. In TLS 1.3, the guest checks the proxy's certificate. Then the guest serves HTTP/2, and the proxy is the client, for network, control and tunnels. From a later step, the guest shows no certificate of its own." "Go"
                 reconcileLoop = component "Reconcile loop" "Compares the spec with the containers. Decides start order, restarts, probes and completion." "Go"
                 proxyEndpoints = component "Proxy endpoints" "End TLS for llm, mcp and api under afakt.internal. The model endpoint serves llm. Both api and mcp require API authentication. mcp also needs the MCP gateway." "Go"
+                egressMediator = component "Egress mediator" "Resolves each name, checks its addresses against the built-in deny list and then applies the network rules. Connects only to an address that it checked." "Go, Cedar"
+                entries = component "Credential entries" "Matches each request at a destination with a credential against the workload's entries, and adds the value. It holds values only in memory." "Go"
             }
 
             guest = container "Workload guest" "An untrusted Linux microVM with one or more containers and no network device. A finished one-off workload has no running instance. Its disks remain until deletion or expiry." "Linux" "Guest" {
@@ -92,14 +92,16 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
         afakt.cli -> afakt.server.api "Calls the API. Command telemetry is proposed." "HTTPS or Unix socket"
         afakt.webUi -> afakt.server.api "Calls and attaches" "HTTPS, SSE, WebSocket"
         forge -> afakt.server.webhooks "Sends webhooks" "HTTPS"
-        afakt.server.forgeProxy -> forge "Fetches repositories and pushes commits" "HTTPS"
+        afakt.server.secrets -> forge "Requests and revokes tokens of a GitHub App" "HTTPS"
         afakt.server.llmGateway -> providers "Forwards model requests" "HTTPS"
         afakt.server.secrets -> providers "Signs in, checks and refreshes with the vendors' own tools" "HTTPS"
         afakt.server.mcpGateway -> mcpUpstreams "Calls tools" "MCP over HTTPS"
         afakt.worker.cache -> registry "Pulls signed images" "OCI"
         afakt.server.collector -> telemetry "Exports telemetry in hosted mode" "OTLP"
-        afakt.supervisor.egressMediator -> internet "Dials allowed destinations" "TCP, UDP"
-        afakt.supervisor.egressMediator -> afakt.worker.harnessTelemetry "Passes harness telemetry" "OTLP"
+        afakt.proxy.egressMediator -> internet "Connects to allowed destinations" "TCP, UDP"
+        afakt.proxy.entries -> forge "Fetches repositories, calls the API and pushes one checked commit" "HTTPS"
+        afakt.proxy.entries -> internet "Sends matching requests with their credential" "HTTPS"
+        afakt.supervisor.control -> afakt.worker.harnessTelemetry "Passes harness telemetry" "OTLP"
         afakt.server -> messaging "Sends alarms and asks for answers" "HTTPS"
         messaging -> operator "Sends a text message, then calls if it's urgent" "Phone"
 
@@ -109,15 +111,15 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
         afakt.server.api -> afakt.server.secrets "Manages secrets" "In process"
         afakt.server.connections -> afakt.server.llmGateway "Hands model requests" "In process"
         afakt.server.connections -> afakt.server.mcpGateway "Hands tool calls" "In process"
-        afakt.server.connections -> afakt.server.forgeProxy "Hands repository fetches" "In process"
+        afakt.server.connections -> afakt.server.secrets "Gets the values of an instance's entries, and signatures" "In process"
         afakt.server.connections -> afakt.server.api "Forwards API requests from af" "In process"
         afakt.server.connections -> afakt.server.sessionOwner "Carries ACP bytes" "In process"
-        afakt.server.connections -> afakt.server.identity "Renews SVIDs" "In process"
+        afakt.server.connections -> afakt.server.identity "Renews certificates and tokens" "In process"
+        afakt.server.connections -> afakt.database "Looks up the current instance, its entries and its bound launch" "SQL"
         afakt.server.connections -> afakt.server.faultManager "Hands fault reports" "In process"
         afakt.server.connections -> afakt.server.collector "Hands telemetry" "In process"
         afakt.server.llmGateway -> afakt.server.secrets "Borrows the profile's secret" "In process"
         afakt.server.mcpGateway -> afakt.server.secrets "Borrows upstream secrets" "In process"
-        afakt.server.forgeProxy -> afakt.server.secrets "Borrows a token" "In process"
         afakt.server.workflowsServer -> afakt.server.faultManager "Asks before new work" "In process"
         afakt.server.faultManager -> afakt.server.workflowsServer "Raises alarms" "In process"
         afakt.server.workflowsServer -> afakt.database "Follows workload and launch records" "SQL"
@@ -136,7 +138,8 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
         afakt.worker.harnessTelemetry -> afakt.server.connections "Passes harness telemetry on" "Worker-server connection: HTTP, mTLS"
         afakt.worker.execution -> afakt.supervisor.control "Starts, adopts and controls" "Control socket"
         afakt.worker.pool -> afakt.supervisor.control "Boots and claims machines" "Control socket"
-        afakt.supervisor.control -> afakt.server.connections "Carries commands, tunnels, credential requests, audit records, faults and telemetry" "Supervisor-server connection: HTTP/2, mTLS"
+        afakt.supervisor.control -> afakt.server.connections "Requests values and network rules, and sends audit records, faults and telemetry" "Supervisor-server connection: HTTP/2, TLS"
+        afakt.proxy.proxyEndpoints -> afakt.server.connections "Sends model requests, signatures and name lookups, and carries tunnels" "Proxy-server connection: HTTP/2, TLS"
         afakt.supervisor.control -> afakt.supervisor.driverMacos "Uses on macOS" "In process"
         afakt.supervisor.control -> afakt.supervisor.driverLinux "Uses on Linux" "In process"
         afakt.supervisor.control -> afakt.supervisor.driverWindows "Uses on Windows" "In process"
@@ -144,12 +147,12 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
         afakt.supervisor.driverMacos -> afakt.guest "Boots" "Virtualization framework"
         afakt.supervisor.driverLinux -> afakt.guest "Boots" "cloud-hypervisor API"
         afakt.supervisor.driverWindows -> afakt.guest "Boots" "Host Compute Service"
-        afakt.supervisor.control -> afakt.proxy "Starts, and copies bytes for" "Pipe"
+        afakt.supervisor.control -> afakt.proxy "Starts, and passes sockets, keys and values" "Pipe"
         afakt.guest.guestAgent -> afakt.proxy.guestEndpoint "Dials" "Guest-proxy connection: TLS 1.3, HTTP/2 over the VM socket"
         afakt.proxy.guestEndpoint -> afakt.proxy.proxyEndpoints "Hands requests to internal names" "In process"
-        afakt.proxy.guestEndpoint -> afakt.supervisor.egressMediator "Passes each name, port and protocol" "Pipe"
+        afakt.proxy.guestEndpoint -> afakt.proxy.egressMediator "Passes each name, port and protocol" "In process"
+        afakt.proxy.egressMediator -> afakt.proxy.entries "Hands over connections to destinations with an entry" "In process"
         afakt.proxy.reconcileLoop -> afakt.proxy.guestEndpoint "Has containers created, started and stopped" "In process"
-        afakt.proxy.proxyEndpoints -> afakt.supervisor.control "Opens streams to the server" "Pipe"
         afakt.guest.s6 -> afakt.guest.guestAgent "Supervises" "Process"
         afakt.guest.s6 -> afakt.guest.containerd "Supervises" "Process"
         afakt.guest.guestAgent -> afakt.guest.containerd "Creates containers and starts processes" "containerd's Go client"
@@ -193,9 +196,9 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
         }
 
         component afakt.server "server" "The components of afakt-server that handle requests and lend secrets." {
-            include afakt.supervisor
+            include afakt.supervisor afakt.proxy
             include afakt.server.api afakt.server.connections afakt.server.sessionOwner afakt.server.identity
-            include afakt.server.llmGateway afakt.server.mcpGateway afakt.server.forgeProxy afakt.server.secrets
+            include afakt.server.llmGateway afakt.server.mcpGateway afakt.server.secrets
             include providers mcpUpstreams forge afakt.secretStore
             autoLayout tb
         }
@@ -210,7 +213,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs workloads in m
         }
 
         component afakt.worker "worker" "The components of afakt-worker." {
-            include *
+            include * afakt.proxy
             exclude afakt.watchdog
             autoLayout lr
         }

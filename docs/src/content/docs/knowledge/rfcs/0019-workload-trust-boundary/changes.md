@@ -123,7 +123,7 @@ The diagrams of these pages change with them.
 
 | What | When | Reason |
 | --- | --- | --- |
-| A sandbox on Linux and macOS that refuses the ports of afakt's own services | No | It would only help after a compromise. [A proposal](index.md#first-version) |
+| A sandbox on Linux that refuses the ports of afakt's own services | No | It would only help after a compromise. [A proposal](index.md#first-version). The profile on macOS refuses the Mac's whole loopback anyway |
 | A value that the proxy requests at its first use | No | The same, and it needs one more message |
 | An authority for certificates that a person added to the host | Later | Until then, a private forge with its own authority can't get a credential |
 | Names from the host's `hosts` file and `.local` names | No | They lead to private addresses, which afakt refuses |

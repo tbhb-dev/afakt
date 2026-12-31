@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 func TestRemoveLeftoverSocket(t *testing.T) {
@@ -36,9 +37,9 @@ func TestRemoveLeftoverSocket(t *testing.T) {
 
 	err = errors.Join(
 		os.WriteFile(other, nil, 0o600),
-		files.RemoveLeftoverSocket(t.Context(), socket),
-		files.RemoveLeftoverSocket(t.Context(), other),
-		files.RemoveLeftoverSocket(t.Context(), "missing"),
+		files.RemoveLeftoverSocket(t.Context(), socket, sockets.Dial),
+		files.RemoveLeftoverSocket(t.Context(), other, sockets.Dial),
+		files.RemoveLeftoverSocket(t.Context(), "missing", sockets.Dial),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +52,10 @@ func TestRemoveLeftoverSocket(t *testing.T) {
 		t.Fatalf("removed an answering socket or another file: %v, %v", answered, kept)
 	}
 
-	err = errors.Join(listener.Close(), files.RemoveLeftoverSocket(t.Context(), socket))
+	err = errors.Join(
+		listener.Close(),
+		files.RemoveLeftoverSocket(t.Context(), socket, sockets.Dial),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

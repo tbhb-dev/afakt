@@ -56,7 +56,12 @@ func TestLaunches(t *testing.T) {
 		t.Context(), "", "", "test", t.TempDir(), slog.New(slog.DiscardHandler),
 	)
 	must(t, err)
-	t.Cleanup(running.Stop)
+	t.Cleanup(func() {
+		err := running.Stop()
+		if err != nil {
+			t.Error(err)
+		}
+	})
 
 	launches := temporal.Launches{Client: running.Client, Queue: queue}
 

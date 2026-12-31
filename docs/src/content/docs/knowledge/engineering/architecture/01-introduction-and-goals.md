@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T06:17:29Z"
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-31"
 tags: [afakt, architecture]
 title: Introduction and goals
 type: Architecture Overview
@@ -26,8 +26,8 @@ The execution layer doesn't model issues, pull requests, or reviews. Workflows f
 
 - **Launches run in a microVM.** A harness never runs as a plain process on a host. The microVM is the security boundary.
 - **Launches go through Temporal.** The API records an agent with its first launch, and workflows drive each launch. The API server never starts a guest or a harness itself.
-- **No ambient credentials.** A guest doesn't contain a real model provider credential or a forge credential. The LLM gateway supplies model credentials outside the guest.
-- **No forge steps inside a launch.** An agent edits its workspace, commits, and writes [results](workloads/input-output.md). The push, the pull request and the review happen outside the launch.
+- **No ambient credentials.** afakt never puts a model credential, or the value of an entry of [`credentials`](../../rfcs/0009-credential-brokering/index.md), into a guest. The LLM gateway adds model credentials in the server, and the workload's proxy adds those of its entries. A site can still repeat a value in an answer, or give the guest a short-lived credential of its own.
+- **No workflow steps inside the maker.** The maker edits its workspace, commits, and writes [results](workloads/input-output.md). The workflow performs its push, pull request, and review outside the maker's workload. A workload may still use its entries, which can include writes through GitHub's API.
 
 A launch runs `headless`, with one prompt and a parsed result, or over the Agent Client Protocol (ACP), where it's open and steerable as a session. Either way, the conversation is an agent session, and afakt keeps its transcript after the launch ends.
 
@@ -35,7 +35,7 @@ A launch runs `headless`, with one prompt and a parsed result, or over the Agent
 
 | Priority | Goal | What it means here |
 | --- | --- | --- |
-| 1 | Isolate | A hostile guest can't affect anything outside its workload. A provider credential never appears in a guest or a log, or on another host, and a revoked worker can't act. |
+| 1 | Isolate | A hostile guest can't affect anything outside its workload. Model credentials and signing keys stay in the server, and afakt doesn't log a credential. A brokered value goes to the workload's trusted proxy, with the [documented risks](../../rfcs/0009-credential-brokering/security.md#limits-of-the-protection) of a compromised proxy or a repeated value. A revoked worker can't act. |
 | 2 | Own once | One owner controls each workload, launch, and session. A stale owner's writes fail after a takeover or a restart, or at an upgrade handover. |
 | 3 | Record | afakt doesn't lose records or fences, or any transcript, and each action has a record. afakt records each model request and tool call before sending it upstream. |
 | 4 | End | An ended launch stops running and loses model access, and its claims end with it. |

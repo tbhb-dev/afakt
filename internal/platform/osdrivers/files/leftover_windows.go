@@ -10,14 +10,12 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
-
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 // A local program answers at once, or refuses at once.
 const answerLimit = time.Second
 
-func removeLeftoverSocket(ctx context.Context, path string) error {
+func removeLeftoverSocket(ctx context.Context, path string, dial Dial) error {
 	const doing = "remove a leftover socket"
 
 	info, err := os.Lstat(path)
@@ -36,7 +34,7 @@ func removeLeftoverSocket(ctx context.Context, path string) error {
 	probe, cancel := context.WithTimeout(ctx, answerLimit)
 	defer cancel()
 
-	conn, err := sockets.Dial(probe, path)
+	conn, err := dial(probe, path)
 	if err == nil {
 		return wrap(doing, conn.Close())
 	}

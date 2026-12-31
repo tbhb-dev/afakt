@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/codexlogin"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
@@ -48,6 +49,10 @@ func TestRefresh(t *testing.T) {
 	for kind := range strings.FieldsSeq("new keep remove cut bytes temp both link temp-link pipe") {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
+
+			if kind == "pipe" && !unixPaths() {
+				t.Skip("Windows keeps no named pipe in a folder")
+			}
 
 			root, runs := t.TempDir(), 0
 
@@ -176,7 +181,8 @@ func TestRefreshEnds(t *testing.T) {
 	mustWrite(t, home, "sleep", "1")
 	mustWrite(t, home, "after", fresh)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	// A new program can be slow to start for the first time, as on Windows.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
 	res, err := fakeProvider(t).Refresh(ctx, home, secrets.TextData("auth", old))
@@ -210,16 +216,11 @@ func TestRefreshRefuses(t *testing.T) {
 func fakeProvider(t *testing.T) *codexlogin.Provider {
 	t.Helper()
 
-	dir, target := t.TempDir(), filepath.Join(t.TempDir(), "codex")
+	file := programs.New().Executable(standIn)
+	dir, target := t.TempDir(), filepath.Join(t.TempDir(), file)
+	testkit.CopyTestProgram(t, target)
 
-	script, err := os.ReadFile("testdata/codex.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	testkit.WriteProgram(t, target, script)
-
-	err = os.Symlink(target, filepath.Join(dir, "codex"))
+	err := os.Symlink(target, filepath.Join(dir, file))
 	if err != nil {
 		t.Fatal(err)
 	}

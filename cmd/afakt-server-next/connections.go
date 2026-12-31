@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/events"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
@@ -96,8 +97,8 @@ func connect(
 // says that no other server has them.
 func removeLeftoverSockets(ctx context.Context, cfg serverConfig) error {
 	err := errors.Join(
-		files.RemoveLeftoverSocket(ctx, cfg.apiSocket()),
-		files.RemoveLeftoverSocket(ctx, cfg.linkSocket()),
+		files.RemoveLeftoverSocket(ctx, cfg.apiSocket(), sockets.Dial),
+		files.RemoveLeftoverSocket(ctx, cfg.linkSocket(), sockets.Dial),
 	)
 	if err != nil {
 		return fmt.Errorf("remove the sockets from before: %w", err)
@@ -112,7 +113,7 @@ func (c connections) close() error {
 	var err error
 
 	if c.workflows.worker != nil {
-		c.workflows.close()
+		err = c.workflows.close()
 	}
 
 	if c.db != nil {

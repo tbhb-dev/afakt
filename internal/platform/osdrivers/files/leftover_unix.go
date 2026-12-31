@@ -8,4 +8,4 @@ package files
 import "context"
 
 // The listener replaces the socket, after checks of its owner and folder.
-func removeLeftoverSocket(context.Context, string) error { return nil }
+func removeLeftoverSocket(context.Context, string, Dial) error { return nil }
