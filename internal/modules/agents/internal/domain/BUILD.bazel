@@ -13,7 +13,6 @@ go_library(
     name = "domain",
     srcs = [
         "command.go",
-        "launch.go",
         "launch_outcome.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/domain",
