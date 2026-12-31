@@ -147,6 +147,10 @@ func start(t *testing.T) *server {
 			Audit:     struct{ workerhttp.Audit }{},
 			Now:       time.Now,
 			Version:   "test",
+			// No test here asks for a token.
+			Instances:         struct{ workerhttp.Instances }{},
+			WorkloadAPIOrigin: "https://workload-api.example.test:8444",
+			VouchClock:        time.Now,
 		},
 	})
 	if err != nil {
