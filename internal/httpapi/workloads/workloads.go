@@ -6,9 +6,7 @@ package workloads
 import (
 	"bytes"
 	"context"
-	"encoding/json/v2"
 	"errors"
-	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,7 +15,6 @@ import (
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
-	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 	api "go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -27,20 +24,9 @@ const (
 	lifetime = 24 * time.Hour
 	// maxRead is the most bytes of output that one read returns.
 	maxRead = 1 << 20
-	// imageField names the image of a create in a problem.
-	imageField = "containers[0].image"
-)
-
-const (
-	// allowPrivateField names the private targets of a create in a problem.
-	allowPrivateField = "allowPrivate"
 )
 
 var digestSpelling = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
-// errRecord means that a stored record can't be read. The decoder's own error
-// could quote a command or the name of a secret.
-var errRecord = errors.New("a stored workload record can't be read")
 
 // CreateWorkload records a workload and its first instance.
 func (h *Handler) CreateWorkload(
@@ -110,14 +96,6 @@ func (h *Handler) ListWorkloads(
 	}
 
 	return result, nil
-}
-
-func invalidPage() error {
-	return problemdetails.New(
-		http.StatusBadRequest,
-		"InvalidRequest",
-		workloads.ErrInvalidWorkloadPage.Error(),
-	)
 }
 
 // GetWorkload returns one workload.
@@ -233,10 +211,6 @@ func (h *Handler) CreateWorkloadInput(
 	return CreateWorkloadInput201JSONResponse(contentRef(ref)), nil
 }
 
-func contentRef(ref workloads.ContentRef) api.WorkloadContentRef {
-	return api.WorkloadContentRef{Id: ref.ID, Size: int(ref.Size), Digest: ref.Digest}
-}
-
 func (h *Handler) view(
 	ctx context.Context, workloadID, instanceID string,
 ) (api.WorkloadInstance, error) {
@@ -258,287 +232,4 @@ func instanceOf(workload, instance string) (string, string, error) {
 	}
 
 	return workloadID, instanceID, nil
-}
-
-func invalid() error {
-	return problemdetails.New(http.StatusBadRequest, "InvalidRequest",
-		"the request isn't valid")
-}
-
-// badField answers an error that one field of a create is to blame for, or nil.
-func badField(err error) error {
-	if unresolved, ok := errors.AsType[*workloads.ImageUnresolvedError](err); ok {
-		return problemdetails.New(http.StatusUnprocessableEntity, "ImageNotResolved",
-			unresolved.Error(), problemdetails.Field{Name: imageField, Detail: unresolved.Reason})
-	}
-
-	if errors.Is(err, workloads.ErrImageReference) {
-		return problemdetails.New(http.StatusBadRequest, "InvalidRequest", err.Error(),
-			problemdetails.Field{Name: imageField, Detail: "can't be read"})
-	}
-
-	if errors.Is(err, workloads.ErrPrivateTarget) {
-		return problemdetails.New(http.StatusBadRequest, "InvalidRequest",
-			allowPrivateField+" "+err.Error(),
-			problemdetails.Field{Name: allowPrivateField, Detail: "isn't such a target"})
-	}
-
-	return nil
-}
-
-// failure answers an error of the module. An error without an answer here is a
-// failure of the server.
-func failure(err error) error {
-	problem := badField(err)
-	if problem != nil {
-		return problem
-	}
-
-	for _, known := range []struct {
-		err          error
-		status       int
-		code, detail string
-	}{
-		{workloads.ErrInvalidWorkload, http.StatusBadRequest, "InvalidRequest", err.Error()},
-		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such workload or instance"},
-		{workloads.ErrWorkloadNameInUse, http.StatusConflict, "NameInUse", "the name is in use"},
-		{
-			workloads.ErrContentNotAvailable, http.StatusUnprocessableEntity,
-			"ContentNotAvailable", "no stored input has the ID, size and digest of stdinContent",
-		},
-		{
-			workloads.ErrContentTooLarge, http.StatusRequestEntityTooLarge,
-			"ContentTooLarge", "an input has at most 8 MiB",
-		},
-		{
-			workloads.ErrContentSize, http.StatusBadRequest,
-			"ContentSizeMismatch", "the body doesn't have that length",
-		},
-		{
-			workloads.ErrContentDigest, http.StatusBadRequest,
-			"ContentDigestMismatch", "the body doesn't have that digest",
-		},
-		{
-			workloads.ErrContentBusy, http.StatusTooManyRequests,
-			"ContentWritesBusy", "the server is storing other inputs, so try again",
-		},
-		{
-			workloads.ErrContentStoreFull, http.StatusInsufficientStorage,
-			"ContentStoreFull", "the content store has no room",
-		},
-		{
-			workloads.ErrOutputOffset, http.StatusRequestedRangeNotSatisfiable,
-			"OutputOffsetPastEnd", "the offset is past what's stored",
-		},
-		{
-			workloads.ErrContentDamaged, http.StatusInternalServerError, "ContentDamaged",
-			"a part of the output is damaged or gone",
-		},
-		{
-			workloads.ErrContentStoreUnavailable, http.StatusServiceUnavailable,
-			"ContentStoreUnavailable", "the content store can't be reached",
-		},
-		{context.Canceled, http.StatusServiceUnavailable, "Cancelled", "the request was cancelled"},
-		{context.DeadlineExceeded, http.StatusGatewayTimeout, "Timeout", "it took too long"},
-	} {
-		if errors.Is(err, known.err) {
-			return problemdetails.New(known.status, known.code, known.detail)
-		}
-	}
-
-	return err
-}
-
-// jobOf is a spec of the API as the module has it.
-func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
-	job := workloads.JobSpec{
-		Type: apiwire.Reason(string(spec.Type)),
-		Resources: workloads.JobResources{
-			VCPUs: spec.Resources.Vcpus, Memory: spec.Resources.Memory,
-		},
-		Containers: nil, LLMProfile: "", Credentials: nil, AllowPrivate: nil,
-	}
-	if spec.LlmProfile != nil {
-		job.LLMProfile = *spec.LlmProfile
-	}
-
-	for _, container := range spec.Containers {
-		var image string // The module writes the default.
-		if container.Image != nil {
-			image = *container.Image
-		}
-
-		made := workloads.JobContainer{
-			Name: container.Name, Image: image, Command: container.Command,
-			StdinContent: nil,
-		}
-		if ref := container.StdinContent; ref != nil {
-			made.StdinContent = &workloads.ContentRef{
-				ID: ref.Id, Size: int64(ref.Size), Digest: ref.Digest,
-			}
-		}
-
-		job.Containers = append(job.Containers, made)
-	}
-
-	if spec.AllowPrivate != nil {
-		job.AllowPrivate = *spec.AllowPrivate
-	}
-
-	if spec.Credentials != nil {
-		for _, credential := range *spec.Credentials {
-			job.Credentials = append(job.Credentials, workloads.CredentialReference{
-				Name: credential.Name,
-				GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
-					SecretName: credential.GithubPersonalAccessToken.SecretName,
-				},
-			})
-		}
-	}
-
-	return job
-}
-
-// workloadView is a workload as the API shows it.
-func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
-	var (
-		view api.Workload
-		job  workloads.JobSpec
-	)
-
-	if json.Unmarshal([]byte(record.Spec), &job) != nil {
-		return view, errRecord
-	}
-
-	view.Id, view.FirstInstanceID = record.ID, record.FirstInstanceID
-	view.Name, view.Reason = optional(record.Name), optional(apiwire.Code(record.Reason))
-	view.State = api.WorkloadState(apiwire.Code(string(record.State)))
-	view.Spec.Type = api.WorkloadSpecType(apiwire.Code(job.Type))
-	view.Spec.Resources = api.WorkloadResources{
-		Vcpus: job.Resources.VCPUs, Memory: job.Resources.Memory,
-	}
-	view.Spec.LlmProfile = optional(job.LLMProfile)
-	view.Status.Images = make([]api.WorkloadImage, 0, len(job.Containers))
-
-	if len(job.AllowPrivate) > 0 {
-		view.Spec.AllowPrivate = &job.AllowPrivate
-	}
-
-	view.Spec.Containers = make([]api.WorkloadContainer, 0, len(job.Containers))
-
-	for _, container := range job.Containers {
-		shown := api.WorkloadContainer{
-			Name: container.Name, Image: new(container.Image), Command: container.Command,
-			StdinContent: nil,
-		}
-		if container.StdinContent != nil {
-			shown.StdinContent = new(contentRef(*container.StdinContent))
-		}
-
-		view.Spec.Containers = append(view.Spec.Containers, shown)
-		view.Status.Images = append(view.Status.Images, api.WorkloadImage{
-			Name: container.Name, Digest: record.ImageDigest,
-		})
-	}
-
-	credentials := make([]api.WorkloadCredential, 0, len(job.Credentials))
-	for _, reference := range job.Credentials {
-		credentials = append(credentials, api.WorkloadCredential{
-			Name: reference.Name,
-			GithubPersonalAccessToken: api.GitHubPersonalAccessToken{
-				SecretName: reference.GitHubPersonalAccessToken.SecretName,
-			},
-		})
-	}
-
-	if len(credentials) > 0 {
-		view.Spec.Credentials = &credentials
-	}
-
-	return view, nil
-}
-
-// instanceView is an instance as the API shows it at now. A value that the instance
-// doesn't have is left out.
-func instanceView(instance workloads.Instance, now time.Time) (api.WorkloadInstance, error) {
-	var view api.WorkloadInstance
-
-	if json.Unmarshal([]byte(instance.Command), &view.Command) != nil {
-		return view, errRecord
-	}
-
-	view.Id, view.WorkloadID = instance.ID, instance.WorkloadID
-	view.CreatedAt = instance.CreatedAt.UTC().Format(time.RFC3339Nano)
-	view.Exclusive, view.ExclusiveText = instance.Exclusive, instance.ExclusiveText
-	view.State = api.WorkloadInstanceState(apiwire.Code(string(instance.State)))
-	view.Stdout = api.WorkloadOutputState(apiwire.Code(string(instance.Stdout.State())))
-	view.Stderr = api.WorkloadOutputState(apiwire.Code(string(instance.Stderr.State())))
-	view.OutputMissing = instance.OutputMissing
-	view.WorkerID, view.ExitCode = optional(instance.WorkerID), instance.ExitCode
-	view.StopReason = optional(apiwire.Code(instance.StopReason))
-	view.Reason = optional(apiwire.Code(instance.Reason))
-	view.ReservedAt, view.ClaimedAt = stamp(instance.ReservedAt), stamp(instance.ClaimedAt)
-	view.StartedAt, view.FinishedAt = stamp(instance.StartedAt), stamp(instance.FinishedAt)
-	view.EndedAt, view.StopRequestedAt = stamp(instance.EndedAt), stamp(instance.StopRequestedAt)
-
-	if instance.Reservation > 0 {
-		view.Reservation = new(int(instance.Reservation))
-	}
-
-	if instance.Outcome != "" {
-		view.Outcome = new(api.WorkloadInstanceOutcome(apiwire.Code(string(instance.Outcome))))
-	}
-
-	if instance.ActiveDeadline > 0 {
-		view.ActiveDeadline = new(instance.ActiveDeadline.String())
-	}
-
-	if instance.Unreachable(now) {
-		view.Unreachable = new(true)
-	}
-
-	showRefusal(&view, instance)
-
-	return view, nil
-}
-
-// showRefusal adds why a worker didn't take the instance, and when the next try is
-// due. An instance whose reservation the server took back shows as one that waits,
-// without the reservation.
-func showRefusal(view *api.WorkloadInstance, instance workloads.Instance) {
-	if instance.State == workloads.InstanceWithdrawn {
-		view.State = api.WorkloadInstanceStateWaiting
-		view.WorkerID, view.Reservation, view.ReservedAt = nil, nil, nil
-	}
-
-	if view.State == api.WorkloadInstanceStateWaiting {
-		view.RetryAfter = stamp(instance.RetryAfter)
-	}
-
-	waited := view.State == api.WorkloadInstanceStateWaiting ||
-		instance.State == workloads.InstanceEnded
-	if waited && instance.RefusalReason != "" {
-		view.Refusal = &api.WorkloadInstanceRefusal{
-			WorkerName: instance.RefusedBy, Reason: apiwire.Code(instance.RefusalReason),
-			Message: optional(instance.RefusalMessage), Count: instance.Refusals,
-		}
-	}
-}
-
-// stamp writes a time in RFC 3339, and leaves out one that isn't set.
-func stamp(instant time.Time) *string {
-	if instant.IsZero() {
-		return nil
-	}
-
-	return new(instant.UTC().Format(time.RFC3339Nano))
-}
-
-// optional leaves an empty text out of an answer.
-func optional(text string) *string {
-	if text == "" {
-		return nil
-	}
-
-	return &text
 }
