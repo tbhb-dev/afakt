@@ -149,15 +149,16 @@ func presentServerEnv() map[string]string {
 	oldWebhookKeyEnv := "AFAKT_WEBHOOKS_GITHUB_" + "SECRET_FILE"
 
 	return map[string]string{
-		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
-		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
-		oldKeyEnv:                  oldKeyPath,
-		oldWebhookKeyEnv:           oldKeyPath,
-		"AFAKT_CONFIG":             oldKeyPath,
-		"AFAKT_LOG_LEVEL":          "debug",
-		"AFAKT_LOG_FORMAT":         "text",
-		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
-		"AFAKT_TEMPORAL_NAMESPACE": "afakt",
+		"AFAKT_STORAGE_ASSETS":               "/tmp/old-afakt",
+		"AFAKT_HEALTH_ADDRESS":               "127.0.0.1:9999",
+		oldKeyEnv:                            oldKeyPath,
+		oldWebhookKeyEnv:                     oldKeyPath,
+		"AFAKT_CONFIG":                       oldKeyPath,
+		"AFAKT_SERVER_UNAUTHENTICATED_BINDS": "0.0.0.0",
+		"AFAKT_LOG_LEVEL":                    "debug",
+		"AFAKT_LOG_FORMAT":                   "text",
+		"AFAKT_TEMPORAL_ADDRESS":             "127.0.0.1:7233",
+		"AFAKT_TEMPORAL_NAMESPACE":           "afakt",
 	}
 }
 
