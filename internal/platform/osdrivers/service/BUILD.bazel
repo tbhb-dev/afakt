@@ -29,6 +29,9 @@ go_library(
         "@rules_go//go/platform:linux": [
             "//internal/platform/atomicfile",
         ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
         "//conditions:default": [],
     }),
 )
@@ -60,6 +63,10 @@ go_test(
             "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:linux": [
+            "//vendor/pgregory.net/rapid",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
             "//vendor/pgregory.net/rapid",
         ],
         "//conditions:default": [],

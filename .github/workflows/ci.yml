@@ -97,11 +97,16 @@ jobs:
         # Nothing here needs Swift. When rules_swift finds the image's compiler, it
         # tries out its features first, and Bazel waits for that. GitHub starts a new
         # machine for each job, so taking the compiler away affects no other job.
-        # With `shell: bash`, a failed printf fails the step too.
+        # With `shell: bash`, a failed printf fails the step too. Without a user manager,
+        # TestSystemd in //internal/platform/osdrivers/service would skip.
         shell: bash
         run: |
           printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
           sudo rm -f /usr/local/bin/swiftc
+          sudo loginctl enable-linger "$USER"
+          # The inner bash expands $(id -u).
+          # shellcheck disable=SC2016
+          timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
       # //images/kernel:virtio-amd64_boot_test and the guest tests below boot VMs.
       # They fail without /dev/kvm, so they never pass by skipping.
       - name: Allow the runner user to open /dev/kvm
@@ -165,6 +170,12 @@ jobs:
         run: >-
           timeout -k 30s 80m bazel test "$GO_ACTION_ENV" --test_summary=short
           --repo_env=GOPROXY=off --jobs=32 "$OUTPUTS" -- ${{ env.OTHER_TARGETS }}
+
+      # The log shows that TestSystemd ran against the user manager, and didn't skip.
+      - name: Test the systemd driver with its log
+        run: >-
+          bazel test "$GO_ACTION_ENV" --nocache_test_results --test_output=all
+          --test_arg=-test.v //internal/platform/osdrivers/service:service_test
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
@@ -600,6 +611,14 @@ jobs:
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
+      # The log shows that TestSchtasks ran against the real schtasks.exe.
+      - name: Test the Task Scheduler driver with its log
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: pwsh
+        run: >-
+          bazel test --config=ci --nocache_test_results --test_output=all
+          '--test_arg=-test.v' //internal/platform/osdrivers/service:service_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
