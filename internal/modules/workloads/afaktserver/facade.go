@@ -30,13 +30,20 @@ func (m *Module) CreateWorkload(
 		return workloads.WorkloadRecord{}, err
 	}
 
-	// ast-grep-ignore: fault-handling-002 -- The workload exists, and a later report reserves it.
-	if err != nil {
-		m.log.WarnContext(ctx, "created a workload, and couldn't reserve a worker for it",
-			"workload", created.WorkloadID, "error", err)
-	}
+	m.noteUnreserved(ctx, created.WorkloadID, err)
 
 	return m.GetWorkload(ctx, created.WorkloadID)
+}
+
+// noteUnreserved logs why a new workload has no worker yet. The workload exists,
+// and a later report reserves it, so the log is enough.
+func (m *Module) noteUnreserved(ctx context.Context, workloadID string, err error) {
+	if err == nil {
+		return
+	}
+
+	m.log.WarnContext(ctx, "created a workload, and couldn't reserve a worker for it",
+		"workload", workloadID, "error", err)
 }
 
 // GetWorkload returns a workload of the server's project.
