@@ -162,7 +162,7 @@ With `agy`, the gateway compares the raw request path before the first `?` and l
 
 ### The answer
 
-**The body of a model's answer goes to the harness byte for byte,** and each part as soon as it arrives. Errors, redirects, and cookies pass unchanged too. The harness doesn't get trailers, interim answers such as `103`, or the headers about one connection. Header names can arrive in another order and case.
+**The body of a model's answer goes to the harness byte for byte,** and each part as soon as it arrives. Errors, redirects, and cookies pass unchanged too. The harness doesn't get trailers, interim answers such as `103`, the headers about one connection, or an `Afakt-Llm-Gateway-Error` header, which only afakt may set. Header names can arrive in another order and case.
 
 - **Compression works as usual.** `Accept-Encoding` goes to the provider as the harness sent it. The answer comes back with its `Content-Encoding`, and nothing on the way unpacks or packs it.
 - **afakt doesn't search an answer for secrets.** If a provider quotes the secret in one, the harness gets it.

@@ -97,9 +97,10 @@ func serverFor(
 		t.Fatal(err)
 	}
 
-	module, err := afaktserver.NewWithProvider(afaktserver.Deps{
+	module, err := afaktserver.New(afaktserver.Deps{
 		DB: handle, Secrets: secret, ProjectID: project, Log: slog.New(slog.DiscardHandler),
-	}, upstream)
+		Provider: &upstream,
+	})
 	if err != nil || module == nil {
 		t.Fatal(err)
 
