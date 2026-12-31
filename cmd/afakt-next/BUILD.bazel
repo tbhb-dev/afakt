@@ -59,6 +59,7 @@ go_test(
     rundir = ".",
     deps = [
         "//internal/platform/cli",
+        "//internal/platform/cli/shellword",
         "//internal/platform/osdrivers/process",
         "//internal/platform/osdrivers/shell/shelltest",
         "//internal/platform/osdrivers/shortfolder",

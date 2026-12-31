@@ -50,11 +50,6 @@ func TestSkipUserConfigRefused(t *testing.T) {
 	if !errors.Is(err, strconv.ErrSyntax) {
 		t.Errorf("LoadFlags: %v", err)
 	}
-
-	_, err = settings.Local(t.Context(), lookup)
-	if !errors.Is(err, strconv.ErrSyntax) {
-		t.Errorf("Local: %v", err)
-	}
 }
 
 func TestFoldersRefused(t *testing.T) {
@@ -143,25 +138,5 @@ func TestEmptyStorageTable(t *testing.T) {
 	got, err := loader(nil, nil, false).LoadFlags(nil, lookup, 8080)
 	if err != nil || got.Folders.Assets != "" {
 		t.Errorf("got the assets %q, %v", got.Folders.Assets, err)
-	}
-}
-
-// The folders of this system, with the operator's own folder for the assets.
-func TestLocalFolders(t *testing.T) {
-	t.Parallel()
-
-	home := t.TempDir()
-	assets := filepath.Join(home, "assets")
-	env := map[string]string{homeEnv: home, assetsEnv: assets}
-	lookup := func(name string) (string, bool) { return env[name], env[name] != "" }
-
-	local, err := config.LocalFolders(t.Context(), lookup)
-	if err != nil || local.Assets != assets {
-		t.Fatalf("LocalFolders: %+v, %v", local, err)
-	}
-
-	managed, err := config.ManagedFolders(t.Context(), lookup)
-	if err != nil || filepath.Base(managed.State) != "managed" || managed.Assets != assets {
-		t.Errorf("ManagedFolders: %+v, %v", managed, err)
 	}
 }

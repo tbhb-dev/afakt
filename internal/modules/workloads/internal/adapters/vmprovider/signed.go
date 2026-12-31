@@ -9,17 +9,16 @@ import (
 	"os"
 	"path/filepath"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 )
 
 // sign gives the machine an initramfs with new certificates for this boot, and
 // returns the host's identity for them.
-func sign(spec *workloads.Machine) (guestclient.Identity, error) {
+func sign(spec *workloads.Machine) (bootfiles.Identity, error) {
 	identity, credentials, err := bootfiles.New()
 	if err != nil {
-		return guestclient.Identity{}, errors.Join(err)
+		return bootfiles.Identity{}, errors.Join(err)
 	}
 
 	// An offline workload has no folder yet.

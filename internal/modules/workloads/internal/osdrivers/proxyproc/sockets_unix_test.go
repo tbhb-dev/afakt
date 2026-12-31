@@ -6,157 +6,149 @@
 package proxyproc_test
 
 import (
-	"errors"
+	"fmt"
+	"io"
 	"net"
 	"os"
-	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
-// The errortype analyzer needs this to know how syscall.Errno is used.
-var _ error = syscall.Errno(0)
-
-// accepted returns a guest's connection as the supervisor accepts it.
-func accepted(t *testing.T) net.Conn {
-	t.Helper()
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil || listener == nil {
-		// A panic, because nilaway doesn't know that t.Fatal ends the test.
-		panic(err)
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
-
-	far, err := new(net.Dialer).DialContext(t.Context(), "tcp", listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = far.Close() })
-
-	guest, err := listener.Accept()
-	if err != nil || guest == nil {
-		panic(err)
-	}
-
-	t.Cleanup(func() { _ = guest.Close() })
-
-	return guest
-}
-
-// A guest's connection that can't be handed over is an error, and not a proxy
-// without a guest.
-func TestNewLinksRefuses(t *testing.T) {
+// Safety: a descriptor that the proxy sends over the control socket doesn't get into the supervisor, which reads that
+// socket for its bytes alone. The second case takes it with room, which shows that the test would see it, and then
+// closes it.
+func TestNoDescriptorArrivesOnTheControlSocket(t *testing.T) {
 	t.Parallel()
 
-	near, far := net.Pipe()
-
-	t.Cleanup(func() { _, _ = near.Close(), far.Close() })
-
-	closed := accepted(t)
-
-	err := closed.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for name, variant := range map[string]struct {
-		guest net.Conn
-		want  error
+	for name, run := range map[string]struct {
+		room int
+		want int
 	}{
-		"no socket":       {near, os.ErrInvalid},
-		"a closed socket": {closed, net.ErrClosed},
+		"read as the supervisor reads":  {0, 0},
+		"received with room for it too": {unix.CmsgSpace(4), 1},
 	} {
-		links, control, err := proxyproc.NewLinks(variant.guest)
-		if links != nil || control != nil || !errors.Is(err, variant.want) {
-			t.Errorf("%s: got %v, %v and %v; want %v", name, links, control, err, variant.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			conn, file := sendDescriptor(t)
+
+			var (
+				own []int
+				err error
+			)
+
+			if run.room == 0 {
+				_, err = io.ReadFull(conn, make([]byte, 1))
+			} else {
+				own, err = receive(conn, run.room)
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got := descriptorsOf(file); got != run.want {
+				t.Errorf("%d descriptors of the sent file are open, want %d", got, run.want)
+			}
+
+			closeAll(t, own)
+		})
 	}
 }
 
-// A supervisor without a descriptor left for the control connection keeps no
-// copy of the guest's socket. It's not parallel, because it takes every
-// descriptor of this program.
-func TestNewLinksWithoutDescriptors(t *testing.T) {
-	// Setenv keeps other tests from running beside this one.
-	t.Setenv("AFAKT_TEST_ALONE", "1")
-
-	guest := accepted(t)
-
-	takeAllButOne(t)
-
-	links, control, err := proxyproc.NewLinks(guest)
-	if links != nil || control != nil || !errors.Is(err, syscall.EMFILE) {
-		t.Fatalf("got %v, %v and %v; want %v", links, control, err, syscall.EMFILE)
-	}
-
-	// The one that was free is free again.
-	again, err := syscall.Dup(int(os.Stderr.Fd()))
-	if err != nil {
-		t.Fatal("the guest's copy stayed open:", err)
-	}
-
-	_ = syscall.Close(again)
-}
-
-// takeAllButOne lowers the limit of descriptors, and fills it up to one. The
-// test's end gives everything back.
-func takeAllButOne(t *testing.T) {
+// sendDescriptor sends the descriptor of a new file from the proxy's end of a control socket, and closes the sender's
+// own one. It returns the supervisor's end, and what identifies the file.
+func sendDescriptor(t *testing.T) (net.Conn, unix.Stat_t) {
 	t.Helper()
 
-	var old syscall.Rlimit
+	var file unix.Stat_t
 
-	err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &old)
+	conn, proxy, err := proxyproc.SocketPair()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	low := old
-	low.Cur = min(old.Cur, 256)
-
-	var held []int
-
 	t.Cleanup(func() {
-		for _, descriptor := range held {
-			_ = syscall.Close(descriptor)
-		}
+		_ = conn.Close()
+		_ = proxy.Close()
+	})
 
-		err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &old)
+	sent, err := os.CreateTemp(t.TempDir(), "sent")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = sent.Close() }()
+
+	err = unix.Fstat(int(sent.Fd()), &file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = unix.Sendmsg(int(proxy.Fd()), []byte("x"), unix.UnixRights(int(sent.Fd())), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return conn, file
+}
+
+func closeAll(t *testing.T, descriptors []int) {
+	t.Helper()
+
+	for _, descriptor := range descriptors {
+		err := unix.Close(descriptor)
 		if err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// receive reads one byte with room for what comes along, and returns the descriptors in it.
+func receive(conn any, room int) ([]int, error) {
+	source, ok := conn.(interface {
+		ReadMsgUnix(data, control []byte) (int, int, int, *net.UnixAddr, error)
 	})
+	if !ok {
+		return nil, os.ErrInvalid
+	}
 
-	err = syscall.Setrlimit(syscall.RLIMIT_NOFILE, &low)
+	control := make([]byte, room)
+
+	read, received, _, _, err := source.ReadMsgUnix(make([]byte, 1), control)
+	if err != nil || read != 1 || received == 0 {
+		return nil, fmt.Errorf("read %d bytes and %d of control: %w", read, received, err)
+	}
+
+	messages, err := unix.ParseSocketControlMessage(control[:received])
+	if err != nil || len(messages) != 1 {
+		return nil, fmt.Errorf("read %d control messages: %w", len(messages), err)
+	}
+
+	descriptors, err := unix.ParseUnixRights(&messages[0])
 	if err != nil {
-		t.Fatal(err)
+		return nil, fmt.Errorf("read the descriptors: %w", err)
 	}
 
-	// The newest one stays out of held, to give it back below.
-	newest := -1
+	return descriptors, nil
+}
 
-	for {
-		descriptor, err := syscall.Dup(int(os.Stderr.Fd()))
-		if errors.Is(err, syscall.EMFILE) {
-			break
+// descriptorsOf counts the open descriptors of file.
+func descriptorsOf(file unix.Stat_t) int {
+	const most = 4096
+
+	count := 0
+
+	for descriptor := range most {
+		var open unix.Stat_t
+
+		if unix.Fstat(descriptor, &open) == nil && open.Dev == file.Dev && open.Ino == file.Ino {
+			count++
 		}
-
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if newest >= 0 {
-			held = append(held, newest)
-		}
-
-		newest = descriptor
 	}
 
-	err = syscall.Close(newest)
-	if err != nil {
-		t.Fatal("no descriptor was free:", err)
-	}
+	return count
 }

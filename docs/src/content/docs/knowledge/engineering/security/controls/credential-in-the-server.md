@@ -6,7 +6,7 @@ sidebar:
 description: "The server puts the credential into a model request itself, and sends it only to the model provider."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-31"
 x-afakt-id: 01manwjckjfp9tcfkjn7bx2pr9
 x-afakt-label: C12
 x-afakt-tested: automated
@@ -141,4 +141,4 @@ When an `agy` or a Codex sign-in needs renewal, the server runs the installed `a
 
 ## Source files
 
-`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. In [`agy.go`](../../../../../../../../internal/app/llmgateway/agy.go), `hostOf` chooses between Google's hosts. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `Strict` in [`options.go`](../../../../../../../../internal/adapter/outbound/llmupstream/options.go) refuses an address that the policy doesn't allow. `provider` in [`run.go`](../../../../../../../../internal/bootstrap/server/server.go) picks that policy.
+`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. In [`agy.go`](../../../../../../../../internal/app/llmgateway/agy.go), `hostOf` chooses between Google's hosts. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `Strict` in [`options.go`](../../../../../../../../internal/adapter/outbound/llmupstream/options.go) refuses an address that the policy doesn't allow. `provider` in [`server.go`](../../../../../../../../internal/bootstrap/server/server.go) picks that policy.

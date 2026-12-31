@@ -7,8 +7,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -18,7 +16,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -32,15 +29,14 @@ import (
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/guestclient"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
+	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
-	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
@@ -57,31 +53,23 @@ var (
 	errFixtureSecret     = errors.New("a workload file contained the token")
 )
 
-// standInName is the name of the stand-in that this process runs as. Windows runs only a
-// file with an ending, so the name comes without the one that the file has.
-func standInName() string {
-	return strings.TrimSuffix(filepath.Base(os.Args[0]), filepath.Ext(os.Args[0]))
-}
-
-// standInPath is where a stand-in goes: a link to this program has this program's ending.
-func standInPath(dir, name string) string {
-	return filepath.Join(dir, name+filepath.Ext(os.Args[0]))
-}
-
 func TestMain(m *testing.M) {
 	var run func() error
 
-	switch {
-	case standInName() == proxyFixture:
+	switch filepath.Base(os.Args[0]) {
+	case proxyFixture:
 		run = githubProxy
-	case bootStandIn() != nil:
-		run = bootStandIn()
-	case os.Getenv(proxyLifetimeMode) != "":
+	case supervisorFixture:
 		run = runFixtureParent
-	case standInName() == restartFixture:
+	case restartFixture:
 		run = runRestartSupervisor
 	default:
-		os.Exit(m.Run())
+		how, broken := strings.CutPrefix(filepath.Base(os.Args[0]), brokenProxy)
+		if !broken {
+			os.Exit(m.Run())
+		}
+
+		run = func() error { return serveBroken(how) }
 	}
 
 	err := run()
@@ -153,7 +141,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	exits := make(chan int, 1)
 	instance.Exited = func(code int) { exits <- code }
 	// A list of its own, so that a write into the boot's shared one would show.
-	instance.Create.Env = new([]string{"FIXTURE=1"})
+	instance.Create.Env = []string{"FIXTURE=1"}
 
 	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
@@ -177,12 +165,6 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, instance.Receipt)
-
-	// An empty workspace takes no call, so an image without it boots too.
-	if len(fixture.guest.hydrated) != 0 {
-		t.Error("the guest was asked to hydrate an empty workspace")
-	}
-
 	verifySidecar(ctx, t, fixture, sessionState, instance.Create)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
@@ -204,13 +186,13 @@ func verifySidecar(
 	t *testing.T,
 	fixture *world,
 	sessionState *session,
-	raw guestclient.ContainerCreate,
+	raw workloads.GuestContainer,
 ) {
 	t.Helper()
 
 	raw.Name = "sidecar"
 
-	_, err := sessionState.guest.CreateContainerWithResponse(ctx, raw)
+	err := sessionState.orders.create(ctx, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,9 +345,11 @@ type world struct {
 	dir        string
 	supervisor Supervisor
 	guest      *testGuest
-	host       guestclient.Identity
+	host       bootfiles.Identity
 	peer       guestapi.Identity
-	recorded   chan string // the bodies of the records of a workspace
+	dialed     net.Conn // the guest's end of the connection of the latest instance
+	// stray is a connection that says something else before the guest's one. silent is a guest that never connects.
+	stray, silent bool
 }
 
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
@@ -376,7 +360,8 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 	t.Cleanup(cancel)
 
 	dir := t.TempDir()
-	host, peer := linkIdentities(t)
+	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
+	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
 
 	files, err := os.OpenRoot(dir)
 	if err != nil {
@@ -394,10 +379,19 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 
 	return ctx, &world{
 		t: t, dir: dir, supervisor: Supervisor{Proxy: proxy(t, dir), Stderr: log},
-		guest:    newTestGuest(),
-		recorded: make(chan string, 1),
-		host:     host,
-		peer:     peer,
+		guest: &testGuest{
+			Operations:  nil,
+			created:     make(chan workloads.GuestContainer, 1),
+			started:     make(chan struct{}, 2),
+			exited:      make(chan struct{}),
+			output:      new(testOutput),
+			input:       new(testInput),
+			connections: make(chan *testConnection),
+			accepted:    make(chan *testConnection, 1),
+		},
+		host:   bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]},
+		peer:   guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
+		dialed: nil, stray: false, silent: false,
 	}
 }
 
@@ -446,7 +440,6 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
-			Workspace:  nil,
 
 			StdinContent: nil,
 		},
@@ -454,29 +447,20 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 	}
 }
 
-func containerCreate() guestclient.ContainerCreate {
-	return guestclient.ContainerCreate{
+func containerCreate() workloads.GuestContainer {
+	return workloads.GuestContainer{
 		Name:   "main",
 		Disk:   "image",
 		Digest: "sha256:" + strings.Repeat("a", 64),
 		User:   "1000",
-		Args: new(
-			[]string{"/bin/sh", "-c", "run the claimed command"},
-		),
-		CaCertificate: nil,
-		Env:           nil,
-		Hold:          false,
-		ImageEnv:      nil,
-		Names:         nil,
-		Security: guestclient.Security{
-			Exec: guestclient.TaskSecurity{
-				Landlock: "none",
-			},
-			Main: &guestclient.TaskSecurity{Landlock: "none"},
+		Args:   []string{"/bin/sh", "-c", "run the claimed command"},
+		Security: workloads.GuestSecurity{
+			Main: "none",
+			Exec: "none",
 		},
-		Stdin:      false,
-		Tty:        false,
-		WorkingDir: new("/workspace"),
+		WorkingDir: "/workspace",
+		Names:      nil, ImageEnv: nil, Env: nil, CACertificate: "",
+		Hold: false, TTY: false, Stdin: false,
 	}
 }
 
@@ -493,8 +477,6 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 		switch request.URL.Path {
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
-		case "/v1/workload-instances/instance-1/workspace":
-			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
@@ -511,12 +493,22 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 
 	dialer := new(net.Dialer)
 
+	if fixture.silent {
+		return
+	}
+
+	if fixture.stray {
+		mustDial(ctx, fixture.t, listener, "stray, not TLS\n")
+	}
+
 	peer, err := dialer.DialContext(ctx, "unix", listener.Addr().String())
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
 
 	fixture.t.Cleanup(func() { _ = peer.Close() })
+
+	fixture.dialed = peer
 
 	handler, err := guestapi.New(guestapi.Deps{Guest: fixture.guest})
 	if err != nil {
@@ -527,24 +519,6 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	handler.RegisterHTTP(mux)
 
 	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
-}
-
-func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
-	t.Helper()
-
-	// A socket's path is short, and on Windows only a private folder keeps others from it.
-	dir := folderstest.ShortAbsolute(t)
-
-	listener, err := new(net.ListenConfig).Listen(ctx, "unix", filepath.Join(dir, name))
-	if err != nil || listener == nil {
-		t.Fatal(err)
-
-		return nil
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
-
-	return listener
 }
 
 func answerModel(writer http.ResponseWriter, request *http.Request) {
@@ -582,6 +556,26 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 	verifyTrust(t, create)
 }
 
+type testGuest struct {
+	guestapi.Operations
+
+	created     chan workloads.GuestContainer
+	started     chan struct{} // has one value for each start
+	exited      chan struct{}
+	output      *testOutput
+	input       *testInput
+	connections chan *testConnection
+	accepted    chan *testConnection
+}
+
+func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
+	var process testProcess
+
+	process.exited, process.input = g.exited, g.input
+
+	return workloads.GuestTask{Process: process, Output: g.output}, nil
+}
+
 func (g *testGuest) Hello(context.Context) error               { return nil }
 func (g *testGuest) SetClock(context.Context, time.Time) error { return nil }
 func (g *testGuest) Health(context.Context) (workloads.GuestHealth, error) {
@@ -602,6 +596,8 @@ func (g *testGuest) CreateContainer(
 }
 
 func (g *testGuest) StartContainer(context.Context, workloads.GuestStart) (bool, error) {
+	g.started <- struct{}{}
+
 	return true, nil
 }
 
@@ -751,14 +747,8 @@ func (fixture *world) requestSite(
 func realProxy(t *testing.T, _ string) string {
 	t.Helper()
 
-	name := os.Getenv("AFAKT_PROXY_TEST_BINARY")
-
-	found := testutil.Runfile(t, name)
-	if found == name { // No manifest, so the runfiles are a tree.
-		found = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), name)
-	}
-
-	path, err := filepath.Abs(found)
+	path, err := filepath.Abs(filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
+		os.Getenv("AFAKT_PROXY_TEST_BINARY")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -805,7 +795,7 @@ func fixtureProxy(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 
-	path := standInPath(dir, proxyFixture)
+	path := filepath.Join(dir, proxyFixture)
 
 	err = os.Symlink(self, path)
 	if err != nil {
@@ -839,8 +829,8 @@ func githubProxy() error {
 	}
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: os.Stdin, Ready: os.Stdout, Log: slog.Default(),
-		Guest: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
+		Handover: os.Stdin, Log: slog.Default(),
+		Guests: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
 	})
 	if err != nil {
 		return err
@@ -857,7 +847,25 @@ func githubProxy() error {
 
 	proxy.RegisterModels(model)
 
+	err = proxy.RegisterSupervisor(serveOrders)
+	if err != nil {
+		return err
+	}
+
 	return proxy.Run(context.Background())
+}
+
+// serveOrders serves the supervisor's orders on the containers in the guest.
+func serveOrders(containers workloads.GuestContainers) (http.Handler, error) {
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers})
+	if err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	orders.RegisterHTTP(mux)
+
+	return mux, nil
 }
 
 type fixtureDialer struct{ address string }
@@ -888,45 +896,6 @@ func (d fixtureDialer) Dial(
 	_ = conn.Close()
 
 	return nil, errFixtureConnection
-}
-
-func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certificate {
-	t.Helper()
-
-	identity, err := newCertificate(name, usage)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return identity
-}
-
-// newCertificate is [certificate] for a fixture that runs as its own program.
-func newCertificate(name string, usage x509.ExtKeyUsage) (tls.Certificate, error) {
-	var identity tls.Certificate
-
-	public, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return identity, fmt.Errorf("make a key: %w", err)
-	}
-
-	cert := new(x509.Certificate)
-	cert.SerialNumber = big.NewInt(1)
-	cert.NotBefore, cert.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
-	cert.IsCA, cert.BasicConstraintsValid = true, true
-	cert.KeyUsage, cert.ExtKeyUsage = x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign, []x509.ExtKeyUsage{
-		usage,
-	}
-	cert.DNSNames = []string{name}
-
-	der, err := x509.CreateCertificate(rand.Reader, cert, cert, public, key)
-	if err != nil {
-		return identity, fmt.Errorf("sign a certificate: %w", err)
-	}
-
-	identity.Certificate, identity.PrivateKey = [][]byte{der}, key
-
-	return identity, nil
 }
 
 func (fixture *world) noSecretInProcess(pid int) {

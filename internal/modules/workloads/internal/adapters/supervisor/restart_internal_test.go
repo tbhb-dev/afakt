@@ -34,16 +34,15 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
@@ -84,12 +83,6 @@ type restartCase struct {
 // refused, and no command runs for them.
 func TestSuperviseAfterWorkerRestart(t *testing.T) {
 	t.Parallel()
-
-	// Where each disk gets all of its size at once, a case takes 96 GiB, and this test's
-	// empty boot files aren't whole blocks.
-	if vmfiles.Host() != vmfiles.Raw {
-		t.Skip("a boot here makes 96 GiB of disks a case, and takes no empty boot file")
-	}
 
 	for name, test := range map[string]restartCase{
 		"the new run with a token":     {token: true, stopped: false, run: 2, ran: true},
@@ -207,7 +200,7 @@ func (world *restart) provider(link string) vmprovider.Provider {
 
 	var worker vmprovider.Provider
 
-	worker.Binary = standInPath(world.dir, restartFixture)
+	worker.Binary = filepath.Join(world.dir, restartFixture)
 	worker.State, worker.Assets = filepath.Join(
 		world.dir,
 		"state",
@@ -349,7 +342,7 @@ func (world *restart) create(ctx context.Context, token bool) {
 				Name: containerCreate().Name, Image: "alpine@" + world.image(),
 				Command: []string{"agent"}, StdinContent: &input,
 			}},
-			LLMProfile: "", Credentials: nil, Workspace: nil,
+			LLMProfile: "", Credentials: nil,
 		},
 	}
 	if token {
@@ -724,19 +717,17 @@ func standInGuest(
 		return err
 	}
 
-	boot.Identity = guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]}
+	boot.Identity = bootfiles.Identity{Certificate: host, Guest: guest.Certificate[0]}
 
 	fake := &testGuest{
 		Operations:  nil,
 		created:     make(chan workloads.GuestContainer, 1),
+		started:     make(chan struct{}, 2),
 		exited:      make(chan struct{}),
 		output:      new(testOutput),
 		input:       new(testInput),
 		connections: make(chan *testConnection),
 		accepted:    make(chan *testConnection, 1),
-		workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
-		refusal:     nil,
-		hydrated:    make(chan workloads.GuestHydration, 1),
 	}
 	fake.input.ended = make(chan struct{})
 

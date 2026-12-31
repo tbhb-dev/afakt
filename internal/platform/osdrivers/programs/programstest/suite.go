@@ -23,7 +23,7 @@ const (
 	first, second = "versions/1", "versions/2"
 	theirs        = "somebody's file"
 
-	private = 0o600
+	private, privateDir = 0o600, 0o700
 )
 
 // Folders checks what a driver answers in the environment env.
@@ -57,6 +57,8 @@ func Run(t *testing.T, driver programs.Driver, system string) {
 		"file":         refuseFile,
 		"other errors": otherErrors,
 		"explain":      explain,
+		"is link":      isLink,
+		"open file":    LocksHoldFolders,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -160,6 +162,48 @@ func explain(t *testing.T, driver programs.Driver, link string) {
 	}
 
 	want(t, driver.Explain(nil), nil)
+}
+
+// isLink checks that the driver and Point agree on what a link is.
+func isLink(t *testing.T, driver programs.Driver, link string) {
+	t.Helper()
+
+	check := func(exists bool, fails error) {
+		t.Helper()
+
+		got, err := driver.IsLink(link)
+		if got != exists || !errors.Is(err, fails) {
+			t.Errorf("got %t, %v; want %t, %v", got, err, exists, fails)
+		}
+	}
+
+	check(false, nil)
+	want(t, driver.Point(link, first), nil)
+	check(true, nil)
+	want(t, os.Remove(link), nil)
+	want(t, os.WriteFile(link, nil, private), nil)
+	check(false, programs.ErrNotLink)
+}
+
+// LocksHoldFolders renames a folder while a file in it is open, which shows
+// whether the driver's answer about that is true.
+func LocksHoldFolders(t *testing.T, driver programs.Driver, folder string) {
+	t.Helper()
+
+	want(t, os.Mkdir(folder, privateDir), nil)
+
+	open, err := os.CreateTemp(folder, "in-use")
+	want(t, err, nil)
+
+	var refusal error // Nothing may fail where a lock holds no folder.
+	if driver.LocksHoldFolders() {
+		refusal = os.ErrPermission
+	}
+
+	err = os.Rename(folder, folder+".away")
+
+	want(t, open.Close(), nil) // Before a failure, so that the folder can go.
+	want(t, err, refusal)
 }
 
 func want(t *testing.T, got, want error) {

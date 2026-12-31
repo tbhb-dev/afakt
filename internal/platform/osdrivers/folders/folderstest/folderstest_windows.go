@@ -25,12 +25,17 @@ const ListDecides = true
 var ErrNotPrivate = files.ErrNotPrivate
 
 // Short returns a new folder that only this user can open, with a path that's short enough
-// for a socket in it. It's relative to the working directory, because a whole path below a
-// test's folders can be too long.
+// for a socket in it. The path is absolute, and below this account's own folder for temporary
+// files. It isn't below TEMP or a test's folders, where a whole path can be too long.
 func Short(tb testing.TB) string {
 	tb.Helper()
 
-	return private(tb, ".")
+	local, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	return private(tb, filepath.Join(local, "Temp"))
 }
 
 // ShortAbsolute is Short with a whole path, for a program that takes no other. It's in the

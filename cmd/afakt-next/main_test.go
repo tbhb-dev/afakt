@@ -20,6 +20,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/shellword"
 	"go.tbhb.dev/afakt/internal/platform/testutil"
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
@@ -204,6 +205,7 @@ func TestHintsHaveTheSocket(t *testing.T) {
 	// The server drops each request without an answer.
 	drop := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
 	socketPath := serve(t, shortName, http.HandlerFunc(drop))
+	word := shellword.Quote(socketPath) // Windows can need it quoted.
 	create := strings.Fields("worker token create")
 
 	for _, test := range []struct {
@@ -213,11 +215,11 @@ func TestHintsHaveTheSocket(t *testing.T) {
 	}{
 		{
 			append([]string{socketOption, socketPath}, create...), "",
-			shortName + " " + socketOption + " " + socketPath + " worker token list",
+			shortName + " " + socketOption + " " + word + " worker token list",
 		},
 		{
 			append(slices.Clone(create), socketOption+"="+socketPath), "",
-			shortName + " " + socketOption + " " + socketPath + " worker token list",
+			shortName + " " + socketOption + " " + word + " worker token list",
 		},
 		{create, socketPath, shortName + " worker token list"},
 	} {

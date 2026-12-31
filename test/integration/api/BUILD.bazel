@@ -20,6 +20,7 @@ go_test(
         "workload_creation_test.go",
         "workload_test.go",
         "workload_workspace_test.go",
+        "workloadproxy_test.go",
         "workloads_test.go",
     ],
     deps = [
@@ -30,7 +31,9 @@ go_test(
         "//internal/httpapi/worker",
         "//internal/httpapi/workers",
         "//internal/httpapi/workload",
+        "//internal/httpapi/workloadproxy",
         "//internal/httpapi/workloads",
+        "//internal/modules/workloads",
         "//sdk/go",
         "//sdk/go/agents",
         "//sdk/go/common",
@@ -39,6 +42,7 @@ go_test(
         "//sdk/go/worker",
         "//sdk/go/workers",
         "//sdk/go/workload",
+        "//sdk/go/workloadproxy",
         "//sdk/go/workloads",
     ],
 )
