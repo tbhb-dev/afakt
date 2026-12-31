@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Data flow diagram, level 0: the workload system as one process.
+# An arrow `a <- b` goes from b to a. Written this way, it keeps a above b.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 16
+  }
+}
+
+direction: down
+classes: {
+  boundary.style.stroke-dash: 5
+  process.style.border-radius: 24
+  external.style.border-radius: 0
+  store: {
+    shape: cylinder
+    label.near: outside-right-center
+  }
+}
+
+person: Person {class: external; width: 200}
+server: afakt server {class: external; width: 480}
+provider: Model provider {class: external; width: 200}
+host: "Host boundary" {
+  class: boundary
+  label.near: top-left
+  style.font-size: 16
+  workload: Workload system {class: process; width: 280}
+}
+internet: Internet {class: external; width: 200}
+
+person -> server: "commands,\nHTTPS"
+person <- server: "status,\nHTTPS"
+server -> provider: "model\nrequests,\nHTTPS"
+server <- provider: "model\nanswers,\nHTTPS"
+server -> host.workload: "spec,\ncredentials,\nHTTP/2"
+server <- host.workload: "model requests,\naudit records,\nHTTP/2"
+host.workload -> internet: "requests,\nTCP"
+host.workload <- internet: "answers,\nTCP"

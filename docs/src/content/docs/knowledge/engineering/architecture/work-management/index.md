@@ -19,7 +19,7 @@ The execution layer doesn't know this model. It runs [agents](../../../terms/age
 
 ## The model in one picture
 
-![Projects have products, work items, repositories, and integrations. A work item can have a plan and can wait for a question, which gets an answer. Work items connect to any number of pulls, and pulls to any number of work items. Each integration lists its repositories, and refers to one installation of a forge connection. A work item is about products and their systems, and its criteria can refer to requirements. Systems and requirements are in the knowledge base of the product. Each pull belongs to one repository and has one head at a time. A build belongs to one repository too. It's for at most one work item, and opens or fixes a pull. Reviews ask about work items, plans, and heads, and each review gets a verdict. Checks run on a commit of a repository. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
+![Projects have products, work items, repositories, and integrations. A work item can have a plan and can wait for a question, which gets an answer. Work items connect to any number of pulls, and pulls to any number of work items. Each integration lists its repositories, and refers to one connection of a forge provider. A work item is about products and their systems, and its criteria can refer to requirements. Systems and requirements are in the knowledge base of the product. Each pull belongs to one repository and has one head at a time. A build belongs to one repository too. It's for at most one work item, and opens or fixes a pull. Reviews ask about work items, plans, and heads, and each review gets a verdict. Checks run on a commit of a repository. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
 
 Dashed boxes come from the forge, through an [integration](../project-management/integrations.md). The [knowledge base](../project-management/products.md#knowledge-bases) consists of files in a repository.
 
@@ -128,7 +128,7 @@ Decisions exist only for the points in this list. Treat everything else on these
 - afakt has the whole model in its own database, including what comes from a forge. The model doesn't depend on GitHub, and a project can use two or more forges and issue trackers at once. afakt gets events from them.
 - Work can go across repositories and integrations. One work item can have pulls in any repository of its project.
 - GitHub is the only forge at the start.
-- A caller creates an agent, and the agent has launches. No caller creates a launch.
+- A caller creates a task or conversation. The server creates its agent and records the agent's launches.
 - An agent can work on a work item. It can also work on what belongs to one, such as a pull or a review.
 - A review has a verdict, and a question has an answer.
 - A product has a record of its own. Its systems are how it's built, and more can belong to it later.

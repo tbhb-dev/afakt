@@ -59,26 +59,26 @@ Each time a block or a quarantine starts or ends, afakt writes an [audit record]
 | Memory of the proxy | A fixed limit | cgroup on Linux, a [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) on Windows, and a limit of the system on macOS |
 | Threads of the proxy | A limit on Linux only | cgroup |
 | Disks | The size of each, from the spec | The virtual disk |
-| Free space on the host | `create` and `run` refuse below 10 GiB | The local launcher on macOS. Later, the worker too |
+| Free space on the host | `create` and `run` refuse below 10 GiB | The worker. On `main` today, the workload service that both local commands and the worker use |
 | Calls into the guest | 16 at a time, and 16 live commands, without main processes | Proxy |
 | Output of one command | 16 MiB in the guest | Guest |
 | Time | `lease.ttl`, `lease.idleTimeout`, and `activeDeadline` | Supervisor |
 
 - **Threads on macOS and Windows are an accepted gap.** A proxy under the guest's control can start threads until its memory limit stops it. In tests with 1,000 threads, other programs on the host ran as before.
-- **The sum of all limits can be more than the host has.** Disks only take the space they use. On a Mac, the local launcher looks at the free space before it starts a workload. The worker's part isn't built yet.
+- **The sum of all limits can be more than the host has.** Disks only take the space they use. The worker checks the free space before it starts a workload. On `main` today, the worker runs that check through the same workload service that local commands use.
 - **On Linux, the kernel ends a hypervisor process that goes over its memory limit.** The supervisor and the proxy are in other cgroups, so they stay up and report the reason.
 
 ## Traffic limits
 
 | Where | Limit |
 | --- | --- |
-| The guest connection | Streams, bytes in flight, and frames per second. The last one stops known floods of HTTP/2, such as [rapid resets](https://nvd.nist.gov/vuln/detail/CVE-2023-44487), endless headers, pings, and settings. [VM control API](vm-control-api.md) has the numbers |
+| The guest-proxy connection | Streams, bytes in flight, and frames per second. The last one stops known floods of HTTP/2, such as [rapid resets](https://nvd.nist.gov/vuln/detail/CVE-2023-44487), endless headers, pings, and settings. [VM control API](vm-control-api.md) has the numbers |
 | All traffic of a workload | Bytes per second in each direction, new connections per second, open connections, name lookups per second, and packets per second for the User Datagram Protocol (UDP) |
 | Destinations | Different ones per minute. A high number looks like a scan |
 | One destination | A circuit breaker |
 | Traffic that afakt decrypts anyway: models, tools, name lookups over HTTPS, and hosts that get a credential | Requests per second for each service, and a breaker on errors. Models also have a budget for tokens and cost |
 | The host | A fair share for each workload |
-| The server | The same limits again for each supervisor connection, in case a supervisor is under attack itself |
+| The server | The same limits again for each supervisor-server connection, in case a supervisor is under attack itself |
 
 A token bucket enforces each rate. It allows short bursts and holds the average. More than that waits, and the wait travels back through HTTP/2 flow control until the program in the guest blocks. For UDP, the proxy drops packets instead.
 
@@ -230,7 +230,7 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 - The supervisor crashes between each pair of steps of a quarantine. The virtual machine is gone, and the next worker reports the instance as `Lost`, with the reason `Quarantined`.
 - A worker and a server restart during a quarantine. Both read the flag before they do anything.
 - A program connects with the right key during a quarantine. The supervisor refuses it. After an operator lifts the quarantine, the guest agent gets in with the same key.
-- The guest floods the guest connection when the quarantine starts. The supervisor still cuts the workload off in the usual time.
+- The guest floods the guest-proxy connection when the quarantine starts. The supervisor still cuts the workload off in the usual time.
 - The disk or the file for audit records is full. The quarantine isn't slower, and the workload remains cut off.
 - The save fails. The supervisor destroys the machine and records why.
 - A pause that takes longer than 500 milliseconds causes the supervisor to destroy the virtual machine (proposed).
@@ -239,11 +239,13 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 
 ## In the first iteration
 
-- **The limits on CPU, memory, and disks** are there, with fixed sizes.
+On `main`, the first iteration has these limits:
+
+- **The limits on CPU, memory, and disks** are there. On `main`, CPU and memory have fixed sizes, and `--disk` sets the scratch and workspace disk sizes.
 - **A workload can connect to every public address,** with at most 64 connections open and 64 new ones in any second. There's no limit on speed or on the number of bytes, and no circuit breaker.
 - **There's no egress block.** afakt can't take the network away from a running workload yet.
 - **There's no quarantine.** `delete` kills the virtual machine without asking the guest, and also deletes its files. That's also how to cut off its connections.
-- **Time limits don't exist** for local workloads.
+- **Time limits don't exist** for local workloads on `main`.
 
 ## Open questions
 

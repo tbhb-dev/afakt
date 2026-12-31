@@ -27,7 +27,7 @@ func loaded(t *testing.T) (*memory, *app.Directory) {
 
 	d := app.Deps{Store: store}
 
-	return store, app.NewDirectory(d, "dev", app.NewReportService(d))
+	return store, app.NewDirectory(d, "dev", app.NewReportService(d, "dev"))
 }
 
 // Safety: a removal loses no workload unless somebody forces it.
@@ -46,7 +46,8 @@ func TestRemoveKeepsWorkloads(t *testing.T) {
 }
 
 // A forced removal loses a claimed start, fails one that waits for the worker,
-// and marks the workload that the server has there as lost.
+// and marks the workload that the server has there as lost. The other one has
+// exited with its start.
 func TestRemoveForced(t *testing.T) {
 	t.Parallel()
 
@@ -73,7 +74,7 @@ func checkRemoved(t *testing.T, store *memory) {
 
 	lost, kept := store.workloads["a"], store.workloads["b"]
 	if lost.State != workloads.WorkloadLost || lost.Reason != domain.Unconfirmed ||
-		lost.EndedAt.IsZero() || kept.State != workloads.WorkloadWaiting {
+		lost.EndedAt.IsZero() || kept.State != workloads.WorkloadExited {
 		t.Errorf("workloads: %+v and %+v", lost, kept)
 	}
 }

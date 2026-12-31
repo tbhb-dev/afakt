@@ -68,8 +68,13 @@ type resolver struct {
 	relative bool
 }
 
-func (r resolver) HostConfigFiles(folders.Lookup) ([]string, error) { return r.files, r.err }
-func (r resolver) AllowRelativeAssets() bool                        { return r.relative }
+func (r resolver) HostConfigFiles(
+	folders.Lookup,
+	string,
+) ([]string, error) {
+	return r.files, r.err
+}
+func (r resolver) AllowRelativeAssets() bool { return r.relative }
 
 func (resolver) Resolve(
 	_ folders.Lookup, assets folders.Assets, _ bool,
@@ -213,7 +218,7 @@ func TestConfigContentErrorsOmitPath(t *testing.T) {
 	const marker = "secret-directory"
 
 	root := filepath.Join(t.TempDir(), marker)
-	for _, dir := range []string{".git", ".afakt"} {
+	for _, dir := range []string{".git", repositoryConfigDir} {
 		err := os.MkdirAll(filepath.Join(root, dir), 0o700)
 		if err != nil {
 			t.Fatal(err)
@@ -222,7 +227,7 @@ func TestConfigContentErrorsOmitPath(t *testing.T) {
 
 	t.Chdir(root)
 
-	path := filepath.Join(root, ".afakt", "config.toml")
+	path := filepath.Join(root, repositoryConfigDir, "config.toml")
 	for _, test := range []struct {
 		explicit bool
 		body     string
@@ -427,12 +432,18 @@ func TestAssetsSetting(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 
-	err := errors.Join(os.Mkdir(".git", 0o700), os.Mkdir(".afakt", 0o700))
+	err := errors.Join(os.Mkdir(".git", 0o700), os.Mkdir(repositoryConfigDir, 0o700))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	host, committed := filepath.Join(root, "host.toml"), filepath.Join(".afakt", "config.toml")
+	host, committed := filepath.Join(
+		root,
+		"host.toml",
+	), filepath.Join(
+		repositoryConfigDir,
+		"config.toml",
+	)
 	lookup := func(string) (string, bool) { return "", false }
 
 	for _, test := range []struct {

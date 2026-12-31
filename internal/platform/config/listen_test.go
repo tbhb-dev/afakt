@@ -6,10 +6,31 @@ package config_test
 import (
 	"errors"
 	"net"
+	"net/netip"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/config"
 )
+
+func TestServerPermits(t *testing.T) {
+	t.Parallel()
+
+	var server config.Server
+
+	const public = "8.8.8.8"
+
+	server.UnauthenticatedBinds = []string{loopbackIP, public}
+
+	for address, want := range map[string]bool{
+		loopbackIP:             true,
+		public:                 false,
+		"::ffff:" + loopbackIP: true,
+	} {
+		if got := server.Permits(netip.MustParseAddr(address)); got != want {
+			t.Errorf("Permits(%s) = %t, want %t", address, got, want)
+		}
+	}
+}
 
 // A rule for an interface allows only the addresses that the interface has.
 func TestInterfaceBind(t *testing.T) {

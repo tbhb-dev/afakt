@@ -16,7 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-// The server stores what workloads read and write, and deletes what nothing
+// The server stores what workloads write, and deletes what nothing
 // refers to anymore. A write is confirmed only when its database row says so:
 // first a row with the state writing, then the object, then available, and then
 // the answer. The database settles every race between these steps and a sweep.
@@ -30,7 +30,6 @@ type ContentService struct {
 	objects ContentStore
 	project string
 	now     func() time.Time
-	writes  chan struct{}
 	log     *slog.Logger
 }
 
@@ -39,14 +38,14 @@ type ContentService struct {
 func NewContentService(d Deps, project string, now func() time.Time) *ContentService {
 	return &ContentService{
 		records: d.Store, objects: d.Content, project: project,
-		now: now, writes: make(chan struct{}, domain.MaxInputWrites),
+		now: now,
 		log: slog.New(slog.DiscardHandler),
 	}
 }
 
 // describe returns the record of data that's about to be written.
 func (s *ContentService) describe(
-	ctx context.Context, kind workloads.ContentKind, data []byte,
+	ctx context.Context, data []byte,
 ) (workloads.Content, error) {
 	var content workloads.Content
 
@@ -60,7 +59,7 @@ func (s *ContentService) describe(
 	now := s.now()
 	content.ID = typeid.New("workload_content", now, idbytes.New())
 	content.ProjectID, content.ObjectName = s.project, deployment+"/"+content.ID
-	content.Kind, content.Size, content.Digest = kind, int64(len(data)), domain.Digest(data)
+	content.Size, content.Digest = int64(len(data)), domain.Digest(data)
 	content.CreatedAt, content.WriteUntil = now, now.Add(domain.ContentWriteTime)
 
 	return content, nil

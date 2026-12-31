@@ -13,6 +13,7 @@ go_library(
         "config.go",
         "doc.go",
         "folders.go",
+        "next.go",
         "repository.go",
         "worker.go",
     ],
@@ -29,7 +30,10 @@ go_test(
     srcs = [
         "config_test.go",
         "copies_internal_test.go",
+        "errors_test.go",
         "listen_test.go",
+        "next_test.go",
+        "repository_test.go",
         "worker_test.go",
     ],
     embed = [":config"],

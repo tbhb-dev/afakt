@@ -35,18 +35,18 @@ running, err := run.WaitRunning(ctx) // false: it ended before the main process 
 end, err := run.Wait(ctx)
 ```
 
-1. **`StartWorkload`** first runs an activity that checks the spec. In one transaction, it stores the workload with its ID and the [row of its first instance](scheduling.md#the-placement-states-of-an-instance), which is on hold if the launcher asked for that. Then it starts the [workload dispatcher](scheduling.md#who-starts-each-workflow) of that instance as a child workflow, and waits until Temporal confirms it. Both IDs come back at once, even if the workload waits for hours afterwards. They also come back if [the server has already started](scheduling.md#who-starts-each-workflow) that dispatcher. The hold stays in every case.
-2. **`Release`** is only necessary after a start on hold. The scheduler skips the workload until then.
+1. **`StartWorkload`** runs an activity that checks the spec. In one transaction, the server stores the workload with its ID and the [row of its first instance](scheduling.md#the-placement-states-of-an-instance), on hold if the launcher asked for that. The server returns both IDs after the commit. It starts the [Workload workflow](workflows/workload/index.md) independently.
+2. **`Release`** is only necessary after the launcher created the first instance with `OnHold()`. The scheduler skips the workload until then.
 3. **`WaitRunning`** returns once the main process has started, also if it's over by now. If the instance ends without it, the call says so, and `Wait` has the reason.
-4. **`Wait`** returns when the server has the instance's outcome, even if that takes days. With [`output`](input-output.md#when-afakt-collects-it) in the spec, it also waits until the server has that, or knows that it's lost. It doesn't wait for a [cleanup that the worker can't confirm](scheduling.md#the-end-of-an-instance).
+4. **`Wait`** uses the server activity `AwaitEnd` to read the instance row until the server has the outcome. With [`output`](input-output.md#when-afakt-collects-it) in the spec, it also waits until the server has that or knows it's lost. It can return while the worker is still [confirming that its VM is gone](scheduling.md#the-end-of-an-instance).
 
 **Another call makes a new instance of a launcher's own workload.** It takes the workload's ID instead of a spec, and is open to the [owner's layer](instances.md#owners) alone. The new instance gets the workload's spec as [Effect of a change](instances.md#effect-of-a-change) says. The result is a new instance with an ID of its own. A repeated call finds the same instance, because each call has a key. The server looks for the key before it checks the spec, and returns the IDs also if that instance has already ended. Callers can pass one. Otherwise, it comes from the calling workflow, the run of that workflow, and the name of the step. A launcher that keeps records of its own takes the key from its record. Another workflow can then go on in its place, and still finds the workload.
 
 `ExecuteWorkload` starts without a hold and waits, for a workflow that doesn't need the ID meanwhile. Outside a workflow, `POST /workloads` does the same as `StartWorkload`. With the ID, a launcher can use every operation in the table while the workload waits or runs.
 
-**The workload goes on if the calling workflow ends,** because the call sets the parent close policy `ABANDON`.
+**The workload goes on if the calling workflow fails or is terminated.** The server keeps its row and the worker can still report its outcome.
 
-**A cancellation works at every point, and it does end the workload.** `StartWorkload` finishes its short creation first, so the caller always has the IDs. The call then marks the instance as stopped, and waits until the workload has ended. For that, it uses a context that the cancellation doesn't affect (`workflow.NewDisconnectedContext`). The child starts in such a context too, because `ABANDON` covers only the parent's end, and not its cancellation. `Release` checks the mark, so a stopped instance never gets a worker.
+**A cancellation works at every point, and it ends the workload.** `StartWorkload` finishes its short creation first so the caller has the IDs. The caller then marks the instance as stopped and waits for its end in a context that the cancellation doesn't affect (`workflow.NewDisconnectedContext`). `Release` checks the stop mark before releasing a hold.
 
 ## Content stays out of workflows
 

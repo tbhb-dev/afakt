@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+# The rule in api/defs.bzl reads the configuration, and writes gen.go.
+exports_files(
+    [
+        "gen.go",
+        "oapi.cfg.yaml",
+    ],
+    visibility = ["//api:__subpackages__"],
+)
+
+go_library(
+    name = "common",
+    srcs = [
+        "doc.go",
+        "gen.go",
+        "hidden.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/sdk/go/common",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "common_test",
+    srcs = ["hidden_test.go"],
+    deps = [":common"],
+)

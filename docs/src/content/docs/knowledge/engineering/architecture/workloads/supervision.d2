@@ -5,7 +5,6 @@ direction: down
 
 server: afakt server
 worker: Worker, one for each host
-cli: afakt with --local
 
 workload: Host processes {
   label.near: bottom-right
@@ -21,9 +20,9 @@ guest: Guest {
   agent: afakt-guest-agent
 }
 
-server -> worker: jobs
+worker -> server: reports
+server -> worker: reservations and stops
 worker -> workload.supervisor: control socket
-cli -> workload.supervisor: control socket
-server <-> workload.supervisor: supervisor connection
+server <-> workload.supervisor: supervisor-server connection
 workload.vmm -> guest: runs
-workload.supervisor <- guest.agent: guest connection, as raw bytes
+workload.supervisor <- guest.agent: guest-proxy connection, as raw bytes

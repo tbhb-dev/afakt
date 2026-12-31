@@ -8,6 +8,30 @@ allow:
   depOnAnyVendor: false
   deepScan: false  # The Bazel test parses imports without invoking Go.
 
+# The new tree of RFC 0018 has no components here: the layer tests and depguard
+# check it.
+exclude:
+  - internal/modules
+  - internal/platform
+  - internal/httpapi
+  - internal/httpapi/guest
+  - test/integration/api
+  - test/integration/signin
+  - test/perf/webhooks
+  - cmd/af-next
+  - cmd/afakt-next
+  - cmd/afakt-guest-next
+  - cmd/afakt-guest-init-next
+  - cmd/afakt-entrypoint
+  - cmd/afakt-release
+  - cmd/afakt-server-next
+  - cmd/afakt-watchdog-next
+  - cmd/afaktup-next
+  - internal/httpapi/system
+  - test/e2e/afakt-release
+  - test/e2e/afakt-watchdog-next
+  - test/e2e/afaktup-next
+
 components:
   cmd_af: {in: cmd/af}
   cmd_release_list: {in: cmd/release-list}
@@ -116,6 +140,7 @@ components:
   api_guest: {in: api/guest/v1}
   api_server: {in: api/server/v1}
   api_server_secrets: {in: api/server/secrets/v1}
+  api_secrets_data: {in: api/secrets/v1/data}
   api_events: {in: api/events/v1}
   domain_agent: {in: internal/domain/agent}
   domain_history: {in: internal/domain/history}
@@ -136,16 +161,6 @@ components:
   domain_watchdog: {in: internal/domain/watchdog}
   domain_worker: {in: internal/domain/worker}
   domain_workload: {in: internal/domain/workload}
-  # the types of the workloads module, and the two packages that they need
-  workloads_root: {in: internal/modules/workloads}
-  workloads_domain: {in: internal/modules/workloads/internal/domain}
-  workloads_app: {in: internal/modules/workloads/internal/app}
-  workloads_nats: {in: internal/modules/workloads/internal/adapters/nats}
-  platform_nats: {in: internal/platform/events/nats}
-  platform_idbytes: {in: internal/platform/idbytes}
-  platform_typeid: {in: internal/platform/typeid}
-  platform_bytesize: {in: internal/platform/bytesize}
-  platform_egress: {in: internal/platform/egress}
   app_agent: {in: internal/app/agent}
   app_kb: {in: internal/app/kb}
   app_llmgateway: {in: internal/app/llmgateway}
@@ -180,9 +195,6 @@ components:
   in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
-  # RFC 0018's modules, one for each folder
-  mod_web: {in: internal/modules/web}
-  mod_web_site: {in: internal/modules/web/internal/site}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_dialect: {in: internal/adapter/outbound/store/dialect}
@@ -301,6 +313,9 @@ components:
   guest_runtime: {in: internal/guest/runtime}
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
+  # RFC 0018's API, for every group
+  sdk: {in: [sdk/go, sdk/go/*]}
+  guestclient: {in: internal/guestclient}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -369,6 +384,8 @@ vendors:
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
+  gotools: {in: golang.org/x/tools/**}
+  oapi_runtime: {in: [github.com/oapi-codegen/runtime, github.com/oapi-codegen/runtime/**]}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -466,18 +483,6 @@ deps:
   # A workload knows nothing of agents, so domain_workload and app_workload never list a package of theirs.
   domain_worker: {mayDependOn: [domain_worker], canUse: [rapid]}
   domain_workload: {mayDependOn: [domain_workload], canUse: [rapid]}
-  workloads_root: {mayDependOn: [workloads_root, platform_bytesize], canUse: [rapid]}
-  workloads_domain: {mayDependOn: [workloads_domain, workloads_root, platform_egress], canUse: [rapid]}
-  workloads_app:
-    mayDependOn: [workloads_app, workloads_root, workloads_domain, platform_egress, platform_idbytes,
-                  platform_typeid]
-    canUse: [rapid]
-  workloads_nats: {mayDependOn: [workloads_app, workloads_root, platform_nats], canUse: [nats]}
-  platform_nats: {mayDependOn: [platform_nats], canUse: [nats, rapid]}
-  platform_idbytes: {mayDependOn: [platform_idbytes]}
-  platform_typeid: {mayDependOn: [platform_typeid], canUse: [rapid]}
-  platform_bytesize: {mayDependOn: [platform_bytesize], canUse: [rapid]}
-  platform_egress: {mayDependOn: [platform_egress]}
   app_agent:
     mayDependOn: [app_agent, domain_agent, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
     canUse: [rapid]
@@ -547,8 +552,6 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
-  mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
-  mod_web_site: {mayDependOn: [mod_web_site]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
@@ -779,7 +782,10 @@ deps:
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}
   cmd_launch: {mayDependOn: [guest_launch]}
-  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
+  sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime, rapid]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}
@@ -791,6 +797,7 @@ deps:
   api_guest: {mayDependOn: [api_guest]}
   api_server: {mayDependOn: [api_server]}
   api_server_secrets: {mayDependOn: [api_server_secrets]}
+  api_secrets_data: {mayDependOn: [api_secrets_data]}
   afakt:
     mayDependOn: [afakt_factory, afakt_root, boot_afakt, afakt, cmdutil, s_cliprompt, s_faults,
                   s_program, s_telemetry, s_testkit, service, domain_secret]

@@ -13,6 +13,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
+// deployment is the ID of the database in these tests.
+const deployment = "deployment"
+
 // stored is a memory with the records of content too. It doesn't roll those back.
 type stored struct {
 	*memory
@@ -36,25 +39,6 @@ func newStored() *stored {
 
 func (s *stored) DeploymentID(ctx context.Context) (string, error) {
 	return deployment, s.call(ctx, "DeploymentID", 0)
-}
-
-func (s *stored) ReadInput(
-	ctx context.Context,
-	request workloads.InputRequest,
-) (app.InputRow, error) {
-	start, found := s.starts[request.StartID]
-	row := app.InputRow{Start: start, Worker: s.worker(request.WorkerID), Input: nil}
-
-	if input, there := s.input[request.StartID]; there {
-		row.Input = &input
-	}
-
-	err := s.call(ctx, "ReadInput", 0)
-	if err == nil && !found {
-		err = workloads.ErrWorkloadNotFound
-	}
-
-	return row, err
 }
 
 func (s *stored) BeginContent(ctx context.Context, content workloads.Content) error {

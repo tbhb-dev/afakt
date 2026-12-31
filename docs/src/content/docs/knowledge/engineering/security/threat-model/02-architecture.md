@@ -6,7 +6,7 @@ sidebar:
 description: The components of a local workload on the MAESTRO layers, the links between them and the paths that matter most.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-31"
 x-afakt-values:
   - text: 1 GB
     file: internal/adapter/outbound/vmprovider/launch.go
@@ -64,7 +64,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | `afakt-server` to NATS | The server publishes each event from a webhook to the stream `AFAKT_EXTERNAL_EVENTS`. The built-in NATS has no port. With `--nats-url`, the server connects to that address, and uses the file in `AFAKT_NATS_CREDENTIALS_FILE` if there is one |
 | Caller to `afakt-server` | HTTP over `server.sock`. Only the server's Unix user can submit an agent launch |
 | `afakt-server` to Temporal | The server starts `AgentLauncher` on `agents/<worker>`. The built-in service listens on loopback without a sign-in |
-| Supervisor and `afakt-worker` to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user. Supervisors send model requests. Workers download repositories and send reports. `main` also has routes for the output, outcome, and end of a workload start, which no worker uses yet. In the design, workers use them. They also fetch the preparation and the input of a start, and claim or refuse it |
+| Supervisor and `afakt-worker` to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user. Supervisors send model requests. Workers download repositories and send reports. `main` also has routes for the output, outcome, and end of a workload instance, which no worker uses yet. In the design, workers use them. They also fetch the preparation and the input of an instance, and claim or refuse it |
 | `afakt-worker` to Temporal | gRPC without encryption or a sign-in, to any address that the user configures. The manual recommends the same computer or an SSH forward, but `afakt-worker` accepts any other address too |
 | `afakt-server` to the model provider | HTTPS with the user's credential. The host is `api.anthropic.com` for Claude Code and `chatgpt.com` for Codex. For `agy`, it's `daily-cloudcode-pa.googleapis.com` or `www.googleapis.com` |
 | Supervisor to the internet | TCP to public addresses and to private ones that the user allowed. The programs in the guest choose the protocol and check the other side |

@@ -32,7 +32,7 @@ func (s *ContentService) StoreOutput(
 
 	part.Size = int64(len(data))
 
-	content, err := s.describe(ctx, workloads.OutputContent, data)
+	content, err := s.describe(ctx, data)
 	if err != nil {
 		return none, err
 	}

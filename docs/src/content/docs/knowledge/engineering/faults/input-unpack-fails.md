@@ -44,7 +44,7 @@ None.
 
 ## Detection
 
-None, because nothing can report it yet. The design fails the start with `InputInvalid`.
+None, because nothing can report it yet. In the design, the instance fails with `InputInvalid`.
 
 ## Handling
 
@@ -58,4 +58,4 @@ Nothing yet, because nobody can reach this path.
 
 ### Not built yet
 
-The plan has the start fail with `InputInvalid`. The host never unpacks the archive itself.
+The plan has the instance fail with `InputInvalid`. The host never unpacks the archive itself.

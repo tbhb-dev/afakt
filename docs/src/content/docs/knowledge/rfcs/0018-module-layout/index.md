@@ -53,7 +53,7 @@ internal/
       faults/  settings/            each in a package
       events/                     what other modules can subscribe to
       af/  afakt/  afaktserver/  afaktworker/  afaktworkload/
-      afaktworkloadproxy/  afaktguest/  afaktguestinit/  afaktlaunch/
+      afaktworkloadproxy/  afaktguest/  afaktguestinit/  afaktentrypoint/
       internal/
         domain/                   workload.go: rules, as functions of values
         app/                      use cases, and the interfaces that they call
@@ -67,6 +67,8 @@ internal/
         guest/                    what runs inside a workload
     shared/                       the few types that no area owns, as one package
     projects/  audit/  agents/    more areas, in the same shape
+    faults/                       names for what can go wrong, and their types
+    alarms/                       what needs somebody's attention, and its types
     web/                          serves the web app
     forge/                        pulls, reviews, and checks, from any forge
       events/
@@ -88,7 +90,7 @@ internal/
   platform/
     activities/  cli/  httpserver/
     config/  settings/  database/  events/  health/  lifecycle/
-    alarms/  faults/  problemdetails/  osdrivers/  webroutes/  testutil/
+    problemdetails/  osdrivers/  webroutes/  testutil/
     typeid/  egress/  ownership/  and other small packages with two users
 sdk/
   go/  ts/  python/             API clients
@@ -101,12 +103,16 @@ test/
 - **A module has only the folders that it needs.**
 - **A package for a program has the program's name,** without hyphens. It's everything that the program gets from the module.
 - **The root of a module has its types,** such as IDs, records, and errors, and its `Config` in `config.go`. It imports nothing from the module's `internal/`.
-- **Actions, alarms, faults, and settings have a package each,** such as `internal/modules/workloads/faults`. Like `events`, they're public. `internal/platform/` has the types for alarms, faults, and settings. Code that needs both packages of one name gives the module's an alias, such as `workloadsettings`.
+- **Each module declares its actions, alarms, faults, and settings in packages of those names,** such as `internal/modules/workloads/faults`. Like `events`, they're public. The types for settings are in `internal/platform/`. The types for faults and alarms are in the roots of `faults` and `alarms`, respectively. Code that imports both packages of one name gives the package of declarations an alias, such as `workloadsettings`, `workloadfaults`, or `workloadalarms`.
 - **`internal/platform/` has nothing that belongs to one area.** Most of `internal/support` and `internal/cmdutil` goes there, and `internal/config` becomes `internal/platform/config`. What only one module uses goes in that module’s `internal/`.
 - **`internal/modules/shared` has the types that different areas use and none owns.** Its first ones are `Actor`, for who made a change, and `Change`, for one revision of any record. It's one package of plain values and their checks.
-- **The tools for the build are a module too,** `afaktdev`. It never imports code that it generates, such as `internal/platform/faults`, or Bazel couldn’t build either one.
+- **The tools for the build are a module too,** `afaktdev`. It never imports code that it generates, or Bazel couldn’t build either one.
 
-The proposed modules are `projects`, `workloads`, `agents`, `models`, `secrets`, `knowledge`, `audit`, `watchdog`, `forge`, `github`, `web`, `afaktdistrib`, and `afaktdev`. Most names come from an area of the architecture, and each new area gets a module. Beside them is [`shared`](modules.md#the-shared-module). A worker is a resource of `workloads`, because one transaction often changes both.
+The proposed modules are `projects`, `workloads`, `agents`, `models`, `secrets`, `knowledge`, `audit`, `faults`, `alarms`, `watchdog`, `forge`, `github`, `web`, `afaktdistrib`, and `afaktdev`.
+
+Under the proposal, imports between the two modules go only from `alarms` to `faults`. When `faults` publishes an event, `alarms` hears it through its `subscribers`. `watchdog` stays a module of its own.
+
+Most names come from an area of the architecture, and each new area gets a module. Beside them is [`shared`](modules.md#the-shared-module). A worker is a resource of `workloads`, because one transaction often changes both.
 
 ## Forge and GitHub
 
@@ -114,7 +120,7 @@ The [design of the integration service](../../engineering/architecture/project-m
 
 | Module | From the design |
 | --- | --- |
-| `github` | The receiver of webhooks, intake, the lists to read and to send, comparisons, links, the calls with their tokens and limiter, and the connection and installations of the GitHub App |
+| `github` | The receiver of webhooks, intake, the lists to read and to send, comparisons, links, the calls with their tokens and limiter, and the provider and connections of the GitHub App |
 | `forge` | Repositories, pulls, reviews, and checks |
 
 Events go both ways:
@@ -141,7 +147,7 @@ type WorkloadService struct{ repo WorkloadRepo }
 - **One set of code in `store` serves SQLite and PostgreSQL.** Its tests run each case on both. What differs between the two, such as how a repeated key shows, is in `internal/platform/database`.
 - **`mcp` and `activities` call `app`.** They don't make decisions.
 - **A workflow calls `domain` and starts activities.** It never calls `app`, because Temporal runs a workflow's code again on a replay, and a use case reads the clock and the database. Work on a timer is a Temporal schedule in `workflows`, or part of the module's [`Run`](wiring.md#start-and-stop).
-- **`cli` declares the calls that it needs.** The program's package hands it the [client from `sdk/go`](api.md). For `afakt --local`, it hands over an adapter that starts `afakt-workload`. Either way, `afakt` links no database and no server. The commands of `knowledge` run without a server, and `knowledge/af` gives them its own use cases.
+- **`cli` declares the calls that it needs.** The program's package hands it the [client from `sdk/go`](api.md). `afakt` always calls a server, and links no database and no server. The commands of `knowledge` run without a server, and `knowledge/af` gives them its own use cases.
 - **Domain types and API types stay apart.** `sdk/go` and `internal/guestclient` have the generated types. `internal/httpapi` and `cli` convert.
 
 ## Between modules
@@ -195,7 +201,7 @@ GetWorkloadsByIDs(ctx context.Context, ids []workloads.WorkloadID) (map[workload
 
 ## Imports and checks
 
-![The layers of one module. A program uses a module's package for it. That package connects the edges, such as store and activities. The edges call app, app calls domain, and domain uses the module's root. Workflows start activities and call domain, and never app. From outside the module, the public parts are its root with its events and declarations. A module's subscribers call its app and hear another module. Every package can use shared, and shared doesn't use any module.](./layers.d2)
+![The layers of one module. A program uses a module's package for it. That package connects the edges, such as store and activities. The edges call app, app calls domain, and domain uses the module's root. Workflows start activities and call domain, and never app. From outside the module, the public parts are its root with its events and declarations. A module's subscribers call its app and hear another module. Every package can use shared, and shared doesn't use any module. Code in internal/platform can also use the root of the faults module.](./layers.d2)
 
 Folder names, exported names, and imports come from fixed lists, so a test can check them by name. See [the structure of a module](modules.md) for the lists, and [rules](rules.md) for each rule and its check.
 
@@ -210,10 +216,11 @@ The operator approved this RFC. These pages and rules change with the code that 
 | Rules for testing, commands, configuration, databases, and [the web app](../../../../../rules/engineering/web.yaml) | The paths that they name |
 | [Database rules](../../../../../rules/engineering/database.yaml) | `database-029` names a migration by its time and not by the next number. `database-020` asks for no foreign key to another module's table |
 | [How to test Go code](../../engineering/guides/go-testing.md) | Its paths, and the shared helpers |
+| [How to write a fault page](../../processes/fault-management/fault-pages.md) | A module declares its faults in Go, with their text, in its `faults` package. A fault that more than one module can have goes in `internal/modules/faults` |
 | [The integration service](../../engineering/architecture/project-management/integration-service/index.md) | Its parts go to `github` and `forge`, and two events replace the transaction that a read shares with the work service |
 | [Events architecture](../../engineering/architecture/events/index.md) and [events standard](../../../../../rules/engineering/events.yaml) | Parts of the server react to each other's records through a module's `subscribers` |
 | [Building block view](../../engineering/architecture/05-building-block-view.md) and [crosscutting concepts](../../engineering/architecture/08-crosscutting-concepts.md) | The package table and the section about ports and adapters |
 | [The web UI's frontend](../../engineering/architecture/web-ui/frontend.md) and [backend](../../engineering/architecture/web-ui/bff.md) | Modules take the place of the five layers, and the listener is `internal/modules/web` |
 | [Configuration rules](../../../../../rules/engineering/configuration.yaml) | A value that's read at start is a *key*, and [*setting*](wiring.md#configuration-and-settings) means only a runtime one |
 | [Command standard](../../../../../rules/engineering/go/cli.yaml) | A command declares the calls that it needs, and the factory of a whole program goes (`go-cli-002`, `go-cli-006`, and `go-cli-011`). `go-cli-007` gets an exception for the commands of `afakt-dev`. Those for `release-list`, `release-root`, and the tools without subcommands go |
-| RFC 0014, the API's files, still a draft | Its folders: `api/<group>/v1` without `server/`, `common/v1` in place of `core/v1` and the shared `server/v1`, `paths/` in place of `operations/`, an `index.yaml` for each group, and Go types in `sdk/go`. The rest of it stays |
+| RFC 0014, the API's files | Retired. This RFC replaces it |

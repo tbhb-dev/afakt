@@ -37,6 +37,13 @@ func TestClaimable(t *testing.T) {
 			t.Errorf("%s takes a claim after a request to terminate it", state)
 		}
 	}
+
+	var unknown workloads.WorkloadRecord
+
+	unknown.State = workloads.State("unknown")
+	if !domain.Claimable(unknown) {
+		t.Error("unknown state without termination request should be claimable")
+	}
 }
 
 // A claim keeps the workload's first claim and a state past provisioning.
@@ -61,7 +68,7 @@ func TestClaimStart(t *testing.T) {
 	var want workloads.Receipt
 
 	want.Control, want.Run, want.ClaimedAt = 7, 2, now()
-	if got := start.Receipt(); got != want {
+	if got := start.Receipt(); !reflect.DeepEqual(got, want) {
 		t.Errorf("receipt %+v", got)
 	}
 
@@ -70,6 +77,28 @@ func TestClaimStart(t *testing.T) {
 	_, after = domain.ClaimStart(given, record, claim, 1, now())
 	if after.State != workloads.WorkloadProvisioning {
 		t.Errorf("an exited workload became %s", after.State)
+	}
+}
+
+func TestClaimStartFresh(t *testing.T) {
+	t.Parallel()
+
+	var (
+		claim workloads.Claim
+		fresh workloads.WorkloadRecord
+		start domain.StartRecord
+	)
+
+	claim.WorkerID, claim.Run = "w", 2
+	fresh.State = workloads.WorkloadWaiting
+	start.ActiveDeadline, start.StopRequestedAt = time.Minute, now()
+
+	claimedFresh, afterFresh := domain.ClaimStart(start, fresh, claim, 3, now())
+	if !afterFresh.FirstClaimedAt.Equal(now()) ||
+		afterFresh.State != workloads.WorkloadProvisioning ||
+		!claimedFresh.Deadline.Equal(now().Add(time.Minute)) ||
+		!claimedFresh.Receipt().Stopped {
+		t.Errorf("fresh claim: %+v and %+v", claimedFresh, afterFresh)
 	}
 }
 
@@ -126,27 +155,6 @@ func TestReservationOf(t *testing.T) {
 	start.ListedReservation = 2
 	if got := domain.ReservationOf(start, worker); !got.ProgressedAt.Equal(now()) {
 		t.Errorf("the listing is lost: %+v", got)
-	}
-}
-
-// Safety: only an answering queue makes a start unlisted.
-func TestTakeBack(t *testing.T) {
-	t.Parallel()
-
-	var (
-		worker domain.WorkerRow
-		never  time.Time
-	)
-
-	worker.ReportedAt = later()
-	unlisted := domain.ReservationOf(reserved(), worker)
-
-	for answering, want := range map[time.Time]workloads.Verdict{
-		never: workloads.Keeps, later(): workloads.Keeps, now(): workloads.Unlisted,
-	} {
-		if got := domain.TakeBack(unlisted, later(), now(), answering); got != want {
-			t.Errorf("answering since %s: %d, want %d", answering, got, want)
-		}
 	}
 }
 
@@ -214,6 +222,11 @@ func TestCoveredBy(t *testing.T) {
 	if domain.CoveredBy(reserved(), repeated(true, 3)) {
 		t.Error("a reserved start is lost")
 	}
+
+	noControl := claimed()
+	if domain.CoveredBy(noControl, repeated(true, 3)) {
+		t.Error("a start without claim control is lost")
+	}
 }
 
 func listing(id string, reservation int64) workloads.StartReport {
@@ -246,6 +259,15 @@ func TestApplyEntry(t *testing.T) {
 	listed.ListedReservation, listed.Progress = 2, &one
 	ended.State = workloads.StartEnded
 
+	alreadyStarted := claimed()
+	alreadyStarted.StartedAt = now()
+
+	heldStart, waitingStart := claimed(), claimed()
+	withdrawnStart, unknownStart := claimed(), claimed()
+	heldStart.State, waitingStart.State = workloads.StartHeld, workloads.StartWaiting
+	withdrawnStart.State = workloads.StartWithdrawn
+	unknownStart.State = workloads.StartState("unknown")
+
 	for name, test := range map[string]struct {
 		start   domain.StartRecord
 		entry   workloads.StartReport
@@ -258,6 +280,11 @@ func TestApplyEntry(t *testing.T) {
 		"without a number":     {listed, progressed(2, nil), false},
 		"claimed, not started": {claimed(), started(time.Time{}), false},
 		"claimed, started":     {claimed(), started(now()), true},
+		"already started":      {alreadyStarted, started(now().Add(time.Second)), false},
+		"held":                 {heldStart, started(now()), false},
+		"waiting":              {waitingStart, started(now()), false},
+		"withdrawn":            {withdrawnStart, started(now()), false},
+		"unknown":              {unknownStart, started(now()), false},
 		endedCase:              {ended, started(now()), false},
 	} {
 		after, changed := domain.ApplyEntry(test.start, test.entry, now())
@@ -291,6 +318,22 @@ func TestAnswerStops(t *testing.T) {
 		got[1].Grace != time.Second || got[0].Grace != workloads.DefaultTerminationGrace ||
 		!got[2].Unknown || got[0].Unknown {
 		t.Errorf("got %+v", got)
+	}
+}
+
+func TestAnswerOffers(t *testing.T) {
+	t.Parallel()
+
+	offer := reserved()
+	offer.ReservationControl = 5
+	stopped := reserved()
+	stopped.StopRequestedAt = now()
+
+	got := domain.AnswerOffers([]domain.StartRecord{offer, stopped, claimed()})
+	want := []workloads.Offer{{StartID: "s", Reservation: 2, Number: 5}}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 
@@ -406,14 +449,16 @@ func onWorker(worker string) domain.StartRecord {
 func TestHeldOn(t *testing.T) {
 	t.Parallel()
 
-	var here, gone, elsewhere workloads.WorkloadRecord
+	var here, gone, lost, elsewhere workloads.WorkloadRecord
 
-	here.WorkerID, gone.WorkerID = "w", "w"
-	gone.State = workloads.WorkloadTerminated
-	mine, theirs := onWorker("w"), onWorker("x")
+	here.WorkerID, gone.WorkerID, lost.WorkerID = "w", "w", "w"
+	gone.State, lost.State = workloads.WorkloadTerminated, workloads.WorkloadLost
+	mine, theirs, waiting := onWorker("w"), onWorker("x"), reserved()
+	waiting.WorkerID = "w"
 
 	if !domain.HeldOn(here, nil, "w") || domain.HeldOn(gone, &mine, "w") ||
-		!domain.HeldOn(elsewhere, &mine, "w") || domain.HeldOn(elsewhere, &theirs, "w") ||
+		domain.HeldOn(lost, &mine, "w") || !domain.HeldOn(elsewhere, &mine, "w") ||
+		domain.HeldOn(elsewhere, &theirs, "w") || domain.HeldOn(elsewhere, &waiting, "w") ||
 		domain.HeldOn(elsewhere, nil, "w") {
 		t.Error("held on the wrong workloads")
 	}

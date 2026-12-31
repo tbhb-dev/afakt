@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
@@ -22,8 +23,8 @@ go_library(
         "start_hold.go",
         "start_refusal.go",
         "start_report.go",
+        "start_reserve.go",
         "start_stop.go",
-        "worker.go",
         "worker_labels.go",
         "worker_removal.go",
         "workload.go",
@@ -53,13 +54,14 @@ go_test(
         "output_missing_test.go",
         "start_end_test.go",
         "start_hold_test.go",
+        "start_reserve_test.go",
         "start_rules_test.go",
         "worker_labels_test.go",
-        "worker_test.go",
         "workload_command_test.go",
         "workload_local_test.go",
         "workload_refusal_test.go",
         "workload_route_test.go",
+        "workload_state_test.go",
         "workload_worker_test.go",
     ],
     data = glob(["testdata/**"]),
@@ -69,4 +71,12 @@ go_test(
         "//internal/platform/egress",
         "//vendor/pgregory.net/rapid",
     ],
+)
+
+gobco_test(
+    name = "gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = ["//vendor:modules.txt"],
+    go_mod = "//:go.mod",
+    tests = [":domain_test"],
 )

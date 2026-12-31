@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package cmdutiltest checks conventions shared by command trees.
+// Package cli checks conventions shared by command trees.
 package cli
 
 import (
@@ -44,9 +44,9 @@ func CheckTree(t *testing.T, cmd *cobra.Command) {
 // go-cli-007 allows one or two nouns followed by a verb. Keep the
 // vocabulary explicit so adding a word requires reviewing its role.
 const (
-	noun = "(agent|config|kb|llm|pr|profile|server|service|worker|workload)"
+	noun = "(agent|config|kb|llm|pr|profile|secret|server|service|worker|workload)"
 	verb = "(assemble|check|check-command|show|start|healthcheck|create|run|exec|delete|shell|" +
-		"list|query|view|size|coverage|enable|disable|export|remove|label|cordon|uncordon)"
+		"list|query|view|logs|stop|size|coverage|enable|disable|export|remove|label|cordon|uncordon)"
 )
 
 var (

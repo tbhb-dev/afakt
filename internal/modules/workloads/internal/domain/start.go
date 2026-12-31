@@ -14,6 +14,9 @@ import (
 type StartRecord struct {
 	workloads.Start
 
+	// ReservationControl is the worker control number assigned to the offer.
+	ReservationControl int64
+
 	// ClaimRun and ClaimControl are the run and the control number of the claim,
 	// and Deadline is when its command has to end. All are zero without them.
 	ClaimRun, ClaimControl int64
@@ -37,7 +40,7 @@ type StartRecord struct {
 func (s StartRecord) Receipt() workloads.Receipt {
 	return workloads.Receipt{
 		Control: s.ClaimControl, Run: s.ClaimRun, ClaimedAt: s.ClaimedAt,
-		Deadline: s.Deadline, Stopped: !s.StopRequestedAt.IsZero(),
+		Deadline: s.Deadline, Stopped: !s.StopRequestedAt.IsZero(), Command: nil, LLMProfile: "",
 	}
 }
 
@@ -46,7 +49,7 @@ type WorkerRow struct {
 	ID, Name string
 	// Run and Sequence are those of the latest saved report.
 	Run, Sequence int64
-	// Control is the newest control number of the worker's claims and stops.
+	// Control is the newest number in the worker's control sequence.
 	Control    int64
 	Removed    bool
 	ReportedAt time.Time

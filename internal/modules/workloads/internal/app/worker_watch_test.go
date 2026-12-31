@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -20,47 +19,18 @@ import (
 
 var errLook = errors.New("the database is away")
 
-// looks records when the job looked at the reservations, and has the marked workers.
+// looks records when the job looked at the reservations.
 type looks struct {
 	app.Store // Nil.
 
-	at      []time.Time
-	marked  []workloads.Unpolled
-	cleared []string
-	err     error
+	at  []time.Time
+	err error
 }
 
 func (l *looks) ReservedStarts(context.Context) ([]domain.StartRecord, error) {
 	l.at = append(l.at, time.Now())
 
 	return nil, l.err
-}
-
-func (l *looks) NotPolling(context.Context) ([]workloads.Unpolled, error) { return l.marked, nil }
-
-func (l *looks) ClearNotPolling(_ context.Context, id string, _ time.Time) error {
-	l.cleared = append(l.cleared, id)
-
-	return nil
-}
-
-// temporal answers as a test sets it, and keeps what it was asked.
-type temporal struct {
-	away  bool
-	last  map[string]time.Time
-	asked []string
-}
-
-func (s *temporal) Healthy(context.Context) bool { return !s.away }
-
-func (s *temporal) LastPoll(_ context.Context, queue, identity string) (time.Time, error) {
-	s.asked = append(s.asked, queue+" "+identity)
-
-	if s.away {
-		return time.Time{}, errLook
-	}
-
-	return s.last[identity], nil
 }
 
 // The job looks at once and then every five seconds, says a failure once, and
@@ -71,10 +41,10 @@ func TestWatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var logged strings.Builder
 
-		seen := &looks{nil, nil, nil, nil, errLook}
+		seen := &looks{Store: nil, at: nil, err: errLook}
 		start := time.Now()
 		stop := app.Watch(t.Context(), slog.New(slog.NewTextHandler(&logged, nil)),
-			app.Deps{Store: seen, Queue: new(temporal)})
+			app.Deps{Store: seen})
 
 		time.Sleep(16 * time.Second)
 		synctest.Wait()
@@ -94,61 +64,15 @@ func TestWatch(t *testing.T) {
 	app.Watch(t.Context(), slog.Default(), app.Deps{})()
 }
 
-// Only a poll later than the mark clears it: not no poller, an older poll, or
-// one at the same time. While Temporal is away, nothing gets cleared.
-func TestWatcherClears(t *testing.T) {
-	t.Parallel()
-
-	const later = "later"
-
-	since := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
-	seen := &looks{nil, nil, []workloads.Unpolled{
-		{ID: "none", Since: since},
-		{ID: oldPoll, Since: since},
-		{ID: "same", Since: since},
-		{ID: later, Since: since},
-	}, nil, nil}
-	server := new(temporal)
-	server.last = map[string]time.Time{
-		oldPoll: since.Add(-time.Second), "same": since, later: since.Add(time.Second),
-	}
-	watcher := app.NewWatcher(app.Deps{Store: seen, Queue: server}, since)
-
-	look := func() {
-		err := watcher.Look(t.Context(), since)
-		if err != nil {
-			t.Error(err)
-		}
-	}
-
-	server.away = true
-
-	look()
-
-	if len(seen.cleared) != 0 || len(server.asked) != 0 {
-		t.Errorf("without Temporal: cleared %v", seen.cleared)
-	}
-
-	server.away = false
-
-	look()
-
-	if !slices.Equal(seen.cleared, []string{later}) || server.asked[0] != "workloads/none none" {
-		t.Errorf("cleared %v after %v", seen.cleared, server.asked)
-	}
-}
-
 // watched is one reservation that a watcher judges a while after its start.
 type watched struct {
 	name string
 	// after is when the watcher looks, counted from the reservation.
 	after time.Duration
 	// change sets up the reservation, at the time of the look.
-	change func(*memory, *temporal, time.Time)
-	state  workloads.StartState
-	// refusals and marked say whether the next try waits and the worker is marked.
+	change   func(*memory, time.Time)
+	state    workloads.StartState
 	refusals int
-	marked   bool
 }
 
 func listed(store *memory, at time.Time) {
@@ -167,38 +91,32 @@ func watchedReservations() []watched {
 	}
 
 	return []watched{
-		{"a worker that reports", time.Second, func(m *memory, _ *temporal, now time.Time) {
+		{"a worker that reports", time.Second, func(m *memory, now time.Time) {
 			reports(m, now)
-		}, workloads.StartReserved, 0, false},
+		}, workloads.StartReserved, 0},
 		{
 			"a silent worker",
 			late,
-			func(*memory, *temporal, time.Time) {},
+			func(*memory, time.Time) {},
 			workloads.StartWithdrawn,
 			0,
-			false,
 		},
-		{"an unlisted start", late, func(m *memory, _ *temporal, now time.Time) {
+		{"an unlisted start", late, func(m *memory, now time.Time) {
 			reports(m, now)
-		}, workloads.StartWithdrawn, 0, true},
-		{"a stalled preparation", late, func(m *memory, _ *temporal, now time.Time) {
+		}, workloads.StartWithdrawn, 1},
+		{"a stalled preparation", late, func(m *memory, now time.Time) {
 			reports(m, now)
 			listed(m, now.Add(-late))
-		}, workloads.StartWithdrawn, 1, false},
-		{"a preparation that goes on", late, func(m *memory, _ *temporal, now time.Time) {
+		}, workloads.StartWithdrawn, 1},
+		{"a preparation that goes on", late, func(m *memory, now time.Time) {
 			reports(m, now)
 			listed(m, now)
-		}, workloads.StartReserved, 0, false},
-		{"unlisted without Temporal", late, func(m *memory, s *temporal, now time.Time) {
-			reports(m, now)
-
-			s.away = true
-		}, workloads.StartReserved, 0, false},
-		{"a removed worker", late, func(m *memory, _ *temporal, _ time.Time) {
+		}, workloads.StartReserved, 0},
+		{"a removed worker", late, func(m *memory, _ time.Time) {
 			row := m.rows["w"]
 			row.Removed = true
 			m.rows["w"] = row
-		}, workloads.StartReserved, 0, false},
+		}, workloads.StartReserved, 0},
 	}
 }
 
@@ -209,24 +127,22 @@ func TestWatcherWithdraws(t *testing.T) {
 
 	for _, test := range watchedReservations() {
 		synctest.Test(t, func(t *testing.T) {
-			store, server, since := oneStart(), new(temporal), time.Now()
-			watcher := app.NewWatcher(app.Deps{Store: store, Queue: server}, since)
+			store, since := oneStart(), time.Now()
+			watcher := app.NewWatcher(app.Deps{Store: store}, since)
 
 			time.Sleep(test.after)
-			test.change(store, server, time.Now())
+			test.change(store, time.Now())
 
 			err := watcher.Look(t.Context(), time.Now())
 			got := store.start("s")
-			marked := !store.records["w"].NotPollingSince.IsZero()
 
 			if err != nil || got.State != test.state || got.Refusals != test.refusals ||
-				marked != test.marked || len(store.broken) != 0 {
+				len(store.broken) != 0 {
 				t.Errorf(
-					"%s: %v, %+v, marked %t, %v",
+					"%s: %v, %+v, %v",
 					test.name,
 					err,
 					got.Start,
-					marked,
 					store.broken,
 				)
 			}
@@ -238,10 +154,10 @@ func TestWatcherWithdraws(t *testing.T) {
 func TestWatcherFails(t *testing.T) {
 	t.Parallel()
 
-	for _, fails := range []string{"ReservedStarts", callLockWorker, callSaveStart, "MarkNotPolling"} {
+	for _, fails := range []string{"ReservedStarts", callLockWorker, callSaveStart} {
 		synctest.Test(t, func(t *testing.T) {
 			store := oneStart()
-			watcher := app.NewWatcher(app.Deps{Store: store, Queue: new(temporal)}, time.Now())
+			watcher := app.NewWatcher(app.Deps{Store: store}, time.Now())
 
 			time.Sleep(domain.ContentWriteTime)
 
@@ -256,4 +172,34 @@ func TestWatcherFails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A sweep that saw an older reservation cannot withdraw its replacement.
+func TestWatcherLeavesReplacement(t *testing.T) {
+	t.Parallel()
+
+	store := oneStart()
+	seen := store.starts["s"]
+	replacement := seen
+	replacement.Reservation++
+	store.starts["s"] = replacement
+
+	watcher := app.NewWatcher(app.Deps{Store: earlierReservation{store, seen}}, time.Time{})
+	err := watcher.Look(t.Context(), time.Now().Add(time.Hour))
+
+	got := store.start("s")
+	if err != nil || got.State != workloads.StartReserved ||
+		got.Reservation != replacement.Reservation {
+		t.Errorf("the earlier sweep affected the replacement: %+v, %v", got, err)
+	}
+}
+
+type earlierReservation struct {
+	*memory
+
+	seen domain.StartRecord
+}
+
+func (s earlierReservation) ReservedStarts(context.Context) ([]domain.StartRecord, error) {
+	return []domain.StartRecord{s.seen}, nil
 }

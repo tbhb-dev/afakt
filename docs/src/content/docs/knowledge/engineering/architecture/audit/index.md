@@ -3,7 +3,7 @@ type: Index
 title: Audit log architecture
 description: What afakt's audit log answers, what an audit record is, and which parts exist, for people and agents who build it.
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-30"
 tags: [afakt, audit, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -23,7 +23,7 @@ Everything in this design has to help answer one of these. What helps with none 
 
 | Question | Example |
 | --- | --- |
-| Which agent did this, and who had it started? | A commit looks wrong. Which launch pushed it, and which person or program created its agent? |
+| Which agent did this, and who had it started? | A commit looks wrong. Which maker launch made the commit, which workload pushed it, and who created the task or conversation? |
 | Which credential did it use? | A key leaked. Which launches had it since May? |
 | Was it allowed, and which rule decided? | A connection failed. Which row of the rules refused it? |
 | What left a workload, and for where? | A site turns out to be hostile. Which workloads connected to it, and how much did they send? |
@@ -70,8 +70,6 @@ Everything in this design has to help answer one of these. What helps with none 
 
 The trace ID connects them. An audit record leads to the logs of the same request, as long as those exist.
 
-**With `--local`, there's no audit log.** The person, their programs, and the workload's folder all belong to one user, so a log there wouldn't prove anything. The supervisor writes an event log into the folder with the same lines, so that people can look something up. A `delete` of the workload removes it. A local agent's use of a model goes through the server, which records the grant.
-
 ## What's settled
 
 - The records are events in [OCSF](record.md), with an extension for what it doesn't have.
@@ -113,7 +111,7 @@ afakt doesn't put secrets into the log, but a guest can hide one in a [name that
 | Place | Gets | Who can read it |
 | --- | --- | --- |
 | The server's database | Everything | The server's user, and through the commands the operator |
-| A worker's computer | The records of its own workloads, until the server has them | The worker's user |
+| A host | The records of its own workloads, until the server has them | The worker's user |
 | Backups and exports | Everything from their time | Whoever has the file. afakt can't delete anything in it |
 | Telemetry | The number of records for each action and result | Whoever can open the dashboards |
 

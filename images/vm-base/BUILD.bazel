@@ -21,6 +21,31 @@ IMAGES = [
     ]
 ]
 
+# The guest program, afakt-guest and entrypoint of the images with the new guest programs.
+NEXT_GUEST = {
+    "amd64": ("//cmd/afakt-guest-init-next:guest_amd64", "//cmd/afakt-guest:guest_amd64", "//cmd/afakt-entrypoint:entrypoint_amd64"),
+    "arm64": ("//cmd/afakt-guest-init-next", "//cmd/afakt-guest", "//cmd/afakt-entrypoint"),
+}
+
+# The images above, and next- ones, which differ in the guest program, in the
+# afakt-guest that goes beside it, and in the entrypoint. base-images.yml publishes
+# next-arm64 and next-amd64.
+ALL_IMAGES = [
+    (image, arch, guest, None, launcher, runc, kernel)
+    for image, arch, guest, launcher, runc, kernel in IMAGES
+] + [
+    (
+        "next-" + image,
+        arch,
+        NEXT_GUEST[arch][0],
+        NEXT_GUEST[arch][1],
+        NEXT_GUEST[arch][2],
+        runc,
+        kernel,
+    )
+    for image, arch, _, _, runc, kernel in IMAGES
+]
+
 CONTAINERD = "//vendor/github.com/containerd/containerd/v2"
 
 # containerd's daemon and its shim, for each architecture.
@@ -57,9 +82,10 @@ CONTAINERD_PROGRAMS = {
             CONTAINERD + ":NOTICE",
             "//:MODULE.bazel",
             "//:go.mod",
-        ],
+        ] + ([agent] if agent else []),
         outs = [image + ".tar"],
-        cmd = "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@ " +
+        cmd = ("AFAKT_GUEST=$(location %s) " % agent if agent else "") +
+              "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@ " +
               "$(location " + launcher + ") $(location " + runc + ") " +
               "$(location //:MODULE.bazel) " +
               "$(location containerd-version.sh) $(location //:go.mod) " +
@@ -72,10 +98,10 @@ CONTAINERD_PROGRAMS = {
             "requires-network",
         ],
     )
-    for image, arch, guest, launcher, runc, kernel in IMAGES
+    for image, arch, guest, agent, launcher, runc, kernel in ALL_IMAGES
 ]
 
-# The programs of this repository in the images, for every architecture.
+# The programs of this repository in the released images, for every architecture.
 PROGRAMS = {
     program: None
     for _, _, guest, launcher, _, _ in IMAGES
@@ -97,6 +123,28 @@ genquery(
 filegroup(
     name = "programs",
     srcs = PROGRAMS,
+    visibility = ["//ci/release:__pkg__"],
+)
+
+# The programs of this repository in the published next images, for arm64 and amd64.
+NEXT_PROGRAMS = {
+    program: None
+    for image, _, guest, agent, launcher, _, _ in ALL_IMAGES
+    if image in ("next-arm64", "next-amd64")
+    for program in (guest, agent, launcher)
+}.keys()
+
+genquery(
+    name = "next_program_packages",
+    expression = "filter('^//(?!vendor/|:)', kind('source file', deps(%s)))" % " + ".join(NEXT_PROGRAMS),
+    opts = ["--output=package"],
+    scope = NEXT_PROGRAMS,
+    visibility = ["//ci/release:__pkg__"],
+)
+
+filegroup(
+    name = "next_programs",
+    srcs = NEXT_PROGRAMS,
     visibility = ["//ci/release:__pkg__"],
 )
 
@@ -148,6 +196,7 @@ exports_files(
     visibility = [
         "//ci/release:__pkg__",
         "//cmd/afakt-workload:__pkg__",
+        "//cmd/afakt-workload-next:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],
 )

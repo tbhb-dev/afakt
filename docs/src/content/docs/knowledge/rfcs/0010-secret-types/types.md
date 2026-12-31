@@ -129,6 +129,11 @@ type Generator interface {
 type Refresher interface {
 	Refresh(ctx context.Context, home string, data secret.Data) (secret.Result, error)
 }
+
+// Placeholderer makes a text that looks like a secret of the type and isn't one.
+type Placeholderer interface {
+	Placeholder() string
+}
 ```
 
 - **The provider's facts also say which fields a user of the type gets.** The model gateway gets the token or key of a model type, and the part that pulls images gets a packages token. Each use still needs its grant, and the audit records it as today.

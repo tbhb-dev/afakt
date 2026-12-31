@@ -33,4 +33,4 @@ x-afakt-verification:
   during-the-start:
     method: test
     level: part
-    shows: The supervisor gets a `SIGKILL` before the instance is `Running`. It never shows as `Lost`, and the workload tries the start again.
+    shows: The supervisor gets a `SIGKILL` before it writes the marker for the attempt to run the main process. The worker prepares the same instance again. After a `SIGKILL` between the marker and the recorded start time, the instance is `Lost` unless a disk record proves that the command never ran. With that proof, the workload gets a new instance.

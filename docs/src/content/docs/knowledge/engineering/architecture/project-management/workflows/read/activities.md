@@ -28,7 +28,7 @@ This page lists what the [read workflow](index.md) calls, what it waits for, and
 | `CheckRepository` | Reads the repository once, to tell a fault of one record from an outage | It only reads |
 | `SetAside` | Gives an entry a later time, and adds one to its failures | The time is there already |
 
-No activity notes a refusal of the credentials, because the [port writes it](../../integration-service/calls.md#errors) to the forge connection or the installation.
+No activity notes a refusal of the credentials, because the [port writes it](../../integration-service/calls.md#errors) to the forge provider or the connection.
 
 ## Waits
 

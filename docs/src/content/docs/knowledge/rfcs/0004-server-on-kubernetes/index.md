@@ -35,7 +35,7 @@ sidebar: {label: Overview, order: 0}
 
 ## The parts
 
-![In a cluster, a route sends requests from people and GitHub to one pod with afakt-server. The server uses PostgreSQL, Temporal, and NATS, which can run inside or outside the cluster. Workers run on their own hosts. They poll Temporal today, and a link to the server is proposed.](./cluster.d2)
+![In a cluster, a route sends requests from people and GitHub to one pod with afakt-server. The server uses PostgreSQL, Temporal, and NATS, which can run inside or outside the cluster. In this design the server alone runs the Temporal workflows. From their own hosts, workers use the proposed link to report to the server and receive reservations and stops.](./cluster.d2)
 
 | Part | Where it runs | Who installs it |
 | --- | --- | --- |

@@ -78,6 +78,9 @@ type StoredPart struct {
 	ObjectName, ObjectNUID string
 }
 
+// MaxOutputReadSize is the most output that one read returns.
+const MaxOutputReadSize = 1 << 20
+
 // OutputSlice is what one read of a stream returns.
 type OutputSlice struct {
 	Data []byte

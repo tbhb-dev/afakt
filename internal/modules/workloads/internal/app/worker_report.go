@@ -16,18 +16,20 @@ import (
 // reportStore is what reports, their answers and stops read and write.
 type reportStore interface {
 	ReportStore
+	SchedulingStore
 	StopStore
 }
 
 // ReportService registers workers, refreshes their reports, and tells them which
-// starts to stop, on the server that holds the database lock.
+// starts to prepare or stop, on the server that holds the database lock.
 type ReportService struct {
-	store reportStore
-	mu    sync.Mutex
+	store   reportStore
+	version string
+	mu      sync.Mutex
 	// latest has the highest saved pair of each worker.
 	latest map[string]saved
-	// stops has the number of each worker's newest stop since the server started.
-	stops map[string]int64
+	// controls has the latest offer or stop number notified for each worker.
+	controls map[string]int64
 	// told has the newest number in an answer to a report without one.
 	told map[string]int64
 }
@@ -42,13 +44,14 @@ type saved struct {
 
 // NewReportService remembers the highest saved pair for each worker until the
 // server stops.
-func NewReportService(d Deps) *ReportService {
+func NewReportService(d Deps, version string) *ReportService {
 	return &ReportService{
-		store:  d.Store,
-		mu:     sync.Mutex{},
-		latest: make(map[string]saved),
-		stops:  make(map[string]int64),
-		told:   make(map[string]int64),
+		store:    d.Store,
+		version:  version,
+		mu:       sync.Mutex{},
+		latest:   make(map[string]saved),
+		controls: make(map[string]int64),
+		told:     make(map[string]int64),
 	}
 }
 
@@ -72,12 +75,19 @@ func (s *ReportService) StopStart(
 // Report saves the report. On success the caller releases its hold on the
 // database and calls the returned function, even if ctx ended during the save.
 // That function waits until the answer is due: when ctx ends, a newer report
-// arrives, or there's a stop that the worker doesn't know of. It says whether
+// arrives, or there is a reservation or stop that the worker does not know of. It says whether
 // somebody has removed the worker by then.
 func (s *ReportService) Report(ctx context.Context, report workloads.Report) (func() bool, error) {
 	err := s.save(ctx, report)
 	if err != nil {
 		return nil, err
+	}
+
+	if report.Complete && report.Allocatable.Workloads > 0 && report.NotReadyReason == "" {
+		_, err = s.ReserveNext(ctx, report.ID)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	control := s.known(report)
@@ -94,9 +104,8 @@ func (s *ReportService) Report(ctx context.Context, report workloads.Report) (fu
 }
 
 // Answer returns what the answer to a report says now, after its wait: every
-// pending stop of the worker, and a stop for each entry that the server doesn't
-// know. It holds the worker's row, so that no stop gets a number between the
-// control number and the list.
+// reservation and stop of the worker, and a stop for each entry the server
+// does not know. It reads both lists and their control number under the worker lock.
 func (s *ReportService) Answer(
 	ctx context.Context, report workloads.Report,
 ) (workloads.Answer, error) {
@@ -120,6 +129,7 @@ func (s *ReportService) Answer(
 		}
 
 		answer.Control, answer.Stops = worker.Control, domain.AnswerStops(open, report.Starts)
+		answer.Reserved = domain.AnswerOffers(open)
 
 		return nil
 	})
@@ -199,7 +209,7 @@ func (s *ReportService) applyStart(
 		return nil
 	}
 
-	_, err := s.store.LockWorkload(ctx, start.WorkloadID)
+	workload, err := s.store.LockWorkload(ctx, start.WorkloadID)
 	if err == nil {
 		start, err = s.store.LockStart(ctx, start.ID)
 	}
@@ -214,26 +224,35 @@ func (s *ReportService) applyStart(
 			return nil
 		}
 
-		return s.store.SaveStart(ctx, ended)
+		return saveStart(ctx, s.store, workload, ended)
 	}
 
-	return s.applyEntries(ctx, start, entries)
+	return s.applyEntries(ctx, workload, start, entries)
 }
 
 func (s *ReportService) applyEntries(
-	ctx context.Context, start domain.StartRecord, entries []workloads.StartReport,
+	ctx context.Context, workload workloads.WorkloadRecord, start domain.StartRecord,
+	entries []workloads.StartReport,
 ) error {
 	for _, entry := range entries {
 		after, changed := domain.ApplyEntry(start, entry, time.Now())
-		if !changed {
-			continue
+		if changed {
+			start = after
+
+			err := s.saveEntry(ctx, start)
+			if err != nil {
+				return err
+			}
 		}
 
-		start = after
+		ran, runs := domain.RunWorkload(workload, start, entry)
+		if runs {
+			workload = ran
 
-		err := s.saveEntry(ctx, start)
-		if err != nil {
-			return err
+			err := s.store.SaveWorkload(ctx, workload)
+			if err != nil {
+				return errors.Join(err)
+			}
 		}
 	}
 
@@ -251,8 +270,7 @@ func (s *ReportService) saveEntry(ctx context.Context, start domain.StartRecord)
 }
 
 // known returns the newest control number that the worker knows of. A report
-// without one counts as if it repeats what the last answer said, so that a new
-// stop ends its wait once, and a pending one leaves the ordinary pace.
+// without one counts as if it repeats the last answer's control number.
 func (s *ReportService) known(report workloads.Report) int64 {
 	if report.Control != nil {
 		return *report.Control
@@ -279,12 +297,12 @@ func (s *ReportService) remove(identifier string) {
 }
 
 // notify ends the wait of a worker's open report, unless the worker knows of the
-// stop's number or a later one.
+// reservation or stop number already.
 func (s *ReportService) notify(notice workloads.Notice) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.stops[notice.WorkerID] = max(s.stops[notice.WorkerID], notice.Number)
+	s.controls[notice.WorkerID] = max(s.controls[notice.WorkerID], notice.Number)
 
 	last := s.latest[notice.WorkerID]
 	if last.wake != nil && notice.Number > last.control {
@@ -295,8 +313,8 @@ func (s *ReportService) notify(notice workloads.Notice) {
 }
 
 // due says whether the answer can't wait: the report is a replaced one, or a
-// stop from before its save is new to the worker. A database that fails here
-// fails again for the answer, which reports it.
+// reservation or stop is new to the worker. A database error is reported by
+// the answer after the wait.
 func (s *ReportService) due(ctx context.Context, report workloads.Report, control int64) bool {
 	report.Control = &control
 	answer, err := s.Answer(ctx, report)
@@ -326,8 +344,8 @@ func (s *ReportService) wait(
 		close(last.wake)
 	}
 
-	// A stop can have come between the save and this wait.
-	if due || s.stops[identifier] > control {
+	// A reservation or stop can have come between the save and this wait.
+	if due || s.controls[identifier] > control {
 		s.latest[identifier] = saved{run, sequence, control, nil, false}
 		s.mu.Unlock()
 

@@ -213,7 +213,7 @@ Some files are different for each boot, or belong to the installed version of af
 | `afakt-guest-agent` | It has to fit the program on the host that it talks to |
 | The [launcher](container-init.md#the-launcher), `afakt-launch` (proposed) | It has to fit the guest agent, which writes its arguments |
 | [`catatonit`](container-init.md#process-1) (proposed) | It changes together with the launcher, because both are in the same folder of each container |
-| The certificates and the key for the guest connection. See [VM control API](vm-control-api.md) | They belong to one boot |
+| The certificates and the key for the guest-proxy connection. See [VM control API](vm-control-api.md) | They belong to one boot |
 | The certificate and key for `dns.afakt.internal` (proposed) | The guest agent answers encrypted name lookups with it |
 | The certificate of the workload's own [certificate authority](identity.md) | Each boot has another one |
 
@@ -394,7 +394,7 @@ A program that runs during a build can request every token that its job may have
 - **The set comes with a signed list of software** and a signed statement of the [origin of the build](https://slsa.dev/spec/v1.1/provenance).
 - **`latest` never moves back.** If an older job ends late, the tag stays on the newer version. The answer to a bad set is another one with a higher number, even if its contents are those of an older one.
 - **The registry is GitHub's, `ghcr.io`,** and the images are public. A host can get them without an account.
-- **Each set stays in the registry for 30 days unless its package is too big, and one that a version of afakt boots always stays.** The 30 days start with the commit of the set's newest version, or with the upload if that was later. They start again when `main` publishes the same set as a new version. If that commit is unknown, the set stays. A set also stays while the branch of an open pull request pins it, unless the pull request comes from a fork. The sets that stay in a package also [take at most 20 GB](../../../../../../rules/engineering/releases-and-versioning.yaml). Over that, the oldest sets go first, even before their 30 days are up, but never a pinned set, and never the newest one for the size alone. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches. A job that's due every hour lists what would go from one package, with the signatures. Each run takes the next package. It deletes nothing until the operator has agreed to that list.
+- **Each set stays in the registry for 30 days unless its package is too big, and one that a version of afakt boots always stays.** The 30 days start with the commit of the set's newest version, or with the upload if that was later. They start again when `main` publishes the same set as a new version. If that commit is unknown, the set stays. A set also stays while the branch of an open pull request pins it, unless the pull request comes from a fork. The sets that stay in a package also [take at most 20 GB](../../../../../../rules/engineering/releases-and-versioning.yaml). Over that, the oldest sets go first, even before their 30 days are up, but never a pinned set, and never the newest one of today's images or the newest `next` image for the size alone. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches. A job that's due every hour lists what would go from one package, with the signatures. Each run takes the next package. It deletes nothing until the operator has agreed to that list.
 
 ## Tests
 
@@ -435,9 +435,9 @@ This test doesn't cover the confinement of the hypervisor process. [Virtual mach
 
 ### Download and check
 
-The [worker](model.md) gets the images and keeps them in a folder of its own. There's no registry on the host. With `--local`, `afakt` does it for the user with the same code, in the user's own cache, such as `~/Library/Caches/dev.afakt/` on macOS.
+The [worker](model.md) gets the images and keeps them in a folder of its own. There's no registry on the host.
 
-1. Get the digest of the set: from the server, or from the installed afakt for a local workload.
+1. Get the digest of the set from the server. That's the digest built into the server's version of afakt, unless the request names another set with `--vm-image` or `--vm-image-file`.
 2. Download the index and the signature. Check the digest, and then the signature with [`cosign`'s rules](https://docs.sigstore.dev/cosign/verifying/verify/).
 3. Pick the manifest for the target. Check its digest, the schema, and the contract.
 4. Download the missing files. Check the size and the digest of each one.
@@ -451,7 +451,7 @@ The signature must come from this identity alone. afakt has both values built in
 | Issuer | `https://token.actions.githubusercontent.com` |
 
 - **The signature covers the index, and the digests cover the rest.** Everything in the set is then as good as signed.
-- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could move `latest` to an older one, with its bugs. That doesn't affect workloads, because the server and the installed afakt both specify a digest.
+- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could move `latest` to an older one, with its bugs. That doesn't affect workloads, because the server specifies a digest.
 
 | Limit | Value |
 | --- | --- |
@@ -487,9 +487,22 @@ The signature must come from this identity alone. afakt has both values built in
 
 ## Which set a workload gets
 
-### With a server
+**The server gives each worker the digest built into the server's version of afakt.** That digest is part of the program, from `internal/adapter/outbound/vmimage/images.txt`. A newer set arrives with a newer afakt, and doesn't change anything before that.
 
-**The server decides this for workers and users.** It specifies a digest for each target. A new set goes through these steps (proposed):
+An explicit choice with `--vm-image` or `--vm-image-file` wins. Using both options is an error.
+
+| Situation | Result |
+| --- | --- |
+| The set is already on the worker | The worker doesn't ask the registry for it |
+| No connection, and the set isn't on the worker | An error |
+| The registry no longer has the set, and it isn't on the worker | An error that says to install a newer afakt |
+| `--offline` | The worker doesn't use the network at all, and takes the set if it's there |
+| A set from `--vm-image` or `--vm-image-file` has another contract | An error with both numbers. See [Contract](#contract-with-the-guest-agent) |
+| A download with a wrong digest or signature | **An error, and never a reason to take another set.** Otherwise, somebody could force an old set by breaking the download |
+| `--vm-image VERSION` | This version or digest, with the same checks |
+| `--vm-image-file PATH` | A set from a file, for people who work on the image itself. It's a tar archive with an [OCI layout](https://specs.opencontainers.org/image-spec/image-layout/) (proposed). afakt checks it for damage but not for a signature, and says so. The workload gets a copy |
+
+**After an update of the server, workers move to the new digest in these steps** (proposed):
 
 | Step | What happens | It goes on when |
 | --- | --- | --- |
@@ -504,20 +517,7 @@ The signature must come from this identity alone. afakt has both values built in
 
 ### On a person's machine
 
-`create` and `run` take the set that the tests of the installed afakt used. Its digest is part of the program, from `internal/adapter/outbound/vmimage/images.txt`. A newer set changes nothing until somebody updates afakt.
-
-| Situation | Result |
-| --- | --- |
-| The set is already here | afakt doesn't ask the registry for it |
-| No connection, and the set isn't here | An error |
-| The registry no longer has the set, and it isn't here | An error that says to install a newer afakt |
-| `--offline` | It doesn't use the network at all, and takes the set if it's here |
-| A set from `--vm-image` or `--vm-image-file` has another contract | An error with both numbers. See [Contract](#contract-with-the-guest-agent) |
-| A download with a wrong digest or signature | **An error, and never a reason to take another set.** Otherwise, somebody could force an old set by breaking the download |
-| `--vm-image VERSION` | This version or digest, with the same checks |
-| `--vm-image-file PATH` | A set from a file, for people who work on the image itself. It's a tar archive with an [OCI layout](https://specs.opencontainers.org/image-spec/image-layout/) (proposed). afakt checks it for damage but not for a signature, and says so. The workload gets a copy |
-
-Using both options is an error.
+The same rule applies when a person runs the server and a worker on their own machine. With `--offline`, the worker doesn't use the network at all, and takes the set if it's already in the cache.
 
 `afakt vm-image` manages the sets on the machine. It's about what the virtual machine boots, and doesn't show container images:
 
@@ -561,7 +561,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 | --- | --- |
 | A boot test fails | Don't publish any target. `latest` stays |
 | The machine with the module key is down | No new set. Everything that's published still works |
-| The registry is down | Workers use what they have. A local `create` works if the set of the installed afakt is on the machine |
+| The registry is down | Workers use what they have. |
 | The signature is wrong or missing | The set isn't used. The worker stays on its set, and reports `failed` |
 | A damaged file in the cache | Found before the boot, and later by `dm-verity` for the base (proposed). The worker downloads it again |
 | The contract doesn't fit | `afakt-workload` refuses, with both numbers |
@@ -576,6 +576,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 ## In the first iteration
 
 - **Each target is one archive,** `ARCH.tar`, with the kernel, initrd, base, and `SHA256SUMS`. They're in three repositories, `afakt-vm-base-arm64`, `afakt-vm-base-amd64`, and `afakt-vm-base-hyperv-amd64`. Each has its own version, and there's no common index, configuration, or contract.
+- **The images with the new guest programs share the arm64 and amd64 packages.** `base-images.yml` builds, signs, and publishes `next-arm64` and `next-amd64` into `afakt-vm-base-arm64` and `afakt-vm-base-amd64` with version tags `next-VERSION` and the moving tag `next`. `latest`, Renovate, and `ci/release/vm-images.sh newest` never select a `next` tag. `ci/release/vm-images.sh newest-next` prints the newest verified `next` pair. The cleanup treats `next-VERSION` tags like version tags, and keeps the newest of today's images and the newest `next` image in each package.
 - **Each start checks the whole archive.** `afakt` copies it from the cache and compares the copy with its digest. After unpacking it, `afakt` compares each file with `SHA256SUMS`. It fetches a damaged archive again.
 - **CI doesn't boot the image for Hyper-V.** Its kernel has a configuration test. Hosts don't download the image yet.
 - **CI builds the images for arm64 and amd64 before a merge** when a change affects what they contain. It only boots the amd64 kernel there. It builds the image for Hyper-V only after the merge, on `main`.

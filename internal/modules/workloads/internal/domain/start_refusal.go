@@ -53,19 +53,3 @@ func ReservationOf(start StartRecord, worker WorkerRow) workloads.Reservation {
 
 	return reservation
 }
-
-// TakeBack says what becomes of a reservation at now, for a server that has
-// watched since watching, and has had its work queue since answering, which is
-// zero while the queue doesn't answer. Without the queue, the worker can't have
-// got the start, so only an answering queue makes it unlisted.
-func TakeBack(
-	reservation workloads.Reservation, now, watching, answering time.Time,
-) workloads.Verdict {
-	verdict := reservation.Judge(now, watching)
-	if verdict == workloads.Unlisted &&
-		(answering.IsZero() || reservation.Judge(now, answering) != workloads.Unlisted) {
-		return workloads.Keeps
-	}
-
-	return verdict
-}

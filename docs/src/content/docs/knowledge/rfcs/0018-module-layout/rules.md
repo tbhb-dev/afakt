@@ -55,7 +55,7 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 | M17 | In a module, only `adapters`, `internal/guest`, program packages, `internal/wiring`, and another `osdrivers` import an `osdrivers`. `internal/platform/` can import its own | Layer test |
 | M18 | Imports between modules, apart from those in `subscribers`, form a graph without cycles | Layer test |
 | M19 | `workloads` doesn't import `agents` | Layer test |
-| M20 | `internal/platform/` doesn't import a module, apart from `shared` | Layer test |
+| M20 | `internal/platform/` can import only `shared` and the root of `faults` from `internal/modules/` | Layer test |
 | M21 | `sdk/` doesn't import a module. In a module, only `cli`, `adapters`, and program packages import `sdk/` | Layer test |
 | M22 | `domain` imports only `shared`, the public parts of modules, and the packages of `internal/platform/` that a list names, and none of Go's packages for input or output | `depguard` |
 | M23 | Only the folders on a list import a library from outside. For a database driver, that's `internal/platform/database` | `depguard` |
@@ -69,8 +69,8 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 | M24 | The Go files of a `cmd/` package are only [its standard files](wiring.md#the-files-of-a-cmd-package) | Layer test |
 | M25 | `main.go` has the doc comment, the version, and a `main` that calls `run` and exits with its status. It can also set up signals. The guest's programs are the exception | Layer test |
 | M26 | One `cmd/` package doesn't import another | Compiler |
-| M27 | `af`, `afakt`, `afaktup`, `afakt-worker`, and `afakt-workload` don't link `internal/platform/database` or a server | Each program's `deps_test` |
-| M28 | `afakt-guest`, `afakt-guest-init`, `afakt-launch`, and `afakt-workload-proxy` link only what their lists name | Each program's `linked_test` |
+| M27 | `af`, `afakt`, `afaktup`, `afakt-worker`, and `afakt-workload` don't link `internal/platform/database` or a server. Those five and `afakt-workload-proxy` don't link the SDK of Temporal | Each program's test of its linked packages, `deps_test` or `linked_test` |
+| M28 | `afakt-guest`, `afakt-guest-init`, `afakt-entrypoint`, and `afakt-workload-proxy` link only what their lists name | Each program's `linked_test` |
 | M44 | No folder of a module's `internal/`, apart from an `osdrivers`, opens a listener. The check covers `net.ListenConfig` and each `Listen` function of `net`, `tls`, and `http` | `forbidigo` |
 | M45 | `New` and the `Register` methods don't start a goroutine or open a listener | Review, and `goleak` in a test that builds the module |
 

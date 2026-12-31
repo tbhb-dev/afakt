@@ -21,8 +21,8 @@ sidebar: {label: The move, order: 7}
 The new code goes in `internal/modules/`, `internal/platform/`, `internal/httpapi/`, `sdk/`, and `api/<group>/`, with programs of its own: `cmd/afakt-next`, `cmd/afakt-server-next`, `cmd/afakt-worker-next`, and one for each other program. The present programs still run during the move.
 
 - **The trees don't import each other.** A test checks that from the first change.
-- **`afakt-release` and `afakt-dev` don’t need `-next`,** because no present program has those names.
-- **`afakt-dev` replaces the four old tools in one change,** for both trees. Nothing that’s installed uses them.
+- **`afakt-release`, `afakt-dev`, and `afakt-entrypoint` don’t need `-next`,** because no present program has those names.
+- **`afakt-dev` replaces the old tools in one change,** for both trees. Nothing that’s installed uses them.
 - **The first `osdrivers` folder comes with new patterns in `choose-jobs.sh`.** The old patterns stay until the switch.
 - **A `-next` program doesn't share files or addresses with a present one.** The `-next` in its name is also in its data folder, configuration file, prefix for environment variables, and Temporal namespace, and in the names of the programs that it starts. Its default ports differ. It starts with an empty database, and never with a copy of the present one.
 - **No release has a `-next` program.** The updater tries each program in a release, so a broken one would block every update.
@@ -30,7 +30,7 @@ The new code goes in `internal/modules/`, `internal/platform/`, `internal/httpap
 - **[The web app](web.md) is the one part without two copies.** It changes in place, for the new server.
 - **Each area moves as a whole,** from the bottom of the module graph up. A change copies the code and restructures it. It doesn't wrap the old code.
 - **All drivers move in one change,** and at the switch the old ones go in one change too. Each change to them starts the macOS and Windows jobs in CI.
-- **The end-to-end tests run against the `-next` programs too,** as soon as `afakt-next workload run --local` works. They're how to tell that an area does what it did.
+- **The end-to-end tests run against the `-next` programs too,** as soon as `afakt-next workload run` works against `afakt-server-next` and `afakt-worker-next` on the same computer. They're how to tell that an area does what it did.
 
 ## Order
 
@@ -40,7 +40,7 @@ The new code goes in `internal/modules/`, `internal/platform/`, `internal/httpap
 4. `projects`, as the trial of a module with a database, then `audit`, `secrets`, and `models`
 5. The server's and the worker's side of `workloads`, with the records of workers, then `agents`
 
-The second step doesn't wait for the third, because the network of a workload is due for a new design. It brings `-next` images for the VM and a signed `afakt-workload-next` for macOS. Until `afakt-next` exists, this step has a small test of its own. The test puts the programs in an empty folder and makes sure that no present program is among them. Then it starts a workload and runs a command that uses the network. It cancels a second command before it stops the workload. Its programs run without the database and Temporal, and from the other modules they need only the part of `models` that passes on model requests. They give the layout its first trial.
+The second step doesn't wait for the third, because the network of a workload is due for a new design. It brings `-next` images for the VM and a signed `afakt-workload-next` for macOS. Until `afakt-next` exists, this step has a small test of its own. The test puts the programs in an empty folder and makes sure that no present program is among them. Then it starts a workload and runs a command that uses the network. This test alone starts a workload without a server and a worker, because those come with the fifth step. It cancels a second command before it stops the workload. Its programs run without the database and Temporal, and from the other modules they need only the part of `models` that passes on model requests. They give the layout its first trial.
 
 `knowledge`, `afaktdistrib`, `watchdog`, and `afaktdev` have no database, so they can move at any time after the first step. `github` keeps its App's key and the secret of its webhook in `secrets`, so it follows that module, and `forge` follows `github`. Before the first screen, `internal/modules/web` has to move. That screen shows the health and the version of the server. LLM profiles get their own screen after `models` moves and people can sign in.
 

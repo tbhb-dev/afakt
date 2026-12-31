@@ -3,22 +3,20 @@
 
 package folders
 
-import (
-	"fmt"
-	"os"
-	"path/filepath"
-)
+import "path/filepath"
 
 const allowRelativeAssets = true
 
-// hostConfigFiles lists the file for all users, and then the user's.
-func hostConfigFiles(lookup Lookup) ([]string, error) {
+// hostConfigFiles lists the file for all users, and then the user's. Without an
+// absolute HOME, there's no user's file.
+func hostConfigFiles(lookup Lookup, family string) ([]string, error) {
+	file := filepath.Join("Library/Application Support", "dev."+family, "config.toml")
+	files := []string{"/" + file}
+
 	home, _ := lookup("HOME")
-	if !filepath.IsAbs(home) {
-		return nil, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
+	if filepath.IsAbs(home) {
+		files = append(files, filepath.Join(home, file))
 	}
 
-	const file = "Library/Application Support/dev.afakt/config.toml"
-
-	return []string{"/" + file, filepath.Join(home, file)}, nil
+	return files, nil
 }

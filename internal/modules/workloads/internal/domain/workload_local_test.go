@@ -14,6 +14,17 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
+func TestParsePrivateTargetAcceptsPrivateIPv4(t *testing.T) {
+	t.Parallel()
+
+	const private = "10.0.0.5:5432"
+
+	got, err := domain.ParsePrivateTarget(private)
+	if err != nil || got.String() != private {
+		t.Errorf("ParsePrivateTarget(%q) = %v, %v", private, got, err)
+	}
+}
+
 func TestParsePrivateTarget(t *testing.T) {
 	t.Parallel()
 
@@ -49,7 +60,7 @@ func TestParsePrivateTarget(t *testing.T) {
 	})
 
 	for _, bad := range []string{
-		"", "10.0.0.5", "10.0.0.5:0", "10.0.0.5:65536", "10.0.0.5:-1",
+		"", "10.0.0.5", "10.0.0.5:0", "10.0.0.5:65536", "10.0.0.5:-1", "93.184.216.34:5432",
 		"010.0.0.5:5432", "[10.0.0.5]:5432", "[::ffff:10.0.0.5]:5432",
 		"[fd00::1]:5432", "10.0.0.5%eth0:5432", "db.example:5432",
 	} {

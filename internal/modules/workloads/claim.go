@@ -11,7 +11,7 @@ import (
 // start. A repeated claim gets the same one. Only Stopped can change, from false
 // to true.
 type Receipt struct {
-	// Control is the claim's number in the worker's sequence of claims and stops.
+	// Control is the claim's number in the worker's sequence of reservations, claims and stops.
 	Control int64
 	// Run is the one of the worker's program that claimed.
 	Run       int64
@@ -20,6 +20,9 @@ type Receipt struct {
 	Deadline time.Time
 	// Stopped says that somebody has stopped the start since.
 	Stopped bool
+	// Command is the argument vector of the start's main process.
+	Command    []string
+	LLMProfile string
 }
 
 // Disposition is what stands for a start that has ended.

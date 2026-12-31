@@ -5,9 +5,12 @@ package app_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
@@ -179,53 +182,35 @@ func TestOutputStoredMeanwhile(t *testing.T) {
 	}
 }
 
-// Safety: only the holder of a claimed start without a stop gets its input, and
-// never a damaged one.
-func TestReadInput(t *testing.T) {
+// unfinished fails to complete a write and then to discard it.
+type unfinished struct{ *stored }
+
+var errComplete, errDiscard = errors.New("can't complete"), errors.New("can't discard")
+
+func (*unfinished) CompleteContent(context.Context, string, string, time.Time) error {
+	return errComplete
+}
+
+func (*unfinished) DiscardContent(context.Context, string, time.Time) error { return errDiscard }
+
+func TestFailedDiscardIsLogged(t *testing.T) {
 	t.Parallel()
 
-	store, objects := claimedStored(t), newShelf()
-	service := contentService(store, objects)
-	request := workloads.InputRequest{StartID: "s", WorkerID: "w", Run: 2, Reservation: 1}
+	var logged strings.Builder
 
-	_, err := service.ReadInput(t.Context(), request)
-	if !errors.Is(err, workloads.ErrNoInput) {
-		t.Errorf("without an input: %v", err)
+	deps := app.Deps{Store: &unfinished{claimedStored(t)}, Content: newShelf()}
+	service := app.NewContentService(deps, projectID, time.Now)
+	stop := service.Start(t.Context(), slog.New(slog.NewTextHandler(&logged, nil)), false)
+
+	defer stop()
+
+	_, err := sendPart(t, service, part(0, sentData), sentData)
+	if !errors.Is(err, errComplete) || errors.Is(err, errDiscard) {
+		t.Errorf("got %v", err)
 	}
 
-	objects.objects["o"] = []byte("input")
-	store.input["s"] = workloads.StoredPart{
-		Offset:     0,
-		Size:       5,
-		Digest:     domain.Digest([]byte("input")),
-		ObjectName: "o",
-		ObjectNUID: "n",
-	}
-
-	got, err := service.ReadInput(t.Context(), request)
-	if err != nil || string(got.Data) != "input" || got.Digest != store.input["s"].Digest {
-		t.Errorf("got %+v, %v", got, err)
-	}
-
-	objects.objects["o"] = []byte("inpux")
-
-	_, err = service.ReadInput(t.Context(), request)
-	if !errors.Is(err, workloads.ErrContentDamaged) {
-		t.Errorf("damaged: %v", err)
-	}
-
-	other := request
-	other.WorkerID = "x"
-
-	_, err = service.ReadInput(t.Context(), other)
-	if !errors.Is(err, workloads.ErrInputRefused) {
-		t.Errorf("another worker: %v", err)
-	}
-
-	other.StartID = "t"
-
-	_, err = service.ReadInput(t.Context(), other)
-	if !errors.Is(err, workloads.ErrWorkloadNotFound) {
-		t.Errorf("an unknown start: %v", err)
+	if !strings.Contains(logged.String(), errDiscard.Error()) ||
+		strings.Contains(logged.String(), errComplete.Error()) {
+		t.Errorf("log: %s", &logged)
 	}
 }

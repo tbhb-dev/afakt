@@ -62,7 +62,7 @@ An alarm is for a problem that afakt couldn't fix, and that [somebody has to sol
 
 | Alarm | Level | Goes off for | Ends when | If nobody acts |
 | --- | --- | --- | --- | --- |
-| An outside system refuses afakt's credentials | Today. The agent passes it on at once, because only the operator can sign in | Refused credentials | A call for that connection or installation succeeds | Changes from that system stop, and merges there have to wait |
+| An outside system refuses afakt's credentials | Today. The agent passes it on at once, because only the operator can sign in | Refused credentials | A call for that provider or connection succeeds | Changes from that system stop, and merges there have to wait |
 | afakt can't compare a project with its forge | Today, for an agent first | A comparison that fails again and again, although the forge answers | A comparison finishes | Pulls in afakt get more and more out of date, and work waits for something that has happened |
 | Work doesn't go on | Today, for an agent first | A last look at the waits that's more than 10 minutes old, even after a restart of that part | A look at all waits finishes | All work stands still, and no screen says why |
 

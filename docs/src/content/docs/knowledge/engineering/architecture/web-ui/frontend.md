@@ -36,8 +36,8 @@ The code is in three kinds of folder: `app/`, `shared/`, and one folder for each
 | `modules/NAME/routes.ts` and `index.ts` | The module's two public files: its route objects for `app/`, and what other modules can use | Its own folders and `shared/` | `react`, `react-router`, `@afakt/ui` |
 | `modules/NAME/pages/` | One screen for each address | Its `components/` and `api/`, `shared/`, and another module's `index.ts` | `react`, `react-router`, `@tanstack/react-query`, `@afakt/ui` |
 | `modules/NAME/components/` | The module's components, and its decisions as plain functions | Its `api/`, `shared/`, and another module's `index.ts` | `react`, `react-router`, `@tanstack/react-query`, `@afakt/ui` |
-| `modules/NAME/api/` | One file for each resource of the API, with its key in the cache and the function that loads it. Later it also has the ones that change it. No components | `shared/api` | `@tanstack/react-query` |
-| `shared/` | What no one module owns. `shared/api/` has the one client for the API, and what each of its errors means for a screen | `shared/` | `openapi-fetch`, in `shared/api/` only |
+| `modules/NAME/api/` | One file for each resource of the API, with its key in the cache and the function that loads it. Later it also has the ones that change it. No components | `shared/api` | `@tanstack/react-query`, `@afakt/sdk` |
+| `shared/` | What no one module owns. `shared/api/` has the one client for the API, and what each of its errors means for a screen | `shared/` | `@afakt/sdk`, in `shared/api/` only |
 
 A file can also import files of its own folder. **Modules don't import each other in a cycle.** When two need each other, `app/` puts their parts together. No file may import `app/main.tsx`.
 
@@ -66,21 +66,21 @@ A file can also import files of its own folder. **Modules don't import each othe
 1. **The route's loader gets the data** before the screen appears. It calls `ensureQueryData` with a query from the module's `api/`.
 2. **The component reads the same query** with `useSuspenseQuery`. It has no request of its own, and no effect that loads something.
 3. **The cache has one entry for each resource.** Every screen that shows a resource reads this entry, so two screens never disagree.
-4. **A person can refresh,** and the app does it by itself when its window gets the focus again. Events from the server replace that later.
+4. **A person can refresh,** and the app does it by itself when its window gets the focus again. A screen also asks on a timer while it's visible, if its [experience](../../../product/experiences/index.md) says so. Events from the server replace both later.
 
 **A loader is a function that gets the cache,** as in `llmProfilesRoute({ queries })`. Nothing outside `app/main.tsx` creates a client, a cache, or a router. A test can pass in its own.
 
 **When a refresh fails, the screen keeps the old data** and shows its age. It never shows an empty list for a request that failed.
 
-**Each error has one meaning for all screens.** `shared/api/` turns the server's answer into one kind of error, such as `unreachable`, `refused`, or `not found`. A screen chooses its words by the kind, and shows the request ID that the server sent. It never shows the raw answer.
+**Each error has one meaning for all screens.** `shared/api/` turns the server's answer into one kind of error, such as `unreachable`, `refused`, or `not found`. A screen chooses its words by the kind, and shows the request ID that the server sent. It never shows the raw answer. If a write has an unknown result, the screen refreshes the affected data before offering another try.
 
 **After an update of the server,** an open page can ask for a file that no longer exists. The route's error element then loads the page again, once.
 
 ## Types and the client
 
-**The types come from the API's contract,** and nobody writes them by hand. `openapi-typescript` turns `gen/openapi.json` into types in the build. They can't be out of date, because the repository doesn't store them.
+**The types come from the API's contract.** Bazel uses `openapi-typescript` to generate them from the OpenAPI groups for `@afakt/sdk`. The production build, development server, and checks use that same package. The repository stores the OpenAPI files.
 
-The contract has types today, but no paths. A typed client needs both. The paths go into `api/server/v1/`, beside the types. Each path has its method and its answers, with the entry that it writes to the audit log. First come the web UI's open routes, which a test compares with the [web listener's list](bff.md#routes). All others follow later.
+`shared/api/` creates a same-origin client through the SDK. The first screen uses the system group's health and version paths in the [web listener's list](bff.md#routes).
 
 ## Checks
 
@@ -92,7 +92,7 @@ Every check is a `bazel test` in `web/`. **None has a list of exceptions,** and 
 | The list still refuses what it should | `boundaries_rules_test`: a small wrong example for each row, and each has to fail |
 | No file outside the folders in the table | `boundaries_test` for a file that imports something, and `knip_test` for one that nothing uses |
 | `app/main.tsx` only wires | `eslint_test`: no condition, loop, component, or hook in this file |
-| Only `shared/api/` talks to the server | `eslint_test`: `fetch`, `XMLHttpRequest`, `WebSocket`, and `EventSource` are errors elsewhere |
+| Requests use the SDK through the client in `shared/api/` | `eslint_test` refuses network globals in `web/src/` and limits SDK imports to `shared/api/` and a module's `api/` |
 | The app doesn't use the browser's storage | `eslint_test`: `localStorage`, `sessionStorage`, `indexedDB`, and `document.cookie` are errors. Only `shared/auth/` may use them later |
 | No comment turns off a rule | `eslint_test` ignores such a comment, and fails because of it |
 | Each route has a designed experience | A test that looks for the page that the route names |
@@ -119,7 +119,7 @@ A wrong table would be as bad as none. The server's screen is the first code tha
 
 ## Development
 
-`bazel run //web:dev` starts Vite with fast reloads. It passes requests for `/api/` to a running server, and sets `Host` to that server's address so that [its checks](bff.md#checks-of-each-request) accept them. The app itself is the same either way.
+`bazelisk run //web:dev` starts Vite with fast reloads and the built design tokens. The app serves its frame without making API requests. The first screen that reads server data needs a development proxy for same-origin requests.
 
 ## Choices
 

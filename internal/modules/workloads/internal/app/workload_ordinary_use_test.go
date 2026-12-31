@@ -22,7 +22,7 @@ func TestOrdinaryUse(t *testing.T) {
 
 	store := newStored()
 	deps := app.Deps{Store: store, Content: newShelf()}
-	claimsOf, reports := app.NewClaims(deps), app.NewReportService(deps)
+	claimsOf, reports := app.NewClaims(deps), app.NewReportService(deps, "test")
 	output, reader := app.NewContentService(deps, projectID, time.Now), app.NewWorkloadReader(deps)
 	ctx := t.Context()
 	show := showStart(t, store.memory)

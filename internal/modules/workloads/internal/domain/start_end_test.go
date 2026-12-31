@@ -4,6 +4,7 @@
 package domain_test
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -167,6 +168,13 @@ func TestEndings(t *testing.T) {
 
 	var waiting domain.StartRecord
 
+	waiting.State = workloads.StartWaiting
+
+	if after, changed := domain.End(waiting, domain.Lost("why"), now()); changed ||
+		!reflect.DeepEqual(after, waiting) {
+		t.Errorf("lost end changed a waiting start: %+v", after)
+	}
+
 	empty, gone := workloads.StreamEmpty, workloads.StreamMissing
 
 	stopped := endOf(t, waiting, domain.StopUnclaimed(time.Second))
@@ -189,6 +197,14 @@ func TestEndings(t *testing.T) {
 
 	if *failed.CreationMarker || lost.CreationMarker != nil || lost.Stdout.Expected != nil {
 		t.Errorf("markers: %+v and %+v", failed, lost)
+	}
+
+	sealedClaimed := claimed()
+	sealedClaimed.Stdout.Sealed = true
+
+	alreadySealed := endOf(t, sealedClaimed, domain.Lost("why"))
+	if alreadySealed.Stdout.Missing {
+		t.Errorf("sealed stream became missing: %+v", alreadySealed.Stdout)
 	}
 }
 
@@ -234,5 +250,89 @@ func TestOutcomeAndConfirmedEnd(t *testing.T) {
 
 	if _, changed := domain.RecordOutcome(ended, none); changed {
 		t.Error("an ended start takes an outcome")
+	}
+
+	again, changed := domain.End(ended, domain.Confirmed(none, false), now().Add(time.Hour))
+	if changed || !reflect.DeepEqual(again, ended) {
+		t.Errorf("a second end changed the start: %+v", again)
+	}
+}
+
+func TestLostKeepsRecordedOutcome(t *testing.T) {
+	t.Parallel()
+
+	start := recorded(t)
+
+	start.OutputMissing = true
+	start.Stdout.Size = 5
+	start.Stdout.Sealed, start.Stderr.Sealed = true, true
+
+	after := endOf(t, start, domain.Lost("why"))
+	wantEnd(t, after, end{
+		workloads.OutcomeSucceeded, "", "", workloads.StreamComplete, workloads.StreamEmpty, true,
+	})
+}
+
+func TestConfirmedEndWithoutOutcome(t *testing.T) {
+	t.Parallel()
+
+	var result workloads.Result
+
+	code := 0
+	result.ExitCode, result.Stdout.Missing = &code, true
+	result.Stdout.Size = 3
+
+	after := endOf(t, claimed(), domain.Confirmed(result, true))
+	wantEnd(t, after, end{
+		workloads.OutcomeSucceeded, "", "", workloads.StreamMissing, workloads.StreamEmpty, true,
+	})
+
+	if after.Stdout.Expected == nil || *after.Stdout.Expected != result.Stdout.Size {
+		t.Errorf("a confirmed end lost the reported stdout size: %+v", after.Stdout)
+	}
+}
+
+func TestRecordOutcomeKeepsMissing(t *testing.T) {
+	t.Parallel()
+
+	var none, stdoutMissing, stderrMissing workloads.Result
+
+	missing := claimed()
+	missing.OutputMissing, missing.Stdout.Missing = true, true
+
+	afterMissing, changed := domain.RecordOutcome(missing, none)
+	if !changed || !afterMissing.OutputMissing || !afterMissing.Stdout.Missing {
+		t.Errorf("lost missing flag: %+v", afterMissing)
+	}
+
+	stdoutMissing.Stdout.Missing = true
+
+	afterStdout, changed := domain.RecordOutcome(claimed(), stdoutMissing)
+	if !changed || !afterStdout.OutputMissing || !afterStdout.Stdout.Missing {
+		t.Errorf("lost stdout missing flag: %+v", afterStdout)
+	}
+
+	stderrMissing.Stderr.Missing = true
+
+	afterStderr, changed := domain.RecordOutcome(claimed(), stderrMissing)
+	if !changed || !afterStderr.OutputMissing || !afterStderr.Stderr.Missing {
+		t.Errorf("lost stderr missing flag: %+v", afterStderr)
+	}
+}
+
+func TestRecordOutcomeKeepsTimes(t *testing.T) {
+	t.Parallel()
+
+	start := claimed()
+	earlier := now().Add(-time.Minute)
+	start.StartedAt, start.FinishedAt = earlier, earlier
+
+	var later workloads.Result
+
+	later.StartedAt, later.FinishedAt = now(), now()
+
+	after, changed := domain.RecordOutcome(start, later)
+	if !changed || !after.StartedAt.Equal(earlier) || !after.FinishedAt.Equal(earlier) {
+		t.Errorf("overwrote times: %+v", after)
 	}
 }

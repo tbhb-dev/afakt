@@ -31,7 +31,7 @@ The port grows with its callers. Following a pull request takes these reads firs
 | The merge queue entry of a pull request | Its state, its position, and the commit that the queue tests |
 | The rules of a branch | The checks that it requires, each with the App that it has to come from, if the rule has one |
 
-Each method takes the installation, and returns either a result or one of the [errors below](#errors). Rate numbers and tokens stay inside.
+Each method takes the connection, and returns either a result or one of the [errors below](#errors). Rate numbers and tokens stay inside.
 
 ## The limiter
 
@@ -59,15 +59,15 @@ It holds these:
 
 | Credential | Belongs to | Kept in |
 | --- | --- | --- |
-| The private key of the GitHub App | Forge connection | The [store for secrets](../../secrets/index.md), with the type [`github-app`](../../../../rfcs/0010-secret-types/types.md#fields-of-each-type) |
-| The webhook secret | Forge connection | The [store for secrets](../../secrets/index.md), with the new type `github-webhook-secret` |
-| An installation token, which [works for one hour](../../../../../../../constraints/github-token-one-hour.yaml) | Installation | The server's memory. Never in a record, a log, or a workflow's history |
+| The private key of the GitHub App | Forge provider | The [store for secrets](../../secrets/index.md), with the type [`github-app`](../../../../rfcs/0010-secret-types/types.md#fields-of-each-type) |
+| The webhook secret | Forge provider | The [store for secrets](../../secrets/index.md), with the new type `github-webhook-secret` |
+| An installation token, which [works for one hour](../../../../../../../constraints/github-token-one-hour.yaml) | Connection | The server's memory. Never in a record, a log, or a workflow's history |
 
 **Both secrets belong in the store** (proposed). The App's ID and key make a secret of the type `github-app`, which [RFC-0010](../../../../rfcs/0010-secret-types/index.md) defines. For the webhook secret, [`github-webhook-secret`](../../secrets/types.md#types) is a new type with one field, `secret`. Following [the rules for the App and its secret](../../github-webhooks/index.md#app-and-secret), afakt refuses fewer than 32 characters. No entry in a workload's spec takes this type, and the file `schema/github-webhook-secret.json` beside this page is its schema. With a [grant](../../secrets/access.md#grants), the secrets service hands each value to the receiver or the port (proposed). A rotation of either one [deletes the version before](../../secrets/rotation.md#versions) and ends its grants. The receiver's grant for a webhook secret is the exception. It lasts one more day, so events still pass while GitHub signs with the old value. To end it sooner and keep the new value, somebody restarts the server. Deleting the secret ends it too, and removes the new value (proposed).
 
-**A connection's record has the names of its secrets, and never their values.**
+**A provider's record has the names of its secrets, and never their values.**
 
-Its address never changes. afakt also refuses a secret for it with another App ID than the first one had. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the connection's record.
+Its address never changes. afakt also refuses a secret for it with another App ID than the first one had. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the provider's record.
 
 **A workload's spec can refer to the App's secret too.** [Credential brokering](../../../../rfcs/0009-credential-brokering/signing.md#gitpush) uses the type `github-app` for a push. The key stays outside the workload, and each entry says which repository it covers. A token of the port never leaves the server. Brokering requests its own for a workload, only for the repositories of an entry. Reads get less: the port requests a token with read permissions only. Opening a pull request is the first write, the [`OpenPull` step of a build](../../work-management/workflows/build/activities.md#activities). Its token can write contents and pull requests, for that one repository (proposed).
 
@@ -78,8 +78,8 @@ The adapter tells the cases apart by the status, the headers, and the message of
 | What GitHub does | What the port does | What the caller gets |
 | --- | --- | --- |
 | Refuses an installation token | Requests a new one, and tries once more | Nothing, if that works |
-| Refuses the key of the App | Marks the connection, and stops the calls of all its installations | Refused |
-| Refuses the new token too, or has suspended or removed the installation | Marks the installation | Refused |
+| Refuses the key of the App | Marks the provider, and stops the calls of all its connections | Refused |
+| Refuses the new token too, or has suspended or removed the installation | Marks the connection | Refused |
 | Refuses, because the App lacks a permission | Nothing more | Not allowed, with the permission's name if GitHub says it |
 | Says that there's no such record | Nothing more | Not found, and Read then [checks the repository](../workflows/read/index.md#moves) |
 | Allows no more calls for now | Stops calls until the time in the answer. Without one, for a minute, and longer after each further refusal | Not before that time |

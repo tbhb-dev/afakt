@@ -35,7 +35,7 @@ func (s saving) LockOrRegisterWorker(
 }
 
 func reportService(store app.Store) *app.ReportService {
-	return app.NewReportService(app.Deps{Store: store})
+	return app.NewReportService(app.Deps{Store: store}, "test")
 }
 
 func TestReportBudget(t *testing.T) {

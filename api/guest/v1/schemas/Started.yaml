@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "The process runs. A missing program is no error here: it exits with 127."
+additionalProperties: false
+required:
+  - "started"
+properties:
+  started:
+    type: "boolean"
+    description: "False: the same request had started it already."

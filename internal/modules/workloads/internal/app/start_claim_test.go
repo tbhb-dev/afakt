@@ -9,6 +9,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -57,15 +58,24 @@ func TestClaim(t *testing.T) {
 		store := oneStart()
 		start := store.starts["s"]
 		start.ActiveDeadline = time.Hour
+		start.Command = `["claude","--print"]`
+		parent := store.workloads["a"]
+		parent.Spec = `{"llmProfile":"claude-code:primary"}`
+		store.workloads["a"] = parent
 		store.starts["s"] = start
 
 		want := workloads.Receipt{
-			Control: 1, Run: 2, ClaimedAt: time.Now(), Deadline: time.Now().Add(time.Hour),
-			Stopped: false,
+			Control:    1,
+			Run:        2,
+			ClaimedAt:  time.Now(),
+			Deadline:   time.Now().Add(time.Hour),
+			Stopped:    false,
+			Command:    []string{"claude", "--print"},
+			LLMProfile: "claude-code:primary",
 		}
 		wantReceipt(t, store, want)
 
-		parent := store.workloads["a"]
+		parent = store.workloads["a"]
 		if parent.State != workloads.WorkloadProvisioning || parent.WorkerID != "w" ||
 			!parent.FirstClaimedAt.Equal(time.Now()) {
 			t.Errorf("the workload is %+v", parent)
@@ -82,7 +92,7 @@ func wantReceipt(t *testing.T, store *memory, want workloads.Receipt) {
 	t.Helper()
 
 	got, err := claims(store).Claim(t.Context(), holder())
-	if err != nil || got.Ended != nil || got.Receipt != want {
+	if err != nil || got.Ended != nil || !reflect.DeepEqual(got.Receipt, want) {
 		t.Errorf("claimed %+v, %v, want %+v", got, err, want)
 	}
 }
@@ -236,7 +246,7 @@ func TestClaimRefused(t *testing.T) {
 
 		answer, err := claims(store).Claim(t.Context(), claim)
 		if !errors.Is(err, test.want) || answer.Ended != nil ||
-			answer.Receipt != none {
+			!reflect.DeepEqual(answer.Receipt, none) {
 			t.Errorf("%s: %+v, %v", test.name, answer, err)
 		}
 
@@ -324,7 +334,13 @@ func TestPreparation(t *testing.T) {
 		t.Errorf("without a digest: %v", err)
 	}
 
-	want := workloads.Preparation{Image: "i", ImageDigest: "d", VCPUs: 2, Memory: "8GiB"}
+	want := workloads.Preparation{
+		WorkloadID:  "a",
+		Image:       "i",
+		ImageDigest: "d",
+		VCPUs:       2,
+		Memory:      "8GiB",
+	}
 
 	var none workloads.Preparation
 
@@ -519,10 +535,34 @@ func TestStartLifecycle(t *testing.T) {
 		store := oneStart()
 		life := &lifecycle{
 			store: store, claims: claims(store),
-			reports: app.NewReportService(app.Deps{Store: store}),
+			reports: app.NewReportService(app.Deps{Store: store}, "test"),
 			ended:   nil, outcome: "", sequence: 1,
 		}
 
 		run.Repeat(life.steps(context.Background()))
 	})
+}
+
+// A malformed stored payload cannot commit a claim whose receipt cannot be sent.
+func TestClaimRejectsUnreadableReceipt(t *testing.T) {
+	t.Parallel()
+
+	for _, payload := range []struct {
+		command string
+		spec    workloads.StoredSpec
+	}{
+		{`"private-command"`, "{}"},
+		{"[]", `{"llmProfile":["private-profile"]}`},
+	} {
+		store := oneStart()
+		start, record := store.starts["s"], store.workloads["a"]
+		start.Command, record.Spec = payload.command, payload.spec
+		store.starts["s"], store.workloads["a"] = start, record
+
+		_, err := claims(store).Claim(t.Context(), holder())
+		if err == nil || strings.Contains(err.Error(), "private-") ||
+			store.start("s").State != workloads.StartReserved || store.rows["w"].Control != 0 {
+			t.Fatalf("a bad receipt changed the reservation or exposed its contents: %v", err)
+		}
+	}
 }

@@ -31,6 +31,8 @@ func (c Claims) Preparation(
 	case row.Unreadable != nil:
 		return none, row.Unreadable
 	default:
+		row.Needs.WorkloadID = row.Start.WorkloadID
+
 		return row.Needs, nil
 	}
 }

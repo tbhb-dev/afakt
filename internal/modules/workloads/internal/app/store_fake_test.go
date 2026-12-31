@@ -37,7 +37,6 @@ const (
 	otherName        = "other"
 	endStep          = "end"
 	unknownRef       = "unknown"
-	oldPoll          = "old"
 )
 
 // The ranks of the rows that a transaction locks, in their order.
@@ -57,9 +56,8 @@ type memory struct {
 	records   map[string]workloads.WorkerRecord
 	workloads map[string]workloads.WorkloadRecord
 	starts    map[string]domain.StartRecord
-	// What a preparation and an input read of a start.
+	// What a preparation reads of a start.
 	needs map[string]workloads.Preparation
-	input map[string]workloads.StoredPart
 
 	rank int // Of the newest lock in the open transaction.
 	// A removal locks each of its workloads after the start of the one before.
@@ -73,8 +71,8 @@ func newMemory() *memory {
 		Store: nil, mu: sync.Mutex{},
 		rows: map[string]domain.WorkerRow{}, records: map[string]workloads.WorkerRecord{},
 		workloads: map[string]workloads.WorkloadRecord{}, starts: map[string]domain.StartRecord{},
-		needs: map[string]workloads.Preparation{}, input: map[string]workloads.StoredPart{},
-		rank: 0, removing: false, broken: nil, fail: "",
+		needs: map[string]workloads.Preparation{},
+		rank:  0, removing: false, broken: nil, fail: "",
 	}
 }
 
@@ -275,41 +273,6 @@ func (m *memory) ReservedStarts(ctx context.Context) ([]domain.StartRecord, erro
 	}), m.call(ctx, "ReservedStarts", 0)
 }
 
-func (m *memory) MarkNotPolling(ctx context.Context, key string, since time.Time) error {
-	err := m.call(ctx, "MarkNotPolling", 0)
-	if err == nil {
-		record := m.records[key]
-		record.NotPollingSince = since
-		m.records[key] = record
-	}
-
-	return err
-}
-
-func (m *memory) NotPolling(ctx context.Context) ([]workloads.Unpolled, error) {
-	defer m.lookup(ctx)()
-
-	var found []workloads.Unpolled
-
-	for _, id := range slices.Sorted(maps.Keys(m.records)) {
-		if since := m.records[id].NotPollingSince; !since.IsZero() {
-			found = append(found, workloads.Unpolled{ID: id, Since: since})
-		}
-	}
-
-	return found, m.call(ctx, "NotPolling", 0)
-}
-
-func (m *memory) ClearNotPolling(ctx context.Context, key string, _ time.Time) error {
-	defer m.lookup(ctx)()
-
-	record := m.records[key]
-	record.NotPollingSince = time.Time{}
-	m.records[key] = record
-
-	return m.call(ctx, "ClearNotPolling", 0)
-}
-
 func (m *memory) ReadWorker(ctx context.Context, ref string) (workloads.WorkerRecord, error) {
 	defer m.lookup(ctx)()
 
@@ -481,6 +444,7 @@ func (m *memory) reserve(workload, key, worker string) {
 	start.ID, start.WorkloadID, start.ProjectID = key, workload, projectID
 	start.State, start.WorkerID, start.Reservation = workloads.StartReserved, worker, 1
 	start.ReservedAt = time.Now()
+	record.Spec, start.Command = "{}", "[]"
 	m.workloads[workload], m.starts[key] = record, start
 }
 

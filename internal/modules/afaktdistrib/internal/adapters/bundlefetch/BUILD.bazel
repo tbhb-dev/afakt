@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "bundlefetch",
+    srcs = ["fetch.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/bundlefetch",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/afaktdistrib/internal/domain:release",
+        "//internal/platform/registryhttp",
+        "//internal/platform/retry",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/oras.land/oras-go/v2/content",
+        "//vendor/oras.land/oras-go/v2/registry/remote",
+        "//vendor/oras.land/oras-go/v2/registry/remote/auth",
+    ],
+)
+
+go_test(
+    name = "bundlefetch_test",
+    srcs = ["fetch_test.go"],
+    deps = [
+        ":bundlefetch",
+        "//internal/modules/afaktdistrib/internal/domain:release",
+        "//internal/platform/retry",
+        "//internal/platform/testutil/vmimagetest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

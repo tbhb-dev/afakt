@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T16:47:31Z"
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-30"
 tags: [afakt, architecture]
 title: Quality requirements
 type: Architecture Overview
@@ -38,10 +38,10 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 
 | Stimulus | Response | Measure |
 | --- | --- | --- |
-| A guest tries another way onto the network. | Its one path out is the hop. The hop refuses private, loopback, link-local, metadata, and rebound addresses for TCP and User Datagram Protocol (UDP). | A device inventory counts zero Network Interface Cards (NIC). Tests run a hostile guest with capture removed. |
+| A guest tries another way onto the network. | Its one path out is the guest-proxy connection. The supervisor refuses private, loopback, link-local, metadata, and rebound addresses for TCP and User Datagram Protocol (UDP). | A device inventory counts zero Network Interface Cards (NIC). Tests run a hostile guest with capture removed. |
 | An answer comes back from a provider. | The harness gets the same bytes, compressed or not, and each piece before the provider sends the next one. An answer that breaks off never looks complete. | Tested with random bytes, headers, and splits into reads, and with `gzip`, `br`, and `zstd` from the harness to the provider. |
 | A scan after a run looks for credentials. | Raw and encoded keys are absent from logs, records, harness homes, process arguments, and environments. | A spike's scan of 149,051 files found none. |
-| A hostile guest floods the hop. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | A corrected guard, run once offline, tripped within 51 to 197 ms and passed all but three cases. The hostile-guest test still has to pass in VMs. |
+| A hostile guest floods the guest-supervisor connection. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | A corrected guard, run once offline, tripped within 51 to 197 ms and passed all but three cases. The hostile-guest test still has to pass in VMs. |
 | A tool call sends hostile input. | The gateway refuses batches, deep nesting, oversize bodies, and mismatched headers, and sends nothing to the upstream. | Gateway tests. |
 | The gateway forwards a model request. | The upstream sees the same headers in the same order and case. The credentials are the one change. | A recorder upstream. |
 | A revoked worker tries to act. | Revoking closes its session and refuses renewal. A verifier that's offline still accepts it until its certificate expires, about 1 hour later. | A spike closed an online session in 0.4 ms and refused the next handshake. The durable revocation records aren't built. |

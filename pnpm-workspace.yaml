@@ -1,5 +1,5 @@
 packages:
-  - api/openapi-typescript
+  - api
   - design
   - design/agent-use
   - design/packages/tokens
@@ -14,6 +14,7 @@ packages:
   - design/packages/starlight-sidebar
   - design/packages/starlight-theme
   - docs
+  - sdk/ts
   - web
 
 allowBuilds: {}

@@ -1,5 +1,12 @@
 {
-  "entry": ["src/app/main.tsx", "dev.mjs", "size.mjs", "eslint.config.mjs", ".dependency-cruiser.cjs"],
+  "entry": [
+    "src/app/main.tsx",
+    "dev.mjs",
+    "dev.browser.mjs",
+    "size.mjs",
+    "eslint.config.mjs",
+    ".dependency-cruiser.cjs"
+  ],
   "project": ["**/*.{ts,tsx,mjs,cjs}"],
   "ignoreDependencies": ["@vitest/coverage-v8", "dependency-cruiser", "typescript-eslint", "vitest"],
   "vitest": { "config": ["vitest.config.mjs"] }

@@ -144,7 +144,7 @@ For most alarms, the server starts an agent. When it's down, the watchdog does.
 
 A person gets the alarm at the same moment, even if no agent can start.
 
-**This agent works outside a workload.** Inside one, even with `--local`, it couldn't see the computer that it has to repair. The LLM gateway is down too, and that leaves a direct connection to the vendor.
+**This agent works outside a workload.** Inside one, it couldn't see the computer that it has to repair. The LLM gateway is down too, and that leaves a direct connection to the vendor.
 
 **Claude does this job, with a token of its own.** The command `claude setup-token` makes one that [lasts a year](https://code.claude.com/docs/en/authentication) and uses a subscription. Because the secrets service is down as well, the token is in the computer's own credential store. Once a day, the watchdog checks that it still works. A month before it ends, the watchdog reports a fault, and a person makes a new one.
 
@@ -176,7 +176,6 @@ An update or a person may stop the server on purpose. The program that does it t
 | --- | --- |
 | A server in Kubernetes | [Its own checks](https://kubernetes.io/docs/concepts/workloads/pods/probes/) of `/healthz` and `/readyz` |
 | A workload supervisor | Its worker |
-| `afakt` with `--local` | Nothing. There's no server. |
 
 ## Tests that have to pass
 

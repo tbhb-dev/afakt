@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Record and effect
-description: What comes first in each branch of a call, the record or its effect, what happens when a record can't be written, and how records get from a worker's computer to the server.
+description: What comes first in each branch of a call, the record or its effect, what happens when a record can't be written, and how records get from a host to the server.
 x-afakt-id: 01manga4z1et4a7dcnem2b2j6w
 x-afakt-architecture-status: wip
 generated:
@@ -83,7 +83,7 @@ These have no record, whatever the operation:
 | A failed sign-in, or a `reveal` without proof | A refusal |
 | A person says no to a tool call | A refusal. The tool doesn't run, even if afakt can't store the answer. A yes is a `change` |
 | A new rule, also a stricter one | A `change`. It counts once the server has saved it. afakt doesn't try to find out whether it only narrows something, because that isn't reliable. With the database down, an operator can use the egress block or the quarantine |
-| Deleting an agent | A `change` (proposed), because it destroys the [record of what the agent did](actions.md#life-of-a-workload). The stored content goes after the transaction has committed |
+| Deleting a task or conversation | A `change` (proposed), because it destroys the [record of what its internal agent did](actions.md#life-of-a-workload). The audit record covers the task or conversation and its internal agent's records in one transaction. The stored content goes after the transaction has committed |
 | Deleting a setting, such as an LLM profile | A `change`, like any other edit. To end the use of a secret at once, delete the secret |
 | A published port that follows a program to a new socket | The old one closes at once. Opening the new one is a `change`. Without the record, it doesn't open |
 
@@ -130,7 +130,7 @@ A workflow can run a step twice, for example after a crash.
 
 1. **The supervisor writes the intent to its file,** and waits until it's on disk. This is the same for a worker beside the server and for one far away. The answer never depends on the network. Each write ends with a [checkpoint](integrity.md#checkpoints), a signed line with the latest number and fingerprint, and the time. Even after a crash, the file has a signature for each complete write. Without new records, the supervisor writes a checkpoint once a minute.
 2. **It connects.** At the end, it writes the outcome.
-3. **Once a second, it sends what's new** over the [supervisor connection](../workloads/network-egress.md#supervisor-connection). It doesn't wait for a connection to close.
+3. **Once a second, it sends what's new** over the [supervisor-server connection](../workloads/network-egress.md#supervisor-server-connection). It doesn't wait for a connection to close.
 4. **The server checks the signature and the numbers.** If they fit, it stores everything in one transaction. After the commit, it sends a receipt, signed like the [rules](../workloads/network-policies.md#rules-for-a-running-workload). It has the latest number that the server has stored, with all before it, and the fingerprint. For records that it has already, it only sends the receipt again.
 5. **Only a receipt lets the supervisor delete records.** An answer without a valid signature doesn't count.
 
@@ -150,7 +150,7 @@ The same times count if the connection works and only the receipts are missing:
 
 | Time | What happens |
 | --- | --- |
-| At once | Running workloads go on. Records collect in the file. Without the connection, model requests fail, and only somebody at the worker's computer can stop a workload. Each answer from the log [says](reading.md#coverage) until when it knows this workload |
+| At once | Running workloads go on. Records collect in the file. Without the connection, model requests fail, and only somebody at the host can stop a workload. Each answer from the log [says](reading.md#coverage) until when it knows this workload |
 | After 5 minutes | The [rules expire](../workloads/network-policies.md#age-limit-of-the-rules). All external connections close, and new ones fail |
 | After an hour | Only refusals still make records. With checkpoints and records of the usual size, that's about 7 MB an hour, and an empty file has room for about 9 hours |
 | The connection is back | The supervisor or the worker sends everything in order. Each record has the writer's time, and the server adds its own |
@@ -169,7 +169,7 @@ The same times count if the connection works and only the receipts are missing:
 | Records that the server keeps in memory while its database is down | 10,000, all from Effect first | An `audit.gap` |
 
 - **The largest record of a connection has about 6 KB.** It has a long path and a check for each claim. A record can't get much larger, because the guest's [information about a process](../workloads/process-identity.md#process-information) has a limit of its own.
-- **Some lists don't fit into one record.** [`audit.expire`](storage.md#expiry) and [`agents.delete`](actions.md#life-of-a-workload) divide theirs into parts, and write them in one transaction. Then the limit doesn't stop the action.
+- **Some lists don't fit into one record.** [`audit.expire`](storage.md#expiry), [`agent-tasks.delete`](actions.md#life-of-a-workload), and [`agent-conversations.delete`](actions.md#life-of-a-workload) (proposed) divide theirs into parts, and write them in one transaction. Then the limit doesn't stop the action.
 - **The supervisor measures the file,** and doesn't rely on an average. In a [test](storage.md#growth), a connection with its lookup took 3.6 KB, so 10,000 of them need 36 MB. With the longest names and paths, a hostile guest fills the file sooner. Then only its own connections fail.
 - **The worker counts the 64 MiB with the disk that a workload needs,** so it doesn't start one without the room. Other programs can still fill the disk. The reserve is there for that.
 - **The server takes one batch from each supervisor, and then the next,** so a busy one doesn't delay the others.

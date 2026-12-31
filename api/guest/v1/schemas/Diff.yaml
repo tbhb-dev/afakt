@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: >-
+  Asks for one patch from a commit to the files of the workspace, with commits and uncommitted changes alike. It works
+  once every container has ended.
+additionalProperties: false
+required:
+  - "id"
+  - "from"
+properties:
+  id:
+    $ref: "./TaskId.yaml"
+  from:
+    $ref: "./ObjectId.yaml"
