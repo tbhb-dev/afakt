@@ -5,8 +5,8 @@ description: Open questions about the workflow language, its interpreter and how
 x-afakt-id: 01mb6k6zabe81az9wwvgfcv6sc
 x-afakt-architecture-status: wip
 generated:
-  by: codex/gpt-6.3-astra
-  at: "2026-12-31T17:43:53Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-31T22:36:26Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -18,7 +18,7 @@ sidebar: {label: Overview, order: 0}
 
 Suppose a workflow starts two checks. One fails while the other still runs. Should the workflow wait for the second result? What if a worker restarts before the result arrives?
 
-Start with the [design principles](principles.md). The pages below collect open questions for the proposed engine. The [workflow engine references](../../../processes/workflow-engine/references.md) give starting points for answering them.
+Start with the [design principles](principles.md). Use the [open questions](open-questions.md) to find a design choice and a case that could settle it. The [workflow engine references](../../../processes/workflow-engine/references.md) give starting points for answering them.
 
 ## The workflow language
 
@@ -65,7 +65,7 @@ Start with the [design principles](principles.md). The pages below collect open 
 
 | Concept | Scope |
 | --- | --- |
-| [Extension points](extensions.md) | How to add a kind of step and what the interpreter must know about it. |
+| [Extension points](extensions.md) | What an extension must tell the interpreter and the checker. |
 | [Integration with afakt](afakt-integration.md) | Where the workflow engine needs other parts of afakt and how to justify each dependency. |
 
 ## Managing workflows
