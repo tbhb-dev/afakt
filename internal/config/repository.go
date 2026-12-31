@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 var (
@@ -121,6 +122,11 @@ func checkLinks(dir, committed string) error {
 
 		if statErr == nil && entry.Mode()&fs.ModeSymlink != 0 {
 			return fmt.Errorf("%s: %w", path, errRedirect)
+		}
+
+		// Windows says that a file below a file isn't there, so look at the folder.
+		if statErr == nil && path == dir && !entry.IsDir() {
+			return fmt.Errorf("inspect config: %s: %w", path, syscall.ENOTDIR)
 		}
 	}
 
