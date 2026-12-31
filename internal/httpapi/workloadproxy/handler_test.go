@@ -89,7 +89,10 @@ func TestSendInputTakesOnlyAWholeInput(t *testing.T) {
 			case test.want == nil && len(containers.got) != 0:
 				t.Errorf("the containers got %d inputs, want none", len(containers.got))
 			case test.want != nil && (len(containers.got) != 1 || !bytes.Equal(containers.got[0], test.want)):
-				t.Errorf("the containers got %d inputs, want the one that was sent", len(containers.got))
+				t.Errorf(
+					"the containers got %d inputs, want the one that was sent",
+					len(containers.got),
+				)
 			}
 		})
 	}

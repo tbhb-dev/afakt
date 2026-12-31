@@ -421,10 +421,18 @@ func (w *world) createAndStart(t *testing.T) {
 
 	created := sent(t, func() (*http.Response, error) {
 		return w.supervisor.CreateContainer(t.Context(), api.Container{
-			Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
-			Args: new([]string{"true"}), ExecLandlock: api.ContainerExecLandlockNone,
-			MainLandlock: new(api.ContainerMainLandlockLaunch), Names: nil,
-			Env: new([]string{"A=b"}), ImageEnv: nil, WorkingDir: new("/workspace"),
+			Name:          "main",
+			Disk:          "image",
+			Digest:        "sha256:" + strings.Repeat("a", 64),
+			User:          "1000",
+			Stdin:         false,
+			Args:          new([]string{"true"}),
+			ExecLandlock:  api.ContainerExecLandlockNone,
+			MainLandlock:  new(api.ContainerMainLandlockLaunch),
+			Names:         nil,
+			Env:           new([]string{"A=b"}),
+			ImageEnv:      nil,
+			WorkingDir:    new("/workspace"),
 			CaCertificate: &w.certificate,
 		})
 	})
@@ -661,10 +669,19 @@ func createHeld(t *testing.T, around *world) {
 
 	created := sent(t, func() (*http.Response, error) {
 		return around.supervisor.CreateContainer(t.Context(), api.Container{
-			Name: "held", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
-			Args: new([]string{"sleep"}), ExecLandlock: api.ContainerExecLandlockNone,
-			MainLandlock: new(api.ContainerMainLandlockLaunch), WorkingDir: new("/workspace"),
-			Env: nil, ImageEnv: nil, CaCertificate: nil, Names: nil,
+			Name:          "held",
+			Disk:          "image",
+			Digest:        "sha256:" + strings.Repeat("a", 64),
+			User:          "1000",
+			Stdin:         false,
+			Args:          new([]string{"sleep"}),
+			ExecLandlock:  api.ContainerExecLandlockNone,
+			MainLandlock:  new(api.ContainerMainLandlockLaunch),
+			WorkingDir:    new("/workspace"),
+			Env:           nil,
+			ImageEnv:      nil,
+			CaCertificate: nil,
+			Names:         nil,
 		})
 	})
 	started := sent(

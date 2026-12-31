@@ -5,12 +5,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"encoding/base64"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -32,27 +26,6 @@ func started(t *testing.T, stdin string, args ...string) (int, string, string) {
 	return status, out.String(), errs.String()
 }
 
-// handover is a document as the supervisor writes it.
-func handover(t *testing.T) string {
-	t.Helper()
-
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	der, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return `{"workloadId":"wl_1","llmProfile":"claude-code:main","serverSocket":"/nowhere/link.sock",` +
-		`"hostCertificate":"aG9zdA==","hostKey":"` + base64.StdEncoding.EncodeToString(
-		der,
-	) + `",` +
-		`"guestCertificate":"Z3Vlc3Q=","credentials":[{"name":"github","kind":"github-token","token":"` + madeUp + `"}]}`
-}
-
 func TestVersion(t *testing.T) {
 	t.Parallel()
 
@@ -72,23 +45,12 @@ func TestWrongFlag(t *testing.T) {
 	}
 }
 
-// A start fails with a reason that has no secret, and writes no ready line.
+// A start fails with a reason, and writes no ready line. inherit_test.go has the case of a good handover.
 func TestStartFails(t *testing.T) {
 	t.Parallel()
 
-	cases := map[string]string{"not a document": "the handover isn't a valid document"}
-
-	// With a good handover, the proxy takes descriptors 3 and 4. In a test process on macOS, they belong to the Go
-	// runtime, which ends the process once the proxy has closed them.
-	if runtime.GOOS != "darwin" {
-		cases[handover(t)] = "the guest's connection"
-	}
-
-	for stdin, want := range cases {
-		status, out, errs := started(t, stdin)
-		if status != 1 || out != "" || !strings.Contains(errs, want) ||
-			strings.Contains(errs, madeUp) {
-			t.Errorf("want %q, got %d, %q and %q", want, status, out, errs)
-		}
+	status, out, errs := started(t, "not a document")
+	if status != 1 || out != "" || !strings.Contains(errs, "the handover isn't a valid document") {
+		t.Errorf("got %d, %q and %q", status, out, errs)
 	}
 }

@@ -301,7 +301,7 @@ func (o *orders) input(ctx context.Context, data []byte) error {
 func order(container workloads.GuestContainer) api.Container {
 	made := api.Container{
 		Name: container.Name, Disk: container.Disk, Digest: container.Digest, User: container.User,
-		Stdin: container.Stdin,
+		Stdin:        container.Stdin,
 		ExecLandlock: api.ContainerExecLandlock(container.Security.Exec), MainLandlock: nil,
 		Names: nil, Args: nil, Env: nil, ImageEnv: nil, WorkingDir: nil, CaCertificate: nil,
 	}
