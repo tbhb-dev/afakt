@@ -12,8 +12,8 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
-	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"maps"
 	"net"
 	"net/http"
@@ -268,12 +268,6 @@ func checkOneWayEach(t *testing.T, server *testServer, mine claimed, token strin
 				t.Errorf("%s on the workload API: %s, %v", route, got, err)
 			}
 		}
-	}
-
-	// Where the server can't name a caller, it refuses each one before it looks for a
-	// route.
-	if !server.namesCallers() {
-		return
 	}
 
 	link := unixClient(server.dir + "/" + linkSocketFile)
@@ -758,12 +752,10 @@ func failEach(
 func searchRecords(t *testing.T, server *testServer) {
 	t.Helper()
 
-	records, err := json.Marshal(server.records())
-	if err != nil {
-		t.Fatal(err)
-	}
+	// A record has no exported field, so an encoding of it would have none of its values.
+	records := fmt.Sprintf("%+v", server.records())
 
-	all := slices.Concat([]string{server.log.String(), string(records)}, server.answers)
+	all := slices.Concat([]string{server.log.String(), records}, server.answers)
 	for _, record := range server.reissueRecords() {
 		all = append(all, strings.Join(record[:], " "))
 	}

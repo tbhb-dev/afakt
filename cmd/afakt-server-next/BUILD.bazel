@@ -166,7 +166,6 @@ go_test(
     },
     rundir = ".",
     deps = [
-        "//internal/httpapi/worker",
         "//internal/modules/github",
         "//internal/modules/identity",
         "//internal/modules/models/afaktserver",
@@ -177,7 +176,6 @@ go_test(
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
         "//internal/platform/events/nats",
-        "//internal/platform/httpserver",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",

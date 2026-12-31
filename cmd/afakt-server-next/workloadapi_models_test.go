@@ -378,8 +378,6 @@ func TestWorkloadAPIModelEndsAtTheStart(t *testing.T) {
 	other := rig.stream(rig.modelToken(rig.claims(secondary)))
 	many := newStarts(rig, instances)
 
-	rig.linkClient() // Its stand-in starts once, and not in two goroutines.
-
 	now := make(chan struct{})
 	close(now)
 
@@ -657,13 +655,8 @@ func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
 	server.start("--secrets-key-file=" + server.key)
 	server.profile("primary", signInOne)
 
-	client, base := unixClient(filepath.Join(server.dir, linkSocketFile)), testAPI
-	if !server.namesCallers() {
-		client, base = tcpClient(), server.serveOnLoopback("link-stand-in", server.linkMux)
-	}
-
 	request, err := http.NewRequestWithContext(
-		t.Context(), http.MethodPost, base+modelPath, harnessRequest(whole),
+		t.Context(), http.MethodPost, testAPI+modelPath, harnessRequest(whole),
 	)
 	if err != nil || request == nil {
 		t.Fatal(err)
@@ -676,7 +669,7 @@ func TestWorkloadAPIModelWithoutTheAPI(t *testing.T) {
 	request.Header.Set("Afakt-Workload-Id", "workload-1")
 	request.Header.Set("Afakt-Profile", primary)
 
-	got := server.do(client, request)
+	got := server.do(unixClient(filepath.Join(server.dir, linkSocketFile)), request)
 	if got.status != http.StatusOK || string(got.body) != wholeAnswer {
 		t.Fatalf("on link.sock: %s %s", got, got.body)
 	}

@@ -30,8 +30,8 @@ post:
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-
-        InvalidRequest: the request is malformed, exceeds 64 KiB, asks for nothing, names an audience twice or one that
-        doesn't exist, or has a certificate request that the server refuses.
+        InvalidRequest: the request is malformed, asks for nothing, names an audience twice or one that doesn't exist,
+        or has a certificate request that the server refuses. A request over 64 KiB gets 413 RequestTooLarge.
     '401':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-

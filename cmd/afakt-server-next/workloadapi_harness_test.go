@@ -20,7 +20,6 @@ import (
 	"testing"
 	"time"
 
-	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -76,19 +75,10 @@ func (s *testServer) newHolder(name string) *holder {
 func (s *testServer) linkClient() *worker.ClientWithResponses {
 	s.t.Helper()
 
-	using, base := unixClient(filepath.Join(s.dir, linkSocketFile)), "http://unix"
-	if !s.namesCallers() {
-		if s.link == "" {
-			// A report waits for news, so it has no time limit.
-			s.link = s.serveOnLoopback("link-stand-in", s.linkMux, workerapi.ReportRoute)
-		}
-
-		using, base = tcpClient(), s.link
-	}
-
+	using := unixClient(filepath.Join(s.dir, linkSocketFile))
 	using.Timeout = startLimit // A report waits for up to 10 seconds.
 
-	client, err := worker.NewClientWithResponses(base, worker.WithHTTPClient(using))
+	client, err := worker.NewClientWithResponses("http://unix", worker.WithHTTPClient(using))
 	if err != nil || client == nil {
 		s.t.Fatal(err)
 
