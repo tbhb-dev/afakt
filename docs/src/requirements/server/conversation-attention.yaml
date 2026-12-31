@@ -1,0 +1,30 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb6rqf05fnyrsqtfhctbxxgw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the server has a web UI
+  while:
+    - a record needs a person
+  system: server
+  shall: keep it above the composer of each conversation that the person opens, outside the messages, as the most urgent entry or in the list behind it, until somebody settles the record
+x-afakt-reason: Work waits for as long as nobody sees the question, and in a chat it scrolls away with the messages.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0016-conversations-screen/index.md"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  scrolled-away:
+    method: test
+    level: whole
+    shows: A conversation has a question, followed by more messages than fit the screen. The person scrolls to the start and to the end. Both times, the title of the question is on the screen, above the composer.
+  answered-elsewhere:
+    method: test
+    level: whole
+    shows: With one conversation's question above the composer, a person opens another conversation, and it's still there. After an answer in the list of linked records, the line and the counts no longer have it.
+  cannot-read:
+    method: test
+    level: part
+    shows: When the server can't say what waits, the screen says so above the composer, and no count shows zero.

@@ -4,13 +4,14 @@
 // The Conversations screen with invented data. Everything on it can be used, but nothing reaches a server.
 import { AppShell, AppShellContent, AppShellHeader, AppShellLeftPanel, AppShellPanelButton, AppShellRightPanel } from '@afakt/ui/AppShell'
 import { Button } from '@afakt/ui/Button'
+import { CountBadge } from '@afakt/ui/CountBadge'
 import { LogViewer } from '@afakt/ui/LogViewer'
 import { Select } from '@afakt/ui/Select'
 import { StateChip } from '@afakt/ui/StateChip'
 import { Tabs } from '@afakt/ui/Tabs'
 import { TextArea } from '@afakt/ui/TextArea'
 import '@afakt/ui/styles.css'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import './conversations.mockup.css'
 
 type Mark = 'Routine' | 'Watch' | 'Decision' | 'Unknown' | 'Ended'
@@ -48,6 +49,16 @@ const ITEMS: Item[] = [
 ]
 const LOG = ['Reading the times of 500 test runs', 'Grouping 1,204 tests by what they need', 'Found 38 tests that cover the same code', 'Writing the report', 'Saved the report as version 2'].map((message, i) => ({ iso: `2026-01-15T18:0${i}:12Z`, message }))
 
+// The questions for the operator, with the minutes left until the limit of each wait.
+const ASKS: Record<string, { from: string; left: number; title: string; text: string; answers: [string, string] }> = {
+  question: { from: 'Faster test results', left: 1260, title: 'May main skip tests too?', text: 'I’d say no. Main then still runs every test, and pulls get their results in about six minutes.', answers: ['Only pulls', 'Main too'] },
+  passkey: { from: 'Sign in with a passkey', left: 120, title: 'May the old address still sign in?', text: 'I’d say no. A passkey belongs to one address, so people enroll again on the new one.', answers: ['New address only', 'Both for a week'] },
+}
+
+// The open items as they are now. An answer moves its item on, and in the calm state no wait is past its limit.
+const itemsNow = (calm: boolean, answered: boolean) => ITEMS.map((i): Item => i.you && answered ? { ...i, waits: 'The agent that plans it', min: 1, limit: 60, you: false } : calm && i.min > i.limit ? { ...i, stage: 'Planning', waits: 'The agent that plans it', min: 3, limit: 60 } : i)
+const over = (i: Item) => i.min > i.limit
+
 // It holds the place of content that hasn't arrived, and claims no result and no count.
 function Loading({ what }: { what: string }) {
   return <div className="skeleton" role="status" aria-label={`Loading ${what}`}><span /><span /><span /></div>
@@ -57,11 +68,11 @@ function Said({ by, children }: { by: string; children: ReactNode }) {
   return <article className="said" data-you={by === 'You' || undefined}><strong>{by}</strong><div>{children}</div></article>
 }
 
-// The answer to the question is one value, so every part of the screen shows the same. Unsent text is kept for each conversation.
-const Shared = createContext<{ answer: string; setAnswer: (a: string) => void; drafts: Record<string, string>; setDraft: (to: string, text: string) => void }>(null!)
+// Each answer is one value, so every part of the screen shows the same. Unsent text is kept for each conversation. The attention line is the same above every composer.
+const Shared = createContext<{ answers: Record<string, string>; setAnswer: (id: string, a: string) => void; drafts: Record<string, string>; setDraft: (to: string, text: string) => void; line: ReactNode }>(null!)
 
 function useLinked() {
-  const { answer } = useContext(Shared)
+  const answer = useContext(Shared).answers.question
   return LINKED.map((l): Linked => !answer ? l : l.id === 'question' ? { ...l, mark: 'Ended', state: 'Answered' } : l.id === 'skip' ? { ...l, mark: 'Routine', state: 'Planning', text: 'The plan goes on with your answer.', facts: l.facts.slice(0, 1) } : l)
 }
 
@@ -94,13 +105,15 @@ function Composer({ to, busy, onSend, onStop }: { to?: string; busy?: boolean; o
   )
 }
 
-function Question() {
-  const { answer, setAnswer } = useContext(Shared)
+function Question({ id = 'question' }: { id?: string }) {
+  const { answers, setAnswer } = useContext(Shared)
+  const ask = ASKS[id]!
+  const answer = answers[id]
   return (
     <section className="ask" aria-label="A question for you">
-      <div className="bar"><strong>May main skip tests too?</strong><span className="grow" /><StateChip state={answer ? 'Ended' : 'Decision'}>{answer ? 'Answered' : 'Needs you'}</StateChip></div>
-      <p>I’d say no. Main then still runs every test, and pulls get their results in about six minutes.</p>
-      {answer ? <p className="quiet">Your answer: {answer}</p> : <div className="bar"><Button primary onClick={() => setAnswer('Only pulls')}>Only pulls</Button><Button onClick={() => setAnswer('Main too')}>Main too</Button></div>}
+      <div className="bar"><strong>{ask.title}</strong><span className="grow" /><StateChip state={answer ? 'Ended' : 'Decision'}>{answer ? 'Answered' : 'Needs you'}</StateChip></div>
+      <p>{ask.text}</p>
+      {answer ? <p className="quiet">Your answer: {answer}</p> : <div className="bar"><Button primary onClick={() => setAnswer(id, ask.answers[0])}>{ask.answers[0]}</Button><Button onClick={() => setAnswer(id, ask.answers[1])}>{ask.answers[1]}</Button></div>}
     </section>
   )
 }
@@ -125,6 +138,13 @@ function Story({ open }: { open: (id: string) => void }) {
   )
 }
 
+const LATER: [string, string][] = [
+  ['Which tests take the longest today?', 'The database tests take five minutes, and the browser tests four. Both run on every change, whatever it touches. The split of the database tests is in review.'],
+  ['Can the browser tests run beside the others?', 'Yes. They need no database, so they can have a job of their own. That’s one of the items, and an agent is verifying it now.'],
+  ['What about tests that fail at random?', 'A run that fails and then passes costs a second run. I count 31 such runs in the last two weeks, most of them in three tests. An item waits for a free computer to look into them.'],
+  ['Keep me posted.', 'I will. The next thing to land is the cache of the compiled test tools, once the check of its pull has passed.'],
+]
+
 const FIRST = (
   <>
     <Said by="You"><p>The tests take too long. What could we do about it?</p></Said>
@@ -148,6 +168,7 @@ type Reply = 'working' | 'stopped' | 'interrupted' | 'idle'
 
 // The messages of one conversation, with its composer. A message sent during a reply waits until the reply ends.
 function Talk({ name, start, children, below }: { name: string; start: Reply; children: ReactNode; below?: ReactNode }) {
+  const { line } = useContext(Shared)
   const [reply, setReply] = useState(start)
   const [sent, setSent] = useState<{ text: string; waits: boolean }[]>([])
   const busy = reply === 'working'
@@ -170,6 +191,7 @@ function Talk({ name, start, children, below }: { name: string; start: Reply; ch
         {sent.filter((m) => m.waits).map((m, i) => <Said key={i} by="You"><p>{m.text}</p><p className="quiet">Waits until this reply ends</p></Said>)}
       </div>
       <div className="foot">
+        {line}
         <Composer to={name} busy={busy} onStop={stop} onSend={(text) => { setSent([...sent, { text, waits: busy }]); setReply('working') }} />
         {below}
       </div>
@@ -177,8 +199,9 @@ function Talk({ name, start, children, below }: { name: string; start: Reply; ch
   )
 }
 
-function Chat({ start, reply, open }: { start: string; reply: Reply; open: (id: string) => void }) {
+function Chat({ start, reply, later, open }: { start: string; reply: Reply; later: boolean; open: (id: string) => void }) {
   const [view, setView] = useState(start)
+  const { line } = useContext(Shared)
   const switcher = (
     <div className="switcher" role="group" aria-label="Show">
       {VIEWS.map((v, i) => <button type="button" key={v} aria-pressed={v === view} onClick={() => setView(v)}>{v}<span className="quiet">{['', 'Conversation · working', 'Task · ended'][i]}</span></button>)}
@@ -187,22 +210,26 @@ function Chat({ start, reply, open }: { start: string; reply: Reply; open: (id: 
   if (view === VIEWS[2]) return (
     <div className="chat">
       <div className="thread"><LogViewer lines={LOG} initialFollow /></div>
-      <div className="foot"><p className="quiet">A task takes no messages. Its result goes to Faster test results.</p>{switcher}</div>
+      <div className="foot">{line}<p className="quiet">A task takes no messages. Its result goes to Faster test results.</p>{switcher}</div>
     </div>
   )
   return view === VIEWS[1]
     ? <Talk key={view} name={view} start="working" below={switcher}>{COMPARE}</Talk>
-    : <Talk key={view} name="Faster test results" start={reply} below={switcher}><Story open={open} /></Talk>
+    : (
+      <Talk key={view} name="Faster test results" start={reply} below={switcher}>
+        <Story open={open} />
+        {later && LATER.map(([asked, said]) => <Fragment key={asked}><Said by="You"><p>{asked}</p></Said><Said by="Agent"><p>{said}</p></Said></Fragment>)}
+      </Talk>
+    )
 }
 
 const time = (min: number) => min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min / 1440} day`
 
 // The items that need somebody come first, and then those that have used the most of their limit. What waits for another item follows it.
 function Work({ calm, open }: { calm: boolean; open: (id: string) => void }) {
-  const { answer } = useContext(Shared)
+  const answered = !!useContext(Shared).answers.question
   const [stage, setStage] = useState('')
-  const items = ITEMS.map((i): Item => i.you && answer ? { ...i, waits: 'The agent that plans it', min: 1, limit: 60, you: false } : calm && i.min > i.limit ? { ...i, stage: 'Planning', waits: 'The agent that plans it', min: 3, limit: 60 } : i)
-  const over = (i: Item) => i.min > i.limit
+  const items = itemsNow(calm, answered)
   const rank = (i: Item) => (i.you ? 9 : 0) + i.min / i.limit
   const rows = items.filter((i) => !i.after).sort((a, b) => rank(b) - rank(a)).flatMap((i) => [i, ...items.filter((k) => k.after === i.id)]).filter((i) => !stage || i.stage === stage)
   const you = items.filter((i) => i.you).length
@@ -233,18 +260,60 @@ function Work({ calm, open }: { calm: boolean; open: (id: string) => void }) {
   )
 }
 
-function Panel({ shown, open }: { shown: string; open: (id: string) => void }) {
+// What needs the operator now. It has the most urgent thing, one button that opens it, and more behind a second one.
+function Attention({ state, waiting, late, open, toWork, retry }: { state: 'read' | 'reading' | 'unreadable'; waiting: string[]; late: number; open: (id: string) => void; toWork: () => void; retry: () => void }) {
+  const top = state === 'read' ? ASKS[waiting[0] ?? ''] : undefined
+  if (state === 'read' && !top && !late) return null
+  const past = state === 'read' && late > 0 && <button type="button" className="late" onClick={toWork}>{late} <span className="wide">item </span>past <span className="wide">its </span>limit</button>
+  return (
+    <section className="attention" aria-label="What needs attention" data-quiet={(state === 'read' && !top) || undefined}>
+      {state === 'reading' && <span className="quiet">Reading what waits for you</span>}
+      {state === 'unreadable' && <>
+        <StateChip state="Unknown">Unknown</StateChip>
+        <span className="what">afakt can’t read what waits for you. Last read at 14:05.</span>
+        <Button type="button" onClick={retry}>Try again</Button>
+      </>}
+      {top && <>
+        <StateChip state="Decision">Needs you</StateChip>
+        <span className="what">
+          <strong>{top.title}</strong>
+          <span className="meta quiet">{top.from !== MAIN && <span className="from">{top.from}</span>}<span>{time(top.left)} left</span>{past}</span>
+        </span>
+        <Button type="button" aria-label={`Open “${top.title}”`} onClick={() => open(waiting[0]!)}>Open</Button>
+        {waiting.length > 1 && <Button type="button" aria-label={`${waiting.length - 1} more, show all that waits for you`} onClick={() => open('waiting')}>{waiting.length - 1} more</Button>}
+      </>}
+      {!top && past}
+    </section>
+  )
+}
+
+function Panel({ shown, waiting, back, close, open }: { shown: string; waiting: string[]; back: () => void; close: boolean; open: (id: string) => void }) {
   const linked = useLinked()
+  const { answers } = useContext(Shared)
+  const way = <div><Button onClick={back}>{close ? 'Close' : 'Back'}</Button></div>
+  if (shown === 'waiting') return (
+    <div className="linked">
+      {way}
+      <h2>Waits for you</h2>
+      {!waiting.length && <p className="quiet">Nothing waits for you.</p>}
+      <section>{waiting.map((id) => (
+        <button type="button" className="link" key={id} onClick={() => open(id)}><span>{ASKS[id]!.title}</span><span className="quiet">{ASKS[id]!.from} · {time(ASKS[id]!.left)} left</span></button>
+      ))}</section>
+    </div>
+  )
   const work = ITEMS.find((i) => i.id === shown)
-  const item = linked.find((l) => l.id === shown) ?? (work && { ...work, kind: 'Work items', mark: 'Routine' as const, state: work.stage, text: 'Part of the goal “Test results within ten minutes”.', facts: [['Waits for', work.after ? ITEMS.find((i) => i.id === work.after)!.title : work.waits]] })
+  const ask = ASKS[shown]
+  const item = linked.find((l) => l.id === shown)
+    ?? (work && { ...work, kind: 'Work items', mark: 'Routine' as const, state: work.stage, text: 'Part of the goal “Test results within ten minutes”.', facts: [['Waits for', work.after ? ITEMS.find((i) => i.id === work.after)!.title : work.waits]] })
+    ?? (ask && { id: shown, kind: 'Questions', title: ask.title, mark: answers[shown] ? 'Ended' as const : 'Decision' as const, state: answers[shown] ? 'Answered' : 'Needs you', text: 'A question of another conversation.', facts: [['Asked by', ask.from], ['Waits since', '1 h']] })
   if (item) return (
     <div className="linked">
-      <div><Button onClick={() => open('')}>Back</Button></div>
+      {way}
       <span className="quiet">{item.kind.replace(/s$/, '')}</span>
       <h2>{item.title}</h2>
       <div><StateChip state={item.mark}>{item.state}</StateChip></div>
       <p>{item.text}</p>
-      {item.id === 'question' && <Question />}
+      {ASKS[item.id] && <Question id={item.id} />}
       <dl className="facts">{item.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       <a href="#workspace">Open full page</a>
     </div>
@@ -284,53 +353,82 @@ export default function ConversationsScreen() {
   const [current, setCurrent] = useState(state === 'new' ? '' : MAIN)
   const [started, setStarted] = useState<{ name: string; text: string }[]>([])
   const [list, setList] = useState(state === 'list' || !narrow('66rem'))
-  const [shown, setShown] = useState(state === 'record' ? 'build' : '')
-  const [panel, setPanel] = useState(state !== 'record' && !narrow('82rem'))
+  // What the right panel shows, after what led there.
+  const [trail, setTrail] = useState(state === 'record' ? ['build'] : state === 'two' ? ['waiting'] : [])
+  const shown = trail[trail.length - 1] ?? ''
+  const opens = state === 'record' || state === 'two'
+  const [panel, setPanel] = useState(!opens && !narrow('82rem'))
   // On a phone, the shell opens a panel only after the page has loaded.
-  useEffect(() => { if (state === 'record') setPanel(true) }, [state])
-  const [answer, setAnswer] = useState(state === 'calm' ? 'Only pulls' : '')
+  useEffect(() => { if (opens) setPanel(true) }, [opens])
+  const calm = state === 'calm' || state === 'quiet'
+  const [answers, setAnswers] = useState<Record<string, string>>(calm ? { question: 'Only pulls' } : {})
+  const [readable, setReadable] = useState(state !== 'unknown')
+  // A screen reader hears what's new once. The time left counts down without a word.
+  const [news, setNews] = useState('')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const open = (id: string) => { setShown(id); setPanel(true) }
+  const open = (id: string) => { setTrail([id]); setPanel(true) }
+  // By the time left. The second conversation asks only in the state that shows two.
+  const waiting = (state === 'two' ? ['question', 'passkey'] : ['question']).filter((id) => !answers[id]).sort((a, b) => ASKS[a]!.left - ASKS[b]!.left)
+  const others = waiting.filter((id) => ASKS[id]!.from !== current).length
+  const total = new Set(waiting.map((id) => ASKS[id]!.from)).size
+  const mine = waiting.filter((id) => ASKS[id]!.from === current).length
+  const late = current === MAIN ? itemsNow(calm, !!answers.question).filter((i) => over(i) && !i.you).length : 0
+  const count = (n: number) => first || loading ? null : !readable ? <span className="quiet">?</span> : n > 0 && <CountBadge value={n} />
+  const tabCount = first || loading ? '' : !readable ? '?' : mine ? String(mine) : ''
+  useEffect(() => {
+    const n = first || loading ? '' : !readable ? '?' : total ? String(total) : ''
+    document.title = `${n && `(${n}) `}Conversations · afakt`
+  }, [first, loading, readable, total])
+  const toWork = () => [...document.querySelectorAll<HTMLElement>('.main [role="tab"]')].pop()?.focus()
+  const retry = () => { setReadable(true); setNews(waiting.map((id) => `Needs you: ${ASKS[id]!.title}`).join('. ')) }
+  const line = !first && <Attention state={loading ? 'reading' : readable ? 'read' : 'unreadable'} waiting={waiting} late={late} open={open} toWork={toWork} retry={retry} />
   const own = started.find((c) => c.name === current)
   const linked = current === MAIN && !first
-  const working: typeof LIST[0][1] = [...started.map((c): [string, Mark, string] => [c.name, 'Routine', 'Just now']), ...(first || answer ? [[MAIN, 'Routine', 'Now'] as [string, Mark, string]] : []), ...(first ? [] : LIST[1]![1])]
-  const groups: typeof LIST = [['Needs you', first || answer ? [] : LIST[0]![1]], ['Working', working], LIST[2]!]
+  const passkeyAsks = waiting.includes('passkey')
+  const working: typeof LIST[0][1] = [...started.map((c): [string, Mark, string] => [c.name, 'Routine', 'Just now']), ...(first || answers.question ? [[MAIN, 'Routine', 'Now'] as [string, Mark, string]] : []), ...(first ? [] : LIST[1]![1].filter(([name]) => !passkeyAsks || name !== ASKS.passkey!.from))]
+  const needs: typeof LIST[0][1] = first ? [] : [...(passkeyAsks ? [[ASKS.passkey!.from, 'Decision', '1 question'] as [string, Mark, string]] : []), ...(answers.question ? [] : LIST[0]![1])]
+  const groups: typeof LIST = [['Needs you', needs], ['Working', working], LIST[2]!]
   const begin = (text: string) => {
     const short = text.split('\n')[0]!.slice(0, 40)
     const name = [short, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${short} (${n})`)].find((n) => !groups.some(([, items]) => items.some(([other]) => other === n)))!
     setStarted([{ name, text }, ...started])
     setCurrent(name)
   }
-  const pick = (name: string) => { setCurrent(name); if (narrow('42rem')) setList(false) }
+  const pick = (name: string) => { setCurrent(name); setTrail([]); if (narrow('42rem')) setList(false) }
   const reply: Reply = state === 'interrupted' ? 'interrupted' : 'working'
   let middle = <Talk key={current} name={current} start="idle"><Said by="You"><p>{current}</p></Said>{OLD}</Talk>
-  if (loading) middle = <div className="thread"><Loading what="the messages" /></div>
-  else if (!current) middle = <div className="new"><h2>What do you want to do?</h2><p className="quiet">Ask something, plan work, or start a project.</p><Composer onSend={begin} /></div>
+  if (loading) middle = <div className="chat"><div className="thread"><Loading what="the messages" /></div><div className="foot">{line}</div></div>
+  else if (!current) middle = <div className="new"><h2>What do you want to do?</h2><p className="quiet">Ask something, plan work, or start a project.</p>{line}<Composer onSend={begin} /></div>
   else if (own) middle = <Talk key={current} name={current} start="working"><Said by="You"><p>{own.text}</p></Said></Talk>
   else if (first && current === MAIN) middle = <Talk key={current} name={current} start="working">{FIRST}</Talk>
   else if (linked) middle = (
     <Tabs key={current} label="Views" defaultValue={state === 'work' || state === 'calm' ? 'Work' : 'Chat'} items={{
-      Chat: <Chat start={state === 'task' ? VIEWS[2]! : state === 'sub' ? VIEWS[1]! : VIEWS[0]!} reply={reply} open={open} />,
-      Work: <Work calm={state === 'calm'} open={open} />,
+      Chat: <Chat start={state === 'task' ? VIEWS[2]! : state === 'sub' ? VIEWS[1]! : VIEWS[0]!} reply={reply} later={state === 'scrolled' || state === 'two'} open={open} />,
+      Work: <Work calm={calm} open={open} />,
     }} />
   )
   return (
-    <Shared.Provider value={{ answer, setAnswer, drafts, setDraft: (to, text) => setDrafts({ ...drafts, [to]: text }) }}>
+    <Shared.Provider value={{ answers, setAnswer: (id, a) => setAnswers({ ...answers, [id]: a }), drafts, setDraft: (to, text) => setDrafts({ ...drafts, [to]: text }), line }}>
       <AppShell>
         <AppShellHeader><AppShellPanelButton panel="left" label="Navigation" /><strong>afakt</strong><span className="grow" />{linked && <AppShellPanelButton panel="right" label="Linked" />}</AppShellHeader>
         <AppShellLeftPanel label="Navigation" defaultOpen={!narrow('96rem')}>
-          <div className="nav">{['Conversations', 'Server', 'Workers', 'LLM profiles'].map((n, i) => <a key={n} href="#workspace" aria-current={i ? undefined : 'page'}>{n}</a>)}</div>
+          <div className="nav">{['Conversations', 'Server', 'Workers', 'LLM profiles'].map((n, i) => <a key={n} href="#workspace" aria-current={i ? undefined : 'page'}>{n}{!i && count(total)}</a>)}</div>
         </AppShellLeftPanel>
         <AppShellContent>
+          <span className="said-once" role="status">{news}</span>
           <div className="conversations" data-list={list || undefined}>
             {list && <Conversations current={current} loading={loading} groups={groups} pick={pick} />}
-            <div className="main">
-              <div className="bar title"><Button aria-expanded={list} onClick={() => setList(!list)}>{list ? 'Hide list' : 'Conversations'}</Button><h1>{current || 'New conversation'}</h1></div>
+            <div className="main" style={tabCount ? { '--work-count': `"${tabCount}"`, '--work-count-name': tabCount === '?' ? '", unknown"' : `", ${tabCount} needs you"` } as CSSProperties : undefined}>
+              <div className="bar title"><Button aria-expanded={list} aria-label={`${list ? 'Hide list' : 'Conversations'}${first || loading ? '' : !readable ? ', others unknown' : others ? `, other conversations that need you: ${others}` : ''}`} onClick={() => setList(!list)}>{list ? 'Hide list' : 'Conversations'} {count(others)}</Button><h1>{current || 'New conversation'}</h1></div>
               {middle}
             </div>
           </div>
         </AppShellContent>
-        {linked && <AppShellRightPanel label="Linked" open={panel} onOpenChange={setPanel}>{loading ? <Loading what="the linked records" /> : <Panel shown={shown} open={setShown} />}</AppShellRightPanel>}
+        {!first && (
+          <AppShellRightPanel label={linked ? 'Linked' : 'Waits for you'} open={panel && (linked || !!shown)} onOpenChange={setPanel}>
+            {loading ? <Loading what="the linked records" /> : <Panel shown={shown} waiting={waiting} close={!linked && trail.length < 2} back={() => setTrail(trail.slice(0, -1))} open={(id) => setTrail([...trail, id])} />}
+          </AppShellRightPanel>
+        )}
       </AppShell>
     </Shared.Provider>
   )

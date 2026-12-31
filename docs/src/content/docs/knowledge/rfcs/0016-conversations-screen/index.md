@@ -19,7 +19,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-A person says here what they want, and stays while agents work on it. The chat is in the middle. Beside it are the list of conversations and everything that belongs to the open one. The [mockups](mockups.mdx) show each state. The [first version](#first-version) is only the list and the chat.
+A person says here what they want, and stays while agents work on it. The chat is in the middle. Beside it are the list of conversations and everything that belongs to the open one. Right above the composer is [what needs the person](#what-needs-the-person). The [mockups](mockups.mdx) show each state. The [first version](#first-version) is only the list and the chat.
 
 ## Problem
 
@@ -44,15 +44,40 @@ Each part has one job:
 | Tabs | Large views of the open conversation. Chat always comes first | Tabs |
 | Chat | The messages, with a small card for each record that the agent made or changed | The page |
 | Composer | The message to send, the agent profile, and the project. It names who gets the message | Without the profile and the project |
+| [Attention line](#what-needs-the-person) | The most urgent thing that needs the person, right above the composer | One row, with a long title cut |
 | Switcher | Whose chat or log fills the middle. That's this conversation or something that it started | A row that scrolls |
 | Linked | The questions, requests, work items, builds, and artifacts of the conversation. Each opens in place, with a way back | A sheet |
 
-- **A question shows up in the chat and in Linked.** It's one record, so an answer in one place counts in both.
+- **A question shows up in the chat, in Linked, and in the attention line.** It's one record, and one answer counts everywhere.
 - **A task shows its log and has no composer.** It takes no messages.
 - **Messages from afakt are one quiet line,** such as `Got 3 updates from afakt`. It opens on a click. A person's own messages stand out from them.
 - **A message sent during a reply waits until the reply ends.** The screen says so. Stop ends the reply at once, and then the agent gets what waits.
 - **What loads shows a skeleton,** and a reply in progress shows a small spinner. Neither claims a result, and both stay still for people who prefer less motion.
 - **The screen marks an interrupted reply.** afakt doesn't send the message to the agent again.
+
+### What needs the person
+
+In daily use, a person stays in one chat. There, a question scrolls away with the messages, and what's past its limit shows on the [Work tab](#the-work-of-a-conversation). To fix both, one line has a fixed place right above the composer, outside the messages. Control rooms keep the most urgent notices in one place that nobody has to scroll to, as the [factory summary](../../design/patterns/entry-and-return.mdx#factory-summary) does for alarms. See it in the [mockups](mockups.mdx#the-attention-line).
+
+- **It shows the most urgent thing that needs the person,** in any conversation, with the title of the record and the time that's left. `Open` shows the record beside the chat, or in a sheet on a phone. A second button, such as `1 more`, opens the whole list in the same place.
+- **The order is [by deadline, then age](../../design/patterns/inbox-and-triage.mdx).** What has no deadline comes after what has one.
+- **What's past its limit gets a quieter part,** such as `1 item past its limit`, when the person doesn't have to decide it. This part counts the items of the open conversation and opens its Work tab, without ever taking the place of something that needs the person.
+- **Only settling removes an entry.** Someone answers or withdraws the record, or finishes it. Nobody can dismiss it, and reading isn't settling.
+- **No line means that nothing waits.** When afakt can't read what waits, the line says that, and each count shows a question mark instead of a number.
+- **Updates don't disturb.** Focus never moves on its own, and new entries don't reorder a list that's open. Screen readers hear each new entry once, at polite priority.
+- **Each chat has it,** also while the middle shows a task's log or another conversation from the switcher, and above the first message of a new one. On the Work tab, it's left out, because the top of that tab says the same.
+
+Counts show the rest. None shows a zero.
+
+| Where | Counts |
+| --- | --- |
+| `Conversations`, the button for the list, even on a phone or with the list out of sight | The other conversations that need the person |
+| The label of the Work tab | Its items that need the person |
+| `Conversations` in afakt's navigation, and the title of the browser's tab | Each conversation that needs the person, the open one included. Every screen shows it |
+
+A question from a conversation that another one started counts for the one that the person started.
+
+In the chat, the question also stays at its place in the story, and Linked has it too. Because the line isn't an [alarm](../../design/patterns/alarms.mdx), it has a gray background, an icon, and nothing that blinks or looks like an alarm. Alarms look and sound as their pattern says. A new alarm of the level `now` still [interrupts](../../design/patterns/notifications.mdx), as it did before. The line doesn't interrupt anybody. Somebody who's away gets nothing more from this RFC, because the inbox and the alarms cover that.
 
 ### The work of a conversation
 
@@ -75,7 +100,11 @@ It covers one conversation. The overview of everything that afakt does is a sepa
 
 A person can start a conversation and send messages. They see the reply arrive and can stop it. After a reload or a restart of the server, the chat is complete. After a pause, the next message continues with the same history and files.
 
-It comes without tabs, a switcher, or a Linked panel, because they'd be empty. These parts have to exist first, in this order:
+It comes without tabs, a switcher, a Linked panel, or the attention line, because they'd have nothing to show.
+
+The list already puts conversations that need the person first. Before there are questions, that can only mean a conversation whose agent has ended a reply that nobody has opened yet. Storing what a person has opened is new to this design, so see the [decisions to make](#decisions-to-make).
+
+These parts have to exist first, in this order:
 
 1. **Workloads that the server starts and ends.** The first build run needs the same.
 2. **An empty workspace,** for a conversation without a repository.
@@ -90,9 +119,9 @@ Each later step adds one part to the screen:
 | Step | Adds to afakt | Adds to the screen |
 | --- | --- | --- |
 | Tasks and conversations that a conversation starts | Tools in afakt's Model Context Protocol (MCP) server, and an inbox for each conversation | The switcher |
-| Records | Links between a conversation and what it made | Cards, and the Linked panel |
+| Records | Links between a conversation and what it made | Cards, the Linked panel, and the attention line with its counts |
 | Events and schedules | Subscriptions that wake a conversation | The quiet line for updates |
-| Large views | A view of the work that belongs to a conversation | Tabs |
+| Large views | A view of the work that belongs to a conversation | Tabs, the count on the Work tab, and the line's part for what's past its limit |
 
 ## Decisions to make
 
@@ -100,6 +129,7 @@ Each later step adds one part to the screen:
 | --- | --- |
 | What does the list contain? | Only conversations that a person started. The others are in the switcher of the one that started them |
 | What does the list sort by? | Needs you, then Working, then Idle. The newest comes first in each group |
+| How does the first version know that nobody has opened a reply? | The server stores, with each conversation, the last reply that its creator opened. A phone and a desktop then agree. Once there are questions, an unopened reply no longer counts as needing the person |
 | What happens to a message sent during a reply? | It waits for the end of the turn. ACP has no standard way yet to pass a message into a running turn |
 | Can a person write to a conversation that another one started? | Yes. The composer names it, so nobody writes to the wrong one |
 | How does an agent know that a message comes from the operator? | The server records the sender, and the screen shows it. The agent itself only gets text, which can imitate a sender. So the rights of its profile limit what a false message can do |
@@ -121,6 +151,8 @@ The mockup draws plain stand-ins with its own style sheet. The design system get
 - **A card for a record** inside a message.
 - **A bar for the share of a limit,** with the limit at the same place in each row. `RangeIndicator` has a fixed scale.
 - **A skeleton and a spinner,** as in the RFC for the Server screen.
+- **An attention line** above a composer. There's no `BannerSection` on `main`, and [`ActionNeeded`](../../design/components/feedback/action-needed/index.mdx) is a box with a heading for a page, too tall for one row.
+- **A count on the label of a tab.** `Tabs` takes only the name. The other counts are a [`CountBadge`](../../design/components/status/count-badge/index.mdx).
 
 ## Requirements and faults
 
@@ -131,6 +163,7 @@ These drafts come with this RFC:
 - [The server records who sent a message](../../../../../requirements/server/message-sender-recorded.yaml).
 - [A viewer never sees an update that isn't stored](../../../../../requirements/server/conversation-stored-before-shown.yaml).
 - [A conversation hears how its work ended](../../../../../requirements/server/conversation-hears-the-end.yaml).
+- [A question can't scroll out of sight](../../../../../requirements/server/conversation-attention.yaml).
 
 Approved ones already cover [the order of messages](../../../../../requirements/server/messages-in-order.yaml), [a transcript without gaps](../../../../../requirements/server/transcript-without-gaps.yaml), and [an interrupted turn](../../../../../requirements/server/interrupted-turn.yaml).
 

@@ -7,6 +7,7 @@
 .conversations[data-list] { grid-template-columns: 16rem minmax(0, 1fr); }
 .conversations :is(h1, h2, h3, p, dl, dd), .linked :is(h2, h3, p, dl, dd) { margin: 0; }
 .conversations h1 { font: var(--afakt-text-heading-medium); }
+.nav a, .title button { display: flex; align-items: center; gap: var(--afakt-space-8); }
 .quiet { color: var(--afakt-color-fg-muted); font: var(--afakt-text-label-small); }
 .grow { flex: 1; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-space-8); }
@@ -38,6 +39,18 @@
 .card strong { flex: 1; min-width: 12rem; font-weight: var(--afakt-font-weight-semibold); }
 .ask { display: grid; gap: var(--afakt-space-12); padding: var(--afakt-space-16); background: var(--afakt-color-surface-level-1); border: var(--afakt-stroke-rule-width) solid var(--afakt-color-state-decision-border); border-radius: var(--afakt-shape-panel-corner); }
 .foot { display: grid; gap: var(--afakt-space-8); padding: var(--afakt-space-12) var(--afakt-space-16); border-block-start: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-subtle); }
+/* The attention line stays above the composer while the messages scroll, and is one row also on a phone. */
+.attention { display: flex; align-items: center; gap: var(--afakt-space-8); padding: var(--afakt-space-8) var(--afakt-space-12); background: var(--afakt-color-surface-level-1); border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); border-radius: var(--afakt-shape-panel-corner); }
+.attention[data-quiet] { justify-content: end; padding-block: 0; background: none; border: 0; }
+.attention .what { display: grid; flex: 1; min-width: 0; }
+.attention strong, .attention .from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attention .meta { display: flex; align-items: center; gap: var(--afakt-space-12); min-width: 0; white-space: nowrap; }
+.attention .from { min-width: 0; }
+.attention .late { min-height: var(--afakt-space-24); padding: 0; border: 0; background: none; color: var(--afakt-color-fg-muted); font: var(--afakt-text-label-small); text-decoration: underline; }
+.attention button:not(.late) { flex: none; }
+.said-once { position: absolute; clip-path: inset(50%); }
+/* The number on the Work tab, which the design system's tabs can't show yet. */
+.main .tabs > :last-child button::after { content: var(--work-count) / var(--work-count-name); margin-inline-start: var(--afakt-space-8); padding-inline: var(--afakt-space-4); border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
 .composer { display: grid; gap: var(--afakt-space-8); }
 .composer textarea { width: 100%; }
 .switcher { display: flex; gap: var(--afakt-space-8); overflow-x: auto; padding: var(--afakt-space-4); }
@@ -94,4 +107,10 @@ li.item { border-block-start: var(--afakt-stroke-rule-width) solid var(--afakt-c
   .conversations[data-list] .main { display: none; }
   .list { border: 0; }
   .settings:not([data-first]) { display: none; }
+  /* The line keeps to one row. The chip keeps its mark, and its word for a screen reader. The panel has the sender. */
+  .attention { padding-inline: var(--afakt-space-8); }
+  .attention .chip { font-size: 0; gap: 0; padding: 0; }
+  .attention .chip b { font: var(--afakt-text-label-small); }
+  .attention .from, .attention .wide { display: none; }
+  .attention .meta { gap: var(--afakt-space-8); }
 }
