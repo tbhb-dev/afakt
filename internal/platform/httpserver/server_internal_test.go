@@ -27,6 +27,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
 const (
@@ -305,8 +306,12 @@ func TestCallerOption(t *testing.T) {
 
 	calls := new(atomic.Int32)
 	server := start(t, routes(calls, "GET /api/closed"), Options{
-		Caller: func(request *http.Request) (Caller, bool) {
-			return Caller{Actor: "seven"}, request.Header.Get("Known") != ""
+		Caller: func(request *http.Request) (Caller, error) {
+			if request.Header.Get("Known") == "" {
+				return Caller{}, problemdetails.New(http.StatusForbidden, "NotAllowed", "no")
+			}
+
+			return Caller{Actor: "seven"}, nil
 		},
 	})
 

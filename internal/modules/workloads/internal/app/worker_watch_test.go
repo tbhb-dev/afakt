@@ -64,7 +64,7 @@ func TestWatch(t *testing.T) {
 	app.Watch(t.Context(), slog.Default(), app.Deps{})()
 }
 
-// watched is one reservation that a watcher judges a while after its instance.
+// watched is one reservation that a watcher judges a while after its start.
 type watched struct {
 	name string
 	// after is when the watcher looks, counted from the reservation.

@@ -24,7 +24,9 @@ func NextDriver(base programs.Driver) Next {
 }
 
 // Folders returns afaktup-next's own root folder (the host root's base name with
-// "-next" appended) and a "bin" subfolder inside it for command links.
+// "-next" appended) and the folder for its commands. Where the driver puts the
+// commands inside its root, they're at the same place in this one. Elsewhere,
+// they're in a "bin" subfolder.
 func (d Next) Folders(lookup programs.Lookup) (programs.Folders, error) {
 	folders, err := d.Driver.Folders(lookup)
 	if err != nil {
@@ -33,8 +35,10 @@ func (d Next) Folders(lookup programs.Lookup) (programs.Folders, error) {
 
 	root := filepath.Join(filepath.Dir(folders.Root), filepath.Base(folders.Root)+nextSuffix)
 
-	return programs.Folders{
-		Root:     root,
-		Commands: filepath.Join(root, "bin"),
-	}, nil
+	inside, err := filepath.Rel(folders.Root, folders.Commands)
+	if err != nil || !filepath.IsLocal(inside) {
+		inside = "bin"
+	}
+
+	return programs.Folders{Root: root, Commands: filepath.Join(root, inside)}, nil
 }
