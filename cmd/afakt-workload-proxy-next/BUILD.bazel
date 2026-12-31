@@ -19,6 +19,7 @@ go_library(
     deps = [
         "//internal/httpapi/workloadproxy",
         "//internal/modules/models/afaktworkloadproxy",
+        "//internal/modules/workloads",
         "//internal/modules/workloads/afaktworkloadproxy",
         "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
