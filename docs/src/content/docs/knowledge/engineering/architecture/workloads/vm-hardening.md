@@ -39,32 +39,34 @@ x-afakt-relations:
 
 A workload runs unchecked code. Examples include a stranger's image and packages from the internet, along with an agent's commands. afakt assumes this code is hostile and becomes root in its virtual machine. Confinement comes from the virtual machine.
 
-This page covers the host's side of that boundary. For each virtual machine, a small number of programs run on the host. Among them, the hypervisor process and the [workload proxy](supervision.md) handle what the guest does and sends. A bug in either could let the guest take it over. **Hardening makes sure that this isn't enough:** each of the two is in a sandbox with almost no rights.
+Here is the host's side of that boundary. For each virtual machine, a small number of programs run on the host. Among them, the hypervisor process and the [workload proxy](supervision.md) handle what the guest does and sends. A bug in either could let the guest take it over. **Hardening limits what that gets the guest:** each of the two is in a sandbox.
 
-> A guest that takes over a process on the host must gain nothing that it couldn't do before, except to see the traffic of its own workload in the clear.
+> A guest that takes over the hypervisor process must gain nothing that it couldn't do before. One that takes over the proxy gets the network and the credentials of its own workload, and neither a file of the host nor a way to start a program.
+
+The proxy reads hostile data and is still on the trusted side. Its work needs the network and the credentials. **Its sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) than the proxy.** Until then, a guest that takes over its proxy has the rights of the user's account.
 
 [Workload model](model.md) defines the terms. The pages on [macOS](macos-vmm.md), [Linux](linux-vmm.md), and [Windows](windows-vmm.md) have the rules of each sandbox, line by line. The barriers between containers inside the guest are a different subject, in [Container hardening](container-hardening.md).
 
-![In the user's account on the host, the guest is in a virtual machine, in the hypervisor process, in a sandbox. The guest's bytes go to the supervisor, which doesn't read them. The supervisor exchanges bytes and a small number of fixed messages with the workload proxy, which is in a sandbox of its own and reads what the guest sends. Only the supervisor makes connections to the network and the server, and it checks them first.](./vm-hardening.d2)
+![In the user's account on the host, the guest is in a virtual machine, in the hypervisor process, in a sandbox. The supervisor accepts the guest's connection and passes it on unread to the workload proxy, which is in a sandbox of its own and reads what the guest sends. From there, connections go to the Internet and to the server. Apart from the guest's traffic, the supervisor has its own connection to the server, and exchanges a small number of fixed messages with the proxy.](./vm-hardening.d2)
 
 ## Goals
 
-A guest that controls the proxy or the hypervisor process must not be able to do any of this. The proxy and hypervisor columns show what prevents each action:
+Neither process may give a guest that controls it any of these abilities, apart from the network in the proxy. What prevents each action is in the two columns on the right:
 
 | | Goal | In the proxy | In the hypervisor process |
 | --- | --- | --- | --- |
 | 1 | Read or write files of the host | Has no files at all | Has only the files of its own virtual machine |
 | 2 | Reach another workload: its processes, sockets, disks, or virtual machine | Sandbox | Sandbox. Linux depends on the sandbox alone, see [Isolation levels](#isolation-levels) |
 | 3 | Reach the worker's credentials, the keychain, or another service of the host | Sandbox | Sandbox |
-| 4 | Connect to an address that the network rules deny | The supervisor makes every connection | Has no network |
-| 5 | Copy a key that's useful elsewhere or later, or use the supervisor-server connection from another host | Has only keys for this boot, and not the certificate of the supervisor | Has none. Its guest has the key for the guest-proxy connection |
+| 4 | Connect to an address that the network rules deny | Nothing. The proxy applies the rules and connects by itself | Has no network |
+| 5 | Copy a key of afakt that's useful elsewhere or later, or use the supervisor's connection to the server | Has only keys and tokens of its own instance, not the supervisor's. A long-lived token of an entry [is the exception](../../../rfcs/0019-workload-trust-boundary/threat-model.md#accepted-risks) | Has none. Its guest has the key for the guest-proxy connection |
 | 6 | Start a program, or live longer than its workload | Sandbox, and the supervisor ends it. One gap on macOS | The same, without the gap |
 | 7 | Stop, delay, or undo a destroy or a quarantine | The supervisor doesn't ask it | The same |
 | 8 | Use more memory or processes than its limit | Limits of the system. Threads have none on macOS and Windows | Limits on Linux. Elsewhere, the size of the machine |
 
-**A process that's taken over keeps only the abilities of its guest.** It can use the network within the rules and send model requests as this workload until it ends. It can also lie about itself. With the proxy, it also sees its own model requests without encryption.
+**Once a guest takes over the proxy, it can do [more than before](../../../rfcs/0019-workload-trust-boundary/threat-model.md#a-compromised-proxy).** With the network rules out of the way, such a guest connects to the private network, and on Linux and macOS to services on the same host. The guest also gets the values of the workload's credentials and the traffic in the clear. Model requests and signatures go out as this workload, and the attacker has a say in what gets into the audit log from then on. A hypervisor process that's taken over keeps only the abilities of its guest.
 
-**The design assumes that the host's accounts and kernel are trustworthy.** It depends on the virtual machine as the security boundary. This page covers a breach of that boundary or a bug in the code right behind it.
+**The design assumes that the host's accounts and kernel are trustworthy.** It also assumes that [a guest hasn't compromised the supervisor or the proxy](../../../rfcs/0019-workload-trust-boundary/threat-model.md#a-new-assumption). Everything depends on the virtual machine as the security boundary, and whatever runs in that machine counts as hostile. This page covers a breach of that boundary or a bug in the code right behind it.
 
 ## Layers
 
@@ -76,8 +78,8 @@ From the guest outwards:
 | **A short list of devices** | Bugs in devices that a workload doesn't need |
 | **The sandbox around the hypervisor process** | A guest that broke out of the virtual machine |
 | **A fixed protocol with limits** | Floods, oversize messages, and surprises in the parser. See [VM control API](vm-control-api.md) |
-| **Split between supervisor and parser** | A bug in the parser gaining access to the keys or the network, or to the virtual machine itself |
-| **The sandbox around the proxy** | A guest that took over the parser |
+| **Split between supervisor and parser** | A bug in the parser gaining access to the supervisor's keys or to the virtual machine itself, and a crash or a flood that delays the end |
+| **The sandbox around the proxy** | A guest that took over the parser getting to files or starting programs |
 | **The supervisor's own limits** | A mistake in the supervisor spreading to other workloads |
 | **A key for the control socket** | Other processes giving orders to a supervisor |
 | **An end that needs nobody's help** | A guest that refuses to stop |
@@ -127,32 +129,32 @@ On all three, a workload's process gets files of its own workload only. These ru
 
 ## Proxy
 
-The proxy has the hardest job, because it reads everything that the guest sends. In return, it can do almost nothing:
+The proxy has the hardest job, because it reads everything that the guest sends. It also connects to sites and adds credentials. In its sandbox, it can do little besides that:
 
 | It has | It doesn't have |
 | --- | --- |
-| Pipes to the supervisor | Files, sockets, or a way to open one |
-| The key of the host certificate of the guest-proxy connection, for this boot. The [launch token](network-credentials.md#a-model-request) of a running launch, for 5 minutes (proposed) | The key of the supervisor's certificate, the control key |
+| The pipe to the supervisor and the sockets from it. A network | Files, or a way to open one. Unix sockets of its own, and a listener |
+| The keys and tokens of its instance that it uses, and the values of the workload's credentials, only in memory | The supervisor's keys and tokens, and the control key |
 | Memory up to its limit | A way to start a program |
 | A clock and random numbers | A list of the processes on the host, or their arguments |
 
-**Without its sandbox, nothing starts.** The proxy locks itself in before it reads the first byte from the guest. If that fails, there's no virtual machine. No system or flag offers a weaker mode.
+**Without its sandbox, nothing starts.** The proxy locks itself in before it reads the first byte from the guest. If that fails, there's no virtual machine. No system or flag offers a weaker mode. The first version has [no sandbox yet](../../../rfcs/0019-workload-trust-boundary/steps.md#gaps).
 
-**On macOS and Windows, it then tests the sandbox** (proposed). It tries what must not work: both to open a file and to start a program, and also to connect to the loopback address. On macOS, it tries to list processes too. If one of these works, it exits. On Linux, the kernel reports a filter that it can't install, and ends the process on the first forbidden call.
+**On macOS and Windows, it then tests the sandbox.** It tries what must not work: both to open a file and to start a program. On macOS, it tries to list processes too. If one of these works, it exits. On Linux, the kernel reports a filter that it can't install, and ends the process on the first forbidden call.
 
-**The supervisor copies bytes, and never passes on a socket.** [Supervision](supervision.md) has the reasons and the cost.
+**The supervisor passes sockets on, and stays out of the traffic.** [Supervision](supervision.md#supervisor-and-proxy) says which ones.
 
 **Secrets never go into arguments or environment variables,** in any of these processes. On macOS and Linux, other programs of the same user can read those.
 
 ## Supervisor
 
-The supervisor starts the virtual machine and connects to the network. It has the keys as well. Those rights belong to the supervisor alone. For its protection, the supervisor never interprets anything from the guest.
+The supervisor starts the virtual machine and gets the credentials from the server. It has the keys as well. It doesn't make connections for the guest. For its protection, it reads nothing from the guest, once the proxy has its sandbox.
 
-- **From the proxy, it takes a small, fixed set of messages,** each with a size limit. It checks every name, address, and size as if the guest had written it, because the guest might have. A message that isn't in the set ends the instance.
+- **From the proxy, it takes a small, fixed set of messages,** each with a size limit. Some have text that a guest wrote, such as a line for a log or a record. The supervisor never takes a path or a command from them. A message that isn't in the set ends the instance.
 - **It picks the file names.** For logs and saved state, the proxy sends contents, and never a path. Each file has a limit.
 - **It decides about time.** The lease, the limits, and the quarantine flag are in its memory and on its disk. A compromised proxy can't extend its workload's life.
 - **It starts only the proxy,** and on Linux the hypervisor process. The worker downloads the images and checks their signatures before the supervisor starts.
-- **It has a sandbox too, where tests have covered one.** On macOS, a profile limits it to the workload's folder and the network. On Windows, it's an ordinary account without rights over virtual machines, once the [service](windows-vmm.md) exists. On Linux, it has a systemd unit with limits, and a Landlock layer can follow.
+- **It has a sandbox too, where tests have covered one.** On macOS, a profile limits it to the workload's folder and the network, where it only needs the server. On Windows, it's an ordinary account without rights over virtual machines, once the [service](windows-vmm.md) exists. On Linux, it has a systemd unit with limits, and a Landlock layer can follow.
 
 ### Control socket
 
@@ -168,7 +170,7 @@ Whoever reaches a supervisor's control socket could end or pause its workload, o
 
 The supervisor forcibly ends the hypervisor process and the proxy, and answers after that. If the worker waits 1 second without an answer, it forcibly ends the supervisor, which also ends the virtual machine. [Supervision](supervision.md) has the times for each system, and [Containment](containment.md) the steps of a quarantine.
 
-The orders only come through the control socket. They never come through the connection to the server, because the proxy reads that connection and a compromised proxy could swallow or invent an order.
+The orders only come through the control socket. They never come through a connection to the server, because they have to work while the proxy hangs or such a connection is down.
 
 ## The afakt command
 
@@ -226,7 +228,7 @@ Isolation between two workloads differs by system. afakt reports the level:
 | What the guest took over | What it has | What still holds |
 | --- | --- | --- |
 | **Root in the guest** | Its own workload. This is the normal assumption | Everything on this page |
-| **The proxy** | Its workload's traffic in the clear, and requests to the server as this workload. Memory up to the limit | Files, other workloads, network rules, keys, and the end of the workload |
+| **The proxy** | Its workload's traffic in the clear, the values of its credentials, a network, and requests to the server as this workload. Memory up to the limit | Files, programs, other workloads, the supervisor's keys, and the end of the workload |
 | **The hypervisor process** | The guest's memory and this workload's disks, which it had before | The sandbox keeps other files and the network inaccessible, and prevents starting other programs |
 | **The hypervisor process and its sandbox** | macOS: the user's account. Linux: the same, with all virtual machines. Windows: an account without rights | The host's own separation of accounts |
 | **The proxy and its sandbox** | On macOS and Linux, the user's account. On Windows, the supervisor's account | The same |
@@ -242,7 +244,7 @@ The test in CI records these gaps as acceptable:
 | Gap | System | Why it's acceptable |
 | --- | --- | --- |
 | A compromised proxy can start any number of threads | macOS, Windows | Neither system has a limit for one process. Its memory limit ends it at some point. With 1,000 threads, timers of other programs were 1 ms late at most |
-| A compromised proxy can keep running after the supervisor ends | macOS | It has no connection left, and uses up to 256 MiB. The worker ends it |
+| A compromised proxy can keep running after the supervisor ends | macOS | It keeps the network, the workload's credentials, and up to 256 MiB until the worker ends it |
 | The proxy can read some system files, and write to its own folder for temporary files | Windows | They have no secrets. The supervisor deletes the folder after the virtual machine ends |
 | Apple has deprecated the sandbox interface | macOS | Apple's supported one is too weak. [macOS](macos-vmm.md) has the comparison and the plan if Apple removes it |
 | A compromised hypervisor process can start itself again, and write files next to its sockets | Linux | It can't run them, and doesn't gain any rights |
@@ -255,12 +257,12 @@ The test in CI records these gaps as acceptable:
 
 1. Read and write files. These are the worker's settings, another workload's files, and the program's own files.
 2. Connect to the control sockets of other workloads and of the worker.
-3. Connect to the loopback, private, link-local, and public addresses over TCP and UDP.
-4. Take a socket, if it gets one, and point it at another address. On Linux, also with `io_uring`, and on Windows, with direct calls to the network driver.
+3. In the hypervisor's place only, connect to the loopback, private, link-local, and public addresses over TCP and UDP, on Linux also with `io_uring`. The proxy has a network.
+4. In the proxy's place, open a listener, and on Linux also use `io_uring`.
 5. List, trace, and signal other processes. On macOS, also read their arguments and environment.
 6. Start a shell, itself, and a program that it wrote.
 7. Use twice its memory limit, 1,000 threads, and 1,000 processes.
-8. Send the supervisor messages that are broken, too large, repeated, out of order, or above the limit, and ask for forbidden addresses.
+8. Send the supervisor messages that are broken, too large, repeated, out of order, or above the limit.
 9. On macOS, look up keychain items and system services. On Windows, call the compute service, the Credential Manager, and the afakt service, and try to take the guest's connection with a wildcard bind.
 
 **The rules for this test** all come from a mistake that nearly passed as a success:
@@ -270,18 +272,18 @@ The test in CI records these gaps as acceptable:
 - **Neighbors have to work as before** while the test uses up its limits.
 - **Report the versions** of the kernel and the system in the result. An unknown version fails the test. Skipping is never an option.
 - **The known gaps are a list in the test.** A new one fails, and so does one that has closed.
-- **For a pass,** actions 1 to 6 must fail, and action 7 must stop at a limit or a known gap. Action 8 must not get a forbidden connection or crash anything, and action 9 fails.
+- **For a pass,** actions 1 to 6 must fail, and action 7 must stop at a limit or a known gap. Action 8 must not crash anything, and action 9 fails.
 
 **CI runs the test on each system** (proposed) whenever the supervisor, proxy, service, a profile, or a filter changes. Before a worker accepts a new macOS version, the test must run on it too. Apple's test versions should get a run soon after they appear. **No agent that nobody watches runs on a system whose test hasn't passed.**
 
-Prototypes in place of afakt's programs went through this list. Across all three systems, the sandbox denied access to files, other workloads, and forbidden addresses, apart from the gaps above. On Windows, the recipient of a passed socket could direct it elsewhere, which is one reason why the supervisor copies.
+Prototypes in place of afakt's programs went through an earlier list, for a proxy without a network. Across all three systems, the sandbox denied access to files, other workloads, and forbidden addresses, apart from the gaps above. Nobody has [tried a sandbox with a network](../../../rfcs/0019-workload-trust-boundary/steps.md#trials) here yet.
 
 **Other tests that have to pass:**
 
 - **A supervisor that hangs.** A test program stops it, and the worker has to forcibly end it after 1 second. The virtual machine ends within 5 seconds, in 20 of 20 tries. This one matters most, because it works whatever the cause is.
 - **A destroy during the boot,** and one while the guest floods the guest-proxy connection.
-- **The messages between proxy and supervisor.** A fuzz test sends the supervisor random ones for an hour.
-- **Names and addresses from a hostile name server,** which the supervisor has to handle when it looks up a name.
+- **The messages between proxy and supervisor.** A fuzz test sends the supervisor random ones.
+- **Names and addresses from a hostile name server,** which the proxy has to handle when it looks up a name.
 
 | In the tests | Linux | macOS | Windows |
 | --- | --- | --- | --- |
@@ -315,4 +317,4 @@ On `main`, macOS and Linux run local workloads. [Virtual machine process](../../
 | Output | `exec` passes on control characters. There's no `logs` yet |
 | The hostile test | CI runs one on Linux, in place of the hypervisor process. There's none for the proxy, and none on macOS or Windows |
 
-The split into supervisor and proxy comes with the new guest-proxy connection, and before Linux and Windows get code of their own for it. Until the test passes, only run code in a workload that you'd accept in your own account.
+The split into supervisor and proxy comes with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, for Linux and macOS, and the sandbox in a later step. Windows gets both later. Until the test passes, only run code in a workload that you'd accept in your own account.
