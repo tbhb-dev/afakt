@@ -603,6 +603,10 @@ jobs:
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
+          //internal/modules/workloads:workloads_test
+          //internal/modules/workloads/internal/adapters/workerkey/...
+          //internal/modules/workloads/internal/adapters/workerrecord:workerrecord_test
+          //internal/modules/secrets/afaktworker:afaktworker_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # A passing test shows no log, so this one asks for it: the log has each new
