@@ -8,8 +8,11 @@ repo_files()
 
 go_library(
     name = "afaktserver",
-    srcs = ["images.go"],
+    srcs = ["module.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktserver",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/modules/afaktdistrib/internal/adapters/releasebundle"],
+    deps = [
+        "//internal/modules/afaktdistrib",
+        "//internal/modules/afaktdistrib/internal/adapters/releasebundle",
+    ],
 )

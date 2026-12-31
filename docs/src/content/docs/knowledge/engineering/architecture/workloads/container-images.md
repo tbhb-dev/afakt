@@ -43,7 +43,7 @@ Containers start from the files of an image: a Linux distribution, tools, and of
 
 [Workload model](model.md) defines the terms. For the kernel and afakt's own programs, see the [VM image](vm-images.md).
 
-![The worker downloads public images. For the private image, the server checks the signature before downloading it into its cache by digest. The operator copies those files to a remote worker's cache. In a small virtual machine, cached layers become a read-only disk for the workload. Its container gets a writable layer on top and receives its certificates separately.](./container-images.d2)
+![The worker downloads public images. For the private image, the server checks the signature before downloading it into its cache by digest. A named worker gets those files from the server over HTTP on the worker link and checks each one against its digest. In a small virtual machine, cached layers become a read-only disk for the workload. Its container gets a writable layer on top and receives its certificates separately.](./container-images.d2)
 
 ## Choice of an image
 
@@ -201,6 +201,13 @@ For the sign-in and the download, these rules hold:
 ### A named worker gets the image from its server
 
 `afakt-server-next` and `afakt-worker-next` work this way. The present `afakt worker` still reads the image [from its own cache only](../../faults/worker-image-missing.md).
+
+**`create` checks the image first.** When `workload create` or `workload run` names this image, the server signs in with its token and reads the index, or the manifest and its configuration. It doesn't download a layer or check a signature, because it uses nothing from the image here. It refuses the workload if any of these holds, and the answer has the image's name and what to do:
+
+- It has no usable token, or the registry refuses the token.
+- The registry doesn't have the image.
+- The image has no Linux build for the processor of any registered worker. The answer then lists the processors of the image and of the workers. Without a registered worker, the server takes the workload.
+- The registry doesn't answer within 4 seconds, and the server's cache doesn't have the whole image for a worker's processor.
 
 A named worker doesn't get the token, the registry's address, or a link to the registry. For its reserved or claimed instance, it asks its server over [`link.sock`](../../security/boundaries/supervisor-to-server.md):
 

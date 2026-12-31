@@ -144,6 +144,11 @@ type SchedulingStore interface {
 	InstanceRows
 	ControlNumbers
 
+	// EarlierWorkload returns the workload that an earlier request with the key of instance
+	// made, or otherwise if there's none.
+	EarlierWorkload(
+		ctx context.Context, projectID string, instance workloads.Instance, otherwise error,
+	) (workloads.CreatedWorkload, error)
 	CreateWorkload(
 		ctx context.Context,
 		workload workloads.WorkloadRecord,

@@ -16,6 +16,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/afaktdistrib",
         "//internal/modules/faults",
         "//internal/modules/secrets",
         "//internal/modules/workloads",
@@ -35,6 +36,7 @@ go_test(
     name = "afaktserver_test",
     size = "small",
     srcs = [
+        "create_image_test.go",
         "images_test.go",
         "module_test.go",
     ],
@@ -42,10 +44,10 @@ go_test(
         ":afaktserver",
         "//internal/httpapi/worker",
         "//internal/httpapi/workloads",
+        "//internal/modules/afaktdistrib",
         "//internal/modules/secrets",
         "//internal/modules/secrets/secretstest",
         "//internal/modules/workloads",
-        "//internal/modules/workloads/internal/adapters/vmimage",
         "//internal/modules/workloads/internal/adapters/vmprovider",
         "//internal/modules/workloads/internal/adapters/workerapi",
         "//internal/modules/workloads/internal/app",
@@ -56,6 +58,7 @@ go_test(
         "//sdk/go/common",
         "//sdk/go/worker",
         "//sdk/go/workloads",
+        "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
     ],
 )

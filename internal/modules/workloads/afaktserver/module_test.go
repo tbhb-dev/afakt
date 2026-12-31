@@ -15,12 +15,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
@@ -63,18 +65,13 @@ func (objects) RemoveLeftovers(context.Context, string, time.Time, app.Recorded)
 	return nil
 }
 
-var (
-	errNoSignature = errors.New("no signature")
-	errNoRoot      = errors.New("no root")
-)
+// signatures is a check of signatures that answers each image with its error.
+type signatures struct{ err error }
+
+func (s signatures) VerifyImage(context.Context, string, [][]byte, string) error { return s.err }
 
 // noSignatures is a check that no test here reaches.
-func noSignatures() afaktserver.ImageCheck {
-	return afaktserver.ImageCheck{
-		Verify:    func(context.Context, string, [][]byte, string) error { return errNoSignature },
-		Signature: errNoSignature, Root: errNoRoot, Transport: nil,
-	}
-}
+func noSignatures() signatures { return signatures{err: afaktdistrib.ErrSignature} }
 
 // server is the module behind its two sockets, with a client of each.
 type server struct {
@@ -93,7 +90,7 @@ func start(t *testing.T) *server {
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
-	module, stop := run(t, log, secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures())
+	module, stop := run(t, log, secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures(), nil)
 
 	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
 	if err != nil {
@@ -120,7 +117,7 @@ func start(t *testing.T) *server {
 // run starts the module on a database of its own, and returns how to stop it.
 func run(
 	t *testing.T, log *slog.Logger, grants secrets.WorkloadGrants, cache string,
-	check afaktserver.ImageCheck,
+	signed afaktdistrib.ImageSignatures, registry http.RoundTripper,
 ) (*afaktserver.Module, func()) {
 	t.Helper()
 
@@ -135,7 +132,7 @@ func run(
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: grants,
-		Content: objects{}, Images: check, CacheDir: cache,
+		Content: objects{}, Signatures: signed, CacheDir: cache, Registry: registry,
 		Project: project, Version: "test", Log: log,
 	})
 	if err != nil {
@@ -256,7 +253,7 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 	return srv.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
 		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: "test",
 		Labels: worker.WorkerReportLabels{
-			Os: linux, Architecture: "amd64", Hypervisor: "cloud-hypervisor",
+			Os: linux, Architecture: runtime.GOARCH, Hypervisor: "cloud-hypervisor",
 		},
 		Capacity: size, Allocatable: size,
 		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},

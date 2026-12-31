@@ -92,6 +92,12 @@ func (p *pulls) Open(cache, part string) (io.ReadSeekCloser, error) {
 	return named{strings.NewReader(cache + " " + part)}, nil
 }
 
+func (*pulls) Processors(context.Context, app.ImageToken, string, string) ([]string, error) {
+	return []string{amd64}, nil
+}
+
+func (*pulls) Cached(context.Context, string, string) []string { return nil }
+
 // named is a file in memory.
 type named struct{ *strings.Reader }
 

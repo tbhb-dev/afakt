@@ -76,6 +76,20 @@ func (s *Store) CreateWorkload(
 	}
 }
 
+// EarlierWorkload returns the workload that an earlier request with the key of instance
+// made, or otherwise if there's none. It fails with [workloads.ErrWorkloadRequestConflict]
+// if that request had other values.
+func (s *Store) EarlierWorkload(
+	ctx context.Context, projectID string, instance workloads.Instance, otherwise error,
+) (workloads.CreatedWorkload, error) {
+	project, err := s.db.ID("project", projectID)
+	if err != nil {
+		return workloads.CreatedWorkload{}, errors.Join(err)
+	}
+
+	return s.createdWorkload(ctx, project, instance, otherwise)
+}
+
 func (s *Store) createdWorkload(
 	ctx context.Context, project string, instance workloads.Instance, conflict error,
 ) (workloads.CreatedWorkload, error) {

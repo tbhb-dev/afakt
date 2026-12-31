@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "afaktdistrib",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "images.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/afaktdistrib",
     visibility = ["//:__subpackages__"],
 )

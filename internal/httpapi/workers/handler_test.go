@@ -18,6 +18,7 @@ import (
 	"time"
 
 	server "go.tbhb.dev/afakt/internal/httpapi/workers"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
@@ -392,14 +393,11 @@ func TestWorkerRemovalWithWorkloads(t *testing.T) {
 	}
 }
 
-var errNoSignature = errors.New("no signature")
-
 // noSignatures is a check that no route here reaches.
-func noSignatures() afaktserver.ImageCheck {
-	return afaktserver.ImageCheck{
-		Verify:    func(context.Context, string, [][]byte, string) error { return errNoSignature },
-		Signature: errNoSignature, Root: errNoSignature, Transport: nil,
-	}
+type noSignatures struct{}
+
+func (noSignatures) VerifyImage(context.Context, string, [][]byte, string) error {
+	return afaktdistrib.ErrSignature
 }
 
 // noContent stands in for the store of output, which no route here calls.
@@ -424,8 +422,9 @@ func stored(t *testing.T) (*sdk.Client, string) {
 		DeploymentID: opened.DeploymentID,
 		Secrets:      secretstest.NewWorkloadGrants(),
 		Content:      noContent{nil},
-		Images:       noSignatures(),
+		Signatures:   noSignatures{},
 		CacheDir:     t.TempDir(),
+		Registry:     nil,
 		Project:      project,
 		Version:      version,
 		Log:          slog.New(slog.DiscardHandler),

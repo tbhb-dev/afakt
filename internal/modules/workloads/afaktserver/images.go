@@ -10,9 +10,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net/http"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagecache"
@@ -26,28 +26,17 @@ import (
 // the worker gives its request.
 const imageHold = 2 * time.Second
 
-// ImageCheck says how the server checks who signed afakt's private image.
-type ImageCheck struct {
-	// Verify checks who signed the image with this digest, and keeps its files in trustDir.
-	Verify func(ctx context.Context, digest string, bundles [][]byte, trustDir string) error
-	// Signature is the error of Verify for an image without a good signature, and Root the
-	// one for a check that couldn't start.
-	Signature, Root error
-	// Transport reaches the registry. Nil is the default one.
-	Transport http.RoundTripper
-}
-
 // signedImages is what pulls afakt's private image into the server's cache.
 func signedImages(server Deps, log *slog.Logger) *app.SignedImages {
 	var fetcher vmimage.Fetcher
 
-	fetcher.Transport, fetcher.Reporter = server.Images.Transport, faults.LogReporter{Log: log}
+	fetcher.Transport, fetcher.Reporter = server.Registry, faults.LogReporter{Log: log}
 
 	pull := app.Pull{
 		Cache: imagecache.Cache{},
 		Images: privateImages{vmimage.Private{
-			Fetcher: fetcher, Verify: server.Images.Verify,
-			Signature: server.Images.Signature, Root: server.Images.Root,
+			Fetcher: fetcher, Verify: server.Signatures.VerifyImage,
+			Signature: afaktdistrib.ErrSignature, Root: afaktdistrib.ErrTrustedRoot,
 		}},
 		// The server only downloads, so every system can.
 		Unsupported: nil,
@@ -67,6 +56,15 @@ func (p privateImages) Fetch(
 	image, err := p.Private.Fetch(ctx, token, cache, reference, arch, watch)
 
 	return image, errors.Join(err)
+}
+
+// Processors is [vmimage.Private.Processors].
+func (p privateImages) Processors(
+	ctx context.Context, token app.ImageToken, cache, digest string,
+) ([]string, error) {
+	processors, err := p.Private.Processors(ctx, token, cache, digest)
+
+	return processors, errors.Join(err)
 }
 
 // Image has the server pull the private image of an instance that the claim's worker holds

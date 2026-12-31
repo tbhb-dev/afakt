@@ -12,6 +12,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // reportHold is how long a report waits for something to tell the worker. It's
@@ -19,13 +20,22 @@ import (
 const reportHold = 10 * time.Second
 
 // CreateWorkload records a workload of the server's project with its first instance,
-// and offers it to a worker.
+// and offers it to a worker. It refuses the private image with a [workloads.RefusedImageError]
+// if the server can't download it, or if no worker's processor has a build of it.
 func (m *Module) CreateWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest,
 ) (workloads.WorkloadRecord, error) {
 	request.ProjectID = m.project
 
-	created, err := m.reports.CreateWorkload(ctx, request)
+	var created workloads.CreatedWorkload
+
+	err := m.checkImages(ctx, request.Spec.Containers)
+	if err != nil {
+		created, err = m.reports.EarlierWorkload(ctx, request, err)
+	} else {
+		created, err = m.reports.CreateWorkload(ctx, request)
+	}
+
 	if created.WorkloadID == "" {
 		return workloads.WorkloadRecord{}, err
 	}
@@ -33,6 +43,37 @@ func (m *Module) CreateWorkload(
 	m.noteUnreserved(ctx, created.WorkloadID, err)
 
 	return m.GetWorkload(ctx, created.WorkloadID)
+}
+
+// checkImages checks each private image of a new workload, before anything records it.
+func (m *Module) checkImages(ctx context.Context, containers []workloads.JobContainer) error {
+	for _, container := range containers {
+		digest, pinned := workloads.ImageDigest(container.Image)
+		if _, private := domain.PrivateReference(container.Image); !private || !pinned {
+			continue
+		}
+
+		processors, err := m.reports.Processors(ctx)
+		if err != nil {
+			return err
+		}
+
+		err = m.images.Check(ctx, digest, processors)
+
+		switch {
+		case err == nil:
+		case ctx.Err() != nil:
+			return err
+		default:
+			// The error has only fixed words.
+			m.log.WarnContext(ctx, "no workload from the private image",
+				"image", digest, "reason", err)
+
+			return &workloads.RefusedImageError{Image: container.Image, Cause: err}
+		}
+	}
+
+	return nil
 }
 
 // noteUnreserved logs why a new workload has no worker yet. The workload exists,

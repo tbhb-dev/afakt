@@ -36,10 +36,7 @@ func registerWorkloads(
 	module, err := workloadsserver.NewWithContent(ctx, deps.bus, workloadsserver.Deps{
 		DB: deps.db.For("workloads"), DeploymentID: deps.db.DeploymentID,
 		Secrets: grants, Content: nil, Project: projects.DefaultID,
-		Images: workloadsserver.ImageCheck{
-			Verify: distribserver.VerifyImage, Signature: distribserver.ErrSignature,
-			Root: distribserver.ErrTrustedRoot, Transport: nil,
-		},
+		Signatures: distribserver.New(), Registry: nil,
 		CacheDir: filepath.Join(deps.folder, imageCacheDir),
 		Version:  deps.version, Log: log,
 	})

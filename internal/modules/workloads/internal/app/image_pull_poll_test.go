@@ -157,6 +157,37 @@ func TestPollForgets(t *testing.T) {
 	})
 }
 
+// Liveness: a finished pull that nobody comes back for goes when somebody asks for another
+// image, and the caller of that image later pulls again.
+func TestPollExpires(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		held, images := slow()
+		defer images.Close()
+
+		_, err := images.Poll(t.Context(), polled, amd64, hold)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		held.end <- nil
+
+		time.Sleep(time.Minute)
+
+		for range 2 {
+			_, err = images.Poll(t.Context(), "sha256:other", amd64, hold)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if waiting := images.Waiting(); waiting != 1 {
+			t.Errorf("%d pulls are kept", waiting)
+		}
+	})
+}
+
 // Liveness: Close ends each pull and waits for it, and nothing starts after it.
 func TestPollClose(t *testing.T) {
 	t.Parallel()

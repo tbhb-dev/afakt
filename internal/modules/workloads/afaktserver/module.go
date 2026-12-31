@@ -14,9 +14,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	contentnats "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/nats"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/secretgrants"
@@ -45,9 +47,11 @@ type Deps struct {
 	Secrets secrets.WorkloadGrants
 	// Content holds the bytes of the output of instances.
 	Content ContentStore
-	// Images checks afakt's private image, which CacheDir keeps.
-	Images   ImageCheck
-	CacheDir string
+	// Signatures checks who signed afakt's private image, which CacheDir keeps.
+	Signatures afaktdistrib.ImageSignatures
+	CacheDir   string
+	// Registry reaches the registry of that image. Nil is the default one.
+	Registry http.RoundTripper
 	// Project is the ID of the server's project.
 	Project string
 	// Version is the server's.
@@ -79,12 +83,8 @@ func (d deployments) DeploymentID(ctx context.Context) (string, error) { return 
 // complete says whether the server has given everything that the module needs.
 func (d Deps) complete() bool {
 	return d.DB != nil && d.DeploymentID != nil && d.Secrets != nil && d.Content != nil &&
-		d.Images.complete() && d.CacheDir != "" &&
+		d.Signatures != nil && d.CacheDir != "" &&
 		d.Project != "" && d.Version != "" && d.Log != nil
-}
-
-func (c ImageCheck) complete() bool {
-	return c.Verify != nil && c.Signature != nil && c.Root != nil
 }
 
 // New returns the module. The server makes the tables of [Migrations] before it calls

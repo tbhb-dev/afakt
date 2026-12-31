@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"encoding/json/v2"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,6 +56,40 @@ func (s *ReportService) CreateWorkload(
 	}
 
 	return created, nil
+}
+
+// EarlierWorkload returns the workload that an earlier request with the same key and values
+// made, so that a repeat keeps its IDs whatever has become of its image since. Without one, it
+// fails with refusal.
+func (s *ReportService) EarlierWorkload(
+	ctx context.Context, request workloads.CreateWorkloadRequest, refusal error,
+) (workloads.CreatedWorkload, error) {
+	_, instance, err := waitingWorkload(request, time.Now().UTC())
+	if err != nil {
+		return workloads.CreatedWorkload{}, err
+	}
+
+	return s.store.EarlierWorkload(ctx, request.ProjectID, instance, refusal)
+}
+
+// Processors returns the CPU types of the registered workers, sorted and without repeats.
+func (s *ReportService) Processors(ctx context.Context) ([]string, error) {
+	workers, err := s.store.ListWorkers(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var found []string
+
+	for _, worker := range workers {
+		if worker.Architecture != "" {
+			found = append(found, worker.Architecture)
+		}
+	}
+
+	slices.Sort(found)
+
+	return slices.Compact(found), nil
 }
 
 func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {

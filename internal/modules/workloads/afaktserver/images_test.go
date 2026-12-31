@@ -26,14 +26,15 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/opencontainers/go-digest"
+
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerapi"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
@@ -158,18 +159,24 @@ type images struct {
 }
 
 // publishLarge puts an image into the registry whose layer is larger than what the worker's
-// client buffers, so that only a transfer that streams can bring it over.
+// client buffers, so that only a transfer that streams can bring it over. The layer is an
+// archive with one file, which the image runs.
 func publishLarge(t *testing.T, registry *vmimagetest.Registry) (ocispec.Descriptor, string) {
 	t.Helper()
 
 	var built ocispec.Image
 
+	// An archive starts with the name of its first file.
+	content := vmimagetest.Tar(t, []vmimagetest.File{
+		{Name: "the layer of the image", Data: strings.Repeat("a", 17<<20)},
+	})
 	built.OS, built.Architecture = linux, runtime.GOARCH
+	built.Config.Cmd = []string{"true"}
+	built.RootFS.Type, built.RootFS.DiffIDs = "layers", []digest.Digest{digest.FromBytes(content)}
 
 	config, err := json.Marshal(built)
 	check(t, err)
 
-	content := append([]byte("the layer of "), bytes.Repeat([]byte("a"), 17<<20)...)
 	layer := registry.Put(ocispec.MediaTypeImageLayer, content)
 	entry := registry.Manifest(t, registry.Put(ocispec.MediaTypeImageConfig, config), layer)
 
@@ -189,8 +196,9 @@ func publishLarge(t *testing.T, registry *vmimagetest.Registry) (ocispec.Descrip
 	return registry.Put(ocispec.MediaTypeImageIndex, data), layer.Digest.String()
 }
 
-// startImages starts the server and reserves an instance for the stand-in worker.
-func startImages(t *testing.T, withToken bool) *images {
+// startImages starts the server with a token, and reserves an instance for the stand-in
+// worker.
+func startImages(t *testing.T) *images {
 	t.Helper()
 
 	site := vmimagetest.PrivateSite(t, runtime.GOARCH)
@@ -198,16 +206,11 @@ func startImages(t *testing.T, withToken bool) *images {
 	site.Registry.Sign(t, index, []byte("a signature"))
 
 	grants := secretstest.NewWorkloadGrants()
-	if withToken {
-		grants.AddImageToken(project, vmimagetest.PrivateToken)
-	}
+	grants.AddImageToken(project, vmimagetest.PrivateToken)
 
 	logged, files, cache := new(buffer), new(fileRoute), t.TempDir()
 	log := slog.New(slog.NewTextHandler(logged, nil))
-	module, stop := run(t, log, grants, cache, afaktserver.ImageCheck{
-		Verify:    func(context.Context, string, [][]byte, string) error { return nil },
-		Signature: errNoSignature, Root: errNoRoot, Transport: site,
-	})
+	module, stop := run(t, log, grants, cache, signatures{err: nil}, site)
 
 	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
 	if err != nil {
@@ -287,8 +290,7 @@ func (i instanceImage) Open(ctx context.Context, digest string) (io.ReadCloser, 
 	return i.client.ImageFile(ctx, i.claim, digest)
 }
 
-// prepare is a named worker's preparation of the instance, into the cache. It fails at the
-// image's disk at the latest, because the stand-in's layer is no archive.
+// prepare is a named worker's preparation of the instance, into the cache.
 func (f *images) prepare(t *testing.T, cache string, pulled func()) error {
 	t.Helper()
 
@@ -308,10 +310,22 @@ func (f *images) prepareFrom(t *testing.T, cache string, server workloads.Instan
 
 	var provider vmprovider.Provider
 
-	provider.Assets, provider.State, provider.Cache = t.TempDir(), t.TempDir(), cache
+	provider.Assets, provider.State, provider.Cache = blankDisks(t), t.TempDir(), cache
 	provider.VMImage, provider.Managed = archive, true
 
 	return provider.Prepare(t.Context(), needs, server, func(int64) {})
+}
+
+// blankDisks is a folder with the templates of a workload's writable disks.
+func blankDisks(t *testing.T) string {
+	t.Helper()
+
+	folder := t.TempDir()
+	for _, name := range []string{"scratch", "workspace.ext4"} {
+		check(t, os.WriteFile(filepath.Join(folder, name), nil, 0o600))
+	}
+
+	return folder
 }
 
 // cached are the digests of the files in a cache, each of which has to match its name.
@@ -366,18 +380,14 @@ func clean(t *testing.T, name, text string) {
 func TestImageReachesWorker(t *testing.T) {
 	t.Parallel()
 
-	fixture := startImages(t, true)
+	fixture := startImages(t)
 	cache := t.TempDir()
 
-	err := fixture.prepare(t, cache, nil)
-
-	if _, failed := errors.AsType[*workloads.ImageError](err); failed {
-		t.Fatalf("preparation: %v", err)
-	}
+	check(t, fixture.prepare(t, cache, nil))
 
 	want, got := cached(t, fixture.cache), cached(t, cache)
 	if len(want) != 4 || !slices.Equal(got, want) {
-		t.Fatalf("the worker has %v, and the server %v: %v", got, want, err)
+		t.Fatalf("the worker has %v, and the server %v", got, want)
 	}
 
 	asked := fixture.files.reset("")
@@ -386,20 +396,23 @@ func TestImageReachesWorker(t *testing.T) {
 	}
 
 	// The boot reads the cache alone, and finds the whole image there.
-	err = fixture.prepareFrom(t, cache, nil)
-	if errors.Is(err, vmimage.ErrNotCached) || len(fixture.files.reset("")) != 0 {
-		t.Errorf("the boot's read of the cache: %v", err)
+	check(t, fixture.prepareFrom(t, cache, nil))
+
+	if read := fixture.files.reset(""); len(read) != 0 {
+		t.Errorf("the boot's read of the cache asked for %v", read)
 	}
 
-	err = fixture.prepare(t, cache, nil)
+	check(t, fixture.prepare(t, cache, nil))
+
 	if again := fixture.files.reset(""); len(again) != 0 {
-		t.Errorf("a second preparation asked for %v: %v", again, err)
+		t.Errorf("a second preparation asked for %v", again)
 	}
 
 	// A worker with the server's cache fetches nothing.
-	err = fixture.prepare(t, fixture.cache, nil)
+	check(t, fixture.prepare(t, fixture.cache, nil))
+
 	if shared := fixture.files.reset(""); len(shared) != 0 {
-		t.Errorf("a worker with the server's cache asked for %v: %v", shared, err)
+		t.Errorf("a worker with the server's cache asked for %v", shared)
 	}
 
 	clean(t, "the log", fixture.log.String())
@@ -440,23 +453,28 @@ func TestImageFailureShows(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
-		token  bool
+		grant  error
 		fail   func(*http.Request) int
 		reason string
 		words  string
 	}{
-		"no token": {false, nil, "ImageTokenMissing", "secret create github-packages-token"},
+		// Each cause starts after the server has taken the workload.
+		"no token": {
+			secrets.ErrNoImageToken, nil,
+			tokenMissing, storeToken,
+		},
 		// The stand-in's answer to a refusal quotes the credentials and the address.
-		"refused": {true, atSignIn(http.StatusForbidden), "ImageTokenRefused", "refuses"},
+		"refused": {nil, atSignIn(http.StatusForbidden), tokenRefused, "refuses"},
 		"registry down": {
-			true, atSignIn(http.StatusNotImplemented),
-			"ImagePullFailed", "download of the image failed",
+			nil, atSignIn(http.StatusNotImplemented),
+			pullFailed, "download of the image failed",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			fixture := startImages(t, test.token)
+			fixture := startImages(t)
+			fixture.grants.Fail(test.grant)
 			fixture.site.Fail = test.fail
 			cache := t.TempDir()
 
@@ -488,7 +506,7 @@ func TestImageDamaged(t *testing.T) {
 	t.Run("wrong file", func(t *testing.T) {
 		t.Parallel()
 
-		fixture := startImages(t, true)
+		fixture := startImages(t)
 		damaged := ""
 		cache := fixture.damagedPrepare(t, func() {
 			if damaged == "" {
@@ -504,7 +522,7 @@ func TestImageDamaged(t *testing.T) {
 	t.Run("cut transfer", func(t *testing.T) {
 		t.Parallel()
 
-		fixture := startImages(t, true)
+		fixture := startImages(t)
 		fixture.files.reset(fixture.layer)
 
 		cache := fixture.damagedPrepare(t, nil)
@@ -518,7 +536,8 @@ func TestImageDamaged(t *testing.T) {
 		fixture.files.reset("")
 
 		err := fixture.prepare(t, cache, nil)
-		if again := fixture.files.reset(""); !slices.Equal(again, []string{fixture.layer}) {
+		if again := fixture.files.reset(""); err != nil ||
+			!slices.Equal(again, []string{fixture.layer}) {
 			t.Errorf("the next try asked for %v: %v", again, err)
 		}
 	})
@@ -623,7 +642,7 @@ func (f *images) answer(t *testing.T, claim workloads.Claim, digest string) stri
 func TestImageRefusesOthers(t *testing.T) {
 	t.Parallel()
 
-	fixture := startImages(t, true)
+	fixture := startImages(t)
 	own := fixture.image[strings.Index(fixture.image, "@")+1:]
 	unknown := "sha256:" + strings.Repeat("0", 64)
 
@@ -636,7 +655,7 @@ func TestImageRefusesOthers(t *testing.T) {
 	err := fixture.prepare(t, t.TempDir(), nil)
 	parts := cached(t, fixture.cache)
 
-	if len(parts) == 0 {
+	if err != nil || len(parts) == 0 {
 		t.Fatalf("no pull: %v", err)
 	}
 

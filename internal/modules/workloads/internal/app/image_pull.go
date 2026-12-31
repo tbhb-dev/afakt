@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -82,6 +83,12 @@ type Images interface {
 	) (workloads.SignedImage, error)
 	// Open opens a file of an image in the folder cache. part is a checked digest.
 	Open(cache, part string) (io.ReadSeekCloser, error)
+	// Processors asks the registry for which CPU types the image with digest has a linux
+	// build, without its layers. It fails with [workloads.ErrImageUnreachable] without an
+	// answer before the end of ctx.
+	Processors(ctx context.Context, token ImageToken, cache, digest string) ([]string, error)
+	// Cached returns the CPU types for which the folder cache has the whole image with digest.
+	Cached(ctx context.Context, cache, digest string) []string
 }
 
 // Pull downloads afakt's private image with a project's packages token.
@@ -95,6 +102,10 @@ type Pull struct {
 // staleAfter is how long the result of a pull waits for somebody to ask for it. A later one
 // pulls again, so that the signature that counts is a fresh one.
 const staleAfter = 30 * time.Second
+
+// lookupLimit is how long a new workload waits for the registry. It's below the time that
+// the server gives a request, which is 5 seconds.
+const lookupLimit = 4 * time.Second
 
 // SignedImages pulls afakt's private image, and gives out the files of the images whose
 // signature it has checked. It keeps that list in memory only.
@@ -266,6 +277,50 @@ func (s *SignedImages) Fetch(
 	return image, nil
 }
 
+// Check says whether a new workload can start from the image with digest on a worker with
+// one of processors, and without any worker it only checks the image. It takes a grant, with
+// an audit entry, asks the registry, and downloads no layer. It fails with a
+// [workloads.ImageError] or a [workloads.ProcessorError]. A registry that doesn't answer in
+// time fails it only if the cache doesn't have the image for such a worker. After the end of
+// ctx, a failure is that end.
+func (s *SignedImages) Check(ctx context.Context, digest string, processors []string) error {
+	limited, cancel := context.WithTimeout(ctx, lookupLimit)
+	defer cancel()
+
+	var has []string
+
+	token, err := s.secrets.GrantImagePull(limited, s.project)
+	if err == nil {
+		has, err = s.pull.Images.Processors(limited, token, s.cache, digest)
+	}
+
+	switch {
+	case ctx.Err() != nil:
+		return errors.Join(ctx.Err())
+	case errors.Is(err, workloads.ErrImageUnreachable):
+		cached := s.pull.Images.Cached(ctx, s.cache, digest)
+		if len(cached) > 0 && runsOn(cached, processors) {
+			return nil
+		}
+
+		return errors.Join(err)
+	case err != nil:
+		return errors.Join(err)
+	case !runsOn(has, processors):
+		return &workloads.ProcessorError{Image: has, Workers: processors}
+	default:
+		return nil
+	}
+}
+
+// runsOn says whether an image for the CPU types image can run on a worker with one of
+// processors. Without a worker, nothing says that it can't.
+func runsOn(image, processors []string) bool {
+	return len(processors) == 0 || slices.ContainsFunc(processors, func(processor string) bool {
+		return slices.Contains(image, processor)
+	})
+}
+
 // Open opens a file of the image with the digest image, if a pull has listed it. Any other
 // file is as unknown as one that the cache doesn't have.
 func (s *SignedImages) Open(image, part string) (io.ReadSeekCloser, error) {
@@ -298,7 +353,10 @@ func (s *SignedImages) join(ctx context.Context, key pullKey) (*pulling, error) 
 	default:
 	}
 
-	if current := s.pulls[key]; current != nil && !current.stale() {
+	// The result of a pull that nobody came back for goes now.
+	maps.DeleteFunc(s.pulls, func(_ pullKey, old *pulling) bool { return old.stale() })
+
+	if current := s.pulls[key]; current != nil {
 		return current, nil
 	}
 

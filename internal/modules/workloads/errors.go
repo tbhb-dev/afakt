@@ -6,6 +6,7 @@ package workloads
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Error is a comparable failure of a provider or of an image pull.
@@ -51,6 +52,9 @@ const (
 	ErrImageRefused  Error = "image-token-refused"
 	ErrImageUnsigned Error = "image-not-signed"
 	ErrImagePull     Error = "image-pull-failed"
+	// ErrImageUnreachable means that the registry gave no answer in time, and the image isn't
+	// in the server's cache.
+	ErrImageUnreachable Error = "image-registry-unreachable"
 )
 
 // ImageError says why a pull failed. A log can have all of it, so whoever makes one
@@ -69,6 +73,40 @@ func (e *ImageError) Error() string {
 }
 
 func (e *ImageError) Unwrap() error { return e.Kind }
+
+// ErrImageProcessor means that an image has no build for the processor of any worker.
+const ErrImageProcessor Error = "image-for-other-processor"
+
+// ProcessorError says which processors an image and the workers have. It wraps
+// [ErrImageProcessor].
+type ProcessorError struct {
+	Image   []string // The ones that the image has a linux build for.
+	Workers []string
+}
+
+func (e *ProcessorError) Error() string {
+	image := "no linux build"
+	if len(e.Image) > 0 {
+		image = strings.Join(e.Image, " and ")
+	}
+
+	return "the image has " + image + ", and the workers have " + strings.Join(e.Workers, " and ")
+}
+
+// Unwrap makes the error an [ErrImageProcessor].
+func (e *ProcessorError) Unwrap() error { return ErrImageProcessor }
+
+// RefusedImageError says why the server makes no workload from an image. It has only the
+// reference, which the person gave, the names of processors, and fixed words.
+type RefusedImageError struct {
+	Image string
+	Cause error // An [ImageError], or a [ProcessorError].
+}
+
+func (e *RefusedImageError) Error() string { return e.Image + ": " + e.Cause.Error() }
+
+// Unwrap returns the cause.
+func (e *RefusedImageError) Unwrap() error { return e.Cause }
 
 // ErrPrivateTarget reports a value that isn't a plain private IPv4 address
 // and nonzero port.

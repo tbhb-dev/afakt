@@ -74,7 +74,7 @@ func (p Private) Fetch(
 	fetcher.Verify = func(ctx context.Context, digest string, bundles [][]byte) error {
 		signed = digest
 
-		return p.Verify(ctx, digest, bundles, filepath.Join(cache, "sigstore"))
+		return p.Verify(ctx, digest, bundles, signatureDir(cache))
 	}
 
 	separator := ":"
@@ -106,6 +106,9 @@ func (p Private) Fetch(
 
 	return image, nil
 }
+
+// signatureDir is where the check of a signature keeps its files.
+func signatureDir(cache string) string { return filepath.Join(cache, "sigstore") }
 
 // Open opens a file of an image in the folder cache, and reads none of it. part is a checked
 // digest, because it names the file, and Open checks neither it nor the content again. It needs

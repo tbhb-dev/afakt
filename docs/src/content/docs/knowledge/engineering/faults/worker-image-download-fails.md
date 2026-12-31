@@ -25,7 +25,7 @@ x-afakt-code:
   - file: internal/modules/workloads/internal/adapters/vmprovider/images.go
     names: [fetchServed, pullServed, servedReason]
   - file: internal/modules/workloads/internal/app/image_pull.go
-    names: [Poll, Fetch]
+    names: [Poll, Fetch, Check]
   - file: internal/httpapi/worker/images.go
     names: [pullFailure, fileFailure]
 ---
@@ -49,12 +49,13 @@ The instance doesn't start, and it waits for another try. Workloads with a publi
 - The server's or the worker's disk is full.
 - The transfer to the worker breaks off, or a file arrives with other content than the manifest names.
 - The server restarts between the pull and a transfer, so that it no longer has the list of the image's files.
+- The image has no build for the worker's processor. `create` refuses such an image when no registered worker has a fitting processor, so this happens with a worker that registered later. It also happens when the workers differ in their processors.
 
 Probability is 3, a guess. Reproduced with the committed tests, which use a stand-in for the registry, and with a real server and worker on Linux without a token, at `bb5b71805`. Nobody has tried a pull with a real token, a full disk, or a server restart during a transfer.
 
 ## Prevention
 
-None. The server doesn't check for a token before it takes a workload with this image.
+Before it takes a workload with this image, the server [checks](../architecture/workloads/container-images.md#a-named-worker-gets-the-image-from-its-server) the token, the image, and the processors of the registered workers. With a missing or refused token, `create` fails at once, and no instance waits. Later changes still end here, such as a revoked token.
 
 ## Detection
 
@@ -65,6 +66,8 @@ warning: worker trial didn't take the workload: ImageTokenMissing: the server ha
 ```
 
 `workload view` shows the same as `Refusal` and `Refusal message`. The reason is `ImageTokenMissing`, `ImageTokenRefused`, `ImageNotSigned`, `ImageNotFound`, `ImagePullFailed`, or `DiskFull`. The server's log has `private image not pulled`, and the worker's log has `the worker doesn't take an instance`.
+
+For an image without a build for the worker's processor, the reason is only `ImagePullFailed`, with a message about the registry or the download, so it reads like a failure of the network. To tell the two apart, compare the worker's `architecture` label with the platforms in the image's index.
 
 ## Handling
 
@@ -79,7 +82,8 @@ One case ends the instance as `failed`: the registry doesn't have the image.
 1. Read the reason with `workload view`.
 2. For `ImageTokenMissing` or `ImageTokenRefused`, store a new token on the server with `secret create github-packages-token NAME`.
 3. For `DiskFull`, or a message that the disk is full, free space on the server, or on the worker.
-4. Wait for the next try, or stop the workload with `workload stop`.
+4. For an image without a build for the worker's processor, stop the workload, and create it with an image that has one.
+5. Otherwise, wait for the next try, or stop the workload with `workload stop`.
 
 ### Not built yet
 
