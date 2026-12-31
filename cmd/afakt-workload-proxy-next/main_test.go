@@ -10,9 +10,9 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -89,13 +89,11 @@ func TestStartFails(t *testing.T) {
 
 // The proxy takes the descriptors that the supervisor left, and closes them. In a test's own
 // process, another file can have such a number, so the start without a guest runs in a process
-// of its own, where the guest's descriptor is the null device. Windows has no such number.
+// of its own, where the guest's descriptor is the null device.
 func TestStartWithoutGuest(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv(childVariable) == "" && runtime.GOOS != "windows" {
-		runAsChild(t)
-
+	if os.Getenv(childVariable) == "" && ranAsChild(t) {
 		return
 	}
 
@@ -106,9 +104,10 @@ func TestStartWithoutGuest(t *testing.T) {
 	}
 }
 
-// runAsChild runs the test again in a process whose first descriptor after the standard ones
-// is the null device.
-func runAsChild(t *testing.T) {
+// ranAsChild runs the test again in a process whose first descriptor after the standard ones
+// is the null device. It reports false where a system passes no such descriptor on, and has
+// no number for one that another file could have.
+func ranAsChild(t *testing.T) bool {
 	t.Helper()
 
 	null, err := os.Open(os.DevNull)
@@ -130,7 +129,13 @@ func runAsChild(t *testing.T) {
 	cmd.Stdout, cmd.Stderr = &out, &out
 
 	err = cmd.Run()
+	if errors.Is(err, errors.ErrUnsupported) {
+		return false
+	}
+
 	if err != nil || !strings.Contains(out.String(), "--- PASS: "+t.Name()) {
 		t.Fatalf("the child: %v\n%s", err, out.String())
 	}
+
+	return true
 }
