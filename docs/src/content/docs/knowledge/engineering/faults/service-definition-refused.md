@@ -19,6 +19,12 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/driver/macos/service/launchd_darwin_test.go#TestForeignAgentStays"
     shows: stand-in
+  - test: "internal/platform/osdrivers/service/systemd_linux_test.go#TestForeignUnitStays"
+    shows: stand-in
+  - test: "internal/platform/osdrivers/service/service_windows_test.go#TestForeignTaskStays"
+    shows: stand-in
+  - test: "internal/platform/osdrivers/service/service_windows_test.go#TestRefusedChange"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
@@ -28,6 +34,10 @@ x-afakt-code:
     names: [Enable, Disable, definition]
   - file: internal/app/update/service.go
     names: [EnableUpdater, DisableUpdater]
+  - file: internal/platform/osdrivers/service/systemd_linux.go
+    names: [Enable, Disable, paths, checkUnit, system]
+  - file: internal/platform/osdrivers/service/service_windows.go
+    names: [Disable, enable, ours, change]
 ---
 
 # The service manager refuses the updater job
@@ -38,6 +48,8 @@ x-afakt-code:
 
 `afaktup service enable updater` writes a per-user service definition and registers it with the system's service manager. On a Mac, that file is `~/Library/LaunchAgents/dev.afakt.updater.plist`, registered through `launchctl`. `afaktup service disable updater` unloads the job and deletes the file.
 
+On Linux and Windows, the drivers are part of the programs that replace the old ones, such as `afaktup-next`. There, the job is `updater-next`: the units `afakt-updater-next.service` and `afakt-updater-next.timer` for `systemd`, or the task `\afakt\updater-next` in Task Scheduler. Those programs refuse `service enable updater` until they take over, so today only `service disable updater` reaches the drivers.
+
 ## Effect
 
 Unattended updates aren't enabled, or `afaktup service disable updater` stops without deleting the file. Existing installations keep working when updated by hand. Severity is 2, because unattended updates stay off until a person removes the conflict or fixes the cause.
@@ -46,8 +58,10 @@ Unattended updates aren't enabled, or `afaktup service disable updater` stops wi
 
 - A file already exists at the definition's path without `afaktup`'s marker line (`Written by afaktup. Changes here are lost.`), for example because someone edited it by hand or another tool created it.
 - On a Mac, `launchctl bootstrap` or `launchctl print` exits with a status other than 113 (unknown job) or 125 (not signed in at the screen).
+- On Linux, a unit at the job's path lacks the marker or isn't a regular file, or `systemd` isn't running, such as in some containers and in the Windows Subsystem for Linux (WSL) without it.
+- On Windows, the task's description lacks the marker, `schtasks.exe` fails, or Windows doesn't let a process without elevation create or delete the task.
 
-The probability is a guess, read from the code. On Linux and Windows, `disable` fails because those service drivers aren't connected yet, and `enable` fails for the same reason after an installation. Before an installation, `enable` says that `afakt` isn't installed.
+The probability is a guess, read from the code. The present `afaktup` has no driver for Linux and Windows: there, `disable` fails, and `enable` fails for the same reason after an installation. Before an installation, `enable` says that `afakt` isn't installed.
 
 ## Prevention
 
@@ -64,17 +78,24 @@ The probability is a guess, read from the code. On Linux and Windows, `disable` 
 
 The `launchctl` messages go on with the arguments, the exit status, and the output.
 
+A foreign unit on Linux gives the same message as a foreign file. If a unit isn't a regular file, the error has its path and `invalid argument`. Without `systemd`, it starts with `systemd unavailable`. Look for `systemctl --user` in any other failure.
+
+For a foreign task on Windows, the message is `afaktup didn't write this task, so it stays: delete it first`. Any other failure shows the `schtasks.exe` command, its exit status, and its output in the system's language. Windows can refuse a process that isn't elevated. After a refused creation or removal, such a process adds `try it in an administrator's terminal`.
+
 ## Handling
 
 ### What afakt does
 
-If the definition lacks its marker line, `afaktup` leaves the file untouched and doesn't call the service manager. If `launchctl` fails with another status, `afaktup` returns that error and its output.
+If the definition lacks its marker line, `afaktup` leaves it untouched and doesn't change anything in the service manager. If `launchctl`, `systemctl`, or `schtasks.exe` fails, `afaktup` returns that error and its output.
 
 ### What to do
 
 - If the file isn't `afaktup`'s, inspect it, move or delete it, and repeat the command that failed: `afaktup service enable updater` or `afaktup service disable updater`.
-- If `launchctl` refused, read the end of the message, fix the cause, and repeat the command that failed: `afaktup service enable updater` or `afaktup service disable updater`. If no user holds a screen session, see [The user isn't signed in at the Mac's screen](user-not-signed-in.md).
+- If `launchctl` refused, read the end of the message, fix the cause, and repeat the command that failed: `afaktup service enable updater` or `afaktup service disable updater`. If no user holds a screen session, see [The user isn't signed in](user-not-signed-in.md).
+- If the task isn't `afaktup`'s, look at it in Task Scheduler, delete it there if it may go, and repeat the command.
+- If the message ends with the advice about an administrator's terminal, run the command there. Nobody has tried whether an ordinary terminal then sees that task.
+- Without `systemd`, turn it on as the message says, or update by hand.
 
 ### Not built yet
 
-Automatic scheduling drivers for Linux and Windows aren't connected to `afaktup service` yet.
+The programs that replace the old ones don't turn the job on yet. Nobody has tried the driver for Windows with an account that isn't an administrator's.
