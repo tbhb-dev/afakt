@@ -35,11 +35,11 @@ afakt-next --socket PATH agent exec --harness NAME --llm-profile PROVIDER:NAME -
 
 The command queues one launch of a coding agent in a new workload through the server's Unix socket, and prints the ID of the launch. The agent goes on after the command has ended. Read its result later with [`afakt-next agent result`](afakt-next-agent-result.1.md).
 
-The prompt goes to the agent unchanged. It can have up to 256 KiB, or 184 KiB for `agy`, and has to be UTF-8 with more than white space and without a NUL byte.
+The prompt goes to the agent unchanged. Its limit is 256 KiB, or 184 KiB for `agy`. It has to be UTF-8 text with more than white space, and without a NUL byte.
 
 With `--repo`, the agent starts in a clone of a public repository. A run has no credentials for a forge, so the server can't give it a private one, and the agent can't push. Without `--repo`, it starts in an empty folder. For `agent exec` to work with `--repo`, the worker's virtual machine image has to be one that can clone a repository.
 
-With `--wait`, the ID goes to standard error first. When the launch ends, the agent's standard output goes to standard output and its standard error to standard error. A terminal shows control characters, control sequences, and characters that turn the direction of text as text, other than line breaks, tabs, and colors. A file or a pipe gets the bytes as they are. With `--json` or `--format json`, standard output gets one object with the whole result instead, which is also the default when a coding agent runs the command. [`agent result`](afakt-next-agent-result.1.md#output) describes the object and the message after a launch that didn't succeed.
+With `--wait`, the ID goes to standard error first. When the launch ends, the agent's standard output goes to standard output and its standard error to standard error. A terminal shows control characters, control sequences, and characters that turn the direction of text as text, other than line breaks, tabs, and colors. A file or a pipe gets the original bytes. With `--json` or `--format json`, standard output gets one object with the whole result instead, which is also the default when a coding agent runs the command. [`agent result`](afakt-next-agent-result.1.md#output) describes the object and the message after a launch that didn't succeed.
 
 Press Ctrl-C to stop waiting. Only the wait ends: the agent goes on, and the message has the command that reads its result. `SIGTERM` and a closed terminal end the wait in the same way. The wait also ends after ten reads in a row have failed, for example because the server has stopped.
 
@@ -51,7 +51,7 @@ The command never sends the request twice. If nobody knows whether the launch st
 : Required. Run `claude` for Claude Code, `codex` for Codex, or `agy` for Antigravity.
 
 `--llm-profile PROVIDER:NAME`
-: Required. Name a stored LLM profile of the harness's provider: `claude-code` for `claude`, `codex` for `codex`, and `agy` for `agy`.
+: Required. The stored LLM profile to use, as one of the harness's provider: `claude-code` for `claude`, `codex` for `codex`, and `agy` for `agy`.
 
 `--image DIGEST`
 : Required. Give the digest of the image with the agents, as `sha256:` and 64 hexadecimal digits. A tag doesn't work. The worker needs that image in its cache.
@@ -66,13 +66,13 @@ The command never sends the request twice. If nobody knows whether the launch st
 : Let the run take at most this long, from `1m` to `2h` in whole seconds. The server's default is 30 minutes.
 
 `-p TEXT`, `--prompt TEXT`
-: Send this text as the prompt. Give exactly one of `-p` and `-f`.
+: Send this text as the prompt. Give `-p` or `-f`, and not both.
 
 `-f FILE`, `--prompt-file FILE`
 : Read the prompt from a file, or with `-f -` from standard input up to its end.
 
 `--repo REPO`
-: Clone this repository into the workspace. Give `OWNER/NAME` for a repository on github.com, or an `https` address without a user name, password, query, or fragment.
+: Clone this repository into the workspace. Give `OWNER/NAME` for a repository on GitHub, or an `https` address without a user name, password, query, or fragment.
 
 `--ref REF`
 : Start at this branch, tag, or whole commit ID. It needs `--repo`. The default is the repository's default branch.
@@ -98,7 +98,7 @@ The command never sends the request twice. If nobody knows whether the launch st
 : The server accepted the launch. With `--wait`, the agent succeeded. Or you asked for help.
 
 `1`
-: Anything else: a wrong option, a refusal, a launch that nobody can confirm, or with `--wait` an outcome other than success.
+: The command failed, for example because the server refused the launch. With `--wait`, this also covers each outcome other than success.
 
 `2`
 : You interrupted the command.

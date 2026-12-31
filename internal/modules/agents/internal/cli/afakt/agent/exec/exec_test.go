@@ -19,8 +19,9 @@ const launchID = "agent_launch_01kc000000e008000000000001"
 
 // server accepts a launch, and notes how long the command gives it.
 type server struct {
-	given time.Duration
 	exec.Server
+
+	given time.Duration
 }
 
 func (s *server) SubmitAgentLaunch(

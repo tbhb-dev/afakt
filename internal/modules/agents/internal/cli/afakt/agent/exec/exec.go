@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/modules/agents"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -40,9 +41,11 @@ const (
 	readLimit = 15 * time.Second
 	// defaultPause is the wait between two reads of a launch that still runs.
 	defaultPause = 500 * time.Millisecond
-	// maxFailures is how many reads in a row can fail before the wait ends. A server
-	// that can't read a launch once, or that restarts quickly, doesn't end it.
+	// maxFailures and maxOutage are how many reads in a row can fail, and for how long,
+	// before the wait ends. A server that can't read a launch once, or that restarts
+	// quickly, doesn't end it.
 	maxFailures = 10
+	maxOutage   = time.Minute
 
 	idPrefix   = "agent_launch"
 	location   = "/api/v1/agent-launches/"
@@ -163,9 +166,11 @@ func (opts Options) execute(command *cobra.Command, given *flags, run Runner) er
 		return cli.FlagErrorFunc(command, err)
 	}
 
-	err = given.readPrompt(command, &launch)
+	ctx := command.Context()
+
+	err = given.readPrompt(ctx, command, &launch)
 	if err == nil {
-		err = opts.send(command.Context(), run, Request{
+		err = opts.send(ctx, run, Request{
 			Launch: request(launch, command.Flags().Changed("timeout")),
 			Wait:   given.wait,
 			Streams: Streams{
@@ -246,7 +251,12 @@ func addFlags(cmd *cobra.Command) *flags {
 	set.DurationVar(&given.timeout, "timeout", 0,
 		"Longest that the run may take, from 1m to 2h (default 30m)")
 	set.VarP(&given.prompt, promptFlag, "p", "Send `TEXT` as the prompt")
-	set.VarP(&given.file, fileFlag, "f", "Read the prompt from `FILE`, or with - from standard input")
+	set.VarP(
+		&given.file,
+		fileFlag,
+		"f",
+		"Read the prompt from `FILE`, or with - from standard input",
+	)
 	set.StringVar(&given.repo, "repo", "",
 		"Repository to clone into the workspace, as OWNER/NAME on github.com or an https address")
 	set.StringVar(&given.ref, "ref", "",
@@ -268,7 +278,48 @@ var (
 	errNoRepo  = errors.New("--ref needs --repo")
 	errRepo    = errors.New("--repo takes OWNER/NAME on github.com or an https address, " +
 		"not a path on a computer")
+	errEmpty = errors.New("can't be empty")
+	errTime  = errors.New("--timeout takes a time from 1m to 2h in whole seconds, such as 45m")
+
+	errHarnessValue = errors.New("--harness takes claude, codex, or agy")
+	errProfileValue = errors.New("--llm-profile takes PROVIDER:NAME of the harness's " +
+		"provider: claude-code for claude, codex for codex, and agy for agy")
+	errModelValue = errors.New("--model takes 1 to 64 letters, digits, and . _ : / [ ] -, " +
+		"starting with a letter or digit")
+	errEffortValue = errors.New("--effort takes low, medium, high, xhigh, or max")
+	errImageValue  = errors.New("--image takes the image's digest, as sha256: and 64 " +
+		"hexadecimal digits, and not a tag or a name")
+	errPromptValue = errors.New("takes a prompt in UTF-8 with more than white space and " +
+		"without a NUL byte")
+	errPromptSize = errors.New("takes a prompt of up to")
+	errRepoValue  = errors.New("--repo")
+	errRefValue   = errors.New("--ref")
 )
+
+// missing says which option that every launch needs isn't there.
+func (f *flags) missing(set *pflag.FlagSet) error {
+	switch {
+	case f.harness == "":
+		return errHarness
+	case f.llmProfile == "":
+		return errProfile
+	case f.image == "":
+		return errImage
+	case f.prompt.given == f.file.given:
+		return errPrompts
+	case set.Changed("ref") && !set.Changed("repo"):
+		return errNoRepo
+	}
+
+	// An empty value would read as an option that's left out.
+	for _, name := range []string{"model", "effort", "repo", "ref"} {
+		if flag := set.Lookup(name); flag.Changed && flag.Value.String() == "" {
+			return fmt.Errorf("--%s %w", name, errEmpty)
+		}
+	}
+
+	return nil
+}
 
 // check returns the launch that the options ask for, without its prompt, or says which
 // option is wrong and what it accepts.
@@ -277,23 +328,9 @@ func (f *flags) check(command *cobra.Command) (agents.Launch, error) {
 
 	set := command.Flags()
 
-	switch {
-	case f.harness == "":
-		return none, errHarness
-	case f.llmProfile == "":
-		return none, errProfile
-	case f.image == "":
-		return none, errImage
-	case f.prompt.given == f.file.given:
-		return none, errPrompts
-	case set.Changed("ref") && !set.Changed("repo"):
-		return none, errNoRepo
-	}
-
-	for _, name := range []string{"model", "effort", "repo", "ref"} {
-		if flag := set.Lookup(name); flag.Changed && flag.Value.String() == "" {
-			return none, fmt.Errorf("--%s can't be empty", name)
-		}
+	err := f.missing(set)
+	if err != nil {
+		return none, err
 	}
 
 	seconds, err := f.seconds(set.Changed("timeout"))
@@ -301,15 +338,15 @@ func (f *flags) check(command *cobra.Command) (agents.Launch, error) {
 		return none, err
 	}
 
-	workspace, err := f.workspace()
-	if err != nil {
-		return none, err
-	}
-
 	launch := agents.Launch{
 		LaunchID: "", Harness: f.harness, LLMProfile: f.llmProfile, ImageDigest: f.image,
-		Prompt: "stands for the prompt", TimeLimitSeconds: seconds, Workspace: workspace,
+		Prompt: "stands for the prompt", TimeLimitSeconds: seconds, Workspace: nil,
 		Model: f.model, Effort: f.effort,
+	}
+
+	err = f.addRepository(&launch)
+	if err != nil {
+		return none, err
 	}
 
 	return launch, f.explain(launch.ValidateRequest(), launch)
@@ -321,30 +358,34 @@ func (f *flags) seconds(given bool) (int, error) {
 	}
 
 	seconds := int(f.timeout / time.Second)
-	if f.timeout%time.Second != 0 || seconds < agents.MinTimeLimit || seconds > agents.MaxTimeLimit {
-		return 0, errors.New("--timeout takes a time from 1m to 2h in whole seconds, such as 45m")
+	if f.timeout%time.Second != 0 || seconds < agents.MinTimeLimit ||
+		seconds > agents.MaxTimeLimit {
+		return 0, errTime
 	}
 
 	return seconds, nil
 }
 
-// workspace is the repository that the options name, or nil for an empty folder.
-func (f *flags) workspace() (*workloads.JobWorkspace, error) {
+// addRepository gives the launch the repository that the options name. Without one, the
+// launch keeps its empty folder.
+func (f *flags) addRepository(launch *agents.Launch) error {
 	address := f.repo
 
 	switch {
 	case address == "":
-		return nil, nil
+		return nil
 	case ownerName.MatchString(address) && !strings.HasSuffix(address, "/.") &&
 		!strings.HasSuffix(address, "/.."):
 		address = "https://github.com/" + address
 	case !strings.HasPrefix(address, "https://"):
-		return nil, errRepo
+		return errRepo
 	}
 
-	return &workloads.JobWorkspace{Git: &workloads.JobGit{
+	launch.Workspace = &workloads.JobWorkspace{Git: &workloads.JobGit{
 		Repository: address, Ref: f.ref, Branch: "", CreateBranch: false,
-	}}, nil
+	}}
+
+	return nil
 }
 
 // explain says a refusal of the launch in the words of the options. It never repeats a
@@ -365,28 +406,27 @@ func (f *flags) explain(err error, launch agents.Launch) error {
 	}
 
 	switch refused.Field {
-	case "harness":
-		return errors.New("--harness takes claude, codex, or agy")
-	case "llmProfile":
-		return errors.New("--llm-profile takes PROVIDER:NAME of the harness's provider: " +
-			"claude-code for claude, codex for codex, and agy for agy")
-	case "model":
-		return errors.New("--model takes 1 to 64 letters, digits, and . _ : / [ ] -, " +
-			"starting with a letter or digit")
-	case "effort":
-		return errors.New("--effort takes low, medium, high, xhigh, or max")
-	case "imageDigest":
-		return errors.New("--image takes the image's digest, as sha256: and 64 hexadecimal " +
-			"digits, and not a tag or a name")
 	case "prompt":
-		return errors.New(promptOption + " takes a prompt in UTF-8 with more than white " +
-			"space and without a NUL byte")
+		return fmt.Errorf("%s %w", promptOption, errPromptValue)
 	case "workspace.git.repository":
-		return errors.New("--repo " + refused.Detail)
+		return fmt.Errorf("%w %s", errRepoValue, refused.Detail)
 	case "workspace.git.ref":
-		return errors.New("--ref " + refused.Detail)
-	default:
-		return errors.Join(err)
+		return fmt.Errorf("%w %s", errRefValue, refused.Detail)
+	}
+
+	if said, found := optionRefusals()[refused.Field]; found {
+		return said
+	}
+
+	return errors.Join(err)
+}
+
+// optionRefusals is what the command says about each field of a launch that one option
+// sets.
+func optionRefusals() map[string]error {
+	return map[string]error{
+		"harness": errHarnessValue, "llmProfile": errProfileValue, "model": errModelValue,
+		"effort": errEffortValue, "imageDigest": errImageValue,
 	}
 }
 
@@ -395,19 +435,21 @@ func tooLarge(option, harness string) error {
 
 	limit := agents.PromptLimit(harness)
 
-	return fmt.Errorf("%s takes a prompt of up to %d KiB (%d bytes) for %s",
-		option, limit/kib, limit, harness)
+	return fmt.Errorf("%s %w %d KiB (%d bytes) for %s",
+		option, errPromptSize, limit/kib, limit, harness)
 }
 
 // readPrompt puts the prompt, unchanged, into launch.
-func (f *flags) readPrompt(command *cobra.Command, launch *agents.Launch) error {
+func (f *flags) readPrompt(
+	ctx context.Context, command *cobra.Command, launch *agents.Launch,
+) error {
 	text := f.prompt.text
 
 	if f.file.given {
 		var err error
 
 		text, err = readFile(
-			command.Context(), f.file.text, command.InOrStdin(), agents.PromptLimit(launch.Harness),
+			ctx, f.file.text, command.InOrStdin(), agents.PromptLimit(launch.Harness),
 		)
 		if err != nil {
 			return err
@@ -499,7 +541,7 @@ func optional(text string) *string {
 
 // Run starts the launch once, and then prints its ID or waits for its result.
 func Run(ctx context.Context, server Server, request Request) error {
-	id, err := submit(ctx, server, request)
+	launch, err := submit(ctx, server, request)
 	if err != nil {
 		return err
 	}
@@ -507,28 +549,28 @@ func Run(ctx context.Context, server Server, request Request) error {
 	streams := request.Streams
 
 	if !request.Wait {
-		err = printID(streams, id)
+		err = printID(streams, launch)
 		if err != nil {
-			return fmt.Errorf("write the ID of the launch %s: %w", id, err)
+			return fmt.Errorf("write the ID of the launch %s: %w", launch, err)
 		}
 
 		return nil
 	}
 
 	// The wait goes on even if nobody can read this.
-	_, _ = fmt.Fprintf(streams.ErrOut, "Launch %s was accepted. Waiting for its result.\n", id)
+	_, _ = fmt.Fprintf(streams.ErrOut, "Launch %s was accepted. Waiting for its result.\n", launch)
 
-	return wait(ctx, server, request, id)
+	return wait(ctx, server, request, launch)
 }
 
-func printID(streams Streams, id string) error {
+func printID(streams Streams, launch string) error {
 	if streams.Format == cli.ModeJSON {
 		return errors.Join(cli.WriteJSON(streams.Out, map[string]any{
-			"schema_version": "v1", "launch": wire.AgentLaunchAccepted{LaunchID: id},
+			"schema_version": "v1", "launch": wire.AgentLaunchAccepted{LaunchID: launch},
 		}))
 	}
 
-	_, err := fmt.Fprintln(streams.Out, id)
+	_, err := fmt.Fprintln(streams.Out, launch)
 
 	return errors.Join(err)
 }
@@ -540,12 +582,8 @@ func submit(ctx context.Context, server Server, request Request) (string, error)
 
 	response, err := server.SubmitAgentLaunch(limited, request.Launch)
 	if err != nil {
-		// An answer that says accepted, and names the launch, needs no body.
-		cut, broken := errors.AsType[*sdk.CutAnswerError](err)
-		if broken && cut.Status == http.StatusAccepted {
-			if id := locatedID(cut.Header); id != "" {
-				return id, nil
-			}
+		if launch := cutAcceptance(err); launch != "" {
+			return launch, nil
 		}
 
 		return "", submitFailure(ctx, request.Streams.Invocation, err)
@@ -553,16 +591,24 @@ func submit(ctx context.Context, server Server, request Request) (string, error)
 
 	defer func() { _ = response.Body.Close() }()
 
-	id := acceptedID(response)
+	launch := acceptedID(response)
 
-	switch {
-	case response.StatusCode != http.StatusAccepted:
-		return "", unsure(ctx, request.Streams.Invocation, id)
-	case id == "":
-		return "", unsure(ctx, request.Streams.Invocation, "")
+	if response.StatusCode != http.StatusAccepted || launch == "" {
+		return "", unsure(ctx, request.Streams.Invocation, launch)
 	}
 
-	return id, nil
+	return launch, nil
+}
+
+// cutAcceptance is the launch of an answer that says accepted and names it, whose body
+// broke off, or "".
+func cutAcceptance(err error) string {
+	cut, broken := errors.AsType[*sdk.CutAnswerError](err)
+	if !broken || cut.Status != http.StatusAccepted {
+		return ""
+	}
+
+	return locatedID(cut.Header)
 }
 
 // acceptedID is the ID that an answer to a submission names, in its body or else in its
@@ -573,7 +619,7 @@ func acceptedID(response *http.Response) string {
 	// A body that doesn't decode leaves the header.
 	_ = json.NewDecoder(response.Body).Decode(&accepted)
 
-	if launchID(accepted.LaunchID) {
+	if isLaunchID(accepted.LaunchID) {
 		return accepted.LaunchID
 	}
 
@@ -583,54 +629,51 @@ func acceptedID(response *http.Response) string {
 // locatedID is the ID of the launch whose result the Location header names, or "".
 func locatedID(header http.Header) string {
 	rest, prefixed := strings.CutPrefix(header.Get("Location"), location)
-	id, suffixed := strings.CutSuffix(rest, resultPath)
+	launch, suffixed := strings.CutSuffix(rest, resultPath)
 
-	if !prefixed || !suffixed || !launchID(id) {
+	if !prefixed || !suffixed || !isLaunchID(launch) {
 		return ""
 	}
 
-	return id
+	return launch
 }
 
-// launchID says whether text is the ID of a launch, so that a server's answer can't
+// isLaunchID says whether text is the ID of a launch, so that a server's answer can't
 // put other text on a terminal or into a command.
-func launchID(text string) bool {
+func isLaunchID(text string) bool {
 	parsed, err := typeid.Parse(idPrefix, text)
 
 	return err == nil && parsed == text
 }
 
+// namedIn is the launch that a failed submission's Location header names, or "".
+func namedIn(err error) string {
+	if refused, answered := errors.AsType[*sdk.Error](err); answered {
+		return locatedID(refused.Header)
+	}
+
+	if cut, broken := errors.AsType[*sdk.CutAnswerError](err); broken {
+		return locatedID(cut.Header)
+	}
+
+	return ""
+}
+
 // submitFailure says whether a failed submission started nothing, or whether nobody
 // knows. It never sends the request again.
 func submitFailure(ctx context.Context, invocation func() string, err error) error {
-	refused, answered := errors.AsType[*sdk.Error](err)
-	cut, broken := errors.AsType[*sdk.CutAnswerError](err)
-
-	id := ""
-
-	switch {
-	case answered:
-		id = locatedID(refused.Header)
-	case broken:
-		id = locatedID(cut.Header)
+	if errors.Is(err, sdk.ErrUnreachable) {
+		return notSent(ctx, err)
 	}
 
+	if launch := namedIn(err); launch != "" {
+		return unsure(ctx, invocation, launch)
+	}
+
+	refused, answered := errors.AsType[*sdk.Error](err)
+
 	switch {
-	case errors.Is(err, sdk.ErrUnreachable):
-		if ctx.Err() != nil {
-			return errors.Join(new(cli.CancelError))
-		}
-
-		failure := serverfailure.ServerError(err)
-
-		return serverfailure.Restate(failure,
-			"No launch started, because "+cli.Escape(err.Error())+".")
-	case id != "":
-		return unsure(ctx, invocation, id)
-	// The API names a recorded launch in each 503 and 504 that leaves one.
-	case answered && (refused.Status < http.StatusInternalServerError ||
-		refused.Status == http.StatusServiceUnavailable ||
-		refused.Status == http.StatusGatewayTimeout):
+	case answered && refusedForSure(refused.Status):
 		return serverfailure.ServerError(err)
 	case answered, errors.Is(err, sdk.ErrUnknownResult):
 		return unsure(ctx, invocation, "")
@@ -639,13 +682,32 @@ func submitFailure(ctx context.Context, invocation func() string, err error) err
 	}
 }
 
-// unsure is the failure of a submission after which the agent may be running.
-func unsure(ctx context.Context, invocation func() string, id string) error {
-	code, next := "launch-unconfirmed", invocation()+" agent result "+id
-	message := "The agent of the launch " + id + " may be running, or may start later, because " +
-		"the server didn't confirm its start. Don't run exec again. Read its result: " + next
+// refusedForSure says whether an answer with status, and without a launch in its
+// Location header, started nothing. The API names a recorded launch in each 503 and 504
+// that leaves one.
+func refusedForSure(status int) bool {
+	return status < http.StatusInternalServerError ||
+		status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
+}
 
-	if id == "" {
+// notSent is the failure of a submission that never left.
+func notSent(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return errors.Join(new(cli.CancelError))
+	}
+
+	return serverfailure.Restate(serverfailure.ServerError(err),
+		"No launch started, because "+cli.Escape(err.Error())+".")
+}
+
+// unsure is the failure of a submission after which the agent may be running.
+func unsure(ctx context.Context, invocation func() string, launch string) error {
+	code, next := "launch-unconfirmed", invocation()+" agent result "+launch
+	message := "The agent of the launch " + launch + " may be running, or may start later, " +
+		"because the server didn't confirm its start. Don't run exec again. Read its result: " +
+		next
+
+	if launch == "" {
 		code, next = "launch-unknown", invocation()+" workload list"
 		message = "Nobody knows whether the launch started, so the agent may be running, and " +
 			"the ID of its launch is unknown. Before you run exec again, look for its workload: " +
@@ -659,41 +721,90 @@ func unsure(ctx context.Context, invocation func() string, id string) error {
 	return &hintedError{err: cli.NewCodeError(code, message), hint: next}
 }
 
-// wait reads the launch until it has ended, and shows it.
-func wait(ctx context.Context, server Server, request Request, id string) error {
+// watcher waits for the end of one launch.
+type watcher struct {
+	launch      string
+	ahead, next string // What a failed wait says, and the command in it.
+	// failures counts the reads in a row that failed, the first of them at since.
+	failures int
+	since    time.Time
+}
+
+// wait reads the launch until it has ended, and shows it. It tries a failed read again,
+// within a limit on the reads in a row and on their time.
+func wait(ctx context.Context, server Server, request Request, launch string) error {
 	pause := request.Pause
 	if pause <= 0 {
 		pause = defaultPause
 	}
 
-	next := request.Streams.Invocation() + " agent result " + id
-	ahead := "The agent of the launch " + id + " may still run. Read its result: " + next
-	failures := 0
+	next := request.Streams.Invocation() + " agent result " + launch
+	watch := &watcher{
+		launch: launch, next: next, failures: 0, since: time.Time{},
+		ahead: "The agent of the launch " + launch + " may still run. Read its result: " + next,
+	}
 
 	for {
 		limited, cancel := context.WithTimeout(ctx, readLimit)
-		launch, ended, err := request.Ops.Read(limited, server, id)
+		result, ended, err := request.Ops.Read(limited, server, launch)
 
 		cancel()
 
-		switch {
-		case err == nil && ended:
-			return request.Ops.Show(request.Streams, launch)
-		case ctx.Err() != nil:
-			return &interruptedError{message: "Stopped waiting. " + ahead, hint: next}
-		case err == nil:
-			failures = 0
-		case !retryable(err) || failures+1 >= maxFailures:
-			return endedEarly(err, ahead, next)
-		default:
-			failures++
+		if err == nil && ended {
+			return request.Ops.Show(request.Streams, result)
 		}
 
-		select {
-		case <-ctx.Done():
-			return &interruptedError{message: "Stopped waiting. " + ahead, hint: next}
-		case <-time.After(pause):
+		if ctx.Err() != nil {
+			return watch.stopped()
 		}
+
+		err = watch.judge(err, time.Now())
+		if err != nil {
+			return err
+		}
+
+		if !sleep(ctx, pause) {
+			return watch.stopped()
+		}
+	}
+}
+
+func (w *watcher) stopped() error {
+	return &interruptedError{message: "Stopped waiting. " + w.ahead, hint: w.next}
+}
+
+// judge returns the end of the wait after a read that failed with err at now, or nil if
+// the wait goes on.
+func (w *watcher) judge(err error, now time.Time) error {
+	if err == nil {
+		w.failures = 0
+
+		return nil
+	}
+
+	if w.failures == 0 {
+		w.since = now
+	}
+
+	w.failures++
+
+	if retryable(err) && w.failures < maxFailures && now.Sub(w.since) < maxOutage {
+		return nil
+	}
+
+	return endedEarly(err, w.ahead, w.next)
+}
+
+// sleep waits for pause, and says whether ctx is still good then.
+func sleep(ctx context.Context, pause time.Duration) bool {
+	timer := time.NewTimer(pause)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
 

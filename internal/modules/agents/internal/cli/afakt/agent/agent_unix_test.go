@@ -31,7 +31,7 @@ func TestTerminal(t *testing.T) {
 	address := serve(t, server)
 
 	for _, args := range [][]string{
-		launch("--wait", "--plain", "-p", "x"), {"agent", "result", launchID, "--plain"},
+		launch("--wait", "--plain", "-p", "x"), asks(launchID, "--plain"),
 	} {
 		terminal, user, err := pty.Open()
 		if err != nil {
@@ -45,9 +45,10 @@ func TestTerminal(t *testing.T) {
 			got <- string(data)
 		}()
 
-		status := line{
+		command := line{
 			address: address, stdin: strings.NewReader(""), out: user, errOut: user, env: nil,
-		}.run(t.Context(), args...)
+		}.root(args)
+		code := status(t.Context(), command)
 
 		err = user.Close()
 		if err != nil {
@@ -57,9 +58,15 @@ func TestTerminal(t *testing.T) {
 		shown := <-got
 		_ = terminal.Close()
 
-		if status != 0 || !strings.Contains(shown, "out "+visible+"err "+visible) ||
+		if code != 0 || !strings.Contains(shown, "out "+visible+"err "+visible) ||
 			strings.Contains(shown, "\x1b]52") || strings.ContainsRune(shown, '\u202e') {
-			t.Errorf("%v: status %d, %q, want %q", args, status, shown, "out "+visible+"err "+visible)
+			t.Errorf(
+				"%v: status %d, %q, want %q",
+				args,
+				code,
+				shown,
+				"out "+visible+"err "+visible,
+			)
 		}
 	}
 }

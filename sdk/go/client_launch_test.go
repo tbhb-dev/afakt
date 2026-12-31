@@ -35,54 +35,65 @@ func client(t *testing.T, config sdk.Config) *agents.ClientWithResponses {
 	return group
 }
 
-// A launch that the server recorded and couldn't confirm keeps its Location header,
-// also if the body doesn't come whole.
+// unconfirmed answers as for a launch that the server recorded and couldn't confirm. Its
+// body comes whole, or breaks off.
+func unconfirmed(whole bool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Location", resultPath)
+		writer.Header().Set("Content-Type", "application/problem+json")
+
+		if !whole {
+			writer.Header().Set("Content-Length", "100")
+		}
+
+		writer.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(writer, `{"code":"TemporalUnavailable"}`)
+
+		if !whole {
+			_ = http.NewResponseController(writer).Flush()
+
+			panic(http.ErrAbortHandler)
+		}
+	}
+}
+
+// submit sends one launch to the server at address.
+func submit(t *testing.T, address string) error {
+	t.Helper()
+
+	_, err := client(t, at(address, 0, 0)).SubmitAgentLaunchWithResponse(t.Context(),
+		agents.AgentLaunchRequest{
+			Effort: nil, Harness: "claude", HarnessSettings: nil, ImageDigest: "", Model: nil,
+			LlmProfile: "claude-code:a", Prompt: "x", TimeLimitSeconds: nil, Workspace: nil,
+		})
+
+	return err
+}
+
+// A launch that the server recorded and couldn't confirm keeps its Location header.
 func TestAnswerKeepsLocation(t *testing.T) {
 	t.Parallel()
 
-	for name, whole := range map[string]bool{"whole": true, "cut": false} {
-		address, requests := server(t, func(writer http.ResponseWriter, _ *http.Request) {
-			writer.Header().Set("Location", resultPath)
-			writer.Header().Set("Content-Type", "application/problem+json")
+	address, requests := server(t, unconfirmed(true))
 
-			if !whole {
-				writer.Header().Set("Content-Length", "100")
-			}
+	refused, answered := errors.AsType[*sdk.Error](submit(t, address))
+	if !answered || refused.Header.Get("Location") != resultPath || requests.Load() != 1 {
+		t.Errorf("%v, %d requests", refused, requests.Load())
+	}
+}
 
-			writer.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = io.WriteString(writer, `{"code":"TemporalUnavailable"}`)
+// Its headers also stay if the body doesn't come whole.
+func TestCutAnswerKeepsLocation(t *testing.T) {
+	t.Parallel()
 
-			if !whole {
-				_ = http.NewResponseController(writer).Flush()
+	address, requests := server(t, unconfirmed(false))
+	err := submit(t, address)
 
-				panic(http.ErrAbortHandler)
-			}
-		})
-
-		_, err := client(t, at(address, 0, 0)).SubmitAgentLaunchWithResponse(t.Context(),
-			agents.AgentLaunchRequest{
-				Effort: nil, Harness: "claude", HarnessSettings: nil, ImageDigest: "", Model: nil,
-				LlmProfile: "claude-code:a", Prompt: "x", TimeLimitSeconds: nil, Workspace: nil,
-			})
-
-		var header http.Header
-
-		refused, answered := errors.AsType[*sdk.Error](err)
-		cut, broken := errors.AsType[*sdk.CutAnswerError](err)
-
-		switch {
-		case answered && whole:
-			header = refused.Header
-		case broken && !whole:
-			header = cut.Header
-			if cut.Status != http.StatusServiceUnavailable || !errors.Is(err, sdk.ErrUnknownResult) {
-				t.Errorf("%s: %d, %v", name, cut.Status, err)
-			}
-		}
-
-		if header.Get("Location") != resultPath || requests.Load() != 1 {
-			t.Errorf("%s: %v, %d requests", name, err, requests.Load())
-		}
+	cut, broken := errors.AsType[*sdk.CutAnswerError](err)
+	if !broken || cut.Header.Get("Location") != resultPath ||
+		cut.Status != http.StatusServiceUnavailable || !errors.Is(err, sdk.ErrUnknownResult) ||
+		requests.Load() != 1 {
+		t.Errorf("%v, %d requests", err, requests.Load())
 	}
 }
 
@@ -94,17 +105,22 @@ func TestAnswerHoldsTheLongestOutput(t *testing.T) {
 	stdout := strings.Repeat("\x01", 256<<10)
 	stderr := strings.Repeat("\x01", 16<<10)
 
+	body, err := json.Marshal(map[string]string{
+		"launchID": "agent_launch_01kc000000e008000000000001", "outcome": "Succeeded",
+		"stdout": stdout, "stderr": stderr,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	address, _ := server(t, func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
-
-		_ = json.NewEncoder(writer).Encode(map[string]any{
-			"launchID": "agent_launch_01kc000000e008000000000001", "worker": "", "workloadID": "",
-			"outcome": "Succeeded", "exitCode": 0, "reason": "", "stdout": stdout, "stderr": stderr,
-		})
+		_, _ = writer.Write(body)
 	})
 
 	answer, err := client(t, at(address, 0, 0)).GetAgentLaunchResultWithResponse(
-		t.Context(), "agent_launch_01kc000000e008000000000001")
+		t.Context(), "agent_launch_01kc000000e008000000000001",
+	)
 	if err != nil || answer.JSON200 == nil || answer.JSON200.Stdout != stdout ||
 		answer.JSON200.Stderr != stderr {
 		t.Fatalf("%v", err)

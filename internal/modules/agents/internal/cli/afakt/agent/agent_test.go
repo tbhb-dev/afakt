@@ -6,6 +6,7 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -34,6 +35,8 @@ const (
 	readIt     = invocation + " agent result " + launchID
 
 	succeeded = `"outcome":"Succeeded","reason":"","exitCode":0`
+	// The words of the commands.
+	group, execWord, resultWord = "agent", "exec", "result"
 	// limit is how long a test waits for something that has to happen.
 	limit = 30 * time.Second
 )
@@ -133,11 +136,19 @@ func running(writer http.ResponseWriter) {
 }
 
 func ended(writer http.ResponseWriter, how, stdout, stderr string) {
-	out, _ := json.Marshal(stdout)
-	errOut, _ := json.Marshal(stderr)
 	respond(writer, http.StatusOK, `{"launchID":"`+launchID+`","worker":"`+workerID+
-		`","workloadID":"`+workloadID+`",`+how+`,"stdout":`+string(out)+`,"stderr":`+
-		string(errOut)+`}`)
+		`","workloadID":"`+workloadID+`",`+how+`,"stdout":`+quoted(stdout)+`,"stderr":`+
+		quoted(stderr)+`}`)
+}
+
+// quoted writes text as a string of JSON.
+func quoted(text string) string {
+	written, err := json.Marshal(text)
+	if err != nil {
+		panic(err) // A string always has a form in JSON.
+	}
+
+	return string(written)
 }
 
 func serve(t *testing.T, server *standIn) string {
@@ -158,8 +169,8 @@ type line struct {
 	env     map[string]string
 }
 
-// run runs a command line as afakt-next does, and returns its status.
-func (l line) run(ctx context.Context, args ...string) int {
+// root builds the commands as afakt-next does.
+func (l line) root(args []string) *cobra.Command {
 	process := cli.Process{
 		Args: args, Stdin: l.stdin, Stdout: l.out, Stderr: l.errOut, Version: "v1",
 		LookupEnv: func(key string) (string, bool) {
@@ -190,7 +201,14 @@ func (l line) run(ctx context.Context, args ...string) int {
 		Invocation: func() string { return invocation },
 	}))
 
-	return cli.Exit(root.ExecuteContext(ctx), l.errOut, cli.OutputMode{Format: "", Agent: false})
+	return root
+}
+
+// status runs a built command line as afakt-next does, and returns its status.
+func status(ctx context.Context, root *cobra.Command) int {
+	return cli.Exit(
+		root.ExecuteContext(ctx), root.ErrOrStderr(), cli.OutputMode{Format: "", Agent: false},
+	)
 }
 
 // invoke runs a command line, and returns its status and its two streams.
@@ -199,19 +217,37 @@ func invoke(t *testing.T, address, stdin string, args ...string) (int, string, s
 
 	var out, errOut strings.Builder
 
-	status := line{
+	command := line{
 		address: address, stdin: strings.NewReader(stdin), out: &out, errOut: &errOut, env: nil,
-	}.run(t.Context(), args...)
+	}.root(args)
 
-	return status, out.String(), errOut.String()
+	return status(t.Context(), command), out.String(), errOut.String()
 }
 
 // launch is the start of a command line of exec with all that it needs.
 func launch(more ...string) []string {
-	return append([]string{
-		"agent", "exec", "--harness", "claude", "--llm-profile", "claude-code:primary",
-		"--image", digest,
-	}, more...)
+	return execWith("claude", "claude-code:primary", digest, more...)
+}
+
+// execWith is a command line of exec that names a harness, a profile and an image. An
+// empty one is left out.
+func execWith(harness, profile, image string, more ...string) []string {
+	args := []string{group, execWord}
+
+	for option, value := range map[string]string{
+		"--harness": harness, "--llm-profile": profile, "--image": image,
+	} {
+		if value != "" {
+			args = append(args, option, value)
+		}
+	}
+
+	return append(args, more...)
+}
+
+// asks is the command line of result.
+func asks(more ...string) []string {
+	return append([]string{group, resultWord}, more...)
 }
 
 // Without --wait, exec prints only the ID, and succeeds while the agent still runs.
@@ -254,11 +290,10 @@ func TestExecRequest(t *testing.T) {
 				`","llmProfile":"claude-code:primary","prompt":"hello"}`,
 		},
 		"all": {
-			[]string{
-				"agent", "exec", "--harness", "codex", "--llm-profile", "codex:work", "--image",
-				digest, "--model", "gpt-5.5", "--effort", "high", "--timeout", "45m", "--repo",
-				"tbhb-dev/afakt", "--ref", "main", "-p", "hello",
-			},
+			execWith(
+				"codex", "codex:work", digest, "--model", "gpt-5.5", "--effort", "high",
+				"--timeout", "45m", "--repo", "tbhb-dev/afakt", "--ref", "main", "-p", "hello",
+			),
 			`{"effort":"high","harness":"codex","imageDigest":"` + digest +
 				`","llmProfile":"codex:work","model":"gpt-5.5","prompt":"hello",` +
 				`"timeLimitSeconds":2700,"workspace":{"git":{"ref":"main",` +
@@ -309,63 +344,120 @@ func TestPromptUnchanged(t *testing.T) {
 	}
 }
 
-// A wrong command line says which option is wrong and what it accepts, never repeats a
-// value, and sends nothing.
-func TestExecRefuses(t *testing.T) {
-	t.Parallel()
+// pastedValue stands for a secret that someone pasted into the wrong place.
+const pastedValue = "sk-made-up-value"
 
-	const secret = "sk-made-up-value"
+// refusal is a command line that says what's wrong with it.
+type refusal struct {
+	args  []string
+	stdin string
+	says  string
+}
 
-	long := strings.Repeat("a", 256<<10+1)
-	missing := filepath.Join(t.TempDir(), "missing")
-	base := []string{"agent", "exec"}
-	with := func(args ...string) []string { return append(base, args...) }
-	full := []string{
-		"--harness", "claude", "--llm-profile", "claude-code:primary", "--image", digest,
-	}
+// refused checks that each command line says what's wrong, never repeats a value, and
+// sends nothing.
+func refused(t *testing.T, cases map[string]refusal) {
+	t.Helper()
 
-	for name, test := range map[string]struct {
-		args  []string
-		stdin string
-		says  string
-	}{
-		"no harness": {with("--llm-profile", "claude-code:a", "--image", digest, "-p", "x"), "", "--harness is required"},
-		"no profile": {with("--harness", "claude", "--image", digest, "-p", "x"), "", "--llm-profile is required"},
-		"no image":   {with("--harness", "claude", "--llm-profile", "claude-code:a", "-p", "x"), "", "--image is required"},
-		"no prompt":  {launch(), "", "give one prompt"},
-		"two prompts": {launch("-p", "x", "-f", missing), "", "give one prompt"},
-		"the same prompt twice": {launch("-p", "x", "-p", "y"), "", "give it only one time"},
-		"a harness":             {with("--harness", secret, "--llm-profile", "claude-code:a", "--image", digest, "-p", "x"), "", "--harness takes claude, codex, or agy"},
-		"a profile":             {with("--harness", "claude", "--llm-profile", "codex:a", "--image", digest, "-p", "x"), "", "--llm-profile takes PROVIDER:NAME"},
-		"a tag":                 {with("--harness", "claude", "--llm-profile", "claude-code:a", "--image", "ghcr.io/x/y:latest", "-p", "x"), "", "--image takes the image's digest"},
-		"a model":               {launch("--model", "-"+secret, "-p", "x"), "", "--model takes"},
-		"an empty model":        {launch("--model=", "-p", "x"), "", "--model can't be empty"},
-		"an effort":             {launch("--effort", secret, "-p", "x"), "", "--effort takes low"},
-		"a short time":          {launch("--timeout", "59s", "-p", "x"), "", "--timeout takes a time from 1m to 2h"},
-		"a long time":           {launch("--timeout", "3h", "-p", "x"), "", "--timeout takes"},
-		"no time":               {launch("--timeout", "0", "-p", "x"), "", "--timeout takes"},
-		"part of a second":      {launch("--timeout", "90500ms", "-p", "x"), "", "--timeout takes"},
-		"a path":                {launch("--repo", "../"+secret, "-p", "x"), "", "--repo takes OWNER/NAME"},
-		"dots":                  {launch("--repo", "owner/..", "-p", "x"), "", "--repo takes OWNER/NAME"},
-		"a password":            {launch("--repo", "https://a:"+secret+"@example.test/r", "-p", "x"), "", "--repo has a user name or a password"},
-		"a ref alone":           {launch("--ref", "main", "-p", "x"), "", "--ref needs --repo"},
-		"a bad ref":             {launch("--repo", "a/b", "--ref", "-"+secret, "-p", "x"), "", "--ref can't start with a hyphen"},
-		"an argument":           {launch("-p", "x", secret), "", "exec takes no argument"},
-		"a blank prompt":        {launch("-p", " \n"), "", "--prompt takes a prompt in UTF-8"},
-		"a NUL byte":            {with(append(full, "-f", "-")...), "a\x00b", "--prompt-file takes a prompt in UTF-8"},
-		"not UTF-8":             {with(append(full, "-f", "-")...), "a\xffb", "--prompt-file takes a prompt in UTF-8"},
-		"a long prompt":         {launch("-f", "-"), long, "--prompt-file takes a prompt of up to 256 KiB (262144 bytes) for claude"},
-		"a long prompt for agy": {with("--harness", "agy", "--llm-profile", "agy:a", "--image", digest, "-f", "-"), long, "up to 184 KiB (188416 bytes) for agy"},
-		"no file":               {launch("-f", missing), "", "Can't read the prompt of --prompt-file"},
-	} {
+	for name, test := range cases {
 		server := new(standIn)
 		status, out, errOut := invoke(t, serve(t, server), test.stdin, test.args...)
 
 		if submitted, _ := server.counts(); status != 1 || out != "" || submitted != 0 ||
-			!strings.Contains(errOut, test.says) || strings.Contains(errOut, secret) {
+			!strings.Contains(errOut, test.says) || strings.Contains(errOut, pastedValue) {
 			t.Errorf("%s: status %d, out %q, err %.300q", name, status, out, errOut)
 		}
 	}
+}
+
+// A wrong command line says which option is wrong and what it accepts.
+func TestExecRefusesOptions(t *testing.T) {
+	t.Parallel()
+
+	const (
+		claude, profile = "claude", "claude-code:a"
+		badTime         = "--timeout takes"
+	)
+
+	refused(t, map[string]refusal{
+		"no harness": {execWith("", profile, digest, "-p", "x"), "", "--harness is required"},
+		"no profile": {execWith(claude, "", digest, "-p", "x"), "", "--llm-profile is required"},
+		"no image":   {execWith(claude, profile, "", "-p", "x"), "", "--image is required"},
+		"a harness": {
+			execWith(pastedValue, profile, digest, "-p", "x"), "",
+			"--harness takes claude, codex, or agy",
+		},
+		"a profile": {
+			execWith(claude, "codex:a", digest, "-p", "x"), "", "--llm-profile takes PROVIDER:NAME",
+		},
+		"a tag": {
+			execWith(claude, profile, "ghcr.io/x/y:latest", "-p", "x"), "",
+			"--image takes the image's digest",
+		},
+		"a model":          {launch("--model", "-"+pastedValue, "-p", "x"), "", "--model takes"},
+		"an empty model":   {launch("--model=", "-p", "x"), "", "--model can't be empty"},
+		"an effort":        {launch("--effort", pastedValue, "-p", "x"), "", "--effort takes low"},
+		"a short time":     {launch("--timeout", "59s", "-p", "x"), "", badTime},
+		"a long time":      {launch("--timeout", "3h", "-p", "x"), "", badTime},
+		"no time":          {launch("--timeout", "0", "-p", "x"), "", badTime},
+		"part of a second": {launch("--timeout", "90500ms", "-p", "x"), "", badTime},
+		"a path": {
+			launch("--repo", "../"+pastedValue, "-p", "x"),
+			"",
+			"--repo takes OWNER/NAME",
+		},
+		"dots": {
+			launch("--repo", "owner/..", "-p", "x"),
+			"",
+			"--repo takes OWNER/NAME",
+		},
+		"a password": {
+			launch("--repo", "https://a:"+pastedValue+"@example.test/r", "-p", "x"), "",
+			"--repo has a user name or a password",
+		},
+		"a ref alone": {launch("--ref", "main", "-p", "x"), "", "--ref needs --repo"},
+		"a bad ref": {
+			launch("--repo", "a/b", "--ref", "-"+pastedValue, "-p", "x"), "",
+			"--ref can't start with a hyphen",
+		},
+		"an argument": {launch("-p", "x", pastedValue), "", "exec takes no argument"},
+	})
+}
+
+// A prompt that's missing, doubled, or outside its limits says so.
+func TestExecRefusesPrompts(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("a", 256<<10+1)
+	missing := filepath.Join(t.TempDir(), "missing")
+	piped := func(harness, profile string) []string {
+		return execWith(harness, profile, digest, "-f", "-")
+	}
+	claude := piped("claude", "claude-code:a")
+
+	const text = "takes a prompt in UTF-8"
+
+	refused(t, map[string]refusal{
+		"no prompt":             {launch(), "", "give one prompt"},
+		"two prompts":           {launch("-p", "x", "-f", missing), "", "give one prompt"},
+		"the same prompt twice": {launch("-p", "x", "-p", "y"), "", "give it only one time"},
+		"a blank prompt":        {launch("-p", " \n"), "", "--prompt " + text},
+		"a NUL byte":            {claude, "a\x00b", "--prompt-file " + text},
+		"not UTF-8":             {claude, "a\xffb", "--prompt-file " + text},
+		"a long prompt": {
+			claude, long, "--prompt-file takes a prompt of up to 256 KiB (262144 bytes) for claude",
+		},
+		"a long prompt for agy": {
+			piped("agy", "agy:a"),
+			long,
+			"up to 184 KiB (188416 bytes) for agy",
+		},
+		"no file": {
+			launch("-f", missing),
+			"",
+			"Can't read the prompt of --prompt-file",
+		},
+	})
 }
 
 // The longest prompt goes, also one that JSON makes 6 times as long.
@@ -408,29 +500,43 @@ func TestWaitAndResult(t *testing.T) {
 		t.Errorf("exec: status %d, out %q, err %q", status, out, errOut)
 	}
 
+	printedAgain(t, address, stdout, stderr)
+}
+
+// printedAgain checks that result prints the same output, each time.
+func printedAgain(t *testing.T, address, stdout, stderr string) {
+	t.Helper()
+
 	for range 2 {
-		status, out, errOut = invoke(t, address, "", "agent", "result", launchID)
+		status, out, errOut := invoke(t, address, "", asks(launchID)...)
 		if status != 0 || out != stdout || errOut != stderr {
 			t.Errorf("result: status %d, out %q, err %q", status, out, errOut)
 		}
 	}
+}
 
-	status, out, _ = invoke(t, address, "", "agent", "result", launchID, "--json")
+// With --json, result prints one object with the whole result.
+func TestResultJSON(t *testing.T) {
+	t.Parallel()
 
-	var shown struct {
-		SchemaVersion string `json:"schema_version"`
-		Launch        struct {
-			LaunchID string `json:"launchID"`
-			Outcome  string `json:"outcome"`
-			Stdout   string `json:"stdout"`
-		} `json:"launch"`
-	}
+	const stdout = "the answer\x1b]52;c;aGk=\a"
+
+	server := new(standIn)
+	server.read = func(writer http.ResponseWriter, _ int) { ended(writer, succeeded, stdout, "") }
+
+	status, out, _ := invoke(t, serve(t, server), "", asks(launchID, "--json")...)
+
+	var shown map[string]any
 
 	err := json.Unmarshal([]byte(out), &shown)
-	if err != nil || status != 0 || shown.SchemaVersion != "v1" || shown.Launch.Stdout != stdout ||
-		shown.Launch.Outcome != "Succeeded" || shown.Launch.LaunchID != launchID ||
+	launched, _ := shown["launch"].(map[string]any)
+
+	if err != nil || status != 0 || shown["schema_version"] != "v1" ||
+		launched["stdout"] != stdout ||
+		launched["outcome"] != "Succeeded" ||
+		launched["launchID"] != launchID ||
 		strings.ContainsRune(out, 0x1b) {
-		t.Errorf("result --json: status %d, %q, %v", status, out, err)
+		t.Errorf("status %d, %q, %v", status, out, err)
 	}
 }
 
@@ -439,7 +545,7 @@ func TestStatus(t *testing.T) {
 	t.Parallel()
 
 	for how, code := range map[string]string{
-		`"outcome":"Failed","reason":"HarnessFailed","exitCode":0`: "launch-failed",
+		`"outcome":"Failed","reason":"HarnessFailed","exitCode":0`:  "launch-failed",
 		`"outcome":"TimedOut","reason":"TimeLimit","exitCode":null`: "launch-timed-out",
 		`"outcome":"Lost","reason":"ExitUnknown","exitCode":null`:   "launch-lost",
 		succeeded: "",
@@ -454,7 +560,7 @@ func TestStatus(t *testing.T) {
 		}
 
 		for _, args := range [][]string{
-			launch("--wait", "-p", "x"), {"agent", "result", launchID},
+			launch("--wait", "-p", "x"), asks(launchID),
 		} {
 			status, out, errOut := invoke(t, address, "", args...)
 			said := strings.Contains(errOut, "err\nerror: "+code+": ")
@@ -474,13 +580,13 @@ func TestResultRunning(t *testing.T) {
 	server.read = func(writer http.ResponseWriter, _ int) { running(writer) }
 	address := serve(t, server)
 
-	status, out, errOut := invoke(t, address, "", "agent", "result", launchID)
+	status, out, errOut := invoke(t, address, "", asks(launchID)...)
 	if status != 1 || out != "" || errOut != "error: launch-running: The agent of the launch "+
 		launchID+" hasn't finished. Read its result later: "+readIt+"\n" {
 		t.Errorf("status %d, out %q, err %q", status, out, errOut)
 	}
 
-	status, out, errOut = invoke(t, address, "", "agent", "result", launchID, "--json")
+	status, out, errOut = invoke(t, address, "", asks(launchID, "--json")...)
 	if status != 1 || out != "" || !strings.Contains(errOut, `"code":"launch-running"`) ||
 		!strings.Contains(errOut, `"hint":"`+readIt+`"`) {
 		t.Errorf("--json: status %d, out %q, err %q", status, out, errOut)
@@ -496,7 +602,7 @@ func TestResultUnknown(t *testing.T) {
 		problem(writer, http.StatusNotFound, "LaunchNotFound")
 	}
 
-	status, out, errOut := invoke(t, serve(t, server), "", "agent", "result", launchID)
+	status, out, errOut := invoke(t, serve(t, server), "", asks(launchID)...)
 	submitted, reads := server.counts()
 
 	if status != 1 || out != "" || submitted != 0 || reads != 1 ||
@@ -511,10 +617,7 @@ func TestResultArgument(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"agent", "result"},
-		{"agent", "result", "made-up-secret"},
-		{"agent", "result", "workload_01kc000000e008000000000002"},
-		{"agent", "result", launchID, launchID},
+		asks(), asks("made-up-secret"), asks(workloadID), asks(launchID, launchID),
 	} {
 		server := new(standIn)
 		status, out, errOut := invoke(t, serve(t, server), "", args...)
@@ -526,95 +629,98 @@ func TestResultArgument(t *testing.T) {
 	}
 }
 
+// located answers a submission and names the launch.
+func located(status int, body string) http.HandlerFunc {
+	return func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Location", resultPath)
+		respond(writer, status, body)
+	}
+}
+
+// cut sends the headers, and drops the connection before the body is whole.
+func cut(status int, at string) http.HandlerFunc {
+	return func(writer http.ResponseWriter, _ *http.Request) {
+		if at != "" {
+			writer.Header().Set("Location", at)
+		}
+
+		writer.Header().Set("Content-Length", "100")
+		writer.WriteHeader(status)
+		_, _ = io.WriteString(writer, "{")
+		_ = http.NewResponseController(writer).Flush()
+
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func coded(status int, code string) http.HandlerFunc {
+	return func(writer http.ResponseWriter, _ *http.Request) { problem(writer, status, code) }
+}
+
+func lost(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+
 // If nobody knows whether the launch started, exec says so, with the ID that the server
 // gave, and never sends the request again.
 func TestExecUnsure(t *testing.T) {
 	t.Parallel()
 
-	located := func(status int, body string) http.HandlerFunc {
-		return func(writer http.ResponseWriter, _ *http.Request) {
-			writer.Header().Set("Location", resultPath)
-			respond(writer, status, body)
-		}
+	const (
+		known = "error: launch-unconfirmed: The agent of the launch " + launchID +
+			" may be running"
+		unknown = "error: launch-unknown: Nobody knows whether the launch started, so the " +
+			"agent may be running"
+		unavailable = `{"code":"TemporalUnavailable"}`
+	)
+
+	unnamed := func(w http.ResponseWriter, _ *http.Request) { respond(w, 202, `{}`) }
+	wrongName := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "/api/v1/agent-launches/x;rm/result")
+		respond(w, 503, unavailable)
 	}
-	// cut sends the headers, and drops the connection before the body is whole.
-	cut := func(status int, at string) http.HandlerFunc {
-		return func(writer http.ResponseWriter, _ *http.Request) {
-			if at != "" {
-				writer.Header().Set("Location", at)
-			}
-
-			writer.Header().Set("Content-Length", "100")
-			writer.WriteHeader(status)
-			_, _ = io.WriteString(writer, "{")
-			_ = http.NewResponseController(writer).Flush()
-
-			panic(http.ErrAbortHandler)
-		}
-	}
-	coded := func(status int, code string) http.HandlerFunc {
-		return func(writer http.ResponseWriter, _ *http.Request) { problem(writer, status, code) }
-	}
-
-	const known = "error: launch-unconfirmed: The agent of the launch " + launchID +
-		" may be running"
-
-	const unknown = "error: launch-unknown: Nobody knows whether the launch started, so the " +
-		"agent may be running"
 
 	for name, test := range map[string]struct {
 		submit http.HandlerFunc
 		says   string
-		wait   bool
 	}{
-		"not acknowledged":  {located(503, `{"code":"TemporalUnavailable"}`), known, false},
-		"the same, waiting": {located(503, `{"code":"TemporalUnavailable"}`), known, true},
-		"a cut answer":      {cut(202, resultPath), "", false},
-		"a cut refusal":     {cut(503, resultPath), known, false},
-		"a cut answer without an ID": {cut(202, ""), unknown, false},
-		"a lost connection": {
-			func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, unknown, false,
+		"not acknowledged":           {located(503, unavailable), known},
+		"a cut refusal":              {cut(503, resultPath), known},
+		"a cut answer without an ID": {cut(202, ""), unknown},
+		"a lost connection":          {lost, unknown},
+		"a fault of the server":      {coded(500, "Internal"), unknown},
+		"an answer without an ID":    {unnamed, unknown},
+		"an ID that's none":          {wrongName, "error: temporal-unavailable: "},
+		"a refusal":                  {coded(404, "ProfileNotFound"), "error: profile-not-found: "},
+		"not ready":                  {coded(422, "ProfileNotReady"), "error: profile-not-ready: "},
+		"no secret store": {
+			coded(503, "SecretStoreUnavailable"), "error: secret-store-unavailable: ",
 		},
-		"a fault of the server": {coded(500, "Internal"), unknown, false},
-		"an answer without an ID": {
-			func(w http.ResponseWriter, _ *http.Request) { respond(w, 202, `{}`) }, unknown, false,
-		},
-		"an ID that's none": {
-			func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Location", "/api/v1/agent-launches/x;rm/result")
-				respond(w, 503, `{"code":"TemporalUnavailable"}`)
-			},
-			"error: temporal-unavailable: ", false,
-		},
-		"a refusal":       {coded(404, "ProfileNotFound"), "error: profile-not-found: ", true},
-		"not ready":       {coded(422, "ProfileNotReady"), "error: profile-not-ready: ", false},
-		"no secret store": {coded(503, "SecretStoreUnavailable"), "error: secret-store-unavailable: ", false},
-		"too slow":        {coded(504, "Timeout"), "error: timeout: ", false},
+		"too slow": {coded(504, "Timeout"), "error: timeout: "},
 	} {
 		server := new(standIn)
 		server.submit = test.submit
-		args := launch("-p", "x")
 
-		if test.wait {
-			args = append(args, "--wait")
-		}
-
-		status, out, errOut := invoke(t, serve(t, server), "", args...)
+		status, out, errOut := invoke(t, serve(t, server), "", launch("-p", "x", "--wait")...)
 		submitted, reads := server.counts()
-
-		if test.says == "" { // The cut body still came with the ID.
-			if status != 0 || out != launchID+"\n" || submitted != 1 {
-				t.Errorf("%s: status %d, out %q, err %q", name, status, out, errOut)
-			}
-
-			continue
-		}
+		commanded := strings.HasSuffix(errOut, "Read its result: "+readIt+"\n")
 
 		if status != 1 || out != "" || submitted != 1 || reads != 0 ||
-			!strings.HasPrefix(errOut, test.says) ||
-			test.says == known && !strings.HasSuffix(errOut, "Read its result: "+readIt+"\n") {
+			!strings.HasPrefix(errOut, test.says) || commanded != (test.says == known) {
 			t.Errorf("%s: status %d, out %q, err %q, %d", name, status, out, errOut, submitted)
 		}
+	}
+}
+
+// An answer that says accepted and names the launch needs no body.
+func TestExecCutAcceptance(t *testing.T) {
+	t.Parallel()
+
+	server := new(standIn)
+	server.submit = cut(202, resultPath)
+
+	status, out, errOut := invoke(t, serve(t, server), "", launch("-p", "x")...)
+
+	if submitted, _ := server.counts(); status != 0 || out != launchID+"\n" || submitted != 1 {
+		t.Errorf("status %d, out %q, err %q", status, out, errOut)
 	}
 }
 
@@ -630,7 +736,7 @@ func TestNoServer(t *testing.T) {
 		t.Errorf("exec: status %d, %q", status, errOut)
 	}
 
-	status, _, errOut = invoke(t, answering.URL, "", "agent", "result", launchID)
+	status, _, errOut = invoke(t, answering.URL, "", asks(launchID)...)
 	if status != 1 || !strings.HasPrefix(errOut, "error: server-unreachable: ") {
 		t.Errorf("result: status %d, %q", status, errOut)
 	}
@@ -646,7 +752,9 @@ func (s *shared) Write(data []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.text.Write(data)
+	count, err := s.text.Write(data)
+
+	return count, errors.Join(err)
 }
 
 func (s *shared) String() string {
@@ -656,11 +764,28 @@ func (s *shared) String() string {
 	return s.text.String()
 }
 
-// An interrupt ends only the wait, with status 2, and shows the ID and the command that
-// reads the result. The ID shows while the agent still runs.
-func TestWaitInterrupted(t *testing.T) {
-	t.Parallel()
+// waiting starts exec --wait against a launch that goes on running, and returns once
+// the command has read it.
+func waiting(
+	ctx context.Context, t *testing.T, reading <-chan struct{}, command *cobra.Command,
+) <-chan int {
+	t.Helper()
 
+	done := make(chan int, 1)
+
+	go func() { done <- status(ctx, command) }()
+
+	select {
+	case <-reading:
+	case <-time.After(limit):
+		t.Fatal("no read")
+	}
+
+	return done
+}
+
+// stillRunning is a server whose launch never ends, and says each time that it's read.
+func stillRunning() (*standIn, <-chan struct{}) {
 	reading := make(chan struct{}, 1)
 	server := new(standIn)
 	server.read = func(writer http.ResponseWriter, _ int) {
@@ -672,25 +797,25 @@ func TestWaitInterrupted(t *testing.T) {
 		}
 	}
 
+	return server, reading
+}
+
+// An interrupt ends only the wait, with status 2, and shows the ID and the command that
+// reads the result. The ID shows while the agent still runs.
+func TestWaitInterrupted(t *testing.T) {
+	t.Parallel()
+
 	ctx, interrupt := context.WithCancelCause(t.Context())
 	defer interrupt(nil)
 
 	var out, errOut shared
 
-	done := make(chan int, 1)
-	address := serve(t, server)
-
-	go func() {
-		done <- line{
-			address: address, stdin: strings.NewReader(""), out: &out, errOut: &errOut, env: nil,
-		}.run(ctx, launch("--wait", "-p", "x")...)
-	}()
-
-	select {
-	case <-reading:
-	case <-time.After(limit):
-		t.Fatal("no read")
-	}
+	server, reading := stillRunning()
+	command := line{
+		address: serve(t, server), stdin: strings.NewReader(""), out: &out, errOut: &errOut,
+		env: nil,
+	}.root(launch("--wait", "-p", "x"))
+	done := waiting(ctx, t, reading, command)
 
 	if !strings.Contains(errOut.String(), launchID) {
 		t.Errorf("no ID while the agent runs: %q", errOut.String())
@@ -698,10 +823,11 @@ func TestWaitInterrupted(t *testing.T) {
 
 	interrupt(new(cli.CancelError))
 
+	want := "error: interrupted: Stopped waiting. The agent of the launch " + launchID +
+		" may still run. Read its result: " + readIt + "\n"
+
 	select {
 	case status := <-done:
-		want := "error: interrupted: Stopped waiting. The agent of the launch " + launchID +
-			" may still run. Read its result: " + readIt + "\n"
 		if status != 2 || out.String() != "" || !strings.HasSuffix(errOut.String(), want) {
 			t.Errorf("status %d, out %q, err %q", status, out.String(), errOut.String())
 		}
@@ -733,14 +859,17 @@ func TestSubmitInterrupted(t *testing.T) {
 
 	var out, errOut strings.Builder
 
-	status := line{
+	command := line{
 		address: address, stdin: strings.NewReader(""), out: &out, errOut: &errOut, env: nil,
-	}.run(ctx, launch("-p", "x")...)
+	}.root(launch("-p", "x"))
 
-	if status != 2 || out.String() != "" ||
-		!strings.HasPrefix(errOut.String(), "error: interrupted: Nobody knows whether the launch") ||
+	if status(ctx, command) != 2 || out.String() != "" ||
+		!strings.HasPrefix(
+			errOut.String(),
+			"error: interrupted: Nobody knows whether the launch",
+		) ||
 		!strings.Contains(errOut.String(), invocation+" workload list") {
-		t.Errorf("status %d, out %q, err %q", status, out.String(), errOut.String())
+		t.Errorf("out %q, err %q", out.String(), errOut.String())
 	}
 }
 

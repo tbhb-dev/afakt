@@ -21,6 +21,7 @@ go_library(
         "//sdk/go",
         "//sdk/go/agents",
         "//vendor/github.com/spf13/cobra",
+        "//vendor/github.com/spf13/pflag",
     ],
 )
 

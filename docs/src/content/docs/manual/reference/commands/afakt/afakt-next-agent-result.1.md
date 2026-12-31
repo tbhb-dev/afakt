@@ -33,19 +33,23 @@ afakt-next --socket PATH agent result LAUNCH
 
 ## Description
 
-The command reads one launch from the server through its Unix socket, and shows what [`agent exec --wait`](afakt-next-agent-exec.1.md) shows. It changes nothing, and can run any number of times. While the agent runs, or waits for a worker, it prints nothing on standard output, says that the agent hasn't finished, and returns 1.
+The command reads one launch from the server through its Unix socket, and shows what [`agent exec --wait`](afakt-next-agent-exec.1.md) shows. Reading doesn't change the launch, so you can do it as often as you like.
 
-The server keeps a launch in its database. A server that lost its data, or another server, has no record of it, and the command says so. It never starts an agent.
+Until the launch ends, standard output gets nothing. An error says that the agent hasn't finished, with status 1. The message is the same while the launch still waits for a worker, because the server's answer doesn't distinguish the two.
+
+A server that lost its data, or a different server, has no record of your launch and says so. It never starts an agent.
 
 ## Output
 
-After a launch has ended, the agent's standard output goes to standard output and its standard error to standard error. A terminal shows control characters, control sequences, and characters that turn the direction of text as text, other than line breaks, tabs, and colors. A file or a pipe gets the bytes as they are.
+After a launch has ended, the agent's standard output goes to standard output and its standard error to standard error. A terminal shows control characters, control sequences, and characters that turn the direction of text as text, other than line breaks, tabs, and colors. A file or a pipe gets the original bytes.
 
-With `--json` or `--format json`, standard output gets one object instead, with `schema_version` `v1` and `launch`. That's the default when a coding agent runs the command. `launch` has `launchID`, `worker`, `workloadID`, `outcome`, `exitCode`, `stdout`, `stderr`, and `reason`. `outcome` is `Succeeded`, `Failed`, `TimedOut`, or `Lost`.
+With `--json` or `--format json`, standard output gets one object instead, with `schema_version` `v1` and `launch`. That's also the default when a coding agent runs the command.
 
-After any outcome but success, the command also writes one error line, after the agent's standard error. Its code is `launch-failed`, `launch-timed-out`, or `launch-lost`. The line has the outcome, the reason, the agent's exit status, whether output is missing, and whether the workload may still run.
+`launch` has `launchID`, `worker`, `workloadID`, `outcome`, `exitCode`, `stdout`, `stderr`, and `reason`. `outcome` is `Succeeded`, `Failed`, `TimedOut`, or `Lost`.
 
-The server keeps at most 256 KiB of the answer and 16 KiB of standard error. A launch with a longer answer fails, and the result has its start. A longer standard error loses its end, and the result doesn't say so.
+After any outcome but success, the command also writes one error line, after the agent's standard error. Its code is `launch-failed`, `launch-timed-out`, or `launch-lost`. The line has the outcome, the reason, the agent's exit status, whether output is missing, and whether the workload may still run. Where the workload may still run, the line ends with the command that shows it.
+
+The server keeps at most 256 KiB of the answer and 16 KiB of standard error. A longer answer fails the launch, and you get its start. The result doesn't tell you when a standard error lost its end.
 
 ## Arguments
 
