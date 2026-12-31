@@ -5,6 +5,7 @@ package bundle_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,12 +13,15 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/program"
 )
 
 // An installed afaktup runs every program of a release with --version before it
 // uses the release, and refuses the release if one fails. So each new program
 // answers from the packed archive with the release's version, and needs no home
-// folder, setting, server, or terminal for that.
+// folder, setting, server, or terminal for that. Installed, it also holds that
+// version. Windows runs only this test of the bundle in CI, so it's checked here.
 func TestNewProgramsOfArchive(t *testing.T) {
 	t.Parallel()
 
@@ -30,9 +34,11 @@ func TestNewProgramsOfArchive(t *testing.T) {
 
 	defer func() { _ = archive.Close() }()
 
-	folder := filepath.Join(t.TempDir(), "release")
+	// The place where afaktup puts a version.
+	release := strings.TrimSpace(run(t, built(t, afakt), "--version"))
+	folder := filepath.Join(t.TempDir(), program.Versions, release)
 
-	err = installation.Unpack(archive, folder)
+	err = errors.Join(os.Mkdir(filepath.Dir(folder), 0o750), installation.Unpack(archive, folder))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,6 +58,19 @@ func TestNewProgramsOfArchive(t *testing.T) {
 		if got != version {
 			t.Errorf("%s prints %q, and afakt prints %q", name, got, version)
 		}
+	}
+
+	lock, err := files.TryLock(filepath.Join(folder, program.InUse), files.Exclusive)
+	if err != nil || lock == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	defer func() { _ = lock.Unlock() }()
+
+	for _, name := range next() {
+		checkRefusal(t, name, filepath.Join(folder, executable(name, host)))
 	}
 }
 

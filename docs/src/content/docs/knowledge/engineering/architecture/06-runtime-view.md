@@ -68,7 +68,9 @@ Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare,
 - The size of the guest.
 - The disks.
 
-Commands, environments, inputs, folders of repositories, and credentials stay on the server. In the design, the preparation answer also includes `workloadID`, the claim receipt includes `command` and any `llmProfile`, the worker fetches standard input after the claim, and instance credentials go directly to the supervisor when it requests them with its instance and claim. The server turns other senders away before it looks at the image. An instance without a digest gets `image-not-resolved`, which today is every instance, because the routes that create one don't exist yet.
+The answer doesn't have commands, environments, inputs, folders of repositories, or credentials. The server turns other senders away before it looks at the image. An instance without a digest gets `image-not-resolved`, which today is every instance in the program in use. On `main`, `POST /api/v1/workloads` exists only in the new tree, behind `cmd/afakt-server-next`, and the program in use doesn't have it yet.
+
+In the design, the preparation answer also includes `workloadID`, and the claim receipt includes `command` and any `llmProfile`. After the claim, the worker fetches standard input. The values of [credentials](../../rfcs/0009-credential-brokering/rules.md) never go to the worker. In the first version, the supervisor requests them with its instance and claim, and passes each one on to the [workload proxy](workloads/supervision.md). It doesn't keep a copy. A [later step](../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps) replaces the claim with a token for the workload API.
 
 ### Claim
 
@@ -134,8 +136,8 @@ A report ends a claimed instance as `lost` if it leaves the instance out, but on
 ![Model request path from the harness through the guest-proxy connection and the model endpoint to the LLM gateway](./model-request.d2)
 
 1. Configure the harness's base URL to point at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the guest-proxy connection.
-2. The [model endpoint](../../terms/model-endpoint.md) ends the harness's Transport Layer Security (TLS) session with a certificate from the [workload certificate authority](../../terms/workload-certificate-authority.md). Its signing key stays in the supervisor. Before sending the request, the proxy checks that the `CONNECT` authority, the TLS server name, and `Host` agree, then sends one `POST /v1/llm/requests` on the [proxy-server connection](../../terms/proxy-server-connection.md) with the harness's request as its body.
-3. The LLM gateway binds the request to the launch of this workload and boot. It finds that launch, and with it the agent, from the connection's SPIFFE Verifiable Identity Document (SVID) and its own records. It writes the request record before it routes. If it can't write the record, nothing goes upstream.
+2. The [model endpoint](../../terms/model-endpoint.md) ends the harness's Transport Layer Security (TLS) session with a certificate from the [workload certificate authority](../../terms/workload-certificate-authority.md). The supervisor makes that authority for each boot and gives its key to the proxy, which signs only for the names that the authority lists. Before sending the request, the proxy checks that the `CONNECT` authority, the TLS server name, and `Host` agree, then sends one `POST /v1/llm/requests` on the [proxy-server connection](../../terms/proxy-server-connection.md) with the harness's request as its body.
+3. The server checks the request's [`llm` token](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#audiences) and its record of the instance. In its records, the LLM gateway then finds the launch of this instance, and with it the agent, and binds the request to it. A workload without an agent has [no launch](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#from-a-token-to-an-agent), and uses its own `llmProfile`. It writes the request record before it routes. If it can't write the record, nothing goes upstream. The token comes with a [later step](../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps). Until then, the header `Afakt-Workload-Id` has the workload's ID, and the server believes it.
 4. Next, the gateway reads the body to its end and checks the account's state, the spend caps and the launch's model.
 5. It puts the credential in place of the placeholder and forwards the request with every other byte unchanged. It takes any method and path, but only ever connects to the provider's own host. While the response streams back, compressed or not, the gateway passes on each chunk unchanged as it arrives. afakt doesn't search the response for secrets. After a response that breaks off, the gateway resets the stream, so that no part looks complete. When the response ends, the gateway bills the usage and completes the record.
 
@@ -193,7 +195,7 @@ Slow work on the folders, such as deleting the boot files of a dead supervisor, 
 The design goes further:
 
 - **Worker or server restart.** Workload supervisors keep running. From the workload folders, the worker finds and adopts its running supervisors. It resumes output at the last position the server has. Its first report answer has both control lists. The server [restores missing Workload workflows](workloads/workflows/workload/faults.md#recovery) from the database.
-- **What doesn't survive.** If the worker can't adopt a guest, the instance is `Lost`, which [isn't final for its workload](workloads/instances.md#crashes), and its launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
+- **What doesn't survive.** If the worker can't adopt a guest, the instance is `Lost`, which [isn't final for its workload](workloads/instances.md#crashes), and its launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner).
 - **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest dials the proxy again. A dropped tunnel replays its task log from the last offset.
 
 ## Fault, response, and alarm
@@ -203,7 +205,7 @@ The design goes further:
 3. The first responder in the alarm's chain takes a turn. An agent responder starts with the alarm's procedure as its skill and acts within its authority levels.
 4. A responder that declines, fails verification, runs out of time or needs more authority passes the alarm to the next responder. The chain ends with the operator. The detector clears an occurrence. A responder can't.
 
-Quarantine is the strongest automatic response. It records a latch outside the guest and pauses the VM. Next, it refuses new connections and cancels upstream calls. After that, it revokes the launch's authority and closes the session. Last, it snapshots the VM and destroys it or holds it.
+Quarantine is the strongest automatic response. It records a latch outside the guest and pauses the VM. Next, it kills the proxy, which ends every connection and the session in one step. Meanwhile, the server revokes the launch's authority. Last, it snapshots the VM and destroys it or holds it.
 
 ## Upgrade
 

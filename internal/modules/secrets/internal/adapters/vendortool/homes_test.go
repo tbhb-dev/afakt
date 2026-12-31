@@ -4,10 +4,7 @@
 package vendortool_test
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,126 +12,23 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
-	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
-	modeEnv     = "AFAKT_VENDORTOOL_TEST_MODE"
-	sleepMode   = "sleep"
-	recordMode  = 0o600
-	standIn     = "standin.exe" // Windows runs only a file with such an ending.
 	waitLimit   = 5 * time.Second
 	pollPause   = 10 * time.Millisecond
+	heldFor     = 200 * time.Millisecond // As an ending program holds a file.
 	processFile = "process"
-	childName   = "child" // A mode of a tool, and the file with its child's ID.
-	waitMode    = "wait"
 )
 
-func TestMain(m *testing.M) {
-	// A copy of this test under this name stands for a vendor's program.
-	if filepath.Base(os.Args[0]) == standIn {
-		playTool()
-	}
-
-	if os.Getenv(modeEnv) == sleepMode {
-		time.Sleep(time.Hour)
-	}
-
-	os.Exit(m.Run())
-}
-
-// playTool answers like a tool that starts a child, and ends the process.
-func playTool() {
-	if os.Args[1] == "--version" {
-		fmt.Println("1.2.3 (fixture)")
-		os.Exit(0)
-	}
-
-	child := sleeperCommand(context.Background())
-	// So that it sleeps, and doesn't play the tool.
-	child.Args[0] = sleepMode
-	// With what Windows needs, too.
-	child.Env = append(os.Environ(), child.Env...)
-
-	if child.Start() != nil {
-		os.Exit(1)
-	}
-
-	pid := []byte(strconv.Itoa(child.Process.Pid))
-	// The tool runs in work, a folder of its home.
-	home, err := os.OpenRoot("..")
-	if err != nil || home.WriteFile(childName, pid, recordMode) != nil {
-		os.Exit(1)
-	}
-
-	fmt.Println("ok")
-
-	if os.Args[1] == waitMode {
-		time.Sleep(time.Hour)
-	}
-
-	os.Exit(0)
-}
-
-// A tool that's a program of its own runs on every system, and ends with what it started.
-func TestOutputEndsStartedOnEverySystem(t *testing.T) {
-	t.Parallel()
-
-	self, err := os.Executable()
-	must(t, err)
-
-	body, err := fs.ReadFile(os.DirFS(filepath.Dir(self)), filepath.Base(self))
-	must(t, err)
-
-	spec := vendor(t)
-	spec.Name = standIn
-	testkit.WriteProgram(t, filepath.Join(spec.Folders[0], standIn), body)
-
-	tool, err := spec.Find(t.Context(), t.TempDir())
-	must(t, err)
-
-	for _, mode := range []string{childName, waitMode} {
-		home := t.TempDir()
-
-		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-		defer cancel()
-
-		done := make(chan error, 1)
-
-		go func() {
-			_, _, err := tool.Output(ctx, home, nil, mode)
-			done <- err
-		}()
-
-		pid := childPID(ctx, t, home)
-
-		if mode == waitMode {
-			cancel()
-			requireCode(t, <-done, secrets.Cancelled)
-		} else {
-			must(t, <-done)
-		}
-
-		waitGone(t, pid)
-	}
-}
-
-// sleeperCommand returns this test's own program, as a child that sleeps.
-func sleeperCommand(ctx context.Context) *exec.Cmd {
-	//nolint:gosec // Test child re-execs itself.
-	cmd := exec.CommandContext(ctx, os.Args[0])
-	cmd.Env = []string{modeEnv + "=" + sleepMode}
-
-	return cmd
-}
-
-func startSleeper(t *testing.T) *exec.Cmd {
+// startSleeper starts a child that sleeps, with folder as its working folder.
+func startSleeper(t *testing.T, folder string) *exec.Cmd {
 	t.Helper()
 
-	cmd := sleeperCommand(t.Context())
+	cmd := childCommand(t.Context(), sleepMode)
+	cmd.Dir = folder
 	process.Detach(cmd)
 	process.Group(cmd)
 
@@ -223,6 +117,34 @@ func TestHomesMakeAndRemove(t *testing.T) {
 	}
 }
 
+// A vendor's program that's still ending can hold a file of its sign-in for a moment.
+func TestHomesRemoveOpenFile(t *testing.T) {
+	t.Parallel()
+
+	homes := vendortool.Homes{Root: filepath.Join(t.TempDir(), "homes")}
+	home := makeHome(t, homes, "")
+
+	// Not through an os.Root, which lets others delete the file that it opens.
+	file, err := os.Create(filepath.Clean(filepath.Join(home, "auth.json")))
+	must(t, err)
+
+	closed := make(chan error, 1)
+
+	time.AfterFunc(heldFor, func() { closed <- file.Close() })
+
+	err = homes.Remove(home)
+	if err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+
+	must(t, <-closed)
+
+	_, err = os.Stat(home)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("home still exists: %v", err)
+	}
+}
+
 func TestHomesSweep(t *testing.T) {
 	t.Parallel()
 
@@ -234,16 +156,20 @@ func TestHomesSweep(t *testing.T) {
 	}
 
 	homes := vendortool.Homes{Root: t.TempDir()}
-	killed := startSleeper(t)
+	// Its working folder holds its home open until it has ended.
+	held := makeHome(t, homes, "")
+	killed := startSleeper(t, held)
 
 	killedID, err := process.Identity(t.Context(), killed.Process.Pid)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	spared := startSleeper(t)
+	must(t, os.WriteFile(filepath.Join(held, processFile), []byte(killedID), recordMode))
+
+	spared := startSleeper(t, t.TempDir())
 	created := []string{
-		makeHome(t, homes, killedID),
+		held,
 		makeHome(t, homes, strconv.Itoa(spared.Process.Pid)+" wrong"),
 		makeHome(t, homes, ""),
 		makeHome(t, homes, "12345"),

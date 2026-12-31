@@ -258,8 +258,9 @@ func invalid() error {
 		"the request isn't valid")
 }
 
-// valueFailure answers the refusal of one value of a workload, or nil.
-func valueFailure(err error) error {
+// detailedFailure answers an error that carries the detail of its own answer. It
+// returns nil for any other error.
+func detailedFailure(err error) error {
 	answer := badField(err)
 	if answer == nil {
 		answer = credentialFailure(err)
@@ -271,7 +272,7 @@ func valueFailure(err error) error {
 // failure answers an error of the module. An error without an answer here is a
 // failure of the server.
 func failure(err error) error {
-	answer := valueFailure(err)
+	answer := detailedFailure(err)
 	if answer != nil {
 		return answer
 	}
