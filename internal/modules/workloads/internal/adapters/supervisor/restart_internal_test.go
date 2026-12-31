@@ -59,6 +59,8 @@ const (
 	// restartFail is the file beside the fixture that makes the next boot fail,
 	// once its disks are there and the supervisor answers.
 	restartFail    = "fail"
+	// restartBoots is the file where each boot that gets so far adds a byte.
+	restartBoots   = "boots"
 	restartPrompt  = "a prompt"
 	restartProject = "project_01kc000000e008000000000001"
 	restartWorker  = "worker_01kc000000e008000000000004"
@@ -173,12 +175,22 @@ func verifyRetry(t *testing.T, token bool) {
 	_ = world.worker.RunInstance(ctx, instance, 2, always)
 	instance = world.awaitFailedBoot(ctx)
 
-	err = world.worker.RunInstance(ctx, instance, 2, always)
-	if err != nil {
-		t.Fatal(err, world.log())
+	// A call does nothing while the failed supervisor still ends.
+	for instance.Unbooted && ctx.Err() == nil {
+		err = world.worker.RunInstance(ctx, instance, 2, always)
+		if err != nil {
+			t.Fatal(err, world.log())
+		}
+
+		instance = world.folder(ctx)
 	}
 
 	world.expectExit(ctx, token)
+
+	boots, err := os.ReadFile(filepath.Join(world.dir, restartBoots))
+	if err != nil || len(boots) != 2 {
+		t.Fatalf("%d boots, %v: %s", len(boots), err, world.log())
+	}
 }
 
 // awaitFailedBoot returns the instance once its supervisor is gone again, and
@@ -724,6 +736,17 @@ func (g restartGuest) Shutdown(ctx context.Context, grace time.Duration) ([]stri
 
 var errFixtureBoot = errors.New("the fixture's boot fails")
 
+func countFixtureBoot(folder *os.Root) error {
+	file, err := folder.OpenFile(restartBoots, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return fmt.Errorf("count the boot: %w", err)
+	}
+
+	_, err = file.WriteString("+")
+
+	return errors.Join(err, file.Close())
+}
+
 // runRestartSupervisor is the supervisor's program, with a stand-in for the
 // machine and its guest.
 func runRestartSupervisor() error {
@@ -752,11 +775,16 @@ func runRestartSupervisor() error {
 
 	machine := &restartMachine{listener: listener, exited: make(chan workloads.VMExit, 1)}
 	supervise := func(ctx context.Context, boot vmprovider.Boot) (vmprovider.Session, error) {
-		if folder.Remove(restartFail) == nil {
-			return nil, errFixtureBoot
+		err := countFixtureBoot(folder)
+		if err == nil && folder.Remove(restartFail) == nil {
+			err = errFixtureBoot
 		}
 
-		err := standInGuest(ctx, folder, machine, &boot)
+		if err != nil {
+			return nil, err
+		}
+
+		err = standInGuest(ctx, folder, machine, &boot)
 		if err != nil {
 			return nil, err
 		}
