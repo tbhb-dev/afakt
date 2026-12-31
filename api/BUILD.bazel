@@ -76,6 +76,8 @@ js_run_binary(
     },
     silent_on_success = False,
     tool = ":redocly",
+    # Otherwise the tool also gets built for the target, and Windows has no C++ toolchain here for its launcher.
+    use_execroot_entry_point = False,
     visibility = ["//internal/apigen:__pkg__"],
 )
 
