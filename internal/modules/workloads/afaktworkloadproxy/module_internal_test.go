@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -17,20 +18,24 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
 // quiet is a Deps with a handover, and nothing of the world around the proxy.
 func quiet(sent io.Reader) Deps {
 	return Deps{
-		Handover: sent, Ready: io.Discard, Log: slog.New(slog.DiscardHandler),
-		Guest: nil, Control: nil, Outside: nil, Roots: nil,
+		Handover: sent, Log: slog.New(slog.DiscardHandler),
+		Link: nil, Guests: nil, Control: nil, Servers: nil, Outside: nil, Roots: nil,
 	}
 }
 
@@ -336,93 +341,462 @@ func TestWithoutACredential(t *testing.T) {
 	}
 }
 
-// read takes the next event of a task's output.
-func read(t *testing.T, output *guestclient.Output) guestclient.Event {
+// sent gives the proxy one order, and returns the status and the body of the answer.
+func sent(t *testing.T, order func() (*http.Response, error)) string {
 	t.Helper()
 
-	event, err := output.Next()
+	response, err := order()
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return ""
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(response.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return event
+	return strconv.Itoa(response.StatusCode) + " " + string(body)
 }
 
-// The supervisor calls the guest on its socket, streams included, and the ready line has the workload's authority.
-func TestTheSupervisorReachesTheGuest(t *testing.T) {
+const done = "204 "
+
+// theEnd reads the messages until the output and the main process have ended.
+func (w *world) theEnd() []string {
+	w.t.Helper()
+
+	var got []string
+
+	for ended := 0; ended < 2; {
+		said := w.message()
+
+		text, err := json.Marshal(said)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+
+		got = append(got, string(text))
+
+		if said.Type == api.MessageTypeOutputEnd || said.Type == api.MessageTypeExited {
+			ended++
+		}
+	}
+
+	slices.Sort(got)
+
+	return got
+}
+
+// The proxy carries out each order of the supervisor in the guest, and says what happens to the main container: its
+// output, that some got lost, its end, and the guest's exit code.
+func TestTheSupervisorsOrders(t *testing.T) {
 	t.Parallel()
 
 	around := start(t, nil)
-
-	if !strings.HasPrefix(around.ready.Certificate, "-----BEGIN CERTIFICATE-----") {
-		t.Errorf("the ready line has %q", around.ready.Certificate)
+	if !strings.HasPrefix(around.certificate, "-----BEGIN CERTIFICATE-----") {
+		t.Errorf("the first message has %q", around.certificate)
 	}
 
-	session, err := guestclient.ConnectPlain(t.Context(), around.control)
-	if err != nil || session == nil {
-		t.Fatal(err)
+	around.createAndStart(t)
 
-		return
+	want := []string{
+		`{"code":7,"type":"exited"}`,
+		`{"data":"aGVsbG8=","stream":"stdout","type":"output"}`,
+		`{"type":"outputEnd"}`,
+		`{"type":"outputGap"}`,
+	}
+	if got := around.theEnd(); !slices.Equal(got, want) {
+		t.Errorf("the proxy said %q", got)
 	}
 
-	output, err := session.Output(t.Context(), "c1", 0)
-	if err != nil || output == nil {
-		t.Fatal(err)
+	around.signalsHealthAndSave(t)
+	around.askedInOrder(t)
+}
 
-		return
-	}
+func (w *world) createAndStart(t *testing.T) {
+	t.Helper()
 
-	defer func() { _ = output.Close() }()
+	created := sent(t, func() (*http.Response, error) {
+		return w.supervisor.CreateContainer(t.Context(), api.Container{
+			Name:          "main",
+			Disk:          "image",
+			Digest:        "sha256:" + strings.Repeat("a", 64),
+			User:          "1000",
+			Stdin:         false,
+			Args:          new([]string{"true"}),
+			ExecLandlock:  api.ContainerExecLandlockNone,
+			MainLandlock:  new(api.ContainerMainLandlockLaunch),
+			Names:         nil,
+			Env:           new([]string{"A=b"}),
+			ImageEnv:      nil,
+			WorkingDir:    new("/workspace"),
+			CaCertificate: &w.certificate,
+		})
+	})
+	started := sent(
+		t,
+		func() (*http.Response, error) { return w.supervisor.StartContainer(t.Context()) },
+	)
 
-	if first := read(t, output); string(first.Data) != "hello" {
-		t.Errorf("got %q", first.Data)
-	}
-
-	if exit := read(t, output); exit.Code == nil || *exit.Code != 7 {
-		t.Errorf("got %+v", exit)
-	}
-
-	_, err = output.Next()
-	if !errors.Is(err, io.EOF) {
-		t.Errorf("want the end of the output, got %v", err)
+	if created != done || started != done {
+		t.Fatalf("the create got %q, and the start %q", created, started)
 	}
 }
 
-// The proxy ends when the supervisor's socket ends, and when the guest's connection does.
-func TestEndsWithEitherConnection(t *testing.T) {
+func (w *world) signalsHealthAndSave(t *testing.T) {
+	t.Helper()
+
+	signal := func(name api.SignalSignal) string {
+		return sent(t, func() (*http.Response, error) {
+			return w.supervisor.SignalContainer(t.Context(), api.Signal{Signal: name})
+		})
+	}
+	health := sent(t, func() (*http.Response, error) { return w.supervisor.GetHealth(t.Context()) })
+
+	for got, want := range map[string]string{
+		signal(api.SignalSignalTERM): done,
+		signal(api.SignalSignalKILL): `502 {"kind":"notFound","message":"` + errNoSite.Error() +
+			`","reason":"no_container"}`,
+		health: `200 {"containerdReady":true,"uptimeMs":3000}`,
+	} {
+		if got != want {
+			t.Errorf("an order got %s, want %s", got, want)
+		}
+	}
+
+	save := sent(
+		t,
+		func() (*http.Response, error) { return w.supervisor.SaveWorkspace(t.Context()) },
+	)
+	if save != `200 {"workspace":true}` {
+		t.Errorf("the save got %s", save)
+	}
+}
+
+// askedInOrder checks what the guest was asked: the clock comes before the container, which has what was ordered.
+func (w *world) askedInOrder(t *testing.T) {
+	t.Helper()
+
+	asked := make([]string, 0, cap(w.orders))
+	for len(w.orders) > 0 {
+		asked = append(asked, <-w.orders)
+	}
+
+	if len(asked) != 5 || asked[0] != "clock" || !strings.HasPrefix(asked[1], "create ") ||
+		asked[2] != "start main as main" || asked[3] != "signal main TERM" || asked[4] != "shutdown" {
+		t.Fatalf("the guest was asked %q", asked)
+	}
+
+	for _, part := range []string{
+		"Name:main", "Disk:image", "Args:[true]", "Env:[A=b]", "WorkingDir:/workspace", "User:1000",
+		"Hold:false", "TTY:false", "Stdin:false", "Security:{Main:launch Exec:none}",
+		"CACertificate:-----BEGIN CERTIFICATE-----",
+	} {
+		if !strings.Contains(asked[1], part) {
+			t.Errorf("the container lacks %s", part)
+		}
+	}
+}
+
+// Safety: what the control socket says about an order that didn't get done is fixed text, apart from the guest's own
+// refusal.
+func TestRefusedOrders(t *testing.T) {
 	t.Parallel()
 
-	for name, end := range map[string]func(*world){
-		"the supervisor's socket": func(around *world) { _ = around.control.Close() },
-		"the guest's connection":  func(around *world) { _ = around.guestEnd.Close() },
+	const (
+		failed      = "the call to the guest failed"
+		sessionGone = "session_ended"
+		notPassed   = "relay_failed"
+	)
+
+	answered := func(status int, reason, message string) error {
+		return &guestclient.GuestError{Status: status, Reason: reason, Message: message}
+	}
+
+	for _, one := range []struct {
+		cause   error
+		kind    workloads.GuestErrorKind
+		reason  string
+		message string
+	}{
+		{guestclient.ErrBusy, workloads.GuestResourceExhausted, "too_many_requests", guestclient.ErrBusy.Error()},
+		{guestclient.ErrSlow, workloads.GuestDeadlineExceeded, "guest_slow", guestclient.ErrSlow.Error()},
+		{guestclient.ErrSessionEnded, workloads.GuestUnavailable, sessionGone, "guest session ended"},
+		{guestclient.ErrViolation, workloads.GuestUnavailable, sessionGone, "guest session ended"},
+		{guestclient.ErrConnection, workloads.GuestUnavailable, notPassed, failed},
+		{io.ErrUnexpectedEOF, workloads.GuestUnavailable, notPassed, failed},
+		{answered(http.StatusOK, "r", "m"), workloads.GuestUnavailable, notPassed, failed},
+		{answered(http.StatusBadRequest, "r", "m\xff"), workloads.GuestInvalid, "r", "m"},
+		{answered(http.StatusNotFound, "", ""), workloads.GuestNotFound, "", ""},
+		{answered(http.StatusConflict, "", ""), workloads.GuestAlreadyExists, "", ""},
+		{answered(http.StatusPreconditionFailed, "", ""), workloads.GuestFailedPrecondition, "", ""},
+		{answered(http.StatusTooManyRequests, "", ""), workloads.GuestResourceExhausted, "", ""},
+		{answered(http.StatusGatewayTimeout, "", ""), workloads.GuestDeadlineExceeded, "", ""},
+		{answered(http.StatusBadGateway, "", ""), workloads.GuestUnavailable, "", ""},
+		{answered(http.StatusServiceUnavailable, "", ""), workloads.GuestUnavailable, "", ""},
+		{answered(499, "", ""), workloads.GuestCanceled, "", ""},
+		{answered(http.StatusInternalServerError, "", ""), workloads.GuestInternal, "", ""},
+	} {
+		got, ok := errors.AsType[*workloads.GuestError](refused(fmt.Errorf("ask: %w", one.cause)))
+		if !ok || got.Kind != one.kind || got.Reason != one.reason || got.Error() != one.message {
+			t.Errorf("%v: got %+v", one.cause, got)
+		}
+	}
+
+	if refused(nil) != nil {
+		t.Error("an order that's done isn't refused")
+	}
+}
+
+// Without a supervisor's handler, the proxy doesn't start.
+func TestNeedsASupervisor(t *testing.T) {
+	t.Parallel()
+
+	module := buildWithPrivateTargets(t, nil)
+	module.RegisterModels(noModels{Models: nil})
+
+	err := module.Run(t.Context())
+	if !errors.Is(err, errSupervisor) {
+		t.Errorf("want %v, got %v", errSupervisor, err)
+	}
+}
+
+type noModels struct{ connections.Models }
+
+// Liveness: an order that waits for the guest's sign-in ends with the proxy, and so do the messages, also when nobody
+// reads them.
+func TestOrdersEndWithoutAGuest(t *testing.T) {
+	t.Parallel()
+
+	containers := newContainers()
+	failed := make(chan error, 1)
+
+	go func() {
+		_, err := containers.Save(t.Context())
+		failed <- err
+	}()
+
+	containers.watch(func() { containers.send(message(workloads.ProxyOutputGap, nil)) })
+	containers.abandon()
+	containers.end()
+	containers.watch(func() { t.Error("a proxy that ends sends nothing more") })
+
+	err := <-failed
+
+	got, ok := errors.AsType[*workloads.GuestError](err)
+	if !ok || got.Reason != "session_ended" {
+		t.Errorf("got %v", err)
+	}
+
+	_, open := <-containers.Messages()
+	if open {
+		t.Error("the messages are still open")
+	}
+
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	var none workloads.GuestContainer
+
+	for _, err := range []error{
+		newContainers().Create(canceled, none),
+		newContainers().Start(canceled),
+		newContainers().Signal(canceled, "TERM"),
+	} {
+		if err == nil {
+			t.Error("an order without a guest was done")
+		}
+	}
+
+	_, err = newContainers().Health(canceled)
+	if err == nil {
+		t.Error("a health without a guest was answered")
+	}
+}
+
+// The proxy ends when the supervisor's socket ends.
+func TestEndsWithTheSupervisor(t *testing.T) {
+	t.Parallel()
+
+	around := start(t, nil)
+	// A connection that's still open doesn't keep the proxy.
+	conn, _ := around.programs.connect(t.Context(), t, "echo.test", 7)
+
+	_ = around.control.Close()
+	around.ends(t)
+
+	_ = conn.SetReadDeadline(time.Now().Add(time.Minute))
+
+	_, err := io.ReadAll(conn)
+	if errors.Is(err, net.ErrClosed) {
+		t.Error(err)
+	}
+}
+
+// ends waits for the proxy to end without an error.
+func (w *world) ends(t *testing.T) {
+	t.Helper()
+
+	select {
+	case err := <-w.done:
+		w.done <- err // The cleanup waits for it too.
+
+		if err != nil {
+			t.Errorf("want no error, got %v", err)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("the proxy didn't end")
+	}
+}
+
+// stays fails the test if the proxy ends within a moment.
+func (w *world) stays(t *testing.T) {
+	t.Helper()
+
+	select {
+	case err := <-w.done:
+		t.Fatalf("the proxy ended by itself: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// createHeld creates and starts a main container that doesn't end, and reads its output to the end.
+func createHeld(t *testing.T, around *world) {
+	t.Helper()
+
+	created := sent(t, func() (*http.Response, error) {
+		return around.supervisor.CreateContainer(t.Context(), api.Container{
+			Name:          "held",
+			Disk:          "image",
+			Digest:        "sha256:" + strings.Repeat("a", 64),
+			User:          "1000",
+			Stdin:         false,
+			Args:          new([]string{"sleep"}),
+			ExecLandlock:  api.ContainerExecLandlockNone,
+			MainLandlock:  new(api.ContainerMainLandlockLaunch),
+			WorkingDir:    new("/workspace"),
+			Env:           nil,
+			ImageEnv:      nil,
+			CaCertificate: nil,
+			Names:         nil,
+		})
+	})
+	started := sent(
+		t,
+		func() (*http.Response, error) { return around.supervisor.StartContainer(t.Context()) },
+	)
+
+	if created != done || started != done {
+		t.Fatalf("the create got %q, and the start %q", created, started)
+	}
+
+	for around.message().Type != api.MessageTypeOutputEnd {
+		continue
+	}
+}
+
+// Safety: a guest whose connection ends doesn't end the proxy, which says so and stays for the supervisor to decide
+// what it was. It says nothing about an exit that it doesn't know. Liveness: it says so, refuses orders for the guest,
+// and ends with the supervisor.
+func TestStaysWithoutItsGuest(t *testing.T) {
+	t.Parallel()
+
+	for name, before := range map[string]func(*testing.T, *world){
+		"before the container":        func(*testing.T, *world) {},
+		"while the main process runs": createHeld,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			around := start(t, nil)
-			// A connection that's still open doesn't keep the proxy.
-			conn, _ := around.programs.connect(t.Context(), t, "echo.test", 7)
+			before(t, around)
 
-			end(around)
+			_ = around.guestEnd.Close()
 
-			select {
-			case err := <-around.done:
-				around.done <- err // The cleanup waits for it too.
-
-				if err != nil {
-					t.Errorf("want no error, got %v", err)
-				}
-			case <-time.After(time.Minute):
-				t.Fatal("the proxy didn't end")
+			said := around.message()
+			if said.Type != api.MessageTypeDisconnected || said.Problem != nil {
+				t.Fatalf("the proxy said %+v", said)
 			}
 
-			_ = conn.SetReadDeadline(time.Now().Add(time.Minute))
+			around.stays(t)
 
-			_, err := io.ReadAll(conn)
-			if errors.Is(err, net.ErrClosed) {
-				t.Error(err)
+			health := sent(t, func() (*http.Response, error) {
+				return around.supervisor.GetHealth(t.Context())
+			})
+			if !strings.HasPrefix(health, "502 ") || !strings.Contains(health, "session_ended") {
+				t.Errorf("an order without a guest got %q", health)
 			}
+
+			_ = around.control.Close()
+			around.ends(t)
 		})
+	}
+}
+
+// Liveness: the proxy says why, in place of the sign-in or after it, if the guest never signed in or broke the
+// protocol. It stays then, too.
+func TestSaysWhatWentWrongWithItsGuest(t *testing.T) {
+	t.Parallel()
+
+	for name, run := range map[string]struct {
+		world func(*testing.T) *world
+		want  string
+	}{
+		"no sign-in": {
+			func(t *testing.T) *world {
+				t.Helper()
+
+				return launch(t, nil, true)
+			},
+			"connect to the guest",
+		},
+		"a broken protocol": {
+			func(t *testing.T) *world {
+				t.Helper()
+
+				around := start(t, nil)
+				close(around.programs)
+
+				return around
+			}, guestclient.ErrViolation.Error(),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			around := run.world(t)
+
+			said := around.message()
+			if said.Type != api.MessageTypeDisconnected || said.Problem == nil ||
+				!strings.Contains(*said.Problem, run.want) {
+				t.Fatalf("the proxy said %+v", said)
+			}
+
+			around.stays(t)
+		})
+	}
+}
+
+// Why the guest's connection ended is what says that it broke the protocol, if something does.
+func TestLossOf(t *testing.T) {
+	t.Parallel()
+
+	ended, broke := guestclient.ErrSessionEnded, guestclient.ErrViolation
+
+	for name, loss := range map[string]struct{ session, reports, want error }{
+		"the session": {ended, errNoSite, ended},
+		"its own":     {broke, errNoSite, broke},
+		"the reports": {ended, broke, broke},
+		"only them":   {nil, errNoSite, errNoSite},
+		"neither":     {nil, nil, ended},
+	} {
+		got := lossOf(loss.session, loss.reports)
+		if !errors.Is(got, loss.want) {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }
 

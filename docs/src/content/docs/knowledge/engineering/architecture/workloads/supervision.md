@@ -48,7 +48,7 @@ Each running instance of a [workload](instances.md) has a process on the host th
 
 A hostile guest attacks the program that reads its messages first. For that reason, the supervisor has a child for that, the **workload proxy**, `afakt-workload-proxy`. The proxy reads the guest, and connects to sites with the credentials that the workload names. It's on the trusted side.
 
-**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor also still reads answers from the guest, because it starts the containers through the proxy. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
+**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor already reads nothing from the guest, because the proxy starts and watches the containers on its orders. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
 
 [Workload model](model.md) defines the other terms.
 
@@ -71,7 +71,7 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 | --- | --- |
 | Encryption and HTTP/2 on the guest-proxy connection, control messages, output of commands | Proxy |
 | The model endpoint | Proxy |
-| The reconcile loop: start order, restarts, probes, completion | Proxy. Until it has its sandbox, the supervisor starts the containers through it |
+| The reconcile loop: start order, restarts, probes, completion | Proxy, on the supervisor's orders. It sends the supervisor the output and the end of the main container |
 | The key of the host certificate of the guest-proxy connection | Proxy, and the supervisor makes it. It's new for each boot, and useless for any other workload |
 | Resolving names, checking the network rules, connecting, and adding credentials | Proxy |
 | Getting the values of credentials from the server | Supervisor. It passes each one on to the proxy, which has it only in memory. The supervisor doesn't keep a copy |

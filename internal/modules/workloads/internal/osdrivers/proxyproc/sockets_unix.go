@@ -14,6 +14,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 // DisableCoreDumps prevents the supervisor and its children from dumping secrets.
@@ -26,7 +28,8 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// SocketPair returns the supervisor's connection and the descriptor for the proxy.
+// SocketPair returns the supervisor's connection and the descriptor for the proxy. A descriptor that the proxy sends
+// over them doesn't stay open in the supervisor.
 func SocketPair() (net.Conn, *os.File, error) {
 	// Darwin's socketpair can't set close-on-exec atomically. Exclude fork until
 	// both descriptors are closed on exec.
@@ -50,6 +53,10 @@ func SocketPair() (net.Conn, *os.File, error) {
 	defer func() { _ = parent.Close() }()
 
 	conn, err := net.FileConn(parent)
+	if err == nil {
+		conn, err = sockets.WithoutDescriptors(conn)
+	}
+
 	if err != nil {
 		_ = child.Close()
 
@@ -59,11 +66,11 @@ func SocketPair() (net.Conn, *os.File, error) {
 	return conn, child, nil
 }
 
-// GuestFile duplicates the accepted guest socket without reading it.
-func GuestFile(conn net.Conn) (*os.File, error) {
+// SocketFile duplicates a connected socket, of the guest or of the server, without reading it.
+func SocketFile(conn net.Conn) (*os.File, error) {
 	if socket, ok := conn.(interface{ File() (*os.File, error) }); ok {
 		return socket.File()
 	}
 
-	return nil, fmt.Errorf("export the guest's socket: %w", os.ErrInvalid)
+	return nil, fmt.Errorf("export the socket: %w", os.ErrInvalid)
 }

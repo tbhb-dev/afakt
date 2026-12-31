@@ -8,6 +8,7 @@ package afaktworkloadproxy
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -82,6 +83,17 @@ func New(deps Deps) (*Module, error) {
 	}
 
 	return &Module{proxy, certificate, modelHosts}, nil
+}
+
+// ConnectServer starts HTTP/2 on a connection to the server whose handshake is done and checked. The proxy's link to
+// the server takes it.
+func ConnectServer(ctx context.Context, conn *tls.Conn) (*http.ClientConn, error) {
+	made, err := llmlink.Connect(ctx, conn)
+	if err != nil {
+		return nil, fmt.Errorf("connect the model link: %w", err)
+	}
+
+	return made, nil
 }
 
 // CertificatePEM returns the certificate of the authority, which the workload has to
