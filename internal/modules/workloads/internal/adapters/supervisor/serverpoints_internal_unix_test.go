@@ -160,6 +160,12 @@ func TestNoRequestReachesAnotherServer(t *testing.T) {
 			world.network.lead(other.Address)
 			world.server.Stop()
 
+			// The proxy gets a socket to the other server, and is done with its handshake.
+			eventually(t, 0, func() bool {
+				return other.Connected() > 0 ||
+					strings.Contains(world.proxyLog.String(), "check the server")
+			})
+
 			answered := make(chan outcome, 1)
 
 			go func() { answered <- world.get(nil) }()

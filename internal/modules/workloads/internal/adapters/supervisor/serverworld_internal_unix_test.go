@@ -595,7 +595,11 @@ type outcome struct {
 }
 
 func (l *linked) get(header http.Header) outcome {
-	request, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
+	// A request on a connection that nobody notices to be dead would never end.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*patience)
+	defer cancel()
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		"http://elsewhere.invalid/v1/llm/requests", strings.NewReader("a model request"))
 	if err != nil || request == nil {
 		return outcome{number: 0, status: 0, err: err}
