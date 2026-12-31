@@ -59,6 +59,8 @@ func Run(t *testing.T, postgres bool, open Open) {
 		"reads by secret and time in order":           checkRead,
 		"says whether it has a record":                checkHas,
 		"logs through the registry":                   checkRegistry,
+		"keeps the records of identities":             checkIdentities,
+		"keeps no secret in a record of an identity":  checkIdentityValues,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

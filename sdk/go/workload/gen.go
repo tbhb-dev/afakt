@@ -6,6 +6,7 @@
 package workload
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -15,6 +16,30 @@ import (
 	"github.com/oapi-codegen/runtime"
 	common "go.tbhb.dev/afakt/sdk/go/common"
 )
+
+// Defines values for Audience.
+const (
+	AudienceApi         Audience = "api"
+	AudienceLlm         Audience = "llm"
+	AudienceWorkloadApi Audience = "workload-api"
+)
+
+// Valid indicates whether the value is a known member of the Audience enum.
+func (e Audience) Valid() bool {
+	switch e {
+	case AudienceApi:
+		return true
+	case AudienceLlm:
+		return true
+	case AudienceWorkloadApi:
+		return true
+	default:
+		return false
+	}
+}
+
+// Audience The service that a token is for.
+type Audience string
 
 // Error Why a request failed, as an RFC 9457 problem document.
 type Error = common.Error
@@ -31,11 +56,50 @@ type IssuedPlaceholder struct {
 	Value string `json:"value"`
 }
 
+// IssuedToken One new token.
+type IssuedToken struct {
+	// Audience The service that a token is for.
+	Audience Audience `json:"audience"`
+
+	// ExpiresInSeconds How long the token works, counted from the arrival of the answer.
+	ExpiresInSeconds int `json:"expiresInSeconds"`
+
+	// Token A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
+	Token SignedToken `json:"token"`
+}
+
 // PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
 type PlaceholderEnvNames = common.PlaceholderEnvNames
 
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
+
+// SignedToken A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
+type SignedToken = common.SignedToken
+
+// TokenAnswer New tokens, a new certificate, or both, with the trust bundle.
+type TokenAnswer struct {
+	// Certificate The workload's certificate in PEM, if the request had a certificate request.
+	Certificate *string `json:"certificate,omitempty"`
+
+	// Tokens One token for each audience of the request, in its order.
+	Tokens []IssuedToken `json:"tokens"`
+
+	// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+	TrustBundle TrustBundle `json:"trustBundle"`
+}
+
+// TokenRequest What a supervisor asks for. It has at least one audience or a certificate request.
+type TokenRequest struct {
+	// Audiences A token for each of these, and none twice.
+	Audiences *[]Audience `json:"audiences,omitempty"`
+
+	// CertificateRequest A certificate request in PEM, for the key of a new certificate. The server takes only the public key from it. Printing or logging it shows [secret].
+	CertificateRequest *CertificateRequest `json:"certificateRequest,omitempty"`
+}
+
+// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+type TrustBundle = common.HiddenJSON
 
 // InstanceID defines model for InstanceID.
 type InstanceID = string
@@ -63,6 +127,9 @@ type GetInstanceCredentialsParams struct {
 	// Reservation The number of the reservation.
 	Reservation Reservation `form:"reservation" json:"reservation"`
 }
+
+// IssueWorkloadTokensJSONRequestBody defines body for IssueWorkloadTokens for application/json ContentType.
+type IssueWorkloadTokensJSONRequestBody = TokenRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -138,12 +205,68 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// IssueWorkloadTokensWithBody Get new tokens, a new certificate, or both.
+	//
+	// The proof is a token for the workload API, in the Authorization header as Bearer. The instance that it names has to be the workload's newest, claimed by a worker that nobody has removed. A new token for the workload API keeps the time when a worker last vouched for the supervisor. After 24 hours, the supervisor has to go to its worker. The answer has Cache-Control set to no-store.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/token (the `IssueWorkloadTokens` operationId).
+	IssueWorkloadTokensWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// IssueWorkloadTokens Get new tokens, a new certificate, or both.
+	//
+	// The proof is a token for the workload API, in the Authorization header as Bearer. The instance that it names has to be the workload's newest, claimed by a worker that nobody has removed. A new token for the workload API keeps the time when a worker last vouched for the supervisor. After 24 hours, the supervisor has to go to its worker. The answer has Cache-Control set to no-store.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/token (the `IssueWorkloadTokens` operationId).
+	IssueWorkloadTokens(ctx context.Context, body IssueWorkloadTokensJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 	//
 	// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
 	//
 	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
 	GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// IssueWorkloadTokensWithBody Get new tokens, a new certificate, or both.
+//
+// The proof is a token for the workload API, in the Authorization header as Bearer. The instance that it names has to be the workload's newest, claimed by a worker that nobody has removed. A new token for the workload API keeps the time when a worker last vouched for the supervisor. After 24 hours, the supervisor has to go to its worker. The answer has Cache-Control set to no-store.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/token (the `IssueWorkloadTokens` operationId).
+func (c *Client) IssueWorkloadTokensWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewIssueWorkloadTokensRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// IssueWorkloadTokens Get new tokens, a new certificate, or both.
+//
+// The proof is a token for the workload API, in the Authorization header as Bearer. The instance that it names has to be the workload's newest, claimed by a worker that nobody has removed. A new token for the workload API keeps the time when a worker last vouched for the supervisor. After 24 hours, the supervisor has to go to its worker. The answer has Cache-Control set to no-store.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/token (the `IssueWorkloadTokens` operationId).
+func (c *Client) IssueWorkloadTokens(ctx context.Context, body IssueWorkloadTokensJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewIssueWorkloadTokensRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // GetInstanceCredentials Get the credentials for a claimed instance's workload.
@@ -161,6 +284,46 @@ func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, para
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewIssueWorkloadTokensRequest calls the generic IssueWorkloadTokens builder with application/json body
+func NewIssueWorkloadTokensRequest(server string, body IssueWorkloadTokensJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewIssueWorkloadTokensRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewIssueWorkloadTokensRequestWithBody constructs an http.Request for the IssueWorkloadTokens method, with any body, and a specified content type
+func NewIssueWorkloadTokensRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewGetInstanceCredentialsRequest constructs an http.Request for the GetInstanceCredentials method
@@ -280,6 +443,24 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// IssueWorkloadTokensWithBodyWithResponse Get new tokens, a new certificate, or both.
+	//
+	// The proof is a token for the workload API, in the Authorization header as Bearer. The instance that it names has to be the workload's newest, claimed by a worker that nobody has removed. A new token for the workload API keeps the time when a worker last vouched for the supervisor. After 24 hours, the supervisor has to go to its worker. The answer has Cache-Control set to no-store.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/token (the `IssueWorkloadTokens` operationId).
+	IssueWorkloadTokensWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*IssueWorkloadTokensResponse, error)
+
+	// IssueWorkloadTokensWithResponse Get new tokens, a new certificate, or both.
+	//
+	// The proof is a token for the workload API, in the Authorization header as Bearer. The instance that it names has to be the workload's newest, claimed by a worker that nobody has removed. A new token for the workload API keeps the time when a worker last vouched for the supervisor. After 24 hours, the supervisor has to go to its worker. The answer has Cache-Control set to no-store.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/token (the `IssueWorkloadTokens` operationId).
+	IssueWorkloadTokensWithResponse(ctx context.Context, body IssueWorkloadTokensJSONRequestBody, reqEditors ...RequestEditorFn) (*IssueWorkloadTokensResponse, error)
+
 	// GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 	//
 	// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
@@ -288,6 +469,89 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
 	GetInstanceCredentialsWithResponse(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*GetInstanceCredentialsResponse, error)
+}
+
+// IssueWorkloadTokensResponse200Headers the declared response headers of an HTTP 200 response for IssueWorkloadTokens
+type IssueWorkloadTokensResponse200Headers struct {
+	CacheControl string
+}
+
+type IssueWorkloadTokensResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TokenAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *IssueWorkloadTokensResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r IssueWorkloadTokensResponse) GetJSON200() *TokenAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r IssueWorkloadTokensResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r IssueWorkloadTokensResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r IssueWorkloadTokensResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r IssueWorkloadTokensResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r IssueWorkloadTokensResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r IssueWorkloadTokensResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r IssueWorkloadTokensResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r IssueWorkloadTokensResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r IssueWorkloadTokensResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 // GetInstanceCredentialsResponse200Headers the declared response headers of an HTTP 200 response for GetInstanceCredentials
@@ -380,6 +644,36 @@ func (r GetInstanceCredentialsResponse) ContentType() string {
 	return ""
 }
 
+// IssueWorkloadTokensWithBodyWithResponse Get new tokens, a new certificate, or both.
+//
+// The proof is a token for the workload API, in the Authorization header as Bearer. The instance that it names has to be the workload's newest, claimed by a worker that nobody has removed. A new token for the workload API keeps the time when a worker last vouched for the supervisor. After 24 hours, the supervisor has to go to its worker. The answer has Cache-Control set to no-store.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/token (the `IssueWorkloadTokens` operationId).
+func (c *ClientWithResponses) IssueWorkloadTokensWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*IssueWorkloadTokensResponse, error) {
+	rsp, err := c.IssueWorkloadTokensWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseIssueWorkloadTokensResponse(rsp)
+}
+
+// IssueWorkloadTokensWithResponse Get new tokens, a new certificate, or both.
+//
+// The proof is a token for the workload API, in the Authorization header as Bearer. The instance that it names has to be the workload's newest, claimed by a worker that nobody has removed. A new token for the workload API keeps the time when a worker last vouched for the supervisor. After 24 hours, the supervisor has to go to its worker. The answer has Cache-Control set to no-store.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/token (the `IssueWorkloadTokens` operationId).
+func (c *ClientWithResponses) IssueWorkloadTokensWithResponse(ctx context.Context, body IssueWorkloadTokensJSONRequestBody, reqEditors ...RequestEditorFn) (*IssueWorkloadTokensResponse, error) {
+	rsp, err := c.IssueWorkloadTokens(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseIssueWorkloadTokensResponse(rsp)
+}
+
 // GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 //
 // Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
@@ -393,6 +687,80 @@ func (c *ClientWithResponses) GetInstanceCredentialsWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseGetInstanceCredentialsResponse(rsp)
+}
+
+// ParseIssueWorkloadTokensResponse parses an HTTP response from a IssueWorkloadTokensWithResponse call
+func ParseIssueWorkloadTokensResponse(rsp *http.Response) (*IssueWorkloadTokensResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &IssueWorkloadTokensResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TokenAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers IssueWorkloadTokensResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
 }
 
 // ParseGetInstanceCredentialsResponse parses an HTTP response from a GetInstanceCredentialsWithResponse call

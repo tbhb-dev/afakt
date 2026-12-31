@@ -18,7 +18,7 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-afakt plans joining with a worker token, so workers don't join a server today. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
+The new server program, `afakt-server-next`, serves [the join of a worker](../../rfcs/0023-spiffe-identities/joining.md) with a worker token, but no worker program joins a server yet. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
 
 ## Embedded mode
 

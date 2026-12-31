@@ -1,0 +1,35 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jvss2e6a8caj5k747td76
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: server
+  shall: keep each token, private key, pasted string, and certificate request out of logs, traces, crash reports, and Temporal
+x-afakt-reason: Whoever reads a record could otherwise use the identity.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  join-and-renewal:
+    method: test
+    level: part
+    shows: "`TestWorkerAPINoSecretInARecord` of `cmd/afakt-server-next` joins and renews, and lets each of the two fail. It then searches the debug log, the audit records, and the answers."
+  renewal-of-a-supervisor:
+    method: test
+    level: part
+    shows: "In `TestWorkloadAPINoSecretInARecord` of `cmd/afakt-server-next`, a renewal and a reissue each succeed once, and also fail for a wrong proof, a wrong body, and a broken database. A search of the debug log, the audit records, and the refusals doesn't find a token or a certificate request."
+  model-requests:
+    method: test
+    level: part
+    shows: "`TestWorkloadAPIModelNoSecretInARecord` of `cmd/afakt-server-next`, and each other test of model requests there, searches the debug log, the audit records, and the answers for each token and each sign-in, after requests that succeed, and after others that fail. The workload proxy doesn't send these requests yet, and the change that makes it do so needs the same test on the worker's computer."
+  launch:
+    method: test
+    level: part
+    shows: "The same search covers a launch and a failed one. Later changes give workloads their identities, and the worker and the supervisor need the same test."
+  core-dumps:
+    method: test
+    level: part
+    shows: "The server turns core dumps off. It doesn't do that yet, and a later change adds it."
