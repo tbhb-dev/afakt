@@ -34,6 +34,7 @@ func Run(t *testing.T, postgres bool, open Open) {
 		"saves a provider once":                       checkProvider,
 		"keeps two providers at one address apart":    checkTwoProviders,
 		"keeps one kind of forge at an address":       checkKindsAtOnce,
+		"refuses a connection ID of two providers":    checkSharedConnectionID,
 		"saves a connection and its changes":          checkConnection,
 		"saves at once":                               checkSavesAtOnce,
 		"adds a repository with its history":          checkAdd,

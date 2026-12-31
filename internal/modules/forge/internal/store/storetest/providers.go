@@ -71,6 +71,32 @@ func checkTwoProviders(t *testing.T, env world) {
 	env.first.wantRows(t, "2 2 2 2 8 8")
 }
 
+// checkSharedConnectionID gives a connection of each of two providers at one
+// address the same ID, so that an add can't tell which one it means.
+func checkSharedConnectionID(t *testing.T, env world) {
+	t.Helper()
+
+	project := env.projects.add().ID
+
+	for _, app := range []string{appID, otherAppID} {
+		provider, err := env.first.providers.Save(t.Context(),
+			newProvider(forgeKind, forgeAddress, app))
+		must(t, err)
+
+		_, err = env.first.connections.Save(t.Context(), forge.Connection{
+			ID: "", ProviderID: provider.ID, ExternalID: "1",
+			Account: accountName, State: forge.ConnectionActive,
+		})
+		must(t, err)
+	}
+
+	_, err := env.add(t, project, newRepository(forgeAddress, "1", "10"))
+	wantError(t, err, forge.ErrInvalid)
+	wantText(t, err, "more than one provider")
+
+	env.first.wantRows(t, "2 2 0 0 4 4")
+}
+
 // checkKindsAtOnce has two servers save two kinds of forge at one new address at
 // the same time, with a provider each. No constraint settles that, only the
 // order of the saves.

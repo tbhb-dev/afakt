@@ -174,8 +174,10 @@ func (s *Store) lockConnection(
 }
 
 // LockConnection reads the connection that the forge at this address knows
-// by this ID, whichever of its providers has it: a forge gives each connection
-// an ID of its own. No save changes it until the transaction ends.
+// by this ID, whichever of its providers has it. A forge gives each connection
+// an ID of its own, but no constraint holds it to that, so if more than one has
+// the ID, it returns forge.ErrInvalid. No save changes the connection until the
+// transaction ends.
 func (s *Store) LockConnection(
 	ctx context.Context, forgeAddress, externalID string,
 ) (forge.Connection, error) {
@@ -187,19 +189,27 @@ func (s *Store) LockConnection(
 	}
 
 	// No connection moves to another provider, so this read needs no lock.
-	const query = `SELECT p.id FROM forge_providers AS p
+	const query = `SELECT p.id, count(*) OVER () FROM forge_providers AS p
 		JOIN forge_connections AS c ON c.forge_provider_id=p.id
 		WHERE p.address=$1 AND c.external_id=$2`
 
-	var providerKey string
+	var (
+		providerKey string
+		matches     int
+	)
 
-	err = transaction.QueryRowContext(ctx, query, forgeAddress, externalID).Scan(&providerKey)
+	err = transaction.QueryRowContext(ctx, query, forgeAddress, externalID).
+		Scan(&providerKey, &matches)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return connection, forge.ErrConnectionUnknown
 	case err != nil:
 		return connection, fmt.Errorf("find connection: %w", err)
+	case matches > 1:
+		return connection, fmt.Errorf(
+			"%w: connection ID at more than one provider", forge.ErrInvalid,
+		)
 	}
 
 	connection.ProviderID, connection.ExternalID = providerKey, externalID
