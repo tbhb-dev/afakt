@@ -28,6 +28,7 @@ const (
 	marker = "made-up-value-for-this-test"
 
 	github, claude = "github-token", "claude-code-oauth-token"
+	unreadAnswer   = "error: server-answer: "
 	printed        = "work\n" // What the command writes for a new secret.
 	invoked        = "afakt-next --socket /run/server.sock"
 )
@@ -381,8 +382,8 @@ func TestAsksBeforeTheValue(t *testing.T) {
 	}{
 		{refused, 1, "error: secret-store-locked: the keychain is locked\n"},
 		{sdk.ErrUnknownResult, 1, "error: server-unreachable: The server didn't get the value"},
-		{new(json.SyntaxError), 1, "error: server-answer: "},
-		{errEmpty, 1, "error: server-answer: "},
+		{new(json.SyntaxError), 1, unreadAnswer},
+		{errEmpty, 1, unreadAnswer},
 		{context.Canceled, 2, "error: interrupted: "},
 	} {
 		for _, typed := range []bool{false, true} {
@@ -522,7 +523,7 @@ func TestAnswers(t *testing.T) {
 		},
 		{
 			&fake{got: nil, limited: false, err: nil, noAnswer: true, asked: nil, refusal: nil},
-			cli.ModePlain, 1, "error: server-answer: ",
+			cli.ModePlain, 1, unreadAnswer,
 		},
 	} {
 		var out strings.Builder
