@@ -139,8 +139,9 @@ type testServer struct {
 	traffic traffic
 
 	// Every answer of the server, apart from those that carry a pasted string.
-	answers []string
-	secrets []string // What no log, record or answer may have.
+	answers  []string
+	answered sync.Mutex // Requests run beside each other.
+	secrets  []string   // What no log, record or answer may have.
 }
 
 // newTestServer makes the folder and the key file of a server, without starting it.
@@ -346,6 +347,14 @@ func newAnswer(status int, header http.Header, body []byte) answer {
 	return got
 }
 
+// keepAnswer keeps an answer for the search for secrets.
+func (s *testServer) keepAnswer(body []byte) {
+	s.answered.Lock()
+	defer s.answered.Unlock()
+
+	s.answers = append(s.answers, string(body))
+}
+
 // admin sends a request of the operator, on the server's Unix socket.
 func (s *testServer) admin(method, path string, header ...string) answer {
 	var none answer
@@ -365,7 +374,7 @@ func (s *testServer) admin(method, path string, header ...string) answer {
 	got := s.do(client, request)
 
 	if method != http.MethodPost || path != grantsPath {
-		s.answers = append(s.answers, string(got.body))
+		s.keepAnswer(got.body)
 	}
 
 	return got
@@ -657,7 +666,7 @@ func (s *testServer) send(
 	}
 
 	got := newAnswer(response.StatusCode, response.Header, raw)
-	s.answers = append(s.answers, string(raw))
+	s.keepAnswer(raw)
 
 	return got, nil
 }
