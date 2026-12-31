@@ -18,6 +18,11 @@ import (
 // on Windows. Elsewhere, the socket's mode and the system's word on who connects do.
 const ListDecides = false
 
+const (
+	privateMode = 0o700 // The owner alone.
+	openMode    = 0o755 // Every user can read it.
+)
+
 // ErrNotPrivate reports a folder whose access list isn't the one of a private folder. Only a
 // system where the list decides returns it.
 var ErrNotPrivate = errors.New("this system has no access list to check")
@@ -47,7 +52,7 @@ func Short(tb testing.TB) string {
 func Open(tb testing.TB, folder string) {
 	tb.Helper()
 
-	err := os.Chmod(folder, 0o755) // #nosec G302 -- A test of a folder for others.
+	err := os.Chmod(folder, openMode) // #nosec G302 -- A test of a folder for others.
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -68,4 +73,4 @@ func Rules(tb testing.TB, folder string) string {
 }
 
 // Private returns what Rules returns for a folder that only this user can open.
-func Private(testing.TB) string { return (fs.ModeDir | 0o700).String() }
+func Private(testing.TB) string { return (fs.ModeDir | privateMode).String() }
