@@ -1,0 +1,585 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package run_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
+	sdk "go.tbhb.dev/afakt/sdk/go"
+	"go.tbhb.dev/afakt/sdk/go/workloads"
+)
+
+const (
+	testWorkloadID = "workload_0123456789abcdefghjkmnpqrs"
+	testStartID    = "workload_start_0123456789abcdefghjkmnpqrs"
+	testImage      = "example.test/agent@sha256:" +
+		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	testProfile    = "claude-code:primary"
+	testSecretName = "work"
+)
+
+var (
+	errBrokenPipe = errors.New("broken pipe")
+	errNoWorker   = cli.NewCodeError("no-worker-fits", "no worker fits")
+	errStopFailed = cli.NewCodeError("server-unreachable", "server unreachable")
+)
+
+type fakeServer struct {
+	createErr    error
+	createEmpty  bool
+	onCreate     func()
+	stdout       string
+	stderr       string
+	followErr    error
+	followOpen   bool
+	starts       []*workloads.WorkloadStart
+	startIdx     int
+	readStartErr error
+	stopErr      error
+
+	logCalls    int
+	stopCalls   int
+	stopCtxLive bool
+	stoppedID   string
+	stoppedRun  string
+}
+
+func newFakeServer() *fakeServer {
+	return &fakeServer{
+		createErr:   nil,
+		createEmpty: false,
+		onCreate:    nil,
+		stdout:      "",
+		stderr:      "",
+		followErr:   nil,
+		followOpen:  false,
+		starts: []*workloads.WorkloadStart{
+			endedStart(workloads.WorkloadStartOutcomeSucceeded, 0, ""),
+		},
+		startIdx:     0,
+		readStartErr: nil,
+		stopErr:      nil,
+		logCalls:     0,
+		stopCalls:    0,
+		stopCtxLive:  false,
+		stoppedID:    "",
+		stoppedRun:   "",
+	}
+}
+
+func endedStart(
+	outcome workloads.WorkloadStartOutcome, exitCode int, reason string,
+) *workloads.WorkloadStart {
+	start := new(workloads.WorkloadStart)
+	start.Id = testStartID
+	start.WorkloadID = testWorkloadID
+	start.State = workloads.WorkloadStartStateEnded
+	start.Outcome = &outcome
+
+	if exitCode >= 0 {
+		code := exitCode
+		start.ExitCode = &code
+	}
+
+	if reason != "" {
+		start.Reason = &reason
+	}
+
+	return start
+}
+
+func (f *fakeServer) CreateWorkloadWithResponse(
+	_ context.Context, body workloads.CreateWorkloadJSONRequestBody, _ ...workloads.RequestEditorFn,
+) (*workloads.CreateWorkloadResponse, error) {
+	if f.createErr != nil {
+		return nil, f.createErr
+	}
+
+	if f.onCreate != nil {
+		f.onCreate()
+	}
+
+	resp := new(workloads.CreateWorkloadResponse)
+	if !f.createEmpty {
+		created := new(workloads.Workload)
+		created.Id = testWorkloadID
+		created.FirstStartID = testStartID
+		created.Spec = body
+		created.State = workloads.WorkloadStateWaiting
+		resp.JSON201 = created
+	}
+
+	return resp, nil
+}
+
+func (f *fakeServer) ReadWorkloadOutput(
+	context.Context, workloads.WorkloadID, workloads.StartID,
+	workloads.ReadWorkloadOutputParamsStream, *workloads.ReadWorkloadOutputParams,
+	...workloads.RequestEditorFn,
+) (*http.Response, error) {
+	return new(http.Response), nil
+}
+
+func (f *fakeServer) GetWorkloadStartWithResponse(
+	context.Context, workloads.WorkloadID, workloads.StartID, ...workloads.RequestEditorFn,
+) (*workloads.GetWorkloadStartResponse, error) {
+	if f.readStartErr != nil {
+		return nil, f.readStartErr
+	}
+
+	next := f.starts[f.startIdx]
+	if f.startIdx+1 < len(f.starts) {
+		f.startIdx++
+	}
+
+	resp := new(workloads.GetWorkloadStartResponse)
+	resp.JSON200 = next
+
+	return resp, nil
+}
+
+func (f *fakeServer) StopWorkloadStartWithResponse(
+	ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+	_ workloads.StopWorkloadStartJSONRequestBody, _ ...workloads.RequestEditorFn,
+) (*workloads.StopWorkloadStartResponse, error) {
+	f.stopCalls++
+	f.stopCtxLive = ctx.Err() == nil
+	f.stoppedID = id
+	f.stoppedRun = start
+
+	if f.stopErr != nil {
+		return nil, f.stopErr
+	}
+
+	resp := new(workloads.StopWorkloadStartResponse)
+	resp.JSON200 = endedStart(workloads.WorkloadStartOutcomeStopped, -1, "StoppedByUser")
+
+	return resp, nil
+}
+
+func fakeOps(fake *fakeServer) run.Operations {
+	return run.Operations{
+		CheckArgs:    nil,
+		BindFlags:    nil,
+		Create:       fakeCreate,
+		Screen:       func(out io.Writer) (io.Writer, func() error) { return out, func() error { return nil } },
+		Follow:       fakeFollow(fake),
+		ReadStart:    fakeReadStart,
+		StopStart:    fakeStopStart,
+		PollInterval: time.Millisecond,
+	}
+}
+
+func fakeCreate(
+	ctx context.Context, server run.Server, spec run.Spec,
+) (*workloads.Workload, error) {
+	resp, err := server.CreateWorkloadWithResponse(ctx, workloads.WorkloadSpec{
+		Type:      workloads.WorkloadSpecTypeJob,
+		Resources: workloads.WorkloadResources{Vcpus: spec.VCPUs, Memory: spec.Memory},
+		Containers: []workloads.WorkloadContainer{
+			{Name: "main", Image: spec.Image, Command: spec.Command},
+		},
+		LlmProfile:  nil,
+		Credentials: nil,
+	})
+	if err != nil {
+		return nil, serverfailure.ServerError(err)
+	}
+
+	if resp.JSON201 == nil {
+		return nil, serverfailure.AnswerError()
+	}
+
+	return resp.JSON201, nil
+}
+
+func fakeFollow(
+	fake *fakeServer,
+) func(context.Context, run.Server, string, string, time.Duration, io.Writer, io.Writer) error {
+	return func(
+		ctx context.Context, _ run.Server, _, _ string, _ time.Duration, out, errOut io.Writer,
+	) error {
+		fake.logCalls++
+
+		err := writeFakeStreams(fake, out, errOut)
+		if err != nil {
+			return err
+		}
+
+		if fake.followOpen {
+			<-ctx.Done()
+
+			return errors.Join(context.Cause(ctx))
+		}
+
+		return fake.followErr
+	}
+}
+
+func writeFakeStreams(fake *fakeServer, out, errOut io.Writer) error {
+	if fake.stdout != "" {
+		_, err := io.WriteString(out, fake.stdout)
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	if fake.stderr != "" {
+		_, err := io.WriteString(errOut, fake.stderr)
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	return nil
+}
+
+func fakeReadStart(
+	ctx context.Context, server run.Server, workloadID, startID string,
+) (*workloads.WorkloadStart, error) {
+	resp, err := server.GetWorkloadStartWithResponse(ctx, workloadID, startID)
+	if err != nil {
+		return nil, serverfailure.ServerError(err)
+	}
+
+	if resp.JSON200 == nil {
+		return nil, serverfailure.AnswerError()
+	}
+
+	return resp.JSON200, nil
+}
+
+func fakeStopStart(
+	ctx context.Context, server run.Server, workloadID, startID string,
+) (*workloads.WorkloadStart, error) {
+	resp, err := server.StopWorkloadStartWithResponse(
+		ctx, workloadID, startID,
+		workloads.StopWorkloadStartJSONRequestBody{TerminationGrace: nil},
+	)
+	if err != nil {
+		return nil, serverfailure.ServerError(err)
+	}
+
+	if resp.JSON200 == nil {
+		return nil, serverfailure.AnswerError()
+	}
+
+	return resp.JSON200, nil
+}
+
+func baseRequest(fake *fakeServer, out, errOut, errs io.Writer) run.Request {
+	return run.Request{
+		Spec: run.Spec{
+			Image:       testImage,
+			VCPUs:       2,
+			Memory:      "4GiB",
+			LLMProfile:  testProfile,
+			GitHubToken: testSecretName,
+			Command:     []string{"/bin/agent"},
+		},
+		Ops:          fakeOps(fake),
+		PollInterval: time.Millisecond,
+		Out:          out,
+		ErrOut:       errOut,
+		Errors:       errs,
+	}
+}
+
+func TestRunSuccessStreamsAndWaitsForEnd(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr, errs strings.Builder
+
+	claimed := new(workloads.WorkloadStart)
+	claimed.Id = testStartID
+	claimed.WorkloadID = testWorkloadID
+	claimed.State = workloads.WorkloadStartStateClaimed
+
+	fake := newFakeServer()
+	fake.stdout = "hello world\n"
+	fake.stderr = "note\n"
+	fake.starts = []*workloads.WorkloadStart{
+		claimed,
+		endedStart(workloads.WorkloadStartOutcomeSucceeded, 0, ""),
+	}
+
+	err := run.Run(t.Context(), fake, baseRequest(fake, &stdout, &stderr, &errs))
+	code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+	if code != 0 || stdout.String() != "hello world\n" || stderr.String() != "note\n" ||
+		errs.String() != "" || fake.stopCalls != 0 {
+		t.Fatalf("code %d, stdout %q, stderr %q, errs %q, stops %d",
+			code, stdout.String(), stderr.String(), errs.String(), fake.stopCalls)
+	}
+}
+
+type outcomeCase struct {
+	name     string
+	start    *workloads.WorkloadStart
+	missing  bool
+	wantCode int
+	wantErr  string
+}
+
+func outcomeCases() []outcomeCase {
+	return []outcomeCase{
+		{
+			name:     "child exit 7",
+			start:    endedStart(workloads.WorkloadStartOutcomeFailed, 7, ""),
+			missing:  false,
+			wantCode: 7,
+			wantErr:  "",
+		},
+		{
+			name:     "child exit 137 with missing output",
+			start:    endedStart(workloads.WorkloadStartOutcomeFailed, 137, ""),
+			missing:  true,
+			wantCode: 137,
+			wantErr:  "error: output-missing: Some output from the workload was lost.\n",
+		},
+		{
+			name:     "child exit 0 with missing output",
+			start:    endedStart(workloads.WorkloadStartOutcomeSucceeded, 0, ""),
+			missing:  true,
+			wantCode: 125,
+			wantErr:  "error: output-missing: Some output from the workload was lost.\n",
+		},
+		{
+			name:     "failed without exit code",
+			start:    endedStart(workloads.WorkloadStartOutcomeFailed, -1, "OutOfMemory"),
+			missing:  false,
+			wantCode: 125,
+			wantErr:  "error: workload-failed: workload ended with outcome Failed (reason: OutOfMemory)\n",
+		},
+	}
+}
+
+func TestRunOutcomesAndExitCodes(t *testing.T) {
+	t.Parallel()
+
+	errMissing := cli.NewCodeError("output-missing", "Some output from the workload was lost.")
+
+	for _, test := range outcomeCases() {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var stdout, stderr, errs strings.Builder
+
+			fake := newFakeServer()
+			fake.starts = []*workloads.WorkloadStart{test.start}
+
+			if test.missing {
+				fake.followErr = errMissing
+			}
+
+			err := run.Run(t.Context(), fake, baseRequest(fake, &stdout, &stderr, &errs))
+			code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+			if code != test.wantCode || errs.String() != test.wantErr || fake.stopCalls != 0 {
+				t.Errorf("code %d (want %d), errs %q (want %q), stops %d",
+					code, test.wantCode, errs.String(), test.wantErr, fake.stopCalls)
+			}
+		})
+	}
+}
+
+func TestRunCreateFailure(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name  string
+		setup func(*fakeServer)
+		want  string
+	}{
+		{
+			name:  "server refused",
+			setup: func(f *fakeServer) { f.createErr = errNoWorker },
+			want:  "error: no-worker-fits: no worker fits\n",
+		},
+		{
+			name:  "empty answer",
+			setup: func(f *fakeServer) { f.createEmpty = true },
+			want:  "error: server-answer: ",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var stdout, stderr, errs strings.Builder
+
+			fake := newFakeServer()
+			test.setup(fake)
+
+			err := run.Run(t.Context(), fake, baseRequest(fake, &stdout, &stderr, &errs))
+			code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+			if code != 125 || !strings.HasPrefix(errs.String(), test.want) ||
+				fake.logCalls != 0 || fake.stopCalls != 0 {
+				t.Errorf("code %d, errs %q, logs %d, stops %d",
+					code, errs.String(), fake.logCalls, fake.stopCalls)
+			}
+		})
+	}
+}
+
+func TestRunStopOnInterruptWhileStreaming(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var stdout, stderr, errs strings.Builder
+
+	fake := newFakeServer()
+	fake.followOpen = true
+
+	done := make(chan error, 1)
+
+	go func() {
+		done <- run.Run(ctx, fake, baseRequest(fake, &stdout, &stderr, &errs))
+	}()
+
+	time.Sleep(15 * time.Millisecond)
+	cancel()
+
+	err := <-done
+	code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+	if code != 2 || fake.stopCalls != 1 || !fake.stopCtxLive ||
+		fake.stoppedID != testWorkloadID || fake.stoppedRun != testStartID {
+		t.Errorf("code %d, stops %d, live %t, id %q, start %q, errs %q",
+			code, fake.stopCalls, fake.stopCtxLive, fake.stoppedID, fake.stoppedRun, errs.String())
+	}
+}
+
+func TestRunStopOnInterruptAfterCreate(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var stdout, stderr, errs strings.Builder
+
+	fake := newFakeServer()
+	fake.onCreate = cancel
+	fake.stopErr = errStopFailed
+
+	err := run.Run(ctx, fake, baseRequest(fake, &stdout, &stderr, &errs))
+	code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+	if code != 2 || fake.stopCalls != 1 || !fake.stopCtxLive || fake.logCalls != 0 ||
+		!strings.Contains(errs.String(), "warning: could not stop workload "+testWorkloadID) {
+		t.Errorf("code %d, stops %d, live %t, logs %d, errs %q",
+			code, fake.stopCalls, fake.stopCtxLive, fake.logCalls, errs.String())
+	}
+}
+
+// Only a create without an answer can have made a workload that nobody can stop.
+func TestRunCreateWithoutAnswer(t *testing.T) {
+	t.Parallel()
+
+	const (
+		unsure = "error: interrupted: the server may have created the workload; " +
+			"check afakt-next workload list\n"
+		refused = "error: no-worker-fits: no worker fits\n"
+	)
+
+	lost := fmt.Errorf("%w: %w", sdk.ErrUnknownResult, context.Canceled)
+
+	for _, test := range []struct {
+		name      string
+		interrupt bool
+		failure   error
+		code      int
+		want      string
+	}{
+		{"interrupted", true, lost, 2, unsure},
+		{"refused during an interrupt", true, errNoWorker, 125, refused},
+		{
+			"lost without an interrupt", false, sdk.ErrUnknownResult, 125,
+			"error: failure: " + sdk.ErrUnknownResult.Error() + "\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			var stdout, stderr, errs strings.Builder
+
+			fake := newFakeServer()
+			request := baseRequest(fake, &stdout, &stderr, &errs)
+			request.Ops.Create = func(
+				context.Context, run.Server, run.Spec,
+			) (*workloads.Workload, error) {
+				if test.interrupt {
+					cancel()
+				}
+
+				return nil, test.failure
+			}
+
+			err := run.Run(ctx, fake, request)
+			code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+			if code != test.code || errs.String() != test.want || fake.stopCalls != 0 {
+				t.Errorf("code %d, errs %q, stops %d", code, errs.String(), fake.stopCalls)
+			}
+
+			hinted := cli.Hint(err) == "afakt-next workload list"
+			if hinted != (test.want == unsure) {
+				t.Errorf("hint %q", cli.Hint(err))
+			}
+		})
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errBrokenPipe }
+
+func TestRunStopOnLostOutput(t *testing.T) {
+	t.Parallel()
+
+	var stderr, errs strings.Builder
+
+	fake := newFakeServer()
+	fake.stdout = "hi"
+
+	err := run.Run(t.Context(), fake, baseRequest(fake, failingWriter{}, &stderr, &errs))
+	code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+	if code != 125 || fake.stopCalls != 1 || !fake.stopCtxLive {
+		t.Errorf("code %d, stops %d, live %t, errs %q",
+			code, fake.stopCalls, fake.stopCtxLive, errs.String())
+	}
+}
+
+func TestRunStopOnReadStartError(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr, errs strings.Builder
+
+	fake := newFakeServer()
+	fake.readStartErr = errStopFailed
+
+	err := run.Run(t.Context(), fake, baseRequest(fake, &stdout, &stderr, &errs))
+	code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+	if code != 125 || fake.stopCalls != 1 || !fake.stopCtxLive {
+		t.Errorf("code %d, stops %d, live %t, errs %q",
+			code, fake.stopCalls, fake.stopCtxLive, errs.String())
+	}
+}

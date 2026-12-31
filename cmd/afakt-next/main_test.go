@@ -33,6 +33,7 @@ const (
 	e2eVersion      = "v1.2.3"
 	e2eVersionLine  = e2eVersion + "\n"
 	versionWord     = "version"
+	workloadWord    = "workload"
 	versionFlag     = "--" + versionWord
 	socketOption    = "--" + socketFlag
 	broken          = "broken"
@@ -606,21 +607,21 @@ func TestEndToEnd(t *testing.T) {
 	runner.mustRun("Profile claude-code:primary is ready.\n", "", "",
 		"llm", "profile", "create", "claude-code", "primary", "--secret", "primary-claude")
 	runner.mustRun(e2eWorkloadID+"\n", "", "",
-		"workload", "create",
+		workloadWord, "create",
 		"--image", e2eImage,
 		"--llm-profile", "claude-code:primary",
 		"--github-token", "work",
 		"--", "/bin/agent", "--hello")
 
-	code, viewOut, viewErr := runner.run("", "workload", "view", "--json", e2eWorkloadID)
+	code, viewOut, viewErr := runner.run("", workloadWord, "view", "--json", e2eWorkloadID)
 	if code != 0 ||
 		!strings.Contains(viewOut, `"schema_version":"v1"`) ||
 		!strings.Contains(viewOut, `"llmProfile":"claude-code:primary"`) {
 		t.Fatalf("workload view: exit %d, out %q, err %q", code, viewOut, viewErr)
 	}
 
-	runner.mustRun("hello world\n", "note\n", "", "workload", "logs", e2eWorkloadID)
-	runner.mustRun(e2eWorkloadID+" (Ended)\n", "", "", "workload", "stop", e2eWorkloadID)
+	runner.mustRun("hello world\n", "note\n", "", workloadWord, "logs", e2eWorkloadID)
+	runner.mustRun(e2eWorkloadID+" (Ended)\n", "", "", workloadWord, "stop", e2eWorkloadID)
 
 	assertNoLeak(t, standIn, runner, firstVal, secondVal)
 }
