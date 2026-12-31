@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package afakt
+package run
 
 import (
 	"context"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run"
+	module "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/signals"
 )
 
-// subscribe catches what reaches a run from the system it runs on, until the
+// Subscribe catches what reaches a run from the system it runs on, until the
 // caller calls what it returns.
-func subscribe(ctx context.Context) (run.Signals, func()) {
+func Subscribe(ctx context.Context) (Signals, func()) {
 	var driver signals.Driver
 
 	caught, stop := driver.Interrupts()
-	named := make(chan workloads.Signal, cap(caught))
+	named := make(chan module.Signal, cap(caught))
 	done := make(chan struct{})
 
 	go func() {
@@ -25,7 +24,7 @@ func subscribe(ctx context.Context) (run.Signals, func()) {
 			select {
 			case signal := <-caught:
 				select {
-				case named <- workloads.Signal(signal):
+				case named <- module.Signal(signal):
 				default: // A third signal means no more than the second.
 				}
 			case <-done:
@@ -36,7 +35,7 @@ func subscribe(ctx context.Context) (run.Signals, func()) {
 
 	hangup, stopHangup, hangsUp := driver.Hangup(ctx)
 
-	reaches := run.Signals{
+	reaches := Signals{
 		Interrupts: named, Gone: nil, TerminateMeansGone: driver.TerminateMeansGone(),
 	}
 	// Without a SIGHUP to catch, as under nohup, nothing says so.
