@@ -7,7 +7,7 @@ CREATE TABLE workload_content (
     project_id uuid NOT NULL,
     object_name text NOT NULL CONSTRAINT workload_content_object_name_check CHECK (length(object_name) BETWEEN 1 AND 255),
     object_nuid text CONSTRAINT workload_content_object_nuid_check CHECK (length(object_nuid) BETWEEN 1 AND 64),
-    start_id uuid NOT NULL CONSTRAINT workload_content_start_id_fkey REFERENCES workload_starts (id),
+    instance_id uuid NOT NULL CONSTRAINT workload_content_instance_id_fkey REFERENCES workload_instances (id),
     stream text NOT NULL CONSTRAINT workload_content_stream_check CHECK (stream IN ('stdout', 'stderr')),
     size bigint NOT NULL CONSTRAINT workload_content_size_check CHECK (size >= 0),
     digest text NOT NULL CONSTRAINT workload_content_digest_check CHECK (digest ~ '^sha256:[0-9a-f]{64}$'),
@@ -22,6 +22,6 @@ CREATE TABLE workload_content (
     CONSTRAINT workload_content_object_name_key UNIQUE (object_name)
 );
 
-CREATE INDEX workload_content_start_id_idx ON workload_content (start_id);
+CREATE INDEX workload_content_instance_id_idx ON workload_content (instance_id);
 CREATE INDEX workload_content_state_idx ON workload_content (state, id);
 CREATE INDEX workload_content_object_nuid_idx ON workload_content (object_nuid);

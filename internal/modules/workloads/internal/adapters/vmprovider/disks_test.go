@@ -28,13 +28,13 @@ import (
 )
 
 const (
-	aStartID     = "workload_start_01kc000000e008000000000001"
+	anInstanceID = "workload_instance_01kc000000e008000000000001"
 	profileOwner = "one"
 	fixtureImage = "alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 )
 
-func aStart() ManagedStart {
-	return ManagedStart{Start: aStartID, Reservation: 2, Attempt: 1}
+func anInstance() ManagedInstance {
+	return ManagedInstance{Instance: anInstanceID, Reservation: 2, Attempt: 1}
 }
 
 func managedProvider(t *testing.T) Provider {
@@ -110,12 +110,12 @@ func managedFolder(t *testing.T, provider Provider, workloadID string) string {
 
 	var record intent
 
-	record.ManagedStart, record.Workload = aStart(), workloadID
+	record.ManagedInstance, record.Workload = anInstance(), workloadID
 
 	err = errors.Join(
 		atomicfile.Create(filepath.Join(dir, ownerLock)),
 		writeBoot(dir, plan),
-		writeRecord(writer, dir, startRecord, record),
+		writeRecord(writer, dir, instanceRecord, record),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -124,15 +124,15 @@ func managedFolder(t *testing.T, provider Provider, workloadID string) string {
 	return dir
 }
 
-func onlyStart(t *testing.T, provider Provider) workloads.Folder {
+func onlyInstance(t *testing.T, provider Provider) workloads.Folder {
 	t.Helper()
 
-	found := provider.Starts(t.Context())
-	if len(found.Unread) != 0 || len(found.Starts) != 1 {
-		t.Fatalf("starts %+v, unread %v", found.Starts, found.Unread)
+	found := provider.Instances(t.Context())
+	if len(found.Unread) != 0 || len(found.Instances) != 1 {
+		t.Fatalf("instances %+v, unread %v", found.Instances, found.Unread)
 	}
 
-	return found.Starts[0]
+	return found.Instances[0]
 }
 
 func steps() []atomicfile.Step {
@@ -333,7 +333,7 @@ func TestCommandLinePrintable(t *testing.T) {
 func anIntent() workloads.Intent {
 	var intent workloads.Intent
 
-	intent.StartID, intent.Reservation = aStartID, aStart().Reservation
+	intent.InstanceID, intent.Reservation = anInstanceID, anInstance().Reservation
 	intent.WorkerID = "worker_01kc000000e008000000000001"
 	intent.WorkloadID, intent.Image = profileOwner, fixtureImage
 	_, intent.ImageDigest, _ = strings.Cut(fixtureImage, "@")
@@ -365,10 +365,11 @@ func TestIntend(t *testing.T) {
 	later.Reservation++
 
 	err := errors.Join(provider.Intend(first), provider.Intend(first))
-	start := onlyStart(t, provider)
+	instance := onlyInstance(t, provider)
 
-	if err != nil || !start.Unclaimed || start.WorkloadID != profileOwner || !start.Listed() {
-		t.Fatalf("intent: %v, %+v", err, start)
+	if err != nil || !instance.Unclaimed || instance.WorkloadID != profileOwner ||
+		!instance.Listed() {
+		t.Fatalf("intent: %v, %+v", err, instance)
 	}
 
 	checkIntendReplace(t, provider, first, later)
@@ -378,34 +379,34 @@ func checkIntendReplace(t *testing.T, provider Provider, first, later workloads.
 	t.Helper()
 
 	err := provider.Intend(later)
-	replaced := onlyStart(t, provider)
+	replaced := onlyInstance(t, provider)
 
 	if err != nil || replaced.Reservation != later.Reservation {
 		t.Fatalf("replaced: %v, %+v", err, replaced)
 	}
 
 	err = provider.Received(replaced, aReceipt(time.Time{}))
-	if err != nil || !errors.Is(provider.Intend(first), errOtherStart) {
+	if err != nil || !errors.Is(provider.Intend(first), errOtherInstance) {
 		t.Fatalf("an intent over a receipt: %v", err)
 	}
 
-	got := onlyStart(t, provider)
+	got := onlyInstance(t, provider)
 	if got.Reservation != later.Reservation || got.Unclaimed || !got.Unbooted || !got.Listed() {
 		t.Errorf("after the receipt: %+v", got)
 	}
 }
 
-// Safety: a folder holding a claimed start stays in what Scan reports until it
+// Safety: a folder holding a claimed instance stays in what Scan reports until it
 // is ended and answered.
-func TestClaimedStartStaysInScan(t *testing.T) {
+func TestClaimedInstanceStaysInScan(t *testing.T) {
 	t.Parallel()
 
-	provider, start := claimedStart(t, time.Time{})
-	if !start.Claimed || !start.Listed() {
-		t.Fatalf("claimed start: %+v", start)
+	provider, instance := claimedInstance(t, time.Time{})
+	if !instance.Claimed || !instance.Listed() {
+		t.Fatalf("claimed instance: %+v", instance)
 	}
 
-	err := provider.Cause(start, workloads.Cause{
+	err := provider.Cause(instance, workloads.Cause{
 		Reason: workloads.StoppedReason, At: time.Now(), Grace: 0,
 	})
 	if err != nil {
@@ -413,7 +414,7 @@ func TestClaimedStartStaysInScan(t *testing.T) {
 	}
 
 	// Ended (cause stored, machine gone) but not answered yet: still in Scan and Listed.
-	afterCause := onlyStart(t, provider)
+	afterCause := onlyInstance(t, provider)
 	if afterCause.Cause == nil || !afterCause.Gone || !afterCause.Listed() {
 		t.Fatalf("before answer: %+v", afterCause)
 	}
@@ -423,7 +424,7 @@ func TestClaimedStartStaysInScan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	afterAnswer := onlyStart(t, provider)
+	afterAnswer := onlyInstance(t, provider)
 	if afterAnswer.Answer != domain.EndedAnswer || afterAnswer.Listed() {
 		t.Fatalf("after answer: %+v", afterAnswer)
 	}
@@ -437,24 +438,24 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	deadline := time.Now().Add(time.Hour).UTC().Round(0)
 
 	err := provider.Intend(anIntent())
-	start := onlyStart(t, provider)
+	instance := onlyInstance(t, provider)
 	answer := aReceipt(deadline)
 	answer.Receipt.LLMProfile = "claude-code:primary"
 
-	err = errors.Join(err, provider.Received(start, answer), provider.Received(start, answer))
+	err = errors.Join(err, provider.Received(instance, answer), provider.Received(instance, answer))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	other := answer
 	other.Receipt.Deadline = deadline.Add(time.Second)
-	afterDeadline := provider.Received(start, other)
+	afterDeadline := provider.Received(instance, other)
 	other = answer
 	other.Receipt.LLMProfile = "claude-code:other"
-	afterProfile := provider.Received(start, other)
+	afterProfile := provider.Received(instance, other)
 	other = answer
 	other.Receipt.Command = []string{"false"}
-	afterCommand := provider.Received(start, other)
+	afterCommand := provider.Received(instance, other)
 
 	for _, rejection := range []error{afterDeadline, afterProfile, afterCommand} {
 		if !errors.Is(rejection, errOtherReceipt) {
@@ -462,14 +463,14 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 		}
 	}
 
-	ready, err := readDue(onlyStart(t, provider))
+	ready, err := readDue(onlyInstance(t, provider))
 	if err != nil || !ready.claim.Deadline.Equal(deadline) ||
 		!slices.Equal(ready.claim.Command, answer.Receipt.Command) ||
 		ready.claim.LLMProfile != answer.Receipt.LLMProfile {
 		t.Fatalf("receipt after repeated claims: %+v, %v", ready.claim, err)
 	}
 
-	checkClaimPlan(t, provider, start.Dir, ready, answer.Receipt)
+	checkClaimPlan(t, provider, instance.Dir, ready, answer.Receipt)
 }
 
 func checkClaimPlan(
@@ -569,11 +570,11 @@ func TestReceivedEnds(t *testing.T) {
 	} {
 		provider := managedProvider(t)
 		err := provider.Intend(anIntent())
-		err = errors.Join(err, provider.Received(onlyStart(t, provider), test.answer))
-		start := onlyStart(t, provider)
+		err = errors.Join(err, provider.Received(onlyInstance(t, provider), test.answer))
+		instance := onlyInstance(t, provider)
 
-		if err != nil || start.Cause == nil || start.Cause.Reason != test.reason {
-			t.Errorf("%s: %v, %+v", name, err, start)
+		if err != nil || instance.Cause == nil || instance.Cause.Reason != test.reason {
+			t.Errorf("%s: %v, %+v", name, err, instance)
 		}
 	}
 }
@@ -591,8 +592,8 @@ func TestReceivedFullDisk(t *testing.T) {
 
 		provider.records = failingRecord(claimRecord, step)
 
-		err = provider.Received(onlyStart(t, provider), aReceipt(time.Time{}))
-		if got := onlyStart(t, provider); err == nil || !got.Unclaimed {
+		err = provider.Received(onlyInstance(t, provider), aReceipt(time.Time{}))
+		if got := onlyInstance(t, provider); err == nil || !got.Unclaimed {
 			t.Errorf("%s: %v, %+v", step, err, got)
 		}
 	}
@@ -612,20 +613,20 @@ func TestPreparationReason(t *testing.T) {
 	}
 }
 
-func claimedStart(t *testing.T, deadline time.Time) (Provider, workloads.Folder) {
+func claimedInstance(t *testing.T, deadline time.Time) (Provider, workloads.Folder) {
 	t.Helper()
 
 	provider := managedProvider(t)
 
 	err := errors.Join(
 		provider.Intend(anIntent()),
-		provider.Received(onlyStart(t, provider), aReceipt(deadline)),
+		provider.Received(onlyInstance(t, provider), aReceipt(deadline)),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return provider, onlyStart(t, provider)
+	return provider, onlyInstance(t, provider)
 }
 
 type launches struct {
@@ -672,17 +673,17 @@ func TestBootFailsBeforeMarker(t *testing.T) {
 		"after marker":  {errFull, true, false, ""},
 		"shutting down": {context.Canceled, false, true, ""},
 	} {
-		provider, start := claimedStart(t, time.Time{})
+		provider, instance := claimedInstance(t, time.Time{})
 		boots := launches{count: 0, failure: test.failure}
 		launch := boots.launch
 
 		if test.marker {
 			launch = func(
-				ctx context.Context, start workloads.Folder, lock *files.Lock, ready due,
+				ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due,
 			) error {
-				write(t, start.Dir, markerRecord, "{}")
+				write(t, instance.Dir, markerRecord, "{}")
 
-				return boots.launch(ctx, start, lock, ready)
+				return boots.launch(ctx, instance, lock, ready)
 			}
 		}
 
@@ -691,8 +692,8 @@ func TestBootFailsBeforeMarker(t *testing.T) {
 			ctx = ended
 		}
 
-		err := provider.bootOnce(ctx, start, free, launch)
-		cause := storedCause(t, start.Dir)
+		err := provider.bootOnce(ctx, instance, free, launch)
+		cause := storedCause(t, instance.Dir)
 
 		if !errors.Is(err, test.failure) || cause != test.cause || boots.count != 1 {
 			t.Errorf("%s: %v, cause %q", name, err, cause)
@@ -713,49 +714,49 @@ func TestBootOnceRefuses(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		assertNoBoot(t, provider, onlyStart(t, provider), free, nil, "")
+		assertNoBoot(t, provider, onlyInstance(t, provider), free, nil, "")
 	})
 
 	t.Run("mismatched reservation", func(t *testing.T) {
 		t.Parallel()
 
-		provider, start := claimedStart(t, time.Time{})
-		stale := start
+		provider, instance := claimedInstance(t, time.Time{})
+		stale := instance
 		stale.Reservation++
-		assertNoBoot(t, provider, stale, free, errOtherStart, "")
+		assertNoBoot(t, provider, stale, free, errOtherInstance, "")
 
-		mismatchClaimReservation(t, provider, start)
-		assertNoBoot(t, provider, start, free, nil, "")
+		mismatchClaimReservation(t, provider, instance)
+		assertNoBoot(t, provider, instance, free, nil, "")
 	})
 
 	t.Run("expired deadline", func(t *testing.T) {
 		t.Parallel()
 
-		provider, start := claimedStart(t, time.Now().Add(-time.Second))
-		assertNoBoot(t, provider, start, free, nil, workloads.DeadlineReason)
+		provider, instance := claimedInstance(t, time.Now().Add(-time.Second))
+		assertNoBoot(t, provider, instance, free, nil, workloads.DeadlineReason)
 	})
 
 	t.Run("held lock", func(t *testing.T) {
 		t.Parallel()
 
-		provider, start := claimedStart(t, time.Time{})
-		hold(t, start.Dir)
-		assertNoBoot(t, provider, start, free, nil, "")
+		provider, instance := claimedInstance(t, time.Time{})
+		hold(t, instance.Dir)
+		assertNoBoot(t, provider, instance, free, nil, "")
 	})
 
 	t.Run("no room", func(t *testing.T) {
 		t.Parallel()
 
-		provider, start := claimedStart(t, time.Time{})
+		provider, instance := claimedInstance(t, time.Time{})
 		noRoom := func(context.Context) bool { return false }
-		assertNoBoot(t, provider, start, noRoom, nil, "")
+		assertNoBoot(t, provider, instance, noRoom, nil, "")
 	})
 }
 
 func assertNoBoot(
 	t *testing.T,
 	provider Provider,
-	start workloads.Folder,
+	instance workloads.Folder,
 	room func(context.Context) bool,
 	wantErr error,
 	wantCause string,
@@ -764,7 +765,7 @@ func assertNoBoot(
 
 	var boots launches
 
-	err := provider.bootOnce(t.Context(), start, room, boots.launch)
+	err := provider.bootOnce(t.Context(), instance, room, boots.launch)
 	if boots.count != 0 {
 		t.Fatalf("boots = %d, want 0", boots.count)
 	}
@@ -773,30 +774,30 @@ func assertNoBoot(
 		t.Fatalf("err = %v, want %v", err, wantErr)
 	}
 
-	if cause := storedCause(t, start.Dir); cause != wantCause {
+	if cause := storedCause(t, instance.Dir); cause != wantCause {
 		t.Fatalf("cause = %q, want %q", cause, wantCause)
 	}
 }
 
-func mismatchClaimReservation(t *testing.T, provider Provider, start workloads.Folder) {
+func mismatchClaimReservation(t *testing.T, provider Provider, instance workloads.Folder) {
 	t.Helper()
 
 	var claim claimed
 
-	_, err := readRecord(start.Dir, claimRecord, &claim)
+	_, err := readRecord(instance.Dir, claimRecord, &claim)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	claim.Reservation++
 
-	err = writeRecord(provider.records, start.Dir, claimRecord, claim)
+	err = writeRecord(provider.records, instance.Dir, claimRecord, claim)
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
-// Safety: over any order of crashes, failures, stops and a full disk, a start
+// Safety: over any order of crashes, failures, stops and a full disk, an instance
 // boots at most once.
 func TestBootOrders(t *testing.T) {
 	t.Parallel()
@@ -807,7 +808,7 @@ func TestBootOrders(t *testing.T) {
 		), 1, 8).Draw(run, "events")
 		step := rapid.SampledFrom(steps()).Draw(run, "step")
 
-		provider, start := claimedStart(t, time.Time{})
+		provider, instance := claimedInstance(t, time.Time{})
 		ended, cancel := context.WithCancel(t.Context())
 		cancel()
 
@@ -819,13 +820,13 @@ func TestBootOrders(t *testing.T) {
 		for _, event := range events {
 			switch event {
 			case "boot it":
-				_ = provider.bootOnce(t.Context(), start, free, boots.launch)
+				_ = provider.bootOnce(t.Context(), instance, free, boots.launch)
 			case "crashes":
-				_ = provider.bootOnce(ended, start, free, boots.launch)
+				_ = provider.bootOnce(ended, instance, free, boots.launch)
 			case "fails":
 				boots.failure = errFull
 			case "stop it":
-				_ = provider.Cause(start, workloads.Cause{
+				_ = provider.Cause(instance, workloads.Cause{
 					Reason: workloads.StoppedReason, At: time.Now(), Grace: 0,
 				})
 			case "full":
@@ -844,13 +845,13 @@ func TestBootOrders(t *testing.T) {
 func TestInputFile(t *testing.T) {
 	t.Parallel()
 
-	provider, start := claimedStart(t, time.Time{})
+	provider, instance := claimedInstance(t, time.Time{})
 
 	for _, step := range steps() {
 		provider.records = failingRecord(inputFile, step)
 
-		err := provider.Input(start, []byte("secret"))
-		if err == nil || onlyStart(t, provider).HasInput {
+		err := provider.Input(instance, []byte("secret"))
+		if err == nil || onlyInstance(t, provider).HasInput {
 			t.Fatalf("%s: %v", step, err)
 		}
 	}
@@ -858,27 +859,27 @@ func TestInputFile(t *testing.T) {
 	var writer atomicfile.Writer
 
 	provider.records = writer
-	err := provider.Input(start, []byte("secret"))
-	info, statErr := os.Stat(filepath.Join(start.Dir, inputFile))
+	err := provider.Input(instance, []byte("secret"))
+	info, statErr := os.Stat(filepath.Join(instance.Dir, inputFile))
 
 	if errors.Join(err, statErr) != nil || info == nil || info.Mode().Perm() != privateFile ||
-		!onlyStart(t, provider).HasInput {
+		!onlyInstance(t, provider).HasInput {
 		t.Fatalf("stored: %v, %v", err, statErr)
 	}
 
-	checkDropInput(t, provider, start)
+	checkDropInput(t, provider, instance)
 }
 
-func checkDropInput(t *testing.T, provider Provider, start workloads.Folder) {
+func checkDropInput(t *testing.T, provider Provider, instance workloads.Folder) {
 	t.Helper()
 
-	other := start
+	other := instance
 	other.Reservation++
 
-	err := errors.Join(provider.DropInput(start), provider.DropInput(start))
-	if err != nil || onlyStart(t, provider).HasInput ||
-		!errors.Is(provider.DropInput(other), errOtherStart) ||
-		!errors.Is(provider.Input(other, nil), errOtherStart) {
+	err := errors.Join(provider.DropInput(instance), provider.DropInput(instance))
+	if err != nil || onlyInstance(t, provider).HasInput ||
+		!errors.Is(provider.DropInput(other), errOtherInstance) ||
+		!errors.Is(provider.Input(other, nil), errOtherInstance) {
 		t.Errorf("dropped: %v", err)
 	}
 }

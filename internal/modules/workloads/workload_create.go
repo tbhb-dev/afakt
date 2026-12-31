@@ -6,15 +6,15 @@ package workloads
 import "time"
 
 // CreateWorkloadRequest is a project's request to create a workload and its first
-// start. Repeating a request key with the same values recovers the original IDs.
+// instance. Repeating a request key with the same values recovers the original IDs.
 type CreateWorkloadRequest struct {
 	ProjectID, Name, RequestKey string
 	TTL                         time.Duration
 	Spec                        JobSpec
 }
 
-// CreatedWorkload identifies a workload and its first start.
-type CreatedWorkload struct{ WorkloadID, StartID string }
+// CreatedWorkload identifies a workload and its first instance.
+type CreatedWorkload struct{ WorkloadID, InstanceID string }
 
 // JobSpec is the stored specification of a job.
 type JobSpec struct {

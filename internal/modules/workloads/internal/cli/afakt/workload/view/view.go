@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package view shows one workload and its first start.
+// Package view shows one workload and its first instance.
 package view
 
 import (
@@ -21,12 +21,12 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
-// StartReader reads one start of a workload.
-type StartReader interface {
-	GetWorkloadStartWithResponse(
-		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+// InstanceReader reads one instance of a workload.
+type InstanceReader interface {
+	GetWorkloadInstanceWithResponse(
+		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
 		editors ...workloads.RequestEditorFn,
-	) (*workloads.GetWorkloadStartResponse, error)
+	) (*workloads.GetWorkloadInstanceResponse, error)
 }
 
 // Server is what the command asks the server.
@@ -34,7 +34,7 @@ type Server interface {
 	GetWorkloadWithResponse(
 		ctx context.Context, id workloads.WorkloadID, editors ...workloads.RequestEditorFn,
 	) (*workloads.GetWorkloadResponse, error)
-	StartReader
+	InstanceReader
 }
 
 // Options is what the command gets from its program.
@@ -51,14 +51,14 @@ type Request struct {
 	Out    io.Writer
 }
 
-// Runner reads a workload and its first start and writes the result.
+// Runner reads a workload and its first instance and writes the result.
 type Runner func(context.Context, Server, Request) error
 
 // NewCmdView constructs the view command.
 func NewCmdView(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "view ID", "Show one workload"
-	cmd.Long = "Show one workload and its first start.\n\n" +
+	cmd.Long = "Show one workload and its first instance.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure."
 	cmd.Example = "  afakt workload view ID"
 	cmd.Args = cli.WrapArgs(cobra.ExactArgs(1))
@@ -100,24 +100,24 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	return run(ctx, server, request)
 }
 
-// ReadStart reads one start of a workload.
-func ReadStart(
-	ctx context.Context, server StartReader, workloadID, startID string,
-) (*workloads.WorkloadStart, error) {
-	startResp, err := server.GetWorkloadStartWithResponse(ctx, workloadID, startID)
+// ReadInstance reads one instance of a workload.
+func ReadInstance(
+	ctx context.Context, server InstanceReader, workloadID, instanceID string,
+) (*workloads.WorkloadInstance, error) {
+	instanceResp, err := server.GetWorkloadInstanceWithResponse(ctx, workloadID, instanceID)
 	if err != nil {
 		return nil, serverfailure.ServerError(err)
 	}
 
-	start := startResp.JSON200
-	if start == nil {
+	instance := instanceResp.JSON200
+	if instance == nil {
 		return nil, serverfailure.AnswerError()
 	}
 
-	return start, nil
+	return instance, nil
 }
 
-// Run reads the workload and its first start and writes them.
+// Run reads the workload and its first instance and writes them.
 func Run(ctx context.Context, server Server, request Request) error {
 	workloadResp, err := server.GetWorkloadWithResponse(ctx, request.ID)
 	if err != nil {
@@ -129,7 +129,7 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return serverfailure.AnswerError()
 	}
 
-	start, err := ReadStart(ctx, server, found.Id, found.FirstStartID)
+	instance, err := ReadInstance(ctx, server, found.Id, found.FirstInstanceID)
 	if err != nil {
 		return err
 	}
@@ -138,28 +138,32 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return errors.Join(cli.WriteJSON(request.Out, map[string]any{
 			"schema_version": "v1",
 			"workload":       found,
-			"start":          start,
+			"instance":       instance,
 		}))
 	}
 
-	return writeText(request.Out, found, start)
+	return writeText(request.Out, found, instance)
 }
 
-func writeText(out io.Writer, found *workloads.Workload, start *workloads.WorkloadStart) error {
+func writeText(
+	out io.Writer,
+	found *workloads.Workload,
+	instance *workloads.WorkloadInstance,
+) error {
 	table := tabwriter.NewWriter(out, 0, 0, 1, ' ', 0)
 	row := func(name, value string) { _, _ = fmt.Fprintf(table, "%s:\t%s\n", name, value) }
 
 	row("ID", cli.Escape(found.Id))
 	row("State", cli.Escape(string(found.State)))
 	writeOptional(row, "Reason", found.Reason)
-	row("First start", cli.Escape(found.FirstStartID))
-	row("Start state", cli.Escape(string(start.State)))
-	writeStartStatus(row, start)
+	row("First instance", cli.Escape(found.FirstInstanceID))
+	row("Instance state", cli.Escape(string(instance.State)))
+	writeInstanceStatus(row, instance)
 	writeSpec(row, found.Spec)
-	row("Stdout", cli.Escape(string(start.Stdout)))
-	row("Stderr", cli.Escape(string(start.Stderr)))
+	row("Stdout", cli.Escape(string(instance.Stdout)))
+	row("Stderr", cli.Escape(string(instance.Stderr)))
 
-	if start.OutputMissing {
+	if instance.OutputMissing {
 		row("Output missing", "yes")
 	}
 
@@ -172,13 +176,13 @@ func writeOptional(row func(string, string), label string, value *string) {
 	}
 }
 
-func writeStartStatus(row func(string, string), start *workloads.WorkloadStart) {
-	if start.Outcome != nil && *start.Outcome != "" {
-		row("Outcome", cli.Escape(string(*start.Outcome)))
+func writeInstanceStatus(row func(string, string), instance *workloads.WorkloadInstance) {
+	if instance.Outcome != nil && *instance.Outcome != "" {
+		row("Outcome", cli.Escape(string(*instance.Outcome)))
 	}
 
-	if start.ExitCode != nil {
-		row("Exit status", strconv.Itoa(*start.ExitCode))
+	if instance.ExitCode != nil {
+		row("Exit status", strconv.Itoa(*instance.ExitCode))
 	}
 }
 

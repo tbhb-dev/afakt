@@ -19,7 +19,7 @@ import (
 
 const (
 	testWorkloadID = "workload_1"
-	testStartID    = "workload_start_1"
+	testInstanceID = "workload_instance_1"
 )
 
 func options() (view.Options, *cobra.Command) {
@@ -92,7 +92,7 @@ func TestParsingAndErrors(t *testing.T) {
 
 type fakeServer struct {
 	workload *workloads.Workload
-	start    *workloads.WorkloadStart
+	instance *workloads.WorkloadInstance
 }
 
 func (f *fakeServer) GetWorkloadWithResponse(
@@ -104,18 +104,18 @@ func (f *fakeServer) GetWorkloadWithResponse(
 	return resp, nil
 }
 
-func (f *fakeServer) GetWorkloadStartWithResponse(
-	context.Context, workloads.WorkloadID, workloads.StartID, ...workloads.RequestEditorFn,
-) (*workloads.GetWorkloadStartResponse, error) {
-	resp := new(workloads.GetWorkloadStartResponse)
-	resp.JSON200 = f.start
+func (f *fakeServer) GetWorkloadInstanceWithResponse(
+	context.Context, workloads.WorkloadID, workloads.InstanceID, ...workloads.RequestEditorFn,
+) (*workloads.GetWorkloadInstanceResponse, error) {
+	resp := new(workloads.GetWorkloadInstanceResponse)
+	resp.JSON200 = f.instance
 
 	return resp, nil
 }
 
 func sampleFake() *fakeServer {
 	profile := "claude-code:primary"
-	outcome := workloads.WorkloadStartOutcomeSucceeded
+	outcome := workloads.WorkloadInstanceOutcomeSucceeded
 	exitCode := 0
 	creds := []workloads.WorkloadCredential{{
 		Name:                      "github",
@@ -128,7 +128,7 @@ func sampleFake() *fakeServer {
 
 	found := new(workloads.Workload)
 	found.Id = testWorkloadID
-	found.FirstStartID = testStartID
+	found.FirstInstanceID = testInstanceID
 	found.State = workloads.WorkloadStateExited
 	found.Spec = workloads.WorkloadSpec{
 		Type: workloads.WorkloadSpecTypeJob,
@@ -141,16 +141,16 @@ func sampleFake() *fakeServer {
 		Credentials: &creds,
 	}
 
-	start := new(workloads.WorkloadStart)
-	start.Id = testStartID
-	start.WorkloadID = testWorkloadID
-	start.State = workloads.WorkloadStartStateEnded
-	start.Outcome = &outcome
-	start.ExitCode = &exitCode
-	start.Stdout = workloads.WorkloadOutputStateComplete
-	start.Stderr = workloads.WorkloadOutputStateEmpty
+	instance := new(workloads.WorkloadInstance)
+	instance.Id = testInstanceID
+	instance.WorkloadID = testWorkloadID
+	instance.State = workloads.WorkloadInstanceStateEnded
+	instance.Outcome = &outcome
+	instance.ExitCode = &exitCode
+	instance.Stdout = workloads.WorkloadOutputStateComplete
+	instance.Stderr = workloads.WorkloadOutputStateEmpty
 
-	return &fakeServer{workload: found, start: start}
+	return &fakeServer{workload: found, instance: instance}
 }
 
 func TestRunPlain(t *testing.T) {
@@ -166,7 +166,7 @@ func TestRunPlain(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		testWorkloadID, "Exited", testStartID, "Ended", "Succeeded",
+		testWorkloadID, "Exited", testInstanceID, "Ended", "Succeeded",
 		"0", "4 vCPU, 6GiB", "workspace 64GiB, scratch 32GiB", "claude-code:primary", "github=work", "Complete", "Empty",
 	} {
 		if !strings.Contains(plainOut.String(), want) {
@@ -194,7 +194,7 @@ func TestRunJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if doc["schema_version"] != "v1" || doc["workload"] == nil || doc["start"] == nil {
+	if doc["schema_version"] != "v1" || doc["workload"] == nil || doc["instance"] == nil {
 		t.Errorf("json out: %s", jsonOut.String())
 	}
 }

@@ -149,7 +149,7 @@ func (c createOnly) CreateWorkload(
 
 	var record workloads.WorkloadRecord
 
-	record.ID, record.FirstStartID = cursor, "workload_start_01kc000000e008000000000001"
+	record.ID, record.FirstInstanceID = cursor, "workload_instance_01kc000000e008000000000001"
 	record.State = workloads.WorkloadWaiting
 	record.Spec = `{"type":"job","resources":{"vcpus":1,"memory":"2GiB",` +
 		`"disks":{"workspace":"64GiB","scratch":"16GiB"}},"containers":[]}`

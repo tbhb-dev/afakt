@@ -27,20 +27,24 @@ const (
 		"env":[{"name":"TOKEN","value":"` + envSecret + `"}]}]}`
 )
 
-// resolve records the digest of a start's image, as a later step will.
-func (l *lifecycle) resolve(ctx context.Context, t *testing.T, start, digest string) {
+// resolve records the digest of an instance's image, as a later step will.
+func (l *lifecycle) resolve(ctx context.Context, t *testing.T, instance, digest string) {
 	t.Helper()
 
-	_, err := l.database.ExecContext(ctx, "UPDATE workload_starts SET image_digest=$2 WHERE id=$1",
-		l.key("workload_start", start), digest)
+	_, err := l.database.ExecContext(
+		ctx,
+		"UPDATE workload_instances SET image_digest=$2 WHERE id=$1",
+		l.key("workload_instance", instance),
+		digest,
+	)
 	must(t, err)
 }
 
-func (l *lifecycle) describe(ctx context.Context, t *testing.T, start, document string) {
+func (l *lifecycle) describe(ctx context.Context, t *testing.T, instance, document string) {
 	t.Helper()
 
 	_, err := l.database.ExecContext(ctx, "UPDATE workloads SET spec=$2 WHERE id=$1",
-		l.key("workload", l.parents[start]), document)
+		l.key("workload", l.parents[instance]), document)
 	must(t, err)
 }
 
@@ -52,16 +56,16 @@ func checkPreparation(t *testing.T, fixture reservations) {
 
 	ctx := t.Context()
 	mine, other := fixture.worker(t), fixture.worker(t)
-	start := fixture.reserved(ctx, t, mine)
-	claim := mine.claim(start)
-	fixture.describe(ctx, t, start, privateSpec)
+	instance := fixture.reserved(ctx, t, mine)
+	claim := mine.claim(instance)
+	fixture.describe(ctx, t, instance, privateSpec)
 
 	_, err := fixture.records.Preparation(ctx, claim)
 	wantError(t, err, workloads.ErrImageNotResolved)
-	fixture.resolve(ctx, t, start, domain.Digest(nil))
+	fixture.resolve(ctx, t, instance, domain.Digest(nil))
 
 	want := workloads.Preparation{
-		WorkloadID:     fixture.parents[start],
+		WorkloadID:     fixture.parents[instance],
 		Image:          "example.test/tools:1",
 		ImageDigest:    domain.Digest(nil),
 		VCPUs:          specVCPUs,
@@ -81,8 +85,8 @@ func checkPreparation(t *testing.T, fixture reservations) {
 		claimWith(t, fixture.records, claim)
 	}
 
-	checkNextInstance(t, fixture, mine, start, want)
-	fixture.describe(ctx, t, start, `{"containers":"`+envSecret+`"}`)
+	checkNextInstance(t, fixture, mine, instance, want)
+	fixture.describe(ctx, t, instance, `{"containers":"`+envSecret+`"}`)
 
 	_, err = fixture.records.Preparation(ctx, claim)
 	if err == nil || strings.Contains(err.Error(), envSecret) {
@@ -90,19 +94,19 @@ func checkPreparation(t *testing.T, fixture reservations) {
 	}
 
 	// Without a digest, a refusal for the image would show that somebody looked.
-	start = fixture.reserved(ctx, t, mine)
-	older, run := mine.claim(start), mine.claim(start)
+	instance = fixture.reserved(ctx, t, mine)
+	older, run := mine.claim(instance), mine.claim(instance)
 	older.Reservation++
 	run.Run++
 
-	for _, refused := range []workloads.Claim{older, run, other.claim(start)} {
+	for _, refused := range []workloads.Claim{older, run, other.claim(instance)} {
 		_, err := fixture.records.Preparation(ctx, refused)
 		if !errors.Is(err, workloads.ErrClaimRefused) {
 			t.Errorf("%+v: got %v", refused, err)
 		}
 	}
 
-	_, err = fixture.records.Preparation(ctx, mine.claim(startPrefix+"z"))
+	_, err = fixture.records.Preparation(ctx, mine.claim(instancePrefix+"z"))
 	wantError(t, err, workloads.ErrWorkloadNotFound)
 }
 
@@ -113,13 +117,13 @@ func checkNextInstance(
 	t.Helper()
 
 	ctx := t.Context()
-	_, err := fixture.database.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
-		ended_at=created_at, outcome='stopped' WHERE id=$1`, fixture.key("workload_start", first))
+	_, err := fixture.database.ExecContext(ctx, `UPDATE workload_instances SET state='ended',
+		ended_at=created_at, outcome='stopped' WHERE id=$1`, fixture.key("workload_instance", first))
 	must(t, err)
 
 	// An ID that no other check uses.
-	next := "workload_start_01kd000000e008000000000001"
-	must(t, InsertStart(ctx, fixture.database, fixture.key("workload_start", next),
+	next := "workload_instance_01kd000000e008000000000001"
+	must(t, InsertInstance(ctx, fixture.database, fixture.key("workload_instance", next),
 		fixture.key("workload", fixture.parents[first]), "next", `["true"]`))
 	fixture.parents[next] = fixture.parents[first]
 	fixture.reserve(ctx, t, next, mine, claimNumber+1)
@@ -135,8 +139,8 @@ func checkNextInstance(
 		t.Errorf("the next instance got %+v, want %+v", got, want)
 	}
 
-	// What follows looks at the first start again.
-	_, err = fixture.database.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
-		ended_at=created_at, outcome='stopped' WHERE id=$1`, fixture.key("workload_start", next))
+	// What follows looks at the first instance again.
+	_, err = fixture.database.ExecContext(ctx, `UPDATE workload_instances SET state='ended',
+		ended_at=created_at, outcome='stopped' WHERE id=$1`, fixture.key("workload_instance", next))
 	must(t, err)
 }
