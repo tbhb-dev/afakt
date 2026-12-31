@@ -55,7 +55,7 @@ type liveServer struct {
 	address   string
 	handler   *http.ServeMux
 	caller    func(*http.Request) (httpserver.Caller, error)
-	serverLog record
+	serverLog *record
 
 	holdTokens atomic.Bool
 	held       chan struct{}
@@ -72,16 +72,19 @@ type liveServer struct {
 func newLiveServer(t *testing.T, clock *serverlinktest.Clock) *liveServer {
 	t.Helper()
 
+	var serverLog record
+
 	made := &liveServer{
 		t: t, clock: clock, authority: spiffetest.NewAuthority(t, serverDomain),
-		epoch: time.Now(), address: "", handler: nil, caller: nil, serverLog: record{},
+		epoch: time.Now(), address: "", handler: nil, caller: nil,
+		serverLog:  &serverLog,
 		holdTokens: atomic.Bool{}, held: make(chan struct{}, 8), release: make(chan struct{}),
 		mu: sync.Mutex{}, http: nil, cancel: nil, served: nil,
 		workloads: map[string]*liveEntry{}, issued: map[string]liveIssued{},
 	}
 
 	api, err := workloadapi.New(workloadapi.Deps{
-		Log: slog.New(slog.NewTextHandler(&made.serverLog, nil)),
+		Log: slog.New(slog.NewTextHandler(made.serverLog, nil)),
 		API: &workloadapi.API{
 			Proofs: made, Instances: made, Authority: made, VouchClock: made.wall,
 		},
@@ -94,10 +97,10 @@ func newLiveServer(t *testing.T, clock *serverlinktest.Clock) *liveServer {
 
 	mux := http.NewServeMux()
 	api.RegisterHTTP(mux)
-	mux.HandleFunc("POST /v1/llm/requests", made.checkLLM)
+	mux.HandleFunc("POST "+fixtureLLMPath, made.checkLLM)
 	made.handler = mux
 	made.caller = func(r *http.Request) (httpserver.Caller, error) {
-		if r.URL.Path == "/v1/llm/requests" {
+		if r.URL.Path == fixtureLLMPath {
 			return httpserver.Caller{ID: "llm"}, nil
 		}
 
@@ -110,7 +113,119 @@ func newLiveServer(t *testing.T, clock *serverlinktest.Clock) *liveServer {
 	return made
 }
 
+func (s *liveServer) Token(
+	ctx context.Context, authorization secrets.Bytes, audience identity.Audience,
+) (workloadapi.Proof, error) {
+	var none workloadapi.Proof
+
+	err := s.waitIfHeld(ctx, audience)
+	if err != nil {
+		return none, err
+	}
+
+	value := strings.TrimPrefix(string(authorization.Reveal()), "Bearer ")
+
+	s.mu.Lock()
+	known, found := s.issued[value]
+	s.mu.Unlock()
+
+	if !found || known.audience != audience || s.clock.Now() >= known.end {
+		return none, workloadapi.ErrProofRefused
+	}
+
+	_, err = spiffe.CheckWorkloadToken(
+		spiffe.NewSecret("Bearer "+value), s.authority.Domain,
+		spiffe.Service(audience), s.authority.TokenKeys(),
+	)
+	if err != nil {
+		return none, workloadapi.ErrProofRefused
+	}
+
+	return workloadapi.Proof{
+		WorkloadID: known.workloadID, Instance: known.instance, VouchedAt: known.vouched,
+	}, nil
+}
+
+func (s *liveServer) Current(
+	_ context.Context, workloadID string, _ int64,
+) (workloads.CurrentInstance, error) {
+	s.mu.Lock()
+	entry := s.workloads[workloadID]
+	s.mu.Unlock()
+
+	if entry == nil || entry.ended.Load() {
+		return workloads.CurrentInstance{}, workloads.ErrInstanceNotCurrent
+	}
+
+	return workloads.CurrentInstance{
+		ID: entry.instanceID, ProjectID: "project_1",
+		Stopped: false, ModelAccount: true, Credentials: nil,
+	}, nil
+}
+
+func (s *liveServer) Credentials(
+	_ context.Context, workloadID string, _ int64,
+) ([]workloads.Credential, error) {
+	s.mu.Lock()
+	entry := s.workloads[workloadID]
+	s.mu.Unlock()
+
+	if entry == nil || entry.ended.Load() {
+		return nil, workloads.ErrInstanceNotCurrent
+	}
+
+	return slices.Clone(entry.credentials), nil
+}
+
+func (*liveServer) RecordWorkspace(
+	context.Context, string, int64, workloads.WorkspaceStatus,
+) error {
+	return nil
+}
+
+func (s *liveServer) WorkloadToken(
+	_ context.Context, wanted identity.WorkloadToken,
+) (identity.Token, error) {
+	value, lifetime := s.mint(
+		wanted.WorkloadID, wanted.Instance, wanted.Audience, wanted.VouchedAt,
+	)
+
+	return identity.Token{
+		Value: secrets.NewBytes([]byte(value)), ID: "jti", ExpiresAt: time.Now().Add(lifetime),
+	}, nil
+}
+
+func (s *liveServer) WorkloadCertificate(
+	context.Context, string, secrets.Bytes,
+) (*x509.Certificate, error) {
+	s.t.Error("the supervisor asked for a certificate")
+
+	return nil, errDown
+}
+
+func (s *liveServer) TrustBundle(context.Context) ([]byte, error) {
+	return s.authority.Bundle(s.t).Marshal()
+}
+
 func (s *liveServer) wall() time.Time { return s.epoch.Add(s.clock.Now()) }
+
+func (s *liveServer) waitIfHeld(ctx context.Context, audience identity.Audience) error {
+	if audience != identity.AudienceWorkloadAPI || !s.holdTokens.Load() {
+		return nil
+	}
+
+	select {
+	case s.held <- struct{}{}:
+	default:
+	}
+
+	select {
+	case <-s.release:
+		return nil
+	case <-ctx.Done():
+		return errors.Join(ctx.Err())
+	}
+}
 
 func (s *liveServer) start() {
 	s.t.Helper()
@@ -130,14 +245,23 @@ func (s *liveServer) start() {
 	var startLog record
 
 	cert := s.authority.Server(s.t)
-	srv := httpserver.New(slog.New(slog.NewTextHandler(&startLog, nil)), s.handler, httpserver.Options{
-		Addresses: []string{addr},
-		TLS:       spiffe.WorkloadAPIConfig(func() (*tls.Certificate, error) { return cert, nil }),
-		Caller:    s.caller, StopLimit: time.Millisecond,
-	})
+	srv := httpserver.New(
+		slog.New(slog.NewTextHandler(&startLog, nil)),
+		s.handler,
+		httpserver.Options{
+			Addresses: []string{addr},
+			TLS: spiffe.WorkloadAPIConfig(
+				func() (*tls.Certificate, error) { return cert, nil },
+			),
+			Caller:    s.caller,
+			StopLimit: time.Millisecond,
+		},
+	)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	if err := srv.Start(ctx); err != nil {
+
+	err := srv.Start(ctx)
+	if err != nil {
 		cancel()
 		s.t.Fatal(err)
 	}
@@ -218,92 +342,6 @@ func (s *liveServer) mint(
 	s.mu.Unlock()
 
 	return value, lifetime
-}
-
-func (s *liveServer) Token(
-	ctx context.Context, authorization secrets.Bytes, audience identity.Audience,
-) (workloadapi.Proof, error) {
-	var none workloadapi.Proof
-
-	if audience == identity.AudienceWorkloadAPI && s.holdTokens.Load() {
-		select {
-		case s.held <- struct{}{}:
-		default:
-		}
-
-		select {
-		case <-s.release:
-		case <-ctx.Done():
-			return none, errors.Join(ctx.Err())
-		}
-	}
-
-	value := strings.TrimPrefix(string(authorization.Reveal()), "Bearer ")
-
-	s.mu.Lock()
-	known, found := s.issued[value]
-	s.mu.Unlock()
-
-	if !found || known.audience != audience || s.clock.Now() >= known.end {
-		return none, workloadapi.ErrProofRefused
-	}
-
-	if _, err := spiffe.CheckWorkloadToken(
-		spiffe.NewSecret("Bearer "+value), s.authority.Domain,
-		spiffe.Service(audience), s.authority.TokenKeys(),
-	); err != nil {
-		return none, workloadapi.ErrProofRefused
-	}
-
-	return workloadapi.Proof{
-		WorkloadID: known.workloadID, Instance: known.instance, VouchedAt: known.vouched,
-	}, nil
-}
-
-func (s *liveServer) Current(_ context.Context, workloadID string, _ int64) (workloads.CurrentInstance, error) {
-	s.mu.Lock()
-	entry := s.workloads[workloadID]
-	s.mu.Unlock()
-
-	if entry == nil || entry.ended.Load() {
-		return workloads.CurrentInstance{}, workloads.ErrInstanceNotCurrent
-	}
-
-	return workloads.CurrentInstance{ID: entry.instanceID, ProjectID: "project_1", ModelAccount: true}, nil
-}
-
-func (s *liveServer) Credentials(_ context.Context, workloadID string, _ int64) ([]workloads.Credential, error) {
-	s.mu.Lock()
-	entry := s.workloads[workloadID]
-	s.mu.Unlock()
-
-	if entry == nil || entry.ended.Load() {
-		return nil, workloads.ErrInstanceNotCurrent
-	}
-
-	return slices.Clone(entry.credentials), nil
-}
-
-func (*liveServer) RecordWorkspace(context.Context, string, int64, workloads.WorkspaceStatus) error {
-	return nil
-}
-
-func (s *liveServer) WorkloadToken(_ context.Context, wanted identity.WorkloadToken) (identity.Token, error) {
-	value, lifetime := s.mint(wanted.WorkloadID, uint64(wanted.Instance), wanted.Audience, wanted.VouchedAt)
-
-	return identity.Token{
-		Value: secrets.NewBytes([]byte(value)), ID: "jti", ExpiresAt: time.Now().Add(lifetime),
-	}, nil
-}
-
-func (s *liveServer) WorkloadCertificate(context.Context, string, secrets.Bytes) (*x509.Certificate, error) {
-	s.t.Error("the supervisor asked for a certificate")
-
-	return nil, errDown
-}
-
-func (s *liveServer) TrustBundle(context.Context) ([]byte, error) {
-	return s.authority.Bundle(s.t).Marshal()
 }
 
 func (s *liveServer) checkLLM(writer http.ResponseWriter, request *http.Request) {
