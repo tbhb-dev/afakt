@@ -17,4 +17,7 @@ type ServerKeys interface {
 	ReadServerKey(ctx context.Context, name string) (Bytes, error)
 	// DeleteServerKey deletes the key. A name without one is no error.
 	DeleteServerKey(ctx context.Context, name string) error
+	// ListServerKeys returns the names that have a key, so that the server finds one that
+	// an interrupted change left.
+	ListServerKeys(ctx context.Context) ([]string, error)
 }

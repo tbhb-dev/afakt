@@ -19,7 +19,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 )
 
-func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *moduleHooks) error {
+func registerWorkloads(
+	deps moduleDeps, grants secrets.WorkloadGrants, hooks *moduleHooks,
+) (*workloadsserver.Module, error) {
 	log := deps.log.With("module", "workloads")
 
 	ctx, cancel := context.WithTimeout(context.Background(), httpserver.Timeout)
@@ -31,24 +33,24 @@ func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *mo
 		Version: deps.version, Log: log,
 	})
 	if err != nil {
-		return fmt.Errorf("build workloads module: %w", err)
+		return nil, fmt.Errorf("build workloads module: %w", err)
 	}
 
 	worker, err := workerapi.NewHandler(workerapi.Deps{
 		Workloads: workerReports{Module: module}, Log: log,
 	})
 	if err != nil {
-		return fmt.Errorf("build worker routes: %w", err)
+		return nil, fmt.Errorf("build worker routes: %w", err)
 	}
 
 	workload, err := workloadapi.New(workloadapi.Deps{Claims: module.Claims(), Log: log})
 	if err != nil {
-		return fmt.Errorf("build workload credential routes: %w", err)
+		return nil, fmt.Errorf("build workload credential routes: %w", err)
 	}
 
 	err = registerPeopleRoutes(deps, module, log)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	worker.RegisterHTTP(deps.linkMux)
@@ -56,9 +58,10 @@ func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *mo
 	workload.RegisterHTTP(deps.linkMux)
 
 	hooks.linkWatches = append(hooks.linkWatches, workerapi.ReportRoute)
+	hooks.apiLimits = map[string]int64{workloadsapi.InputRoute: workloadsapi.InputLimit}
 	hooks.runners = append(hooks.runners, module.Run)
 
-	return nil
+	return module, nil
 }
 
 // registerPeopleRoutes adds the routes of workloads and of workers for people and

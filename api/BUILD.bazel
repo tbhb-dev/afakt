@@ -133,6 +133,7 @@ go_library(
     # keep: the schemas are files of other packages, which Gazelle can't list.
     embedsrcs = [
         # keep
+        "//api/agents/v1:files",
         "//api/common/v1:files",
         "//api/worker/v1:files",
         "//api/workers/v1:files",
