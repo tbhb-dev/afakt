@@ -70,7 +70,7 @@ If the supervisor can't connect, it sends a 503. A connection that opens but [st
 
 When the server shuts down and closes the connection, pending requests end with a connection error. A caller reading an answer sees it break off. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
 
-In `afakt-workload-next`, a short restart of the server keeps the workload running while the supervisor renews its tokens. If the server stays away until the supervisor's token runs out, the supervisor ends the proxy and virtual machine with `token-expired` until worker reissue is built ([the supervisor can't renew its token](supervisor-token-not-renewed.md)).
+`afakt-workload-next` keeps a workload running across a short server restart while renewing its tokens. During an outage longer than the supervisor's token, `afakt-workload-next` ends the proxy and virtual machine with `token-expired` until a later change adds worker reissue ([the supervisor can't renew its token](supervisor-token-not-renewed.md)).
 
 Claude Code tries 10 more times, and waits longer before each try:
 

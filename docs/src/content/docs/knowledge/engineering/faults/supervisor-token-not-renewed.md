@@ -59,7 +59,7 @@ A supervisor's token for the workload API lasts 15 minutes, and its proxy's toke
 
 ## Effect
 
-While the supervisor's own token still works, the workload's containers run on, and renewal recovers once the server returns. If the server ends the instance or stays away until the supervisor's token runs out or is refused, the supervisor kills the proxy at once so credentials leave memory, ends the virtual machine without grace, and records `instance-ended` or `token-expired` for the worker. Severity is 3, because an agent can give up in the meantime or lose work after a long outage.
+While the supervisor's own token still works, the workload's containers run on, and renewal recovers once the server returns. When the server ends the instance or the supervisor's token fails renewal, the supervisor kills the proxy at once so credentials leave memory and ends the virtual machine without grace. It then records `instance-ended` or `token-expired` for the worker. Severity is 3, because an agent can give up in the meantime or lose work after a long outage.
 
 ## Cause
 
@@ -77,15 +77,15 @@ The supervisor renews its token about halfway through its lifetime, and asks for
 
 ## Detection
 
-The supervisor writes a line that starts with `renew the workload's identity:` and says what failed, such as `the server didn't answer` or `the supervisor's token ran out or was refused`. It never quotes a token or an answer. For a connection that fails, the line starts with `connect to the server:`, once for each outage. When the token runs out, the instance's end record carries `token-expired`.
+The supervisor writes a line that starts with `renew the workload's identity:` and says what failed, such as `the server didn't answer` or `the supervisor's token ran out or was refused`. It never quotes a token or an answer. For a connection that fails, the line starts with `connect to the server:`, once for each outage. When the token runs out, the instance's end record holds `token-expired`.
 
 ## Handling
 
 ### What afakt does
 
-It tries again after 1 second, and then after twice as long each time, up to 1 minute, each with a random part. A new connection to the server, a new connection of the worker, and the first refusal after a success start these waits over. A new connection doesn't, if the server has refused each request and no connection attempt has failed.
+Renewal retries start at 1 second. Each failed try doubles the wait up to 1 minute, minus a random part. A new connection to the server or a new worker connection resets these waits, and the first refusal after a success resets them too. A new connection doesn't reset them when the server refused every request and no dial failed.
 
-After a refusal, or when the token has run out, the supervisor logs `the supervisor's token ran out or was refused` once, kills the proxy at once, ends the virtual machine without grace, and records `token-expired`. Once the server says that the instance has ended, it kills the proxy, ends the virtual machine without grace, records `instance-ended`, asks no more, and gives out no token.
+When the token runs out or the server refuses it, the supervisor logs `the supervisor's token ran out or was refused` once. It kills the proxy at once and ends the virtual machine without grace, recording `token-expired`. If the server says that the instance has ended, the supervisor kills the proxy and destroys the virtual machine without grace. It records `instance-ended` and hands out no more tokens.
 
 ### What to do
 
@@ -93,4 +93,4 @@ Start the server again before the supervisor's token runs out. Nobody has to sig
 
 ### Not built yet
 
-No worker answers the supervisor's reissue question over the control socket yet, so an outage longer than the supervisor's token ends the instance instead of continuing. On Windows, `proxyproc` can't pass connected server sockets yet, so the supervisor renews its own token without a proxy server link.
+The worker doesn't handle the supervisor's reissue request over the control socket yet. An outage longer than the supervisor's token ends the instance instead of continuing. On Windows, `proxyproc` can't pass connected server sockets yet. The supervisor still renews its own token there without a proxy server link.
