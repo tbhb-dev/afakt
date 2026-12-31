@@ -36,6 +36,9 @@ type Deps struct {
 	Keys secrets.ServerKeys
 	// Hold is what the server holds of its database.
 	Hold ownership.Hold
+	// Now is the clock of certificates and tokens. Nil means [time.Now].
+	//exhaustruct:optional
+	Now func() time.Time
 }
 
 // Module is the module of identity in the server.
@@ -53,9 +56,14 @@ func New(deps Deps) (*Module, error) {
 		return nil, fmt.Errorf("set up identity: %w", err)
 	}
 
+	now := deps.Now
+	if now == nil {
+		now = time.Now
+	}
+
 	return &Module{issuer: app.New(app.Deps{
 		Records: store.New(deps.DB), Keys: deps.Keys, PKI: pki.PKI{}, Lock: deps.Hold.Lock,
-		DeploymentID: deps.DeploymentID, TrustDomain: deps.Config.TrustDomain, Now: time.Now,
+		DeploymentID: deps.DeploymentID, TrustDomain: deps.Config.TrustDomain, Now: now,
 	})}, nil
 }
 
