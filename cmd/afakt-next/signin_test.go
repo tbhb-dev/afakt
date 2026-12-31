@@ -104,7 +104,7 @@ func serveWhileTyping(t *testing.T, listener net.Listener, keyboard io.Writer) {
 
 		_, _ = io.WriteString(answer, "{}")
 	}
-	server := httptest.NewUnstartedServer(http.HandlerFunc(handle))
+	server := httptest.NewUnstartedServer(accepted(handle))
 	_ = server.Listener.Close()
 	server.Listener = listener
 	server.Start()
