@@ -16,7 +16,7 @@ import (
 // AddIntegration returns the integration of a project and a connection, which
 // it inserts if there's none.
 func (s *Store) AddIntegration(
-	ctx context.Context, projectID string, connection forge.Connection, stamp app.Stamp,
+	ctx context.Context, projectID string, connection forge.Connection, attribution app.Attribution,
 ) (forge.Integration, error) {
 	integration := forge.Integration{
 		ID: "", ProjectID: projectID,
@@ -28,7 +28,7 @@ func (s *Store) AddIntegration(
 		return forge.Integration{}, fmt.Errorf("reach the database: %w", err)
 	}
 
-	identifier, key, idErr := s.newID(forge.IntegrationKind, stamp)
+	identifier, key, idErr := s.newID(forge.IntegrationKind, attribution)
 	project, projectErr := s.db.ID(history.Project.IDPrefix(), projectID)
 	provider, providerErr := s.db.ID(forge.ProviderKind.IDPrefix(), connection.ProviderID)
 	connectionKey, connectionErr := s.db.ID(forge.ConnectionKind.IDPrefix(), connection.ID)
@@ -43,7 +43,7 @@ func (s *Store) AddIntegration(
 		VALUES ($1,$2,$3,$4,$5,$6)
 		ON CONFLICT (project_id, forge_installation_id) DO NOTHING RETURNING id`
 
-	at := s.db.TimeValue(stamp.At)
+	at := s.db.TimeValue(attribution.At)
 
 	isNew, err := inserted(ctx, transaction, insert, key, at, at, project, connectionKey, provider)
 	if err != nil {
@@ -55,7 +55,7 @@ func (s *Store) AddIntegration(
 
 		return integration, s.record(ctx, revision(forge.IntegrationKind, identifier, projectID, 1,
 			history.Field{Name: "forgeProviderID", Value: connection.ProviderID},
-			history.Field{Name: "forgeConnectionID", Value: connection.ID}), stamp)
+			history.Field{Name: "forgeConnectionID", Value: connection.ID}), attribution)
 	}
 
 	// A new statement sees what another transaction has just committed.

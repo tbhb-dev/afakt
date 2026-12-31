@@ -33,12 +33,12 @@ type RepositoryStore interface {
 	// AddIntegration returns the integration of a project and a connection,
 	// which it inserts if there's none.
 	AddIntegration(
-		ctx context.Context, projectID string, connection forge.Connection, stamp Stamp,
+		ctx context.Context, projectID string, connection forge.Connection, attribution Attribution,
 	) (forge.Integration, error)
 	// AddRepository inserts a repository of an integration. If a project has it
 	// already, it returns a forge.TakenError.
 	AddRepository(
-		ctx context.Context, integration forge.Integration, wanted forge.NewRepository, stamp Stamp,
+		ctx context.Context, integration forge.Integration, wanted forge.NewRepository, attribution Attribution,
 	) error
 	// FindRepository reads by the forge's address, in its one spelling.
 	FindRepository(ctx context.Context, forgeAddress, externalID string) (forge.Repository, error)
@@ -76,7 +76,7 @@ func (r *Repositories) Add(
 	var repository forge.Repository
 
 	// The history has the operator, who is the only one to add a repository.
-	change := stamp(r.now, history.Operator)
+	change := newAttribution(r.now, history.Operator)
 
 	err = r.store.InTx(ctx, func(ctx context.Context) error {
 		repository, err = r.add(ctx, projectID, wanted, change)
@@ -131,7 +131,7 @@ func (r *Repositories) project(ctx context.Context, projectID string) (string, e
 // add runs inside the transaction. The integration comes before the repository
 // in every add, so that two adds don't wait for each other.
 func (r *Repositories) add(
-	ctx context.Context, projectID string, wanted forge.NewRepository, change Stamp,
+	ctx context.Context, projectID string, wanted forge.NewRepository, change Attribution,
 ) (forge.Repository, error) {
 	connection, err := r.store.LockConnection(
 		ctx, wanted.ForgeAddress, wanted.ConnectionExternalID,

@@ -18,7 +18,7 @@ type ConnectionStore interface {
 	// its ID at the forge. Of one that's there, it updates the account's name and
 	// the state. It writes history and an event only for what changed.
 	SaveConnection(
-		ctx context.Context, connection forge.Connection, stamp Stamp,
+		ctx context.Context, connection forge.Connection, attribution Attribution,
 	) (forge.Connection, error)
 }
 

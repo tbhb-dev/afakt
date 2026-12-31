@@ -19,10 +19,10 @@ import (
 // its ID at the forge. Of one that's there, it updates the account's name and
 // the state. It writes history and an event only for what changed.
 func (s *Store) SaveConnection(
-	ctx context.Context, connection forge.Connection, stamp app.Stamp,
+	ctx context.Context, connection forge.Connection, attribution app.Attribution,
 ) (forge.Connection, error) {
 	err := s.InTx(ctx, func(ctx context.Context) error {
-		return s.saveConnection(ctx, &connection, stamp)
+		return s.saveConnection(ctx, &connection, attribution)
 	})
 	if err != nil {
 		return forge.Connection{}, fmt.Errorf("write connection: %w", err)
@@ -33,7 +33,7 @@ func (s *Store) SaveConnection(
 
 // saveConnection sets the connection's ID.
 func (s *Store) saveConnection(
-	ctx context.Context, connection *forge.Connection, stamp app.Stamp,
+	ctx context.Context, connection *forge.Connection, attribution app.Attribution,
 ) error {
 	transaction, err := s.db.Tx(ctx)
 	if err != nil {
@@ -45,7 +45,7 @@ func (s *Store) saveConnection(
 		return err
 	}
 
-	identifier, key, err := s.newID(forge.ConnectionKind, stamp)
+	identifier, key, err := s.newID(forge.ConnectionKind, attribution)
 	if err != nil {
 		return err
 	}
@@ -55,7 +55,7 @@ func (s *Store) saveConnection(
 		VALUES ($1,$2,$3,$4,$5,$6,$7)
 		ON CONFLICT (forge_provider_id, external_id) DO NOTHING RETURNING id`
 
-	at := s.db.TimeValue(stamp.At)
+	at := s.db.TimeValue(attribution.At)
 
 	isNew, err := inserted(ctx, transaction, insert, key, at, at,
 		providerKey, connection.ExternalID, connection.Account, connection.State)
@@ -64,7 +64,7 @@ func (s *Store) saveConnection(
 	}
 
 	if !isNew {
-		return s.updateConnection(ctx, transaction, providerKey, connection, stamp)
+		return s.updateConnection(ctx, transaction, providerKey, connection, attribution)
 	}
 
 	connection.ID = identifier
@@ -73,7 +73,7 @@ func (s *Store) saveConnection(
 		history.Field{Name: "forgeProviderID", Value: connection.ProviderID},
 		history.Field{Name: "externalID", Value: connection.ExternalID},
 		history.Field{Name: "accountName", Value: connection.Account},
-		history.Field{Name: "state", Value: string(connection.State)}), stamp)
+		history.Field{Name: "state", Value: string(connection.State)}), attribution)
 }
 
 // providerKey returns the form of a provider's ID that the database keeps.
@@ -103,7 +103,7 @@ func (s *Store) providerKey(
 // take turns and each has a revision of its own.
 func (s *Store) updateConnection(
 	ctx context.Context, transaction database.Querier, providerKey string,
-	connection *forge.Connection, stamp app.Stamp,
+	connection *forge.Connection, attribution app.Attribution,
 ) error {
 	old := *connection
 
@@ -139,13 +139,13 @@ func (s *Store) updateConnection(
 		SET updated_at=$1, revision=$2, account_name=$3, state=$4 WHERE id=$5`
 
 	_, err = transaction.ExecContext(ctx, update,
-		s.db.TimeValue(stamp.At), number, connection.Account, connection.State, key)
+		s.db.TimeValue(attribution.At), number, connection.Account, connection.State, key)
 	if err != nil {
 		return fmt.Errorf("update connection: %w", err)
 	}
 
 	return s.record(ctx,
-		revision(forge.ConnectionKind, connection.ID, "", number, changed...), stamp)
+		revision(forge.ConnectionKind, connection.ID, "", number, changed...), attribution)
 }
 
 // lockConnection reads the connection of a provider by its ID at the

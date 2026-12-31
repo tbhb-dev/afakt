@@ -19,14 +19,17 @@ import (
 // is in one project only: if a project has it already, it returns a
 // [forge.TakenError].
 func (s *Store) AddRepository(
-	ctx context.Context, integration forge.Integration, wanted forge.NewRepository, stamp app.Stamp,
+	ctx context.Context,
+	integration forge.Integration,
+	wanted forge.NewRepository,
+	attribution app.Attribution,
 ) error {
 	transaction, err := s.db.Tx(ctx)
 	if err != nil {
 		return fmt.Errorf("reach the database: %w", err)
 	}
 
-	identifier, key, idErr := s.newID(forge.RepositoryKind, stamp)
+	identifier, key, idErr := s.newID(forge.RepositoryKind, attribution)
 	project, projectErr := s.db.ID(history.Project.IDPrefix(), integration.ProjectID)
 	integrated, integrationErr := s.db.ID(forge.IntegrationKind.IDPrefix(), integration.ID)
 	provider, providerErr := s.db.ID(forge.ProviderKind.IDPrefix(), integration.ProviderID)
@@ -41,7 +44,7 @@ func (s *Store) AddRepository(
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		ON CONFLICT (forge_address, external_id) DO NOTHING RETURNING id`
 
-	at := s.db.TimeValue(stamp.At)
+	at := s.db.TimeValue(attribution.At)
 
 	isNew, err := inserted(ctx, transaction, insert, key, at, at, wanted.ForgeAddress,
 		wanted.ExternalID, project, integrated, provider, wanted.Name, wanted.Address)
@@ -57,7 +60,7 @@ func (s *Store) AddRepository(
 		history.Field{Name: "integrationID", Value: integration.ID},
 		history.Field{Name: "externalID", Value: wanted.ExternalID},
 		history.Field{Name: "name", Value: wanted.Name},
-		history.Field{Name: "address", Value: wanted.Address}), stamp)
+		history.Field{Name: "address", Value: wanted.Address}), attribution)
 }
 
 // taken is the refusal of a repository that a project has already. It reads in a

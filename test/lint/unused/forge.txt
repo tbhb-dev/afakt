@@ -7,7 +7,7 @@ internal/modules/forge/internal/app/provider.go Providers.Save
 internal/modules/forge/internal/app/provider.go NewProviders
 internal/modules/forge/internal/app/connection.go Connections.Save
 internal/modules/forge/internal/app/connection.go NewConnections
-internal/modules/forge/internal/app/stamp.go saveSynced
+internal/modules/forge/internal/app/save_synced.go saveSynced
 internal/modules/forge/internal/domain/provider.go NormalizeProvider
 internal/modules/forge/internal/domain/connection.go NormalizeConnection
 internal/modules/forge/internal/store/provider_repo.go Store.SaveProvider
@@ -27,7 +27,7 @@ internal/modules/forge/internal/app/repository.go Repositories.Add
 internal/modules/forge/internal/app/repository.go Repositories.Find
 internal/modules/forge/internal/app/repository.go Repositories.add
 internal/modules/forge/internal/app/repository.go Repositories.project
-internal/modules/forge/internal/app/stamp.go stamp
+internal/modules/forge/internal/app/attribution.go newAttribution
 internal/modules/forge/internal/domain/address.go ParseAddress
 internal/modules/forge/internal/domain/address.go canonicalHost
 internal/modules/forge/internal/domain/address.go canonicalPort
