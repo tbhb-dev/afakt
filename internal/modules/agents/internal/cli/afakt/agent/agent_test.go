@@ -207,6 +207,36 @@ func TestResultJSON(t *testing.T) {
 	}
 }
 
+// Only a success ends with status 0.
+func TestStatus(t *testing.T) {
+	t.Parallel()
+
+	for how, code := range map[string]string{
+		`"outcome":"Failed","reason":"HarnessFailed","exitCode":0`:  "launch-failed",
+		`"outcome":"TimedOut","reason":"TimeLimit","exitCode":null`: "launch-timed-out",
+		`"outcome":"Lost","reason":"ExitUnknown","exitCode":null`:   "launch-lost",
+		succeeded: "",
+	} {
+		server := new(standIn)
+		server.read = func(writer http.ResponseWriter, _ int) { ended(writer, how, "out", "err") }
+		address := serve(t, server)
+
+		want := 0
+		if code != "" {
+			want = 1
+		}
+
+		for _, args := range [][]string{asks(launchID)} {
+			status, out, errOut := invoke(t, address, args...)
+			said := strings.Contains(errOut, "err\nerror: "+code+": ")
+
+			if status != want || out != "out" || said != (code != "") {
+				t.Errorf("%s %v: status %d, out %q, err %q", how, args[1], status, out, errOut)
+			}
+		}
+	}
+}
+
 // A launch that still runs gives no result, and result says so.
 func TestResultRunning(t *testing.T) {
 	t.Parallel()
@@ -276,5 +306,18 @@ func TestResultArgument(t *testing.T) {
 			!strings.HasPrefix(errOut, "error: usage: ") || strings.Contains(errOut, "made-up") {
 			t.Errorf("%v: status %d, %q", args, status, errOut)
 		}
+	}
+}
+
+// Without a server, result says so.
+func TestNoServer(t *testing.T) {
+	t.Parallel()
+
+	answering := httptest.NewServer(http.NotFoundHandler())
+	answering.Close()
+
+	status, _, errOut := invoke(t, answering.URL, asks(launchID)...)
+	if status != 1 || !strings.HasPrefix(errOut, "error: server-unreachable: ") {
+		t.Errorf("result: status %d, %q", status, errOut)
 	}
 }
