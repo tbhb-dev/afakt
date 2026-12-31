@@ -213,7 +213,7 @@ These steps are for a server on a Mac or Linux outside the Docker deployment. Fo
 
 The plan is that `afaktup` installs the server and the [watchdog](../architecture/fdir/watchdog.md) as services. Nobody has decided whether the log should say that a reply had the wrong form, or whether a slow service manager should keep the count of misses.
 
-With [brokered credentials](../../terms/brokered-credential.md), the design has a hung server affect a running workload in these ways. So far, only the [new programs of RFC-0018](../../rfcs/0018-module-layout/index.md) have a workload proxy that adds one.
+With [brokered credentials](../../terms/brokered-credential.md), the design has a hung server affect a running workload in these ways. For now, only the [new programs of RFC-0018](../../rfcs/0018-module-layout/index.md) have a workload proxy that adds one.
 
 - **Model requests fail,** and so do signatures, which come in a later step. The server does both.
 - **A request that matches an entry of `credentials` still works** if the proxy has its value, because the proxy calls the site itself.
