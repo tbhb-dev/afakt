@@ -110,8 +110,6 @@ The new guest API detects [an incomplete connection report](../../faults/guest-c
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
 
-[A Linux worker has no user manager](../../faults/worker-without-user-manager.md): only `afakt-worker-next` starts supervisors this way, and nobody runs it for work yet. Once people do, it needs an alarm, because a stop of the service then loses their work.
-
 [A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim instances yet either. When they do, [a claimed instance that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
 
 The faults of a reserved instance don't affect anyone yet, because no route creates or reserves an instance:
@@ -145,6 +143,7 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 - [A worker can't read a workload's folder](../../faults/worker-workload-folder-unread.md). It needs an alarm as soon as people can make such workloads: the worker then takes no work, and whoever waits can't tell why.
 - [A full disk refuses a record of a workload from the server](../../faults/worker-disk-full.md). The alarm for a full disk covers its cause.
 - [The server doesn't take the end of an instance](../../faults/start-end-not-taken.md). The worker tries again, and a refusal needs an alarm once people can make such workloads.
+- [A Linux worker has no user manager](../../faults/worker-without-user-manager.md). Only `afakt-worker-next` starts supervisors this way. Once people run it, a stop of its service loses their work, so it needs an alarm then.
 
 The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
 
