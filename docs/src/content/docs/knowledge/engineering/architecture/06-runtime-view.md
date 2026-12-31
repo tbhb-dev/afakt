@@ -187,7 +187,7 @@ The supervisor of such a workload records what happens to its command, each reco
 Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. The worker then tells the server how each instance ran, from the folders alone:
 
 1. An exit status goes to the server at once, as an outcome. The server keeps the room of the instance, because its virtual machine may still run.
-2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. On `main`, with a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, the command didn't run, so the worker boots the same instance again under the same number, [up to three boots](#boots-of-a-claimed-instance). In the design, with a marker and no start time it reports `NotStarted` only if it can prove the command never ran and otherwise `Lost` ([Restart of a worker](workloads/scheduling.md#restart-of-a-worker)).
+2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. On `main`, with a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, the command didn't run. The worker then boots the same instance again under the same number, [up to three boots](#boots-of-a-claimed-instance). In the design, with a marker and no start time it reports `NotStarted` only if it can prove the command never ran and otherwise `Lost` ([Restart of a worker](workloads/scheduling.md#restart-of-a-worker)).
 3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the instance out of its reports. The files stay.
 
 The design goes further:
@@ -200,10 +200,10 @@ The design goes further:
 
 On `main`, a named worker boots a claimed instance again if a boot fails before the command could run. One instance gets at most three boots, and none once it has a marker.
 
-- **What the next boot reads.** Before each boot, the worker stores in the folder how many have begun and the identity of this one. A worker that starts again keeps that count. A boot that the worker's own stop or crash cut off counts as one of the three.
-- **What it waits for.** The next boot comes only once the old virtual machine is proven gone. The worker then deletes what the failed boot left, also the scratch and workspace disks, and the new boot makes them again. Its certificates and boot identity are new.
+- **What the next boot reads.** Before each boot, the worker stores in the folder the count of boots and the identity of this one. A worker that starts again keeps that count. A boot that the worker's own stop or crash cut off counts as one of the three.
+- **What it waits for.** The next boot comes only once the worker has proof that the old virtual machine has ended. The worker then deletes what the failed boot left, also the scratch and workspace disks, and the new boot makes them again. Its certificates and boot identity are new.
 - **Between two boots** the instance has no outcome. Reports show it as `starting`, and it keeps the worker's room. A stop, the deadline, or the time to live ends it at once.
-- **After the third failure** it ends once. The reason is that of the last failure if the worker knows it, such as `image-not-ready`, and `boot-failed` otherwise.
+- **After the third failure** it ends once. It takes the reason of the last failure if the worker knows it, such as `image-not-ready`, and `boot-failed` otherwise.
 
 ## Fault, response, and alarm
 
