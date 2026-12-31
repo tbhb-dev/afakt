@@ -141,7 +141,8 @@ func respond(ctx context.Context, table *Table, ask Ask, query *dns.Msg) *dns.Ms
 	}
 
 	reply := new(dns.Msg)
-	reply.Data = binary.BigEndian.AppendUint16(nil, uint16(len(answered))) //nolint:gosec // A frame's own length.
+	size := uint16(len(answered)) //nolint:gosec // A frame's own length.
+	reply.Data = binary.BigEndian.AppendUint16(nil, size)
 	reply.Data = append(reply.Data, answered...)
 
 	return reply

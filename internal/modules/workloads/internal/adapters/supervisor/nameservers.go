@@ -23,15 +23,15 @@ var errAsked = errors.New("the name server isn't asked, only noted")
 // may not send, and each server that it would have sent it to gets noted.
 func hostNameServers(ctx context.Context) []netip.AddrPort {
 	var (
-		mu    sync.Mutex
+		guard sync.Mutex
 		found []netip.AddrPort
 	)
 
 	note := func(_ context.Context, _, address string) (net.Conn, error) {
 		server, err := netip.ParseAddrPort(address)
 
-		mu.Lock()
-		defer mu.Unlock()
+		guard.Lock()
+		defer guard.Unlock()
 
 		if err == nil && !slices.Contains(found, server) {
 			found = append(found, server)
@@ -41,12 +41,15 @@ func hostNameServers(ctx context.Context) []netip.AddrPort {
 	}
 
 	//nolint:exhaustruct_v5 // Only these two matter, and nothing leaves the host.
-	resolver := &net.Resolver{PreferGo: true, Dial: note}
+	resolver := &net.Resolver{
+		PreferGo: true,
+		Dial:     note, //nolint:forbidigo // It dials nothing, so no fault can apply.
+	}
 	// The name is reserved, so no hosts file has it, and it's whole, so no search domain follows.
 	_, _ = resolver.LookupNetIP(ctx, "ip4", "name-servers.invalid.")
 
-	mu.Lock()
-	defer mu.Unlock()
+	guard.Lock()
+	defer guard.Unlock()
 
 	return found[:min(len(found), maxServers)]
 }

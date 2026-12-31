@@ -219,6 +219,7 @@ func router(seen *world, log io.Writer) *connections.Router {
 		ModelHosts: []string{model, agy},
 		Brokered:   []string{github},
 		Outside:    seen,
+		Names:      nil,
 	})
 }
 

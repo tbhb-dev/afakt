@@ -307,7 +307,8 @@ func (l *Lookups) Answer(answer []byte) error {
 		return errAnswer
 	}
 
-	framed := binary.BigEndian.AppendUint16(nil, uint16(len(answer))) //nolint:gosec // Checked above.
+	size := uint16(len(answer)) //nolint:gosec // Checked above.
+	framed := binary.BigEndian.AppendUint16(nil, size)
 
 	_, err := l.upload.Write(append(framed, answer...))
 

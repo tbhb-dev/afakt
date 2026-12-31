@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -17,70 +18,90 @@ import (
 	"testing/synctest"
 	"time"
 
-	"pgregory.net/rapid"
-
 	"codeberg.org/miekg/dns"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
-const site = "example.test"
+const (
+	site = "example.test"
+	// first4 is the IPv4 address of the first name of a boot.
+	first4 = "100.127.1.0"
+	// first6 is its IPv6 address.
+	first6 = "fd61:6661:6b74::100"
+)
+
+// lookedUp is a name with both kinds of address, among others, after the guest has looked it up.
+func lookedUp(t *testing.T) (*nameServer, *Lookups) {
+	t.Helper()
+
+	server := startServer(t)
+	server.set(hosts(map[string][]netip.Addr{
+		site: {public4(), public6()}, "four.test": {other4()}, "empty.test": {},
+	}))
+	lookups := newLookups(t, server.address)
+
+	for kind, want := range map[uint16]string{typeA: first4, typeAAAA: first6} {
+		rcode, got := said(t.Context(), t, lookups, "Example.TEST.", kind)
+		if rcode != dns.RcodeSuccess ||
+			!slices.Equal(got, []netip.Addr{netip.MustParseAddr(want)}) {
+			t.Fatalf("%d: %d %v", kind, rcode, got)
+		}
+	}
+
+	return server, lookups
+}
 
 // A name gets virtual addresses of the kinds that it has, the proxy keeps the real ones, and a connection gets those
 // without a second question.
 func TestLookUpAName(t *testing.T) {
 	t.Parallel()
 
-	server := startServer(t)
-	server.set(hosts(map[string][]netip.Addr{
-		site: {public4, public6}, "four.test": {other4}, "empty.test": {},
-	}))
-	lookups := newLookups(t, server.address)
-
-	rcode, got := said(t.Context(), t, lookups, "Example.TEST.", typeA)
-	if rcode != dns.RcodeSuccess || !slices.Equal(got, []netip.Addr{netip.MustParseAddr("100.127.1.0")}) {
-		t.Fatalf("A: %d %v", rcode, got)
-	}
-
-	rcode, got = said(t.Context(), t, lookups, site+".", typeAAAA)
-	if rcode != dns.RcodeSuccess ||
-		!slices.Equal(got, []netip.Addr{netip.MustParseAddr("fd61:6661:6b74::100")}) {
-		t.Fatalf("AAAA: %d %v", rcode, got)
-	}
-
-	for _, virtual := range []string{"100.127.1.0", "::ffff:100.127.1.0", "fd61:6661:6b74::100"} {
-		name, found := lookups.Name(netip.MustParseAddr(virtual))
-		if !found || name != site {
-			t.Errorf("%s: %q, %t", virtual, name, found)
-		}
-	}
-
-	for _, unknown := range []string{"100.127.0.1", "100.127.1.1", "100.126.1.0", "fd61:6661:6b75::100"} {
-		if name, found := lookups.Name(netip.MustParseAddr(unknown)); found {
-			t.Errorf("%s has the name %q", unknown, name)
-		}
-	}
-
+	server, lookups := lookedUp(t)
 	asked := len(server.questions())
 
-	real, err := lookups.LookupNetIP(t.Context(), "ip", "example.test.")
-	if err != nil || !slices.Equal(real, []netip.Addr{public4, public6}) || len(server.questions()) != asked {
-		t.Fatalf("real: %v, %v, after %q", real, err, server.questions()[asked:])
+	got, err := lookups.LookupNetIP(t.Context(), "ip", "example.test.")
+	if err != nil || !slices.Equal(got, []netip.Addr{public4(), public6()}) ||
+		len(server.questions()) != asked {
+		t.Fatalf("%v, %v, after %q", got, err, server.questions()[asked:])
 	}
 
 	// A name without an address of the asked kind, one without any, and a type that isn't an address's.
 	for name, kind := range map[string]uint16{
 		"four.test.": typeAAAA, "empty.test.": typeA, site + ".": dns.TypeMX,
 	} {
-		rcode, got := said(t.Context(), t, lookups, name, kind)
-		if rcode != dns.RcodeSuccess || len(got) != 0 {
-			t.Errorf("%s: %d %v", name, rcode, got)
+		rcode, none := said(t.Context(), t, lookups, name, kind)
+		if rcode != dns.RcodeSuccess || len(none) != 0 {
+			t.Errorf("%s: %d %v", name, rcode, none)
 		}
 	}
 
 	_, err = lookups.LookupNetIP(t.Context(), "ip", "empty.test")
 	if !errors.Is(err, errNoName) {
 		t.Errorf("a name without an address: %v", err)
+	}
+}
+
+// Both virtual addresses lead back to the name, and no other address does.
+func TestNameOfAVirtualAddress(t *testing.T) {
+	t.Parallel()
+
+	_, lookups := lookedUp(t)
+
+	for _, virtual := range []string{first4, "::ffff:" + first4, first6} {
+		name, found := lookups.Name(netip.MustParseAddr(virtual))
+		if !found || name != site {
+			t.Errorf("%s: %q, %t", virtual, name, found)
+		}
+	}
+
+	for _, unknown := range []string{
+		"100.127.0.1", "100.127.1.1", "100.126.1.0", "fd61:6661:6b75::100",
+	} {
+		if name, found := lookups.Name(netip.MustParseAddr(unknown)); found {
+			t.Errorf("%s has the name %q", unknown, name)
+		}
 	}
 }
 
@@ -137,16 +158,38 @@ func TestLocalNamesStay(t *testing.T) {
 
 // refusedAddresses are one of each kind that a workload may not connect to.
 func refusedAddresses() []netip.Addr {
-	var made []netip.Addr
+	given := []string{
+		"10.0.0.1", "127.0.0.1", "169.254.169.254", "192.168.1.1", first4, "0.0.0.0",
+		"::1", "fe80::1", "fd00::1", first6, "::ffff:10.0.0.1", "64:ff9b::a00:1",
+	}
+	made := make([]netip.Addr, 0, len(given))
 
-	for _, address := range []string{
-		"10.0.0.1", "127.0.0.1", "169.254.169.254", "192.168.1.1", "100.127.1.0", "0.0.0.0",
-		"::1", "fe80::1", "fd00::1", "fd61:6661:6b74::100", "::ffff:10.0.0.1", "64:ff9b::a00:1",
-	} {
+	for _, address := range given {
 		made = append(made, netip.MustParseAddr(address))
 	}
 
 	return made
+}
+
+// poisoned is a zone whose answers have the good addresses, and the bad one at place among them, under owner.
+func poisoned(
+	good []netip.Addr, bad netip.Addr, owner string, place int,
+) func(*dns.Msg, string, uint16, bool) []byte {
+	return func(question *dns.Msg, name string, kind uint16, _ bool) []byte {
+		var records []dns.RR
+
+		for index := range len(good) + 1 {
+			if index == place && bad.Is4() == (kind == typeA) {
+				records = append(records, record(owner, 300, bad)...)
+			}
+
+			if index < len(good) && good[index].Is4() == (kind == typeA) {
+				records = append(records, record(name, 300, good[index])...)
+			}
+		}
+
+		return message(question, dns.RcodeSuccess, records...)
+	}
 }
 
 // One refused address anywhere in an answer refuses the name: among good ones, in either type, or in a record of
@@ -158,44 +201,33 @@ func TestOneRefusedAddressRefusesTheName(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		bad := rapid.SampledFrom(refusedAddresses()).Draw(run, "refused address")
-		good := rapid.SliceOfN(rapid.SampledFrom([]netip.Addr{public4, other4, public6}), 0, 3).
+		good := rapid.SliceOfN(rapid.SampledFrom([]netip.Addr{public4(), other4(), public6()}), 0, 3).
 			Draw(run, "good ones")
 		owner := rapid.SampledFrom([]string{site, "elsewhere.test"}).Draw(run, "owner")
-		at := rapid.IntRange(0, len(good)).Draw(run, "place")
-
-		server.set(func(question *dns.Msg, name string, kind uint16, _ bool) []byte {
-			var records []dns.RR
-
-			for i := range len(good) + 1 {
-				if i == at && bad.Is4() == (kind == typeA) {
-					records = append(records, record(owner, 300, bad))
-				}
-
-				if i < len(good) && good[i].Is4() == (kind == typeA) {
-					records = append(records, record(name, 300, good[i]))
-				}
-			}
-
-			return message(question, dns.RcodeSuccess, records...)
-		})
-
-		lookups := newLookups(t, server.address)
 		kind := rapid.SampledFrom([]uint16{typeA, typeAAAA, dns.TypeHTTPS}).Draw(run, "type")
 
-		rcode, got := said(t.Context(), t, lookups, site+".", kind)
-		if rcode != dns.RcodeNameError || len(got) != 0 {
-			run.Fatalf("%s: %d %v", bad, rcode, got)
-		}
-
-		real, err := lookups.LookupNetIP(t.Context(), "ip", site)
-		if !errors.Is(err, egress.ErrDenied) || len(real) != 0 {
-			run.Fatalf("%s: a connection got %v, %v", bad, real, err)
-		}
-
-		if name, found := lookups.Name(netip.MustParseAddr("100.127.1.0")); found {
-			run.Fatalf("%q got virtual addresses", name)
-		}
+		server.set(poisoned(good, bad, owner, rapid.IntRange(0, len(good)).Draw(run, "place")))
+		assertRefused(t, run, newLookups(t, server.address), kind)
 	})
+}
+
+// assertRefused fails if the guest or a connection gets anything of the site.
+func assertRefused(t *testing.T, run *rapid.T, lookups *Lookups, kind uint16) {
+	t.Helper()
+
+	rcode, got := said(t.Context(), t, lookups, site+".", kind)
+	if rcode != dns.RcodeNameError || len(got) != 0 {
+		run.Fatalf("got %d %v", rcode, got)
+	}
+
+	kept, err := lookups.LookupNetIP(t.Context(), "ip", site)
+	if !errors.Is(err, egress.ErrDenied) || len(kept) != 0 {
+		run.Fatalf("a connection got %v, %v", kept, err)
+	}
+
+	if name, found := lookups.Name(netip.MustParseAddr(first4)); found {
+		run.Fatalf("%q got virtual addresses", name)
+	}
 }
 
 // The guest never gets a real address, and each name's virtual ones are its own.
@@ -204,12 +236,12 @@ func TestOnlyVirtualAddresses(t *testing.T) {
 
 	server := startServer(t)
 	server.set(func(question *dns.Msg, name string, kind uint16, _ bool) []byte {
-		address := public4
+		address := public4()
 		if kind == typeAAAA {
-			address = public6
+			address = public6()
 		}
 
-		return message(question, dns.RcodeSuccess, record(name, 300, address))
+		return message(question, dns.RcodeSuccess, record(name, 300, address)...)
 	})
 	lookups := newLookups(t, server.address)
 	seen := map[netip.Addr]string{}
@@ -219,7 +251,8 @@ func TestOnlyVirtualAddresses(t *testing.T) {
 		kind := rapid.SampledFrom([]uint16{typeA, typeAAAA}).Draw(run, "type")
 
 		rcode, got := said(t.Context(), t, lookups, name+".", kind)
-		if rcode != dns.RcodeSuccess || len(got) != 1 || got[0] == public4 || got[0] == public6 {
+		if rcode != dns.RcodeSuccess || len(got) != 1 || got[0] == public4() ||
+			got[0] == public6() {
 			run.Fatalf("%s: %d %v", name, rcode, got)
 		}
 
@@ -235,81 +268,119 @@ func TestOnlyVirtualAddresses(t *testing.T) {
 	})
 }
 
+// clock is a time that a test moves.
+type clock struct {
+	guard sync.Mutex
+	now   time.Time
+}
+
+func (c *clock) read() time.Time {
+	c.guard.Lock()
+	defer c.guard.Unlock()
+
+	return c.now
+}
+
+func (c *clock) pass(by time.Duration) {
+	c.guard.Lock()
+	defer c.guard.Unlock()
+
+	c.now = c.now.Add(by)
+}
+
 // A kept answer is good for its time to live, between 30 s and an hour. After that, the name servers are asked again,
 // with the same check: a name that has turned private gets nothing, and keeps its virtual addresses.
 func TestKeptAnswersEnd(t *testing.T) {
 	t.Parallel()
 
-	server := startServer(t)
-	lookups := newLookups(t, server.address)
-
-	var (
-		mu  sync.Mutex
-		now = time.Unix(1000, 0)
-	)
-
-	lookups.now = func() time.Time {
-		mu.Lock()
-		defer mu.Unlock()
-
-		return now
-	}
-	later := func(by time.Duration) {
-		mu.Lock()
-		defer mu.Unlock()
-
-		now = now.Add(by)
-	}
-
 	for seconds, kept := range map[uint32]time.Duration{
 		0: 30 * time.Second, 90: 90 * time.Second, 1 << 30: time.Hour,
 	} {
-		name := fmt.Sprintf("ttl%d.test", seconds)
+		t.Run(kept.String(), func(t *testing.T) {
+			t.Parallel()
 
-		server.set(func(question *dns.Msg, asked string, kind uint16, _ bool) []byte {
-			if kind != typeA {
-				return message(question, dns.RcodeSuccess)
+			server := startServer(t)
+			lookups := newLookups(t, server.address)
+			passing := &clock{guard: sync.Mutex{}, now: time.Unix(1000, 0)}
+			lookups.now = passing.read
+
+			got := keptFor(t, server, lookups, passing, seconds, kept)
+			turns(t, server, lookups, got)
+
+			// A name that's gone has no real address anymore.
+			passing.pass(2 * time.Hour)
+			server.set(hosts(nil))
+
+			_, err := lookups.LookupNetIP(t.Context(), "ip", site)
+			if !errors.Is(err, errNoName) {
+				t.Fatalf("gone: %v", err)
 			}
-
-			return message(question, dns.RcodeSuccess, record(asked, seconds, public4))
 		})
-
-		_, got := said(t.Context(), t, lookups, name+".", typeA)
-		before := len(server.questions())
-
-		later(kept - time.Second)
-
-		real, err := lookups.LookupNetIP(t.Context(), "ip", name)
-		if err != nil || !slices.Equal(real, []netip.Addr{public4}) || len(server.questions()) != before {
-			t.Fatalf("%s before its end: %v, %v", name, real, err)
-		}
-
-		later(time.Second)
-		server.set(hosts(map[string][]netip.Addr{name: {private4}}))
-
-		real, err = lookups.LookupNetIP(t.Context(), "ip", name)
-		if !errors.Is(err, egress.ErrDenied) || len(real) != 0 {
-			t.Fatalf("%s turned private: %v, %v", name, real, err)
-		}
-
-		server.set(hosts(map[string][]netip.Addr{name: {other4}}))
-
-		_, again := said(t.Context(), t, lookups, name+".", typeA)
-		real, err = lookups.LookupNetIP(t.Context(), "ip", name)
-
-		if err != nil || !slices.Equal(real, []netip.Addr{other4}) || !slices.Equal(again, got) {
-			t.Fatalf("%s turned public: %v, %v, %v", name, real, again, err)
-		}
-
-		// A name that's gone has no real address anymore.
-		later(2 * time.Hour)
-		server.set(hosts(nil))
-
-		_, err = lookups.LookupNetIP(t.Context(), "ip", name)
-		if !errors.Is(err, errNoName) {
-			t.Fatalf("%s gone: %v", name, err)
-		}
 	}
+}
+
+// keptFor looks the site up, and checks that its answer is kept for just so long. It returns the virtual address.
+func keptFor(
+	t *testing.T, server *nameServer, lookups *Lookups, passing *clock,
+	seconds uint32, kept time.Duration,
+) []netip.Addr {
+	t.Helper()
+
+	server.set(func(question *dns.Msg, name string, kind uint16, _ bool) []byte {
+		if kind != typeA {
+			return message(question, dns.RcodeSuccess)
+		}
+
+		return message(question, dns.RcodeSuccess, record(name, seconds, public4())...)
+	})
+
+	_, virtual := said(t.Context(), t, lookups, site+".", typeA)
+	before := len(server.questions())
+
+	passing.pass(kept - time.Second)
+
+	got, err := lookups.LookupNetIP(t.Context(), "ip", site)
+	if err != nil || !slices.Equal(got, []netip.Addr{public4()}) ||
+		len(server.questions()) != before {
+		t.Fatalf("before its end: %v, %v", got, err)
+	}
+
+	passing.pass(time.Second)
+
+	return virtual
+}
+
+// turns has the site's address turn private, which gets nothing, and then public again.
+func turns(t *testing.T, server *nameServer, lookups *Lookups, virtual []netip.Addr) {
+	t.Helper()
+
+	server.set(hosts(map[string][]netip.Addr{site: {private4()}}))
+
+	got, err := lookups.LookupNetIP(t.Context(), "ip", site)
+	if !errors.Is(err, egress.ErrDenied) || len(got) != 0 {
+		t.Fatalf("turned private: %v, %v", got, err)
+	}
+
+	server.set(hosts(map[string][]netip.Addr{site: {other4()}}))
+
+	_, again := said(t.Context(), t, lookups, site+".", typeA)
+	got, err = lookups.LookupNetIP(t.Context(), "ip", site)
+
+	if err != nil || !slices.Equal(got, []netip.Addr{other4()}) || !slices.Equal(again, virtual) {
+		t.Fatalf("turned public: %v, %v, %v", got, again, err)
+	}
+}
+
+// somebody is a zone in which each name that starts with "no" doesn't exist, and every other one has an address.
+func somebody(question *dns.Msg, name string, kind uint16, _ bool) []byte {
+	switch {
+	case strings.HasPrefix(name, "no"):
+		return message(question, dns.RcodeNameError)
+	case kind != typeA:
+		return message(question, dns.RcodeSuccess)
+	}
+
+	return message(question, dns.RcodeSuccess, record(name, 300, public4())...)
 }
 
 // A boot has at most so many names. A new one over that gets SERVFAIL, and the known ones go on working. A name that
@@ -318,46 +389,37 @@ func TestNameLimit(t *testing.T) {
 	t.Parallel()
 
 	server := startServer(t)
+	server.set(somebody)
 
 	rapid.Check(t, func(run *rapid.T) {
 		lookups := newLookups(t, server.address)
 		lookups.maxNames = rapid.IntRange(1, 4).Draw(run, "limit")
 		known := map[string]bool{}
 
-		server.set(func(question *dns.Msg, name string, kind uint16, _ bool) []byte {
-			if strings.HasPrefix(name, "no") {
-				return message(question, dns.RcodeNameError)
-			}
-
-			if kind != typeA {
-				return message(question, dns.RcodeSuccess)
-			}
-
-			return message(question, dns.RcodeSuccess, record(name, 300, public4))
-		})
-
 		for _, name := range rapid.SliceOfN(rapid.StringMatching(`(no|)[a-h]\.test`), 1, 16).
 			Draw(run, "names") {
 			rcode, got := said(t.Context(), t, lookups, name+".", typeA)
+			want, addresses := limited(name, known, lookups.maxNames)
 
-			switch {
-			case strings.HasPrefix(name, "no"):
-				if rcode != dns.RcodeNameError {
-					run.Fatalf("%s: %d", name, rcode)
-				}
-			case known[name] || len(known) < lookups.maxNames:
-				if rcode != dns.RcodeSuccess || len(got) != 1 {
-					run.Fatalf("%s: %d %v", name, rcode, got)
-				}
-
-				known[name] = true
-			default:
-				if rcode != dns.RcodeServerFailure || len(got) != 0 {
-					run.Fatalf("%s over the limit: %d %v", name, rcode, got)
-				}
+			if rcode != want || len(got) != addresses {
+				run.Fatalf("%s: got %d %v, want %d", name, rcode, got, want)
 			}
 		}
 	})
+}
+
+// limited is the code and the count of addresses that a name gets, after those of known.
+func limited(name string, known map[string]bool, limit int) (uint16, int) {
+	switch {
+	case strings.HasPrefix(name, "no"):
+		return dns.RcodeNameError, 0
+	case known[name] || len(known) < limit:
+		known[name] = true
+
+		return dns.RcodeSuccess, 1
+	}
+
+	return dns.RcodeServerFailure, 0
 }
 
 // A silent name server gets the program SERVFAIL within 4 seconds, and so does a host without one.
@@ -376,7 +438,8 @@ func TestSilentNameServer(t *testing.T) {
 			began := time.Now()
 
 			rcode, got := said(t.Context(), t, lookups, name[:1]+".test.", typeA)
-			if rcode != dns.RcodeServerFailure || len(got) != 0 || time.Since(began) >= 4*time.Second {
+			if rcode != dns.RcodeServerFailure || len(got) != 0 ||
+				time.Since(began) >= 4*time.Second {
 				t.Errorf("%d %v after %s", rcode, got, time.Since(began))
 			}
 		})
@@ -391,7 +454,7 @@ func TestTheNextServer(t *testing.T) {
 	failing.set(func(question *dns.Msg, _ string, _ uint16, _ bool) []byte {
 		return message(question, dns.RcodeServerFailure)
 	})
-	good.set(hosts(map[string][]netip.Addr{site: {public4}, "new.test": {public4}}))
+	good.set(hosts(map[string][]netip.Addr{site: {public4()}, "new.test": {public4()}}))
 
 	lookups := newLookups(t, silent.address, failing.address, good.address)
 	lookups.limit = 3 * time.Second
@@ -407,7 +470,11 @@ func TestTheNextServer(t *testing.T) {
 
 	rcode, _ = said(t.Context(), t, lookups, "new.test.", typeA)
 	if rcode != dns.RcodeSuccess || len(silent.questions()) != before {
-		t.Errorf("after new servers: %d, and the old one heard %q", rcode, silent.questions()[before:])
+		t.Errorf(
+			"after new servers: %d, and the old one heard %q",
+			rcode,
+			silent.questions()[before:],
+		)
 	}
 
 	lookups.SetServers(slices.Repeat([]netip.AddrPort{good.address}, maxServers+1))
@@ -427,7 +494,7 @@ func TestOneTypeFails(t *testing.T) {
 		case kind == typeAAAA:
 			return message(question, dns.RcodeServerFailure)
 		case name == site:
-			return message(question, dns.RcodeSuccess, record(name, 300, public4))
+			return message(question, dns.RcodeSuccess, record(name, 300, public4())...)
 		}
 
 		return message(question, dns.RcodeSuccess)
@@ -452,6 +519,7 @@ func TestOneQuestionForAName(t *testing.T) {
 
 	server := startServer(t)
 	release := make(chan struct{})
+
 	server.set(func(question *dns.Msg, name string, kind uint16, _ bool) []byte {
 		<-release
 
@@ -459,7 +527,7 @@ func TestOneQuestionForAName(t *testing.T) {
 			return message(question, dns.RcodeSuccess)
 		}
 
-		return message(question, dns.RcodeSuccess, record(name, 300, public4))
+		return message(question, dns.RcodeSuccess, record(name, 300, public4())...)
 	})
 	lookups := newLookups(t, server.address)
 
@@ -500,10 +568,12 @@ func TestOneQuestionForAName(t *testing.T) {
 func TestTooManyNamesWait(t *testing.T) {
 	t.Parallel()
 
+	var none found
+
 	lookups := newLookups(t)
 
 	for i := range maxFlights {
-		lookups.flights[fmt.Sprintf("n%d.test", i)] = &flight{done: nil, found: found{}, err: nil}
+		lookups.flights[fmt.Sprintf("n%d.test", i)] = &flight{done: nil, found: none, err: nil}
 	}
 
 	_, err := lookups.LookupNetIP(t.Context(), "ip", site)
@@ -519,52 +589,57 @@ func compressionLoop(question *dns.Msg) []byte {
 		return nil
 	}
 
-	made[7] = 1 // one answer
-	at := len(made)
+	made[7] = 1                 // one answer
+	at := byte(len(made) % 256) // A question is short.
 
-	return append(made, 0xc0, byte(at), 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 34)
+	return append(made, 0xc0, at, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 34)
 }
 
-// Attack 15 of the confused deputy: a name server that sends too much, a loop of names, or a broken message. The
-// guest gets SERVFAIL each time.
-func TestHostileNameServer(t *testing.T) {
-	t.Parallel()
+// truncated says to ask over TCP.
+func askOverTCP(question *dns.Msg) []byte {
+	made := message(question, dns.RcodeSuccess)
+	if made != nil {
+		made[2] |= 0x02
+	}
 
+	return made
+}
+
+// tooMuch are name servers that send more than the proxy takes.
+func tooMuch() map[string]func(*dns.Msg, string, uint16, bool) []byte {
 	many := func(name string, count int) []dns.RR {
-		var records []dns.RR
+		records := make([]dns.RR, 0, count)
 		for range count {
-			records = append(records, record(name, 300, public4))
+			records = append(records, record(name, 300, public4())...)
 		}
 
 		return records
 	}
-	truncate := func(question *dns.Msg) []byte {
-		made := message(question, dns.RcodeSuccess)
-		if made != nil {
-			made[2] |= 0x02
-		}
 
-		return made
-	}
-
-	for name, zone := range map[string]func(*dns.Msg, string, uint16, bool) []byte{
+	return map[string]func(*dns.Msg, string, uint16, bool) []byte{
 		"a datagram over its size": func(question *dns.Msg, name string, _ uint16, _ bool) []byte {
 			return message(question, dns.RcodeSuccess, many(name, 90)...)
 		},
 		"a message over TCP over its size": func(question *dns.Msg, _ string, _ uint16, tcp bool) []byte {
 			if !tcp {
-				return truncate(question)
+				return askOverTCP(question)
 			}
 
 			return append(message(question, dns.RcodeSuccess), make([]byte, maxMessage)...)
 		},
 		"too many records": func(question *dns.Msg, name string, _ uint16, tcp bool) []byte {
 			if !tcp {
-				return truncate(question)
+				return askOverTCP(question)
 			}
 
 			return message(question, dns.RcodeSuccess, many(name, maxRecords+1)...)
 		},
+	}
+}
+
+// loops are name servers whose names lead back, or don't end.
+func loops() map[string]func(*dns.Msg, string, uint16, bool) []byte {
+	return map[string]func(*dns.Msg, string, uint16, bool) []byte{
 		"a loop of aliases": func(question *dns.Msg, name string, _ uint16, _ bool) []byte {
 			return message(question, dns.RcodeSuccess,
 				alias(name, "other.test", 60), alias("other.test", name, 60))
@@ -573,9 +648,14 @@ func TestHostileNameServer(t *testing.T) {
 			return message(question, dns.RcodeSuccess, alias(name, name, 60))
 		},
 		"a chain of aliases that doesn't end": func(question *dns.Msg, name string, _ uint16, _ bool) []byte {
-			records := []dns.RR{alias(name, "a0.test", 60)}
+			records := make([]dns.RR, 0, maxAliases+2)
+			records = append(records, alias(name, "a0.test", 60))
+
 			for i := range maxAliases + 1 {
-				records = append(records, alias(fmt.Sprintf("a%d.test", i), fmt.Sprintf("a%d.test", i+1), 60))
+				records = append(
+					records,
+					alias(fmt.Sprintf("a%d.test", i), fmt.Sprintf("a%d.test", i+1), 60),
+				)
 			}
 
 			return message(question, dns.RcodeSuccess, records...)
@@ -583,13 +663,19 @@ func TestHostileNameServer(t *testing.T) {
 		"a loop of compressed names": func(question *dns.Msg, _ string, _ uint16, _ bool) []byte {
 			return compressionLoop(question)
 		},
+	}
+}
+
+// broken are name servers whose messages aren't what they have to be.
+func broken() map[string]func(*dns.Msg, string, uint16, bool) []byte {
+	return map[string]func(*dns.Msg, string, uint16, bool) []byte{
 		"a record that's cut off": func(question *dns.Msg, name string, _ uint16, _ bool) []byte {
-			made := message(question, dns.RcodeSuccess, record(name, 300, public4))
+			made := message(question, dns.RcodeSuccess, record(name, 300, public4())...)
 
 			return made[:len(made)-2]
 		},
 		"a record without its data": func(question *dns.Msg, name string, _ uint16, _ bool) []byte {
-			made := message(question, dns.RcodeSuccess, record(name, 300, public4))
+			made := message(question, dns.RcodeSuccess, record(name, 300, public4())...)
 			made[len(made)-5] = 0 // the data's length
 
 			return made[:len(made)-4]
@@ -598,7 +684,7 @@ func TestHostileNameServer(t *testing.T) {
 			other := dns.NewMsg("other.test.", typeA)
 			other.ID = question.ID
 
-			return message(other, dns.RcodeSuccess, record("other.test", 300, public4))
+			return message(other, dns.RcodeSuccess, record("other.test", 300, public4())...)
 		},
 		"a question instead of an answer": func(question *dns.Msg, _ string, _ uint16, _ bool) []byte {
 			made := message(question, dns.RcodeSuccess)
@@ -608,18 +694,30 @@ func TestHostileNameServer(t *testing.T) {
 		},
 		"a short message over TCP": func(question *dns.Msg, _ string, _ uint16, tcp bool) []byte {
 			if !tcp {
-				return truncate(question)
+				return askOverTCP(question)
 			}
 
 			return []byte{1, 2, 3}
 		},
 		"only another ID": func(question *dns.Msg, name string, _ uint16, _ bool) []byte {
-			made := message(question, dns.RcodeSuccess, record(name, 300, public4))
+			made := message(question, dns.RcodeSuccess, record(name, 300, public4())...)
 			made[0] ^= 0xff
 
 			return made
 		},
-	} {
+	}
+}
+
+// Attack 15 of the confused deputy: a name server that sends too much, a loop of names, or a broken message. The
+// guest gets SERVFAIL each time.
+func TestHostileNameServer(t *testing.T) {
+	t.Parallel()
+
+	zones := tooMuch()
+	maps.Copy(zones, loops())
+	maps.Copy(zones, broken())
+
+	for name, zone := range zones {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -654,13 +752,16 @@ func TestAliasesOverTCP(t *testing.T) {
 			return message(question, dns.RcodeSuccess, alias(name, "cdn.test", 40))
 		}
 
-		return message(question, dns.RcodeSuccess, alias(name, "CDN.test", 40),
-			record("cdn.test", 300, public4), record("unrelated.test", 300, other4))
+		records := []dns.RR{alias(name, "CDN.test", 40)}
+		records = append(records, record("cdn.test", 300, public4())...)
+
+		return message(question, dns.RcodeSuccess,
+			append(records, record("unrelated.test", 300, other4())...)...)
 	})
 	lookups := newLookups(t, server.address)
 
 	addresses, err := lookups.LookupNetIP(t.Context(), "ip", site)
-	if err != nil || !slices.Equal(addresses, []netip.Addr{public4}) {
+	if err != nil || !slices.Equal(addresses, []netip.Addr{public4()}) {
 		t.Fatalf("%v, %v", addresses, err)
 	}
 
@@ -682,15 +783,15 @@ func TestLogLines(t *testing.T) {
 	t.Parallel()
 
 	var (
-		mu    sync.Mutex
+		guard sync.Mutex
 		lines strings.Builder
 	)
 
 	lookups := New(Config{
 		Servers: nil, Check: check,
 		Log: slog.New(slog.NewTextHandler(writer(func(data []byte) (int, error) {
-			mu.Lock()
-			defer mu.Unlock()
+			guard.Lock()
+			defer guard.Unlock()
 
 			return lines.Write(data)
 		}), nil)),
@@ -774,9 +875,11 @@ func TestServe(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
+		var none found
+
 		lookups := newLookups(t)
 		// Every answer waits for this name, which never arrives.
-		waiting := &flight{done: make(chan struct{}), found: found{}, err: errServers}
+		waiting := &flight{done: make(chan struct{}), found: none, err: errServers}
 		lookups.flights[site] = waiting
 
 		ctx, cancel := context.WithCancel(t.Context())
@@ -792,6 +895,7 @@ func TestServe(t *testing.T) {
 		}
 
 		guest.queries <- query(t, site+".", typeA)
+
 		guest.queries <- []byte{1} // Too short for an answer.
 
 		synctest.Wait()
@@ -813,7 +917,8 @@ func TestServe(t *testing.T) {
 
 		close(guest.queries)
 
-		if err := <-served; !errors.Is(err, io.EOF) {
+		err := <-served
+		if !errors.Is(err, io.EOF) {
 			t.Errorf("Serve returned %v", err)
 		}
 	})
@@ -856,6 +961,7 @@ func FuzzQuery(f *testing.F) {
 		}
 
 		reply := new(dns.Msg)
+
 		reply.Data = append(make([]byte, dns.MsgPrefixSize), got...)
 
 		if reply.Unpack() == nil && len(reply.Answer) != 0 {
@@ -876,7 +982,7 @@ func FuzzAnswer(f *testing.F) {
 
 	sent := asked.Data[dns.MsgPrefixSize:]
 
-	f.Add(message(asked, dns.RcodeSuccess, record(site, 300, public4)))
+	f.Add(message(asked, dns.RcodeSuccess, record(site, 300, public4())...))
 	f.Add(message(asked, dns.RcodeSuccess, alias(site, "a.test", 1), alias("a.test", site, 1)))
 	f.Add(message(asked, dns.RcodeNameError))
 	f.Add(compressionLoop(asked))

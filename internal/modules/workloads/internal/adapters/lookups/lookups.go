@@ -76,16 +76,16 @@ type Lookups struct {
 
 // entry is a name with virtual addresses, which it keeps until the boot ends.
 type entry struct {
-	number  uint16
-	real    []netip.Addr // checked, or none after a refusal
-	expires time.Time    // of real
+	number    uint16
+	addresses []netip.Addr // the real ones, checked, or none after a refusal
+	expires   time.Time    // of addresses
 }
 
 // found is what a lookup found: the real addresses, if the name has any, and the number of its virtual ones.
 type found struct {
-	number uint16
-	real   []netip.Addr
-	left   time.Duration // for which real is good
+	number    uint16
+	addresses []netip.Addr  // the real ones
+	left      time.Duration // for which addresses are good
 }
 
 // flight is one name that waits for the name servers, however many ask for it.
@@ -147,15 +147,17 @@ func (l *Lookups) LookupNetIP(ctx context.Context, _, host string) ([]netip.Addr
 		return nil, err
 	}
 
-	if len(got.real) == 0 {
+	if len(got.addresses) == 0 {
 		return nil, fmt.Errorf("%q has no address: %w", name, errNoName)
 	}
 
-	return got.real, nil
+	return got.addresses, nil
 }
 
 // lookup finds a normalized name among the kept ones, or asks the name servers.
 func (l *Lookups) lookup(ctx context.Context, name string) (found, error) {
+	var none found
+
 	l.mu.Lock()
 
 	now := l.now()
@@ -163,7 +165,9 @@ func (l *Lookups) lookup(ctx context.Context, name string) (found, error) {
 		defer l.mu.Unlock()
 
 		return found{
-			number: known.number, real: slices.Clone(known.real), left: known.expires.Sub(now),
+			number:    known.number,
+			addresses: slices.Clone(known.addresses),
+			left:      known.expires.Sub(now),
 		}, nil
 	}
 
@@ -171,21 +175,16 @@ func (l *Lookups) lookup(ctx context.Context, name string) (found, error) {
 	if running != nil {
 		l.mu.Unlock()
 
-		select {
-		case <-running.done:
-			return running.found, running.err
-		case <-ctx.Done():
-			return found{}, fmt.Errorf("wait for the name servers: %w", context.Cause(ctx))
-		}
+		return running.wait(ctx)
 	}
 
 	if len(l.flights) >= maxFlights {
 		l.mu.Unlock()
 
-		return found{}, errBusy
+		return none, errBusy
 	}
 
-	running = &flight{done: make(chan struct{}), found: found{}, err: errServers}
+	running = &flight{done: make(chan struct{}), found: none, err: errServers}
 	l.flights[name] = running
 	servers := slices.Clone(l.servers)
 	l.mu.Unlock()
@@ -206,12 +205,26 @@ func (l *Lookups) lookup(ctx context.Context, name string) (found, error) {
 	return running.found, running.err
 }
 
+// wait waits for the answer to the question of another caller.
+func (f *flight) wait(ctx context.Context) (found, error) {
+	select {
+	case <-f.done:
+		return f.found, f.err
+	case <-ctx.Done():
+		var none found
+
+		return none, fmt.Errorf("wait for the name servers: %w", context.Cause(ctx))
+	}
+}
+
 // resolve asks the name servers, and keeps what they say if every address may be connected to.
 func (l *Lookups) resolve(
 	ctx context.Context,
 	servers []netip.AddrPort,
 	name string,
 ) (found, error) {
+	var none found
+
 	got, err := ask(ctx, servers, name)
 	if err != nil {
 		if errors.Is(err, errNoName) {
@@ -220,7 +233,7 @@ func (l *Lookups) resolve(
 			l.line(ctx, "no name server answered for the guest", name, err)
 		}
 
-		return found{}, err
+		return none, err
 	}
 
 	// One refused address refuses the name, also one that no connection would go to.
@@ -230,39 +243,45 @@ func (l *Lookups) resolve(
 			l.forget(name)
 			l.line(ctx, "refused a name of the guest", name, err)
 
-			return found{}, fmt.Errorf("look up %q: %w", name, err)
+			return none, fmt.Errorf("look up %q: %w", name, err)
 		}
 	}
 
 	if len(got.addresses) == 0 {
 		l.forget(name)
 
-		return found{}, nil
+		return none, nil
 	}
 
 	return l.keep(name, got.addresses, min(max(got.ttl, minKept), maxKept))
 }
 
 // keep remembers the real addresses of a name, and gives a new name its virtual ones.
-func (l *Lookups) keep(name string, real []netip.Addr, kept time.Duration) (found, error) {
+func (l *Lookups) keep(name string, addresses []netip.Addr, kept time.Duration) (found, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	known := l.names[name]
 	if known == nil {
 		if len(l.ordered) >= l.maxNames {
-			return found{}, errFull
+			var none found
+
+			return none, errFull
 		}
 
 		//nolint:gosec // maxNames fits.
-		known = &entry{number: uint16(firstNumber + len(l.ordered)), real: nil, expires: time.Time{}}
+		known = &entry{
+			number:    uint16(firstNumber + len(l.ordered)),
+			addresses: nil,
+			expires:   time.Time{},
+		}
 		l.names[name] = known
 		l.ordered = append(l.ordered, name)
 	}
 
-	known.real, known.expires = real, l.now().Add(kept)
+	known.addresses, known.expires = addresses, l.now().Add(kept)
 
-	return found{number: known.number, real: slices.Clone(real), left: kept}, nil
+	return found{number: known.number, addresses: slices.Clone(addresses), left: kept}, nil
 }
 
 // forget drops the real addresses of a name. Its virtual ones stay its own.
@@ -271,7 +290,7 @@ func (l *Lookups) forget(name string) {
 	defer l.mu.Unlock()
 
 	if known := l.names[name]; known != nil {
-		known.real, known.expires = nil, time.Time{}
+		known.addresses, known.expires = nil, time.Time{}
 	}
 }
 
@@ -305,14 +324,12 @@ func inZone(name, zone string) bool {
 	return name == zone || strings.HasSuffix(name, "."+zone)
 }
 
-// The virtual addresses are in blocks that nobody routes, which every connection refuses as real addresses.
-var (
-	virtual4 = [4]byte{100, 127}
-	virtual6 = [16]byte{0xfd, 0x61, 0x66, 0x61, 0x6b, 0x74}
-)
-
+// virtualAddresses are the two of one number, in blocks that nobody routes, which every connection refuses as real
+// addresses.
 func virtualAddresses(number uint16) (netip.Addr, netip.Addr) {
-	four, sixteen := virtual4, virtual6
+	four := [4]byte{100, 127}
+	sixteen := [16]byte{0xfd, 0x61, 0x66, 0x61, 0x6b, 0x74}
+
 	binary.BigEndian.PutUint16(four[2:], number)
 	binary.BigEndian.PutUint16(sixteen[14:], number)
 

@@ -27,6 +27,8 @@ const (
 	maxRecords = 100
 	// maxAliases is the most names that lead from one to the next.
 	maxAliases = 16
+	// minAttempts is how often a question is asked at least, while there's time.
+	minAttempts = 2
 	// minShare is the least time of one attempt, while that much is left.
 	minShare = time.Second
 )
@@ -49,10 +51,10 @@ type answer struct {
 // server says what's there.
 func ask(ctx context.Context, servers []netip.AddrPort, name string) (answer, error) {
 	var (
-		four, sixteen       answer
-		failed4, failed6    error
-		asking              sync.WaitGroup
-		none, joined        answer
+		four, sixteen    answer
+		failed4, failed6 error
+		asking           sync.WaitGroup
+		none, joined     answer
 	)
 
 	asking.Go(func() { four, failed4 = askOne(ctx, servers, name, dns.TypeA) })
@@ -95,7 +97,7 @@ func askOne(
 	}
 
 	deadline, _ := ctx.Deadline()
-	attempts := max(len(servers), 2)
+	attempts := max(len(servers), minAttempts)
 	failure := errServers
 
 	for attempt := range attempts {
@@ -218,7 +220,8 @@ func overTCP(ctx context.Context, server netip.AddrPort, query []byte) ([]byte, 
 
 	defer done()
 
-	framed := binary.BigEndian.AppendUint16(nil, uint16(len(query))) //nolint:gosec // A name's query is small.
+	size := uint16(len(query)) //nolint:gosec // A name's query is small.
+	framed := binary.BigEndian.AppendUint16(nil, size)
 
 	_, err = conn.Write(append(framed, query...))
 	if err != nil {
@@ -259,6 +262,7 @@ func readFrame(from io.Reader) ([]byte, error) {
 // read reads the answer section of a name server's message, and nothing after it.
 func read(message, query []byte, name string, kind uint16) (answer, error) {
 	got := new(dns.Msg)
+
 	got.Data = append(make([]byte, dns.MsgPrefixSize), message...)
 	got.Options = dns.MsgOptionUnpackAnswer
 
@@ -284,39 +288,16 @@ func read(message, query []byte, name string, kind uint16) (answer, error) {
 
 // addresses follows the aliases from name, and collects what's there.
 func addresses(records []dns.RR, name string, kind uint16) (answer, error) {
-	aliases := map[string]*dns.CNAME{}
-
-	for _, record := range records {
-		if alias, ok := record.(*dns.CNAME); ok {
-			aliases[strings.ToLower(alias.Header().Name)] = alias
-		}
+	end, seconds, err := follow(records, name+".")
+	if err != nil {
+		return answer{}, err
 	}
 
 	var got answer
 
-	end := name + "."
-	seen := map[string]bool{end: true}
-	seconds := uint32(maxKept / time.Second)
-
-	for alias := aliases[end]; alias != nil; alias = aliases[end] {
-		end = strings.ToLower(alias.Target)
-		if seen[end] || len(seen) > maxAliases {
-			return answer{}, errAlias
-		}
-
-		seen[end] = true
-		seconds = min(seconds, alias.Header().TTL)
-	}
-
 	for _, record := range records {
-		var address netip.Addr
-
-		switch typed := record.(type) {
-		case *dns.A:
-			address = typed.Addr
-		case *dns.AAAA:
-			address = typed.Addr
-		default:
+		address, found := addressOf(record)
+		if !found {
 			continue
 		}
 
@@ -335,4 +316,42 @@ func addresses(records []dns.RR, name string, kind uint16) (answer, error) {
 	got.ttl = time.Duration(seconds) * time.Second
 
 	return got, nil
+}
+
+// follow returns the name at the end of the aliases from start, and the seconds for which that holds.
+func follow(records []dns.RR, start string) (string, uint32, error) {
+	aliases := map[string]*dns.CNAME{}
+
+	for _, record := range records {
+		if alias, ok := record.(*dns.CNAME); ok {
+			aliases[strings.ToLower(alias.Header().Name)] = alias
+		}
+	}
+
+	end := start
+	seen := map[string]bool{end: true}
+	seconds := uint32(maxKept / time.Second)
+
+	for alias := aliases[end]; alias != nil; alias = aliases[end] {
+		end = strings.ToLower(alias.Target)
+		if seen[end] || len(seen) > maxAliases {
+			return "", 0, errAlias
+		}
+
+		seen[end] = true
+		seconds = min(seconds, alias.Header().TTL)
+	}
+
+	return end, seconds, nil
+}
+
+func addressOf(record dns.RR) (netip.Addr, bool) {
+	switch typed := record.(type) {
+	case *dns.A:
+		return typed.Addr, true
+	case *dns.AAAA:
+		return typed.Addr, true
+	}
+
+	return netip.Addr{}, false
 }

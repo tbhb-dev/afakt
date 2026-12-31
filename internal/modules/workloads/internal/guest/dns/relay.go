@@ -126,7 +126,9 @@ func (r *Relay) reserve() (uint16, <-chan []byte, error) {
 	}
 
 	// The count goes on, so that a late answer doesn't find a new query under its ID for a long time.
-	for r.last++; r.pending[r.last] != nil; r.last++ {
+	r.last++
+	for r.pending[r.last] != nil {
+		r.last++
 	}
 
 	answered := make(chan []byte, 1)

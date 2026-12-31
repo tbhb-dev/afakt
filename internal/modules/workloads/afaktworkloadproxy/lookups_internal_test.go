@@ -23,14 +23,15 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
-var publicAddress = netip.MustParseAddr("93.184.216.34")
+func publicAddress() netip.Addr { return netip.MustParseAddr("93.184.216.34") }
 
-// A program looks a name up, and connects to the address that it got. The proxy gives the connection the way of its
-// name: api.github.com gets the token, and another site its bytes as they are.
-func TestAProgramConnectsToWhatItLookedUp(t *testing.T) {
-	t.Parallel()
+// lookedUp is a proxy whose guest has looked up api.github.com and echo.test, with the addresses that it got.
+func lookedUp(t *testing.T) (*world, string, string) {
+	t.Helper()
 
-	names := startNameServer(t, map[string]netip.Addr{github: publicAddress, "echo.test": publicAddress})
+	names := startNameServer(t, map[string]netip.Addr{
+		github: publicAddress(), "echo.test": publicAddress(),
+	})
 	around := start(t, func(document *handover.Document) {
 		document.NameServers = []netip.AddrPort{names.address}
 	})
@@ -45,10 +46,14 @@ func TestAProgramConnectsToWhatItLookedUp(t *testing.T) {
 		t.Fatalf("echo.test: %d %q", rcode, forEcho)
 	}
 
-	if rcode, got := around.lookUp(t, "missing.test"); rcode != dns.RcodeNameError || got != "" {
-		t.Errorf("missing.test: %d %q", rcode, got)
-	}
+	return around, forGitHub, forEcho
+}
 
+// A program looks a name up, and connects to the address that it got. api.github.com gets the token.
+func TestAVirtualAddressGetsTheToken(t *testing.T) {
+	t.Parallel()
+
+	around, forGitHub, _ := lookedUp(t)
 	client := around.client()
 
 	transport, ok := client.Transport.(*http.Transport)
@@ -77,6 +82,23 @@ func TestAProgramConnectsToWhatItLookedUp(t *testing.T) {
 
 	around.unsaid(said.String())
 
+	// The request with the token goes on to GitHub by its name, never to the virtual address.
+	if dialed := around.outside.targets(); !slices.Equal(dialed, []string{github + ":443"}) {
+		t.Errorf("the proxy dialed %q", dialed)
+	}
+}
+
+// Another site gets its bytes as they are, by the name of the virtual address. A name that doesn't exist fails at the
+// lookup, and a virtual address that no lookup gave stays an address, which the dialer refuses.
+func TestAVirtualAddressLeadsToItsName(t *testing.T) {
+	t.Parallel()
+
+	around, _, forEcho := lookedUp(t)
+
+	if rcode, got := around.lookUp(t, "missing.test"); rcode != dns.RcodeNameError || got != "" {
+		t.Errorf("missing.test: %d %q", rcode, got)
+	}
+
 	conn, _ := around.programs.connect(t.Context(), t, forEcho, 7)
 
 	_, err := io.WriteString(conn, "as it is")
@@ -93,7 +115,6 @@ func TestAProgramConnectsToWhatItLookedUp(t *testing.T) {
 		t.Errorf("got %q and %v", back, err)
 	}
 
-	// A virtual address that no lookup gave stays an address, which the dialer refuses.
 	_, made := around.programs.connect(t.Context(), t, "100.127.1.9", 7)
 
 	select {
@@ -102,8 +123,7 @@ func TestAProgramConnectsToWhatItLookedUp(t *testing.T) {
 		t.Error("an address that no lookup gave wasn't refused")
 	}
 
-	// The request with the token goes on to GitHub by its name, never to the virtual address.
-	want := []string{github + ":443", "echo.test:7", "100.127.1.9:7"}
+	want := []string{"echo.test:7", "100.127.1.9:7"}
 	if dialed := around.outside.targets(); !slices.Equal(dialed, want) {
 		t.Errorf("the proxy dialed %q, want %q", dialed, want)
 	}
@@ -114,7 +134,10 @@ func TestAProgramConnectsToWhatItLookedUp(t *testing.T) {
 func TestTheDialerAsksTheNameServers(t *testing.T) {
 	t.Parallel()
 
-	names := startNameServer(t, map[string]netip.Addr{"inner.test": netip.MustParseAddr("10.1.2.3")})
+	names := startNameServer(
+		t,
+		map[string]netip.Addr{"inner.test": netip.MustParseAddr("10.1.2.3")},
+	)
 	document, _ := linkKeys(t)
 	document.ServerSocket = "/nowhere"
 	document.NameServers = []netip.AddrPort{names.address}
@@ -164,7 +187,7 @@ func TestCheckAnswer(t *testing.T) {
 	check := checkAnswer(policy, []netip.AddrPort{allowed})
 
 	for address, passes := range map[string]bool{
-		"10.200.1.1": true, "10.200.1.2": false, "93.184.216.34": true, "127.0.0.1": false,
+		"10.200.1.1": true, "10.200.1.2": false, "93.184.216.34": true, "127.0.0.9": false,
 	} {
 		err := check(netip.MustParseAddr(address))
 		if (err == nil) != passes {

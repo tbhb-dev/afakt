@@ -33,14 +33,9 @@ func TestHostNameServers(t *testing.T) {
 	}
 }
 
-// The proxy gets the host's name servers each time that they change, and once: not for a new order of the same ones,
-// and again after an order that it didn't take.
-func TestTellNameServers(t *testing.T) {
-	t.Parallel()
-
-	first := netip.MustParseAddrPort("192.0.2.1:53")
-	second := netip.MustParseAddrPort("[2001:db8::2]:53")
-	third := netip.MustParseAddrPort("192.0.2.3:53")
+// hearing is a proxy that refuses the first name servers that it gets, and takes the others. Heard has each order.
+func hearing(t *testing.T) (*orders, <-chan []string) {
+	t.Helper()
 
 	ours, theirs := net.Pipe()
 	heard := make(chan []string, 16)
@@ -73,9 +68,7 @@ func TestTellNameServers(t *testing.T) {
 
 	proxy, err := openOrders(t.Context(), ours)
 	if err != nil || proxy == nil {
-		t.Fatal(err)
-
-		return
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
 	t.Cleanup(func() {
@@ -84,6 +77,19 @@ func TestTellNameServers(t *testing.T) {
 		_ = ours.Close()
 	})
 
+	return proxy, heard
+}
+
+// The proxy gets the host's name servers each time that they change, and once: not for a new order of the same ones,
+// and again after an order that it didn't take.
+func TestTellNameServers(t *testing.T) {
+	t.Parallel()
+
+	first := netip.MustParseAddrPort("192.0.2.1:53")
+	second := netip.MustParseAddrPort("[2001:db8::2]:53")
+	third := netip.MustParseAddrPort("192.0.2.3:53")
+
+	proxy, heard := hearing(t)
 	// What the host says at each look, and the last one from then on.
 	looks := make(chan []netip.AddrPort, 8)
 	for _, look := range [][]netip.AddrPort{

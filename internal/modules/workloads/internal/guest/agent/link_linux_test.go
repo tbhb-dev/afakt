@@ -345,7 +345,7 @@ func startGuest(t *testing.T) *guestEnd {
 	end := &guestEnd{
 		host: host, guestDER: guestDER, conn: nil, ran: make(chan error, 1),
 		folder: folder, saved: make(chan time.Duration, 1),
-		asks: make(chan dns.Ask, 1),
+		asks:     make(chan dns.Ask, 1),
 		programs: make(chan string, 1), names: make(chan []string, 1),
 	}
 

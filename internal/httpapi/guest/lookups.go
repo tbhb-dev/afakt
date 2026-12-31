@@ -85,7 +85,8 @@ func sendFrame(writer http.ResponseWriter, message []byte) error {
 		return errQuerySize
 	}
 
-	framed := binary.BigEndian.AppendUint16(nil, uint16(len(message))) //nolint:gosec // Checked above.
+	size := uint16(len(message)) //nolint:gosec // Checked above.
+	framed := binary.BigEndian.AppendUint16(nil, size)
 
 	_, err := writer.Write(append(framed, message...))
 	if err == nil {

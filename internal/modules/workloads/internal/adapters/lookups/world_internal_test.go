@@ -26,12 +26,10 @@ const (
 )
 
 // Addresses that the workload may and may not connect to.
-var (
-	public4  = netip.MustParseAddr("93.184.216.34")
-	other4   = netip.MustParseAddr("93.184.216.35")
-	public6  = netip.MustParseAddr("2606:2800:220:1::1")
-	private4 = netip.MustParseAddr("10.1.2.3")
-)
+func public4() netip.Addr  { return netip.MustParseAddr("93.184.216.34") }
+func other4() netip.Addr   { return netip.MustParseAddr("93.184.216.35") }
+func public6() netip.Addr  { return netip.MustParseAddr("2606:2800:220:1::1") }
+func private4() netip.Addr { return netip.MustParseAddr("10.1.2.3") }
 
 // check is the egress policy of a host without networks of its own.
 func check(address netip.Addr) error {
@@ -67,6 +65,7 @@ func (s *nameServer) questions() []string {
 // reply records a question and returns what it gets.
 func (s *nameServer) reply(data []byte, tcp bool) []byte {
 	question := new(dns.Msg)
+
 	question.Data = append(make([]byte, dns.MsgPrefixSize), data...)
 
 	if question.Unpack() != nil || len(question.Question) != 1 {
@@ -196,15 +195,15 @@ func header(name string, seconds uint32) dns.Header {
 }
 
 // record is an A or an AAAA record, after its address.
-func record(name string, seconds uint32, address netip.Addr) dns.RR {
+func record(name string, seconds uint32, address netip.Addr) []dns.RR {
 	if address.Is4() {
-		return &dns.A{Hdr: header(name, seconds), Addr: address}
+		return []dns.RR{&dns.A{Hdr: header(name, seconds), Addr: address}}
 	}
 
-	return &dns.AAAA{Hdr: header(name, seconds), Addr: address}
+	return []dns.RR{&dns.AAAA{Hdr: header(name, seconds), Addr: address}}
 }
 
-func alias(from, to string, seconds uint32) dns.RR {
+func alias(from, to string, seconds uint32) *dns.CNAME {
 	return &dns.CNAME{Hdr: header(from, seconds), Target: to + "."}
 }
 
@@ -220,7 +219,7 @@ func hosts(names map[string][]netip.Addr) func(*dns.Msg, string, uint16, bool) [
 
 		for _, address := range addresses {
 			if address.Is4() == (kind == typeA) {
-				records = append(records, record(name, 300, address))
+				records = append(records, record(name, 300, address)...)
 			}
 		}
 
@@ -254,12 +253,19 @@ func query(tb testing.TB, name string, kind uint16) []byte {
 }
 
 // said is what the guest gets for a query: the code, and each address.
-func said(ctx context.Context, tb testing.TB, lookups *Lookups, name string, kind uint16) (uint16, []netip.Addr) {
+func said(
+	ctx context.Context,
+	tb testing.TB,
+	lookups *Lookups,
+	name string,
+	kind uint16,
+) (uint16, []netip.Addr) {
 	tb.Helper()
 
 	got := lookups.Answer(ctx, query(tb, name, kind))
 
 	reply := new(dns.Msg)
+
 	reply.Data = append(make([]byte, dns.MsgPrefixSize), got...)
 
 	err := reply.Unpack()

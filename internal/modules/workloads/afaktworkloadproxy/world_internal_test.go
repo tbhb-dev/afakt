@@ -1001,6 +1001,7 @@ func startNameServer(t *testing.T, names map[string]netip.Addr) *nameServer {
 
 func (s *nameServer) reply(data []byte, names map[string]netip.Addr) []byte {
 	message := new(dns.Msg)
+
 	message.Data = append(make([]byte, dns.MsgPrefixSize), data...)
 
 	if message.Unpack() != nil || len(message.Question) != 1 {

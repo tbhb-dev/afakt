@@ -288,16 +288,8 @@ func (x *exchange) bounded(known route) (io.ReadCloser, error) {
 	switch known.shape {
 	case waits:
 		return &body{&waited{exchange: x, check: known.check, held: nil, err: nil}, x}, nil
-	case lines:
-		made := new(events)
-		made.exchange, made.left, made.take = x, messageLimit, isExit
-
-		return &body{made, x}, nil
-	case reports:
-		made := new(events)
-		made.exchange, made.left, made.take, made.endless = x, messageLimit, isReport, true
-
-		return &body{made, x}, nil
+	case lines, reports:
+		return &body{x.events(known.shape), x}, nil
 	case received:
 		return &body{&raw{x}, x}, nil
 	case patched:
@@ -320,6 +312,18 @@ func (x *exchange) bounded(known route) (io.ReadCloser, error) {
 	}
 
 	return io.NopCloser(bytes.NewReader(data)), nil
+}
+
+// events is the body of a stream of lines.
+func (x *exchange) events(form shape) *events {
+	made := new(events)
+	made.exchange, made.left, made.take = x, messageLimit, isExit
+
+	if form == reports {
+		made.take, made.endless = isReport, true
+	}
+
+	return made
 }
 
 // held reads an answer that's whole before the caller gets it: nothing, or an object that passes its check.

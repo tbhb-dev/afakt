@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -27,6 +29,57 @@ func message(id uint16, text string) []byte {
 	return append(made, fmt.Sprintf("%-10s%s", "", text)...)
 }
 
+// askAll has one program for each ID ask the relay, and returns what each one gets once they're done.
+func askAll(t *testing.T, relay *dns.Relay, ids []uint16) func() [][]byte {
+	t.Helper()
+
+	var asking sync.WaitGroup
+
+	answers := make([][]byte, len(ids))
+
+	for index, id := range ids {
+		asking.Go(func() {
+			answer, err := relay.Ask(t.Context(), message(id, strconv.Itoa(index)))
+			if err != nil {
+				t.Error(err)
+			}
+
+			answers[index] = answer
+		})
+	}
+
+	return func() [][]byte {
+		asking.Wait()
+
+		return answers
+	}
+}
+
+// taken are the queries that the relay has for the host, each in the place of its program.
+func taken(t *testing.T, run *rapid.T, relay *dns.Relay, count int) [][]byte {
+	t.Helper()
+
+	made := make([][]byte, count)
+
+	for range count {
+		query, err := relay.NextLookup(t.Context())
+		if err != nil || query == nil {
+			run.Fatal(err)
+
+			return nil
+		}
+
+		index, err := strconv.Atoi(strings.TrimSpace(string(query[headerSize-2:])))
+		if err != nil || index >= count {
+			run.Fatalf("got the query %q: %v", query, err)
+		}
+
+		made[index] = query
+	}
+
+	return made
+}
+
 // Each query gets the answer to itself, with its own ID, however many programs use the same ID, and in whatever
 // order the host answers.
 func TestRelayPairsAnswers(t *testing.T) {
@@ -34,52 +87,18 @@ func TestRelayPairsAnswers(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		ids := rapid.SliceOfN(rapid.Uint16Range(1, 3), 1, 8).Draw(run, "ids")
-		order := rapid.Permutation(indexes(len(ids))).Draw(run, "order")
 		relay := dns.NewRelay()
+		done := askAll(t, relay, ids)
+		queries := taken(t, run, relay, len(ids))
 
-		var asking sync.WaitGroup
-
-		answers := make([][]byte, len(ids))
-
-		for i, id := range ids {
-			asking.Go(func() {
-				answer, err := relay.Ask(t.Context(), message(id, fmt.Sprint(i)))
-				if err != nil {
-					t.Error(err)
-				}
-
-				answers[i] = answer
-			})
+		for _, index := range rapid.Permutation(indexes(len(ids))).Draw(run, "order") {
+			relay.AnswerLookup(append(bytes.Clone(queries[index]), " answered"...))
 		}
 
-		taken := make([][]byte, len(ids))
-
-		for range ids {
-			query, err := relay.NextLookup(t.Context())
-			if err != nil {
-				run.Fatal(err)
-			}
-
-			var i int
-
-			_, err = fmt.Sscan(string(query[headerSize:]), &i)
-			if err != nil {
-				run.Fatal(err)
-			}
-
-			taken[i] = query
-		}
-
-		for _, i := range order {
-			relay.AnswerLookup(append(bytes.Clone(taken[i]), " answered"...))
-		}
-
-		asking.Wait()
-
-		for i, id := range ids {
-			want := append(message(id, fmt.Sprint(i)), " answered"...)
-			if !bytes.Equal(answers[i], want) {
-				run.Fatalf("query %d got %q, want %q", i, answers[i], want)
+		for index, answer := range done() {
+			want := append(message(ids[index], strconv.Itoa(index)), " answered"...)
+			if !bytes.Equal(answer, want) {
+				run.Fatalf("query %d got %q, want %q", index, answer, want)
 			}
 		}
 	})
@@ -136,19 +155,44 @@ func TestRelayEndsTheWait(t *testing.T) {
 	})
 }
 
-// The guest holds at most 256 queries, and refuses one that the host wouldn't take.
+// A query of a size that the host doesn't take never goes to it.
+func TestRelayRefusesOtherSizes(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range []int{headerSize - 1, 4097} {
+		_, err := dns.NewRelay().Ask(t.Context(), make([]byte, size))
+		if err == nil {
+			t.Errorf("a query of %d bytes was taken", size)
+		}
+	}
+}
+
+// waiting takes the 256 queries that the relay has for the host.
+func waiting(t *testing.T, relay *dns.Relay) []string {
+	t.Helper()
+
+	made := make([]string, 0, 256)
+
+	for range 256 {
+		query, err := relay.NextLookup(t.Context())
+		if err != nil || query == nil {
+			t.Fatal(err)
+
+			return nil
+		}
+
+		made = append(made, string(query[headerSize:]))
+	}
+
+	return made
+}
+
+// The guest holds at most 256 queries, and refuses the next one at once.
 func TestRelayLimits(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		relay := dns.NewRelay()
-
-		for _, size := range []int{headerSize - 1, 4097} {
-			_, err := relay.Ask(t.Context(), make([]byte, size))
-			if err == nil {
-				t.Errorf("a query of %d bytes was taken", size)
-			}
-		}
 
 		var asking sync.WaitGroup
 
@@ -173,23 +217,12 @@ func TestRelayLimits(t *testing.T) {
 			t.Errorf("with a full queue: %v after %s", err, time.Since(began))
 		}
 
-		var waiting []string
+		if slices.Contains(waiting(t, relay), "over") {
+			t.Error("the query over the limit went to the host")
+		}
 
 		done, cancel := context.WithCancel(t.Context())
 		cancel()
-
-		for range 256 {
-			query, err := relay.NextLookup(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			waiting = append(waiting, string(query[headerSize:]))
-		}
-
-		if slices.Contains(waiting, "over") {
-			t.Error("the query over the limit went to the host")
-		}
 
 		_, err = relay.NextLookup(done)
 		if !errors.Is(err, context.Canceled) {

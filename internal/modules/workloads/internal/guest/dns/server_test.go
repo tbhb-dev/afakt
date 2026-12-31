@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/miekg/dns/dnsutil"
 	"pgregory.net/rapid"
 
 	wire "codeberg.org/miekg/dns"
-	"codeberg.org/miekg/dns/dnsutil"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/dns"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/osdrivers/sockets"
@@ -36,6 +36,14 @@ const (
 // The errortype analyzer needs this to check errors.Is with an Errno.
 var _ error = syscall.Errno(0)
 
+var (
+	errQuestions = errors.New("not one question")
+	errSilent    = errors.New("no answer")
+)
+
+// transports are the two that a program can ask over.
+func transports() []string { return []string{"udp", "tcp"} }
+
 // host answers every query that the guest passes on with one address, and records what it got.
 type host struct {
 	mu    sync.Mutex
@@ -47,6 +55,7 @@ const hostAddress = "100.127.1.0"
 
 func (h *host) ask(_ context.Context, query []byte) ([]byte, error) {
 	message := new(wire.Msg)
+
 	message.Data = append(make([]byte, wire.MsgPrefixSize), query...)
 
 	err := message.Unpack()
@@ -58,14 +67,14 @@ func (h *host) ask(_ context.Context, query []byte) ([]byte, error) {
 	defer h.mu.Unlock()
 
 	if len(message.Question) != 1 {
-		return nil, fmt.Errorf("%d questions", len(message.Question))
+		return nil, fmt.Errorf("%w: %d", errQuestions, len(message.Question))
 	}
 
 	question := message.Question[0]
 	h.asked = append(h.asked, question.Header().Name)
 
 	if h.fails {
-		return nil, errors.New("no answer")
+		return nil, errSilent
 	}
 
 	reply := dnsutil.SetReply(message)
@@ -187,7 +196,7 @@ func TestAnswers(t *testing.T) {
 		{"afakt.internal.", wire.TypeAAAA, wire.RcodeNameError, ""},
 	}
 
-	for _, network := range []string{"udp", "tcp"} {
+	for _, network := range transports() {
 		for _, test := range tests {
 			t.Run(network+" "+test.name+" "+wire.TypeToString[test.kind], func(t *testing.T) {
 				t.Parallel()
@@ -258,7 +267,7 @@ func TestOnlyTheOwnNamesStayInTheGuest(t *testing.T) {
 		prefix := rapid.StringMatching(`([a-z]{1,8}\.)?[a-z]{1,8}\.`).Draw(run, "prefix")
 		kind := rapid.SampledFrom([]uint16{wire.TypeA, wire.TypeAAAA, wire.TypeMX, wire.TypeTXT}).
 			Draw(run, "type")
-		network := rapid.SampledFrom([]string{"tcp", "udp"}).Draw(run, "transport")
+		network := rapid.SampledFrom(transports()).Draw(run, "transport")
 		name := prefix + zone + "."
 		before := len(upstream.got())
 
@@ -285,7 +294,7 @@ func TestTheHostDoesNotAnswer(t *testing.T) {
 
 	table, address := startWith(t, upstream, allowed)
 
-	for _, network := range []string{"udp", "tcp"} {
+	for _, network := range transports() {
 		code, got := query(t, network, address, wire.NewMsg("example.com.", wire.TypeA))
 		if code != wire.RcodeServerFailure || got != "" {
 			t.Errorf("%s: got %d %q", network, code, got)

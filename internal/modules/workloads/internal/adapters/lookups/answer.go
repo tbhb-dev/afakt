@@ -51,6 +51,7 @@ func (l *Lookups) Serve(ctx context.Context, stream Stream) error {
 
 	for {
 		query, err := stream.Next()
+
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -78,25 +79,9 @@ func (l *Lookups) Serve(ctx context.Context, stream Stream) error {
 
 // Answer returns the answer to a query of the guest, or nil if the query has none. It returns within 4 seconds.
 func (l *Lookups) Answer(ctx context.Context, query []byte) []byte {
-	if len(query) < headerSize || len(query) > maxQuery {
-		return nil
-	}
-
-	asked := new(dns.Msg)
-	asked.Data = append(make([]byte, dns.MsgPrefixSize), query...)
-	asked.Options = dns.MsgOptionUnpackQuestion // Nothing else of the query is read.
-
-	err := asked.Unpack()
-
-	switch {
-	case err != nil:
-		return bare(query, dns.RcodeFormatError)
-	case asked.Response:
-		return nil
-	case asked.Opcode != dns.OpcodeQuery:
-		return bare(query, dns.RcodeNotImplemented)
-	case len(asked.Question) != 1 || asked.Question[0].Header().Class != dns.ClassINET:
-		return bare(query, dns.RcodeFormatError)
+	asked, refusal := parse(query)
+	if asked == nil {
+		return refusal
 	}
 
 	question := asked.Question[0]
@@ -116,8 +101,39 @@ func (l *Lookups) Answer(ctx context.Context, query []byte) []byte {
 	}
 
 	return reply(
-		query, asked, dns.RcodeSuccess, records(question.Header().Name, dns.RRToType(question), got),
+		query,
+		asked,
+		dns.RcodeSuccess,
+		records(question.Header().Name, dns.RRToType(question), got),
 	)
+}
+
+// parse reads a query of the guest with one question, and nothing after it. For any other one it returns the answer
+// that it gets, which can be none.
+func parse(query []byte) (*dns.Msg, []byte) {
+	if len(query) < headerSize || len(query) > maxQuery {
+		return nil, nil
+	}
+
+	asked := new(dns.Msg)
+
+	asked.Data = append(make([]byte, dns.MsgPrefixSize), query...)
+	asked.Options = dns.MsgOptionUnpackQuestion
+
+	err := asked.Unpack()
+
+	switch {
+	case err != nil:
+		return nil, bare(query, dns.RcodeFormatError)
+	case asked.Response:
+		return nil, nil
+	case asked.Opcode != dns.OpcodeQuery:
+		return nil, bare(query, dns.RcodeNotImplemented)
+	case len(asked.Question) != 1 || asked.Question[0].Header().Class != dns.ClassINET:
+		return nil, bare(query, dns.RcodeFormatError)
+	}
+
+	return asked, nil
 }
 
 // records has the virtual address of the asked type, if the name has a real one of it. Other types have none.
@@ -126,13 +142,13 @@ func records(name string, kind uint16, got found) []dns.RR {
 	header := dns.Header{
 		Name:  name,
 		Class: dns.ClassINET,
-		TTL:   uint32(max(min(got.left/time.Second, answerTTL), 1)), //nolint:gosec // At most 60.
+		TTL:   uint32(max(min(got.left/time.Second, answerTTL), 1)),
 	}
 
 	switch {
-	case kind == dns.TypeA && slices.ContainsFunc(got.real, netip.Addr.Is4):
+	case kind == dns.TypeA && slices.ContainsFunc(got.addresses, netip.Addr.Is4):
 		return []dns.RR{&dns.A{Hdr: header, Addr: four}}
-	case kind == dns.TypeAAAA && slices.ContainsFunc(got.real, netip.Addr.Is6):
+	case kind == dns.TypeAAAA && slices.ContainsFunc(got.addresses, netip.Addr.Is6):
 		return []dns.RR{&dns.AAAA{Hdr: header, Addr: sixteen}}
 	}
 
