@@ -714,7 +714,7 @@ jobs:
         if: runner.os != 'Linux'
         timeout-minutes: 20
         run: >-
-          bazel test --config=ci --flaky_test_attempts=1 --build_tests_only
+          bazel test --config=ci --flaky_test_attempts=1 --test_summary=short --build_tests_only
           --test_tag_filters=${{ runner.os == 'macOS' && 'ci-macos' || 'ci-windows' }}
           //ci/... //cmd/... //internal/... //test/...
       - name: Keep what a crashed Bazel server leaves
