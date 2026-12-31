@@ -39,6 +39,24 @@ func TestParseTrustDomain(t *testing.T) {
 	}
 }
 
+// A certificate has an ID as a URI, also the authority's with the trust domain's own.
+func TestURL(t *testing.T) {
+	t.Parallel()
+
+	if got := prodTrustDomain(t).URL().String(); got != "spiffe://prod.example.com" {
+		t.Errorf("the trust domain's is %q", got)
+	}
+
+	var (
+		nobody spiffe.ID
+		none   spiffe.TrustDomain
+	)
+
+	if nobody.URL().String() != "" || none.URL().String() != "" {
+		t.Errorf("zero values have the URIs %q and %q", nobody.URL(), none.URL())
+	}
+}
+
 // Each kind has one path, and reads back as itself.
 func TestEachKind(t *testing.T) {
 	t.Parallel()
@@ -76,7 +94,8 @@ func TestEachKind(t *testing.T) {
 		{right(spiffe.Audience(prod, spiffe.ServiceAPI)), spiffe.KindAudience, "api", "/service/api"},
 	} {
 		want := "spiffe://prod.example.com" + row.text
-		if row.id.String() != want || row.id.Kind() != row.kind || row.id.Part() != row.part ||
+		if row.id.String() != want || row.id.URL().String() != want ||
+			row.id.Kind() != row.kind || row.id.Part() != row.part ||
 			row.id.TrustDomain() != prod {
 			t.Errorf(
 				"got %s of kind %d with %q, want %s",
