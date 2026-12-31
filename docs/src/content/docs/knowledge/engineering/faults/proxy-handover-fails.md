@@ -10,14 +10,21 @@ generated:
 x-afakt-fault-step: boot
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-response: none
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
-x-afakt-fault-evidence: assumed
-x-afakt-tests: []
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/modules/workloads/internal/adapters/supervisor/boot_internal_test.go#TestSuperviseWithoutAWorkingProxy"
+    shows: stand-in
+  - test: "internal/modules/workloads/afaktworkloadproxy/module_internal_test.go#TestShieldsBeforeTheHandover"
+    shows: stand-in
 x-afakt-code:
-  - file: internal/adapter/supervisor/guest.go
+  - file: internal/modules/workloads/internal/adapters/supervisor/proxy.go
+    names: [startProxy, launchProxy, run]
+  - file: internal/modules/workloads/afaktworkloadproxy/module.go
+    names: [New]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 ---
@@ -26,7 +33,7 @@ x-afakt-relations:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | None | 2 | 2 | 4 | Assumed | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
 The workload proxy reads the guest's connection, and gets it from the supervisor in [a handover](../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on).
 
@@ -36,7 +43,10 @@ The guest can't sign in, and the start of the workload fails. Nobody loses work,
 
 ## Cause
 
-The system refuses to pass the socket on, such as at its limit of open files. Or the proxy ended before the connection arrived.
+The system refuses to pass the socket on, such as at its limit of open files. Or the proxy ends before it has the connection. Windows has two more causes:
+
+- **Windows Error Reporting refuses its setting.** The supervisor and the proxy each set it before they read credentials, and neither reads them without it.
+- **The job object of the proxy fails.** Windows can't set it up, or refuses to put the proxy in it. The supervisor then doesn't send the handover.
 
 The probability is a guess.
 
@@ -46,18 +56,18 @@ None.
 
 ## Detection
 
-None, because nothing can report it yet.
+The start fails with the step, such as `pass the guest's socket to the workload proxy`, `limit the workload proxy`, or `the workload proxy did not send its ready line`. A supervisor that can't set error reporting says `disable core dumps before reading credentials`. If only the proxy can't, the supervisor's log has `keep the handover out of crash reports`.
 
 ## Handling
 
 ### What afakt does
 
-Nothing yet, because this part isn't built.
+The start fails. The supervisor ends a running proxy and destroys the virtual machine. It never reads the connection itself.
 
 ### What to do
 
-Nothing yet, because nobody can reach this path.
+Read the reason in the supervisor's log, and create a new workload. If it fails again, report the reason.
 
 ### Not built yet
 
-The plan has the supervisor destroy the virtual machine and end the start with an error that says which step failed. It never reads the connection itself.
+Only the new module tree starts a proxy. Today's `afakt-workload` reads the guest's connection itself.

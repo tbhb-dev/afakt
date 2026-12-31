@@ -86,7 +86,7 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 ### Proxy
 
-Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets the guest's socket with `WSADuplicateSocket`, and a pipe without a name to the supervisor, so it inherits neither. No workload starts there yet, because the supervisor can't check who listens on the server's socket.
+Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets the guest's socket with `WSADuplicateSocket`, and a pipe without a name to the supervisor, so it inherits neither. No workload starts there yet, as [In the first iteration](#in-the-first-iteration) says.
 
 [A later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) adds the proxy's sandbox. The proxy then runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
 
@@ -331,13 +331,13 @@ On `main`, the first iteration is `--local`. Windows follows macOS and Linux the
 No workload boots on Windows yet:
 
 - **The programs can't talk to each other.** `afakt-next` and the worker check which account is at the other end of the server's Unix socket, and Windows doesn't say it through these calls. Until that changes, `afakt-next` fails with `server-unreachable`, and the worker logs `server link unreachable`.
-- **The supervisor uses functions that Windows lacks,** such as the socket pair for the proxy.
+- **The supervisor and its proxy can't check the server either.** Credentials and model requests both wait for the same check, and a supervisor stops at the first.
 - **The disks and the boot files aren't ready for HCS.** Disks need their footer. Each virtual machine needs copies of its own, of the kernel too, and the new programs still pass the same shared kernel to each.
 
 The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
-- **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.
+- **The proxy has no sandbox.** A guest that takes it over gets the rights of the account, with those of the group. The supervisor also still reads answers from the guest.
 - **The control socket is a Unix socket,** which Windows supports too, and not a named pipe.
 - **Disks only attach at boot,** and there's no pause.
 - **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end. The boot test does both.
@@ -346,7 +346,7 @@ The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as a
 
 - **How does the service learn the size of a machine, and add a disk?** A verb and an ID aren't enough for either. Recommendation: `create` gets two numbers for CPUs and memory, with an upper limit in the service. `attach` gets the name of a disk from a fixed list, and the service builds the path from it.
 - **What happens to the virtual machines when the service crashes?** A machine keeps running after the crash only if somebody else has a handle or if the setting that ends it with its last handle is off. If the supervisor has a handle, the account still controls the machine, which the service should prevent. If nobody has one, the machine of a dead supervisor runs on until the service is back. Recommendation: only the service has a handle, and the machines end with it. A test has to show that. The alternative is a list of the machines on disk, where only the service can write, so that it takes them back after a restart.
-- **What may run on Windows before the proxy exists?** Recommendation: only code that the person trusts. A guest that takes over the supervisor controls the whole computer until then.
+- **What may run on Windows before the proxy has its sandbox?** Recommendation: only code that the person trusts. A guest that takes over the proxy controls the whole computer until then.
 - **Can two accounts use one service?** For example, two workers or an account for administration could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
 - **When does the service have to be there?** Recommendation: after the first iteration. By the operator's decision, the worker uses the group in the first iteration, and the service replaces it later.
 - **What's the name of the service?** Recommendation: `afakt-vm-service`. The name shows in the list of services and in the event log.
