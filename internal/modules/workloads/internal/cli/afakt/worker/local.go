@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -94,12 +95,16 @@ func (l local) Join(ctx context.Context, text, name string) (workloads.WorkerSer
 
 // Leave makes the worker forget its server, and with newKey its lasting key.
 func (l local) Leave(ctx context.Context, newKey bool) error {
-	_, err := l.api.LeaveServerWithResponse(ctx, admin.LeaveRequest{NewKey: newKey})
-	if err != nil {
-		return l.failure(err)
-	}
+	answer, err := l.api.LeaveServerWithResponse(ctx, admin.LeaveRequest{NewKey: newKey})
 
-	return nil
+	switch {
+	case err != nil:
+		return l.failure(err)
+	case answer.StatusCode() != http.StatusNoContent:
+		return unread()
+	default:
+		return nil
+	}
 }
 
 func serverOf(found admin.WorkerServer) workloads.WorkerServer {

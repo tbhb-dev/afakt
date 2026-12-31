@@ -4,6 +4,7 @@
 package worker_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
@@ -66,6 +67,8 @@ func pasted(t *testing.T) string {
 // standIn answers for a worker on its socket, and notes every request.
 type standIn struct {
 	folder string
+	// leaveStatus answers a leave instead of 204, if it isn't 0, with an empty object.
+	leaveStatus int
 
 	mu       sync.Mutex
 	requests []string // Each as "METHOD path body".
@@ -89,7 +92,11 @@ func (s *standIn) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	case "/api/v1/admin/join":
 		_, _ = io.WriteString(writer, server)
 	default:
-		writer.WriteHeader(http.StatusNoContent)
+		writer.WriteHeader(cmp.Or(s.leaveStatus, http.StatusNoContent))
+
+		if s.leaveStatus != 0 {
+			_, _ = io.WriteString(writer, "{}")
+		}
 	}
 }
 
@@ -511,6 +518,26 @@ func TestWrongOutputFlags(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Only 204 says that the worker forgot its server.
+func TestLeaveOtherAnswer(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []int{http.StatusOK, http.StatusAccepted, http.StatusFound} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+
+			stand := start(t)
+			stand.leaveStatus = status
+			command := run(t, stand, nil, "", nil, noun, leaving, "--yes")
+			err := <-command.done
+
+			if code, _ := cli.ErrorCode(err); code != "worker-answer" || command.out.String() != "" {
+				t.Errorf("got %v, and said %q", err, command.out.String())
+			}
+		})
 	}
 }
 
