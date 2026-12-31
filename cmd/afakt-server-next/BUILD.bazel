@@ -118,7 +118,7 @@ go_library(
 
 go_test(
     name = "afakt-server-next_test",
-    size = "medium",
+    size = "large",
     srcs = [
         "agents_test.go",
         "events_test.go",
@@ -151,8 +151,10 @@ go_test(
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
         "//internal/platform/events/nats",
+        "//internal/platform/osdrivers/files",
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/temporalserver",
+        "//internal/platform/testutil",
         "//internal/platform/typeid",
         "//sdk/go",
         "//sdk/go/agents",

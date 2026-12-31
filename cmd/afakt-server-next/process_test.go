@@ -6,13 +6,17 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	systemapi "go.tbhb.dev/afakt/sdk/go/system"
 )
 
@@ -47,6 +51,29 @@ func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
 		if err != nil || info.Size() == 0 {
 			t.Errorf("stat %s: %v, %v", name, info, err)
 		}
+	}
+}
+
+// The built program starts and says on its health listener that it's alive and ready.
+// The check needs no socket that knows its caller and no signal, so Windows runs it too.
+func TestProgramAnswersHealth(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
+
+	binary := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
+
+	dir := dataFolder(t)
+	cmd := runProgram(t, dir, binary, "health.log", os.DevNull)
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait() // Before the folder goes, which Windows keeps while it's open.
+	})
+
+	address := awaitLogAddress(t, filepath.Join(dir, "health.log"), healthLogAddress)
+	assertDefaultReady(t, address)
+
+	_, body := doRequest(t, tcpClient(), http.MethodGet, "http://"+address+"/healthz")
+	if want := fmt.Sprintf(`"pid":%d`, cmd.Process.Pid); !strings.Contains(body, want) {
+		t.Errorf("GET /healthz = %q, want %s", body, want)
 	}
 }
 

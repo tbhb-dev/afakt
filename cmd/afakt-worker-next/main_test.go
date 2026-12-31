@@ -26,9 +26,27 @@ import (
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
+// The made-up folder and socket of the tests that only read their settings.
+func testDataDir() string { return absolute("/tmp/afw") }
+
+func testDataDirFlag() string { return "--data-dir=" + testDataDir() }
+
+func testLinkFlag() string { return "--link-socket=" + filepath.Join(testDataDir(), "link.sock") }
+
+// The made-up paths that the tests put into the environment.
+func envDir() string { return absolute("/tmp/env-dir") }
+
+func envLink() string { return absolute("/tmp/env-dir/link.sock") }
+
+func envImage() string { return absolute("/tmp/env-vm.tar") }
+
+// absolute makes a path with slashes absolute on each system. On Windows, that takes a
+// volume.
+func absolute(path string) string {
+	return filepath.VolumeName(os.TempDir()) + filepath.FromSlash(path)
+}
+
 const (
-	testDataDirFlag = "--data-dir=/tmp/afw"
-	testLinkFlag    = "--link-socket=/tmp/afw/link.sock"
 	testNameFlag    = "--name=worker-1"
 	testWorker2Flag = "--name=worker-2"
 	testHealthFlag  = "--health-address=127.0.0.1:0"
@@ -36,12 +54,8 @@ const (
 
 const testWorkerName = "worker-1"
 
-// The made-up settings that the tests put into the environment.
+// The other made-up settings that the tests put into the environment.
 const (
-	envDir   = "/tmp/env-dir"
-	envLink  = "/tmp/env-dir/link.sock"
-	envImage = "/tmp/env-vm.tar"
-
 	envHealth = "127.0.0.1:9001"
 	envFormat = "text"
 )
@@ -59,14 +73,14 @@ type cliCase struct {
 }
 
 func cliCases() []cliCase {
-	dir := testDataDirFlag
-	link := testLinkFlag
+	dir := testDataDirFlag()
+	link := testLinkFlag()
 	name := testNameFlag
 	relLink := "--link-socket=link.sock"
 	badLvl := "--log-level=verbose"
 	badFmt := "--log-format=yaml"
 	badHealth := "--health-address=nope"
-	tooLongLink := "--link-socket=/tmp/" + strings.Repeat("a", 120) + "/link.sock"
+	tooLongLink := "--link-socket=" + absolute("/tmp/"+strings.Repeat("a", 120)+"/link.sock")
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, nil, 0, "v1.2.3\n", ""},
@@ -167,10 +181,10 @@ func TestConfigPrecedence(t *testing.T) {
 	t.Parallel()
 
 	env := map[string]string{
-		dataDirEnv:       envDir,
-		linkSocketEnv:    envLink,
+		dataDirEnv:       envDir(),
+		linkSocketEnv:    envLink(),
 		workerNameEnv:    "env-worker",
-		vmImageEnv:       envImage,
+		vmImageEnv:       envImage(),
 		healthAddressEnv: envHealth,
 		logLevelEnv:      "debug",
 		logFormatEnv:     envFormat,
@@ -178,7 +192,7 @@ func TestConfigPrecedence(t *testing.T) {
 
 	cfg := loadNamed(t, env)
 
-	if cfg.dataDir != envDir || cfg.linkSocket != envLink {
+	if cfg.dataDir != envDir() || cfg.linkSocket != envLink() {
 		t.Errorf("paths = (%q, %q)", cfg.dataDir, cfg.linkSocket)
 	}
 
@@ -186,7 +200,7 @@ func TestConfigPrecedence(t *testing.T) {
 		t.Errorf("name = %q, want flag-worker", cfg.name)
 	}
 
-	if cfg.vmImage != envImage {
+	if cfg.vmImage != envImage() {
 		t.Errorf("vmImage = %q, want /tmp/env-vm.tar", cfg.vmImage)
 	}
 
@@ -200,23 +214,23 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 	t.Parallel()
 
 	old := map[string]string{
-		"AFAKT_STORAGE_ASSETS": envDir,
-		"AFAKT_LINK_SOCKET":    envLink,
+		"AFAKT_STORAGE_ASSETS": envDir(),
+		"AFAKT_LINK_SOCKET":    envLink(),
 		"AFAKT_WORKER_NAME":    "env-worker",
-		"AFAKT_VM_IMAGE":       envImage,
+		"AFAKT_VM_IMAGE":       envImage(),
 		"AFAKT_HEALTH_ADDRESS": envHealth,
 		"AFAKT_LOG_LEVEL":      "debug",
 		"AFAKT_LOG_FORMAT":     envFormat,
 	}
 
-	cfg := loadNamed(t, old, testDataDirFlag, testLinkFlag)
+	cfg := loadNamed(t, old, testDataDirFlag(), testLinkFlag())
 	if cfg.vmImage != "" || cfg.healthAddress != defaultHealthAddress ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat {
 		t.Errorf("an old name changed an optional setting: %+v", cfg)
 	}
 
 	// Each of the three required settings, with the other two as flags.
-	required := []string{testDataDirFlag, testLinkFlag, testNameFlag}
+	required := []string{testDataDirFlag(), testLinkFlag(), testNameFlag}
 	for i, flag := range required {
 		var stdout, stderr bytes.Buffer
 
@@ -234,13 +248,13 @@ func TestVMImageFlag(t *testing.T) {
 	t.Parallel()
 
 	env := map[string]string{
-		dataDirEnv:    envDir,
-		linkSocketEnv: envLink,
-		vmImageEnv:    envImage,
+		dataDirEnv:    envDir(),
+		linkSocketEnv: envLink(),
+		vmImageEnv:    envImage(),
 	}
 
 	for _, test := range []struct{ flag, want string }{
-		{"--vm-image=/tmp/flag-vm.tar", "/tmp/flag-vm.tar"},
+		{"--vm-image=" + absolute("/tmp/flag-vm.tar"), absolute("/tmp/flag-vm.tar")},
 		{"--vm-image=", ""},
 	} {
 		if cfg := loadNamed(t, env, test.flag); cfg.vmImage != test.want {
@@ -331,7 +345,21 @@ func startWorker(
 func awaitHealthAddress(t *testing.T, reader io.Reader) string {
 	t.Helper()
 
-	scanner := bufio.NewScanner(reader)
+	address := healthAddressIn(reader)
+	if address == "" {
+		t.Fatal("health listener did not start")
+	}
+
+	// Drain remaining logs so the pipe writer never blocks.
+	go func() { _, _ = io.Copy(io.Discard, reader) }()
+
+	return address
+}
+
+// healthAddressIn reads a log up to the line that says where the health listener listens,
+// and returns that address. It returns "" at the end of a log without the line.
+func healthAddressIn(log io.Reader) string {
+	scanner := bufio.NewScanner(log)
 	for scanner.Scan() {
 		var entry struct {
 			Listener string `json:"listener"`
@@ -345,14 +373,9 @@ func awaitHealthAddress(t *testing.T, reader io.Reader) string {
 		}
 
 		if entry.Listener == "health" && entry.Msg == "listening" && entry.Address != "" {
-			// Drain remaining logs so the pipe writer never blocks.
-			go func() { _, _ = io.Copy(io.Discard, reader) }()
-
 			return entry.Address
 		}
 	}
-
-	t.Fatalf("health listener did not start: %v", scanner.Err())
 
 	return ""
 }

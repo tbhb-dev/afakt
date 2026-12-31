@@ -32,10 +32,20 @@ import (
 )
 
 const (
-	testDataDirFlag = "--data-dir=/tmp/af"
-	testHealthFlag  = "--health-address=127.0.0.1:0"
-	healthListener  = "health"
+	testHealthFlag = "--health-address=127.0.0.1:0"
+	healthListener = "health"
 )
+
+// testDataDir is the made-up data folder of the tests that only read their settings.
+func testDataDir() string { return absolute("/tmp/af") }
+
+func testDataDirFlag() string { return "--data-dir=" + testDataDir() }
+
+// absolute makes a path with slashes absolute on each system. On Windows, that takes a
+// volume.
+func absolute(path string) string {
+	return filepath.VolumeName(os.TempDir()) + filepath.FromSlash(path)
+}
 
 var errUnexpectedResponse = errors.New("unexpected response")
 
@@ -49,7 +59,7 @@ type cliCase struct {
 }
 
 func cliCases() []cliCase {
-	dir := testDataDirFlag
+	dir := testDataDirFlag()
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, 0, "v1.2.3\n", ""},
@@ -124,7 +134,7 @@ func envLookup(env map[string]string) func(string) (string, bool) {
 func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 	t.Helper()
 
-	if cfg.dataDir != "/tmp/af" || cfg.healthAddress != defaultHealthAddress ||
+	if cfg.dataDir != testDataDir() || cfg.healthAddress != defaultHealthAddress ||
 		cfg.secretKeyFile != "" ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
 		cfg.github != github.DefaultConfig() ||
@@ -175,7 +185,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 			err, errMissingDataDir)
 	}
 
-	cfg, err := loadWithEnv([]string{testDataDirFlag}, oldEnv)
+	cfg, err := loadWithEnv([]string{testDataDirFlag()}, oldEnv)
 	if err != nil {
 		t.Fatalf("load with old env: %v", err)
 	}
@@ -184,7 +194,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 
 	nextKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "next-key")
 	both := map[string]string{
-		dataDirEnv:           "/tmp/next-af",
+		dataDirEnv:           absolute("/tmp/next-af"),
 		healthAddressEnv:     "127.0.0.1:8081",
 		secretKeyFileEnv:     nextKeyPath,
 		logLevelEnv:          "warn",
@@ -200,7 +210,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 	}
 
 	want := serverConfig{
-		dataDir:           "/tmp/next-af",
+		dataDir:           absolute("/tmp/next-af"),
 		healthAddress:     "127.0.0.1:8081",
 		secretKeyFile:     nextKeyPath,
 		logLevel:          slog.LevelWarn,
@@ -801,7 +811,11 @@ func captureLogsUntilReady(t *testing.T, reader io.Reader) func() string {
 	}
 }
 
-func isHealthListening(line []byte) bool {
+func isHealthListening(line []byte) bool { return healthLogAddress(line) != "" }
+
+// healthLogAddress returns the address in a line of the log that says that the health
+// listener listens, or "".
+func healthLogAddress(line []byte) string {
 	var entry struct {
 		Listener string `json:"listener"`
 		Msg      string `json:"msg"`
@@ -809,9 +823,9 @@ func isHealthListening(line []byte) bool {
 	}
 
 	err := json.Unmarshal(line, &entry)
-	if err != nil {
-		return false
+	if err != nil || entry.Listener != healthListener || entry.Msg != "listening" {
+		return ""
 	}
 
-	return entry.Listener == healthListener && entry.Msg == "listening" && entry.Address != ""
+	return entry.Address
 }

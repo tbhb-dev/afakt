@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_test(
+    name = "af-next_test",
+    srcs = [
+        "af_test.go",
+        "hooks_test.go",
+    ],
+    # keep: scripts are embedded
+    data = [
+        "//:.agents/hooks.json",
+        "//:.claude/settings.json",
+        "//:.codex/hooks.json",
+        "//cmd/af-next",
+    ],
+    embedsrcs = [
+        "testdata/kb-assemble.txt",
+        "testdata/kb-check.txt",
+        "testdata/kb-check-corpus.txt",
+        "testdata/kb-check-hook.txt",
+        "testdata/kb-export.txt",
+        "testdata/kb-generate-id.txt",
+        "testdata/kb-query.txt",
+        "testdata/usage.txt",
+        "testdata/version.txt",
+    ],
+    env = {
+        "AF_NEXT_TEST_BINARY": "$(rootpath //cmd/af-next)",
+    },
+    rundir = ".",
+    deps = [
+        "//internal/platform/testutil",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+    ],
+)

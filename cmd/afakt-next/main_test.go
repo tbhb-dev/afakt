@@ -654,13 +654,13 @@ func TestEndToEnd(t *testing.T) {
 	firstVal := strings.Join([]string{"gh", "test-only-value-9876"}, "_")
 	secondVal := strings.Join([]string{"cc", "test-only-value-5432"}, "_")
 
-	runner.mustRun("work\n", "", firstVal+"\n", "secret", "create", "github-token", "work")
+	runner.mustRun("work\n", "", firstVal+"\n", "secret", createWord, "github-token", "work")
 	runner.mustRun("primary-claude\n", "", secondVal+"\n",
-		"secret", "create", "claude-code-oauth-token", "primary-claude")
+		"secret", createWord, "claude-code-oauth-token", "primary-claude")
 	runner.mustRun("Profile claude-code:primary is ready.\n", "", "",
-		"llm", "profile", "create", "claude-code", "primary", "--secret", "primary-claude")
+		"llm", "profile", createWord, "claude-code", "primary", "--secret", "primary-claude")
 	runner.mustRun(e2eWorkloadID+"\n", "", "",
-		workloadWord, "create",
+		workloadWord, createWord,
 		"--image", e2eImage,
 		"--llm-profile", "claude-code:primary",
 		"--github-token", "work",

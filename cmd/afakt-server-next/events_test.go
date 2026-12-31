@@ -29,7 +29,7 @@ const testWebhookKey = "a-webhook-key-for-this-test-only"
 func TestServerReceivesGitHubWebhook(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := temporalFolder(t)
 	config := writeEventFixture(t, dir, "config.toml", `
 [worker]
 reserved_cpus = 2
@@ -75,7 +75,7 @@ webhook_port = 0
 func TestServerNamesItsWebhookKeyVariable(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := temporalFolder(t)
 	config := writeEventFixture(t, dir, "config.toml", `
 [github]
 webhook_address = "127.0.0.1"
@@ -101,7 +101,7 @@ webhook_address = "127.0.0.1"
 func TestServerRelaysOutbox(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := temporalFolder(t)
 	reader, bus := startEventServer(t, dir, emptyEnv)
 	awaitHealthAddress(t, reader)
 

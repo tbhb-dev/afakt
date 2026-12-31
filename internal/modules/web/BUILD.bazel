@@ -25,6 +25,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":web",
+        "//internal/platform/testutil",
         "//vendor/github.com/pelletier/go-toml/v2:go-toml",
     ],
 )

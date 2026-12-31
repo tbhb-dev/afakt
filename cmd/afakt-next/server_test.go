@@ -71,7 +71,7 @@ func TestRecommendedCommands(t *testing.T) {
 	socket := serve(t, "afakt it's ", standIn)
 
 	status, _, stderr := invoke(t, value, socketOption, socket,
-		"secret", "create", "claude-code-oauth-token", "work")
+		"secret", createWord, "claude-code-oauth-token", "work")
 
 	_, use, found := strings.Cut(strings.TrimSuffix(stderr, "\n"), "use the secret: ")
 	_, rest, ran := strings.Cut(stderr, "no such secret, run ")
@@ -214,7 +214,7 @@ func TestOtherVersionOfSecretCreate(t *testing.T) {
 	t.Parallel()
 
 	stderr := failsWith(t, otherServer{newVersion, accepted(unreadable)}, "value",
-		"secret", "create", "github-token", "work")
+		"secret", createWord, "github-token", "work")
 
 	want := "error: unknown-result: " + newerAdvice + " The server's answer can't be read, " +
 		"so it may have the value, as the secret work."

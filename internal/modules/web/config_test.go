@@ -5,8 +5,10 @@ package web_test
 
 import (
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,6 +18,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"go.tbhb.dev/afakt/internal/modules/web"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 // The new tree can't import internal/config, so the test reads the present defaults
@@ -23,7 +26,13 @@ import (
 func TestDefaultConfig(t *testing.T) {
 	t.Parallel()
 
-	source, err := os.ReadFile("../../config/config.go")
+	path := "../../config/config.go"
+	// Windows can have a list of the runfiles in place of their folders.
+	if os.Getenv("RUNFILES_MANIFEST_FILE") != "" {
+		path = testutil.Runfile(t, "internal/config/config.go")
+	}
+
+	source, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 	if err != nil {
 		t.Fatal(err)
 	}

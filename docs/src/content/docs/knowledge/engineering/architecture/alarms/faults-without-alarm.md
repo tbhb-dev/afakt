@@ -51,6 +51,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [A main process ends while people use the workload](../../faults/main-process-ends-first.md)
 - [A program of the release is missing](../../faults/release-incomplete.md)
 - [afakt can't copy a repository](../../faults/repository-copy-fails.md)
+- [A file takes the place of the repository's .afakt folder](../../faults/repository-config-folder-is-a-file.md)
 - [afakt doesn't get an absolute home folder](../../faults/no-absolute-home.md)
 - [The run command loses its connection](../../faults/run-client-disconnects.md)
 - [The reader of a command's output stalls](../../faults/run-output-blocked.md)

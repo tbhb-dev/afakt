@@ -3,6 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
 
 repo_files()
 
@@ -51,6 +52,7 @@ go_test(
         "main_test.go",
         "process_test.go",
         "server_test.go",
+        "signin_test.go",
     ],
     data = [":afakt-next"],
     embed = [":afakt-next_lib"],
@@ -59,6 +61,28 @@ go_test(
     deps = [
         "//internal/platform/cli",
         "//internal/platform/testutil/cli",
+        "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/pflag",
+        "//vendor/golang.org/x/term",
+    ],
+)
+
+linked_test(
+    name = "deps_test",
+    binary = ":afakt-next",
+    # As //cmd/afakt:deps_test: each command would initialize what only the server
+    # needs. gRPC isn't here, because afakt sends its telemetry with it.
+    forbidden_prefixes = [
+        "github.com/Code-Hex/vz/",
+        "github.com/jackc/pgx",
+        "github.com/nats-io/",
+        "go.tbhb.dev/afakt/internal/modules/models/afaktserver",
+        "go.tbhb.dev/afakt/internal/modules/projects/afaktserver",
+        "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver",
+        "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/vz",
+        "go.temporal.io/",
+        "modernc.org/",
     ],
 )

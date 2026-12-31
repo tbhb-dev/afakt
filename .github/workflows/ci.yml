@@ -549,6 +549,23 @@ jobs:
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/platform/osdrivers/...
           //test/e2e/bundle:bundle_test
+          //test/e2e/af-next:af-next_test
+          //cmd/af-next:af-next_test
+          //cmd/afakt-guest-init-next:linked_test
+          //cmd/afakt-next:afakt-next_test //cmd/afakt-next:deps_test
+          //cmd/afakt-release:afakt-release_test //cmd/afakt-release:deps_test
+          //cmd/afakt-server-next:afakt-server-next_test
+          //cmd/afakt-watchdog-next:afakt-watchdog-next_test
+          //cmd/afakt-worker-next:afakt-worker-next_test
+          //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
+          //cmd/afakt-workload-proxy-next:linked_test
+          //cmd/afaktup-next:afaktup-next_test //cmd/afaktup-next:deps_test
+          //internal/modules/web:web_test
+          //internal/modules/workloads/internal/domain:domain_test
+          //internal/platform/atomicfile:atomicfile_test //internal/platform/capture:capture_test
+          //internal/platform/cli/... //internal/platform/config:config_test
+          //internal/platform/egress:egress_test //internal/platform/program:program_test
+          //internal/platform/testutil/cli:cli_test
       # Room for two attempts and two minutes for diagnostics and restart. Without a
       # disk cache, the job compiles everything, so each attempt gets longer.
       - name: Test afakt
@@ -640,7 +657,30 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/app:app_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/store:store_test' || '' }}
           //internal/httpapi/worker:worker_test //internal/httpapi/workers:workers_test
-          //internal/platform/testutil/cli:cli_test //internal/modules/workloads/internal/cli/afakt/worker/...
+          //test/e2e/af-next:af-next_test
+          //cmd/af-next:af-next_test
+          ${{ runner.os == 'macOS' && '//cmd/afakt-next:afakt-next_test' || '' }}
+          ${{ runner.os == 'macOS' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
+          //cmd/afakt-watchdog-next:afakt-watchdog-next_test
+          ${{ runner.os == 'macOS' && '//cmd/afakt-worker-next:afakt-worker-next_test' || '' }}
+          //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
+          ${{ runner.os == 'macOS' && '//cmd/afaktup-next:afaktup-next_test' || '' }}
+          //internal/modules/afaktdistrib/internal/adapters/installation:installation_test
+          //internal/modules/web:web_test
+          //internal/modules/workloads/internal/adapters/vmimage:vmimage_test
+          //internal/modules/workloads/internal/domain:domain_test
+          //internal/platform/atomicfile:atomicfile_test //internal/platform/capture:capture_test
+          //internal/platform/cli/... //internal/platform/cliprompt:cliprompt_test
+          //internal/platform/config:config_test //internal/platform/egress:egress_test
+          //internal/platform/program:program_test //internal/platform/testutil/cli:cli_test
+          //internal/modules/workloads/internal/cli/afakt/worker/...
+          ${{ runner.os == 'macOS' && '//internal/modules/models/internal/adapters/llmlink:llmlink_test' || '' }}
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test' || '' }}
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/vmprovider/local:local_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/app:app_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/platform/dropwriter:dropwriter_test' || '' }}
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # The rest of these packages' tests needs a Unix shell and Unix sockets.
       - name: Test the open requests of instances
@@ -686,6 +726,35 @@ jobs:
         run: >-
           bazel test --config=ci --test_filter=TestFetchVMPinnedImage
           //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test
+      # Both new programs start on Windows. The server opens its sockets only in a data
+      # folder with the access list that afakt sets. It makes one where no folder is, and
+      # the tests here make theirs. "Test afakt" leaves the two targets to macOS and Linux,
+      # and Windows runs the tests named below. The whole targets failed with these, before
+      # the server checked that list, and nobody has run them since:
+      #   afakt-server-next: server.sock mode = 666, want 600; POST /probe/note = 403;
+      #     TIMEOUT in 180.0s
+      #   afakt-worker-next: GET /readyz did not reach 200 (server-link false)
+      # The run that makes a program's sockets work here enables its whole target: it
+      # takes the macOS condition off in "Test afakt", and drops this step's names.
+      # The names go through the environment, because a shell reads | and ^.
+      - name: Check the new server and worker on Windows
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        env:
+          TESTBRIDGE_TEST_ONLY: "^(TestCLI|TestProgramAnswersHealth|TestIgnoresPresentServerEnv|TestTemporalSettings|\
+            TestWebSettingsLayers|TestWebSettingsRefuses|TestConfigFileWithGitHubAndWeb|\
+            TestModuleKeysStartWithTheModulesName|TestDefaultModulesStartAndRestart|\
+            TestFailedModuleStartStopsStarted|TestFailedListenerStartStopsStarted|\
+            TestServerReceivesGitHubWebhook|TestServerNamesItsWebhookKeyVariable|\
+            TestServerRelaysOutbox|TestWebListenerAnswersHealthAndVersionOnly|\
+            TestNoWebListenerWithoutOrigin|TestNoStartWithoutTheWebListener|TestOutsideTemporal|\
+            TestNoStartWithoutTheOutsideTemporal|TestConfigPrecedence|TestIgnoresNamesWithoutNext|\
+            TestVMImageFlag|TestModuleErrorStopsWorker|TestModuleStopTimeout|\
+            TestBuildPassesVMImage|TestLinkClientRefusesNonSocketAndSymlink)$"
+        run: >-
+          bazel test --config=ci --flaky_test_attempts=1 --test_env=TESTBRIDGE_TEST_ONLY
+          //cmd/afakt-server-next:afakt-server-next_test
+          //cmd/afakt-worker-next:afakt-worker-next_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt

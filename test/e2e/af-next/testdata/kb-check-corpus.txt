@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Mistakes that only show beside the other files. The pages without them are fine.
+af kb check --root . --plain
+stdout '^0 errors and 0 advice on 0 pages\. Checked 2 pages\.$'
+! stderr .
+
+cp duplicate.txt docs/src/content/docs/page.md
+! af kb check --root . --plain
+stdout '^1 error and 0 advice on 1 page\. Checked 2 pages\.$'
+stdout '^docs/src/content/docs/page\.md$'
+stdout '^  3:13 error id\.duplicate: ID also declared in docs/src/content/docs/first\.md\. '
+
+cp path.txt docs/src/content/docs/page.md
+! af kb check --root . --plain
+stdout '^1 error and 0 advice on 1 page\.'
+stdout '^  4:24 error path\.missing: .*gone\.go'
+
+cp broken.txt docs/src/content/docs/page.md
+! af kb check --root . --plain
+stdout '^1 error and 0 advice on 1 page\.'
+stdout '^  5:13 error relation\.broken: .*missing\.md'
+
+# Naming the page through a link to the checkout gives the same answer.
+[symlink] symlink linked -> .
+[symlink] ! af kb check --root linked --plain linked/docs/src/content/docs/page.md
+[symlink] stdout '^docs/src/content/docs/page\.md$'
+[symlink] stdout '^  5:13 error relation\.broken: .*missing\.md'
+[symlink] rm linked
+
+cp loop.txt docs/src/content/docs/page.md
+! af kb check --root . --plain
+stdout '^1 error and 0 advice on 1 page\.'
+stdout '^  \d+:\d+ error relation\.loop: '
+
+-- docs/cue/schema.cue --
+package docs
+
+#Common: {type!: string, ...}
+#Record: #Common
+generic: frontmatter: #Common
+pages: Index: generic
+records: {}
+relations: {"part-of": {}, "superseded-by": {}}
+-- rules/docs/schemas/docs.cue --
+package docs
+-- rules/docs/schemas/frontmatter.schema.json --
+{"properties": {"type": {"enum": ["Guide"]}}}
+-- code/a.go --
+package code
+-- docs/src/content/docs/first.md --
+---
+type: Guide
+x-afakt-id: first
+---
+-- docs/src/content/docs/page.md --
+---
+type: Guide
+x-afakt-id: page
+x-afakt-paths: [code/, code/a.go]
+x-afakt-relations:
+  part-of: [first.md]
+  superseded-by: [first.md]
+---
+-- duplicate.txt --
+---
+type: Guide
+x-afakt-id: first
+---
+-- path.txt --
+---
+type: Guide
+x-afakt-id: page
+x-afakt-paths: [code/, code/gone.go]
+---
+-- broken.txt --
+---
+type: Guide
+x-afakt-relations:
+  # In the folder of the page.
+  part-of: [missing.md]
+---
+-- loop.txt --
+---
+type: Guide
+x-afakt-relations:
+  superseded-by: [page.md]
+---
