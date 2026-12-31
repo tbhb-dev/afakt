@@ -32,6 +32,17 @@ A volume is storage with a name, and containers mount it. These are the kinds:
 
 [VM disks](../vm-disks.md) has the disks behind the volumes, and [Container filesystem](../container-filesystem.md) has what a container sees.
 
+## Git volumes
+
+A `git` volume has a clone of a repository, which it takes from an HTTPS address. The RFC on volumes defines it, with the fields of the [workspace's `git` source](../../workspaces/volume.md#git). It has no field for a secret.
+
+**Its clone is an ordinary request,** and gets a credential like any other request, from an entry of [`credentials`](../network-credentials.md#entries-of-credentials):
+
+- **A public repository doesn't need an entry.**
+- **A private repository needs an entry that covers its clone.** Without one, the clone fails. The workload's error has to give the repository, and say that `credentials` has no entry for it.
+
+[The design of brokering](../../../../rfcs/0009-credential-brokering/rules.md#git-volumes) has examples. The clone with a credential comes with the volumes.
+
 ## Files of a launcher
 
 A program can need files of its own, such as its settings. For that, a launcher passes `files` (proposed). The API of workloads doesn't have this field yet.

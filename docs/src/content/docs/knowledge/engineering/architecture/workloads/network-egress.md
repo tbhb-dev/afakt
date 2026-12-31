@@ -38,13 +38,15 @@ x-afakt-relations:
 
 # Network egress
 
-A workload's virtual machine has no network card, and it never gets one. Its programs can still open connections as usual. Software in the guest catches each connection and sends it to the host as a request. A process on the host checks the rules, and then connects or refuses.
+A workload's virtual machine has no network card, and it never gets one. Its programs can still open connections as usual. Software in the guest catches each connection and sends it to the host as a request. The [workload proxy](supervision.md) on the host checks the rules, and then connects or refuses.
 
-**This puts the decision outside the virtual machine.** With a network card, afakt would have to filter packets, and every gap in the filter would be a way out. Without one, a guest has one way out, and a program of afakt is at the end of it. Even root in the guest can only ask.
+**This puts the decision outside the virtual machine.** With a network card, afakt would have to filter packets, and every gap in the filter would be a way out. Without one, a guest has one way out. A program of afakt is at the end of it, and even root in the guest can only ask.
 
-[Workload model](model.md) defines the terms. The rules for a connection are in [Network policies](network-policies.md), and connections into a workload are in [Network ingress](network-ingress.md).
+[Workload model](model.md) defines the terms. The rules for a connection are in [Network policies](network-policies.md), and connections into a workload are in [Network ingress](network-ingress.md). This page describes the approved design, and [In the first iteration](#in-the-first-iteration) says what `main` does today.
 
-![In the guest, a program sends its name lookups to the DNS stub, and its connections go through the capture rules in the kernel. Both reach afakt-guest-agent, which sends them over the guest-proxy connection to afakt-workload-proxy on the host. The proxy reads the request and passes the name, port, and protocol to afakt-workload. That process checks them, resolves the name, and connects: to the afakt server for internal names, and to the internet for all others.](./network-egress.d2)
+[RFC-0019](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) builds the design in steps. Its first version brings the proxy. Later ones bring its sandbox, name lookups through it, the resolver in the server, limits that people can set, and network rules.
+
+![In the guest, a program sends its name lookups to the DNS stub, and its connections go through the capture rules in the kernel. Both reach afakt-guest-agent, which sends requests over the guest-proxy connection to afakt-workload-proxy on the host. The proxy checks each one, and connects to sites itself. It sends model requests and name lookups to the afakt server over a connection of its own. afakt-workload gives the proxy its sockets, values, and rules, and has a separate connection to the server.](./network-egress.d2)
 
 ## Path of a connection
 
@@ -53,17 +55,17 @@ This is what happens when a program in a container opens `https://example.com`:
 | Step | What happens | Where |
 | --- | --- | --- |
 | 1 | The program looks up `example.com`. Its resolver is the DNS stub | Guest agent |
-| 2 | The host checks the name and resolves it. It keeps the real addresses. The guest gets a **virtual IP address**, which stands for this name and nothing else | Supervisor |
+| 2 | The host checks the name and resolves it. It keeps the real addresses. The guest gets a **virtual IP address**, which stands for this name and nothing else | Proxy |
 | 3 | The program connects to the virtual IP address on port 443 | Guest kernel |
 | 4 | The capture rules hand the connection to the guest agent, with its original destination | Guest kernel |
 | 5 | The guest agent turns the address back into the name and sends `CONNECT example.com:443` over the guest-proxy connection | Guest agent |
-| 6 | The proxy reads the request. It passes the name, the port, and the protocol to the supervisor | Proxy |
-| 7 | The supervisor checks the rules and connects to one of the addresses that it has checked | Supervisor |
-| 8 | Bytes flow both ways. The supervisor and the proxy copy them without a look inside | All |
+| 6 | The proxy reads the name, the port, and the protocol from the request | Proxy |
+| 7 | It checks the rules and connects to one of the addresses that it has checked | Proxy |
+| 8 | Bytes flow both ways. The proxy copies them without a look inside | Proxy |
 
 - **Programs don't need settings.** They use ordinary sockets and the resolver of their C library. afakt doesn't inject a library or set proxy variables.
 - **afakt doesn't open encrypted traffic.** A session with Transport Layer Security (TLS) runs from the program to the site. The host sees the name, the port, and the number of bytes. [Network credentials](network-credentials.md) has the exceptions.
-- **Traffic to the internet doesn't pass through the server.** The supervisor connects from its own host (proposed). Otherwise, each package download would cross the server, which would limit the speed for everyone.
+- **Traffic to the internet doesn't pass through the server.** The proxy connects from its own host. Otherwise, each package download would cross the server, which would limit the speed for everyone.
 - **Each workload has its own supervisor and proxy.** If they crash, only this workload loses its connections. Both keep running when the worker restarts.
 
 ## Capture in the guest
@@ -104,34 +106,34 @@ A wider range would make each start of a task slower: with Linux's usual range o
 
 **The query goes over the guest-proxy connection** as DNS over HTTPS ([RFC 8484](https://www.rfc-editor.org/rfc/rfc8484)). That's a `POST /dns-query` with the DNS message as its body, of the type `application/dns-message`.
 
-1. The proxy parses the message. It passes the name and the record type to the supervisor (proposed).
-2. The supervisor checks the name, before anyone else hears about it. A refused name never leaves the host. A program can't use such a query to send data to a resolver outside.
-3. An answer comes from the cache for this workload, or else from the resolver of the host.
-4. The supervisor checks **all** addresses in the answer against the [built-in deny list](#built-in-deny-list). If one of them is on it, the name fails.
+1. The proxy parses the message.
+2. It checks the name, before anyone else hears about it. A refused name never leaves the host. A program can't use such a query to send data to a resolver outside.
+3. An answer comes from the cache for this workload, or else from the host's name servers, which the proxy asks itself. With a [resolver in the server](#a-resolver-in-the-server), it asks that one instead.
+4. The proxy checks **all** addresses in the answer against the [built-in deny list](#built-in-deny-list). If one of them is on it, the name fails.
 5. It picks a virtual IP address for the name, and stores which real addresses belong to it.
-6. The proxy writes the answer for the guest, with the virtual IP address only.
+6. It writes the answer for the guest, with the virtual IP address only.
 
 | Question | Answer |
 | --- | --- |
-| Where do virtual IP addresses come from? | From blocks that nobody routes: `100.127.0.0/16`, and a `/64` of private IPv6 addresses (proposed). Each name gets its own, until the virtual machine stops. The supervisor picks them, and never the server. In the next instance, names get new ones (proposed) |
-| Can a guest use them up? | A workload can look up 16,384 different names in each boot (proposed). After that, new names get `SERVFAIL`, and known ones go on working. Without a limit, a hostile guest could fill the supervisor's memory |
+| Where do virtual IP addresses come from? | From blocks that nobody routes: `100.127.0.0/16`, and a `/64` of private IPv6 addresses (proposed). Each name gets its own, until the virtual machine stops. The proxy picks them, and never the server. In the next instance, names get new ones (proposed) |
+| Can a guest use them up? | A workload can look up 16,384 different names in each boot (proposed). After that, new names get `SERVFAIL`, and known ones go on working. Without a limit, a hostile guest could fill the proxy's memory |
 | What does a refused name return? | `NXDOMAIN`, as if the name didn't exist |
 | What if a program connects to a virtual IP address without a name? | It fails, because the block is on the built-in deny list |
 | What if a program uses a real address? | The guest agent sends that address in place of a name. The rules then decide by address |
 
 **The virtual IP address keeps the name.** Sites can share a real address, and then a connection to that address doesn't show which of them it's for.
 
-**A connection never resolves the name again.** The supervisor connects to an address from step 4. A name that points to a public address during the check and to a private one afterwards gains nothing.
+**A connection never resolves the name again.** The proxy connects to an address from step 4. A name that points to a public address during the check and to a private one afterwards gains nothing.
 
-- **A guest can skip the lookup** and send `CONNECT` with any name. The supervisor then resolves and checks the name in the same way.
-- **`HTTPS` and `SVCB` records** contain addresses too, in `ipv4hint` and `ipv6hint`, and browsers use them to find HTTP/3. The supervisor replaces those with the virtual IP address. It removes keys for Encrypted Client Hello (ECH), which would hide the name of the site.
+- **A guest can skip the lookup** and send `CONNECT` with any name. The proxy then resolves and checks the name in the same way.
+- **`HTTPS` and `SVCB` records** contain addresses too, in `ipv4hint` and `ipv6hint`, and browsers use them to find HTTP/3. The proxy replaces those with the virtual IP address. It removes keys for Encrypted Client Hello (ECH), which would hide the name of the site.
 - **`CNAME` records** lead from one name to another. Both the first and the last name have to pass the rules.
 - **For programs that speak DNS over HTTPS themselves,** the guest agent answers at `https://dns.afakt.internal/dns-query`. The supervisor signs a certificate for this one name and puts it into the boot files (proposed).
-- **The guest agent, the proxy, and the supervisor** use version 2 of the Go library [`miekg/dns`](https://codeberg.org/miekg/dns). The supervisor only parses answers of the host's name server. DNS over HTTPS is a small handler of afakt's own on top of Go's standard library.
+- **The guest agent and the proxy** use version 2 of the Go library [`miekg/dns`](https://codeberg.org/miekg/dns). DNS over HTTPS is a small handler of afakt's own on top of Go's standard library.
 
 ### Saved answers
 
-A saved answer is valid for the time that comes with it, its time to live. Once a workload has [rules](network-policies.md), the supervisor also saves which names passed them. It uses that again only if nothing has changed in this list:
+A saved answer is valid for the time that comes with it, its time to live. Once a workload has [rules](network-policies.md), the proxy also saves which names passed them. It uses that again only if nothing has changed in this list:
 
 - the workload or the launch,
 - the process, if a rule needs it,
@@ -140,7 +142,9 @@ A saved answer is valid for the time that comes with it, its time to live. Once 
 
 The start or the end of a launch makes it invalid.
 
-If the host's resolver is down, the supervisor goes on using the answers for names that it had allowed. That lasts for up to 5 minutes, the same time as the [age limit of the rules](network-policies.md#age-limit-of-the-rules). Then these names get `SERVFAIL`.
+An answer for an allowed name can outlast its time to live. If the server is away, or the host's name servers don't answer before there's a resolver in the server, the proxy uses it for up to 5 minutes after it expires. Then the name gets `SERVFAIL`.
+
+**An old answer also works for a connection with a credential.** The proxy checks the site's certificate for the entry's host name before it sends the credential, so an old address can't get it. The check against private addresses stays for each connection.
 
 ### A resolver in the server
 
@@ -148,7 +152,8 @@ Later, the server gets a resolver of its own. Only the source of step 3 changes.
 
 - **It knows all names under `afakt.internal`** and answers for them itself.
 - **For all other names,** it checks DNSSEC signatures and has one cache for all workloads.
-- **It only answers on the supervisor-server connection,** and never on a public port.
+- **It only answers on the [proxy-server connection](#proxy-server-connection),** and never on a public port.
+- **A workload then never falls back to the host's name servers.** Otherwise, one name could have two answers, depending on the time.
 
 ### Limits of names
 
@@ -167,14 +172,14 @@ All traffic shares the guest-proxy connection, from the guest agent to the proxy
 | A name lookup | `POST /dns-query` |
 | IP packets, later | `POST /.well-known/masque/ip/TARGET/PROTOCOL/` (proposed) |
 
-Each connection is a request of its own. `200` means that the supervisor has connected, and `403` means that a rule refused it. The code on a Mac answers `502` for a refusal too. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
+Each connection is a request of its own. `200` means that the proxy has connected, and `403` means that a rule refused it. The code on a Mac answers `502` for a refusal too. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
 
 ### UDP streams
 
 HTTP/2 has a standard for UDP, [RFC 9298](https://www.rfc-editor.org/rfc/rfc9298). It needs an extended form of `CONNECT` that the HTTP client in Go's standard library refuses to send. Both ends use that library, so afakt takes the paths and the packet format of the standard, and sends them with `POST`:
 
-- **One stream for each pair of source socket and destination.** `HOST` is a name or an address, with percent encoding for the colons in an IPv6 address. The proxy decodes it before the supervisor checks it.
-- **The answer comes after the decision.** The supervisor checks the deny list and the rules first. Then the proxy sends `200`, before the first capsule, or `403` without a body.
+- **One stream for each pair of source socket and destination.** `HOST` is a name or an address, with percent encoding for the colons in an IPv6 address. The proxy decodes it before it checks it.
+- **The answer comes after the decision.** The proxy checks the deny list and the rules first. Then it sends `200`, before the first capsule, or `403` without a body.
 - **The body is a series of capsules** in both directions, as in [RFC 9297, section 3.2](https://www.rfc-editor.org/rfc/rfc9297#section-3.2). A capsule has a type, a length, and a value. The first two are [variable-length integers](https://www.rfc-editor.org/rfc/rfc9000#section-16).
 - **Each packet is one capsule** of type `0x00`. Its value is the context ID `0`, followed by the packet's contents.
 - **The receiver skips unknown types,** and drops a packet with another context ID.
@@ -190,7 +195,7 @@ The packets have worked with the standard's `CONNECT`, for HTTP/3, echo, and nam
 
 ### IP streams
 
-Some workloads need `ping` or raw IP. For them, `afakt0` becomes a [virtual device for IP packets](https://docs.kernel.org/networking/tuntap.html), and the guest agent sends whole packets. The proxy unpacks them with the [network stack of gVisor](https://gvisor.dev/docs/user_guide/networking/). For each connection in them, it sends the supervisor a request.
+Some workloads need `ping` or raw IP. For them, `afakt0` becomes a [virtual device for IP packets](https://docs.kernel.org/networking/tuntap.html), and the guest agent sends whole packets. The proxy unpacks them with the [network stack of gVisor](https://gvisor.dev/docs/user_guide/networking/). It checks each connection in them like any other.
 
 - **It's off by default.** The request that creates the task or conversation has to ask for it, and the rules have to allow it. The proxy refuses the request otherwise. Neither the agent's profile nor the workload template has a field for this yet.
 - **The capsules** are those of [RFC 9484](https://www.rfc-editor.org/rfc/rfc9484#section-4.7). The host sends `ADDRESS_ASSIGN` (`0x01`) and `ROUTE_ADVERTISEMENT` (`0x03`). The guest sends `ADDRESS_REQUEST` (`0x02`). A packet is a capsule of type `0x00` with the context ID `0` and one whole IP packet.
@@ -200,9 +205,9 @@ Some workloads need `ping` or raw IP. For them, `afakt0` becomes a [virtual devi
 
 ## Decision on the host
 
-The proxy parses, and the supervisor decides. A guest that takes over the proxy can send any name to the supervisor. It could do that before, and the supervisor's checks are still the same. [Supervision](supervision.md) explains the split.
+**The proxy decides and connects.** It reads what the guest sends, so it also resolves, checks, and connects. It gets the guest's connection from the supervisor, and [Supervision](supervision.md) explains the split. A guest that takes over the proxy can skip these checks. The operator [accepts that](../../../rfcs/0019-workload-trust-boundary/threat-model.md#accepted-risks), and until the proxy has a sandbox, such a guest has the rights of the user's account.
 
-The supervisor does this for each connection:
+The proxy does this for each connection:
 
 1. **Bring the destination into one form.** It handles IPv4 and IPv6 addresses, both ways to write an IPv4 address inside IPv6, zone IDs, dots at the end of a name, and capital letters. Without this step, `::ffff:127.0.0.1` could pass a check for `127.0.0.1`.
 2. **Look for an internal name.** These have their own table below.
@@ -211,9 +216,11 @@ The supervisor does this for each connection:
 5. **Check the rules.** See [Network policies](network-policies.md).
 6. **Connect to one of the checked addresses,** and copy the bytes. For UDP, each packet stays a packet.
 
+**A destination with an entry of [`credentials`](network-credentials.md#entries-of-credentials) is the exception to the copy.** There, the proxy ends the encrypted session and reads each request. To one that matches, it adds the credential. When somebody takes the value back, it [closes each connection that used it](../../../rfcs/0019-workload-trust-boundary/credentials.md#taking-a-credential-back).
+
 ### Built-in deny list
 
-The built-in deny list has the addresses that afakt refuses to every workload by default. Rules in a network policy can't change it. Whoever may create a workload on the server may pass `--allow-private ADDRESS:PORT` at launch to allow one private IPv4 address (RFC 1918) and nonzero port in the worker's network, except the host's own addresses (proposed). In the first version, that's only the server's own user, because only programs of that user can open its socket. Once other people have access, the server refuses the option from them until a policy allows it. The supervisor applies the exception.
+The built-in deny list has the addresses that afakt refuses to every workload by default. Rules in a network policy can't change it. Whoever may create a workload on the server may pass `--allow-private ADDRESS:PORT` at launch to allow one private IPv4 address (RFC 1918) and nonzero port in the worker's network, except the host's own addresses (proposed). In the first version, that's only the server's own user, because only programs of that user can open its socket. Once other people have access, the server refuses the option from them until a policy allows it. The proxy applies the exception.
 
 | Refused | IPv4 | IPv6 |
 | --- | --- | --- |
@@ -236,7 +243,7 @@ Some IPv6 addresses contain an IPv4 address:
 
 The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Even with `--allow-private`, afakt refuses an address that equals one of the host's own, with `the host's own address`. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses. An allowed private IPv4 target passes the host's network check for neighbors on that network.
 
-A workload uses the afakt server only through internal names, so the server's addresses are there too. For each check, afakt reads the addresses of the host, its networks, and the server again. If it can't list them, it refuses the connection.
+A workload uses the afakt server only through internal names, so the server's addresses are there too. For each check, afakt reads the addresses of the host, its networks, and the server again. If it can't list them, it refuses the connection. A proxy in its [sandbox](../../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor) can't read them. The supervisor then sends them.
 
 Some cases aren't covered:
 
@@ -248,27 +255,40 @@ Everything else is open by default.
 
 ### Internal names
 
-Names under `afakt.internal` belong to afakt. For these too, the guest gets a virtual IP address. The supervisor compares the whole name, never resolves it, and passes the connection on without a network connection of its own.
+Names under `afakt.internal` belong to afakt. For these too, the guest gets a virtual IP address. The proxy compares the whole name and never looks it up outside. It handles the request itself, or passes it on to the server.
 
 | Name | Goes to |
 | --- | --- |
 | `llm.afakt.internal` | The LLM gateway in the server, over the [proxy-server connection](../../../terms/proxy-server-connection.md). See [Network credentials](network-credentials.md) |
 | `dns.afakt.internal` | The guest agent. It never leaves the guest |
-| `api.afakt.internal` | Refused until the server's API has authentication. After that, the `af` command uses it in a launch, and the API decides by the [identity of the launch](identity.md) |
+| `git-sign.afakt.internal` | The server, which [signs commits](../../../rfcs/0009-credential-brokering/signing.md#gitsigning) for a workload with a `gitSigning` entry. Comes with snapshots |
+| `api.afakt.internal` | Reserved for afakt's own API. Refused until the [identity step](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps) brings the [`afaktAPI`](../../../rfcs/0023-spiffe-identities/tokens-and-routes.md#a-program-in-the-workload) entry, and without that entry. With it, the proxy adds the workload's token, and the API decides by the [identity of the launch](identity.md) |
 | `mcp.afakt.internal` | Refused until the server has a gateway for the Model Context Protocol (MCP) |
 | Any other | Refused |
 
-Until there's an MCP gateway, afakt starts Claude Code with `--strict-mcp-config` and an empty configuration, so that it doesn't use any MCP server. Later, the gateway checks each call by the identity of the launch, and adds the credentials for other MCP servers itself. The same gateway serves afakt's own MCP server. Its operations use the server's API, so they fail as long as `api.afakt.internal` does.
+Until there's an MCP gateway, afakt starts Claude Code with `--strict-mcp-config` and an empty configuration, so that it doesn't try to use an MCP server. That setting of the harness protects nothing. The host refuses the name. Later, the gateway checks each call by the identity of the launch, and adds the credentials for other MCP servers itself. The same gateway serves afakt's own MCP server. Its operations use the server's API.
 
 ### Supervisor-server connection
 
-Requests for the server share the supervisor-server connection, which the supervisor opens to the server. It's HTTP/2 over TLS, and both ends show a certificate. The supervisor does the encryption, and the proxy opens the streams. [Workload identity](identity.md) describes these certificates. On `main` today, a local workload has none, and uses the server's Unix socket on the same computer. See [Network credentials](network-credentials.md#in-the-first-iteration).
+**Each process has a connection of its own to the server,** also on the same computer. The supervisor connects both, and passes the socket of the second one to the proxy, which encrypts it.
 
-- **Model requests come first.** Later, new rules, name lookups for the server's resolver, telemetry, and audit records follow. Each of these is an ordinary HTTP request. Commands and ports use the same connection, with the [streams that VM control API describes](vm-control-api.md#from-the-guest-to-the-server).
-- **It doesn't pass through the worker.** An answer from a model goes on while the worker restarts.
-- **It's the same for a worker on another machine.** The server has one address for all supervisor-server connections.
-- **It uses HTTP/2 only.** HTTP/3 didn't get a connection in any of six tries in a test.
-- **It leads to one server.** Moving a connection to another server when one fails comes later.
+| Connection | Carries |
+| --- | --- |
+| Supervisor-server | Everything from afakt itself, such as the values of entries with their renewal and end. Also the network rules and the audit records |
+| Proxy-server | Requests that start in the guest, such as model requests and name lookups, and also signatures. Also the commands and published ports that the server opens |
+
+In the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), both use the server's Unix socket as the same user, without TLS, and the supervisor shows the worker's claim. Later, they're HTTP/2 over TLS, where the server shows a certificate and each process a [token for one service](identity.md#audiences). On `main` today, a local workload has only the model connection. See [Network credentials](network-credentials.md#in-the-first-iteration).
+
+- **They don't pass through the worker.** An answer from a model goes on while the worker restarts.
+- **It's the same for a worker on another machine.** The server has one address for both.
+- **They use HTTP/2 only.** HTTP/3 didn't get a connection in any of six tries in a test.
+- **They lead to one server.** Moving a connection to another server when one fails comes later.
+
+### Proxy-server connection
+
+**A guest can fill this connection with its own requests.** The order to take a credential back still gets through on the supervisor-server connection. That's the reason for two.
+
+Model requests are its first use. Name lookups for the server's resolver, signatures, and telemetry follow. Each of these is an ordinary HTTP request. Commands and ports use the same connection, with the [streams that VM control API describes](vm-control-api.md#from-the-guest-to-the-server).
 
 ## Containers
 
@@ -290,23 +310,26 @@ Requests for the server share the supervisor-server connection, which the superv
 
 | What | Limit |
 | --- | --- |
-| Open connections of a workload | 64 streams on the guest-proxy connection, of 144 in total. The guest resets any more at once |
-| New connections of a workload | 64 in any second, counted over the second before each one. Those that the host refuses or that fail count too. The guest resets any more at once |
+| Open connections of a workload | 64 to the outside. The next one fails |
+| New connections, name lookups, and requests with a credential | 64 a second, all together (proposed). The next one waits |
+| Streams on the guest-proxy connection | 144 in total |
 | TCP connections to the name server in the guest | 64. It closes any more at once. UDP has no limit |
 | Open connections to one name and port | 1,024, from the local port range |
 | Data in flight for each stream | 64 KiB |
-| Connections to the LLM gateway | 16 of the 64 streams. The host also allows at most 64 new ones in any second. Connections to other names count toward neither |
-| Connections to the MCP gateway, later | 16 more of the 64 (proposed) |
+| Connections to the LLM gateway | 16 at a time |
+| Connections to the MCP gateway, later | 16 (proposed) |
 | Looking up a name and connecting to it | 10 seconds for both together. With more than one address, each attempt gets a share of the time that's left |
-| A write that can't go on, in either direction | 2 minutes, then the stream resets. A connection to the model proxy has 5 minutes |
+| A write that can't go on, in either direction | 2 minutes, then the stream resets. A connection to the model endpoint has 5 minutes |
+
+The proxy does the counting, with one counter for the starts and another for the open connections. For one workload or for all, people can set these limits in [`proxy.limits`](spec/fields.md#fields-of-the-workload). [Limits of a workload](../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) has the defaults and what each one ends.
 
 [Containment](containment.md) describes the limits on speed and on new connections, and the circuit breaker for a site that's down.
 
 **The limits for the whole guest-proxy connection apply here too.** [VM control API](vm-control-api.md#limits) has them, such as the number of frames per second. If a guest goes over one, the whole guest-proxy connection closes, and not only one stream.
 
-**Browsers and package managers open dozens of connections.** Nobody has checked with real ones whether 64 streams, or 64 new connections a second, are enough. A connection over either limit doesn't wait, because a program that hangs is worse than one that fails.
+**Browsers and package managers open dozens of connections.** Nobody has checked with real ones whether 64 open connections, or 64 starts a second, are enough. A connection over the limit of open ones doesn't wait, because a program that hangs is worse than one that fails. One over the rate only waits, in the guest.
 
-**The limit on new connections protects the guest-proxy connection.** For each one that the guest passes on, the host counts a frame, and it ends the guest-proxy connection at 512 of them in a second. IPv4 and IPv6 share the limit.
+**The guest-proxy connection has a count of frames of its own.** On `main`, the host ends it at 512 in a second. A [frame counter](../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#the-frame-counter) that works with the guest's new HTTP API replaces that later.
 
 **A large download** ran at 575 MiB/s with `CONNECT` in a test on macOS. Without afakt's requests, the speed was 642 MiB/s. That was before the split into proxy and supervisor. [Supervision](supervision.md) has the cost of the split.
 
@@ -317,11 +340,12 @@ Requests for the server share the supervisor-server connection, which the superv
 | A port isn't on the list of the task | `EACCES` from `connect` | Nothing. The host doesn't hear about it |
 | A rule refuses the connection | The connection opens and then resets, because the guest's kernel has accepted it before the host answers | Logs the reason |
 | A rule refuses the name | The name doesn't exist, `NXDOMAIN` | Logs the reason |
-| The site doesn't answer | A reset, after the supervisor's attempt has timed out | Nothing more |
-| The host's resolver is down | Names that worked before still resolve for up to 5 minutes. Others get `SERVFAIL` | Tries again with the next query |
+| The site doesn't answer | A reset, after the proxy's attempt has timed out | Nothing more |
+| The host's name servers don't answer | Names that worked before still resolve for up to 5 minutes. Others get `SERVFAIL` | Tries again with the next query |
 | The guest-proxy connection breaks | All open connections reset. New ones fail until the guest agent is back | Waits up to 30 seconds. See [Supervision](supervision.md) |
-| The guest agent crashes | The same | s6 starts it again after about a second. In the first version, it has no key then, and the workload ends. Whether it can keep the key is an [open question](identity.md#open-questions) |
-| The supervisor-server connection breaks | Internal names fail. Other connections go on | Connects again. With rules from the server, [Network policies](network-policies.md) sets a time limit |
+| The guest agent crashes | The same | s6 starts it again after about a second. In the first version, it has no key then, and the workload ends. [Workload identity](identity.md#open-questions) says how that changes |
+| The server is down | Model requests, signatures, and new names fail. Requests with a credential go on for 5 minutes (proposed), and then get `503`. Other connections go on | The supervisor connects both again. With rules from the server, [Network policies](network-policies.md) sets a time limit |
+| Somebody takes a value back | Requests that use it end within 1 second | [Forgets the value](../../../rfcs/0019-workload-trust-boundary/credentials.md#taking-a-credential-back). This comes in a later step |
 | Someone blocks the workload's egress | New connections fail with a reset, and open ones reset | See [Containment](containment.md#egress-block) |
 | The proxy or the supervisor crashes | The workload ends | See [Supervision](supervision.md) |
 
@@ -329,7 +353,7 @@ A connection that breaks isn't repaired. The program has to open it again, as it
 
 ## What afakt records
 
-The supervisor writes one line for each connection. It has the destination with name, address, and port, the bytes in both directions, the rule that decided, and the reason for the end. Contents are never in it.
+The proxy gives the content of one line for each connection, and the supervisor writes it. It has the destination with name, address, and port, the bytes in both directions, the rule that decided, and the reason for the end. Contents are never in it.
 
 - **Metrics** count connections, bytes, and refusals by reason, and measure the time to connect.
 - **Traces** get one span for each stream, under the trace of the launch.
@@ -344,7 +368,7 @@ A build of this part needs tests that act as a hostile guest:
 - The list of the virtual machine's devices has no network card.
 - With the capture rules deleted, nothing gets out except requests on the guest-proxy connection.
 - For TCP and UDP, the host refuses loopback, metadata, and private addresses. The tests write each in every form: IPv4, IPv6, and IPv4 inside IPv6.
-- When a name changes its address after the check, the supervisor still connects to the checked one.
+- When a name changes its address after the check, the proxy still connects to the checked one.
 - Connections to the afakt server and to another machine in the private network fail. The test does this in an idle workload as well as during a launch.
 - Landlock's port rules still work with TPROXY. Earlier tests only covered them with the capture of [Process identity](process-identity.md).
 - Network streams that flood the guest-proxy connection, or stop reading, don't hold up control messages. An earlier test with hostile guests didn't cover network streams, or the write limit for them.
@@ -353,7 +377,7 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-On `main`, **a local workload has public TCP access,** with or without an LLM profile, and its supervisor is the only process on the host that takes part. There's no proxy yet, and no server that sends rules. The built-in deny list is the only rule, and on `main` that stays so, apart from the `--allow-private ADDRESS:PORT` exceptions that a person sets at launch. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
+On `main`, **a local workload has public TCP access,** with or without an LLM profile, and its supervisor is the only process on the host that takes part. There's no workload proxy yet, and no server that sends rules. The built-in deny list is the only rule, and on `main` that stays so, apart from the `--allow-private ADDRESS:PORT` exceptions that a person sets at launch. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
 **The guest has its part:**
 
@@ -394,6 +418,5 @@ A program in the container sees this:
 
 ## Open questions
 
-- **Do connections leave from the host of the workload?** Recommendation: yes, directly. The other way is through the server, which would be a bottleneck.
 - **Is `POST` fast enough for UDP?** Recommendation: measure DNS, HTTP/3, and echo with it on all hypervisors before writing the rest. Do the same with `ping` before IP streams.
 - **Which resolver does the server get later?** Recommendation: run [Unbound](https://nlnetlabs.nl/projects/unbound/about/) beside the server, because it checks DNSSEC signatures. A small resolver inside the server would be simpler, but it would have to trust the one that it asks.

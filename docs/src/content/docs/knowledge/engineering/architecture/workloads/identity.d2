@@ -9,16 +9,16 @@ supervisor: afakt-workload
 worker: Worker
 server: afakt server
 
-worker -> supervisor: control key, workload configuration
-supervisor -> proxy: host key, both certificates
+worker -> server: claim the start,\nwith the worker's certificate
+server -> worker: token, trust bundle, addresses
+worker -> supervisor: the same, and the control key
 supervisor -> supervisor: make a key
-supervisor -> worker: certificate request
-worker -> server: certificate request
-server -> supervisor: certificate, through the worker
-supervisor -> server: supervisor-server connection, with the certificate
-One TLS handshake: {
-  proxy -> guest: host certificate
-  guest -> guest: accept only this one
-  guest -> proxy: guest certificate
-  proxy -> proxy: accept only this one
-}
+supervisor -> server: certificate request, with the token
+server -> supervisor: certificate of the workload,\ntokens for the proxy
+supervisor -> proxy: certificate with its key,\nbundle, tokens
+supervisor -> guest: authorities and ID,\nin the boot files
+guest -> proxy: connect
+proxy -> guest: certificate of the workload
+guest -> guest: check the authority and the ID
+supervisor -> server: renew, about halfway
+server -> supervisor: new tokens and certificate
