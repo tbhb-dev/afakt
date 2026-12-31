@@ -861,6 +861,52 @@ func verifyRenewal(t *testing.T, sleep, awake time.Duration) {
 	eventually(t, 500*time.Millisecond, func() bool { return sets() == 2 }, clock)
 }
 
+// getWhile makes a request, and moves the clocks on until it has its answer.
+func getWhile(
+	t *testing.T, world *linked, step time.Duration, clocks ...serverlink.Clock,
+) outcome {
+	t.Helper()
+
+	answered := make(chan outcome, 1)
+
+	go func() { answered <- world.get(nil) }()
+
+	var got outcome
+
+	eventually(t, step, func() bool {
+		select {
+		case got = <-answered:
+			return true
+		default:
+			return false
+		}
+	}, clocks...)
+
+	return got
+}
+
+// Point 6: after the computer has slept, which moves the clocks of both processes on, a request works again.
+func TestARequestWorksAgainAfterASleep(t *testing.T) {
+	t.Parallel()
+
+	options, supervisorClock, proxyClock := fakeClocks()
+	world := newLinked(t, options)
+
+	// The proxy's clock stands, so that the request doesn't give up while the first socket is on its way.
+	first := getWhile(t, world, 100*time.Millisecond, supervisorClock)
+	if first.err != nil || first.number != 1 {
+		t.Fatalf("got %+v", first)
+	}
+
+	// Both sleep for longer than the token lasts.
+	advance(3*time.Hour, supervisorClock, proxyClock)
+
+	got := getWhile(t, world, time.Second, supervisorClock)
+	if got.err != nil || got.status != http.StatusOK || got.number <= first.number {
+		t.Errorf("after the sleep, got %+v", got)
+	}
+}
+
 // hang never returns, and doesn't watch its context.
 func hang(context.Context, string, string) (net.Conn, error) { select {} }
 
