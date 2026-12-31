@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package vmprovider //nolint:testpackage // Exercise the private supervisor launch record.
+package vmprovider
 
 import (
 	"bytes"
@@ -21,12 +21,12 @@ import (
 
 	"oras.land/oras-go/v2/errdef"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagecache"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
-	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
-	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
 
 const (
