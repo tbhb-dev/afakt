@@ -38,29 +38,13 @@ func (g *folderGuest) Start(
 func TestStartsInWorkspace(t *testing.T) {
 	t.Parallel()
 
-	var forExec, forShell folderGuest
+	var forExec folderGuest
 
 	out, args := io.Discard, []string{"true"}
 	_, execErr := Exec(t.Context(), found(&forExec), faultNames{}, "", args, nil, out, out, nil)
-	_, shellErr := Shell(
-		t.Context(),
-		found(&forShell),
-		faultNames{},
-		new(idle),
-		"",
-		"",
-		os.Stdin,
-		out,
-		out,
-		nil,
-	)
 
 	if !errors.Is(execErr, io.ErrClosedPipe) || forExec.folder != workspaceDir {
 		t.Errorf("exec started in %q: %v", forExec.folder, execErr)
-	}
-
-	if !errors.Is(shellErr, io.ErrClosedPipe) || forShell.folder != workspaceDir {
-		t.Errorf("shell started in %q: %v", forShell.folder, shellErr)
 	}
 }
 
@@ -79,35 +63,32 @@ func TestInterruptedBeforeStart(t *testing.T) {
 	ended := endedContext{Context: t.Context()}
 	fails := entering(func(context.Context) (Guest, error) { return nil, os.ErrNotExist })
 
-	for name, run := range map[string]func(context.Context, Local) (int, error){
-		"exec": func(ctx context.Context, local Local) (int, error) {
-			return Exec(ctx, local, faultNames{}, "", []string{"true"}, nil, io.Discard, io.Discard, nil)
-		},
-		"shell": func(ctx context.Context, local Local) (int, error) {
-			return Shell(ctx, local, faultNames{}, new(idle), "", "", os.Stdin, io.Discard, io.Discard, nil)
-		},
-	} {
-		ctx, cancel := context.WithCancel(t.Context())
-		hangs := entering(func(connecting context.Context) (Guest, error) {
-			cancel()
+	run := func(ctx context.Context, local Local) error {
+		_, err := Exec(
+			ctx, local, faultNames{}, "", []string{"true"}, nil, io.Discard, io.Discard, nil,
+		)
 
-			if connecting.Err() == nil {
-				t.Error("the connection goes on")
-			}
+		return err
+	}
 
-			<-t.Context().Done()
+	ctx, cancel := context.WithCancel(t.Context())
+	hangs := entering(func(connecting context.Context) (Guest, error) {
+		cancel()
 
-			return nil, os.ErrNotExist
-		})
+		if connecting.Err() == nil {
+			t.Error("the connection goes on")
+		}
 
-		_, answered := run(ended, found(&guest))
-		_, failed := run(ended, fails)
-		_, hung := run(ctx, hangs)
+		<-t.Context().Done()
 
-		for _, err := range []error{answered, failed, hung} {
-			if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
-				t.Errorf("%s: %v, %v, %v", name, answered, failed, hung)
-			}
+		return nil, os.ErrNotExist
+	})
+
+	answered, failed, hung := run(ended, found(&guest)), run(ended, fails), run(ctx, hangs)
+
+	for _, err := range []error{answered, failed, hung} {
+		if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
+			t.Errorf("%v, %v, %v", answered, failed, hung)
 		}
 	}
 
@@ -556,36 +537,17 @@ func (s *silent) Enter(_ context.Context, _ string, wait time.Duration) (Guest, 
 
 func (*silent) Exited(context.Context, string) (int, bool, error) { return 0, false, nil }
 
-// Exec and Shell give a silent workload one minute, and pass on why they gave up.
+// Exec gives a silent workload one minute, and passes on why it gave up.
 func TestSilentWorkload(t *testing.T) {
 	t.Parallel()
 
-	var (
-		forExec, forShell silent
-		terminal          struct{ Terminal } // Nothing may ask it.
-	)
+	var forExec silent
 
 	out, args := io.Discard, []string{"ls"}
 	_, execErr := Exec(t.Context(), &forExec, faultNames{}, "held", args, nil, out, out, nil)
-	_, shellErr := Shell(
-		t.Context(),
-		&forShell,
-		faultNames{},
-		terminal,
-		"held",
-		"",
-		nil,
-		out,
-		out,
-		nil,
-	)
 
 	if !errors.Is(execErr, os.ErrDeadlineExceeded) || forExec.wait != time.Minute {
 		t.Errorf("exec after %v: %v", forExec.wait, execErr)
-	}
-
-	if !errors.Is(shellErr, os.ErrDeadlineExceeded) || forShell.wait != time.Minute {
-		t.Errorf("shell after %v: %v", forShell.wait, shellErr)
 	}
 }
 

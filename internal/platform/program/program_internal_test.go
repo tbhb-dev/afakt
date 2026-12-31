@@ -219,8 +219,7 @@ func TestBecome(t *testing.T) {
 	t.Parallel()
 
 	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
-	self, selfErr := Find(name) // This test is beside itself, too.
-	content, readErr := os.ReadFile(filepath.Clean(self))
+	self, selfErr := Find(name)                     // This test is beside itself, too.
 	folder, folderErr := files.Resolve(t.TempDir()) // As the program reports it.
 	first, other := filepath.Join(folder, "first"), filepath.Join(folder, "other")
 	link := filepath.Join(t.TempDir(), "link")
@@ -230,8 +229,9 @@ func TestBecome(t *testing.T) {
 		first, other, link = first+".exe", other+".EXE", first+".exe"
 	}
 
-	//nolint:gosec // A program has to be executable.
-	err := errors.Join(selfErr, readErr, folderErr, os.WriteFile(first, content, 0o700))
+	copyTest(t, first)
+
+	err := errors.Join(selfErr, folderErr)
 	if !windows {
 		err = errors.Join(err, os.Symlink(first, link))
 	}
@@ -257,9 +257,7 @@ func TestBecome(t *testing.T) {
 
 	check(1, "other is missing from "+folder+": install the release again")
 
-	//nolint:gosec // A program has to be executable.
-	err = errors.Join(err, os.WriteFile(other, content, 0o700))
-
+	copyTest(t, other)
 	check(7, "PID [--port=0]")
 }
 

@@ -19,6 +19,7 @@ go_test(
     srcs = [
         "client_launch_test.go",
         "client_test.go",
+        "tls_test.go",
         "upload_internal_test.go",
     ],
     embed = [":go"],
