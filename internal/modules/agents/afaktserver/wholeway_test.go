@@ -29,7 +29,7 @@ import (
 const (
 	project    = "project_01kc000000e008000000000001"
 	workloadID = "workload_01kc000000e008000000000002"
-	instanceID    = "workload_instance_01kc000000e008000000000003"
+	instanceID = "workload_instance_01kc000000e008000000000003"
 	workerID   = "worker_01kc000000e008000000000004"
 	queue      = "agents-test"
 	prompt     = "say ready"

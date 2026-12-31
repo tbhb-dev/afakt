@@ -8,6 +8,7 @@ repo_files()
 
 go_library(
     name = "storetest",
+    testonly = True,
     srcs = ["launches.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/store/storetest",
     visibility = ["//internal/modules/agents:__subpackages__"],

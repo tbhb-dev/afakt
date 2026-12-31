@@ -297,7 +297,11 @@ func registerAgents(
 	handler.RegisterHTTP(deps.apiMux)
 	module.RegisterTemporal(deps.registry)
 
-	hooks.apiLimits = map[string]int64{agentsapi.SubmitRoute: agentsapi.MaxLaunch}
+	if hooks.apiLimits == nil {
+		hooks.apiLimits = make(map[string]int64)
+	}
+
+	hooks.apiLimits[agentsapi.SubmitRoute] = agentsapi.MaxLaunch
 	hooks.runners = append(hooks.runners, module.Run)
 
 	return nil

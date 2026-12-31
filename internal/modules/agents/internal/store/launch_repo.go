@@ -19,7 +19,7 @@ const (
 	launchPrefix   = "agent_launch"
 	projectPrefix  = "project"
 	workloadPrefix = "workload"
-	instancePrefix    = "workload_instance"
+	instancePrefix = "workload_instance"
 	workerPrefix   = "worker"
 
 	// running is the state of a launch without an outcome.
@@ -66,11 +66,11 @@ func (s Store) exec(ctx context.Context, what, statement string, args ...any) er
 
 // launchRow is a row of the table as the database has it.
 type launchRow struct {
-	request, state                  string
+	request, state                     string
 	workload, instance, worker, reason sql.NullString
-	created                         database.Time
-	exitCode                        sql.NullInt64
-	stdout, stderr                  []byte
+	created                            database.Time
+	exitCode                           sql.NullInt64
+	stdout, stderr                     []byte
 }
 
 // GetLaunch returns a launch of the project.

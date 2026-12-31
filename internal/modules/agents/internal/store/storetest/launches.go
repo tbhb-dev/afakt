@@ -24,7 +24,7 @@ const (
 	first        = "agent_launch_01kc000000e008000000000001"
 	second       = "agent_launch_01kc000000e008000000000002"
 	workloadID   = "workload_01kc000000e008000000000003"
-	instanceID      = "workload_instance_01kc000000e008000000000004"
+	instanceID   = "workload_instance_01kc000000e008000000000004"
 	workerID     = "worker_01kc000000e008000000000005"
 	digestDigits = 64
 	exitCode     = 3
