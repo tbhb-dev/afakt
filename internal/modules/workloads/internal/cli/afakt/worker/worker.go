@@ -12,6 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/cordon"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/join"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/label"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/leave"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/list"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/remove"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/token"
@@ -66,6 +67,11 @@ func NewCmdWorker(opts Options) *cobra.Command {
 			Ask:     opts.ask, Stdin: opts.Process.Stdin, Hostname: os.Hostname,
 			FolderVariable: opts.FolderVariable, Process: opts.Process, Output: opts.Output,
 		}, join.Run),
+		leave.NewCmdLeave(leave.Options{
+			Connect: func(dataDir string) (leave.Worker, error) { return opts.dialLocal(dataDir) },
+			Ask:     opts.ask, FolderVariable: opts.FolderVariable,
+			Process: opts.Process, Output: opts.Output,
+		}, leave.Run),
 		token.NewCmdToken(token.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 			ServerFlags: opts.ServerFlags,

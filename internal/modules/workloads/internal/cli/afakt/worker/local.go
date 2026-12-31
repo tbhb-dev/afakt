@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -57,6 +58,24 @@ func (o Options) dialLocal(dataDir string) (local, error) {
 	return local{api: api, folder: folder}, nil
 }
 
+// Server returns the server that the worker has, and false without one.
+func (l local) Server(ctx context.Context) (workloads.WorkerServer, bool, error) {
+	var none workloads.WorkerServer
+
+	answer, err := l.api.GetWorkerServerWithResponse(ctx)
+
+	switch {
+	case err != nil:
+		return none, false, l.failure(err)
+	case answer.JSON200 == nil:
+		return none, false, unread()
+	case answer.JSON200.Server == nil:
+		return none, false, nil
+	default:
+		return serverOf(*answer.JSON200.Server), true, nil
+	}
+}
+
 // Join gives the worker the pasted string, and returns once the worker has joined.
 func (l local) Join(ctx context.Context, text, name string) (workloads.WorkerServer, error) {
 	var none workloads.WorkerServer
@@ -71,6 +90,20 @@ func (l local) Join(ctx context.Context, text, name string) (workloads.WorkerSer
 		return none, unread()
 	default:
 		return serverOf(*answer.JSON200), nil
+	}
+}
+
+// Leave makes the worker forget its server, and with newKey its lasting key.
+func (l local) Leave(ctx context.Context, newKey bool) error {
+	answer, err := l.api.LeaveServerWithResponse(ctx, admin.LeaveRequest{NewKey: newKey})
+
+	switch {
+	case err != nil:
+		return l.failure(err)
+	case answer.StatusCode() != http.StatusNoContent:
+		return unread()
+	default:
+		return nil
 	}
 }
 

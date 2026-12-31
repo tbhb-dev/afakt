@@ -22,6 +22,9 @@ type ServerInterface interface {
 	// JoinServer Join the server of a pasted string.
 	// (POST /api/v1/admin/join)
 	JoinServer(w http.ResponseWriter, r *http.Request)
+	// LeaveServer Make the worker forget its server.
+	// (POST /api/v1/admin/leave)
+	LeaveServer(w http.ResponseWriter, r *http.Request)
 	// GetWorkerServer Say which server this worker has.
 	// (GET /api/v1/admin/server)
 	GetWorkerServer(w http.ResponseWriter, r *http.Request)
@@ -41,6 +44,20 @@ func (siw *ServerInterfaceWrapper) JoinServer(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.JoinServer(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LeaveServer operation middleware
+func (siw *ServerInterfaceWrapper) LeaveServer(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LeaveServer(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -181,6 +198,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/admin/server", wrapper.GetWorkerServer)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/join", wrapper.JoinServer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/admin/leave", wrapper.LeaveServer)
 
 	return m
 }
@@ -240,6 +258,39 @@ func (response JoinServerdefaultApplicationProblemPlusJSONResponse) VisitJoinSer
 	return err
 }
 
+type LeaveServerRequestObject struct {
+	Body *LeaveServerJSONRequestBody
+}
+
+type LeaveServerResponseObject interface {
+	VisitLeaveServerResponse(w http.ResponseWriter) error
+}
+
+type LeaveServer204Response struct {
+}
+
+func (response LeaveServer204Response) VisitLeaveServerResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type LeaveServerdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response LeaveServerdefaultApplicationProblemPlusJSONResponse) VisitLeaveServerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetWorkerServerRequestObject struct {
 }
 
@@ -283,6 +334,9 @@ type StrictServerInterface interface {
 	// JoinServer Join the server of a pasted string.
 	// (POST /api/v1/admin/join)
 	JoinServer(ctx context.Context, request JoinServerRequestObject) (JoinServerResponseObject, error)
+	// LeaveServer Make the worker forget its server.
+	// (POST /api/v1/admin/leave)
+	LeaveServer(ctx context.Context, request LeaveServerRequestObject) (LeaveServerResponseObject, error)
 	// GetWorkerServer Say which server this worker has.
 	// (GET /api/v1/admin/server)
 	GetWorkerServer(ctx context.Context, request GetWorkerServerRequestObject) (GetWorkerServerResponseObject, error)
@@ -354,6 +408,37 @@ func (sh *strictHandler) JoinServer(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(JoinServerResponseObject); ok {
 		if err := validResponse.VisitJoinServerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LeaveServer operation middleware
+func (sh *strictHandler) LeaveServer(w http.ResponseWriter, r *http.Request) {
+	var request LeaveServerRequestObject
+
+	var body LeaveServerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LeaveServer(ctx, request.(LeaveServerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LeaveServer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LeaveServerResponseObject); ok {
+		if err := validResponse.VisitLeaveServerResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

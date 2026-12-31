@@ -55,7 +55,7 @@ An agent, a CI job, and a script without a terminal can't answer, and neither ca
 
 While the worker joins, the command waits. Ctrl+C at that point stops the command and not the join. Run the command again to see whether the worker has joined.
 
-A worker has one server. If yours has one already, the command names it, and the worker keeps it.
+A worker has one server. If yours has one already, the command names it, and the worker keeps it. [`afakt-next worker leave`](afakt-next-worker-leave.1.md) makes the worker forget it.
 
 ## Arguments
 
@@ -97,3 +97,7 @@ Give the string in one way only: `-`, `--token`, or `--token-file`.
 
 `2`
 : You interrupted the command.
+
+## See also
+
+[afakt-next-worker-leave(1)](afakt-next-worker-leave.1.md)

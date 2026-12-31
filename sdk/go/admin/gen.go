@@ -56,6 +56,12 @@ type JoinRequest struct {
 	Name string `json:"name"`
 }
 
+// LeaveRequest How much a worker forgets.
+type LeaveRequest struct {
+	// NewKey Forget the lasting key too, so that the next join is that of a new worker.
+	NewKey bool `json:"newKey"`
+}
+
 // WorkerServer The server that a worker has joined.
 type WorkerServer struct {
 	// Address Where the worker calls the server, such as https://worker-api.example.com:8443.
@@ -79,6 +85,9 @@ type Problem = Error
 
 // JoinServerJSONRequestBody defines body for JoinServer for application/json ContentType.
 type JoinServerJSONRequestBody = JoinRequest
+
+// LeaveServerJSONRequestBody defines body for LeaveServer for application/json ContentType.
+type LeaveServerJSONRequestBody = LeaveRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -172,6 +181,24 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/admin/join (the `JoinServer` operationId).
 	JoinServer(ctx context.Context, body JoinServerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// LeaveServerWithBody Make the worker forget its server.
+	//
+	// Workloads that run on the worker keep running until they end. Without a server, only newKey does something.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/admin/leave (the `LeaveServer` operationId).
+	LeaveServerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LeaveServer Make the worker forget its server.
+	//
+	// Workloads that run on the worker keep running until they end. Without a server, only newKey does something.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/admin/leave (the `LeaveServer` operationId).
+	LeaveServer(ctx context.Context, body LeaveServerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetWorkerServer Say which server this worker has.
 	//
 	// Served by a worker, only to its own user on worker.sock in its folder. Others get NotAllowed.
@@ -208,6 +235,44 @@ func (c *Client) JoinServerWithBody(ctx context.Context, contentType string, bod
 // Corresponds with POST /api/v1/admin/join (the `JoinServer` operationId).
 func (c *Client) JoinServer(ctx context.Context, body JoinServerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewJoinServerRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LeaveServerWithBody Make the worker forget its server.
+//
+// Workloads that run on the worker keep running until they end. Without a server, only newKey does something.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/admin/leave (the `LeaveServer` operationId).
+func (c *Client) LeaveServerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLeaveServerRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LeaveServer Make the worker forget its server.
+//
+// Workloads that run on the worker keep running until they end. Without a server, only newKey does something.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/admin/leave (the `LeaveServer` operationId).
+func (c *Client) LeaveServer(ctx context.Context, body LeaveServerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLeaveServerRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -256,6 +321,46 @@ func NewJoinServerRequestWithBody(server string, contentType string, body io.Rea
 	}
 
 	operationPath := "/api/v1/admin/join"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewLeaveServerRequest calls the generic LeaveServer builder with application/json body
+func NewLeaveServerRequest(server string, body LeaveServerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLeaveServerRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewLeaveServerRequestWithBody constructs an http.Request for the LeaveServer method, with any body, and a specified content type
+func NewLeaveServerRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/admin/leave"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -364,6 +469,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/admin/join (the `JoinServer` operationId).
 	JoinServerWithResponse(ctx context.Context, body JoinServerJSONRequestBody, reqEditors ...RequestEditorFn) (*JoinServerResponse, error)
 
+	// LeaveServerWithBodyWithResponse Make the worker forget its server.
+	//
+	// Workloads that run on the worker keep running until they end. Without a server, only newKey does something.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/admin/leave (the `LeaveServer` operationId).
+	LeaveServerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LeaveServerResponse, error)
+
+	// LeaveServerWithResponse Make the worker forget its server.
+	//
+	// Workloads that run on the worker keep running until they end. Without a server, only newKey does something.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/admin/leave (the `LeaveServer` operationId).
+	LeaveServerWithResponse(ctx context.Context, body LeaveServerJSONRequestBody, reqEditors ...RequestEditorFn) (*LeaveServerResponse, error)
+
 	// GetWorkerServerWithResponse Say which server this worker has.
 	//
 	// Served by a worker, only to its own user on worker.sock in its folder. Others get NotAllowed.
@@ -423,6 +546,47 @@ func (r JoinServerResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r JoinServerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LeaveServerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r LeaveServerResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r LeaveServerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LeaveServerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LeaveServerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LeaveServerResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -507,6 +671,36 @@ func (c *ClientWithResponses) JoinServerWithResponse(ctx context.Context, body J
 	return ParseJoinServerResponse(rsp)
 }
 
+// LeaveServerWithBodyWithResponse Make the worker forget its server.
+//
+// Workloads that run on the worker keep running until they end. Without a server, only newKey does something.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/admin/leave (the `LeaveServer` operationId).
+func (c *ClientWithResponses) LeaveServerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LeaveServerResponse, error) {
+	rsp, err := c.LeaveServerWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLeaveServerResponse(rsp)
+}
+
+// LeaveServerWithResponse Make the worker forget its server.
+//
+// Workloads that run on the worker keep running until they end. Without a server, only newKey does something.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/admin/leave (the `LeaveServer` operationId).
+func (c *ClientWithResponses) LeaveServerWithResponse(ctx context.Context, body LeaveServerJSONRequestBody, reqEditors ...RequestEditorFn) (*LeaveServerResponse, error) {
+	rsp, err := c.LeaveServer(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLeaveServerResponse(rsp)
+}
+
 // GetWorkerServerWithResponse Say which server this worker has.
 //
 // Served by a worker, only to its own user on worker.sock in its folder. Others get NotAllowed.
@@ -549,6 +743,35 @@ func ParseJoinServerResponse(rsp *http.Response) (*JoinServerResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLeaveServerResponse parses an HTTP response from a LeaveServerWithResponse call
+func ParseLeaveServerResponse(rsp *http.Response) (*LeaveServerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LeaveServerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

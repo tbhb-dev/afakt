@@ -38,6 +38,10 @@ func (f *adminFake) answer(server.StrictHandlerFunc, string) server.StrictHandle
 			f.got = append(f.got, "join", request.Body.JoinString, request.Body.Name)
 
 			return server.JoinServer200JSONResponse(found), nil
+		case server.LeaveServerRequestObject:
+			f.got = append(f.got, fmt.Sprintf("leave %t", request.Body.NewKey))
+
+			return server.LeaveServer204Response{}, nil
 		default:
 			return nil, fmt.Errorf("%w: %T", errors.ErrUnsupported, request)
 		}
@@ -63,7 +67,7 @@ func TestAdmin(t *testing.T) {
 
 	callAdmin(t, client)
 
-	want := []string{"server", "join", "afakt_wt_x", "studio"}
+	want := []string{"server", "join", "afakt_wt_x", "studio", "leave true"}
 	if !slices.Equal(fake.got, want) {
 		t.Errorf("got %q", fake.got)
 	}
@@ -82,5 +86,10 @@ func callAdmin(t *testing.T, client *admin.ClientWithResponses) {
 		admin.JoinRequest{JoinString: "afakt_wt_x", Name: "studio"})
 	if err != nil || joined.JSON200 == nil || joined.JSON200.TrustDomain != "prod" {
 		t.Fatalf("join: %v", err)
+	}
+
+	left, err := client.LeaveServerWithResponse(t.Context(), admin.LeaveRequest{NewKey: true})
+	if err != nil || left.StatusCode() != http.StatusNoContent {
+		t.Fatalf("leave: %v", err)
 	}
 }

@@ -38,6 +38,7 @@ const (
 	wait       = 30 * time.Second
 	serverPath = "/api/v1/admin/server"
 	joinPath   = "/api/v1/admin/join"
+	leavePath  = "/api/v1/admin/leave"
 )
 
 var errBroken = errors.New("broken")
@@ -94,6 +95,13 @@ func (f *fake) Join(
 	f.has = true
 
 	return joined(), nil
+}
+
+func (f *fake) Leave(_ context.Context, newKey bool) error {
+	f.note(fmt.Sprintf("leave %t", newKey))
+	f.has = false
+
+	return nil
 }
 
 func (f *fake) note(call string) {
@@ -296,6 +304,7 @@ func TestOperations(t *testing.T) {
 			`{"server":{"address":"` + address + `","trustDomain":"` + domain +
 				`","workerID":"worker_1"}}`,
 		},
+		{http.MethodPost, leavePath, `{"newKey":true}`, 204, ""},
 	} {
 		status, answer := api.call(t, step.method, step.path, step.body)
 		if status != step.status || strings.TrimSpace(answer) != step.answer {
@@ -307,6 +316,7 @@ func TestOperations(t *testing.T) {
 		"server",
 		"join " + computer + " " + address + " " + domain,
 		"server",
+		"leave true",
 	}
 	if got := worker.called(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("the worker got %q", got)
@@ -322,14 +332,16 @@ func TestRefusedRequests(t *testing.T) {
 	text := pasted(t)
 
 	for name, step := range map[string]struct{ path, body string }{
-		"no body":        {joinPath, ""},
-		"no string":      {joinPath, `{"name":"studio"}`},
-		"no name":        {joinPath, `{"joinString":"` + text + `"}`},
-		"a wrong name":   {joinPath, `{"joinString":"` + text + `","name":"A B"}`},
-		"another member": {joinPath, `{"joinString":"` + text + `","name":"a","x":1}`},
-		"the name twice": {joinPath, `{"joinString":"` + text + `","name":"a","name":"b"}`},
-		"a query":        {joinPath + "?dryRun=true", request(text)},
-		"a wrong string": {joinPath, request(text[:len(text)-9])},
+		"no body":          {joinPath, ""},
+		"no string":        {joinPath, `{"name":"studio"}`},
+		"no name":          {joinPath, `{"joinString":"` + text + `"}`},
+		"a wrong name":     {joinPath, `{"joinString":"` + text + `","name":"A B"}`},
+		"another member":   {joinPath, `{"joinString":"` + text + `","name":"a","x":1}`},
+		"the name twice":   {joinPath, `{"joinString":"` + text + `","name":"a","name":"b"}`},
+		"a query":          {joinPath + "?dryRun=true", request(text)},
+		"a wrong string":   {joinPath, request(text[:len(text)-9])},
+		"leave, no member": {leavePath, `{}`},
+		"leave, null":      {leavePath, `{"newKey":null}`},
 	} {
 		status, answer := api.call(t, http.MethodPost, step.path, step.body)
 		if status != http.StatusBadRequest || strings.Contains(answer, text[:40]) {
@@ -441,6 +453,7 @@ func TestOtherUser(t *testing.T) {
 	for _, step := range []struct{ method, path, body string }{
 		{http.MethodGet, serverPath, ""},
 		{http.MethodPost, joinPath, request(pasted(t))},
+		{http.MethodPost, leavePath, `{"newKey":true}`},
 	} {
 		status, answer := api.call(t, step.method, step.path, step.body)
 		if status != http.StatusForbidden || strings.Contains(answer, domain) {

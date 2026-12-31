@@ -86,6 +86,16 @@ func (w *programOfWorker) Join(
 	return *w.server, nil
 }
 
+func (w *programOfWorker) Leave(_ context.Context, newKey bool) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.note(fmt.Sprintf("leave %t", newKey))
+	w.server = nil
+
+	return nil
+}
+
 func (w *programOfWorker) note(call string) {
 	w.calls = append(w.calls, call)
 }
@@ -209,8 +219,8 @@ func joinText(t *testing.T) string {
 	return text
 }
 
-// Join, and a second join that the worker refuses, through the program.
-func TestWorkerJoin(t *testing.T) {
+// Join, a second join that the worker refuses, and leave, through the program.
+func TestWorkerJoinAndLeave(t *testing.T) {
 	t.Parallel()
 
 	worker := new(programOfWorker)
@@ -219,7 +229,7 @@ func TestWorkerJoin(t *testing.T) {
 	shown := "Server:        " + workerAddress + "\nTrust domain:  " + workerDomain + "\n"
 	hasServer := "error: worker-has-server: The worker has a server already, " + workerAddress +
 		" of the trust domain " + workerDomain +
-		", and keeps it.\n"
+		", and keeps it. To join another, first run: afakt worker leave\n"
 
 	for _, step := range []struct {
 		stdin          string
@@ -239,6 +249,9 @@ func TestWorkerJoin(t *testing.T) {
 			1,
 			shown, hasServer,
 		},
+		{"", []string{workerNoun, "leave", yesFlag}, 0, "The worker left " + workerDomain +
+			". Workloads that run there keep running until they end.\n", ""},
+		{"", []string{workerNoun, "leave", yesFlag}, 0, "The worker has no server.\n", ""},
 	} {
 		status, stdout, stderr := typed(t, folder, step.stdin, step.args...)
 		if status != step.status || stdout != step.stdout || stderr != step.stderr {
@@ -246,7 +259,7 @@ func TestWorkerJoin(t *testing.T) {
 		}
 	}
 
-	want := []string{"join studio", "join studio"}
+	want := []string{"join studio", "join studio", "server", "leave false", "server"}
 	if got := worker.called(); !slices.Equal(got, want) {
 		t.Errorf("the worker got %q", got)
 	}
@@ -339,8 +352,7 @@ func TestWorkerFolderTooLong(t *testing.T) {
 	// Windows wants a drive in an absolute path, which a test's own folder has.
 	folder := filepath.Join(t.TempDir(), strings.Repeat("a", 200))
 
-	status, _, stderr := typed(t, folder, joinText(t),
-		workerNoun, joinVerb, "-", yesFlag, nameFlag, computer)
+	status, _, stderr := typed(t, folder, "", "worker", "leave", yesFlag)
 	if status != 1 || !strings.HasPrefix(stderr, "error: worker-folder-too-long: ") {
 		t.Errorf("exit %d, %q", status, stderr)
 	}
