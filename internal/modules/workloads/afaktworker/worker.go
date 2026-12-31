@@ -20,8 +20,11 @@ type Deps struct {
 	Open              app.Open
 	Computer          app.Computer
 	Hypervisor        app.Hypervisor
-	Faults            app.WorkerFaults
-	Folders           app.Folders
+	// ModelLink says that the worker has the server's link.sock, which a workload
+	// with a model account needs.
+	ModelLink bool //exhaustruct:optional
+	Faults    app.WorkerFaults
+	Folders   app.Folders
 	// Member joins a server and keeps the certificate, and Dial makes the client of
 	// a session.
 	Member app.Membership
@@ -62,6 +65,7 @@ func New(deps Deps) *Module {
 			Instances:  relay,
 			Ends:       relay,
 			Gate:       gate,
+			ModelLink:  deps.ModelLink,
 			Busy:       nil,
 		},
 		log: deps.Log,

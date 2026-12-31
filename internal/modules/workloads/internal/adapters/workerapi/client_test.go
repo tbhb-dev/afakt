@@ -166,12 +166,13 @@ func TestPreparation(t *testing.T) {
 		checkRoute(t, req, http.MethodGet, instancePath+"/preparation")
 		checkQuery(t, req, map[string]string{"run": "2", "reservation": "5"})
 		reply(t, writer, `{"workloadID":"workload","image":"alpine","imageDigest":"`+digest+`",
-			"resources":{"vcpus":2,"memory":"2GiB"},"disks":[{"name":"Scratch","size":"4GiB"},
+			"resources":{"vcpus":2,"memory":"2GiB"},"modelAccount":true,"disks":[{"name":"Scratch","size":"4GiB"},
 			{"name":"Workspace","size":"8GiB"}]}`)
 	})
 	want := workloads.Preparation{
 		WorkloadID: "workload", Image: "alpine", ImageDigest: digest,
 		VCPUs: 2, Memory: "2GiB", WorkspaceBytes: 8 << 30, ScratchBytes: 4 << 30,
+		ModelAccount: true,
 	}
 
 	prepared, err := client.Preparation(t.Context(), testClaim())

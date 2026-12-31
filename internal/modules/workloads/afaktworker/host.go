@@ -30,9 +30,9 @@ import (
 // data folder's lock for the lifetime of the module.
 type HostConfig struct {
 	Version, DataDir string
-	// LinkPath is the server's link.sock, which supervisors and proxies use until
-	// they have tokens. Without it, the worker joins and reports, and runs no
-	// workload.
+	// LinkPath is the server's link.sock, which proxies use for model requests until
+	// they have tokens. Without it, the worker takes no instance with a model
+	// account.
 	//exhaustruct:optional
 	LinkPath string
 	// VMImage is the path of a local VM image archive to boot in place of the
@@ -82,7 +82,8 @@ func HostDeps(ctx context.Context, cfg HostConfig, store Store, log *slog.Logger
 			return workeridentity.Open(ctx, cfg.DataDir)
 		},
 		Computer:   computer{},
-		Hypervisor: checkHypervisor(ctx, cfg.LinkPath != ""),
+		Hypervisor: checkHypervisor(ctx),
+		ModelLink:  cfg.LinkPath != "",
 		Faults:     workerFaults{},
 		Folders: local.Server{
 			Folders: func(context.Context) (folders.Folders, error) { return paths, nil },
@@ -127,9 +128,8 @@ type hypervisor struct {
 	ready bool
 }
 
-// checkHypervisor says what runs virtual machines here. Without the server's
-// link.sock, which a supervisor needs, the worker runs none.
-func checkHypervisor(ctx context.Context, linked bool) hypervisor {
+// checkHypervisor says what runs virtual machines here.
+func checkHypervisor(ctx context.Context) hypervisor {
 	binary, err := local.SupervisorBinary()
 	driver := host.New(binary, "")
 
@@ -142,7 +142,7 @@ func checkHypervisor(ctx context.Context, linked bool) hypervisor {
 		name = ""
 	}
 
-	return hypervisor{name: name, ready: err == nil && linked}
+	return hypervisor{name: name, ready: err == nil}
 }
 
 func (h hypervisor) Name() string        { return h.name }

@@ -321,6 +321,8 @@ type workerServer struct {
 	// Who a boot asked a token for, and what the server answers.
 	reissued   []workloads.Claim
 	reissueErr error
+	// modelAccount is what the preparation says of the workload.
+	modelAccount bool
 }
 
 func (s *workerServer) Reissue(
@@ -347,13 +349,14 @@ func (s *workerServer) AppendOutput(
 	return s.output(part, body)
 }
 
-func (*workerServer) Preparation(
+func (s *workerServer) Preparation(
 	_ context.Context,
 	claim workloads.Claim,
 ) (workloads.Preparation, error) {
 	var needs workloads.Preparation
 
 	needs.WorkloadID = "workload-" + claim.InstanceID
+	needs.ModelAccount = s.modelAccount
 
 	return needs, nil
 }

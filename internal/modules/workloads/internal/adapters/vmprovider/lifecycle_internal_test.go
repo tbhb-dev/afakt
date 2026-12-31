@@ -339,6 +339,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	intent.Image, intent.ImageDigest = launchImage(t, &provider)
 
 	provider.Binary = failingSupervisor(t)
+	provider.Link = filepath.Join(t.TempDir(), "link.sock")
 
 	err = provider.Intend(intent)
 	if err != nil {

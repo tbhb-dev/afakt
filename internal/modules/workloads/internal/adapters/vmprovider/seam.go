@@ -45,8 +45,10 @@ type Boot struct {
 	ID         string
 	InstanceID string
 	// Access is what the supervisor reaches the workload API with.
-	Access       handover.Access
-	Receipt      workloads.Receipt
+	Access  handover.Access
+	Receipt workloads.Receipt
+	// ServerSocket is the server's link.sock, which takes model requests, or empty for
+	// a workload without a model account.
 	ServerSocket string
 	Guest        net.Listener
 	Identity     bootfiles.Identity

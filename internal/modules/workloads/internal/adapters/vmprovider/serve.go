@@ -309,7 +309,7 @@ func (plan boot) runGuest(
 		InstanceID:   instanceID,
 		Access:       attached.access,
 		Receipt:      receipt,
-		ServerSocket: plan.Link,
+		ServerSocket: plan.modelSocket(),
 		Guest:        machine.Guest(),
 		Identity:     identity,
 		Create:       create,
@@ -342,6 +342,16 @@ func (plan boot) runGuest(
 	defer guest.Close()
 
 	return finish(machine, guest, exit, over, guest.MainOutputDone(), ctx.Err)
+}
+
+// modelSocket is the server's link.sock for a workload with a model account, and empty
+// for one without.
+func (plan boot) modelSocket() string {
+	if plan.Model == nil {
+		return ""
+	}
+
+	return plan.Model.Socket
 }
 
 // sign gives the machine an initramfs with new certificates for this boot, and
