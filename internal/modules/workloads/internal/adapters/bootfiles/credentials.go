@@ -33,7 +33,7 @@ type Guest struct {
 
 // New makes the certificates of one boot of the workload with this ID: an authority in memory, and one certificate of
 // it for the host, with the workload's SPIFFE ID. It returns the host's identity and the boot files for the guest.
-// The authority's key is gone once it returns, so nothing signs a second certificate.
+// Nothing keeps the authority's key, so nothing signs a second certificate.
 func New(workloadID string) (guestclient.Identity, Guest, error) {
 	identity, guest, err := certificates(workloadID)
 	if err != nil {
@@ -62,7 +62,7 @@ func certificates(workloadID string) (guestclient.Identity, Guest, error) {
 
 	// The guest takes the host certificate's own start as the time, so both start together.
 	root.NotBefore = time.Now().Add(-10 * time.Minute)
-	root.NotAfter = root.NotBefore.AddDate(10, 0, 0) // The boot never ends a certificate.
+	root.NotAfter = root.NotBefore.AddDate(10, 0, 0) // Longer than any boot, since nothing renews it.
 	host.NotBefore, host.NotAfter = root.NotBefore, root.NotAfter
 
 	root.Subject = pkix.Name{CommonName: "authority of one boot"}

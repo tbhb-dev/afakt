@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Nothing in a workload is trusted, and whoever had such a key could pass for one end of the connection.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/authority.md"
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   not-in-boot-files:

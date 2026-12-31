@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/tls"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -26,7 +27,6 @@ import (
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/guesttest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
@@ -185,7 +185,7 @@ type oneName string
 func (n oneName) Name(netip.Addr) (string, bool) { return string(n), true }
 
 // bootFiles writes the guest's boot files into folder, and returns the host's end of them.
-func bootFiles(t *testing.T, folder string) guestclient.Identity {
+func bootFiles(t *testing.T, folder string) tls.Certificate {
 	t.Helper()
 
 	identity, files, err := bootfiles.New("workload_01made0up")
@@ -202,7 +202,7 @@ func bootFiles(t *testing.T, folder string) guestclient.Identity {
 		}
 	}
 
-	return identity
+	return identity.Certificate
 }
 
 // rootfs is an image with the files that a container's spec needs.
@@ -222,7 +222,7 @@ func rootfs(t *testing.T) string {
 
 // guestEnd is a running guest, and what the test has of its ends.
 type guestEnd struct {
-	host     guestclient.Identity
+	host     tls.Certificate
 	conn     net.Conn
 	ran      chan error
 	folder   string

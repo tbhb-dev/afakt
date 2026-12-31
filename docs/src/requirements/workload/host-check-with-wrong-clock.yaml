@@ -12,7 +12,7 @@ x-afakt-ears:
 x-afakt-reason: "The host sets the guest's clock over this connection, so the clock can't be right before the check."
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/authority.md"
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   clock-off:

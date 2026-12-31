@@ -160,6 +160,11 @@ func TestBootFiles(t *testing.T) {
 
 	check(t, guest.WriteInitrd(source, target))
 
+	// Only its user can read it, as with the source. Windows has no such bits, and gives both the same ones.
+	if mode := must(os.Stat(target)).Mode(); mode.Perm() != must(os.Stat(source)).Mode().Perm() {
+		t.Errorf("mode %v", mode)
+	}
+
 	written := must(os.ReadFile(filepath.Clean(target)))
 	if !bytes.HasPrefix(written, []byte("image\x00\x00\x00070701")) {
 		t.Fatalf("start %q", written[:16])
@@ -313,4 +318,47 @@ func TestDiscardInitrd(t *testing.T) {
 	}
 
 	check(t, DiscardInitrd(path)) // missing
+}
+
+// failed reports whether err has the failure of the operation op.
+func failed(err error, op string) bool {
+	return err != nil && strings.Contains(err.Error(), op+" ")
+}
+
+func TestDiscardInitrdFails(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() < 0 {
+		t.Skip("Windows fails in other ways, and removes files from a folder without write permission")
+	}
+
+	// An empty folder can't be truncated, but it can be removed.
+	empty := filepath.Join(t.TempDir(), "empty")
+	check(t, os.Mkdir(empty, 0o700))
+
+	err := DiscardInitrd(empty)
+	if !failed(err, "truncate") || failed(err, "remove") {
+		t.Errorf("truncation: %v", err)
+	}
+
+	gone(t, empty)
+
+	if os.Geteuid() == 0 {
+		t.Skip("root removes files from any folder")
+	}
+
+	// A file in a folder without write permission can only be truncated.
+	locked := t.TempDir()
+	path := file(t, locked, "initrd", []byte("key"))
+	check(t, os.Chmod(locked, 0o500))                       //nolint:gosec // A folder.
+	t.Cleanup(func() { check(t, os.Chmod(locked, 0o700)) }) //nolint:gosec // A folder.
+
+	err = DiscardInitrd(path)
+	if !errors.Is(err, fs.ErrPermission) || !failed(err, "remove") || failed(err, "truncate") {
+		t.Errorf("removal: %v", err)
+	}
+
+	if size := must(os.Stat(path)).Size(); size != 0 {
+		t.Errorf("%d bytes left", size)
+	}
 }
