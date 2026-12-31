@@ -21,6 +21,8 @@ To add a group:
 4. Run `bazelisk run //api:generate`, then `bazelisk run //:gazelle_go`.
 5. Add a test in `test/integration/api` that calls each operation through the generated server and client.
 
+The page of `worker` comes from its folder here, and `workload` gets one with a `README.md` and a label in [the sidebar](../docs/src/content/docs/manual/reference/api/_sidebar.yaml).
+
 Every answer has `Cache-Control: no-store`, and a refusal with 403 closes its connection. The package `internal/platform/httpserver` does both for every group, so no group's files or handlers have to repeat them.
 
 For a streaming answer, use the generated method without the `WithResponse` suffix. Read from and close its `Response.Body`. For a streaming request, pass a reader to the generated `WithBody` method.
