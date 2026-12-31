@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package cli
+package serverfailure
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
+	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/errs"
 	"go.tbhb.dev/afakt/sdk/go/system"
 )
@@ -71,7 +72,7 @@ func Restate(failure error, message string) error {
 		return doubted(coded.Code, message, marked.unread)
 	}
 
-	return NewCodeError(coded.Code, message)
+	return cli.NewCodeError(coded.Code, message)
 }
 
 // Requester sends a request to the server. An *[go.tbhb.dev/afakt/sdk/go.Client] is one.
@@ -106,7 +107,7 @@ func ExplainVersion(ctx context.Context, server Requester, own string, failure e
 		return failure
 	}
 
-	code, message, command := marked.coded.Code, marked.coded.Message, hint(failure)
+	code, message, command := marked.coded.Code, marked.coded.Message, cli.Hint(failure)
 	if marked.unread {
 		code = "version-mismatch"
 	}
@@ -122,8 +123,8 @@ func ExplainVersion(ctx context.Context, server Requester, own string, failure e
 		coded: &errs.CodeError{Code: code, Message: message}, command: command,
 	}
 
-	if read, ok := errors.AsType[*ModeError](failure); ok {
-		out = &ModeError{Err: out, Mode: read.Mode}
+	if read, ok := errors.AsType[*cli.ModeError](failure); ok {
+		out = &cli.ModeError{Err: out, Mode: read.Mode}
 	}
 
 	return out

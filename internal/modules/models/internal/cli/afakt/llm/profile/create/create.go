@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/models"
 	"go.tbhb.dev/afakt/sdk/go/secrets"
@@ -196,11 +197,11 @@ func Run(ctx context.Context, servers Servers, request Request) error {
 
 	listedSecrets, err := servers.Secrets.ListSecretsWithResponse(ctx)
 	if err != nil {
-		return cli.ServerError(err)
+		return serverfailure.ServerError(err)
 	}
 
 	if listedSecrets.JSON200 == nil {
-		return cli.AnswerError()
+		return serverfailure.AnswerError()
 	}
 
 	chosen, pickErr := pick(listedSecrets.JSON200.Secrets, request)
@@ -222,11 +223,11 @@ func Run(ctx context.Context, servers Servers, request Request) error {
 		},
 	)
 	if err != nil {
-		return cli.ServerError(err)
+		return serverfailure.ServerError(err)
 	}
 
 	if createdResp.JSON201 == nil {
-		return cli.AnswerError()
+		return serverfailure.AnswerError()
 	}
 
 	return load(ctx, servers.Models, createdResp.JSON201.Id, request)
@@ -235,11 +236,11 @@ func Run(ctx context.Context, servers Servers, request Request) error {
 func existingProfiles(ctx context.Context, server ModelsServer) (map[string]string, error) {
 	listedProfiles, err := server.ListLLMProfilesWithResponse(ctx, nil)
 	if err != nil {
-		return nil, cli.ServerError(err)
+		return nil, serverfailure.ServerError(err)
 	}
 
 	if listedProfiles.JSON200 == nil {
-		return nil, cli.AnswerError()
+		return nil, serverfailure.AnswerError()
 	}
 
 	used := make(map[string]string, len(listedProfiles.JSON200.Profiles))
@@ -351,9 +352,9 @@ func load(ctx context.Context, server ModelsServer, profileID string, request Re
 	ref := refString(request.Provider, request.Name)
 
 	if err != nil {
-		serverErr := cli.ServerError(err)
+		serverErr := serverfailure.ServerError(err)
 		// A failure without a code, such as an interrupt, stays as it is.
-		return cli.Restate(serverErr, fmt.Sprintf(
+		return serverfailure.Restate(serverErr, fmt.Sprintf(
 			"The LLM profile %s exists now, but the server didn't say whether it's ready. "+
 				"Don't create it again.", ref,
 		))
@@ -361,7 +362,7 @@ func load(ctx context.Context, server ModelsServer, profileID string, request Re
 
 	profile := profileResp.JSON200
 	if profile == nil {
-		return cli.AnswerError()
+		return serverfailure.AnswerError()
 	}
 
 	if profile.State != models.LLMProfileStateReady {

@@ -57,11 +57,13 @@ func checkPreparation(t *testing.T, fixture reservations) {
 	fixture.resolve(ctx, t, start, domain.Digest(nil))
 
 	want := workloads.Preparation{
-		WorkloadID:  fixture.parents[start],
-		Image:       "example.test/tools:1",
-		ImageDigest: domain.Digest(nil),
-		VCPUs:       specVCPUs,
-		Memory:      "8GiB",
+		WorkloadID:     fixture.parents[start],
+		Image:          "example.test/tools:1",
+		ImageDigest:    domain.Digest(nil),
+		VCPUs:          specVCPUs,
+		Memory:         "8GiB",
+		WorkspaceBytes: 0,
+		ScratchBytes:   0,
 	}
 
 	for range 2 {

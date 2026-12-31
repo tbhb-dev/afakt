@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 
 	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/models"
@@ -28,7 +29,7 @@ type Deps struct {
 	Log *slog.Logger
 	// WorkloadID names the workload in each model request.
 	WorkloadID string
-	// Profile is the workload's LLM profile, as PROVIDER:NAME.
+	// Profile is the workload's LLM profile, as PROVIDER:NAME, or empty without one.
 	Profile string
 	// Server opens a connection to the server's socket for model requests. Whoever
 	// passes it in checks who listens there.
@@ -42,6 +43,7 @@ type Deps struct {
 type Module struct {
 	proxy       *llmproxy.Proxy
 	certificate []byte
+	hosts       []string
 }
 
 // New returns the proxy, with a certificate authority of its own. It opens no file and no
@@ -51,31 +53,44 @@ func New(deps Deps) (*Module, error) {
 		return nil, errIncomplete
 	}
 
-	profile, err := models.ParseRef(deps.Profile)
-	if err != nil {
-		return nil, fmt.Errorf("read the workload's LLM profile: %w", err)
-	}
+	var (
+		link       llmproxy.Link
+		tokenHosts []string
+		modelHosts []string
+	)
 
-	// agy asks Google for tokens, and the proxy answers in Google's place.
-	var tokenHosts []string
-	if profile.Provider == models.Agy {
-		tokenHosts = []string{egress.AgyOAuthHost}
-	}
+	if deps.Profile != "" {
+		profile, err := models.ParseRef(deps.Profile)
+		if err != nil {
+			return nil, fmt.Errorf("read the workload's LLM profile: %w", err)
+		}
 
-	link := llmlink.New(llmlink.Logged(deps.Log, deps.Server), deps.WorkloadID, deps.Profile,
-		llmlink.Timeout(faults.LogReporter{Log: deps.Log}))
+		// agy asks Google for tokens, and the proxy answers in Google's place.
+		if profile.Provider == models.Agy {
+			tokenHosts = []string{egress.AgyOAuthHost}
+		}
+
+		link = llmlink.New(llmlink.Logged(deps.Log, deps.Server), deps.WorkloadID, deps.Profile,
+			llmlink.Timeout(faults.LogReporter{Log: deps.Log}))
+
+		modelHosts = append([]string{egress.ModelName}, tokenHosts...)
+	}
 
 	proxy, certificate, err := llmproxy.Open(link, deps.Hosts, tokenHosts...)
 	if err != nil {
 		return nil, fmt.Errorf("open the model proxy: %w", err)
 	}
 
-	return &Module{proxy, certificate}, nil
+	return &Module{proxy, certificate, modelHosts}, nil
 }
 
 // CertificatePEM returns the certificate of the authority, which the workload has to
 // trust.
 func (m *Module) CertificatePEM() []byte { return m.certificate }
+
+// ModelHosts returns the names that the proxy answers, apart from those of Deps.Hosts:
+// llm.afakt.internal, and each provider's host whose place it takes.
+func (m *Module) ModelHosts() []string { return slices.Clone(m.hosts) }
 
 // Dial opens a connection to the proxy, for a connection of the workload to a name that the
 // proxy answers, on port 443. It waits for [Module.Run] or until ctx ends.
