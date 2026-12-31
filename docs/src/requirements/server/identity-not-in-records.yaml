@@ -37,7 +37,7 @@ x-afakt-verification:
   renewing-supervisor:
     method: test
     level: part
-    shows: "`TestIdentityKeepsEachTokenOutOfSight` and `TestIdentityNeverQuotesAnAnswer` of the supervisor renew, fail in each way, and end. A search of its log, its errors, what prints of its types, its environment, and its arguments finds no token."
+    shows: "`TestIdentityKeepsEachTokenOutOfSight` and `TestIdentityNeverQuotesAnAnswer` of the supervisor renew, fail in each way, and end. A search of its log and its errors doesn't find a token. The same holds for what prints of its types."
   core-dumps:
     method: test
     level: part

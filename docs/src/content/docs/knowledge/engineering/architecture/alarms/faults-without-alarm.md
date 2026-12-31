@@ -115,7 +115,7 @@ The guest's DNS server doesn't pass queries to its relay yet, so [a lookup that 
 
 [A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim instances yet either. When they do, [a claimed instance that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
 
-[The supervisor can't renew its token](../../faults/supervisor-token-not-renewed.md): no program starts this part yet. Once a supervisor does, decide again, because a workload then loses its models, and only the supervisor's log says why.
+[The supervisor can't renew its token](../../faults/supervisor-token-not-renewed.md): the view of the ended instance gives the expired token as its reason.
 
 The faults of a reserved instance don't affect anyone yet, because no route creates or reserves an instance:
 

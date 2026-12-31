@@ -16,9 +16,12 @@ import (
 	"os"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 const (
@@ -27,6 +30,9 @@ const (
 	firstPause, longestPause = time.Second, 8 * time.Second
 	// accessLimit is how long the worker's document may take to reach a supervisor.
 	accessLimit = 10 * time.Second
+	// accessTries is more tries than fit into the time for a boot, so that the time
+	// ends them.
+	accessTries = 100
 )
 
 var errNoAccess = errors.New("the server gave no token for the supervisor in the time of the boot")
@@ -44,37 +50,42 @@ type Reissue func(ctx context.Context) (handover.Access, error)
 func (p Provider) access(
 	ctx context.Context, instance workloads.Folder, claim claimed, reissue Reissue,
 ) (handover.Access, error) {
-	var none handover.Access
+	var none, given handover.Access
 
-	until := time.Now().Add(cmp.Or(p.launch, launchLimit))
+	limit := cmp.Or(p.launch, launchLimit)
+	tries := retry.Options{
+		Operation: "vmprovider.access",
+		Subject:   claim.Instance,
+		Limit:     limit,
+		Tries:     accessTries,
+		FirstWait: firstPause, LongestWait: longestPause,
+		Again:    []faults.FailureMode{workloadfaults.CredentialDeliveryBreaks()},
+		Reporter: faults.LogReporter{Log: slog.Default()},
+	}
 
-	for pause := firstPause; ; pause = min(pause+pause, longestPause) {
+	err := retry.Retry(ctx, tries, func(ctx context.Context) error {
 		err := p.lastCheck(instance, claim)
 		if err != nil {
-			return none, err
+			return err
 		}
 
-		try, cancel := context.WithDeadline(ctx, until)
-		given, err := reissue(try)
-
-		cancel()
-
-		switch {
-		case err == nil:
-			return given, p.lastCheck(instance, claim)
-		case ctx.Err() != nil:
-			return none, errors.Join(context.Cause(ctx))
-		case mustNotBoot(err):
-			return none, fmt.Errorf("%w: %w", errNotDue, err)
-		case !time.Now().Add(pause).Before(until):
-			return none, fmt.Errorf("%w: %w", errNoAccess, err)
+		given, err = reissue(ctx)
+		if err == nil || mustNotBoot(err) {
+			return err
 		}
 
-		select {
-		case <-ctx.Done():
-			return none, errors.Join(context.Cause(ctx))
-		case <-time.After(pause):
-		}
+		return faults.Wrap(workloadfaults.CredentialDeliveryBreaks(), "", err)
+	})
+
+	switch {
+	case err == nil:
+		return given, p.lastCheck(instance, claim)
+	case ctx.Err() != nil:
+		return none, errors.Join(context.Cause(ctx))
+	case mustNotBoot(err):
+		return none, fmt.Errorf("%w: %w", errNotDue, err)
+	default:
+		return none, fmt.Errorf("%w: %w", errNoAccess, err)
 	}
 }
 
@@ -88,16 +99,24 @@ func mustNotBoot(err error) bool {
 }
 
 // give writes the document into the pipe of the supervisor that has started. A
-// supervisor that gets none ends without a boot, and its log says why.
-func (p Provider) give(handle *guest, given handover.Access) {
+// supervisor that gets none ends without a boot, and the worker's log says why.
+func (p Provider) give(ctx context.Context, handle *guest, given handover.Access) {
 	// The supervisor has the only end that reads from now on, so that a write fails
 	// once it's gone.
 	_ = p.life.Close()
 
-	err := given.Encode(handle.life)
-	if err != nil {
-		slog.Warn("the supervisor didn't get its token", "folder", handle.dir, "reason", err)
+	once := retry.Options{
+		Operation: "vmprovider.give", Subject: handle.dir, Limit: accessLimit, Tries: 1,
+		Reporter: faults.LogReporter{Log: slog.Default()},
+	}
 
+	err := retry.Call(context.WithoutCancel(ctx), once, func(context.Context) error {
+		// A write to a pipe ends by itself once the supervisor is gone.
+		return faults.Wrap(
+			workloadfaults.CredentialDeliveryBreaks(), "", given.Encode(handle.life),
+		)
+	})
+	if err != nil {
 		_ = handle.life.Close()
 	}
 }

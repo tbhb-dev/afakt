@@ -243,7 +243,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	go handle.reap(cmd, dir, lock, output)
 
 	if p.vouch != nil {
-		p.give(handle, given)
+		p.give(ctx, handle, given)
 	}
 
 	return nil

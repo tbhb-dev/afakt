@@ -30,7 +30,7 @@ func TestTheDocumentGoesOverThePipe(t *testing.T) {
 
 	supervisors, handle := pipedGuest(t)
 	worker.life = spareEnd(t)
-	worker.give(handle, given)
+	worker.give(t.Context(), handle, given)
 
 	attached, err := fromPipe(supervisors, Client{Remove: false}, newHalt())
 	if err != nil || !reflect.DeepEqual(attached.access, given) {
@@ -51,7 +51,7 @@ func TestTheDocumentGoesOverThePipe(t *testing.T) {
 
 	_, handle = pipedGuest(t)
 	worker.life = spareEnd(t)
-	worker.give(handle, long)
+	worker.give(t.Context(), handle, long)
 
 	err = handle.life.Close()
 	if !errors.Is(err, os.ErrClosed) {

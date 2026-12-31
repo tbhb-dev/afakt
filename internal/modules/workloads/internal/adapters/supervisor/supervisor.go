@@ -110,7 +110,7 @@ func (s Supervisor) dialer() func(ctx context.Context, network, address string) 
 		return s.Dial
 	}
 
-	//nolint:forbidigo // The renewal has its own limits and retries, as in serverlink/connect.go.
+	//nolint:forbidigo // The renewal has its own limits and retries.
 	dialer := new(net.Dialer)
 
 	return dialer.DialContext
