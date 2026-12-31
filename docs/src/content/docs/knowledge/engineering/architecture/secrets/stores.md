@@ -89,10 +89,13 @@ The adapter speaks the [Secret Service](https://specifications.freedesktop.org/s
 
 ### Windows
 
-The adapter writes generic credentials with `CredWriteW` to the Credential Manager of the server's user.
+The adapter writes generic credentials to the Credential Manager of the server's user. It calls `CredWriteW` and its neighbors in `advapi32.dll` itself, through [`golang.org/x/sys/windows`](https://pkg.go.dev/golang.org/x/sys/windows).
 
-- **A credential holds at most [2,560 bytes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw).** A Codex sign-in is larger, so on Windows the server refuses one with `secret-too-large` before it starts. An API key fits.
-- **It needs a user's logon session.** With a network logon, the call [fails](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew).
+- **A credential holds at most [2,560 bytes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw).** A Codex sign-in is larger, so on Windows without a key file the server answers `secret-too-large` when it's asked whether it can save one, before anybody gives it the sign-in. An API key fits. The server also renews no sign-in there, because a renewal needs room for 192 KiB.
+- **The limit counts the value alone.** An item repeats its key in front of the value, so a value near the limit doesn't fit in the credential's blob. The start of such an item goes into an attribute of the same credential.
+- **An item's target name is its key,** and its user name is `afakt`. The list reads only names that start with `afakt`, and keeps those with that user name.
+- **Windows has no call that only creates a credential.** The driver looks for the item first, under a lock of its process.
+- **It needs a user's logon session.** With a network logon, the call [fails](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew), and the server says that it has [no store](../../faults/windows-logon-without-credentials.md).
 - **Files that the Data Protection API encrypts** have no size limit. They lost because they protect no better, and afakt would have to manage them.
 
 ### Linux server
