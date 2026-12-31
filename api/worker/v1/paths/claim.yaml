@@ -3,35 +3,35 @@
 
 ---
 post:
-  operationId: claimStart
-  summary: Claim a reserved start.
+  operationId: claimInstance
+  summary: Claim a reserved instance.
   description: >-
-    Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The
+    Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The
     receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server
     restart.
   parameters:
-    - {$ref: ../parameters/StartID.yaml}
+    - {$ref: ../parameters/InstanceID.yaml}
   requestBody:
     required: true
     description: The worker, its run, and the reservation number.
     content:
       application/json:
-        schema: {$ref: ../schemas/StartClaimRequest.yaml}
+        schema: {$ref: ../schemas/InstanceClaimRequest.yaml}
   responses:
     '200':
-      description: Either the stored receipt or the disposition if the start already ended.
+      description: Either the stored receipt or the disposition if the instance already ended.
       content:
         application/json:
-          schema: {$ref: ../schemas/StartClaimAnswer.yaml}
+          schema: {$ref: ../schemas/InstanceClaimAnswer.yaml}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InvalidRequest: the claim message is malformed or exceeds 64 KiB.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'NotFound: no such start.'
+      description: 'NotFound: no such instance.'
     '409':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'ClaimNotAccepted: this worker and run don''t hold this start''s reservation.'
+      description: 'ClaimNotAccepted: this worker and run don''t hold this instance''s reservation.'
     '503':
       description: 'WorkersUnavailable or DatabaseUnavailable.'
       content:
@@ -42,4 +42,4 @@ post:
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
     records: []
-    why: Claiming a start records the worker's claim in the start's own state and returns no secret value or credential.
+    why: Claiming an instance records the worker's claim in its own state and returns no secret value or credential.

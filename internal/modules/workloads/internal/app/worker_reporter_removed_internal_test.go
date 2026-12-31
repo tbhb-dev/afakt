@@ -30,7 +30,7 @@ type record struct {
 	run int64
 }
 
-// open is a start of the worker's program, as workeridentity does it.
+// open is an instance of the worker's program, as workeridentity does it.
 func (d *disk) open(context.Context) (*Identity, error) {
 	d.saved.run++
 	identity := &Identity{
@@ -102,7 +102,7 @@ func run(t *testing.T, server *registry, length time.Duration) string {
 		Hypervisor: hypervisorOf(onLinux),
 		Faults:     faultNames{},
 		Sender:     server,
-		Folders:    noFolders{},
+		Folders:    noFolders{Taking: nil},
 		Ends:       newStandIn(),
 		Reserve:    workloads.WorkerResources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 		Open:       server.disk.open,
@@ -192,7 +192,7 @@ func TestNewIDNotSaved(t *testing.T) {
 }
 
 // Safety: over any order of reports, removals and restarts of the worker, a removed ID
-// never comes back, and no report has an ID that isn't saved. Liveness: after a start,
+// never comes back, and no report has an ID that isn't saved. Liveness: after an instance,
 // the worker reports with an ID that isn't removed.
 func TestRemovals(t *testing.T) {
 	t.Parallel()
@@ -225,7 +225,7 @@ func TestRemovals(t *testing.T) {
 	})
 }
 
-// take is what happens between two starts of the worker.
+// take is what happens between two instances of the worker.
 func (r *registry) take(step string) {
 	switch step {
 	case removeStep:

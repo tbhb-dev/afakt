@@ -3,8 +3,9 @@
 
 ---
 description: >-
-  The server's answer to a report. It has nothing for a report that a newer one has replaced, and the worker then
-  keeps its stored control number. A claimed start is in neither reservations nor stops, unless it has to stop.
+  The server's answer to a report. It's empty for a report that a newer one has replaced, and the worker then
+  keeps its stored control number. Every other answer to a worker that isn't removed has control, also when there's
+  nothing else to say. A claimed instance is in neither reservations nor stops, unless it has to stop.
 type: object
 additionalProperties: false
 properties:
@@ -14,19 +15,20 @@ properties:
   control:
     description: >-
       The worker's newest control number, covering both reservations and stops, for its next report to repeat.
+      It's 0 before the first reservation or stop.
     type: integer
-    minimum: 1
+    minimum: 0
     maximum: 9007199254740991
   reservations:
     description: >-
-      Every start that's reserved for this worker and that it hasn't claimed. A reservation stays in each answer
+      Every instance that's reserved for this worker and that it hasn't claimed. A reservation stays in each answer
       until then. Without the list, there's none.
     type: array
     maxItems: 128
     items: {$ref: ./WorkerReservation.yaml}
   stops:
     description: >-
-      Every start that the worker has to stop. A stop stays in each answer until the server has confirmed the end.
+      Every instance that the worker has to stop. A stop stays in each answer until the server has confirmed the end.
     type: array
     maxItems: 10000
     items: {$ref: ./WorkerStop.yaml}

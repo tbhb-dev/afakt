@@ -2,16 +2,16 @@
 # Copyright Tony Burns
 
 ---
-description: A start that the worker has to prepare and claim.
+description: An instance that the worker has to prepare and claim.
 type: object
 additionalProperties: false
-required: [start, reservation]
+required: [instance, reservation]
 properties:
-  start:
-    description: The start's ID.
+  instance:
+    description: The instance's ID.
     type: string
-    maxLength: 41
-    pattern: '^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$'
+    maxLength: 44
+    pattern: '^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$'
   reservation:
     description: The number of the reservation.
     type: integer

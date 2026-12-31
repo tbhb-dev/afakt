@@ -24,12 +24,16 @@ unit: Unit of one workload {
       ch -> guest: runs
     }
   }
-  first.supervisor <-> second.proxy: pipes
+  first.supervisor -> second.proxy: "passes sockets,\nmessages"
+  second.proxy -> first.supervisor: messages
   first.supervisor -> third.sandbox.ch: starts, freezes, kills
-  first.supervisor <- third.sandbox.guest: Unix socket
+  first.supervisor <- third.sandbox.guest: "Unix socket,\npassed on"
 }
 
 state: State files and\ncontrol socket
+
+internet: Internet
+server: afakt server
 
 files: Files in the sandbox {
   label.near: bottom-center
@@ -39,6 +43,8 @@ files: Files in the sandbox {
 }
 
 worker -> unit.first.supervisor: control socket
+unit.second.proxy -> internet: "requests,\nTCP and UDP"
+unit.second.proxy -> server: "model requests,\nHTTP/2"
 unit.first.supervisor -> state: writes
 unit.third.sandbox.ch -> files.ro: reads
 unit.third.sandbox.ch -> files.disks: writes

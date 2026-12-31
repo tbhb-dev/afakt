@@ -37,7 +37,7 @@ func Contract(t *testing.T, fresh Database) {
 	WorkerChanges(t, store, fresh.Open(t), database)
 	Workers(t, database, columns)
 	Workloads(t, store, database, postgres)
-	StartStatus(t, store, database, postgres)
+	InstanceStatus(t, store, database, postgres)
 	Content(t, store, database, postgres)
 	Outputs(t, store, database, postgres)
 	OutputParts(t, store, database, postgres)

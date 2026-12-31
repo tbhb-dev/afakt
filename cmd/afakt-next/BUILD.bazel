@@ -22,7 +22,9 @@ go_library(
         "//internal/modules/secrets/afakt",
         "//internal/modules/workloads/afakt",
         "//internal/platform/cli",
+        "//internal/platform/cli/serverfailure",
         "//internal/platform/cliprompt",
+        "//internal/platform/osdrivers/signals",
         "//internal/platform/osdrivers/sockets",
         "//sdk/go",
         "//vendor/github.com/spf13/cobra",
@@ -33,6 +35,10 @@ go_library(
 go_binary(
     name = "afakt-next",
     embed = [":afakt-next_lib"],
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
     visibility = ["//visibility:public"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
@@ -40,10 +46,15 @@ go_binary(
 go_test(
     name = "afakt-next_test",
     srcs = [
+        "configcommands_test.go",
         "main_test.go",
+        "process_test.go",
         "server_test.go",
     ],
+    data = [":afakt-next"],
     embed = [":afakt-next_lib"],
+    env = {"AFAKT_NEXT_TEST_BIN": "$(rootpath :afakt-next)"},
+    rundir = ".",
     deps = [
         "//internal/platform/cli",
         "//internal/platform/testutil/cli",

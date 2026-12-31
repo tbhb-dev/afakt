@@ -9,12 +9,11 @@ repo_files()
 go_library(
     name = "cli",
     srcs = [
+        "config.go",
         "exit.go",
-        "otherversion.go",
         "output.go",
         "process.go",
         "read.go",
-        "server.go",
         "terminal.go",
         "terminaltext.go",
         "version.go",
@@ -23,10 +22,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/platform/errs",
-        "//sdk/go",
-        "//sdk/go/system",
         "//vendor/github.com/spf13/cobra",
-        "//vendor/golang.org/x/mod/semver",
         "//vendor/golang.org/x/term",
     ],
 )
@@ -35,11 +31,10 @@ go_test(
     name = "cli_test",
     srcs = [
         "cmdutil_test.go",
+        "config_test.go",
         "exit_test.go",
-        "otherversion_test.go",
         "process_test.go",
         "read_test.go",
-        "server_test.go",
         "terminal_test.go",
         "terminaltext_test.go",
         "usage_test.go",
@@ -49,10 +44,7 @@ go_test(
     deps = [
         ":cli",
         "//internal/platform/errs",
-        "//sdk/go",
-        "//sdk/go/common",
         "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",
-        "//vendor/pgregory.net/rapid",
     ],
 )

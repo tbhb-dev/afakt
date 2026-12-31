@@ -20,9 +20,9 @@ import (
 const (
 	// handshakeLimit bounds the TLS handshake.
 	handshakeLimit = 4 * time.Second
-	// shutdownLinger is how long the connection stays after the answer to shutdown, so that the answer leaves
-	// before the guest powers off.
-	shutdownLinger = time.Second
+	// ShutdownLinger is how long the connection stays after the answer to shutdown, so that the answer leaves
+	// before the guest powers off. The host waits clearly longer than this before it forces the VM to stop.
+	ShutdownLinger = time.Second
 	// What the host can have open at once: its calls and streams of tasks, and both streams of each of the 64
 	// connections that it opens at once. And what it can send ahead on one stream.
 	maxStreams     = 144 + 2*64
@@ -70,7 +70,7 @@ func (h *Handler) Serve(
 
 		select {
 		case sent = <-h.off:
-			time.Sleep(shutdownLinger)
+			time.Sleep(ShutdownLinger)
 		case <-ctx.Done():
 			sent = context.Cause(ctx)
 		case <-only.closed:

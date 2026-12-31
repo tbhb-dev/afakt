@@ -14,3 +14,6 @@ func (m *Module) ForGateway() *wiring.GatewayGrants {
 func (m *Module) ForWorkloads() *wiring.WorkloadGrants {
 	return wiring.NewWorkloadGrants(&m.services)
 }
+
+// ForIdentity returns what the module of identity gets: a place for the server's keys.
+func (m *Module) ForIdentity() *wiring.ServerKeys { return wiring.NewServerKeys(&m.services) }

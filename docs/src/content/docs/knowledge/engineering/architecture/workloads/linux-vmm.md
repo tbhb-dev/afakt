@@ -49,7 +49,7 @@ A guest that breaks out of its virtual machine controls the hypervisor process. 
 
 This page covers what's special about Linux. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Windows](windows-vmm.md) have the same sections.
 
-![The worker talks to afakt-workload through the control socket. A systemd unit for one workload has three cgroups. The first holds afakt-workload, the second afakt-workload-proxy, and the third the hypervisor process with the guest, inside of three layers of confinement. afakt-workload exchanges bytes with the proxy through pipes. It starts the hypervisor process, and can freeze or end it. The guest connects to afakt-workload through a Unix socket. In the workload's folder, the hypervisor process uses the kernel and the disks, and creates its sockets in the folder named run. Only afakt-workload can open the state files and the control socket.](./linux-vmm.d2)
+![The worker talks to afakt-workload through the control socket. A systemd unit for one workload has three cgroups. The first holds afakt-workload, the second afakt-workload-proxy, and the third the hypervisor process with the guest, inside of three layers of confinement. afakt-workload passes sockets and messages to the proxy through a pipe, and the proxy connects to the Internet and to the server. afakt-workload starts the hypervisor process, and can freeze or end it. The guest connects through a Unix socket of afakt-workload, which passes the connection on to the proxy. In the workload's folder, the hypervisor process uses the kernel and the disks, and creates its sockets in the folder named run. Only afakt-workload can open the state files and the control socket.](./linux-vmm.d2)
 
 ## Comparison
 
@@ -88,9 +88,10 @@ The supervisor creates three cgroups below its unit and moves itself into the fi
 | Cgroup | [Memory](https://docs.kernel.org/admin-guide/cgroup-v2.html) | Swap | Tasks |
 | --- | --- | --- | --- |
 | Supervisor | The unit's limit | The unit's limit | The unit's limit |
-| Proxy | 256 MiB (proposed) | None | 64 (proposed) |
+| Proxy | 256 MiB | None | 64 (proposed) |
 | Hypervisor process | The guest's memory and 256 MiB (proposed) | None | 64 (proposed). Tests showed 15 at most |
 
+- **A workload's spec can [allow its proxy more memory](../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload),** once a later step brings those limits.
 - **Swap has to be off,** with `memory.swap.max=0`. With swap, a hypervisor process over its limit moved 250 MiB there and ran on, 3 of 3 times. Without, the kernel ended it.
 - **The 256 MiB on top** come from a test with a small guest of 512 MiB. A lower limit wasn't part of it, and larger guests need a test of their own. Don't derive the number from `memory.peak`, because the file cache fills whatever is there.
 - **Never start a process in a cgroup after killing it.** The start succeeds, and the kernel then kills the new process at once. Remove the cgroup and create it again.
@@ -163,7 +164,7 @@ In a test, a hostile program ran in place of `cloud-hypervisor`, with every laye
 
 ### Proxy
 
-The proxy needs almost nothing from the kernel. It gets an allow list, and any other system call kills it.
+The sandbox around the proxy comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) than the two processes. The proxy needs little from the kernel: memory, time, the sockets that it gets, and the network. It gets an allow list, and any other system call kills it.
 
 | Group | Allowed |
 | --- | --- |
@@ -172,6 +173,7 @@ The proxy needs almost nothing from the kernel. It gets an allow list, and any o
 | Time | `clock_gettime`, `timer_create`, `timer_settime`, `timer_delete`, `setitimer` |
 | Go's runtime | `sched_yield`, `sched_getaffinity`, `getpid`, `getppid`, `gettid`, `rt_sigaction`, `rt_sigprocmask`, `rt_sigreturn`, `sigaltstack`, `munmap`, `madvise`, `exit`, `exit_group` |
 | Socket details | `getsockopt`, `getsockname`, `getpeername` |
+| Network | `connect`, `sendto`, `sendmsg` |
 
 Some calls depend on their arguments:
 
@@ -180,18 +182,22 @@ Some calls depend on their arguments:
 | `mmap`, `mprotect` | Without `PROT_EXEC` |
 | `clone` | Threads only. `clone3` gets `ENOSYS` |
 | `tgkill` | Only the proxy's own process |
+| `socket` | TCP and UDP over IPv4 and IPv6 only |
 | `fcntl` | `F_GETFL`, `F_SETFL`, `F_GETFD`, `F_SETFD`, `F_DUPFD_CLOEXEC` |
 | `setsockopt` | The levels `SOL_SOCKET` and `IPPROTO_TCP` |
 | `prctl` | `PR_SET_VMA`, which names memory. The proxy can't clear its parent-death signal |
 
 - **It's an allow list because a deny list failed.** In a test, the filter only refused `connect` and the calls that send. `io_uring` then sent data to another address.
-- **Landlock comes on top,** with a rule set that grants nothing. From version 8, it applies [to all threads at once](https://docs.kernel.org/userspace-api/landlock.html). The filter does the same with `SECCOMP_FILTER_FLAG_TSYNC`.
+- **Still refused are** files, programs, Unix sockets, `netlink`, `vsock`, raw sockets, and `io_uring`.
+- **The filter doesn't sort addresses.** It can't read them, and the proxy checks each one itself.
+- **Landlock comes on top,** with a rule set that doesn't grant any file. From version 8, it applies [to all threads at once](https://docs.kernel.org/userspace-api/landlock.html). The filter does the same with `SECCOMP_FILTER_FLAG_TSYNC`.
 - **The filter exists for x86_64 only.**
 - **There's no self-test,** unlike on the other systems. The kernel reports a filter that it can't install.
+- **Nobody has tried the list with a network.** A [trial with a hostile program](../../../rfcs/0019-workload-trust-boundary/steps.md#trials) has to show that the proxy connects, and that the program still can't open a file or start a program.
 
 ### Supervisor
 
-The supervisor has its unit with limits, and no sandbox. Its work includes starting programs and connecting to the network. A Landlock layer for it may come later, and nobody has tried one.
+The supervisor has its unit with limits, and no sandbox. Its work includes starting programs and connecting to the server. A Landlock layer for it may come later, and nobody has tried one.
 
 ## Boot
 
@@ -230,6 +236,7 @@ The driver passes these options:
 The guest always connects to the host. The hypervisor turns a connection to vsock port 29173 into one to the [Unix socket](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/vsock.md) `v.sock_29173`. The host's kernel doesn't have to support vsock.
 
 - **The supervisor listens on the socket before the boot,** so it's ready when the guest is.
+- **It passes each connection that it accepts on to the proxy** with [`SCM_RIGHTS`](https://man7.org/linux/man-pages/man7/unix.7.html), without reading from it.
 - **Never follow a link into the folder `run/`.** A compromised hypervisor process can write there. In a test, it swapped a socket for a link, and a plain `connect` ended up in another virtual machine. Open the path with `O_PATH` and `O_NOFOLLOW`, check that it's a socket, and connect through that descriptor.
 
 ## Folders

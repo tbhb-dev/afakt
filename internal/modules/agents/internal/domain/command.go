@@ -16,7 +16,7 @@ import (
 // variable. No entry can have it.
 const Unfixed = "\x00"
 
-const git = "git"
+const env, git = "env", "git"
 
 // Allows checks a call and any program it runs. For a shell, script checks the
 // fixed text with the same list and remembers whether xargs supplies arguments.
@@ -42,7 +42,7 @@ func Allows(
 		switch call[0] {
 		case "command":
 			call = program(call[1:])
-		case "env":
+		case env:
 			call = environment(call[1:])
 		case "sh", "bash":
 			return shellAllows(call[1:], viaXargs, script)
