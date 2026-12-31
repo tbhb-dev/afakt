@@ -124,7 +124,7 @@ func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) err
 }
 
 func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
-	// Recorded here, so a worker that dies right after the instance leaves it behind.
+	// Recorded here, so a worker that dies right after the start leaves it behind.
 	err := recordProcess(".", os.Getpid())
 	if err != nil {
 		return err
