@@ -142,6 +142,9 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
+// IsolationLevel An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+type IsolationLevel = workloads.IsolationLevel
+
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
 
@@ -344,6 +347,9 @@ type WorkerReport struct {
 
 	// Id The worker's permanent ID.
 	Id string `json:"id"`
+
+	// IsolationLevel The weaker isolation level of the worker's workloads. A worker without one sends none.
+	IsolationLevel *IsolationLevel `json:"isolationLevel,omitempty"`
 
 	// Labels The labels the worker supplies about its computer.
 	Labels WorkerReportLabels `json:"labels"`

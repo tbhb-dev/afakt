@@ -15,6 +15,12 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
     visibility = ["//internal/modules/workloads/internal/adapters/vmprovider:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(
@@ -59,6 +65,7 @@ go_test(
         ],
         "@rules_go//go/platform:windows": [
             ":osdrivers",
+            "//internal/modules/workloads/internal/osdrivers/windows/hcs",
         ],
         "//conditions:default": [],
     }),

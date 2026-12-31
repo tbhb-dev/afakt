@@ -4,7 +4,6 @@
 package memory_test
 
 import (
-	"errors"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/memory"
@@ -13,8 +12,9 @@ import (
 func TestTotal(t *testing.T) {
 	t.Parallel()
 
+	// Every computer that runs this has more.
 	total, err := memory.Total()
-	if !errors.Is(err, errors.ErrUnsupported) || total != 0 {
+	if err != nil || total <= 1<<30 {
 		t.Errorf("got %d bytes, %v", total, err)
 	}
 }

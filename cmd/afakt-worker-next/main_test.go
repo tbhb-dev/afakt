@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -116,8 +118,22 @@ func newTestProcess(
 	return proc
 }
 
+const (
+	unixPaths = "the test's data folders and sockets are Unix paths"
+	noPeer    = "a worker on Windows can't check who's behind the link socket yet"
+)
+
+func skipOnWindows(t *testing.T, why string) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip(why)
+	}
+}
+
 func TestCLI(t *testing.T) {
 	t.Parallel()
+	skipOnWindows(t, unixPaths)
 
 	for _, test := range cliCases() {
 		t.Run(test.name, func(t *testing.T) {
@@ -165,6 +181,7 @@ func loadNamed(t *testing.T, env map[string]string, more ...string) workerConfig
 
 func TestConfigPrecedence(t *testing.T) {
 	t.Parallel()
+	skipOnWindows(t, unixPaths)
 
 	env := map[string]string{
 		dataDirEnv:       envDir,
@@ -198,6 +215,7 @@ func TestConfigPrecedence(t *testing.T) {
 // Safety: a variable of the other afakt-worker, without NEXT, changes no setting.
 func TestIgnoresNamesWithoutNext(t *testing.T) {
 	t.Parallel()
+	skipOnWindows(t, unixPaths)
 
 	old := map[string]string{
 		"AFAKT_STORAGE_ASSETS": envDir,
@@ -232,6 +250,7 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 // Safety: the flag for the VM image wins over the environment, also when it's empty.
 func TestVMImageFlag(t *testing.T) {
 	t.Parallel()
+	skipOnWindows(t, unixPaths)
 
 	env := map[string]string{
 		dataDirEnv:    envDir,
@@ -548,6 +567,7 @@ func assertServerTransitions(
 }
 
 func TestWorkerLifecycle(t *testing.T) {
+	skipOnWindows(t, noPeer)
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
@@ -645,6 +665,7 @@ func newShutdownModule(
 }
 
 func TestShutdownOrder(t *testing.T) {
+	skipOnWindows(t, noPeer)
 	t.Setenv("TMPDIR", "/tmp")
 
 	dataDir := t.TempDir()
@@ -792,6 +813,7 @@ func TestModuleStopTimeout(t *testing.T) {
 
 	log := newLogger(&logBuf, 0, "json")
 	opts := runtimeOptions{
+		token: fakeToken(false),
 		probe: probeTiming{
 			initialBackoff: 20 * time.Millisecond,
 			maxBackoff:     50 * time.Millisecond,
@@ -812,6 +834,44 @@ func TestModuleStopTimeout(t *testing.T) {
 	err := <-done
 	if !errors.Is(err, errModuleStopTimeout) {
 		t.Fatalf("serve() err = %v, want %v", err, errModuleStopTimeout)
+	}
+}
+
+type fakeToken bool
+
+func (f fakeToken) IsElevated() bool { return bool(f) }
+
+// Safety: with an administrator's rights, the worker makes no folder and starts no
+// module, so nothing inherits the rights. AFAKT_ALLOW_ELEVATED doesn't change that.
+func TestElevatedRefused(t *testing.T) {
+	t.Parallel()
+
+	var cfg workerConfig
+
+	cfg.dataDir = filepath.Join(t.TempDir(), "worker")
+
+	opts := defaultRuntimeOptions()
+	opts.token = fakeToken(true)
+
+	var mods moduleSet
+
+	mods.register = func(context.Context, moduleDeps) ([]runnerFunc, error) {
+		t.Error("a module was built")
+
+		return nil, nil
+	}
+	allowed := func(string) (string, bool) { return "1", true }
+	log := slog.New(slog.DiscardHandler)
+
+	err := serve(t.Context(), log, cfg, "test", allowed, mods, opts)
+	if !errors.Is(err, process.ErrElevated) ||
+		!strings.Contains(err.Error(), "shell that isn't elevated") {
+		t.Errorf("serve() = %v; want %v and what to do", err, process.ErrElevated)
+	}
+
+	_, err = os.Lstat(cfg.dataDir)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the data folder: %v; want none", err)
 	}
 }
 
@@ -857,6 +917,7 @@ func TestBuildPassesVMImage(t *testing.T) {
 func emptyEnv(string) (string, bool) { return "", false }
 
 func TestLinkClientRefusesNonSocketAndSymlink(t *testing.T) {
+	skipOnWindows(t, noPeer)
 	t.Setenv("TMPDIR", "/tmp")
 
 	dir := t.TempDir()

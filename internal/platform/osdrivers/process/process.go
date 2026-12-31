@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package process checks and ends another process of the host.
+// Package process checks and ends another process of the host, and says whether
+// this one has an administrator's rights.
 package process
 
 import (
@@ -20,6 +21,25 @@ var ErrGone = errors.New("process is gone")
 
 // The errortype analyzer needs this to know how syscall.Errno is used.
 var _ error = syscall.Errno(0)
+
+// ErrElevated means that this process has an administrator's rights.
+var ErrElevated = errors.New("this process has an administrator's rights")
+
+// Token is the access token of a process, as Windows has one.
+type Token interface{ IsElevated() bool }
+
+// Self returns this process's token. Only on Windows can it be elevated, so
+// root on Linux or macOS doesn't count.
+func Self() Token { return self() }
+
+// RefuseElevated fails with [ErrElevated] if token is elevated. Nothing turns it off.
+func RefuseElevated(token Token) error {
+	if token.IsElevated() {
+		return ErrElevated
+	}
+
+	return nil
+}
 
 // Identity tells a process apart from a later one with the same ID. The error wraps
 // [ErrGone] if no process with the ID is running. It works after its context has ended

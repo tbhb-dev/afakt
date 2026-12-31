@@ -19,20 +19,23 @@ import (
 const reportHold = 10 * time.Second
 
 // CreateWorkload records a workload of the server's project with its first start,
-// and offers it to a worker.
+// and offers it to a worker. It also returns the weaker isolation level that a
+// worker has reported, or nothing.
 func (m *Module) CreateWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest,
-) (workloads.WorkloadRecord, error) {
+) (workloads.WorkloadRecord, string, error) {
 	request.ProjectID = m.project
 
 	created, err := m.reports.CreateWorkload(ctx, request)
 	if created.WorkloadID == "" {
-		return workloads.WorkloadRecord{}, err
+		return workloads.WorkloadRecord{}, "", err
 	}
 
 	m.noteUnreserved(ctx, created.WorkloadID, err)
 
-	return m.GetWorkload(ctx, created.WorkloadID)
+	record, err := m.GetWorkload(ctx, created.WorkloadID)
+
+	return record, created.WeakerIsolation, err
 }
 
 // noteUnreserved logs why a new workload has no worker yet. The workload exists,

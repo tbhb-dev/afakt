@@ -36,7 +36,7 @@ var errRecord = errors.New("a stored workload record can't be read")
 func (h *Handler) CreateWorkload(
 	ctx context.Context, request CreateWorkloadRequestObject,
 ) (CreateWorkloadResponseObject, error) {
-	record, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
+	record, weaker, err := h.workloads.CreateWorkload(ctx, workloads.CreateWorkloadRequest{
 		ProjectID: "", Name: "", TTL: lifetime, Spec: jobOf(*request.Body),
 		// The API has no request key yet, so each request is a new one.
 		RequestKey: typeid.Suffix(time.Now(), idbytes.New()),
@@ -48,6 +48,10 @@ func (h *Handler) CreateWorkload(
 	view, err := workloadView(record)
 	if err != nil {
 		return nil, err
+	}
+
+	if weaker != "" {
+		view.WeakerIsolationLevel = new(api.IsolationLevel(weaker))
 	}
 
 	return CreateWorkload201JSONResponse{

@@ -6,6 +6,8 @@ package create_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -123,6 +125,7 @@ func TestUsageErrors(t *testing.T) {
 }
 
 type fakeServer struct {
+	weaker   *workloads.IsolationLevel
 	got      []workloads.WorkloadSpec
 	err      error
 	noAnswer bool
@@ -140,6 +143,7 @@ func (f *fakeServer) CreateWorkloadWithResponse(
 		created.FirstStartID = "workload_start_0123456789abcdefghjkmnpqrs"
 		created.Spec = body
 		created.State = workloads.WorkloadStateWaiting
+		created.WeakerIsolationLevel = f.weaker
 		resp.JSON201 = created
 	}
 
@@ -165,6 +169,45 @@ func TestRun(t *testing.T) {
 
 		checkSpec(t, server.got)
 		checkOutput(t, format, out.String())
+	}
+}
+
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// The warning goes to standard error, so that the output stays the ID or one document.
+// The workload exists by then, so a warning that fails still leaves its ID.
+func TestRunWeakerIsolation(t *testing.T) {
+	t.Parallel()
+
+	const id = "workload_0123456789abcdefghjkmnpqrs\n"
+
+	var out, errOut strings.Builder
+
+	server := new(fakeServer)
+	server.weaker = new(workloads.IsolationLevelHyperVGroup)
+
+	var request create.Request
+
+	request.Image, request.Format = testImage, cli.ModePlain
+	request.Out, request.ErrOut = &out, &errOut
+
+	err := create.Run(t.Context(), server, request)
+	if err != nil || out.String() != id ||
+		!strings.HasPrefix(errOut.String(), "warning: weaker isolation (Hyper-V group): ") ||
+		!strings.Contains(errOut.String(), "every virtual machine") ||
+		!strings.Contains(errOut.String(), "any file on the computer") {
+		t.Errorf("%v, out %q, err %q", err, out.String(), errOut.String())
+	}
+
+	out.Reset()
+
+	request.ErrOut = brokenWriter{}
+
+	err = create.Run(t.Context(), server, request)
+	if !errors.Is(err, io.ErrClosedPipe) || out.String() != id {
+		t.Errorf("broken stderr: %v, out %q", err, out.String())
 	}
 }
 

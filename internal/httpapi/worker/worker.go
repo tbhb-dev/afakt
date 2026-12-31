@@ -289,6 +289,10 @@ func reportOf(message api.WorkerReport) (workloads.Report, error) {
 	report.OverheadMemoryBytes, reserve = bytesize.ParseBytes(message.WorkloadOverhead.Memory)
 	report.Complete = message.Complete != nil && *message.Complete
 
+	if message.IsolationLevel != nil {
+		report.IsolationLevel = string(*message.IsolationLevel)
+	}
+
 	if message.Control != nil {
 		report.Control = new(int64(*message.Control))
 	}

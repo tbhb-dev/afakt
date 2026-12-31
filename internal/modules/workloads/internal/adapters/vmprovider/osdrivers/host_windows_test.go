@@ -4,15 +4,19 @@
 package osdrivers_test
 
 import (
+	"errors"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/windows/hcs"
 )
 
+// The computer that runs this may lack Hyper-V, and then the error says so.
 func TestCheckWorkloads(t *testing.T) {
 	t.Parallel()
 
-	if err := osdrivers.CheckWorkloads(); err == nil {
-		t.Fatal("CheckWorkloads() = nil on windows; want error")
+	err := osdrivers.CheckWorkloads()
+	if err != nil && !errors.Is(err, hcs.ErrUnavailable) {
+		t.Fatalf("CheckWorkloads() = %v; want nil or %v", err, hcs.ErrUnavailable)
 	}
 }

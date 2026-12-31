@@ -46,3 +46,6 @@ func killGroup(pid int) error {
 
 // Windows has no state for a paused process.
 func paused(context.Context, int) bool { return false }
+
+//nolint:ireturn // Each system has a token of its own.
+func self() Token { return windows.GetCurrentProcessToken() }

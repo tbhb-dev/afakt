@@ -30,6 +30,9 @@ go_library(
         "@rules_go//go/platform:linux": [
             "//vendor/golang.org/x/sys/unix",
         ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
         "//conditions:default": [],
     }),
 )

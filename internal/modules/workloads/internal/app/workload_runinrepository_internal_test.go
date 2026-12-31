@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -46,6 +47,10 @@ func runScript(t *testing.T, argv []string, stdin io.Reader, stdout io.Writer) i
 // Apple's does. The image's head doesn't.
 func needsExactHead(t *testing.T) {
 	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("the test runs /bin/sh, which Windows doesn't have")
+	}
 
 	var rest strings.Builder
 

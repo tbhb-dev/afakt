@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,10 @@ type server struct {
 
 func start(t *testing.T) *server {
 	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("the sockets are in /tmp, and a server on Windows can't tell who calls")
+	}
 
 	log := slog.New(slog.DiscardHandler)
 	module, stop := run(t, log)
