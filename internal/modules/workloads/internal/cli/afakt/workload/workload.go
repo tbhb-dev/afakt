@@ -76,6 +76,8 @@ func runOps() run.Operations {
 				GitHubToken:  spec.GitHubToken,
 				AllowPrivate: spec.AllowPrivate,
 				Command:      spec.Command,
+
+				StdinContent: spec.StdinContent,
 				Format:       "",
 				Out:          nil,
 			})
@@ -126,6 +128,8 @@ func bindRunFlags(cmd *cobra.Command) func(*cobra.Command, []string) (run.Spec, 
 			GitHubToken:  req.GitHubToken,
 			AllowPrivate: req.AllowPrivate,
 			Command:      append([]string{}, args...),
+
+			StdinContent: nil,
 		}, nil
 	}
 }

@@ -86,10 +86,7 @@ func standingAnswer(
 		return answer, nil
 	}
 
-	var spec struct {
-		LLMProfile   string           `json:"llmProfile"`
-		AllowPrivate []netip.AddrPort `json:"allowPrivate"`
-	}
+	var spec workloads.JobSpec
 
 	receipt := instance.Receipt()
 	if json.Unmarshal([]byte(instance.Command), &receipt.Command) != nil ||
@@ -97,7 +94,14 @@ func standingAnswer(
 		return answer, errClaimSpec
 	}
 
-	receipt.LLMProfile, receipt.AllowPrivate = spec.LLMProfile, spec.AllowPrivate
+	receipt.LLMProfile, receipt.StdinContent = spec.LLMProfile, stdinContent(spec)
+
+	targets, err := privateTargets(spec.AllowPrivate)
+	if err != nil {
+		return answer, errClaimSpec
+	}
+
+	receipt.AllowPrivate = targets
 	if workload.TTL > 0 {
 		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL).UTC()
 	}
@@ -107,7 +111,32 @@ func standingAnswer(
 	return answer, nil
 }
 
+// stdinContent is the stored input of the main container, or nil.
+func stdinContent(spec workloads.JobSpec) *workloads.ContentRef {
+	if len(spec.Containers) == 0 {
+		return nil
+	}
+
+	return spec.Containers[0].StdinContent
+}
+
 var errClaimSpec = errors.New("the stored workload command or spec is invalid")
+
+// privateTargets reads the private targets of a stored spec.
+func privateTargets(stored []string) ([]netip.AddrPort, error) {
+	var targets []netip.AddrPort
+
+	for _, text := range stored {
+		target, err := domain.ParsePrivateTarget(text)
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+
+		targets = append(targets, target)
+	}
+
+	return targets, nil
+}
 
 // newClaim stores a claim: the run, the control number, the time, the deadline
 // and the workload's first claim.

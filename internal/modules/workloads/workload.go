@@ -17,7 +17,10 @@ type WorkloadRecord struct {
 	Spec            StoredSpec
 	// ImageDigest is what the server recorded for the image of the main container.
 	// Every instance of the workload uses it.
-	ImageDigest     string
+	ImageDigest string
+	// StdinContent is the input that a new workload refers to. Only a creation
+	// sets it, and a read leaves it nil.
+	StdinContent    *ContentRef
 	CreatedAt       time.Time
 	FirstClaimedAt  time.Time
 	TTL             time.Duration

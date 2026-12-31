@@ -27,7 +27,10 @@ go_library(
 
 go_test(
     name = "workerapi_test",
-    srcs = ["client_test.go"],
+    srcs = [
+        "client_test.go",
+        "input_test.go",
+    ],
     deps = [
         ":workerapi",
         "//internal/modules/workloads",

@@ -28,6 +28,8 @@ type Receipt struct {
 	LLMProfile string
 	// AllowPrivate lists private IPv4 targets that the instance may reach.
 	AllowPrivate []netip.AddrPort
+	// StdinContent is the stored input of the main process, or nil.
+	StdinContent *ContentRef
 }
 
 // Disposition is what stands for an instance that has ended.

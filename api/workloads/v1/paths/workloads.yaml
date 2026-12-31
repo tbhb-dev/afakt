@@ -43,6 +43,7 @@ post:
       description: >-
         ImageNotResolved: the server can't turn the image's tag into a digest, because the registry doesn't have
         it, refuses a request without a sign-in, or can't be asked. The server records nothing.
+        ContentNotAvailable: the server has no stored input with the ID, size and digest of stdinContent.
         ProfileNotReady: the profile is unavailable. NoWorkerFits: no registered worker can meet the workload's
         requirements after accounting for worker overhead. The problem says what is missing. The server
         refuses the request without creating a workload or an instance.

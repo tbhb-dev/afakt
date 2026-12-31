@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -278,17 +279,89 @@ func assertLinkHTTP2(t *testing.T, socket string) {
 	}
 }
 
+// fixtureInput is the largest input that there is, far over the usual limit of a
+// request's body.
+func fixtureInput() []byte { return bytes.Repeat([]byte("prompt!\n"), 1<<20) }
+
+func storeTestInput(
+	t *testing.T, client *workloads.ClientWithResponses,
+) workloads.WorkloadContentRef {
+	t.Helper()
+
+	var missing workloads.WorkloadContentRef
+
+	input := fixtureInput()
+	params := &workloads.CreateWorkloadInputParams{
+		Size:   strconv.Itoa(len(input)),
+		Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(input)),
+	}
+
+	stored, err := client.CreateWorkloadInputWithBodyWithResponse(
+		t.Context(), params, "application/octet-stream", bytes.NewReader(input),
+	)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return missing
+	}
+
+	checkWorkloadResponse(t, stored.Body, stored.StatusCode(), http.StatusCreated)
+
+	if stored.JSON201 == nil {
+		t.Fatal("missing stored input")
+
+		return missing
+	}
+
+	return *stored.JSON201
+}
+
+// The worker that holds the claim gets all of the input, and nobody else does.
+func checkInstanceInput(
+	t *testing.T, client *worker.ClientWithResponses, instanceID string,
+	claim worker.InstanceClaimRequest,
+) {
+	t.Helper()
+
+	params := &worker.ReadWorkloadInstanceInputParams{
+		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+	}
+
+	answer, err := client.ReadWorkloadInstanceInputWithResponse(t.Context(), instanceID, params)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	if answer == nil || !bytes.Equal(answer.Body, fixtureInput()) {
+		t.Fatal("the worker didn't get the whole input")
+	}
+
+	params.Reservation++
+
+	_, err = client.ReadWorkloadInstanceInputWithResponse(t.Context(), instanceID, params)
+
+	refused, ok := errors.AsType[*sdk.Error](err)
+	if !ok || refused.Status != http.StatusConflict {
+		t.Fatalf("another reservation got %v", err)
+	}
+}
+
 func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) workloads.Workload {
 	t.Helper()
 
 	var missing workloads.Workload
+
+	input := storeTestInput(t, client)
 
 	spec := workloads.WorkloadSpec{
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
 			Name: "main", Image: new("alpine@sha256:" + strings.Repeat("1", 64)),
-			Command: []string{"printf", fixtureOutput},
+			Command:      []string{"printf", fixtureOutput},
+			StdinContent: &input,
 		}},
 		LlmProfile:   new(fixtureProfile),
 		AllowPrivate: nil,
@@ -414,6 +487,8 @@ func claimTestInstance(
 		receipt.LlmProfile == nil || *receipt.LlmProfile != fixtureProfile {
 		t.Fatal("claim did not preserve the command and model profile")
 	}
+
+	checkInstanceInput(t, client, instanceID, claim)
 
 	return claim
 }

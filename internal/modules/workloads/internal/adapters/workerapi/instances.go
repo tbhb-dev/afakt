@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/netip"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -136,6 +138,7 @@ func readReceipt(wire worker.InstanceClaimReceipt) (workloads.Receipt, error) {
 		Control: int64(wire.Control), Run: int64(wire.Run), ClaimedAt: claimed,
 		Deadline: deadline, ExpiresAt: expires, Stopped: wire.Stopped,
 		Command: wire.Command, LLMProfile: value(wire.LlmProfile), AllowPrivate: targets,
+		StdinContent: readContent(wire.StdinContent),
 	}, nil
 }
 
@@ -160,6 +163,14 @@ func privateTargets(wire *[]string) ([]netip.AddrPort, error) {
 	return targets, nil
 }
 
+func readContent(ref *worker.WorkloadContentRef) *workloads.ContentRef {
+	if ref == nil {
+		return nil
+	}
+
+	return &workloads.ContentRef{ID: ref.Id, Size: int64(ref.Size), Digest: ref.Digest}
+}
+
 func value(text *string) string {
 	if text != nil {
 		return *text
@@ -176,6 +187,50 @@ func readTime(text *string) (time.Time, error) {
 	at, err := time.Parse(time.RFC3339, *text)
 
 	return at, errors.Join(err)
+}
+
+// Input reads the whole input of a claimed instance.
+func (c Client) Input(ctx context.Context, claim workloads.Claim) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, inputTimeout)
+	defer cancel()
+
+	params := worker.ReadWorkloadInstanceInputParams{
+		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+	}
+
+	reply, err := c.wire.ReadWorkloadInstanceInputWithResponse(ctx, claim.InstanceID, &params)
+	if problem, ok := errors.AsType[*sdk.Error](err); ok {
+		err = problemError(problem.Status, &problem.Problem)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("read the input: %w", err)
+	}
+
+	if reply == nil {
+		return nil, errUnexpectedResponse
+	}
+
+	return readInputReply(*reply)
+}
+
+// readInputReply returns the bytes of an answer, or the error of its problem. A
+// transport without the SDK's gives the problem in the answer.
+func readInputReply(reply worker.ReadWorkloadInstanceInputResponse) ([]byte, error) {
+	var problem *worker.Problem
+
+	switch reply.StatusCode() {
+	case http.StatusOK:
+		return reply.Body, nil
+	case http.StatusNotFound:
+		problem = reply.ApplicationproblemJSON404
+	case http.StatusConflict:
+		problem = reply.ApplicationproblemJSON409
+	case http.StatusGone:
+		problem = reply.ApplicationproblemJSON410
+	}
+
+	return nil, problemError(reply.StatusCode(), problem)
 }
 
 // Refuse says why a worker cannot take a reserved instance.

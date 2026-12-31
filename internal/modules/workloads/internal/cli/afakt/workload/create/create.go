@@ -93,6 +93,8 @@ type Request struct {
 	// AllowPrivate lists private targets, each as ADDRESS:PORT.
 	AllowPrivate []string
 	Command      []string
+	// StdinContent is the stored input of the command. Nil gives it none.
+	StdinContent *workloads.WorkloadContentRef
 	Format       string // Of the output.
 	Out          io.Writer
 }
@@ -268,9 +270,10 @@ func specOf(request Request) workloads.WorkloadSpec {
 			Memory: request.Memory,
 		},
 		Containers: []workloads.WorkloadContainer{{
-			Name:    mainContainer,
-			Image:   nil, // The server's default.
-			Command: command,
+			Name:         mainContainer,
+			Image:        nil, // The server's default.
+			Command:      command,
+			StdinContent: request.StdinContent,
 		}},
 		LlmProfile:   nil,
 		Credentials:  nil,

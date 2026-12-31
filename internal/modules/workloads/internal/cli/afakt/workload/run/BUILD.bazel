@@ -13,6 +13,7 @@ go_library(
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//internal/platform/cli",
+        "//internal/platform/cli/serverfailure",
         "//sdk/go",
         "//sdk/go/models",
         "//sdk/go/workloads",
@@ -22,7 +23,10 @@ go_library(
 
 go_test(
     name = "run_test",
-    srcs = ["run_test.go"],
+    srcs = [
+        "input_test.go",
+        "run_test.go",
+    ],
     deps = [
         ":run",
         "//internal/platform/cli",

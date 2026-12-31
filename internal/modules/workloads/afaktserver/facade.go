@@ -156,6 +156,19 @@ func (m *Module) ConfirmEnd(ctx context.Context, report workloads.EndReport) err
 	return m.claims.ConfirmEnd(ctx, report)
 }
 
+// StoreInput stores an input of a workload of the server's project, and returns
+// a reference to it.
+func (m *Module) StoreInput(
+	ctx context.Context, size int64, digest string, body io.Reader,
+) (workloads.ContentRef, error) {
+	return m.content.StoreInput(ctx, size, digest, body)
+}
+
+// ReadInput returns the input of a claimed instance for its worker.
+func (m *Module) ReadInput(ctx context.Context, claim workloads.Claim) ([]byte, error) {
+	return m.content.ReadInput(ctx, claim)
+}
+
 // StoreOutput stores one part of an output stream of a claimed instance.
 func (m *Module) StoreOutput(
 	ctx context.Context, part workloads.OutputPart, body io.Reader,

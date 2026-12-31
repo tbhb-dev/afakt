@@ -693,7 +693,7 @@ func TestBootFailsBeforeMarker(t *testing.T) {
 			ctx = ended
 		}
 
-		err := provider.bootOnce(ctx, instance, free, launch)
+		err := provider.bootOnce(ctx, instance, 1, free, launch)
 		cause := storedCause(t, instance.Dir)
 
 		if !errors.Is(err, test.failure) || cause != test.cause || boots.count != 1 {
@@ -766,7 +766,7 @@ func assertNoBoot(
 
 	var boots launches
 
-	err := provider.bootOnce(t.Context(), instance, room, boots.launch)
+	err := provider.bootOnce(t.Context(), instance, 1, room, boots.launch)
 	if boots.count != 0 {
 		t.Fatalf("boots = %d, want 0", boots.count)
 	}
@@ -821,9 +821,9 @@ func TestBootOrders(t *testing.T) {
 		for _, event := range events {
 			switch event {
 			case "boot it":
-				_ = provider.bootOnce(t.Context(), instance, free, boots.launch)
+				_ = provider.bootOnce(t.Context(), instance, 1, free, boots.launch)
 			case "crashes":
-				_ = provider.bootOnce(ended, instance, free, boots.launch)
+				_ = provider.bootOnce(ended, instance, 1, free, boots.launch)
 			case "fails":
 				boots.failure = errFull
 			case "stop it":
@@ -859,6 +859,10 @@ func TestInputFile(t *testing.T) {
 
 	var writer atomicfile.Writer
 
+	// What a worker that crashed before the rename has left.
+	abandoned := partFolder + "abandoned"
+	write(t, instance.Dir, abandoned, "sec")
+
 	provider.records = writer
 	err := provider.Input(instance, []byte("secret"))
 	info, statErr := os.Stat(filepath.Join(instance.Dir, inputFile))
@@ -866,6 +870,11 @@ func TestInputFile(t *testing.T) {
 	if errors.Join(err, statErr) != nil || info == nil || info.Mode().Perm() != privateFile ||
 		!onlyInstance(t, provider).HasInput {
 		t.Fatalf("stored: %v, %v", err, statErr)
+	}
+
+	_, err = os.Lstat(filepath.Join(instance.Dir, abandoned))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the part of an input stayed: %v", err)
 	}
 
 	checkDropInput(t, provider, instance)

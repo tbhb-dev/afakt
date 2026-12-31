@@ -204,6 +204,7 @@ func waitingWorkload(
 
 	record.ID = typeid.New("workload", now, idbytes.New())
 	record.ProjectID, record.Name, record.TTL = request.ProjectID, request.Name, request.TTL
+	record.StdinContent = request.Spec.Containers[0].StdinContent
 	record.Spec, record.CreatedAt, record.State, record.Revision = workloads.StoredSpec(
 		spec,
 	), now, workloads.WorkloadWaiting, 1
