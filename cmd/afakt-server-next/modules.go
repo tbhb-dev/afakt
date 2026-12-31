@@ -99,26 +99,9 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		return moduleHooks{}, fmt.Errorf("build projects module: %w", err)
 	}
 
-	auditLog, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
-		Created: secretsactions.Created(),
-		Granted: secretsactions.Granted(),
-	})
+	secretsMod, err := buildSecretsModule(deps)
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build audit module: %w", err)
-	}
-
-	secretsMod, err := secretsserver.New(secretsserver.Deps{
-		DB:           deps.db.For("secrets"),
-		DeploymentID: deps.db.DeploymentID,
-		Audit:        auditLog,
-		Hold:         deps.hold,
-		KeyFile:      deps.secretKeyFile,
-		Folder:       deps.folder,
-		Home:         deps.home,
-		Log:          deps.log.With("module", "secrets"),
-	})
-	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
+		return moduleHooks{}, err
 	}
 
 	modelsMod, err := modelsserver.New(modelsserver.Deps{
@@ -158,6 +141,32 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 	}
 
 	return hooks, nil
+}
+
+func buildSecretsModule(deps moduleDeps) (*secretsserver.Module, error) {
+	auditLog, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
+		Created: secretsactions.Created(),
+		Granted: secretsactions.Granted(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build audit module: %w", err)
+	}
+
+	secretsMod, err := secretsserver.New(secretsserver.Deps{
+		DB:           deps.db.For("secrets"),
+		DeploymentID: deps.db.DeploymentID,
+		Audit:        auditLog,
+		Hold:         deps.hold,
+		KeyFile:      deps.secretKeyFile,
+		Folder:       deps.folder,
+		Home:         deps.home,
+		Log:          deps.log.With("module", "secrets"),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build secrets module: %w", err)
+	}
+
+	return secretsMod, nil
 }
 
 func registerGitHub(hooks *moduleHooks, deps moduleDeps) error {
