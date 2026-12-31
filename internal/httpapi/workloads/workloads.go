@@ -258,14 +258,21 @@ func invalid() error {
 		"the request isn't valid")
 }
 
-// failure answers an error of the module. An error without an answer here is a
-// failure of the server.
-func failure(err error) error {
+// detailedFailure answers an error that carries the detail of its own answer. It
+// returns nil for any other error.
+func detailedFailure(err error) error {
 	answer := badField(err)
 	if answer == nil {
 		answer = credentialFailure(err)
 	}
 
+	return answer
+}
+
+// failure answers an error of the module. An error without an answer here is a
+// failure of the server.
+func failure(err error) error {
+	answer := detailedFailure(err)
 	if answer != nil {
 		return answer
 	}
