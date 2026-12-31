@@ -23,5 +23,6 @@ pages:
   requests: Requests
   secrets: Secrets
   work: Work
+  worker: Worker
   workloads: Workloads
   workspaces: Workspaces
