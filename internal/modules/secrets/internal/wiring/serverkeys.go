@@ -46,3 +46,13 @@ func (k *ServerKeys) DeleteServerKey(ctx context.Context, name string) error {
 
 	return service.DeleteServerKey(ctx, name)
 }
+
+// ListServerKeys does what [secrets.ServerKeys] says.
+func (k *ServerKeys) ListServerKeys(ctx context.Context) ([]string, error) {
+	service, _, err := k.services.Get()
+	if err != nil {
+		return nil, err
+	}
+
+	return service.ListServerKeys(ctx)
+}

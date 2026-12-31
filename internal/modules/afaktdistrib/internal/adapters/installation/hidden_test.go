@@ -19,11 +19,15 @@ func TestHidden(t *testing.T) {
 	use(t, inst, release.Current, "v1")
 	check(t, inst.Link(t.Context(), release.Current))
 
-	ours, theirs := filepath.Join(inst.Commands, "afakt"), filepath.Join(other, "afakt")
-	program := script{"", programMode}
-	program.write(t, filepath.Join(inst.Folder("v1"), "afakt"))
-	program.write(t, theirs)
-	check(t, os.Symlink(ours, filepath.Join(linked, "afakt")))
+	afakt := exe(mainProgram)
+	ours, theirs := filepath.Join(inst.Commands, afakt), filepath.Join(other, afakt)
+	program := func(path string, mode os.FileMode) {
+		write(t, path, "")
+		check(t, os.Chmod(path, mode))
+	}
+	program(filepath.Join(inst.Folder("v1"), afakt), programMode)
+	program(theirs, programMode)
+	check(t, os.Symlink(ours, filepath.Join(linked, afakt)))
 
 	here, err := os.Getwd()
 	check(t, err)
@@ -52,7 +56,7 @@ func TestHidden(t *testing.T) {
 	}
 
 	// Without a program behind our link, a shell goes on to the next folder.
-	check(t, os.Remove(filepath.Join(inst.Folder("v1"), "afakt")))
+	check(t, os.Remove(filepath.Join(inst.Folder("v1"), afakt)))
 
 	broken := ours + " leads to no program, so " + theirs + " starts"
 

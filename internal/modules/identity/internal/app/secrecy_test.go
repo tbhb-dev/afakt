@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
 // databaseFiles are the bytes of the database, with what waits beside it to be written.
@@ -160,16 +161,80 @@ func callErrors(
 
 	_, badID := issuer.WorkerCertificate(ctx, "a/b", asked)
 	_, badRequest := issuer.WorkloadCertificate(
-		workload, secrets.NewBytes(bytes.ToLower(asked.Reveal())),
+		t.Context(), workload, secrets.NewBytes(bytes.ToLower(asked.Reveal())),
 	)
 
 	server.records.list, server.records.read = errCrash, errCrash
 	_, unlisted := issuer.WorkerCertificate(ctx, worker, asked)
 	unread := issuer.CheckWorkerCertificate(ctx, worker, serving)
 
-	_, badToken := issuer.WorkloadToken(wanted("made-up", 0, "made-up", noZeroTime))
+	_, badToken := issuer.WorkloadToken(t.Context(), wanted("made-up", 0, "made-up", noZeroTime))
 
 	return []error{badID, badRequest, unlisted, unread, badToken}
+}
+
+// tokenKeyErrors brings out each warning and error about a token key.
+func tokenKeyErrors(t *testing.T, server *server) []error {
+	t.Helper()
+
+	issuer := server.start(t)
+	lost := tokenItem + server.signs(t, issuer)
+
+	// The store's key isn't the row's, and then the store has none. The recorder makes the
+	// other one, so that the search has it too.
+	other, err := server.pki.NewKey()
+	if err == nil {
+		err = server.keys.Delete(t.Context(), lost)
+	}
+
+	if err == nil {
+		_, err = server.keys.Put(t.Context(), lost, other.Reveal())
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server.advance(time.Second)
+
+	issuer = server.start(t)
+
+	err = server.keys.Delete(t.Context(), tokenItem+server.signs(t, issuer))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server.advance(time.Second)
+
+	issuer = server.start(t)
+
+	// Nothing of an old key goes away.
+	server.keys.kept, server.records.keyDelete = errCrash, errCrash
+	server.advance(day)
+	server.signs(t, issuer)
+	server.advance(time.Hour)
+	server.signs(t, issuer)
+
+	server.records.keyInsert = errCrash
+	server.advance(2 * day)
+
+	_, late := issuer.JoinToken(t.Context(), "t")
+
+	server.lock.err = ownership.ErrServerLockLost
+	_, locked := issuer.JoinToken(t.Context(), "t")
+
+	server.repair()
+
+	server.records.keyFetch = errCrash
+	unread := server.issuer().Start(t.Context())
+	server.records.keyFetch = nil
+
+	server.keys.FailAfter(1, secrets.ErrSecretStoreLocked)
+	shut := server.issuer().Start(t.Context())
+	server.keys.Fail(nil)
+	server.advance(time.Minute)
+
+	return []error{late, locked, unread, shut}
 }
 
 // inText is what errors and values look like in text and in logs.
@@ -242,23 +307,26 @@ func TestSecretsStayOutOfText(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	serving, err := issuer.ServerCertificate()
+	serving, err := issuer.ServerCertificate(t.Context())
 	serving = must(t, serving, err)
 
-	join, err := issuer.JoinToken("t")
+	join, err := issuer.JoinToken(t.Context(), "t")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	server.advance(25 * time.Hour) // A second token key.
 
-	token, err := issuer.WorkloadToken(wanted(workload, 1, identity.AudienceAPI, noZeroTime))
+	token, err := issuer.WorkloadToken(t.Context(),
+		wanted(workload, 1, identity.AudienceAPI, noZeroTime))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	errs, placed := failureErrors(t, server.pki)
 	errs = append(errs, callErrors(t, server, issuer, asked, serving.Leaf)...)
+	errs = append(errs, tokenKeyErrors(t, server)...)
+	issuer = server.start(t)
 	text := inText(t, errs,
 		join, &join, token, asked, issuer, *serving, serving, serving.PrivateKey,
 		struct{ Key any }{serving.PrivateKey},
@@ -268,14 +336,21 @@ func TestSecretsStayOutOfText(t *testing.T) {
 	)...)
 
 	search(t, "the text", text, secretValues)
+	search(t, "the server's log", server.log.Bytes(), secretValues)
+
+	for _, warning := range []string{
+		"another key than the token key", "has no private key", "the token key didn't change",
+		"can't delete old token keys", "can't delete an old token key's row",
+	} {
+		if !strings.Contains(server.log.String(), warning) {
+			t.Errorf("the log has no %q", warning)
+		}
+	}
 
 	for _, file := range databaseFiles(t, server.path) {
 		search(t, "the database", file, secretValues)
 	}
 
-	// The store got one key from the authority: its own, and no token key.
-	items, err := server.keys.List(ctx, "")
-	if err != nil || len(items) != 1 || server.keys.writes != 1 {
-		t.Errorf("the store has %q after %d writes: %v", items, server.keys.writes, err)
-	}
+	// Of all these, the store has two: the authority's key and the one that signs.
+	server.storeHasSigningKey(t, issuer)
 }
