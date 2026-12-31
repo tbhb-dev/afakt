@@ -39,6 +39,7 @@ type Workloads interface {
 	Preparation(ctx context.Context, claim workloads.Claim) (
 		workloads.Preparation, workloads.DiskSizes, error)
 	Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error)
+	ReadInput(ctx context.Context, claim workloads.Claim) ([]byte, error)
 	Refuse(ctx context.Context, refusal workloads.Refusal) error
 	RecordOutcome(ctx context.Context, report workloads.OutcomeReport) error
 	ConfirmEnd(ctx context.Context, report workloads.EndReport) error
