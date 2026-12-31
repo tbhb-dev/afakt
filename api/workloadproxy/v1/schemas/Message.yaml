@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  One message of the proxy. Each type has its own fields, and no other ones: signedIn has certificate, output has stream
+  and data, outputGap has none, outputEnd may have problem, exited may have code or problem, and disconnected may
+  have problem.
+type: object
+additionalProperties: false
+required: [type]
+properties:
+  type:
+    description: What happened.
+    type: string
+    enum: [signedIn, output, outputGap, outputEnd, exited, disconnected]
+  certificate:
+    description: The certificate of the workload's own authority in PEM, which the main container has to trust.
+    type: string
+    maxLength: 8192
+  stream:
+    description: Which output of the main process the data is of.
+    type: string
+    enum: [stdout, stderr]
+  data:
+    description: At most 32 KiB of output, in base64.
+    type: string
+    maxLength: 43692
+  code:
+    description: The exit code of the main process.
+    type: integer
+    minimum: 0
+    maximum: 255
+  problem:
+    description: Why the output, the exit code, or the guest's connection is lost. It can have the guest's words.
+    type: string
+    maxLength: 1024
