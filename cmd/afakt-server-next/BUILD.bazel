@@ -86,7 +86,7 @@ go_library(
 
 go_test(
     name = "afakt-server-next_test",
-    size = "medium",
+    size = "large",
     srcs = [
         "agents_test.go",
         "events_test.go",
