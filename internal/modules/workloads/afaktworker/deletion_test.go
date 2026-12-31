@@ -282,9 +282,6 @@ type site struct {
 func newSite(t *testing.T) *site {
 	t.Helper()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in supervisor needs a Unix system")
-	}
 
 	folder, err := os.MkdirTemp("/tmp", "wd")
 	if err != nil {

@@ -78,6 +78,7 @@ go_library(
 go_test(
     name = "app_test",
     srcs = [
+        "claim_delete_internal_test.go",
         "claim_ends_internal_test.go",
         "claim_loop_fixture_internal_test.go",
         "claim_loop_internal_test.go",

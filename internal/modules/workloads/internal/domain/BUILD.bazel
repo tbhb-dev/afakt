@@ -61,6 +61,7 @@ go_test(
         "output_missing_test.go",
         "worker_labels_test.go",
         "workload_command_test.go",
+        "workload_deletion_test.go",
         "workload_local_test.go",
         "workload_refusal_test.go",
         "workload_route_test.go",

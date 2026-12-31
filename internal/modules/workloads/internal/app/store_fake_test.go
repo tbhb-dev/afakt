@@ -271,6 +271,24 @@ func (m *memory) OpenInstances(ctx context.Context, key string) ([]domain.Instan
 	}), err
 }
 
+func (m *memory) Deletions(ctx context.Context, key string) ([]workloads.Deletion, error) {
+	defer m.lookup(ctx)()
+
+	var found []workloads.Deletion
+
+	for id, record := range m.workloads {
+		if record.DeletionWorkerID == key {
+			found = append(found, workloads.Deletion{WorkloadID: id, Number: record.DeletionControl})
+		}
+	}
+
+	slices.SortFunc(found, func(a, b workloads.Deletion) int {
+		return cmp.Compare(a.Number, b.Number)
+	})
+
+	return found, m.call(ctx, "Deletions", 0)
+}
+
 func (m *memory) ReservedInstances(ctx context.Context) ([]domain.InstanceRecord, error) {
 	defer m.lookup(ctx)()
 
