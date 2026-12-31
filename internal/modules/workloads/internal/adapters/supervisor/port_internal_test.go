@@ -10,12 +10,15 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
+
+var _ error = syscall.Errno(0)
 
 func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
 	t.Helper()
@@ -110,8 +113,9 @@ func closed(ctx context.Context, t *testing.T, port *guestPort, passed, listener
 	t.Helper()
 	port.close()
 
+	// Linux resets the socket, and doesn't end it, if the port closed before it read the last receipt.
 	_, err := passed.Accept()
-	if !errors.Is(err, io.EOF) {
+	if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
 		t.Errorf("after the port closed, the proxy got %v", err)
 	}
 
@@ -137,6 +141,45 @@ func received(t *testing.T, passed net.Listener, want string) {
 	_, err = io.ReadFull(conn, got)
 	if err != nil || string(got) != want {
 		t.Fatalf("got %q, %v; want %q", got, err, want)
+	}
+}
+
+// Liveness: a workload proxy that takes no connection doesn't keep the port from closing.
+func TestThePortClosesWithoutAReceipt(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
+	defer cancel()
+
+	listener := localSocket(ctx, t, "guest")
+	if listener == nil {
+		panic("no socket") // nilaway doesn't know that localSocket never returns nil.
+	}
+
+	mustDial(ctx, t, listener, "one")
+
+	sender, _ := passedPair(t)
+
+	port := openPort(ctx, listener, testLimit)
+
+	first, err := port.accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	port.pass(first, sender)
+
+	done := make(chan struct{})
+
+	go func() {
+		port.close()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Error("the port still waits for the workload proxy")
 	}
 }
 

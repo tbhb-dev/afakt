@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -67,10 +68,7 @@ func TestPass(t *testing.T) {
 
 	near, far := socketPair(t)
 
-	err = sockets.Pass(out, near)
-	if err != nil {
-		t.Fatal(err)
-	}
+	done := passOn(out, near)
 
 	got, err := passed.Accept()
 	if err != nil || got == nil {
@@ -78,6 +76,11 @@ func TestPass(t *testing.T) {
 	}
 
 	defer func() { _ = got.Close() }()
+
+	err = <-done
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	_, err = far.WriteString("hello")
 	if err != nil {
@@ -96,6 +99,69 @@ func TestPass(t *testing.T) {
 	_, err = passed.Accept()
 	if !errors.Is(err, io.EOF) {
 		t.Errorf("after the sender closed, Accept returned %v", err)
+	}
+}
+
+// passOn passes file in the background, because Pass waits for the other end to take it.
+func passOn(to net.Conn, file *os.File) <-chan error {
+	done := make(chan error, 1)
+
+	go func() {
+		err := sockets.Pass(to, file)
+		_ = file.Close() // As a caller does, once Pass has returned.
+
+		done <- err
+	}()
+
+	return done
+}
+
+// Safety: what's unread in a socket still arrives when the sender closes its copy after Pass, although other sockets
+// close before the other end takes it. macOS throws it away if only a message in flight holds the socket then.
+func TestPassKeepsWhatIsUnread(t *testing.T) {
+	t.Parallel()
+
+	const unread = "unread"
+
+	sender, receiver := socketPair(t)
+	out := connection(t, sender)
+
+	passed, err := sockets.Passed(connection(t, receiver))
+	if err != nil || passed == nil {
+		panic(err)
+	}
+
+	near, far := socketPair(t)
+
+	_, err = far.WriteString(unread)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	done := passOn(out, near)
+
+	select {
+	case err := <-done:
+		t.Errorf("Pass returned %v before the other end took the socket", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	// macOS looks for sockets to throw away when a Unix socket closes.
+	one, other := socketPair(t)
+	_, _ = one.Close(), other.Close()
+
+	got, err := passed.Accept()
+	if err != nil || got == nil {
+		panic(err)
+	}
+
+	defer func() { _ = got.Close() }()
+
+	read := make([]byte, len(unread))
+
+	_, err = io.ReadFull(got, read)
+	if err != nil || string(read) != unread {
+		t.Errorf("read %q, %v over the passed socket", read, err)
 	}
 }
 
@@ -128,14 +194,57 @@ func TestPassRefuses(t *testing.T) {
 
 	defer func() { _ = file.Close() }()
 
-	err = sockets.Pass(out, file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	done := passOn(out, file)
 
 	got, err = passed.Accept()
 	if err == nil {
 		t.Errorf("took a file for a connection: %v", got)
+	}
+
+	err = <-done
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// Liveness: the wait for the receipt ends when the other end closes, and at a deadline.
+func TestPassStopsWaiting(t *testing.T) {
+	t.Parallel()
+
+	for name, end := range map[string]func(out, other net.Conn) error{
+		"the other end closes": func(_, other net.Conn) error { return other.Close() },
+		"a deadline":           func(out, _ net.Conn) error { return out.SetDeadline(time.Unix(1, 0)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			sender, receiver := socketPair(t)
+			out, other := connection(t, sender), connection(t, receiver)
+			_ = receiver.Close() // the other copy of that end
+
+			file, _ := socketPair(t)
+			done := passOn(out, file)
+
+			select {
+			case err := <-done:
+				t.Fatalf("Pass returned %v before anything happened", err)
+			case <-time.After(100 * time.Millisecond):
+			}
+
+			err := end(out, other)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Error("Pass succeeded without a receipt")
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("Pass still waits")
+			}
+		})
 	}
 }
 
