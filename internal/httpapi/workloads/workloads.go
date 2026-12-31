@@ -5,7 +5,6 @@ package workloads
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -262,7 +261,11 @@ func invalid() error {
 // failure answers an error of the module. An error without an answer here is a
 // failure of the server.
 func failure(err error) error {
-	answer := cmp.Or(badField(err), credentialFailure(err))
+	answer := badField(err)
+	if answer == nil {
+		answer = credentialFailure(err)
+	}
+
 	if answer != nil {
 		return answer
 	}
