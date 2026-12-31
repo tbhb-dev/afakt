@@ -498,12 +498,14 @@ func assertCatAlive(t *testing.T, cmd *exec.Cmd, stdin io.WriteCloser, out <-cha
 		t.Fatal(err)
 	}
 
+	got := <-out
+
 	err = cmd.Wait()
 	if err != nil {
 		t.Fatalf("unrelated process exited abnormally: %v", err)
 	}
 
-	if got := <-out; got != marker {
+	if got != marker {
 		t.Fatalf("unrelated process output = %q, want %q", got, marker)
 	}
 }
