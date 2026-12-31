@@ -35,6 +35,8 @@ const (
 
 	mainContainer  = "main"
 	githubCredName = "github"
+	// gh doesn't start without a token, so the main container gets a placeholder here.
+	githubTokenEnv = "GH_TOKEN"
 )
 
 var (
@@ -254,6 +256,9 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 			Name: githubCredName,
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: request.GitHubToken,
+			},
+			Placeholder: &workloads.CredentialPlaceholder{
+				EnvNames: []string{githubTokenEnv}, Generate: true,
 			},
 		}}
 		spec.Credentials = &creds

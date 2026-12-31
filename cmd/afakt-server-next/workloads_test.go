@@ -377,6 +377,7 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 				GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 					SecretName: fixtureSecret,
 				},
+				Placeholder: nil,
 			},
 		}),
 		Workspace: nil,

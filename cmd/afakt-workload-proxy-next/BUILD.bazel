@@ -20,6 +20,7 @@ go_library(
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/workloads/afaktworkloadproxy",
         "//internal/platform/cli",
+        "//internal/platform/program",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -38,7 +39,10 @@ go_test(
     name = "afakt-workload-proxy-next_test",
     srcs = ["main_test.go"],
     embed = [":afakt-workload-proxy-next_lib"],
-    deps = ["//internal/platform/cli"],
+    deps = [
+        "//internal/platform/cli",
+        "//internal/platform/osdrivers/files",
+    ],
 )
 
 # The proxy reads what a guest sends, and it has the guest's token, so it links only what this list names (M28).
@@ -69,7 +73,9 @@ linked_test(
         "go.tbhb.dev/afakt/internal/platform/cli",
         "go.tbhb.dev/afakt/internal/platform/egress",
         "go.tbhb.dev/afakt/internal/platform/errs",
+        "go.tbhb.dev/afakt/internal/platform/osdrivers/files",
         "go.tbhb.dev/afakt/internal/platform/osdrivers/sockets",
+        "go.tbhb.dev/afakt/internal/platform/program",
         "go.tbhb.dev/afakt/internal/platform/typeid",
         "golang.org/x/sys/unix",
         "golang.org/x/term",

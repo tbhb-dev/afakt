@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -191,6 +192,49 @@ func TestSocket(t *testing.T) {
 		_, err := connections(process, flags)()
 		if code, _ := cli.ErrorCode(err); code != test.code || (err != nil) != (test.code != "") {
 			t.Errorf("--socket %q and %q: %v", test.flag, test.variable, err)
+		}
+	}
+}
+
+// A command that a hint names reaches the same server, so it has the --socket that the
+// person gave. The variable reaches it without one.
+func TestHintsHaveTheSocket(t *testing.T) {
+	t.Parallel()
+
+	// The server drops each request without an answer.
+	drop := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+	socketPath := serve(t, shortName, http.HandlerFunc(drop))
+	create := strings.Fields("worker token create")
+
+	for _, test := range []struct {
+		args     []string
+		variable string
+		hint     string
+	}{
+		{
+			append([]string{socketOption, socketPath}, create...), "",
+			shortName + " " + socketOption + " " + socketPath + " worker token list",
+		},
+		{
+			append(slices.Clone(create), socketOption+"="+socketPath), "",
+			shortName + " " + socketOption + " " + socketPath + " worker token list",
+		},
+		{create, socketPath, shortName + " worker token list"},
+	} {
+		var stdout, stderr strings.Builder
+
+		status := run(t.Context(), cli.Process{
+			Args: test.args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
+			Version: e2eVersion, LookupEnv: func(key string) (string, bool) {
+				if key != "AFAKT_NEXT_SOCKET" || test.variable == "" {
+					return "", false
+				}
+
+				return test.variable, true
+			},
+		})
+		if status != 1 || !strings.HasSuffix(stderr.String(), "run: "+test.hint+"\n") {
+			t.Errorf("%q: exit %d, stderr %q", test.args, status, &stderr)
 		}
 	}
 }

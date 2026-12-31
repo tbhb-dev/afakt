@@ -128,7 +128,7 @@ When the scheduler begins to place instances, decide again which of these needs 
 
 [Adding a repository fails](../../faults/repository-add-fails.md): no route or command calls the add yet. Once one does, whoever asks for the repository gets the error.
 
-No program starts a virtual machine on Windows yet. Once one does, whoever starts a workload gets the error of [a full disk](../../faults/windows-disk-full.md) or of [a compressed or encrypted folder](../../faults/windows-disk-folder-compressed.md).
+On Windows, whoever starts a workload gets the error of [a full disk](../../faults/windows-disk-full.md) or of [a compressed or encrypted folder](../../faults/windows-disk-folder-compressed.md).
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 

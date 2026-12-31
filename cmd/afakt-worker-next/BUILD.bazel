@@ -47,6 +47,7 @@ go_library(
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/ownership",
         "//internal/platform/privatefolder",
+        "//internal/platform/program",
         "//internal/platform/telemetry",
         "//sdk/go",
         "//sdk/go/worker",

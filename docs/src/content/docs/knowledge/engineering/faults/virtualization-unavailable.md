@@ -95,4 +95,4 @@ Follow the error. Log out and in again after you add a user to a group. [Virtual
 
 ### Not built yet
 
-The plan is that a worker checks the computer when it starts, and that `afakt doctor` prints the result. [No workload boots on Windows yet](../architecture/workloads/windows-vmm.md#in-the-first-iteration).
+The plan is that a worker checks the computer when it starts, and that `afakt doctor` prints the result. On Windows, a worker of `afakt-worker-next` [runs this check](../architecture/workloads/windows-vmm.md#in-the-first-iteration) at its start.

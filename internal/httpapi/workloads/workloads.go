@@ -266,6 +266,10 @@ func invalid() error {
 // failure of the server.
 func failure(err error) error {
 	answer := badField(err)
+	if answer == nil {
+		answer = credentialFailure(err)
+	}
+
 	if answer != nil {
 		return answer
 	}
@@ -354,16 +358,7 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 		job.Containers = append(job.Containers, made)
 	}
 
-	if spec.Credentials != nil {
-		for _, credential := range *spec.Credentials {
-			job.Credentials = append(job.Credentials, workloads.CredentialReference{
-				Name: credential.Name,
-				GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
-					SecretName: credential.GithubPersonalAccessToken.SecretName,
-				},
-			})
-		}
-	}
+	job.Credentials = credentialsOf(spec.Credentials)
 
 	return job
 }
@@ -402,19 +397,7 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 		view.Spec.Containers = append(view.Spec.Containers, shown)
 	}
 
-	credentials := make([]api.WorkloadCredential, 0, len(job.Credentials))
-	for _, reference := range job.Credentials {
-		credentials = append(credentials, api.WorkloadCredential{
-			Name: reference.Name,
-			GithubPersonalAccessToken: api.GitHubPersonalAccessToken{
-				SecretName: reference.GitHubPersonalAccessToken.SecretName,
-			},
-		})
-	}
-
-	if len(credentials) > 0 {
-		view.Spec.Credentials = &credentials
-	}
+	view.Spec.Credentials = credentialViews(job.Credentials)
 
 	return view, nil
 }

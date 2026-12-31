@@ -358,6 +358,7 @@ func (world *restart) create(ctx context.Context, token bool) {
 			GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: "demo-token",
 			},
+			Placeholder: nil,
 		}}
 	}
 
@@ -598,6 +599,11 @@ func (fixtureTokens) GitHubToken(
 ) (workloads.CredentialToken, error) {
 	return workloads.NewCredentialToken(testToken), nil
 }
+
+func (fixtureTokens) CheckGitHubPlaceholder(context.Context, string, string) error { return nil }
+
+// No spec of these tests asks for a placeholder.
+func (fixtureTokens) GitHubPlaceholder() string { return "" }
 
 // inputObjects is an object store in memory.
 type inputObjects struct {

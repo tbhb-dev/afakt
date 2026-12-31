@@ -23,15 +23,24 @@ control: Control plane {
 worker_host: Worker host {
   worker: afakt worker
   sup: afakt-workload
+  proxy: afakt-workload-proxy
   guest: Workload guest
 }
+
+internet: Internet
 
 clients.cli -> control.ingress
 clients.browser -> control.ingress
 control.ingress -> control.servers
-control.balancer -> control.servers: mTLS ends at a server
-worker_host.worker <-> control.balancer: reports, reservations, and stops
-worker_host.sup -> control.balancer: supervisor-server connection
+control.balancer -> control.servers: "all three connections,\nTLS ends at a server"
+worker_host.worker -> control.balancer: "reports,\nworker-server connection (HTTP, mutual TLS)"
+control.balancer -> worker_host.worker: "reservations and stops,\nworker-server connection (HTTP, mutual TLS)"
+control.balancer -> worker_host.sup: "values and rules,\nsupervisor-server connection (HTTP/2, TLS)"
+worker_host.sup -> control.balancer: "records,\nsupervisor-server connection (HTTP/2, TLS)"
+worker_host.proxy -> control.balancer: "model requests and tunnels,\nproxy-server connection (HTTP/2, TLS)"
+worker_host.sup -> worker_host.proxy: "sockets, keys, and values,\npipe"
+worker_host.guest -> worker_host.proxy: "all guest traffic,\nguest-proxy connection (HTTP/2, TLS)"
+worker_host.proxy -> internet: "requests, with credentials\nfor entries, TCP and UDP"
 worker_host.worker -> worker_host.sup: Unix socket
 worker_host.sup -> worker_host.guest: owns
 control.servers -> control.postgres

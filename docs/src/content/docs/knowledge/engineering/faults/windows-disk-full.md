@@ -31,7 +31,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 3 | 6, critical | Read in code | No |
 
-The [disks of a virtual machine](../architecture/workloads/windows-vmm.md#disks) take their full size on Windows, 96 GiB for the workspace and scratch disks in their default sizes. The disk with the workloads has less room than that. No program starts a virtual machine on Windows yet.
+The [disks of a virtual machine](../architecture/workloads/windows-vmm.md#disks) take their full size on Windows, 96 GiB for the workspace and scratch disks in their default sizes. The disk with the workloads has less room than that.
 
 ## Effect
 

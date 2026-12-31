@@ -38,7 +38,7 @@ This page is for people and agents who build the API, the audit log, or a part o
 | Webhook receiver (proposed) | No | The webhook secret of a [forge provider](../project-management/integrations.md#parts-of-an-integration) | No |
 | Forge port (proposed) | No | The App's key of a forge provider | No |
 | A worker, or an agent with an identity of its own | No | No | No |
-| A workload | No | Through the gateway, which adds the credential outside the workload | No |
+| A workload | No | A model's secret through the gateway, and another through [its entries](#values-for-the-entries-of-a-workload). Both add the credential outside the workload | No |
 
 **An agent never gets a permission on secrets.** One rule in the server's policy denies it for every agent and workload identity, and other rules can't override that. An agent can still spend money through the gateway, which has limits for that.
 
@@ -60,25 +60,39 @@ ssh -t build.example.com afakt secret create claude-code-oauth-token claude-prim
 
 ## Grants
 
-A **grant** allows one part of the server to use one secret for one purpose:
+A **grant** allows one part of the server, or one entry of a workload, to use one secret for one purpose:
 
 | Part | Purpose | Ends |
 | --- | --- | --- |
-| LLM gateway | The model requests of one launch, through one profile | With the launch |
+| LLM gateway | The model requests of one launch, or of one instance without an agent, through one profile | With the launch, or with that instance |
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
 | Image registry | One pull of afakt's private image (`image-pull`) | With the pull |
 | Webhook receiver (proposed) | Checking the signature of webhooks | A day after the secret gets a new version, and at once when the server stops or someone deletes the secret |
 | [Forge port](../project-management/integration-service/calls.md#credentials) (proposed) | Calls to a forge | When the server stops, the secret gets a new version, or someone deletes it |
+| [An entry of a workload](#values-for-the-entries-of-a-workload) (planned) | The requests that match one entry of one instance | With the instance, or when the server takes the value back |
 
-**Every grant also ends when the server stops, the secret gets a new version, or someone [deletes](rotation.md#deletion) it.** If the type allows that part, the secrets service writes the [grant's one record](../audit/record.md#the-grant-of-a-credential) and hands out the value. The part keeps the value and the grant's ID in memory. Launches with the same secret share the value there, and each has a grant of its own (proposed). Today, the gateway only has the grant from loading, and all requests share it.
+**Every grant of a part of the server also ends when the server stops, the secret gets a new version, or someone [deletes](rotation.md#deletion) it.** If the type allows that part, the secrets service writes the [grant's one record](../audit/record.md#the-grant-of-a-credential) and hands out the value. The part keeps the value and the grant's ID in memory. Launches with the same secret share the value there, and each has a grant of its own (proposed). Today, the gateway only has the grant from loading, and all requests share it.
 
 **The one exception is the receiver's grant for the old webhook secret** (proposed). It lasts one more day after a new version, so events still pass while GitHub signs with the old value.
+
+## Values for the entries of a workload
+
+A workload uses a secret through an entry of [`credentials`](../../../rfcs/0009-credential-brokering/index.md). Only a person with the right to use that secret can write one. Agents don't get that right. The server [decides by its own record](../../../rfcs/0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy) of the instance (planned):
+
+1. It checks that whoever created the workload may use the secret. The secret also has to have the ID in that record, and a type that fits the entry. The entry's host also has to be one of the [secret's own](../../../rfcs/0009-credential-brokering/rules.md#secret-types).
+2. It records the [grant](../audit/record.md#the-grant-of-a-credential), and only then gives the value to the supervisor. That passes it to the proxy, and doesn't keep a copy. Each delivery gets a record of its own.
+
+- **A value that the server can't give out has a reason in its place,** such as `SecretNeedsRotation`. A matching request then gets [`403` or `503`](../../../rfcs/0009-credential-brokering/requests.md#changes-to-a-running-instance) and doesn't go out.
+- **When somebody removes the entry or deletes the secret,** the proxy forgets the value. Taking away the right to use the secret does the same. Requests that use the value end, and later ones go on without the credential.
+- **The [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#gaps) has neither the record for each value nor the withdrawal.** There, a running workload keeps its value until it ends.
 
 ## Tokens for private images
 
 Classic GitHub tokens of type `github-packages-token` go through the server's [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) step. Each token reads every package that its owner can read. Using that token, the server downloads afakt's private image on `POST /api/v1/image-pulls`.
 
 Each request must come from the server's own local user on its Unix socket. Callers send only a tag or a SHA-256 digest while the server fixes the package's name and checks the publishing workflow's signature before any part of the image arrives. A caller can have any version that the workflow ever signed downloaded into its own user's cache, and gets neither the token nor a link. That signature shows who published an image, and not that it's the newest one. After each successful pull, the server cleans its cache down to the [size limit](../workloads/container-images.md#cache), unless somebody is using the cache.
+
+[RFC-0020](../../../rfcs/0020-secret-providers/index.md#image-registries) replaces this type with an `http-basic` that an `ImageRegistry` refers to, which afakt hasn't built.
 
 For one pull, the secrets service skips `deleted`, `unchecked`, and tokens past an exact expiry (not an estimated one), then grants the project's newest remaining token when it's `ready`. If that newest token isn't `ready` or has no value in the secret store, the grant fails with `image-token-missing`, and never takes an older one.
 
@@ -96,7 +110,7 @@ The [audit log](../audit/index.md) has the format, and says how long records sta
 | Event | Contents besides time, secret ID, and version |
 | --- | --- |
 | Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the old date. Of the description, it only records that it changed (proposed) |
-| Granted | Which part, for which purpose, and which launch it's for, if it has one |
+| Granted | Which part, for which purpose, and which launch it's for, if it has one. For an entry's value, the instance, entry, and host |
 | Revealed, or refused | Who, from which client, how they proved presence, and where the value went: terminal or pipe |
 | Result of a `create` or `rotate` (proposed) | The error code, if it failed. A grant doesn't have a result: if the value doesn't load, no request has the grant's ID |
 

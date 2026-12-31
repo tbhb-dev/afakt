@@ -31,7 +31,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 2 | 4 | Assumed | Stand in |
 
-A person or a policy has turned on compression or encryption for the folder with the workloads, or for a folder above it. No program starts a virtual machine on Windows yet.
+A person or a policy has turned on compression or encryption for the folder with the workloads, or for a folder above it.
 
 ## Effect
 

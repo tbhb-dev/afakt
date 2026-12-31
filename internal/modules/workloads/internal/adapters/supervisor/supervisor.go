@@ -51,7 +51,7 @@ func (s Supervisor) Supervise(
 
 	ctx, cancel := lifetime(ctx, instance.Receipt)
 
-	proxy, guest, certificate, github, err := s.connect(ctx, instance)
+	proxy, guest, environment, err := s.connect(ctx, instance)
 	if err != nil {
 		cancel()
 
@@ -64,7 +64,7 @@ func (s Supervisor) Supervise(
 
 	mainTaskID := "main"
 
-	err = createAndStart(ctx, guest, instance, certificate, github, mainTaskID)
+	err = createAndStart(ctx, guest, instance, environment, mainTaskID)
 	if err != nil {
 		cancel()
 
@@ -109,64 +109,73 @@ func lifetime(
 
 func (s Supervisor) connect(
 	ctx context.Context, instance vmprovider.Boot,
-) (*proxyProcess, *guestclient.Session, string, bool, error) {
-	document, err := prepare(ctx, instance)
+) (*proxyProcess, *guestclient.Session, containerEnvironment, error) {
+	var environment containerEnvironment
+
+	document, placeholders, err := prepare(ctx, instance)
 	if err != nil {
-		return nil, nil, "", false, err
+		return nil, nil, environment, err
 	}
 
 	defer clear(document.Credentials)
 
+	environment.github = len(document.Credentials) != 0
+	environment.placeholders = placeholders
+
 	conn, err := accept(ctx, instance.Guest)
 	if err != nil {
-		return nil, nil, "", false, err
+		return nil, nil, environment, err
 	}
 
 	defer func() { _ = conn.Close() }()
 
 	proxy, certificate, err := startProxy(ctx, s.Proxy, s.Stderr, conn, document)
 	if err != nil {
-		return nil, nil, "", false, err
+		return nil, nil, environment, err
 	}
+
+	environment.certificate = certificate
 
 	guest, err := guestclient.ConnectPlain(ctx, proxy.control)
 	if err != nil {
 		_ = proxy.control.Close()
 
-		return proxy, nil, "", false, fmt.Errorf("open the guest control session: %w", err)
+		return proxy, nil, environment, fmt.Errorf("open the guest control session: %w", err)
 	}
 
-	return proxy, guest, certificate, len(document.Credentials) != 0, nil
+	return proxy, guest, environment, nil
 }
 
-func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, error) {
+func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, []string, error) {
 	var none handover.Document
 
 	if instance.Receipt.Stopped {
-		return none, errStopped
+		return none, nil, errStopped
 	}
 
 	err := ctx.Err()
 	if err != nil {
-		return none, fmt.Errorf("the claimed instance has ended: %w", err)
+		return none, nil, fmt.Errorf("the claimed instance has ended: %w", err)
 	}
 
 	err = proxyproc.DisableCoreDumps()
 	if err != nil {
-		return none, fmt.Errorf("disable core dumps before reading credentials: %w", err)
+		return none, nil, fmt.Errorf("disable core dumps before reading credentials: %w", err)
 	}
 
 	document, err := describe(instance)
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 
-	document.Credentials, err = credentials(ctx, instance.ServerSocket, instance.Claim)
+	answer, err := credentials(ctx, instance.ServerSocket, instance.Claim)
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 
-	return document, nil
+	document.Credentials = answer.brokered
+
+	return document, answer.env, nil
 }
 
 func describe(instance vmprovider.Boot) (handover.Document, error) {
@@ -216,8 +225,7 @@ func createAndStart(
 	ctx context.Context,
 	guest *guestclient.Session,
 	instance vmprovider.Boot,
-	certificate string,
-	github bool,
+	environment containerEnvironment,
 	taskID string,
 ) error {
 	clock := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
@@ -227,7 +235,9 @@ func createAndStart(
 		return fmt.Errorf("set the guest's clock: %w", err)
 	}
 
-	create := container(instance, certificate, github)
+	create := instance.Create
+	create.Hold, create.Tty, create.Stdin = false, false, instance.Receipt.StdinContent != nil
+	environment.apply(&create, instance.Receipt.LLMProfile)
 
 	err = createContainer(ctx, guest, instance, create)
 	if err != nil {
@@ -280,16 +290,4 @@ func createContainer(
 	}
 
 	return nil
-}
-
-func container(
-	instance vmprovider.Boot,
-	certificate string,
-	github bool,
-) guestclient.ContainerCreate {
-	create := instance.Create
-	create.Hold, create.Tty, create.Stdin = false, false, instance.Receipt.StdinContent != nil
-	setEnvironment(&create, instance.Receipt.LLMProfile, certificate, github)
-
-	return create
 }

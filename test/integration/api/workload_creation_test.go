@@ -307,6 +307,7 @@ func TestCreateWorkload(t *testing.T) {
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: githubReader,
 			},
+			Placeholder: nil,
 		},
 	})
 
