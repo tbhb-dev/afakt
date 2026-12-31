@@ -40,7 +40,7 @@ func TestWorkerAPIListener(t *testing.T) {
 		},
 		"no resumed session": func(t *testing.T) {
 			t.Helper()
-			checkNoResumption(t, member)
+			checkNoResumption(t, member, member.server.address+whoamiPath)
 		},
 		"a body up to 64 KiB": func(t *testing.T) {
 			t.Helper()
@@ -171,7 +171,7 @@ func checkProtocols(t *testing.T, member *joiner, address string) {
 	}
 }
 
-func checkNoResumption(t *testing.T, member *joiner) {
+func checkNoResumption(t *testing.T, member *joiner, address string) {
 	t.Helper()
 
 	config := spiffe.ClientConfig(func() spiffe.Bundle { return member.token.bundle }, nil)
@@ -185,7 +185,7 @@ func checkNoResumption(t *testing.T, member *joiner) {
 		client.Transport = transport
 
 		request, err := http.NewRequestWithContext(
-			t.Context(), http.MethodGet, member.server.address+whoamiPath, nil,
+			t.Context(), http.MethodGet, address, nil,
 		)
 		if err != nil || request == nil {
 			t.Fatal(err)
@@ -254,7 +254,7 @@ func checkRoutesApart(t *testing.T, member *joiner) {
 func checkUnproven(t *testing.T, member *joiner, address string) {
 	t.Helper()
 
-	idle := make([]net.Conn, 0, workerAPIUnproven)
+	idle := make([]net.Conn, 0, remoteAPIUnproven)
 
 	closeIdle := func() {
 		for _, conn := range idle {
@@ -263,7 +263,7 @@ func checkUnproven(t *testing.T, member *joiner, address string) {
 	}
 	defer closeIdle()
 
-	for range workerAPIUnproven {
+	for range remoteAPIUnproven {
 		conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", address)
 		if err != nil {
 			t.Fatal(err)

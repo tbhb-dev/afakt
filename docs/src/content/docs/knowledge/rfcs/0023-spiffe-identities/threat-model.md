@@ -244,7 +244,7 @@ These are proposals for `docs/src/requirements/`. Each gets its file with the st
 
 ## Code on main (phase 8)
 
-The model found nothing of this design on `main`, and counted each control as not implemented. Since then, `afakt-server-next` got the server's part of the join and of renewal, which `afakt-worker-next` now uses. The ratings don't count it. This was there:
+The model found nothing of this design on `main`, and counted each control as not implemented. Since then, `afakt-server-next` got the server's part of the join, of renewal and, with the workload API and `reissue`, of a supervisor's tokens. `afakt-worker-next` now uses the join and renewal, although no worker or supervisor calls the routes for a supervisor's tokens yet. The ratings don't count them. This was there:
 
 | Part | Today | For this design |
 | --- | --- | --- |

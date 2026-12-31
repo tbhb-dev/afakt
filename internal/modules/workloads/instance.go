@@ -361,4 +361,6 @@ type Vouched struct {
 // CurrentInstance is the instance that the workload and the number of a token name.
 type CurrentInstance struct {
 	ID, ProjectID string
+	// ModelAccount says that the workload's spec names one for model requests.
+	ModelAccount bool
 }

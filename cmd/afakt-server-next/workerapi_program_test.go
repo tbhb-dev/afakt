@@ -44,6 +44,9 @@ func startReachable(t *testing.T) *testServer {
 			"--worker-api-origin=https://127.0.0.1:"+port,
 			"--worker-api-address=127.0.0.1",
 			"--worker-api-port="+port,
+			"--workload-api-origin="+supervisorOrigin,
+			"--workload-api-address=127.0.0.1",
+			"--workload-api-port=0",
 		)
 
 		if !server.lostItsPort() {

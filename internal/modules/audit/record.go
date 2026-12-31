@@ -26,6 +26,10 @@ type Record struct {
 	KeySHA256               string // Of a worker's lasting public key, in hexadecimal.
 	Serial                  string // Of a certificate, in hexadecimal.
 
+	// A token for a workload's instance.
+	WorkloadInstanceID string
+	TokenJTI           string // Its jti, which says nothing about the token.
+
 	// A refusal has the rule that refused it, and how many refusals of the same rule
 	// and address it stands for.
 	Rule  string

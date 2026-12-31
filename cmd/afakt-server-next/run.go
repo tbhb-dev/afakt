@@ -64,8 +64,9 @@ type listeners struct {
 	api    *httpserver.Server
 	link   *httpserver.Server
 	health *httpserver.Server
-	web    *webserver.Module  // It opens no listener without an origin.
-	worker *httpserver.Server // Of the worker API. Nil without an origin.
+	web    *webserver.Module // It opens no listener without an origin.
+	// Those of the worker API and the workload API. Both are nil without the origins.
+	worker, workload *httpserver.Server
 }
 
 type listener interface {
@@ -265,16 +266,26 @@ func startListeners(
 			PortAdvice: "choose another with --health-address",
 			Open:       []string{"GET /healthz", "GET /readyz"},
 		}),
-		web: webUI, worker: nil,
+		web: webUI, worker: nil, workload: nil,
 	}
 
-	if prog.workerAPI != nil {
-		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener))
-	}
+	openRemote(&srv, log, prog)
 
 	err = srv.start(ctx)
 
 	return srv, err
+}
+
+// openRemote adds the listeners of the worker API and the workload API, if the
+// server has them.
+func openRemote(srv *listeners, log *slog.Logger, prog *program) {
+	if prog.workerAPI != nil {
+		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener))
+	}
+
+	if prog.workloadAPI != nil {
+		srv.workload = prog.workloadAPI.listener(log.With("listener", workloadAPIListener))
+	}
 }
 
 func registerSystemRoutes(
@@ -323,15 +334,23 @@ func (srv listeners) start(ctx context.Context) error {
 		{"health", srv.health, ""},
 		{"web", srv.web, ""},
 	}
-	if srv.worker != nil {
-		entries = append(entries, struct {
-			name string
-			s    listener
-			hint string
-		}{
-			workerAPIListener, srv.worker,
-			" (server.worker_api_addresses and server.worker_api_port)",
-		})
+	for _, remote := range []struct {
+		name, key string
+		s         *httpserver.Server
+	}{
+		{workerAPIListener, "server.worker_api", srv.worker},
+		{workloadAPIListener, "server.workload_api", srv.workload},
+	} {
+		if remote.s != nil {
+			entries = append(entries, struct {
+				name string
+				s    listener
+				hint string
+			}{
+				remote.name, remote.s,
+				" (" + remote.key + "_addresses and " + remote.key + "_port)",
+			})
+		}
 	}
 
 	for _, entry := range entries {
@@ -348,10 +367,10 @@ func (srv listeners) start(ctx context.Context) error {
 	return nil
 }
 
-// forWorkers runs the listener of the worker API, or without one waits for the stop.
-func (srv listeners) forWorkers() runnerFunc {
-	if srv.worker != nil {
-		return srv.worker.Run
+// optional runs a listener that the server may not have, or waits for the stop.
+func optional(server *httpserver.Server) runnerFunc {
+	if server != nil {
+		return server.Run
 	}
 
 	return func(ctx context.Context) error {
@@ -373,8 +392,8 @@ func closeStarted(ctx context.Context, started []listener) {
 }
 
 // runAndStop runs listeners, modules, and the server's worker until ctx ends or any
-// runner returns, then stops in reverse dependency order: readiness off, API, web, link and
-// worker API listeners drained, worker stopped, modules stopped, health listener stopped, event bus
+// runner returns, then stops in reverse dependency order: readiness off, API, web, link,
+// worker API and workload API listeners drained, worker stopped, modules stopped, health listener stopped, event bus
 // stopped, Temporal stopped, database closed, telemetry flushed, and folder lock
 // released. The worker stops before the modules, because its activities call them.
 func runAndStop(
@@ -396,7 +415,8 @@ func runAndStop(
 	linkRunner := startRunner(linkCtx, "link", srv.link.Run, early)
 	healthRunner := startRunner(healthCtx, "health", srv.health.Run, early)
 	webRunner := startRunner(apiCtx, "web", srv.web.Run, early) // It drains with the API.
-	workerRunner := startRunner(linkCtx, workerAPIListener, srv.forWorkers(), early)
+	workerRunner := startRunner(linkCtx, workerAPIListener, optional(srv.worker), early)
+	workloadRunner := startRunner(linkCtx, workloadAPIListener, optional(srv.workload), early)
 	workRunner := startRunner(workCtx, "temporal-worker", conn.workflows.worker.Run, early)
 
 	modRunners := make([]*runner, 0, len(prog.modules))
@@ -417,6 +437,7 @@ func runAndStop(
 
 	runErr := errors.Join(
 		apiRunner.wait(), webRunner.wait(), linkRunner.wait(), workerRunner.wait(),
+		workloadRunner.wait(),
 	)
 
 	cancelWork()

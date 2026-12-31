@@ -33,6 +33,8 @@ const (
 	unknownID     = "workload_instance_01kc000000e00800000000000f"
 	testOS        = "linux"
 	testArch      = "amd64"
+	hypervisor    = "cloud-hypervisor"
+	overhead      = "512MiB"
 	partDigest    = "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
 )
 
@@ -84,6 +86,7 @@ func provenRoutes() []string {
 		"POST " + instance + "outcome",
 		"POST " + instance + "output",
 		"POST " + instance + "refusal",
+		"POST " + instance + "reissue",
 	}
 	slices.Sort(routes)
 
@@ -248,10 +251,10 @@ func reportOf(run, sequence int, instances ...worker.WorkerReportInstance) worke
 	return worker.WorkerReport{
 		Run: run, Sequence: sequence, Version: testVersion,
 		Labels: worker.WorkerReportLabels{
-			Os: testOS, Architecture: testArch, Hypervisor: "cloud-hypervisor",
+			Os: testOS, Architecture: testArch, Hypervisor: hypervisor,
 		},
 		Capacity: size, Allocatable: size,
-		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
+		WorkloadOverhead: worker.WorkerOverhead{Memory: overhead},
 		Conditions: []worker.WorkerReportCondition{{
 			Type:   worker.WorkerReportConditionTypeReady,
 			Status: worker.WorkerReportConditionStatusTrue, Reason: "",
@@ -388,7 +391,8 @@ func (s *testServer) strangers(
 		"end": worker.InstanceEndReport{
 			Run: 1, Reservation: reservation, Result: result, CreationMarker: true,
 		},
-		"output": nil, "input": nil, "preparation": nil,
+		"reissue": worker.ReissueRequest{Run: 1},
+		"output":  nil, "input": nil, "preparation": nil,
 	}
 
 	for _, route := range provenRoutes() {

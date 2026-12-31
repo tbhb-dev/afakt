@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The service that a token is for.
+type: string
+enum: [workload-api, llm, api]

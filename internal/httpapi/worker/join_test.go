@@ -535,7 +535,11 @@ func TestRoutesNeedTheirDependencies(t *testing.T) {
 	for _, join := range []*worker.Join{
 		nil,
 		new(worker.Join),
-		{Records: world, Authority: world, Proofs: world, Audit: world, Now: world.clock, Version: ""},
+		{
+			Records: world, Authority: world, Proofs: world, Audit: world, Now: world.clock,
+			Instances: world, WorkloadAPIOrigin: supervisorsOrigin, VouchClock: world.clock,
+			Version: "",
+		},
 	} {
 		_, err := worker.NewHandler(worker.Deps{
 			Workloads: unused{Workloads: nil}, Log: slog.New(slog.DiscardHandler), Join: join,
