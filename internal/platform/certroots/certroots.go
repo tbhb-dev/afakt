@@ -5,5 +5,7 @@
 // uses the list once its build forces it with x509usefallbackroots=1, or where its system has no list of its own.
 package certroots
 
-// A certificate list isn't a cryptographic building block.
-import _ "golang.org/x/crypto/x509roots/fallback"
+import (
+	// A certificate list isn't a cryptographic building block.
+	_ "golang.org/x/crypto/x509roots/fallback"
+)
