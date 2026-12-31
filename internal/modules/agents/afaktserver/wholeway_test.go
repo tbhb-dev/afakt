@@ -159,7 +159,12 @@ func open(t *testing.T, work *fakeWorkloads) server {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(temporal.Stop)
+	t.Cleanup(func() {
+		err := temporal.Stop()
+		if err != nil {
+			t.Error(err)
+		}
+	})
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: saved.For("agents"), Temporal: temporal.Client, TaskQueue: queue, Profiles: ready{},

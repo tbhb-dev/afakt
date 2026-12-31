@@ -6,10 +6,13 @@
 package folders
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
 )
+
+func makeDirectory(path string) error { return errors.Join(os.MkdirAll(path, privateMode)) }
 
 // secure sets the mode of a directory to 0700. It refuses a symbolic link and
 // another user's directory.
