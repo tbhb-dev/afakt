@@ -5,9 +5,11 @@ package supervisor
 
 import (
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -39,6 +41,33 @@ func FuzzCredentialAnswer(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Safety: the supervisor sets no variable from an answer whose placeholder could
+// overwrite one of afakt's, or isn't the plain text of a token.
+func TestRefusedPlaceholderAnswers(t *testing.T) {
+	t.Parallel()
+
+	const entry = `{"name":"github","kind":"github-token","token":"a","placeholder":`
+
+	for name, placeholders := range map[string][]string{
+		"no name":          {`{"envNames":[],"value":"a"}`},
+		"afakt's variable": {`{"envNames":["SSL_CERT_FILE"],"value":"a"}`},
+		"a second '='":     {`{"envNames":["GH_TOKEN"],"value":"a=b"}`},
+		"the same twice": {
+			`{"envNames":["GH_TOKEN"],"value":"a"}`, `{"envNames":["GH_TOKEN"],"value":"b"}`,
+		},
+	} {
+		entries := make([]string, 0, len(placeholders))
+		for _, placeholder := range placeholders {
+			entries = append(entries, entry+placeholder+`}`)
+		}
+
+		got, err := takeCredentials([]byte(`{"credentials":[` + strings.Join(entries, ",") + `]}`))
+		if !errors.Is(err, errCredentialAnswer) || len(got.env) != 0 || len(got.brokered) != 0 {
+			t.Errorf("%s: got %v, %v", name, got.env, err)
+		}
+	}
 }
 
 func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, status int) {

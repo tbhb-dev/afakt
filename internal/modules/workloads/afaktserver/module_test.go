@@ -902,6 +902,7 @@ func TestCreateCredentialPlaceholderRefusals(t *testing.T) {
 			ref + placeholder + `,"generate":true,"required":false}}`,
 			"credentials[0].placeholder.required",
 		},
+		"not an object":   {ref + `,"placeholder":5}`, "credentials[0].placeholder"},
 		"duplicate entry": {ref + `},` + ref + `}`, "credentials[1].name"},
 		"duplicate env":   {ref + good + "," + ref2 + good, "credentials[1].placeholder.envNames[0]"},
 		"certificate env": {ref + `,"placeholder":{"envNames":["SSL_CERT_FILE"],"generate":true}}`, envField},
