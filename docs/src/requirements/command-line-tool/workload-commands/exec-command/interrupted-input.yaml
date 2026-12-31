@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01manpwtn2ey8vcdzyf568p5j3
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   where: a person leaves out `-t`
   when: a person interrupts `exec` with Ctrl-C, or ends it with a `SIGTERM` that isn't a closing console on Windows, while its input is still open
