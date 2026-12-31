@@ -41,7 +41,6 @@ internal/platform/temporalworker/worker.go run
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
 internal/platform/bytesize/bytesize.go FormatBytes
-internal/platform/cli/exit.go ChildExit
 internal/platform/dropwriter/writer.go newWriter
 internal/platform/dropwriter/writer.go lines.Write
 internal/platform/health/health.go Server
@@ -142,9 +141,7 @@ internal/platform/osdrivers/service/systemd_linux.go Systemd.system
 internal/platform/osdrivers/service/systemd_linux.go checkUnit
 internal/platform/osdrivers/service/systemd_linux.go remove
 internal/platform/osdrivers/service/systemd_linux.go render
-internal/platform/osdrivers/signals/signals.go Driver.Hangup
 internal/platform/osdrivers/signals/signals.go Driver.Quit
-internal/platform/osdrivers/signals/signals_unix.go hangup
 internal/platform/osdrivers/signals/signals_unix.go quit
 internal/platform/osdrivers/sockets/hangup.go HungUp
 internal/platform/osdrivers/sockets/hangup_unix.go hungUp

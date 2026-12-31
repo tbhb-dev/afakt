@@ -31,7 +31,7 @@ x-afakt-relations:
 
 A workload can go wrong by accident, like a build that fills the memory or a loop that calls an API without a pause. It can also be hostile. Containment keeps the damage inside, in steps that grow with the problem. Limits apply all the time. Then come circuit breakers and a block of the network, and at the end the **quarantine**, which cuts the workload off from everything and keeps forensic data.
 
-**The host enforces each step, and none needs the guest's help.** Everything that a workload sends or receives goes through its own supervisor and proxy, so one place sees it all. Because each workload has its own pair of processes, a limit for one doesn't slow down another.
+**The host enforces each step, and none needs the guest's help.** Everything that a workload sends or receives goes through its own proxy, so one place sees it all. Because each workload has its own supervisor and proxy, a limit for one doesn't slow down another.
 
 [Workload model](model.md) defines the terms.
 
@@ -56,7 +56,7 @@ Each time a block or a quarantine starts or ends, afakt writes an [audit record]
 | CPUs and memory of the guest | The size in the spec | Hypervisor |
 | Memory of the hypervisor process | The guest's memory and 256 MiB on Linux (proposed), without swap | cgroup |
 | Processes of the hypervisor | 64 on Linux (proposed) | cgroup |
-| Memory of the proxy | A fixed limit | cgroup on Linux, a [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) on Windows, and a limit of the system on macOS |
+| Memory of the proxy | [A limit of the workload](../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload), 256 MiB by default | cgroup on Linux, a [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) on Windows, and a limit of the system on macOS |
 | Threads of the proxy | A limit on Linux only | cgroup |
 | Disks | The size of each, from the spec | The virtual disk |
 | Free space on the host | `create` and `run` refuse below 10 GiB | The worker. On `main` today, the workload service that both local commands and the worker use |
@@ -70,6 +70,8 @@ Each time a block or a quarantine starts or ends, afakt writes an [audit record]
 
 ## Traffic limits
 
+**The proxy enforces the [limits of a workload](../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload),** such as its open connections and the new ones each second. The server's configuration has the defaults, and a workload's spec can replace them. For each limit, RFC-0019 gives a value and what it ends. People can set them from [a later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) on, and protection against the other attacks there comes in another. After those, afakt gets the limits for traffic by the agent profile and the circuit breakers below.
+
 | Where | Limit |
 | --- | --- |
 | The guest-proxy connection | Streams, bytes in flight, and frames per second. The last one stops known floods of HTTP/2, such as [rapid resets](https://nvd.nist.gov/vuln/detail/CVE-2023-44487), endless headers, pings, and settings. [VM control API](vm-control-api.md) has the numbers |
@@ -78,11 +80,9 @@ Each time a block or a quarantine starts or ends, afakt writes an [audit record]
 | One destination | A circuit breaker |
 | Traffic that afakt decrypts anyway: models, tools, name lookups over HTTPS, and hosts that get a credential | Requests per second for each service, and a breaker on errors. Models also have a budget for tokens and cost |
 | The host | A fair share for each workload |
-| The server | The same limits again for each supervisor-server connection, in case a supervisor is under attack itself |
+| The server | [Its own limits](../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#limits-in-the-server), on what only it can count, such as its memory for model requests and the signatures |
 
 A token bucket enforces each rate. It allows short bursts and holds the average. More than that waits, and the wait travels back through HTTP/2 flow control until the program in the guest blocks. For UDP, the proxy drops packets instead.
-
-The limits come from the agent profile, and later from policy. A change applies to running workloads, without a restart.
 
 ### Circuit breakers
 
@@ -108,7 +108,7 @@ A breaker stops a workload from hammering a destination that's down.
 
 ## Egress block
 
-The block turns the network off and leaves the instance running. An operator can still use `exec` to look around.
+The block turns the network off and leaves the instance running. An operator can still use `exec` to look around. An order comes through the supervisor, and the proxy acts on it. A proxy that doesn't answer within 1 second gets killed.
 
 - New connections, UDP streams, and name lookups get a `403`.
 - Open connections end with a reset.
@@ -120,13 +120,13 @@ Model requests stop too (proposed), and a launch then fails with an error that s
 
 Quarantine assumes the worst: an attacker controls the guest, root included. The instance is then `Quarantined`, so no launch or command can get in. [Phases](instances.md#phases) has the phases around it. Unlike an egress block, which leaves the command connection open, quarantine closes that connection too.
 
-![The server tells the worker to quarantine a workload, and the worker tells the supervisor. The supervisor writes the quarantine flag and pauses the virtual machine. It refuses connections and closes all streams, while the server revokes the launch. After closing the session with the proxy, it saves memory and disks. At the end, it destroys the virtual machine or keeps it paused.](./containment.d2)
+![The server tells the worker to quarantine a workload, and the worker tells the supervisor. The supervisor writes the quarantine flag and pauses the virtual machine. It refuses connections, while the server revokes the launch and its rights. It kills the proxy and saves memory and disks. At the end, it destroys the virtual machine or keeps it paused.](./containment.d2)
 
 1. **Set the flag.** The supervisor writes to its folder that the workload is in quarantine, and the server writes it to the record. This comes before everything else, so a crash can't undo it.
 2. **Pause** the virtual machine through the hypervisor. A guest can't refuse that. The supervisor waits for 500 milliseconds (proposed). If the pause fails or takes longer, it skips the save. It destroys the machine and records the reason.
-3. **Refuse connections** from this machine, whatever certificate they show.
-4. **Close all streams** to the network and to the server. The server revokes the launch, which ends its requests to models and tools.
-5. **Close the session** with the guest, without the `GOAWAY` message of HTTP/2. It would only warn the guest. Open calls fail with the reason `quarantined`.
+3. **Refuse connections** from this machine, whatever they show.
+4. **Revoke the rights** at the server. It revokes the launch, which ends its requests to models and tools. The [instance's tokens](../../../rfcs/0023-spiffe-identities/lifecycle.md#the-end-of-an-instance) stop working, and the server revokes each token that it requested for the instance. Meanwhile, the supervisor goes on with the next step.
+5. **Kill the proxy.** That ends all traffic and the session with the guest in one step, without the `GOAWAY` message of HTTP/2, which would only warn the guest. Open calls fail.
 6. **Save memory and disks** for the investigation. The guest has no part in it.
 7. **Destroy** the virtual machine, or keep it paused. After a destroy, the instance is `Lost`, with the reason `Quarantined`, and the workload is [`Blocked`](instances.md#phases).
 
@@ -145,14 +145,14 @@ The quarantine flag is a small file that only the supervisor writes, and a field
 
 **Unknown counts as quarantined.** If the supervisor can't read the file, or the file and the record differ, the workload is in quarantine. A mistake in that direction loses an instance. In the other direction, it frees an attacker.
 
-If the proxy crashes while a quarantine starts, a lock in the supervisor puts the two in order. [Supervision](supervision.md#dead-processes) has the rule.
+If the proxy crashes on its own while a quarantine starts, a lock in the supervisor puts the two in order. [Supervision](supervision.md#dead-processes) has the rule.
 
 ### Direction of connections
 
 The guest always connects to the host, and never the other way around. That isn't what makes the connection trustworthy. The socket belongs to one virtual machine, so the supervisor knows which machine is on the other end, whoever connected. It can't know whether the software in there is still honest. The direction has other advantages:
 
 - **The guest has no listener** for the host, so there's one less thing in it to attack.
-- **Cutting a workload off is simple.** The supervisor closes its end and refuses new connections. Nothing in the guest has to take part.
+- **Cutting a workload off is simple.** The supervisor kills the proxy, where each connection ends, and refuses new ones. Nothing in the guest has to take part.
 - **A guest can't come back by itself** after a pause or from a saved copy, because the supervisor chooses which connections to accept.
 
 ### Forensic data
@@ -176,23 +176,24 @@ The forensic data stays until an operator deletes the workload.
 
 ### Lift a quarantine
 
-After a false alarm, an operator can lift the quarantine of a workload whose machine remains paused, and accepts the risk that an attacker is still inside. There's no other way back.
+**Lifting a quarantine waits for the [second session](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** A quarantine kills the proxy, and a guest signs in once for each boot. Until then, the only way on is to end the instance.
+
+With the second session, after a false alarm, an operator can lift the quarantine of a workload whose machine remains paused, and accepts the risk that an attacker is still inside. There's no other way back.
 
 1. The server checks the policy and writes an audit record. Then it clears the quarantine in the workload's record.
-2. Through the worker, the request gets to the supervisor, which clears the flag and accepts connections from this machine again.
-3. The virtual machine runs on. Because its connection has closed, the guest agent connects again, and the proxy accepts it with the certificate of this boot (proposed). The first call then sets the guest's clock, because it can have the time from before the pause.
+2. Through the worker, the request gets to the supervisor. It clears the flag and starts a new proxy, which gets its values from the server again. From then on, the supervisor accepts connections from this machine.
+3. The virtual machine runs on. Because its connection has closed, the guest agent connects again, to the new proxy (proposed). The first call then sets the guest's clock, because it can have the time from before the pause.
 4. After that, the server restores the state from before the quarantine. If an agent launch ran in it, the agents layer then ends the instance, because step 4 of the quarantine has revoked that launch. The guest saves its files first.
 
 - **A second sign-in isn't possible today.** The port of the virtual machine closes [after the sign-in](../../security/controls/one-connection-per-boot.md). To allow another one, the port may only open while there's no session, and for a limited time. A second session never exists beside the first.
-- **The guest uses the key that it already has** (proposed). A new one wouldn't add safety, because an attacker in the guest could read that too. It still only works here, during this boot.
+- **How the guest shows that it's still the same boot** belongs to the design of the second session. With [RFC-0023](../../../rfcs/0023-spiffe-identities/index.md), the guest has no secret to show.
 - **Published ports stay `disabled`** until their owner confirms each one. Shares don't come back. The guest was suspect, so nothing that it showed opens again by itself.
-- **The proxy has to be alive** (proposed). If it crashed during the quarantine, destroying the machine is the only way out.
 - **A crash halfway through leaves the workload in quarantine,** because the file and the record then differ.
 - **If the guest doesn't come back within 30 seconds,** the instance is `Lost`, as after any broken session. The host's timer for that stands still during the quarantine, and starts at the lift with the full 30 seconds (proposed). Otherwise, it would have run out long before.
 
 **The guest's watchdog can get in the way.** This is the timer with which a guest shuts itself down after 30 seconds without the host, as [Supervision](supervision.md#unresponsive-guest) describes. A paused guest can't run it. Whether the guest's clock goes on during a pause depends on the hypervisor. In a test with one of them, it did. What happens then depends on the session before the pause:
 
-- **The session was fine.** The pause comes before the supervisor closes the connection, so the timer wasn't running. The guest notices the closed connection when it runs again, and has the full 30 seconds.
+- **The session was fine.** The pause comes before the proxy and its connection end, so the timer wasn't running. The guest notices the closed connection when it runs again, and has the full 30 seconds.
 - **The session had already broken.** The timer was running, and may be over as soon as the machine continues. The guest shuts down before it can connect, and the instance is `Lost`. [Open questions](#open-questions) has a way around that.
 
 A quarantine that ends with a destroy doesn't have this problem, because that guest never runs again.
@@ -212,6 +213,7 @@ A quarantine that ends with a destroy doesn't have this problem, because that gu
 - **Data that leaves through an allowed connection.** Limits slow that down. A workload with open network access can send what it can read, to any public address. UDP on port 443 can send anything.
 - **Another site behind an allowed address.** Different sites share one address. After connecting to an allowed name, a program can request a different site from the same server, inside the encryption. Rules about names protect the host and the private network. They don't keep data in.
 - **Lies.** A hostile guest can report a successful test. Only the host's own observations are reliable.
+- **A proxy that the guest took over.** The limits, the rules, and the egress block are its work, so they [no longer hold](../../../rfcs/0019-workload-trust-boundary/threat-model.md#a-compromised-proxy). A quarantine and a destroy still do, because the supervisor doesn't ask the proxy.
 - **An attack on the hypervisor.** The confinement of the host's processes is the next layer. See [VM hardening](vm-hardening.md).
 
 ### A profile that keeps data in
@@ -229,7 +231,7 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 
 - The supervisor crashes between each pair of steps of a quarantine. The virtual machine is gone, and the next worker reports the instance as `Lost`, with the reason `Quarantined`.
 - A worker and a server restart during a quarantine. Both read the flag before they do anything.
-- A program connects with the right key during a quarantine. The supervisor refuses it. After an operator lifts the quarantine, the guest agent gets in with the same key.
+- A program connects during a quarantine. The supervisor refuses it. After an operator lifts the quarantine, with a second session, the guest agent gets in again.
 - The guest floods the guest-proxy connection when the quarantine starts. The supervisor still cuts the workload off in the usual time.
 - The disk or the file for audit records is full. The quarantine isn't slower, and the workload remains cut off.
 - The save fails. The supervisor destroys the machine and records why.
@@ -250,7 +252,6 @@ On `main`, the first iteration has these limits:
 ## Open questions
 
 - **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after some weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
-- **Does a guest need a new key when an operator lifts its quarantine?** Recommendation: no. Nobody has found a safe way to deliver one, and the old one gives an attacker nothing new. The operator accepts the risk.
 - **How does afakt save the memory of a paused machine on Linux?** Freezing the hypervisor process from outside probably prevents it from answering its own API, which is what saves the memory. Recommendation: test it while keeping the freeze as step 2, because it needs nothing from a process that may be hostile. If the save doesn't work then, unfreeze the process after step 5, and have its API pause the machine and save the memory, with a time limit. The guest runs on for a moment, but it has no connection left. Until that's tested, a quarantine on Linux keeps the disks only.
 - **What does the watchdog do if its timer was running before a pause?** Recommendation: when its time is over, the guest agent tries to connect one last time before it shuts down. Nobody has tested a running timer across a pause. That has to happen on all three hypervisors before anyone can lift a quarantine.
 - **How long does afakt keep forensic data?** Recommendation: until an operator deletes it, with a warning when it takes up much space.

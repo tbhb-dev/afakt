@@ -12,14 +12,17 @@ import (
 	"syscall"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/signals"
 )
 
 var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, cli.Current(version))
+	hangup, stopHangup, _ := signals.Driver{}.Hangup(ctx)
+	code := run(hangup, cli.Current(version))
 
+	stopHangup()
 	stop()
 	os.Exit(code)
 }
