@@ -34,7 +34,7 @@ var errIncomplete = errors.New(
 		"the server's project and version, and a log",
 )
 
-// ContentStore is the object store that holds the bytes of output.
+// ContentStore is the object store that holds the bytes of inputs and output.
 type ContentStore = app.ContentStore
 
 // Deps is what the module needs from the server.
@@ -45,7 +45,7 @@ type Deps struct {
 	DeploymentID func(context.Context) (string, error)
 	// Secrets gives out the tokens of workloads' credentials.
 	Secrets secrets.WorkloadGrants
-	// Content holds the bytes of the output of instances.
+	// Content holds the bytes of the inputs and the output of instances.
 	Content ContentStore
 	// Signatures checks who signed afakt's private image, which CacheDir keeps.
 	Signatures afaktdistrib.ImageSignatures
@@ -147,12 +147,17 @@ func (m *Module) Reports() *app.ReportService { return m.reports }
 // lock on its database may call it.
 func (m *Module) Directory() *app.Directory { return m.workers }
 
-// Run takes back reservations of silent workers until ctx ends. It then ends the
-// wait of every open report, and every pull of the private image.
+// Run takes back reservations of silent workers and deletes content that nothing
+// refers to, until ctx ends. It then ends the wait of every open report, and every
+// pull of the private image.
 func (m *Module) Run(ctx context.Context) error {
 	watched := app.Watch(ctx, m.log, m.deps)
 	defer watched()
 	defer m.images.Close()
+
+	// The server holds the lock of its database, so it alone sweeps.
+	swept := m.content.Start(ctx, m.log, true)
+	defer swept()
 
 	<-ctx.Done()
 	m.stop()

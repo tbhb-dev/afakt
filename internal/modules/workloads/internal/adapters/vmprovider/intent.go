@@ -7,6 +7,7 @@ package vmprovider
 // the images, stores its intent to claim, and stores the server's answer.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -278,7 +279,8 @@ func (p Provider) Received(instance workloads.Folder, answer workloads.ClaimAnsw
 	}
 
 	if !stored.Deadline.Equal(record.Deadline) || !stored.ExpiresAt.Equal(record.ExpiresAt) ||
-		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) {
+		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) ||
+		!sameContent(stored.StdinContent, record.StdinContent) {
 		return fmt.Errorf("folder %s: %w", instance.Dir, errOtherReceipt)
 	}
 
@@ -289,6 +291,13 @@ func (p Provider) Received(instance workloads.Folder, answer workloads.ClaimAnsw
 	return p.Cause(instance, workloads.Cause{
 		Reason: reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace,
 	})
+}
+
+// sameContent says whether two receipts name the same input, or none.
+func sameContent(a, b *workloads.ContentRef) bool {
+	var none workloads.ContentRef
+
+	return (a == nil) == (b == nil) && *cmp.Or(a, &none) == *cmp.Or(b, &none)
 }
 
 // claimedOf is the record of an answer to the claim of instance, and the reason to
@@ -305,12 +314,12 @@ func claimedOf(instance ManagedInstance, answer workloads.ClaimAnswer) (claimed,
 	}
 
 	receipt := answer.Receipt
-	record.LLMProfile = receipt.LLMProfile
 	record.Control, record.Run, record.Stopped = receipt.Control, receipt.Run, receipt.Stopped
 	record.ClaimedAt = receipt.ClaimedAt.UTC().Round(0)
 	record.Deadline = receipt.Deadline.UTC().Round(0)
 	record.ExpiresAt = receipt.ExpiresAt.UTC().Round(0)
 	record.Command, record.LLMProfile = receipt.Command, receipt.LLMProfile
+	record.StdinContent = receipt.StdinContent
 
 	if receipt.Stopped {
 		return record, workloads.StoppedReason
@@ -335,6 +344,12 @@ func endedReason(ended workloads.Disposition) string {
 // that a boot finds it.
 func (p Provider) Input(instance workloads.Folder, data []byte) error {
 	_, err := instanceOf(instance)
+	if err != nil {
+		return err
+	}
+
+	// A worker that crashed while it wrote the input has left a part of it.
+	err = removeParts(instance.Dir)
 	if err != nil {
 		return err
 	}

@@ -9,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,8 @@ const (
 	// maxRead is the most bytes of output that one read returns.
 	maxRead = 1 << 20
 )
+
+var digestSpelling = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // errRecord means that a stored record can't be read. The decoder's own error
 // could quote a command or the name of a secret.
@@ -206,11 +209,25 @@ func (h *Handler) ReadWorkloadOutput(
 	}, nil
 }
 
-// CreateWorkloadInput finds no place for an input, because the server stores none yet.
-func (*Handler) CreateWorkloadInput(
-	context.Context, CreateWorkloadInputRequestObject,
+// CreateWorkloadInput stores the input that a later workload refers to.
+func (h *Handler) CreateWorkloadInput(
+	ctx context.Context, request CreateWorkloadInputRequestObject,
 ) (CreateWorkloadInputResponseObject, error) {
-	return nil, problemdetails.New(http.StatusNotFound, "NotFound", "the server stores no input")
+	size, err := strconv.ParseInt(request.Params.Size, 10, 64)
+	if err != nil || size < 0 || !digestSpelling.MatchString(request.Params.Digest) {
+		return nil, invalid()
+	}
+
+	ref, err := h.workloads.StoreInput(ctx, size, request.Params.Digest, request.Body)
+	if err != nil {
+		return nil, failure(err)
+	}
+
+	return CreateWorkloadInput201JSONResponse(contentRef(ref)), nil
+}
+
+func contentRef(ref workloads.ContentRef) api.WorkloadContentRef {
+	return api.WorkloadContentRef{Id: ref.ID, Size: int(ref.Size), Digest: ref.Digest}
 }
 
 func (h *Handler) view(
@@ -258,6 +275,30 @@ func failure(err error) error {
 		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such workload or instance"},
 		{workloads.ErrWorkloadNameInUse, http.StatusConflict, "NameInUse", "the name is in use"},
 		{
+			workloads.ErrContentNotAvailable, http.StatusUnprocessableEntity,
+			"ContentNotAvailable", "no stored input has the ID, size and digest of stdinContent",
+		},
+		{
+			workloads.ErrContentTooLarge, http.StatusRequestEntityTooLarge,
+			"ContentTooLarge", "an input has at most 8 MiB",
+		},
+		{
+			workloads.ErrContentSize, http.StatusBadRequest,
+			"ContentSizeMismatch", "the body doesn't have that length",
+		},
+		{
+			workloads.ErrContentDigest, http.StatusBadRequest,
+			"ContentDigestMismatch", "the body doesn't have that digest",
+		},
+		{
+			workloads.ErrContentBusy, http.StatusTooManyRequests,
+			"ContentWritesBusy", "the server is storing other inputs, so try again",
+		},
+		{
+			workloads.ErrContentStoreFull, http.StatusInsufficientStorage,
+			"ContentStoreFull", "the content store has no room",
+		},
+		{
 			workloads.ErrOutputOffset, http.StatusRequestedRangeNotSatisfiable,
 			"OutputOffsetPastEnd", "the offset is past what's stored",
 		},
@@ -280,52 +321,6 @@ func failure(err error) error {
 	return err
 }
 
-// imageRefusal answers a workload that the server makes from no image: it names the image,
-// and says what to do.
-func imageRefusal(refused *workloads.RefusedImageError) error {
-	const store = "afakt-next secret create github-packages-token NAME"
-
-	image, status := refused.Image, http.StatusUnprocessableEntity
-
-	var code, detail string
-
-	processors, mismatch := errors.AsType[*workloads.ProcessorError](refused)
-
-	switch {
-	case mismatch:
-		code = "ImageProcessorMismatch"
-		detail = image + " has no build for the processor of any worker: " + processors.Error() +
-			". Use an image with a build for the workers' processor"
-	case errors.Is(refused, workloads.ErrNoImageToken):
-		code = "ImageTokenMissing"
-		detail = "the server has no usable GitHub packages token to download " + image +
-			". Store one with " + store
-	case errors.Is(refused, workloads.ErrImageRefused):
-		code = "ImageTokenRefused"
-		detail = "the registry refuses the server's GitHub packages token for " + image +
-			". Store a token that can read the package with " + store
-	case errors.Is(refused, workloads.ErrImageNotFound):
-		code = "ImageNotFound"
-		detail = "the registry doesn't have " + image + ". Give the digest of a published image"
-	case errors.Is(refused, workloads.ErrImageUnreachable):
-		status, code = http.StatusBadGateway, "ImagePullFailed"
-		detail = "the server doesn't have " + image + " and can't reach the registry. " +
-			"create needs a connection to download it: try again once the server can reach it"
-	default:
-		status, code = http.StatusBadGateway, "ImagePullFailed"
-		detail = "the server can't download " + image
-
-		cause, known := errors.AsType[*workloads.ImageError](refused)
-		if known && cause.Reason != "" {
-			detail += ": " + cause.Reason
-		}
-
-		detail += ". See the server's log, and try again"
-	}
-
-	return problemdetails.New(status, code, detail)
-}
-
 // jobOf is a spec of the API as the module has it.
 func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 	job := workloads.JobSpec{
@@ -340,9 +335,17 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 	}
 
 	for _, container := range spec.Containers {
-		job.Containers = append(job.Containers, workloads.JobContainer{
+		made := workloads.JobContainer{
 			Name: container.Name, Image: container.Image, Command: container.Command,
-		})
+			StdinContent: nil,
+		}
+		if ref := container.StdinContent; ref != nil {
+			made.StdinContent = &workloads.ContentRef{
+				ID: ref.Id, Size: int64(ref.Size), Digest: ref.Digest,
+			}
+		}
+
+		job.Containers = append(job.Containers, made)
 	}
 
 	if spec.Credentials != nil {
@@ -381,9 +384,15 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	view.Spec.Containers = make([]api.WorkloadContainer, 0, len(job.Containers))
 
 	for _, container := range job.Containers {
-		view.Spec.Containers = append(view.Spec.Containers, api.WorkloadContainer{
+		shown := api.WorkloadContainer{
 			Name: container.Name, Image: container.Image, Command: container.Command,
-		})
+			StdinContent: nil,
+		}
+		if container.StdinContent != nil {
+			shown.StdinContent = new(contentRef(*container.StdinContent))
+		}
+
+		view.Spec.Containers = append(view.Spec.Containers, shown)
 	}
 
 	credentials := make([]api.WorkloadCredential, 0, len(job.Credentials))

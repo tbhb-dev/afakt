@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What a worker sends for a new certificate.
+type: object
+additionalProperties: false
+required: [certificateRequest]
+properties:
+  certificateRequest:
+    description: A certificate request in PEM, for the key of the new certificate.
+    type: string
+    maxLength: 16384

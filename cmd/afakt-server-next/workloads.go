@@ -66,6 +66,7 @@ func registerWorkloads(
 	workload.RegisterHTTP(deps.linkMux)
 
 	hooks.linkWatches = append(hooks.linkWatches, workerapi.ReportRoute, workerapi.ImageFileRoute)
+	hooks.apiLimits = map[string]int64{workloadsapi.InputRoute: workloadsapi.InputLimit}
 	hooks.runners = append(hooks.runners, module.Run)
 
 	return module, nil

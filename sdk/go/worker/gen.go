@@ -192,6 +192,9 @@ type InstanceClaimReceipt struct {
 	// Run The run of the worker's program that claimed.
 	Run int `json:"run"`
 
+	// StdinContent The stored input of the main process. The worker reads it from /v1/workload-instances/{id}/input before it boots. Missing if the main process gets none.
+	StdinContent *WorkloadContentRef `json:"stdinContent,omitempty"`
+
 	// Stopped Whether somebody has stopped the instance. The answer to a report says how.
 	Stopped bool `json:"stopped"`
 }
@@ -373,8 +376,68 @@ type InstanceStreamResult struct {
 	Size int `json:"size"`
 }
 
+// JoinAnswer The worker that joined, with what it needs from then on.
+type JoinAnswer struct {
+	// Certificate The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
+	Certificate string `json:"certificate"`
+
+	// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+	TrustBundle TrustBundle `json:"trustBundle"`
+
+	// Worker A worker's computer, as the server knows it from its reports.
+	Worker Worker `json:"worker"`
+}
+
+// JoinRequest What a worker sends to join.
+type JoinRequest struct {
+	// CertificateRequest A certificate request in PEM, for the key of the worker's first certificate.
+	CertificateRequest string `json:"certificateRequest"`
+
+	// Labels The labels the worker supplies about its computer.
+	Labels WorkerReportLabels `json:"labels"`
+
+	// LastingKey The public half of the lasting key, as a PEM block of the type PUBLIC KEY.
+	LastingKey string `json:"lastingKey"`
+
+	// Name The worker's name.
+	Name string `json:"name"`
+
+	// Statement A JWT that the worker signed with its lasting key, with the join token's ID.
+	Statement string `json:"statement"`
+
+	// Version The worker's version of afakt.
+	Version string `json:"version"`
+}
+
+// RenewalAnswer A new certificate of a worker.
+type RenewalAnswer struct {
+	// Certificate The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
+	Certificate string `json:"certificate"`
+
+	// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+	TrustBundle TrustBundle `json:"trustBundle"`
+}
+
+// RenewalRequest What a worker sends for a new certificate.
+type RenewalRequest struct {
+	// CertificateRequest A certificate request in PEM, for the key of the new certificate.
+	CertificateRequest string `json:"certificateRequest"`
+}
+
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
+
+// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+type TrustBundle = common.HiddenJSON
+
+// Worker A worker's computer, as the server knows it from its reports.
+type Worker = workers.Worker
+
+// WorkerCondition A condition as the server works it out at each read.
+type WorkerCondition = workers.WorkerCondition
+
+// WorkerLabels The labels that people set, 64 at most, with os, architecture and hypervisor from the worker. The worker's own win.
+type WorkerLabels = workers.WorkerLabels
 
 // WorkerMemory An amount of memory in B, KiB, MiB, GiB or TiB.
 type WorkerMemory = workers.WorkerMemory
@@ -502,6 +565,12 @@ type WorkerReservation struct {
 // WorkerResources The size of a worker.
 type WorkerResources = workers.WorkerResources
 
+// WorkerSpec What people want of the worker.
+type WorkerSpec = workers.WorkerSpec
+
+// WorkerStatus What the worker reported last, and whether it's ready now.
+type WorkerStatus = workers.WorkerStatus
+
 // WorkerStop An instance that the worker has to stop.
 type WorkerStop struct {
 	// Instance The instance's ID.
@@ -520,8 +589,17 @@ type WorkerStop struct {
 	Unknown bool `json:"unknown"`
 }
 
+// WorkerWorkload A workload that the server has on a worker.
+type WorkerWorkload = workers.WorkerWorkload
+
+// WorkerWorkloads The workloads that the server still has on a worker. Their disks are on its computer.
+type WorkerWorkloads = workers.WorkerWorkloads
+
 // WorkloadCommand The program and its arguments, without a shell.
 type WorkloadCommand = workloads.WorkloadCommand
+
+// WorkloadContentRef A reference to stored content of a workload.
+type WorkloadContentRef = workloads.WorkloadContentRef
 
 // WorkloadOutputAnswer The server's answer to a part of an output stream that a worker sends.
 type WorkloadOutputAnswer struct {
@@ -552,6 +630,18 @@ type Problem = Error
 
 // GetInstanceImageFileParams defines parameters for GetInstanceImageFile.
 type GetInstanceImageFileParams struct {
+	// Id The worker's ID.
+	Id WorkerID `form:"id" json:"id"`
+
+	// Run The current run of the worker's program.
+	Run Run `form:"run" json:"run"`
+
+	// Reservation The number of the reservation.
+	Reservation Reservation `form:"reservation" json:"reservation"`
+}
+
+// ReadWorkloadInstanceInputParams defines parameters for ReadWorkloadInstanceInput.
+type ReadWorkloadInstanceInputParams struct {
 	// Id The worker's ID.
 	Id WorkerID `form:"id" json:"id"`
 
@@ -597,6 +687,12 @@ type GetInstancePreparationParams struct {
 	// Reservation The number of the reservation.
 	Reservation Reservation `form:"reservation" json:"reservation"`
 }
+
+// JoinWorkerJSONRequestBody defines body for JoinWorker for application/json ContentType.
+type JoinWorkerJSONRequestBody = JoinRequest
+
+// RenewWorkerCertificateJSONRequestBody defines body for RenewWorkerCertificate for application/json ContentType.
+type RenewWorkerCertificateJSONRequestBody = RenewalRequest
 
 // ReportWorkerJSONRequestBody defines body for ReportWorker for application/json ContentType.
 type ReportWorkerJSONRequestBody = WorkerReport
@@ -690,6 +786,49 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// JoinWorkerWithBody Join a worker with a worker token.
+	//
+	// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+	JoinWorkerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// JoinWorker Join a worker with a worker token.
+	//
+	// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+	JoinWorker(ctx context.Context, body JoinWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewWorkerCertificateWithBody Get a new certificate and the trust bundle.
+	//
+	// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+	RenewWorkerCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewWorkerCertificate Get a new certificate and the trust bundle.
+	//
+	// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+	RenewWorkerCertificate(ctx context.Context, body RenewWorkerCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWhoami Show the worker of the certificate.
+	//
+	// The proof is the worker's certificate. The server ignores an Authorization header.
+	//
+	// Corresponds with GET /v1/whoami (the `GetWhoami` operationId).
+	GetWhoami(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
 	//
 	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
@@ -769,6 +908,13 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/workload-instances/{id}/image/files/{digest} (the `GetInstanceImageFile` operationId).
 	GetInstanceImageFile(ctx context.Context, id InstanceID, digest string, params *GetInstanceImageFileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
+	//
+	// Returns the whole stored input of the instance, after the server has checked its size and digest. Only the worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+	//
+	// Corresponds with GET /v1/workload-instances/{id}/input (the `ReadWorkloadInstanceInput` operationId).
+	ReadWorkloadInstanceInput(ctx context.Context, id InstanceID, params *ReadWorkloadInstanceInputParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ReportInstanceOutcomeWithBody Report how the main process of a claimed instance ended.
 	//
 	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
@@ -820,6 +966,99 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 	RefuseInstance(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// JoinWorkerWithBody Join a worker with a worker token.
+//
+// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+func (c *Client) JoinWorkerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewJoinWorkerRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// JoinWorker Join a worker with a worker token.
+//
+// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+func (c *Client) JoinWorker(ctx context.Context, body JoinWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewJoinWorkerRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewWorkerCertificateWithBody Get a new certificate and the trust bundle.
+//
+// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+func (c *Client) RenewWorkerCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewWorkerCertificateRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewWorkerCertificate Get a new certificate and the trust bundle.
+//
+// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+func (c *Client) RenewWorkerCertificate(ctx context.Context, body RenewWorkerCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewWorkerCertificateRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWhoami Show the worker of the certificate.
+//
+// The proof is the worker's certificate. The server ignores an Authorization header.
+//
+// Corresponds with GET /v1/whoami (the `GetWhoami` operationId).
+func (c *Client) GetWhoami(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWhoamiRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
@@ -991,6 +1230,23 @@ func (c *Client) GetInstanceImageFile(ctx context.Context, id InstanceID, digest
 	return c.Client.Do(req)
 }
 
+// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
+//
+// Returns the whole stored input of the instance, after the server has checked its size and digest. Only the worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+//
+// Corresponds with GET /v1/workload-instances/{id}/input (the `ReadWorkloadInstanceInput` operationId).
+func (c *Client) ReadWorkloadInstanceInput(ctx context.Context, id InstanceID, params *ReadWorkloadInstanceInputParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReadWorkloadInstanceInputRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ReportInstanceOutcomeWithBody Report how the main process of a claimed instance ended.
 //
 // Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
@@ -1101,6 +1357,113 @@ func (c *Client) RefuseInstance(ctx context.Context, id InstanceID, body RefuseI
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewJoinWorkerRequest calls the generic JoinWorker builder with application/json body
+func NewJoinWorkerRequest(server string, body JoinWorkerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewJoinWorkerRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewJoinWorkerRequestWithBody constructs an http.Request for the JoinWorker method, with any body, and a specified content type
+func NewJoinWorkerRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/join"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRenewWorkerCertificateRequest calls the generic RenewWorkerCertificate builder with application/json body
+func NewRenewWorkerCertificateRequest(server string, body RenewWorkerCertificateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRenewWorkerCertificateRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRenewWorkerCertificateRequestWithBody constructs an http.Request for the RenewWorkerCertificate method, with any body, and a specified content type
+func NewRenewWorkerCertificateRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetWhoamiRequest constructs an http.Request for the GetWhoami method
+func NewGetWhoamiRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/whoami"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewReportWorkerRequest calls the generic ReportWorker builder with application/json body
@@ -1308,6 +1671,79 @@ func NewGetInstanceImageFileRequest(server string, id InstanceID, digest string,
 	}
 
 	operationPath := "/v1/workload-instances/" + pathParam0 + "/image/files/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "run", params.Run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "reservation", params.Reservation, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReadWorkloadInstanceInputRequest constructs an http.Request for the ReadWorkloadInstanceInput method
+func NewReadWorkloadInstanceInputRequest(server string, id InstanceID, params *ReadWorkloadInstanceInputParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/input"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1674,6 +2110,51 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// JoinWorkerWithBodyWithResponse Join a worker with a worker token.
+	//
+	// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+	JoinWorkerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*JoinWorkerResponse, error)
+
+	// JoinWorkerWithResponse Join a worker with a worker token.
+	//
+	// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+	JoinWorkerWithResponse(ctx context.Context, body JoinWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*JoinWorkerResponse, error)
+
+	// RenewWorkerCertificateWithBodyWithResponse Get a new certificate and the trust bundle.
+	//
+	// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+	RenewWorkerCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewWorkerCertificateResponse, error)
+
+	// RenewWorkerCertificateWithResponse Get a new certificate and the trust bundle.
+	//
+	// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+	RenewWorkerCertificateWithResponse(ctx context.Context, body RenewWorkerCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewWorkerCertificateResponse, error)
+
+	// GetWhoamiWithResponse Show the worker of the certificate.
+	//
+	// The proof is the worker's certificate. The server ignores an Authorization header.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/whoami (the `GetWhoami` operationId).
+	GetWhoamiWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetWhoamiResponse, error)
+
 	// ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 	//
 	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
@@ -1755,6 +2236,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/workload-instances/{id}/image/files/{digest} (the `GetInstanceImageFile` operationId).
 	GetInstanceImageFileWithResponse(ctx context.Context, id InstanceID, digest string, params *GetInstanceImageFileParams, reqEditors ...RequestEditorFn) (*GetInstanceImageFileResponse, error)
 
+	// ReadWorkloadInstanceInputWithResponse Read the stored standard input of a claimed workload instance.
+	//
+	// Returns the whole stored input of the instance, after the server has checked its size and digest. Only the worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workload-instances/{id}/input (the `ReadWorkloadInstanceInput` operationId).
+	ReadWorkloadInstanceInputWithResponse(ctx context.Context, id InstanceID, params *ReadWorkloadInstanceInputParams, reqEditors ...RequestEditorFn) (*ReadWorkloadInstanceInputResponse, error)
+
 	// ReportInstanceOutcomeWithBodyWithResponse Report how the main process of a claimed instance ended.
 	//
 	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
@@ -1808,6 +2298,227 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 	RefuseInstanceWithResponse(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*RefuseInstanceResponse, error)
+}
+
+type JoinWorkerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *JoinAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r JoinWorkerResponse) GetJSON201() *JoinAnswer {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r JoinWorkerResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r JoinWorkerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r JoinWorkerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r JoinWorkerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r JoinWorkerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RenewWorkerCertificateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RenewalAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RenewWorkerCertificateResponse) GetJSON200() *RenewalAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RenewWorkerCertificateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RenewWorkerCertificateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RenewWorkerCertificateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenewWorkerCertificateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RenewWorkerCertificateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWhoamiResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Worker
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWhoamiResponse) GetJSON200() *Worker {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetWhoamiResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWhoamiResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWhoamiResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWhoamiResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWhoamiResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWhoamiResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWhoamiResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type ReportWorkerResponse struct {
@@ -2183,6 +2894,82 @@ func (r GetInstanceImageFileResponse) ContentType() string {
 	return ""
 }
 
+type ReadWorkloadInstanceInputResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON410 the response for an HTTP 410 `application/problem+json` response
+	ApplicationproblemJSON410 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON410 returns the response for an HTTP 410 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON410() *Problem {
+	return r.ApplicationproblemJSON410
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReadWorkloadInstanceInputResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReadWorkloadInstanceInputResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReadWorkloadInstanceInputResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReadWorkloadInstanceInputResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReadWorkloadInstanceInputResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ReportInstanceOutcomeResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2494,6 +3281,81 @@ func (r RefuseInstanceResponse) ContentType() string {
 	return ""
 }
 
+// JoinWorkerWithBodyWithResponse Join a worker with a worker token.
+//
+// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+func (c *ClientWithResponses) JoinWorkerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*JoinWorkerResponse, error) {
+	rsp, err := c.JoinWorkerWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseJoinWorkerResponse(rsp)
+}
+
+// JoinWorkerWithResponse Join a worker with a worker token.
+//
+// The join token is in the Authorization header, as Bearer, and the body has a statement that the worker signed with its lasting key. A token works once. The same request with the same lasting key gets the same worker again, with a new certificate. Of the certificate request, only the public key counts. A certificate of the connection counts only if it isn't a worker's, which the server refuses.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/join (the `JoinWorker` operationId).
+func (c *ClientWithResponses) JoinWorkerWithResponse(ctx context.Context, body JoinWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*JoinWorkerResponse, error) {
+	rsp, err := c.JoinWorker(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseJoinWorkerResponse(rsp)
+}
+
+// RenewWorkerCertificateWithBodyWithResponse Get a new certificate and the trust bundle.
+//
+// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+func (c *ClientWithResponses) RenewWorkerCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewWorkerCertificateResponse, error) {
+	rsp, err := c.RenewWorkerCertificateWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewWorkerCertificateResponse(rsp)
+}
+
+// RenewWorkerCertificateWithResponse Get a new certificate and the trust bundle.
+//
+// The proof is the worker's certificate. Without one, it's a statement that the worker signed with its lasting key, in the Authorization header as Bearer. A request with both gets 401. Of the certificate request, only the public key counts.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/token (the `RenewWorkerCertificate` operationId).
+func (c *ClientWithResponses) RenewWorkerCertificateWithResponse(ctx context.Context, body RenewWorkerCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewWorkerCertificateResponse, error) {
+	rsp, err := c.RenewWorkerCertificate(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewWorkerCertificateResponse(rsp)
+}
+
+// GetWhoamiWithResponse Show the worker of the certificate.
+//
+// The proof is the worker's certificate. The server ignores an Authorization header.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/whoami (the `GetWhoami` operationId).
+func (c *ClientWithResponses) GetWhoamiWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetWhoamiResponse, error) {
+	rsp, err := c.GetWhoami(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWhoamiResponse(rsp)
+}
+
 // ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 //
 // The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
@@ -2629,6 +3491,21 @@ func (c *ClientWithResponses) GetInstanceImageFileWithResponse(ctx context.Conte
 	return ParseGetInstanceImageFileResponse(rsp)
 }
 
+// ReadWorkloadInstanceInputWithResponse Read the stored standard input of a claimed workload instance.
+//
+// Returns the whole stored input of the instance, after the server has checked its size and digest. Only the worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workload-instances/{id}/input (the `ReadWorkloadInstanceInput` operationId).
+func (c *ClientWithResponses) ReadWorkloadInstanceInputWithResponse(ctx context.Context, id InstanceID, params *ReadWorkloadInstanceInputParams, reqEditors ...RequestEditorFn) (*ReadWorkloadInstanceInputResponse, error) {
+	rsp, err := c.ReadWorkloadInstanceInput(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReadWorkloadInstanceInputResponse(rsp)
+}
+
 // ReportInstanceOutcomeWithBodyWithResponse Report how the main process of a claimed instance ended.
 //
 // Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
@@ -2717,6 +3594,182 @@ func (c *ClientWithResponses) RefuseInstanceWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseRefuseInstanceResponse(rsp)
+}
+
+// ParseJoinWorkerResponse parses an HTTP response from a JoinWorkerWithResponse call
+func ParseJoinWorkerResponse(rsp *http.Response) (*JoinWorkerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &JoinWorkerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest JoinAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRenewWorkerCertificateResponse parses an HTTP response from a RenewWorkerCertificateWithResponse call
+func ParseRenewWorkerCertificateResponse(rsp *http.Response) (*RenewWorkerCertificateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenewWorkerCertificateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RenewalAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWhoamiResponse parses an HTTP response from a GetWhoamiWithResponse call
+func ParseGetWhoamiResponse(rsp *http.Response) (*GetWhoamiResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWhoamiResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Worker
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseReportWorkerResponse parses an HTTP response from a ReportWorkerWithResponse call
@@ -3033,6 +4086,70 @@ func ParseGetInstanceImageFileResponse(rsp *http.Response) (*GetInstanceImageFil
 			headers.ContentLength = value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseReadWorkloadInstanceInputResponse parses an HTTP response from a ReadWorkloadInstanceInputWithResponse call
+func ParseReadWorkloadInstanceInputResponse(rsp *http.Response) (*ReadWorkloadInstanceInputResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReadWorkloadInstanceInputResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON410 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 503:
+		// Content-type (text/plain) unsupported
+
 	}
 
 	return response, nil

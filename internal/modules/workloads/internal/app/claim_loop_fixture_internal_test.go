@@ -22,6 +22,7 @@ type workerRecords struct {
 	Intent  workloads.Intent
 	Receipt workloads.Receipt
 	Folder  workloads.Folder
+	Input   []byte
 }
 
 type workerDisk struct {
@@ -30,6 +31,7 @@ type workerDisk struct {
 	dir                  string
 	outputDir            string
 	boots, stops, causes int
+	bootRun              int64 // The run that the last boot names.
 	causeError           error
 	prepareError         error
 	keepError            error
@@ -188,8 +190,31 @@ func (d *workerDisk) Received(
 	}
 
 	record.Receipt = answer.Receipt
+	record.Folder.StdinContent = answer.Receipt.StdinContent
 	record.Folder.Deadline, record.Folder.ExpiresAt = answer.Receipt.Deadline, answer.Receipt.ExpiresAt
 	record.Folder.Unclaimed, record.Folder.Claimed, record.Folder.Unbooted = false, true, true
+
+	return writeWorkerRecords(record)
+}
+
+func (d *workerDisk) Input(_ context.Context, instance workloads.Folder, data []byte) error {
+	record, err := readWorkerRecords(instance.Dir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	record.Folder.HasInput, record.Input = true, data
+
+	return writeWorkerRecords(record)
+}
+
+func (d *workerDisk) DropInput(_ context.Context, instance workloads.Folder) error {
+	record, err := readWorkerRecords(instance.Dir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	record.Folder.HasInput, record.Input = false, nil
 
 	return writeWorkerRecords(record)
 }
@@ -197,6 +222,7 @@ func (d *workerDisk) Received(
 func (d *workerDisk) Boot(
 	ctx context.Context,
 	instance workloads.Folder,
+	run int64,
 	room func(context.Context) bool,
 ) error {
 	if !room(ctx) {
@@ -204,6 +230,7 @@ func (d *workerDisk) Boot(
 	}
 
 	d.boots++
+	d.bootRun = run
 
 	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
@@ -282,6 +309,16 @@ type workerServer struct {
 	ended   workloads.EndReport
 	refusal workloads.Refusal
 	output  func(workloads.OutputPart, io.Reader) (workloads.OutputAnswer, error)
+
+	input       []byte
+	inputErr    error
+	inputClaims []workloads.Claim
+}
+
+func (s *workerServer) Input(_ context.Context, claim workloads.Claim) ([]byte, error) {
+	s.inputClaims = append(s.inputClaims, claim)
+
+	return s.input, s.inputErr
 }
 
 func (s *workerServer) AppendOutput(

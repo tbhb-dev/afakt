@@ -25,6 +25,9 @@ const prepareKey = "prepare"
 type Instances interface {
 	Preparation(ctx context.Context, claim workloads.Claim) (workloads.Preparation, error)
 	Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error)
+	// Input returns the whole input of a claimed instance. An input that no worker
+	// can ever read is [workloads.ErrContentDamaged].
+	Input(ctx context.Context, claim workloads.Claim) ([]byte, error)
 	Refuse(ctx context.Context, refusal workloads.Refusal) error
 	// Image says how far the server is with the private image of a reserved instance, and
 	// ImageFile opens one file of it. Each error is a [workloads.ImageError], unless ctx has

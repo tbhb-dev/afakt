@@ -21,6 +21,7 @@ go_library(
         "doc.go",
         "gen.go",
         "handler.go",
+        "images.go",
         "workloads.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/workloads",
@@ -39,7 +40,10 @@ go_library(
 
 go_test(
     name = "workloads_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "handler_test.go",
+        "input_test.go",
+    ],
     deps = [
         ":workloads",
         "//internal/modules/workloads",

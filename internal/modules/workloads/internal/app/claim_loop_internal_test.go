@@ -475,3 +475,31 @@ func TestWorkerSaysWhyAnImageIsMissing(t *testing.T) {
 		t.Fatalf("image of the claim: %+v, %v, %v", pull, err, openErr)
 	}
 }
+
+// Why a worker refuses an image goes to the server in afakt's own words.
+func TestWorkerSaysWhyItRefusesAnImage(t *testing.T) {
+	t.Parallel()
+
+	server, disk := new(workerServer), new(workerDisk)
+	disk.dir = t.TempDir()
+	disk.prepareError = workloads.PreparationError{
+		Reason: domain.ImageInvalid,
+		Cause: &workloads.ImageError{
+			Kind:   workloads.ErrUnsupported,
+			Reason: "the image's USER is 101",
+		},
+	}
+	claim := loopClaim()
+	server.offer.Reserved = []workloads.Offer{
+		{InstanceID: claim.InstanceID, Reservation: claim.Reservation, Number: 9},
+	}
+	server.offer.Control = 9
+	loop := workerLoop(disk, server)
+
+	workerReport(t, loop, claim)
+	workerPass(t, loop, &claim)
+
+	if server.refusal.Message != "the image's USER is 101" {
+		t.Fatalf("got the refusal %+v", server.refusal)
+	}
+}
