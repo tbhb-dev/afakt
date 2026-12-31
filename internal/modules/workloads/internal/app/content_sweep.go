@@ -78,7 +78,7 @@ func (s *ContentService) Run(ctx context.Context, log *slog.Logger, interval tim
 // the record, then removes the object, and deletes the record last, so the next
 // sweep goes on after a crash at any of these points.
 //
-// Content of a workload that exists stays, because the rows of its starts and
+// Content of a workload that exists stays, because the rows of its instances and
 // parts refer to it.
 func (s *ContentService) Sweep(ctx context.Context) error {
 	return errors.Join(s.mark(ctx), s.remove(ctx), s.leftovers(ctx))

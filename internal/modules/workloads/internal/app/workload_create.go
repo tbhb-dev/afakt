@@ -15,7 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-// CreateWorkload records the workload and its first start, then offers waiting
+// CreateWorkload records the workload and its first instance, then offers waiting
 // work to an available worker. The IDs are present after creation commits, even
 // if the scheduling attempt fails. A retry with the same key recovers the IDs.
 func (s *ReportService) CreateWorkload(
@@ -28,12 +28,12 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
-	record, start, err := waitingWorkload(request, time.Now().UTC())
+	record, instance, err := waitingWorkload(request, time.Now().UTC())
 	if err != nil {
 		return none, err
 	}
 
-	created, err := s.store.CreateWorkload(ctx, record, start, imageDigest)
+	created, err := s.store.CreateWorkload(ctx, record, instance, imageDigest)
 	if err != nil {
 		return none, err
 	}
@@ -93,10 +93,10 @@ func validCredentialReferences(refs []workloads.CredentialReference) bool {
 
 func waitingWorkload(
 	request workloads.CreateWorkloadRequest, now time.Time,
-) (workloads.WorkloadRecord, workloads.Start, error) {
+) (workloads.WorkloadRecord, workloads.Instance, error) {
 	var (
-		record workloads.WorkloadRecord
-		start  workloads.Start
+		record   workloads.WorkloadRecord
+		instance workloads.Instance
 	)
 
 	spec, specErr := json.Marshal(request.Spec)
@@ -110,22 +110,23 @@ func waitingWorkload(
 	}{Name: request.Name, TTL: int64(request.TTL), Spec: string(spec), Attended: request.Attended})
 	if specErr != nil || commandErr != nil || envelopeErr != nil {
 		// A decoder or encoder error can quote a command or credential reference.
-		return record, start, workloads.ErrInvalidWorkload
+		return record, instance, workloads.ErrInvalidWorkload
 	}
 
 	record.ID = typeid.New("workload", now, idbytes.New())
 	record.ProjectID, record.Name, record.TTL = request.ProjectID, request.Name, request.TTL
+	record.StdinContent = request.Spec.Containers[0].StdinContent
 	record.Spec, record.CreatedAt, record.State, record.Revision = workloads.StoredSpec(
 		spec,
 	), now, workloads.WorkloadWaiting, 1
 
-	start.ID = typeid.New("workload_start", now, idbytes.New())
-	start.WorkloadID, start.ProjectID = record.ID, record.ProjectID
-	start.RequestNamespace, start.RequestKey = workloads.APIRequests, request.RequestKey
-	start.RequestDigest = strings.TrimPrefix(domain.Digest(envelope), "sha256:")
-	start.CreatedAt, start.Age, start.Command = now, now, string(command)
-	start.State, start.Revision = workloads.StartWaiting, 1
-	start.Attended = request.Attended
+	instance.ID = typeid.New("workload_instance", now, idbytes.New())
+	instance.WorkloadID, instance.ProjectID = record.ID, record.ProjectID
+	instance.RequestNamespace, instance.RequestKey = workloads.APIRequests, request.RequestKey
+	instance.RequestDigest = strings.TrimPrefix(domain.Digest(envelope), "sha256:")
+	instance.CreatedAt, instance.Age, instance.Command = now, now, string(command)
+	instance.State, instance.Revision = workloads.InstanceWaiting, 1
+	instance.Attended = request.Attended
 
-	return record, start, nil
+	return record, instance, nil
 }

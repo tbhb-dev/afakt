@@ -29,15 +29,15 @@ const statusInterrupted = 2
 type attendance struct {
 	server  Server
 	request Request
-	created chan instance // Gets the IDs once the server has created the workload.
+	created chan ids // Gets the IDs once the server has created the workload.
 	done    chan ending
 
-	id       *instance      // Nil until created has given it.
+	id       *ids           // Nil until created has given it.
 	signaled *module.Signal // The first signal.
 }
 
-// instance is the workload of a run and its first boot.
-type instance struct{ workload, first string }
+// ids are the workload of a run and its first instance.
+type ids struct{ workload, first string }
 
 // ending is how the work of a run came out.
 type ending struct {
@@ -46,7 +46,7 @@ type ending struct {
 	lost error
 	// write is why the output couldn't be written.
 	write  error
-	start  *workloads.WorkloadStart
+	instance *workloads.WorkloadInstance
 	follow error // Some output was lost.
 }
 
@@ -125,8 +125,8 @@ func (a *attendance) stopSoon(ctx context.Context, signal module.Signal) {
 		stopTimeout, a.request.Errors)
 }
 
-func stopBody(signal module.Signal, grace string) workloads.StopWorkloadStartJSONRequestBody {
-	return workloads.StopWorkloadStartJSONRequestBody{
+func stopBody(signal module.Signal, grace string) workloads.StopWorkloadInstanceJSONRequestBody {
+	return workloads.StopWorkloadInstanceJSONRequestBody{
 		Signal: new(workloads.WorkloadStopRequestSignal(signal)), TerminationGrace: &grace,
 	}
 }
@@ -146,7 +146,7 @@ func (a *attendance) follow(ctx context.Context) ending {
 		return ended
 	}
 
-	made := instance{workload: created.Id, first: created.FirstStartID}
+	made := ids{workload: created.Id, first: created.FirstInstanceID}
 	a.created <- made
 
 	// Also while the output waits for its reader.
@@ -169,7 +169,7 @@ func (a *attendance) follow(ctx context.Context) ending {
 		return ended
 	}
 
-	ended.start, ended.lost = waitEnded(
+	ended.instance, ended.lost = waitEnded(
 		ctx, a.server, a.request.Ops, made.workload, made.first, a.request.PollInterval,
 	)
 
@@ -177,7 +177,7 @@ func (a *attendance) follow(ctx context.Context) ending {
 }
 
 // alive tells the server again and again that the run still waits.
-func (a *attendance) alive(ctx context.Context, made instance) {
+func (a *attendance) alive(ctx context.Context, made ids) {
 	interval := a.request.AttendInterval
 	if interval <= 0 {
 		interval = attendInterval
@@ -188,8 +188,8 @@ func (a *attendance) alive(ctx context.Context, made instance) {
 	for {
 		request, cancel := context.WithTimeout(ctx, attendTimeout)
 		// A failure shows in the reads of the output and the state.
-		_, _ = a.server.GetWorkloadStartWithResponse(request, made.workload, made.first,
-			&workloads.GetWorkloadStartParams{Attend: &here})
+		_, _ = a.server.GetWorkloadInstanceWithResponse(request, made.workload, made.first,
+			&workloads.GetWorkloadInstanceParams{Attend: &here})
 
 		cancel()
 
@@ -216,10 +216,10 @@ func (a *attendance) finish(ctx context.Context, ended ending) error {
 
 		return tool(ended.lost)
 	// A signal before the command started leaves no status of one.
-	case ended.start.ExitCode == nil && a.signaled != nil:
+	case ended.instance.ExitCode == nil && a.signaled != nil:
 		return tool(new(cli.CancelError))
 	default:
-		return startResult(ended.start, ended.follow)
+		return instanceResult(ended.instance, ended.follow)
 	}
 }
 
@@ -262,7 +262,7 @@ func (a *attendance) unwritten(ctx context.Context, why error) error {
 	}
 
 	stopWorkload(ctx, a.server, a.request.Ops, *a.id,
-		workloads.StopWorkloadStartJSONRequestBody{Signal: nil, TerminationGrace: nil},
+		workloads.StopWorkloadInstanceJSONRequestBody{Signal: nil, TerminationGrace: nil},
 		stopTimeout, a.request.Errors)
 
 	return tool(why)

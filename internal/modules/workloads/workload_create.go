@@ -6,7 +6,7 @@ package workloads
 import "time"
 
 // CreateWorkloadRequest is a project's request to create a workload and its first
-// start. Repeating a request key with the same values recovers the original IDs.
+// instance. Repeating a request key with the same values recovers the original IDs.
 type CreateWorkloadRequest struct {
 	ProjectID, Name, RequestKey string
 	TTL                         time.Duration
@@ -17,8 +17,8 @@ type CreateWorkloadRequest struct {
 	Attended bool
 }
 
-// CreatedWorkload identifies a workload and its first start.
-type CreatedWorkload struct{ WorkloadID, StartID string }
+// CreatedWorkload identifies a workload and its first instance.
+type CreatedWorkload struct{ WorkloadID, InstanceID string }
 
 // JobSpec is the stored specification of a job.
 type JobSpec struct {
@@ -40,6 +40,9 @@ type JobContainer struct {
 	Name    string   `json:"name"`
 	Image   string   `json:"image"`
 	Command []string `json:"command"`
+	// StdinContent is the stored input that the main process gets as its whole
+	// standard input. Nil gives it none.
+	StdinContent *ContentRef `json:"stdinContent,omitempty"`
 }
 
 // CredentialReference names a credential and the saved secret that supplies it.

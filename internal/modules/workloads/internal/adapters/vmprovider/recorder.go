@@ -6,15 +6,17 @@ package vmprovider
 import (
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
 
-// recorder writes the host's records of one boot of a start from the server. Its
+// recorder writes the host's records of one boot of an instance from the server. Its
 // supervisor has one. Nothing that the guest says goes into them but the exit
 // code. A nil recorder writes nothing.
 type recorder struct {
@@ -22,6 +24,7 @@ type recorder struct {
 	writer atomicfile.Writer // Fails only in tests.
 	boot   marked
 	worker string
+	run    int64 // Of the worker's program that began this boot.
 	now    func() time.Time
 
 	ran chan struct{} // Closes once startedAt is set.
@@ -50,58 +53,59 @@ func openRecords(plan *boot, dir string) error {
 	return err
 }
 
-// openRecorder returns the recorder of a boot of the start in the folder dir.
-// Nothing boots without a start to record.
+// openRecorder returns the recorder of a boot of the instance in the folder dir.
+// Nothing boots without an instance to record.
 func openRecorder(dir string) (*recorder, error) {
 	var record intent
 
-	found, err := readRecord(dir, startRecord, &record)
-	start := record.ManagedStart
+	found, err := readRecord(dir, instanceRecord, &record)
+	instance := record.ManagedInstance
 
 	if err == nil && !found {
-		err = errNoStart
+		err = errNoInstance
 	}
 
 	if err == nil && !record.valid() {
-		err = errBadStart
+		err = errBadInstance
 	}
 
 	if err != nil {
 		return nil, err
 	}
 
-	attempt, err := readAttempt(dir, start)
+	attempt, err := readAttempt(dir, instance)
 	if err != nil {
 		return nil, err
 	}
 
 	r := new(recorder)
 	r.dir, r.worker, r.now = dir, record.Worker, time.Now
-	r.ran, r.boot = make(chan struct{}), attempt
+	r.ran, r.boot, r.run = make(chan struct{}), attempt.marked, attempt.Run
 
 	return r, nil
 }
 
-// readAttempt reads the record of the boot of start, which names that boot.
-func readAttempt(dir string, start ManagedStart) (marked, error) {
-	var attempt marked
+// readAttempt reads the record of the boot of instance, which names that boot.
+func readAttempt(dir string, instance ManagedInstance) (attempted, error) {
+	var attempt attempted
 
 	found, err := readRecord(dir, attemptRecord, &attempt)
-	if err == nil && (!found || attempt.ManagedStart != start || attempt.Boot == "") {
+	if err == nil && (!found || attempt.ManagedInstance != instance || attempt.Boot == "") {
 		err = errNoAttempt
 	}
 
 	return attempt, err
 }
 
-// claim reads the worker's authority and the receipt from the same start record.
+// claim returns what names the sender to the server, with the run that boots, and
+// the receipt from the claim's record.
 func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 	var (
 		claim   workloads.Claim
 		receipt workloads.Receipt
 	)
 	if r == nil {
-		return claim, receipt, errNoStart
+		return claim, receipt, errNoInstance
 	}
 
 	var received claimed
@@ -111,14 +115,14 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		return claim, receipt, err
 	}
 
-	if !found || received.ManagedStart != r.boot.ManagedStart || received.Ended != "" {
+	if !found || received.ManagedInstance != r.boot.ManagedInstance || received.Ended != "" {
 		return claim, receipt, errNotDue
 	}
 
 	claim = workloads.Claim{
-		StartID:     r.boot.Start,
+		InstanceID:  r.boot.Instance,
 		WorkerID:    r.worker,
-		Run:         received.Run,
+		Run:         r.run,
 		Reservation: r.boot.Reservation,
 	}
 	receipt = workloads.Receipt{
@@ -130,9 +134,34 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		Stopped:    received.Stopped,
 		Command:    received.Command,
 		LLMProfile: received.LLMProfile,
+
+		StdinContent: received.StdinContent,
 	}
 
 	return claim, receipt, nil
+}
+
+// errInput means that the folder doesn't have the whole input of its instance.
+var errInput = errors.New("the input of the instance isn't the one that its receipt names")
+
+// input reads the input that the receipt names from the folder, and checks its
+// size and digest, so that no process ever gets a part of it. It's nil without
+// one.
+func (r *recorder) input(ref *workloads.ContentRef) ([]byte, error) {
+	if ref == nil {
+		return nil, nil
+	}
+
+	data, err := atomicfile.Read(filepath.Join(r.dir, inputFile))
+	if err != nil {
+		return nil, errors.Join(errInput, err)
+	}
+
+	if int64(len(data)) != ref.Size || domain.Digest(data) != ref.Digest {
+		return nil, errInput
+	}
+
+	return data, nil
 }
 
 // ending is when the main process ended, and whether its worker had gone by then.
@@ -184,7 +213,7 @@ func (r *recorder) exitedNow() {
 
 	select {
 	case <-r.orphaned:
-		end.orphaned = true // The start is lost with its worker.
+		end.orphaned = true // The instance is lost with its worker.
 	default:
 	}
 

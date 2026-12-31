@@ -20,6 +20,7 @@ import (
 const (
 	callTimeout   = 10 * time.Second
 	reportTimeout = 20 * time.Second
+	inputTimeout  = 5 * time.Minute
 )
 
 var errUnexpectedResponse = errors.New("unexpected worker API response")
@@ -76,8 +77,8 @@ func readProblem[T any](reply response[T]) *worker.Problem {
 	case http.StatusBadRequest:
 		return reply.GetApplicationproblemJSON400()
 	case http.StatusNotFound:
-		if start, ok := reply.(interface{ GetApplicationproblemJSON404() *worker.Problem }); ok {
-			return start.GetApplicationproblemJSON404()
+		if instance, ok := reply.(interface{ GetApplicationproblemJSON404() *worker.Problem }); ok {
+			return instance.GetApplicationproblemJSON404()
 		}
 	case http.StatusConflict:
 		return reply.GetApplicationproblemJSON409()
@@ -122,6 +123,8 @@ func problemError(status int, problem *worker.Problem) error {
 				http.StatusConflict,
 				workloads.RefusalError{Answer: "EndNotAccepted"},
 			},
+			"InputNotAccepted":      {http.StatusConflict, workloads.ErrInputRefused},
+			"ContentDamaged":        {http.StatusGone, workloads.ErrContentDamaged},
 			"OutputNotAccepted":     {http.StatusConflict, workloads.ErrOutputRefused},
 			"OutputConflict":        {http.StatusConflict, workloads.ErrOutputConflict},
 			"ImageNotResolved":      {http.StatusConflict, workloads.ErrImageNotResolved},

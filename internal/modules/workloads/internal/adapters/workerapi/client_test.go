@@ -22,12 +22,12 @@ import (
 )
 
 const (
-	workerID   = "worker"
-	startID    = "one"
-	reportPath = "/v1/worker-reports"
-	startPath  = "/v1/starts/one"
-	digest     = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-	stamp      = "2026-12-30T12:00:00.123Z"
+	workerID     = "worker"
+	instanceID   = "one"
+	reportPath   = "/v1/worker-reports"
+	instancePath = "/v1/workload-instances/one"
+	digest       = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+	stamp        = "2026-12-30T12:00:00.123Z"
 )
 
 func TestReport(t *testing.T) {
@@ -42,12 +42,12 @@ func TestReport(t *testing.T) {
 			"capacity":{"cpus":4,"memory":"8GiB","workloads":1},
 			"allocatable":{"cpus":2,"memory":"7GiB","workloads":1},"workloadOverhead":{"memory":"512MiB"},
 			"conditions":[{"type":"Ready","status":"True","reason":""}],
-			"starts":[{"id":"one","reservation":7,"phase":"Running"}],"complete":true,"control":7
+			"instances":[{"id":"one","reservation":7,"phase":"Running"}],"complete":true,"control":7
 		}`)
 			reply(
 				t,
 				writer,
-				`{"reservations":[{"start":"two","reservation":8}],"stops":[{"start":"three",
+				`{"reservations":[{"instance":"two","reservation":8}],"stops":[{"instance":"three",
 			"reservation":3,"reason":"UserRequest","signal":"INT","terminationGrace":"12s","unknown":true}],"control":11}`,
 			)
 		}),
@@ -64,10 +64,10 @@ func TestReport(t *testing.T) {
 	got, err := workerapi.New(client).Report(t.Context(), testReport())
 	want := workloads.Answer{
 		Replaced: false, Control: 11,
-		Reserved: []workloads.Offer{{StartID: "two", Reservation: 8, Number: 0}},
+		Reserved: []workloads.Offer{{InstanceID: "two", Reservation: 8, Number: 0}},
 		Stops: []workloads.Stop{
 			{
-				StartID:     "three",
+				InstanceID:  "three",
 				Reservation: 3,
 				Number:      0,
 				Reason:      "UserRequest",
@@ -90,7 +90,7 @@ func testReport() workloads.Report {
 		Capacity:            workloads.WorkerResources{CPUs: 4, MemoryBytes: 8 << 30, Workloads: 1},
 		Allocatable:         workloads.WorkerResources{CPUs: 2, MemoryBytes: 7 << 30, Workloads: 1},
 		OverheadMemoryBytes: 512 << 20, Complete: true, Control: new(int64(7)), NotReadyReason: "",
-		Starts: []workloads.StartReport{
+		Instances: []workloads.InstanceReport{
 			{
 				ID:          "one",
 				Reservation: 7,
@@ -162,7 +162,7 @@ func TestPreparation(t *testing.T) {
 	t.Parallel()
 
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
-		checkRoute(t, req, http.MethodGet, startPath+"/preparation")
+		checkRoute(t, req, http.MethodGet, instancePath+"/preparation")
 		checkQuery(t, req, map[string]string{"id": workerID, "run": "2", "reservation": "5"})
 		reply(t, writer, `{"workloadID":"workload","image":"alpine","imageDigest":"`+digest+`",
 			"resources":{"vcpus":2,"memory":"2GiB"},"disks":[{"name":"Scratch","size":"4GiB"},
@@ -183,7 +183,7 @@ func TestClaim(t *testing.T) {
 	t.Parallel()
 
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
-		checkRoute(t, req, http.MethodPost, startPath+"/claim")
+		checkRoute(t, req, http.MethodPost, instancePath+"/claim")
 		checkJSON(t, req, `{"id":"worker","run":2,"reservation":5}`)
 		reply(
 			t,
@@ -199,6 +199,7 @@ func TestClaim(t *testing.T) {
 		Receipt: workloads.Receipt{
 			Control: 6, Run: 1, ClaimedAt: at, Deadline: at, ExpiresAt: at, Stopped: true,
 			Command: []string{"printf", "worker ready"}, LLMProfile: "claude-code:primary",
+			StdinContent: nil,
 		},
 		Ended: nil,
 	}
@@ -215,9 +216,10 @@ func TestMessages(t *testing.T) {
 	lost := `{"reason":"Lost","startedAt":"` + stamp + `","finishedAt":"` + stamp + `",
 		"stdout":{"size":8,"missing":true},"stderr":{"size":0,"missing":false}}`
 	payloads := map[string]string{
-		startPath + "/refusal": `{"id":"worker","run":2,"reservation":5,"reason":"ImageNotFound","message":"image missing"}`,
-		startPath + "/outcome": `{"id":"worker","run":2,"reservation":5,"result":` + lost + `}`,
-		startPath + "/end":     `{"id":"worker","run":2,"reservation":5,"creationMarker":true,"result":` + lost + `}`,
+		instancePath + "/refusal": `{"id":"worker","run":2,"reservation":5,"reason":"ImageNotFound",` +
+			`"message":"image missing"}`,
+		instancePath + "/outcome": `{"id":"worker","run":2,"reservation":5,"result":` + lost + `}`,
+		instancePath + "/end":     `{"id":"worker","run":2,"reservation":5,"creationMarker":true,"result":` + lost + `}`,
 	}
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
 		checkRoute(t, req, http.MethodPost, req.URL.Path)
@@ -250,7 +252,7 @@ func TestOutput(t *testing.T) {
 	t.Parallel()
 
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
-		checkRoute(t, req, http.MethodPost, startPath+"/output")
+		checkRoute(t, req, http.MethodPost, instancePath+"/output")
 		checkQuery(t, req, map[string]string{
 			"id":          "worker",
 			"run":         "2",
@@ -269,7 +271,7 @@ func TestOutput(t *testing.T) {
 		reply(t, writer, `{"nextOffset":14,"stop":true}`)
 	})
 	part := workloads.OutputPart{
-		StartID: startID, WorkerID: workerID, Run: 2, Reservation: 5,
+		InstanceID: instanceID, WorkerID: workerID, Run: 2, Reservation: 5,
 		Offset: 9, Stream: workloads.Stderr, Size: 5, Digest: digest,
 	}
 
@@ -337,7 +339,7 @@ func TestFinalRefusal(t *testing.T) {
 }
 
 func testClaim() workloads.Claim {
-	return workloads.Claim{StartID: startID, WorkerID: workerID, Run: 2, Reservation: 5}
+	return workloads.Claim{InstanceID: instanceID, WorkerID: workerID, Run: 2, Reservation: 5}
 }
 
 func withReply(t *testing.T, status int, body string) workerapi.Client {

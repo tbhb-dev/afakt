@@ -15,7 +15,7 @@ import (
 
 // reportNow saves one report of the worker w, and doesn't wait for its answer.
 func reportNow(
-	t *testing.T, store *memory, sequence int, starts ...workloads.StartReport,
+	t *testing.T, store *memory, sequence int, instances ...workloads.InstanceReport,
 ) error {
 	t.Helper()
 
@@ -23,7 +23,7 @@ func reportNow(
 
 	control := store.rows["w"].Control
 	report.ID, report.Run, report.Sequence = "w", 2, sequence
-	report.Complete, report.Control, report.Starts = true, &control, starts
+	report.Complete, report.Control, report.Instances = true, &control, instances
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -33,8 +33,8 @@ func reportNow(
 	return err
 }
 
-func listing(started time.Time, progress *int64) workloads.StartReport {
-	return workloads.StartReport{
+func listing(started time.Time, progress *int64) workloads.InstanceReport {
+	return workloads.InstanceReport{
 		ID:          "s",
 		Reservation: 1,
 		Phase:       workloads.PhasePreparing,
@@ -43,16 +43,16 @@ func listing(started time.Time, progress *int64) workloads.StartReport {
 	}
 }
 
-// A report records the progress of a reserved start without a new revision.
+// A report records the progress of a reserved instance without a new revision.
 func TestReportProgress(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		store := oneStart()
+		store := oneInstance()
 		progress := int64(7)
 
 		err := reportNow(t, store, 2, listing(time.Time{}, &progress))
-		got := store.start("s")
+		got := store.instance("s")
 
 		if err != nil || got.ListedReservation != 1 || *got.Progress != 7 || got.Revision != 0 ||
 			!got.ProgressedAt.Equal(time.Now()) {
@@ -61,12 +61,12 @@ func TestReportProgress(t *testing.T) {
 	})
 }
 
-// A report records the start of a claimed one's main process, and loses a claimed
-// start that it leaves out. An old report says nothing.
+// A report records the instance of a claimed one's main process, and loses a claimed
+// instance that it leaves out. An old report says nothing.
 func TestReportClaimed(t *testing.T) {
 	t.Parallel()
 
-	store := oneStart()
+	store := oneInstance()
 
 	_, err := claims(store).Claim(t.Context(), holder())
 	if err != nil {
@@ -76,21 +76,21 @@ func TestReportClaimed(t *testing.T) {
 	started := time.Unix(5, 0)
 
 	err = reportNow(t, store, 2, listing(started, nil))
-	if err != nil || !store.start("s").StartedAt.Equal(started) {
-		t.Errorf("%v, %+v", err, store.start("s").Start)
+	if err != nil || !store.instance("s").StartedAt.Equal(started) {
+		t.Errorf("%v, %+v", err, store.instance("s").Instance)
 	}
 
 	err = reportNow(t, store, 1)
-	if err != nil || store.start("s").State != workloads.StartClaimed {
+	if err != nil || store.instance("s").State != workloads.InstanceClaimed {
 		t.Errorf("an old report: %v", err)
 	}
 
 	err = reportNow(t, store, 3)
-	got := store.start("s")
+	got := store.instance("s")
 
-	if err != nil || got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeLost ||
+	if err != nil || got.State != workloads.InstanceEnded || got.Outcome != workloads.OutcomeLost ||
 		!got.OutputMissing {
-		t.Errorf("%v, %+v", err, got.Start)
+		t.Errorf("%v, %+v", err, got.Instance)
 	}
 
 	assertInOrder(t, store)
@@ -101,9 +101,9 @@ func TestReportFails(t *testing.T) {
 	t.Parallel()
 
 	for _, fails := range []string{
-		"LockOrRegisterWorker", "SaveWorker", "OpenStarts", callLockWorkload, callLockStart, callSaveStart,
+		"LockOrRegisterWorker", "SaveWorker", "OpenInstances", callLockWorkload, callLockInstance, callSaveInstance,
 	} {
-		store := oneStart()
+		store := oneInstance()
 
 		_, err := claims(store).Claim(t.Context(), holder())
 		if err != nil {
@@ -113,13 +113,13 @@ func TestReportFails(t *testing.T) {
 		store.fail = fails
 
 		err = reportNow(t, store, 2)
-		if !errors.Is(err, errDown) || store.start("s").State != workloads.StartClaimed ||
+		if !errors.Is(err, errDown) || store.instance("s").State != workloads.InstanceClaimed ||
 			store.rows["w"].Sequence != 1 {
 			t.Errorf("failing %s: %v", fails, err)
 		}
 	}
 
-	store := oneStart()
+	store := oneInstance()
 	store.fail = "SaveProgress"
 
 	err := reportNow(t, store, 2, listing(time.Time{}, nil))
@@ -138,17 +138,17 @@ func TestReportFails(t *testing.T) {
 }
 
 // An answer to an older report than the saved one says that it's replaced, and
-// one with an unknown start tells the worker to remove it.
+// one with an unknown instance tells the worker to remove it.
 func TestAnswer(t *testing.T) {
 	t.Parallel()
 
-	store := oneStart()
+	store := oneInstance()
 	service := reportService(store)
 
 	var report workloads.Report
 
 	report.ID, report.Run, report.Sequence = "w", 2, 1
-	report.Starts = []workloads.StartReport{
+	report.Instances = []workloads.InstanceReport{
 		{
 			ID:          "t",
 			Reservation: 3,
@@ -160,7 +160,7 @@ func TestAnswer(t *testing.T) {
 
 	answer, err := service.Answer(t.Context(), report)
 	if err != nil || len(answer.Stops) != 1 || !answer.Stops[0].Unknown ||
-		answer.Stops[0].StartID != "t" {
+		answer.Stops[0].InstanceID != "t" {
 		t.Errorf("got %+v, %v", answer, err)
 	}
 
@@ -171,7 +171,7 @@ func TestAnswer(t *testing.T) {
 		t.Errorf("an older report got %+v, %v", answer, err)
 	}
 
-	for _, fails := range []string{callLockWorker, "OpenStarts"} {
+	for _, fails := range []string{callLockWorker, "OpenInstances"} {
 		store.fail, report.Sequence = fails, 1
 
 		_, err = service.Answer(t.Context(), report)
@@ -181,72 +181,69 @@ func TestAnswer(t *testing.T) {
 	}
 }
 
-// A stop ends a start without a claim at once, and a failed one says why.
-func TestStopStart(t *testing.T) {
+// A stop ends an instance without a claim at once, and a failed one says why.
+func TestStopInstance(t *testing.T) {
 	t.Parallel()
 
-	store := oneStart()
+	store := oneInstance()
 	service := reportService(store)
 
-	err := service.StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
-	got := store.start("s")
+	err := service.StopInstance(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
+	got := store.instance("s")
 
-	if err != nil || got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeStopped {
-		t.Fatalf("%v, %+v", err, got.Start)
+	if err != nil || got.State != workloads.InstanceEnded ||
+		got.Outcome != workloads.OutcomeStopped {
+		t.Fatalf("%v, %+v", err, got.Instance)
 	}
 
-	err = service.StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
-	if err != nil || store.start("s").Revision != got.Revision {
+	err = service.StopInstance(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
+	if err != nil || store.instance("s").Revision != got.Revision {
 		t.Errorf("repeated: %v", err)
 	}
 
-	err = service.StopStart(t.Context(), otherName, "a", "s", workloads.Terminate, time.Second)
+	err = service.StopInstance(t.Context(), otherName, "a", "s", workloads.Terminate, time.Second)
 	if !errors.Is(err, workloads.ErrWorkloadNotFound) {
 		t.Errorf("another project: %v", err)
 	}
 
-	for _, fails := range []string{"ReadStart", callLockWorker, callLockWorkload, callLockStart, callSaveStart} {
-		store := oneStart()
+	for _, fails := range []string{"ReadInstance", callLockWorker, callLockWorkload, callLockInstance, callSaveInstance} {
+		store := oneInstance()
 		store.fail = fails
 
-		err = reportService(
-			store,
-		).StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
-		if !errors.Is(err, errDown) || store.start("s").State != workloads.StartReserved {
+		err = reportService(store).StopInstance(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
+		if !errors.Is(err, errDown) || store.instance("s").State != workloads.InstanceReserved {
 			t.Errorf("failing %s: %v", fails, err)
 		}
 	}
 }
 
-// moved is a store whose start gets another worker before its locks are held.
+// moved is a store whose instance gets another worker before its locks are held.
 type moved struct {
 	*memory
 
 	times int
 }
 
-func (m *moved) ReadStart(
+func (m *moved) ReadInstance(
 	ctx context.Context, project, workload, id string,
-) (workloads.Start, error) {
-	start, err := m.memory.ReadStart(ctx, project, workload, id)
+) (workloads.Instance, error) {
+	instance, err := m.memory.ReadInstance(ctx, project, workload, id)
 	if m.times > 0 {
 		m.times--
-		start.WorkerID = "x"
+		instance.WorkerID = "x"
 	}
 
-	return start, err
+	return instance, err
 }
 
-// Liveness: a stop takes its locks again if the start got another worker meanwhile.
-func TestStopStartMoved(t *testing.T) {
+// Liveness: a stop takes its locks again if the instance got another worker meanwhile.
+func TestStopInstanceMoved(t *testing.T) {
 	t.Parallel()
 
-	store := &moved{oneStart(), 2}
+	store := &moved{oneInstance(), 2}
 
-	err := reportService(
-		store,
-	).StopStart(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
-	if err != nil || store.times != 0 || store.start("s").State != workloads.StartEnded {
+	err := reportService(store).StopInstance(t.Context(), projectID, "a", "s", workloads.Terminate, time.Second)
+	if err != nil || store.times != 0 || store.instance("s").State != workloads.InstanceEnded {
 		t.Errorf("%v after %d more reads", err, store.times)
 	}
 }

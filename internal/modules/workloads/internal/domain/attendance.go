@@ -39,7 +39,7 @@ func (a *Attendance) Heard(id string) { delete(a.silent, id) }
 // [ClientSilence]. open has every instance with an attending client that nobody
 // has ended or stopped. An instance without a worker yet counts too. After a
 // computer's sleep, every count starts anew.
-func (a *Attendance) Look(now time.Time, open []StartRecord) []StartRecord {
+func (a *Attendance) Look(now time.Time, open []InstanceRecord) []InstanceRecord {
 	// The monotonic clock stands still during a sleep, so this reads the wall clock.
 	gap := now.Round(0).Sub(a.looked.Round(0))
 	if a.looked.IsZero() || gap < 0 || gap > sleptAfter {
@@ -48,7 +48,7 @@ func (a *Attendance) Look(now time.Time, open []StartRecord) []StartRecord {
 
 	a.looked = now
 
-	var abandoned []StartRecord
+	var abandoned []InstanceRecord
 
 	silent := make(map[string]time.Duration, len(open))
 
@@ -71,7 +71,7 @@ func (a *Attendance) Look(now time.Time, open []StartRecord) []StartRecord {
 
 // connected says whether the server has a connection to the worker of an
 // instance that has one.
-func connected(instance StartRecord, now time.Time) bool {
-	return instance.State != workloads.StartClaimed && instance.State != workloads.StartReserved ||
+func connected(instance InstanceRecord, now time.Time) bool {
+	return instance.State != workloads.InstanceClaimed && instance.State != workloads.InstanceReserved ||
 		now.Sub(instance.WorkerReportedAt) <= connectedFor
 }

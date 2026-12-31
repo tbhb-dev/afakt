@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A new worker token.
+type: object
+additionalProperties: false
+required: [id, createdAt, expiresAt, token]
+properties:
+  id: {description: The token's ID., type: string, maxLength: 64}
+  createdAt: {description: "When somebody created it, in RFC 3339.", type: string, maxLength: 32}
+  expiresAt: {description: "When it ends, in RFC 3339.", type: string, maxLength: 32}
+  token:
+    description: The string to paste on the worker's computer. It's a secret, and no other answer has it.
+    type: string
+    maxLength: 16384

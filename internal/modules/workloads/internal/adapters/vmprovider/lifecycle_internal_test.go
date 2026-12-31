@@ -27,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
@@ -36,17 +37,6 @@ const (
 	fixtureProfile   = "claude-code:main"
 	fixtureBootError = "fixture supervisor ends before sign-in"
 )
-
-type fixtureDriver struct {
-	hypervisor.None
-
-	machine *endingVM
-}
-
-//nolint:ireturn // The fixture implements the VM provider's driver contract.
-func (f fixtureDriver) Start(context.Context, workloads.Machine) (hypervisor.VM, error) {
-	return f.machine, nil
-}
 
 type fixtureSession struct {
 	standIn
@@ -80,11 +70,11 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
 
-	provider, start := claimedStart(t, time.Time{})
+	provider, instance := claimedInstance(t, time.Time{})
 	provider.Sockets = "sockets"
 
-	plan := claimedBootPlan(t, start, provider.controlSocket(start.Dir))
-	t.Chdir(start.Dir)
+	plan := claimedBootPlan(t, instance, provider.controlSocket(instance.Dir))
+	t.Chdir(instance.Dir)
 
 	input, err := os.Open("spec")
 	if err != nil {
@@ -97,7 +87,7 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	t.Cleanup(func() { os.Stdin = oldInput; _ = input.Close() })
 
 	machine := newEndingVM()
-	started, stopped, signaled := serveFixture(t, start.Dir, machine)
+	started, stopped, signaled := serveFixture(t, instance.Dir, machine)
 
 	client := new(guest)
 	client.dir, client.key = t.TempDir(), plan.Key
@@ -108,13 +98,13 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	checkClaim(ctx, t, started, start.StartID)
+	checkClaim(ctx, t, started, instance.InstanceID)
 	checkRestoredSocket(ctx, t, client)
 
 	// The test process cannot be a signal target if the stop falls back.
-	remove(t, start.Dir, processRecord)
+	remove(t, instance.Dir, processRecord)
 
-	err = provider.Stop(ctx, start, workloads.Terminate, time.Second)
+	err = provider.Stop(ctx, instance, workloads.Terminate, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,12 +112,13 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	checkStopped(ctx, t, machine, stopped, signaled)
 }
 
-func checkClaim(ctx context.Context, t *testing.T, started <-chan Boot, startID string) {
+func checkClaim(ctx context.Context, t *testing.T, started <-chan Boot, instanceID string) {
 	t.Helper()
 
 	select {
 	case got := <-started:
-		if got.Claim.StartID != startID || !slices.Equal(got.Receipt.Command, []string{"make"}) {
+		if got.Claim.InstanceID != instanceID ||
+			!slices.Equal(got.Receipt.Command, []string{"make"}) {
 			t.Fatalf("the supervisor got a different claim: %+v", got.Claim)
 		}
 	case <-ctx.Done():
@@ -172,10 +163,10 @@ func requireUnixFixture(t *testing.T) {
 	}
 }
 
-func claimedBootPlan(t *testing.T, start workloads.Folder, socket string) boot {
+func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boot {
 	t.Helper()
 
-	ready, err := readDue(start)
+	ready, err := readDue(instance)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,14 +187,14 @@ func claimedBootPlan(t *testing.T, start workloads.Folder, socket string) boot {
 		write(t, plan.Assets, file, "")
 	}
 
-	write(t, start.Dir, imageSettings, "{}")
+	write(t, instance.Dir, imageSettings, "{}")
 
 	err = errors.Join(
 		os.MkdirAll(filepath.Join(plan.Assets, "oci", "blobs"), privateDir),
 		PrepareDisks(plan.Assets),
-		writeBoot(start.Dir, plan),
-		writeRecord(atomicfile.Writer{Fail: nil}, start.Dir, attemptRecord,
-			marked{ManagedStart: ready.intent.ManagedStart, Boot: "fixture"}),
+		writeBoot(instance.Dir, plan),
+		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord,
+			attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Run: 1}),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -230,17 +221,17 @@ func serveFixture(
 		return nil, nil, nil
 	}
 
-	supervise := func(_ context.Context, start Boot) (Session, error) {
-		start.SignedIn()
+	supervise := func(_ context.Context, instance Boot) (Session, error) {
+		instance.SignedIn()
 
-		err := start.Created()
+		err := instance.Created()
 		if err != nil {
 			return nil, err
 		}
 
-		start.Ran()
+		instance.Ran()
 
-		started <- start
+		started <- instance
 
 		guest := guestThat(func(context.Context) error {
 			machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
@@ -248,7 +239,7 @@ func serveFixture(
 			return nil
 		})
 
-		return fixtureSession{standIn: guest, exited: start.Exited, signaled: signaled}, nil
+		return fixtureSession{standIn: guest, exited: instance.Exited, signaled: signaled}, nil
 	}
 
 	go func() {
@@ -256,7 +247,7 @@ func serveFixture(
 		defer func() { _ = lock.Unlock() }()
 
 		stopped <- serve(stopping, supervise, func(string) hypervisor.Driver {
-			return fixtureDriver{None: hypervisor.None{}, machine: machine}
+			return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
 		})
 	}()
 
@@ -354,12 +345,12 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	start := onlyStart(t, provider)
+	instance := onlyInstance(t, provider)
 
 	answer := aReceipt(time.Time{})
 	answer.Receipt.LLMProfile = fixtureProfile
 
-	err = provider.Received(start, answer)
+	err = provider.Received(instance, answer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +358,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err = provider.RunStart(ctx, start, free)
+	err = provider.RunInstance(ctx, instance, 1, free)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("start = %v, want %v", err, workloads.ErrStopped)
 	}
@@ -379,12 +370,12 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 
 	t.Cleanup(func() { _ = log.Close() })
 
-	data, err := log.ReadFile(filepath.Base(provider.failedLog(start.Dir)))
+	data, err := log.ReadFile(filepath.Base(provider.failedLog(instance.Dir)))
 	if err != nil || string(data) != fixtureBootError+"\n" {
 		t.Fatalf("failure log = %q, %v", data, err)
 	}
 
-	if reason := storedCause(t, start.Dir); reason != workloads.BootFailedReason {
+	if reason := storedCause(t, instance.Dir); reason != workloads.BootFailedReason {
 		t.Errorf("cause = %q, want %q", reason, workloads.BootFailedReason)
 	}
 }
@@ -555,24 +546,24 @@ func TestStopStaleProcessRecord(t *testing.T) {
 	t.Parallel()
 	requireUnixFixture(t)
 
-	provider, start := claimedStart(t, time.Time{})
+	provider, instance := claimedInstance(t, time.Time{})
 	provider.Sockets = t.TempDir()
 
-	hold(t, start.Dir)
+	hold(t, instance.Dir)
 
 	var plan boot
 
 	plan.Managed = true
 	plan.Key = make([]byte, control.KeySize)
-	plan.Socket = provider.controlSocket(start.Dir)
-	plan.Spec.Labels = map[string]string{idLabel: start.WorkloadID}
+	plan.Socket = provider.controlSocket(instance.Dir)
+	plan.Spec.Labels = map[string]string{idLabel: instance.WorkloadID}
 
 	err := os.MkdirAll(filepath.Dir(plan.Socket), privateDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = writeBoot(start.Dir, plan)
+	err = writeBoot(instance.Dir, plan)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,9 +571,9 @@ func TestStopStaleProcessRecord(t *testing.T) {
 	silentControlSocket(t, plan.Socket, nil, nil)
 
 	cmd, stdin, out := spawnCat(t)
-	write(t, start.Dir, processRecord, strconv.Itoa(cmd.Process.Pid)+" stale\n")
+	write(t, instance.Dir, processRecord, strconv.Itoa(cmd.Process.Pid)+" stale\n")
 
-	err = provider.Stop(t.Context(), start, workloads.Terminate, time.Second)
+	err = provider.Stop(t.Context(), instance, workloads.Terminate, time.Second)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("Stop() = %v, want %v", err, workloads.ErrStopped)
 	}
@@ -730,17 +721,17 @@ func TestStopEndedGuestAndMissingKey(t *testing.T) {
 func TestStopWithoutBootOrHeldLock(t *testing.T) {
 	t.Parallel()
 
-	provider, start := claimedStart(t, time.Time{})
+	provider, instance := claimedInstance(t, time.Time{})
 
-	err := provider.Stop(t.Context(), start, workloads.Terminate, 0)
+	err := provider.Stop(t.Context(), instance, workloads.Terminate, 0)
 	if err != nil {
 		t.Fatalf("Stop without held lock = %v", err)
 	}
 
-	hold(t, start.Dir)
-	remove(t, start.Dir, "spec")
+	hold(t, instance.Dir)
+	remove(t, instance.Dir, "spec")
 
-	err = provider.Stop(t.Context(), start, workloads.Terminate, 0)
+	err = provider.Stop(t.Context(), instance, workloads.Terminate, 0)
 	if err != nil {
 		t.Fatalf("Stop without boot record = %v", err)
 	}

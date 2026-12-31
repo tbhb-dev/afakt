@@ -14,11 +14,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/actions"
 	"go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
+	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 )
@@ -38,7 +41,11 @@ func (l *auditLog) AppendSecretAudit(_ context.Context, entry audit.Entry) error
 	return nil
 }
 
-func (*auditLog) HasSecretCreation(context.Context, string) (bool, error) { return false, nil }
+func (l *auditLog) HasSecretCreation(_ context.Context, secretID string) (bool, error) {
+	return slices.ContainsFunc(l.entries, func(entry audit.Entry) bool {
+		return entry.Action == actions.Created() && entry.SecretID == secretID
+	}), nil
+}
 
 // serverLock is the server's lock, which it has until err says otherwise.
 type serverLock struct{ err error }
@@ -98,7 +105,13 @@ func (s server) deps(t *testing.T) afaktserver.Deps {
 func (s server) start(t *testing.T) *afaktserver.Module {
 	t.Helper()
 
-	module, err := afaktserver.New(s.deps(t))
+	return started(t, s.deps(t))
+}
+
+func started(t *testing.T, deps afaktserver.Deps) *afaktserver.Module {
+	t.Helper()
+
+	module, err := afaktserver.New(deps)
 	if err != nil || module == nil {
 		t.Fatal(err)
 
@@ -180,6 +193,63 @@ func TestWorkloadGetsAStoredToken(t *testing.T) {
 	}
 }
 
+// checkOnlyServerKey expects the orphan gone, and one key of the deployment left.
+func checkOnlyServerKey(t *testing.T, module *afaktserver.Module, orphan, deployment string) {
+	t.Helper()
+
+	left := module.Items(t, "")
+	if slices.Contains(left, orphan) || len(left) != 1 || !strings.Contains(left[0], deployment) {
+		t.Errorf("after the second start: %q", left)
+	}
+}
+
+// The second start deletes what an interrupted create left, and keeps the server's key,
+// which has no record of a secret either.
+func TestServerKeyStaysOverARestart(t *testing.T) {
+	t.Parallel()
+
+	server := newServer(t)
+	module := server.start(t)
+	ctx := t.Context()
+
+	err := module.ForIdentity().WriteServerKey(ctx, "authority", secrets.NewBytes([]byte(madeUp)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// An interrupted create leaves the audit entry and the value, and no record.
+	var entry audit.Entry
+
+	entry.Action, entry.SecretID = actions.Created(), secrets.NewID(time.Now(), idbytes.New())
+	deployment, orphan := module.LeaveOrphan(t, entry.SecretID)
+
+	deps := server.deps(t)
+	deps.Audit = &auditLog{[]audit.Entry{entry}}
+
+	again := started(t, deps)
+	checkOnlyServerKey(t, again, orphan, deployment)
+
+	key, err := again.ForIdentity().ReadServerKey(ctx, "authority")
+	if err != nil || string(key.Reveal()) != madeUp {
+		t.Errorf("the server's key after the second start: %v", err)
+	}
+
+	if strings.Contains(server.log.String(), "secret value") ||
+		strings.Contains(server.log.String(), "recovery incomplete") {
+		t.Error("the second start saw the server's key:", server.log)
+	}
+
+	names, err := again.ForIdentity().ListServerKeys(ctx)
+	if err != nil || !slices.Equal(names, []string{"authority"}) {
+		t.Errorf("ListServerKeys() = %q, %v", names, err)
+	}
+
+	err = again.ForIdentity().DeleteServerKey(ctx, "authority")
+	if err != nil || len(again.Items(t, "")) != 0 {
+		t.Errorf("DeleteServerKey() = %v", err)
+	}
+}
+
 func TestCreateLooksAtTheFormOfAToken(t *testing.T) {
 	t.Parallel()
 
@@ -250,10 +320,14 @@ func TestBeforeStart(t *testing.T) {
 	_, readErr := module.ForGateway().ReadSecret(t.Context(), "id")
 	_, grantErr := module.ForGateway().GrantForProfile(t.Context(), "id")
 	_, workloadErr := module.ForWorkloads().GrantWorkload(t.Context(), project, nil)
+	_, keyErr := module.ForIdentity().ReadServerKey(t.Context(), "authority")
+	_, listErr := module.ForIdentity().ListServerKeys(t.Context())
 
 	for _, err := range []error{
 		readErr, grantErr, workloadErr, module.ForGateway().Refresh(t.Context(), "id", 1),
-		module.Run(t.Context()),
+		module.Run(t.Context()), keyErr, listErr,
+		module.ForIdentity().WriteServerKey(t.Context(), "authority", secrets.Bytes{}),
+		module.ForIdentity().DeleteServerKey(t.Context(), "authority"),
 	} {
 		if !errors.Is(err, secrets.ErrSecretStoreUnavailable) {
 			t.Errorf("before the start: %v", err)

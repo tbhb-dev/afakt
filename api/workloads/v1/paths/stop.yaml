@@ -3,24 +3,24 @@
 
 ---
 post:
-  operationId: stopWorkloadStart
-  summary: Stop one start of a workload. The mark stays, and a second stop can only shorten the time until KILL.
-    A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
+  operationId: stopWorkloadInstance
+  summary: Stop one instance of a workload. The mark stays, and a second stop can only shorten the time until KILL.
+    An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
   parameters:
     - {$ref: ../parameters/WorkloadID.yaml}
-    - {$ref: ../parameters/StartID.yaml}
+    - {$ref: ../parameters/InstanceID.yaml}
   requestBody:
     required: false
-    description: How the start stops. An empty body takes the defaults. The entire request body is limited to 1 KiB.
+    description: How the instance stops. An empty body takes the defaults. The entire request body is limited to 1 KiB.
     content:
       application/json:
         schema: {$ref: ../schemas/WorkloadStopRequest.yaml}
   responses:
     '200':
-      description: The start as it is now.
+      description: The instance as it is now.
       content:
         application/json:
-          schema: {$ref: ../schemas/WorkloadStart.yaml}
+          schema: {$ref: ../schemas/WorkloadInstance.yaml}
     '400': {$ref: ../../../common/v1/responses/Problem.yaml, description: 'InvalidRequest: an ID or the body is
         invalid.'}
     '403':
@@ -28,7 +28,7 @@ post:
       description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'NotFound: no such start of this workload in the project.'
+      description: 'NotFound: no such instance of this workload in the project.'
     '500':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InternalError: the server failed, such as on a write to its database.'

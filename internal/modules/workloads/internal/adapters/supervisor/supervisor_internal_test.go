@@ -63,6 +63,8 @@ func TestMain(m *testing.M) {
 		run = githubProxy
 	case supervisorFixture:
 		run = runFixtureParent
+	case restartFixture:
+		run = runRestartSupervisor
 	default:
 		os.Exit(m.Run())
 	}
@@ -100,10 +102,10 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 	t.Parallel()
 
 	ctx, fixture := newWorld(t, realProxy)
-	start := fixture.start(ctx, http.StatusOK)
-	start.Receipt.LLMProfile = ""
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Receipt.LLMProfile = ""
 
-	booted, err := fixture.supervisor.Supervise(ctx, start)
+	booted, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || booted == nil {
 		t.Fatal(err)
 
@@ -119,7 +121,7 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 		return
 	}
 
-	if !slices.Equal(create.Args, start.Receipt.Command) {
+	if !slices.Equal(create.Args, instance.Receipt.Command) {
 		t.Fatal("the guest did not receive the claimed command")
 	}
 
@@ -132,11 +134,11 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	t.Helper()
 
 	ctx, fixture := newWorld(t, proxy)
-	start := fixture.start(ctx, http.StatusOK)
+	instance := fixture.instance(ctx, http.StatusOK)
 	exits := make(chan int, 1)
-	start.Exited = func(code int) { exits <- code }
+	instance.Exited = func(code int) { exits <- code }
 
-	got, err := fixture.supervisor.Supervise(ctx, start)
+	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
 		t.Fatal(err)
 
@@ -157,7 +159,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 		return
 	}
 
-	verifyContainer(t, *create, start.Receipt)
+	verifyContainer(t, *create, instance.Receipt)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -227,19 +229,19 @@ func TestSuperviseRefusesStart(t *testing.T) {
 		want    string
 	}{
 		{"stop in the server", http.StatusConflict, false, "HTTP 409"},
-		{"stop in the receipt", http.StatusOK, true, "claimed start has a stop"},
+		{"stop in the receipt", http.StatusOK, true, "claimed instance has a stop"},
 		{"incomplete credentials", http.StatusCreated, false, "HTTP 201"},
 	} {
 		t.Run(variant.name, func(t *testing.T) {
 			t.Parallel()
 
 			ctx, fixture := newWorld(t, realProxy)
-			start := fixture.start(ctx, variant.status)
-			start.Receipt.Stopped = variant.stopped
-			listener := &observedListener{Listener: start.Guest, accepts: 0}
-			start.Guest = listener
+			instance := fixture.instance(ctx, variant.status)
+			instance.Receipt.Stopped = variant.stopped
+			listener := &observedListener{Listener: instance.Guest, accepts: 0}
+			instance.Guest = listener
 
-			sessionState, err := fixture.supervisor.Supervise(ctx, start)
+			sessionState, err := fixture.supervisor.Supervise(ctx, instance)
 			if sessionState != nil {
 				t.Cleanup(sessionState.Close)
 			}
@@ -339,6 +341,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			created:     make(chan workloads.GuestContainer, 1),
 			exited:      make(chan struct{}),
 			output:      new(testOutput),
+			input:       new(testInput),
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
 		},
@@ -347,7 +350,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 	}
 }
 
-func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
+func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot {
 	fixture.t.Helper()
 
 	guest := localSocket(ctx, fixture.t, "guest")
@@ -367,7 +370,7 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 	return vmprovider.Boot{
 		ID: "wl_1",
 		Claim: workloads.Claim{
-			StartID:     "start-1",
+			InstanceID:  "instance-1",
 			WorkerID:    "worker-1",
 			Run:         13,
 			Reservation: 31,
@@ -375,6 +378,7 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 		Guest:        guest,
 		Identity:     fixture.host,
 		Create:       containerCreate(),
+		Input:        nil,
 		AllowPrivate: nil,
 		Model:        nil,
 		SignedIn:     nil,
@@ -391,6 +395,8 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
+
+			StdinContent: nil,
 		},
 		ServerSocket: server.Addr().String(),
 	}
@@ -433,7 +439,7 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 
 	link.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
-		case "/v1/starts/start-1/credentials":
+		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
@@ -576,6 +582,7 @@ type testGuest struct {
 	created     chan workloads.GuestContainer
 	exited      chan struct{}
 	output      *testOutput
+	input       *testInput
 	connections chan *testConnection
 	accepted    chan *testConnection
 }
@@ -583,7 +590,7 @@ type testGuest struct {
 func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
 	var process testProcess
 
-	process.exited = g.exited
+	process.exited, process.input = g.exited, g.input
 
 	return workloads.GuestTask{Process: process, Output: g.output}, nil
 }
@@ -893,9 +900,21 @@ func (d fixtureDialer) Dial(
 func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certificate {
 	t.Helper()
 
-	public, key, err := ed25519.GenerateKey(rand.Reader)
+	identity, err := newCertificate(name, usage)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	return identity
+}
+
+// newCertificate is [certificate] for a fixture that runs as its own program.
+func newCertificate(name string, usage x509.ExtKeyUsage) (tls.Certificate, error) {
+	var identity tls.Certificate
+
+	public, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return identity, fmt.Errorf("make a key: %w", err)
 	}
 
 	cert := new(x509.Certificate)
@@ -909,14 +928,12 @@ func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certific
 
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, public, key)
 	if err != nil {
-		t.Fatal(err)
+		return identity, fmt.Errorf("sign a certificate: %w", err)
 	}
-
-	var identity tls.Certificate
 
 	identity.Certificate, identity.PrivateKey = [][]byte{der}, key
 
-	return identity
+	return identity, nil
 }
 
 func (fixture *world) noSecretInProcess(pid int) {

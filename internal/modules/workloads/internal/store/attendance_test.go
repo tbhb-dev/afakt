@@ -68,8 +68,8 @@ func TestAbandonedInstanceStops(t *testing.T) {
 	kept := createAttended(t, reports, "kept", true)
 	alone := createAttended(t, reports, "alone", false)
 
-	state := func(created workloads.CreatedWorkload) workloads.Start {
-		got, err := records.ReadStart(t.Context(), useProject, created.WorkloadID, created.StartID)
+	state := func(created workloads.CreatedWorkload) workloads.Instance {
+		got, err := records.ReadInstance(t.Context(), useProject, created.WorkloadID, created.InstanceID)
 		noError(t, err)
 
 		return got
@@ -79,7 +79,7 @@ func TestAbandonedInstanceStops(t *testing.T) {
 
 	for second := range 45 {
 		if second%5 == 0 {
-			reports.Attend(kept.StartID)
+			reports.Attend(kept.InstanceID)
 		}
 
 		noError(t, reports.StopAbandoned(t.Context(), slog.New(slog.DiscardHandler), now))
@@ -96,7 +96,7 @@ func TestAbandonedInstanceStops(t *testing.T) {
 		if got := state(
 			created,
 		); !got.StopRequestedAt.IsZero() ||
-			got.State == workloads.StartEnded {
+			got.State == workloads.InstanceEnded {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}

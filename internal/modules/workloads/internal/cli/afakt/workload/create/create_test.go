@@ -140,7 +140,7 @@ func (f *fakeServer) CreateWorkloadWithResponse(
 	if !f.noAnswer {
 		created := new(workloads.Workload)
 		created.Id = "workload_0123456789abcdefghjkmnpqrs"
-		created.FirstStartID = "workload_start_0123456789abcdefghjkmnpqrs"
+		created.FirstInstanceID = "workload_instance_0123456789abcdefghjkmnpqrs"
 		created.Spec = body
 		created.State = workloads.WorkloadStateWaiting
 		resp.JSON201 = created
@@ -158,7 +158,7 @@ func TestRun(t *testing.T) {
 		server := new(fakeServer)
 
 		err := create.Run(t.Context(), server, create.Request{
-			Image: testImage, VCPUs: 2, Memory: "4GiB",
+			Image: testImage, VCPUs: 2, Memory: "4GiB", StdinContent: nil,
 			LLMProfile: testProfile, GitHubToken: testSecretName,
 			Command: []string{"/bin/agent", "--flag"}, Format: format, Out: &out,
 		})

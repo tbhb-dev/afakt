@@ -18,25 +18,26 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
-// errNotDue means that the start mustn't boot now.
-var errNotDue = errors.New("the start isn't due to boot")
+// errNotDue means that the instance mustn't boot now.
+var errNotDue = errors.New("the instance isn't due to boot")
 
-// due is what a start that's due to boot has on the disk.
+// due is what an instance that's due to boot has on the disk.
 type due struct {
 	intent intent
 	claim  claimed
 }
 
-// bootOnce boots the start with launch, unless it isn't due. It holds the
+// bootOnce boots the instance with launch, unless it isn't due. It holds the
 // folder's lock from the checks on, and launch takes that over. Before launch,
-// it stores the attempt, so that the start never boots again. A boot that fails
-// before the marker ends the start as failed, unless ctx has ended: then the
-// worker stops, and the start ends without another boot.
+// it stores the attempt, with the run of the worker's program that boots, so that
+// the instance never boots again. A boot that fails
+// before the marker ends the instance as failed, unless ctx has ended: then the
+// worker stops, and the instance ends without another boot.
 func (p Provider) bootOnce(
-	ctx context.Context, start workloads.Folder, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
 	launch func(context.Context, workloads.Folder, *files.Lock, due) error,
 ) error {
-	lock, taken, err := takeFolder(start.Dir)
+	lock, taken, err := takeFolder(instance.Dir)
 	if !taken {
 		return err
 	}
@@ -49,7 +50,7 @@ func (p Provider) bootOnce(
 		}
 	}()
 
-	ready, err := p.check(ctx, start, room)
+	ready, err := p.check(ctx, instance, room)
 	if errors.Is(err, errNotDue) {
 		return nil
 	}
@@ -58,15 +59,15 @@ func (p Provider) bootOnce(
 		return err
 	}
 
-	err = writeRecord(p.records, start.Dir, attemptRecord,
-		marked{ManagedStart: ready.intent.ManagedStart, Boot: rand.Text()})
+	err = writeRecord(p.records, instance.Dir, attemptRecord,
+		attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: rand.Text(), Run: run})
 	if err != nil {
 		return err
 	}
 
 	passed = true
 
-	err = launch(ctx, start, lock, ready)
+	err = launch(ctx, instance, lock, ready)
 	if errors.Is(err, errNotDue) {
 		return nil // The reason to end is stored.
 	}
@@ -75,7 +76,7 @@ func (p Provider) bootOnce(
 		return err
 	}
 
-	return errors.Join(err, p.bootFailed(start, err))
+	return errors.Join(err, p.bootFailed(instance, err))
 }
 
 // takeFolder locks the folder dir for a boot, and says whether it did. One that
@@ -94,8 +95,8 @@ func takeFolder(dir string) (*files.Lock, bool, error) {
 }
 
 // bootFailed stores why a boot failed, unless a command may have run.
-func (p Provider) bootFailed(start workloads.Folder, failure error) error {
-	marker, err := readRecord(start.Dir, markerRecord, new(marked))
+func (p Provider) bootFailed(instance workloads.Folder, failure error) error {
+	marker, err := readRecord(instance.Dir, markerRecord, new(marked))
 	if err != nil || marker {
 		return err
 	}
@@ -105,7 +106,7 @@ func (p Provider) bootFailed(start workloads.Folder, failure error) error {
 		reason = workloads.ImageReason
 	}
 
-	return p.Cause(start, workloads.Cause{
+	return p.Cause(instance, workloads.Cause{
 		Reason: reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace,
 	})
 }
@@ -114,51 +115,51 @@ func (p Provider) bootFailed(start workloads.Folder, failure error) error {
 // stored attempt, a stop, the deadline and the room. It fails with errNotDue if
 // one does, and stores the reason of a limit that's over.
 func (p Provider) check(
-	ctx context.Context, start workloads.Folder, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
 ) (due, error) {
-	ready, err := readDue(start)
+	ready, err := readDue(instance)
 	if err != nil {
 		return ready, err
 	}
 
-	err = p.inTime(start, ready.claim)
+	err = p.inTime(instance, ready.claim)
 	if err != nil {
 		return ready, err
 	}
 
-	if !room(ctx) || p.machineElsewhere(ctx, start.Dir) {
+	if !room(ctx) || p.machineElsewhere(ctx, instance.Dir) {
 		return ready, errNotDue
 	}
 
 	return ready, nil
 }
 
-// readDue reads the records of a start that may boot: one with its intent and a
+// readDue reads the records of an instance that may boot: one with its intent and a
 // receipt without a stop, and nothing of a boot or of an end.
-func readDue(start workloads.Folder) (due, error) {
+func readDue(instance workloads.Folder) (due, error) {
 	var ready due
 
-	identity, err := startOf(start)
+	identity, err := instanceOf(instance)
 	if err != nil {
 		return ready, err
 	}
 
-	_, err = readRecord(start.Dir, startRecord, &ready.intent)
+	_, err = readRecord(instance.Dir, instanceRecord, &ready.intent)
 	if err != nil {
 		return ready, err
 	}
 
-	received, err := readRecord(start.Dir, claimRecord, &ready.claim)
+	received, err := readRecord(instance.Dir, claimRecord, &ready.claim)
 	if err != nil {
 		return ready, err
 	}
 
-	if !received || ready.claim.ManagedStart != identity || ready.claim.Ended != "" ||
+	if !received || ready.claim.ManagedInstance != identity || ready.claim.Ended != "" ||
 		ready.claim.Stopped {
 		return ready, errNotDue
 	}
 
-	return ready, absent(start.Dir, attemptRecord, markerRecord, causeRecord)
+	return ready, absent(instance.Dir, attemptRecord, markerRecord, causeRecord)
 }
 
 // absent fails with errNotDue if the folder has one of the records, which are of
@@ -178,9 +179,9 @@ func absent(dir string, records ...string) error {
 	return nil
 }
 
-// inTime stores why a start whose deadline or time to live is over ends, and
+// inTime stores why an instance whose deadline or time to live is over ends, and
 // fails with errNotDue for it.
-func (p Provider) inTime(start workloads.Folder, claim claimed) error {
+func (p Provider) inTime(instance workloads.Folder, claim claimed) error {
 	now := time.Now()
 	reason := workloads.Expired(now, claim.Deadline, claim.ExpiresAt)
 
@@ -188,21 +189,21 @@ func (p Provider) inTime(start workloads.Folder, claim claimed) error {
 		return nil
 	}
 
-	err := p.Cause(start, workloads.Cause{
+	err := p.Cause(instance, workloads.Cause{
 		Reason: reason, At: now, Grace: workloads.DefaultTerminationGrace,
 	})
 	if err != nil {
-		return fmt.Errorf("record why the start ends: %w", err)
+		return fmt.Errorf("record why the instance ends: %w", err)
 	}
 
 	return errNotDue
 }
 
-// machineElsewhere says whether another start's virtual machine may exist. A
+// machineElsewhere says whether another instance's virtual machine may exist. A
 // folder that's no evidence may hide one.
 func (p Provider) machineElsewhere(ctx context.Context, own string) bool {
-	found := p.Starts(ctx)
-	for _, other := range found.Starts {
+	found := p.Instances(ctx)
+	for _, other := range found.Instances {
 		if other.Dir != own && !other.Gone {
 			return true
 		}
@@ -211,7 +212,7 @@ func (p Provider) machineElsewhere(ctx context.Context, own string) bool {
 	return len(found.Unread) > 0
 }
 
-// spec is what a start boots: the image by exactly its digest, the sizes of the
+// spec is what an instance boots: the image by exactly its digest, the sizes of the
 // stored workload, and the command of the receipt. An empty command runs the
 // image's own.
 func (d due) spec() (workloads.WorkloadSpec, error) {
@@ -219,7 +220,7 @@ func (d due) spec() (workloads.WorkloadSpec, error) {
 
 	memory, err := bytesize.ParseBytes(d.intent.Memory)
 	if err != nil {
-		return spec, fmt.Errorf("read the memory of the start: %w", err)
+		return spec, fmt.Errorf("read the memory of the instance: %w", err)
 	}
 
 	spec.ImageRef = pinned(d.intent.Image, d.intent.ImageDigest)
@@ -233,11 +234,11 @@ func (d due) spec() (workloads.WorkloadSpec, error) {
 	return spec, nil
 }
 
-// launchStart starts the supervisor of a start that's due, and returns once it
+// launchInstance starts the supervisor of an instance that's due, and returns once it
 // has taken over. The pipe to it stays open for as long as this program runs, so
 // that the workload ends with its worker.
-func (p Provider) launchStart(
-	ctx context.Context, start workloads.Folder, lock *files.Lock, ready due,
+func (p Provider) launchInstance(
+	ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due,
 ) error {
 	spec, err := ready.spec()
 	if err != nil {
@@ -261,11 +262,11 @@ func (p Provider) launchStart(
 
 	client := Client{Remove: false}
 	p.client, p.life = &client, life
-	p.lastLook = func() error { return p.lastCheck(start, ready.claim) }
+	p.lastLook = func() error { return p.lastCheck(instance, ready.claim) }
 
 	handle := new(guest)
-	handle.dir, handle.done = start.Dir, make(chan struct{})
-	handle.logPath, handle.failedLog = p.supervisorLog(start.Dir), p.failedLog(start.Dir)
+	handle.dir, handle.done = instance.Dir, make(chan struct{})
+	handle.logPath, handle.failedLog = p.supervisorLog(instance.Dir), p.failedLog(instance.Dir)
 	handle.managed, handle.life = true, lifeEnd
 
 	err = p.startLocked(ctx, handle, lock, p.plan(handle, spec, ready.claim.LLMProfile))
@@ -276,14 +277,14 @@ func (p Provider) launchStart(
 	return handle.ready(ctx, cmp.Or(p.launch, launchLimit))
 }
 
-// lastCheck refuses a supervisor whose start has a reason to end by now.
-func (p Provider) lastCheck(start workloads.Folder, claim claimed) error {
-	err := absent(start.Dir, markerRecord, causeRecord)
+// lastCheck refuses a supervisor whose instance has a reason to end by now.
+func (p Provider) lastCheck(instance workloads.Folder, claim claimed) error {
+	err := absent(instance.Dir, markerRecord, causeRecord)
 	if err != nil {
 		return err
 	}
 
-	return p.inTime(start, claim)
+	return p.inTime(instance, claim)
 }
 
 // plan is what the supervisor of the guest of handle gets to boot spec.

@@ -17,7 +17,7 @@ func checkStopSignal(t *testing.T, fixture *lifecycle) {
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	start := fixture.claimed(ctx, t, mine)
+	instance := fixture.claimed(ctx, t, mine)
 
 	for _, stop := range []struct {
 		signal workloads.Signal
@@ -29,7 +29,7 @@ func checkStopSignal(t *testing.T, fixture *lifecycle) {
 		{workloads.Terminate, 0, 0},
 	} {
 		must(t, fixture.records.Signal(
-			ctx, defaultProject, fixture.parents[start], start, stop.signal, stop.grace,
+			ctx, defaultProject, fixture.parents[instance], instance, stop.signal, stop.grace,
 		))
 
 		got := fixture.answer(ctx, t, mine).Stops
@@ -46,22 +46,22 @@ func checkAttended(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	ctx := t.Context()
-	start := fixture.start(ctx, t)
+	instance := fixture.instance(ctx, t)
 	_, err := fixture.database.ExecContext(
 		ctx,
-		"UPDATE workload_starts SET is_attended=TRUE WHERE id=$1",
-		fixture.key("workload_start", start),
+		"UPDATE workload_instances SET is_attended=TRUE WHERE id=$1",
+		fixture.key("workload_instance", instance),
 	)
 	must(t, err)
 
-	if got := attended(t, fixture); !slices.Contains(got, start) {
+	if got := attended(t, fixture); !slices.Contains(got, instance) {
 		t.Errorf("attended: %q", got)
 	}
 
-	_, err = fixture.stop(ctx, start, 0)
+	_, err = fixture.stop(ctx, instance, 0)
 	must(t, err)
 
-	if got := attended(t, fixture); slices.Contains(got, start) {
+	if got := attended(t, fixture); slices.Contains(got, instance) {
 		t.Errorf("a stopped instance is still attended: %q", got)
 	}
 }

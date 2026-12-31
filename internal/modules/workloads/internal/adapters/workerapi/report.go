@@ -27,12 +27,15 @@ func wireReport(report workloads.Report) worker.WorkerReport {
 		ready.Status = worker.WorkerReportConditionStatusFalse
 	}
 
-	starts := make([]worker.WorkerReportStart, 0, len(report.Starts))
+	instances := make([]worker.WorkerReportInstance, 0, len(report.Instances))
 
-	for _, start := range report.Starts {
-		starts = append(starts, worker.WorkerReportStart{
-			Id: start.ID, Reservation: int(start.Reservation), Phase: wirePhase(start.Phase),
-			StartedAt: stamp(start.StartedAt), Progress: optionalInt(start.Progress),
+	for _, instance := range report.Instances {
+		instances = append(instances, worker.WorkerReportInstance{
+			Id:          instance.ID,
+			Reservation: int(instance.Reservation),
+			Phase:       wirePhase(instance.Phase),
+			StartedAt:   stamp(instance.StartedAt),
+			Progress:    optionalInt(instance.Progress),
 		})
 	}
 
@@ -51,7 +54,7 @@ func wireReport(report workloads.Report) worker.WorkerReport {
 			Memory: bytesize.FormatBytes(report.OverheadMemoryBytes),
 		},
 		Conditions: []worker.WorkerReportCondition{ready},
-		Starts:     &starts,
+		Instances:  &instances,
 		Complete:   &report.Complete,
 		Control:    optionalInt(report.Control),
 	}
@@ -63,16 +66,16 @@ func resources(size workloads.WorkerResources) worker.WorkerResources {
 	}
 }
 
-func wirePhase(phase workloads.Phase) worker.WorkerReportStartPhase {
+func wirePhase(phase workloads.Phase) worker.WorkerReportInstancePhase {
 	switch phase {
 	case workloads.PhasePreparing:
-		return worker.WorkerReportStartPhasePreparing
+		return worker.WorkerReportInstancePhasePreparing
 	case workloads.PhaseStarting:
-		return worker.WorkerReportStartPhaseStarting
+		return worker.WorkerReportInstancePhaseStarting
 	case workloads.PhaseRunning:
-		return worker.WorkerReportStartPhaseRunning
+		return worker.WorkerReportInstancePhaseRunning
 	case workloads.PhaseEnding:
-		return worker.WorkerReportStartPhaseEnding
+		return worker.WorkerReportInstancePhaseEnding
 	default:
 		return ""
 	}
@@ -109,7 +112,7 @@ func readReport(reply worker.WorkerReportAnswer) (workloads.Answer, error) {
 	if reply.Reservations != nil {
 		for _, offer := range *reply.Reservations {
 			answer.Reserved = append(answer.Reserved, workloads.Offer{
-				StartID: offer.Start, Reservation: int64(offer.Reservation), Number: 0,
+				InstanceID: offer.Instance, Reservation: int64(offer.Reservation), Number: 0,
 			})
 		}
 	}
@@ -133,15 +136,15 @@ func readStops(stops []worker.WorkerStop) ([]workloads.Stop, error) {
 		grace, err := time.ParseDuration(stop.TerminationGrace)
 		if err != nil || grace < 0 || grace > workloads.MaxTerminationGrace ||
 			grace%time.Second != 0 {
-			return nil, fmt.Errorf("%w for start %s", errStopGrace, stop.Start)
+			return nil, fmt.Errorf("%w for instance %s", errStopGrace, stop.Instance)
 		}
 
 		if !stop.Signal.Valid() {
-			return nil, fmt.Errorf("%w for start %s", errStopSignal, stop.Start)
+			return nil, fmt.Errorf("%w for instance %s", errStopSignal, stop.Instance)
 		}
 
 		list = append(list, workloads.Stop{
-			StartID: stop.Start, Reservation: int64(stop.Reservation), Number: 0,
+			InstanceID: stop.Instance, Reservation: int64(stop.Reservation), Number: 0,
 			Reason: stop.Reason, Signal: workloads.Signal(stop.Signal), Grace: grace,
 			Unknown: stop.Unknown,
 		})

@@ -59,7 +59,11 @@ func tryProgram(ctx context.Context, env []string, path string, args ...string) 
 	command.WaitDelay = pipeDelay
 	process.Group(command)
 
-	err := command.Run()
+	err := process.Start(command)
+	if err == nil {
+		err = command.Wait()
+	}
+
 	if err == nil {
 		return stdout.String(), nil
 	}

@@ -27,7 +27,7 @@ type Options struct {
 	Client  func() (*sdk.Client, error)
 	Process cli.Process
 	Output  *cli.OutputFlags
-	// Subscribe starts to catch the signals of a run. The program has them.
+	// Subscribe instances to catch the signals of a run. The program has them.
 	//exhaustruct:optional
 	Subscribe func(context.Context) (run.Signals, func())
 }
@@ -79,17 +79,18 @@ func runOps() run.Operations {
 				LLMProfile:  spec.LLMProfile,
 				GitHubToken: spec.GitHubToken,
 				Command:     spec.Command,
-				Attend:      true,
-				Format:      "",
-				Out:         nil,
+				Attend:       true,
+				StdinContent: spec.StdinContent,
+				Format:       "",
+				Out:          nil,
 			})
 		},
 		Screen: logs.Screen,
 		Follow: func(
-			ctx context.Context, server run.Server, workloadID, startID string,
+			ctx context.Context, server run.Server, workloadID, instanceID string,
 			pollInterval time.Duration, out, errOut io.Writer,
 		) error {
-			return logs.Follow(ctx, server, workloadID, startID, logs.Request{
+			return logs.Follow(ctx, server, workloadID, instanceID, logs.Request{
 				ID:           workloadID,
 				Follow:       true,
 				PollInterval: pollInterval,
@@ -97,16 +98,16 @@ func runOps() run.Operations {
 				ErrOut:       errOut,
 			})
 		},
-		ReadStart: func(
-			ctx context.Context, server run.Server, workloadID, startID string,
-		) (*workloads.WorkloadStart, error) {
-			return view.ReadStart(ctx, server, workloadID, startID)
+		ReadInstance: func(
+			ctx context.Context, server run.Server, workloadID, instanceID string,
+		) (*workloads.WorkloadInstance, error) {
+			return view.ReadInstance(ctx, server, workloadID, instanceID)
 		},
-		StopStart: func(
-			ctx context.Context, server run.Server, workloadID, startID string,
-			body workloads.StopWorkloadStartJSONRequestBody,
+		StopInstance: func(
+			ctx context.Context, server run.Server, workloadID, instanceID string,
+			body workloads.StopWorkloadInstanceJSONRequestBody,
 		) error {
-			_, err := stop.Start(ctx, server, workloadID, startID, body)
+			_, err := stop.Instance(ctx, server, workloadID, instanceID, body)
 
 			return err
 		},
@@ -132,6 +133,8 @@ func bindRunFlags(cmd *cobra.Command) func(*cobra.Command, []string) (run.Spec, 
 			LLMProfile:  req.LLMProfile,
 			GitHubToken: req.GitHubToken,
 			Command:     append([]string{}, args...),
+
+			StdinContent: nil,
 		}, nil
 	}
 }

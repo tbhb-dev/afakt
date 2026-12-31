@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -25,6 +26,14 @@ var (
 	errIncomplete = errors.New("the workloads API needs the module of workloads, and a log")
 )
 
+// InputRoute is the pattern of the upload of an input, and InputLimit the most
+// bytes of its body that the server of the mux has to take, one more than an
+// input has at most, so that the handler says why it refuses that one.
+const (
+	InputRoute = "POST /api/v1/workloads/inputs"
+	InputLimit = 8<<20 + 1
+)
+
 // Workloads is what the module of workloads does for people and programs, in the
 // server's project.
 type Workloads interface {
@@ -32,12 +41,14 @@ type Workloads interface {
 		workloads.WorkloadRecord, error)
 	ListWorkloads(ctx context.Context, after string, limit int) (workloads.WorkloadPage, error)
 	GetWorkload(ctx context.Context, id string) (workloads.WorkloadRecord, error)
-	GetStart(ctx context.Context, workloadID, startID string) (workloads.Start, error)
-	StopStart(ctx context.Context, workloadID, startID string, signal workloads.Signal,
+	GetInstance(ctx context.Context, workloadID, instanceID string) (workloads.Instance, error)
+	StopInstance(ctx context.Context, workloadID, instanceID string, signal workloads.Signal,
 		grace time.Duration) error
 	// Attend says that the attending client of an instance is still there.
 	Attend(instanceID string)
 	ReadOutput(ctx context.Context, query workloads.OutputQuery) (workloads.OutputSlice, error)
+	StoreInput(ctx context.Context, size int64, digest string, body io.Reader) (
+		workloads.ContentRef, error)
 }
 
 // Deps is what the handler calls.
@@ -69,7 +80,7 @@ func New(deps Deps) (*Handler, error) {
 			Limit:   0,
 			Refusal: unpinned,
 		},
-		"POST /api/v1/workloads/{id}/starts/{start}/stop": {
+		"POST /api/v1/workloads/{id}/instances/{instance}/stop": {
 			Schema: schemas + "WorkloadStopRequest.yaml", Limit: 0, Refusal: nil,
 		},
 	}, problems)

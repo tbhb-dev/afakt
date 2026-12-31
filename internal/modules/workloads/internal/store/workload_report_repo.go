@@ -13,17 +13,17 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// SaveProgress writes what the worker's reports say of a locked reserved start.
-// It leaves the start's revision alone.
-func (s *Store) SaveProgress(ctx context.Context, start domain.StartRecord) error {
-	key, err := s.db.ID("workload_start", start.ID)
+// SaveProgress writes what the worker's reports say of a locked reserved instance.
+// It leaves the instance's revision alone.
+func (s *Store) SaveProgress(ctx context.Context, instance domain.InstanceRecord) error {
+	key, err := s.db.ID("workload_instance", instance.ID)
 	if err != nil {
 		return err
 	}
 
-	err = s.exec(ctx, `UPDATE workload_starts SET listed_no=$2, progress=$3, progressed_at=$4
-		WHERE id=$1`, key, positive(start.ListedReservation), start.Progress,
-		s.db.TimeValue(start.ProgressedAt))
+	err = s.exec(ctx, `UPDATE workload_instances SET listed_no=$2, progress=$3, progressed_at=$4
+		WHERE id=$1`, key, positive(instance.ListedReservation), instance.Progress,
+		s.db.TimeValue(instance.ProgressedAt))
 	if err != nil {
 		return fmt.Errorf("record the progress of a preparation: %w", err)
 	}

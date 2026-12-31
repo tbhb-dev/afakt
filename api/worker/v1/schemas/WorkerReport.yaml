@@ -48,13 +48,13 @@ properties:
     minItems: 1
     maxItems: 1
     items: {$ref: ./WorkerReportCondition.yaml}
-  starts:
-    description: An entry for each start on this worker, from its preparation until the server has confirmed its end.
+  instances:
+    description: An entry for each instance on this worker, from its preparation until the server has confirmed its end.
     type: array
     maxItems: 128
-    items: {$ref: ./WorkerReportStart.yaml}
+    items: {$ref: ./WorkerReportInstance.yaml}
   complete:
-    description: Whether starts has every start that the worker has.
+    description: Whether instances has every instance that the worker has.
     type: boolean
   control:
     description: >-

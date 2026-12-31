@@ -80,8 +80,10 @@ type Request struct {
 	// Attend says that the caller waits for the command, as run does.
 	//exhaustruct:optional
 	Attend bool
-	Format string // Of the output.
-	Out    io.Writer
+	// StdinContent is the stored input of the command. Nil gives it none.
+	StdinContent *workloads.WorkloadContentRef
+	Format       string // Of the output.
+	Out          io.Writer
 }
 
 // Runner creates a workload and writes its ID.
@@ -234,9 +236,10 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 			Memory: request.Memory,
 		},
 		Containers: []workloads.WorkloadContainer{{
-			Name:    mainContainer,
-			Image:   request.Image,
-			Command: command,
+			Name:         mainContainer,
+			Image:        request.Image,
+			Command:      command,
+			StdinContent: request.StdinContent,
 		}},
 		LlmProfile:  nil,
 		Credentials: nil,

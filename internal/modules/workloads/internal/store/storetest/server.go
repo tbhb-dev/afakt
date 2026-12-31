@@ -133,25 +133,25 @@ func (n *noticed) NextControl(ctx context.Context, workerID string) (int64, erro
 	return number, errors.Join(err)
 }
 
-// StopStart stops a start, and returns what its worker has to learn of.
-func (s *Server) StopStart(
-	ctx context.Context, projectID, workloadID, startID string, grace time.Duration,
+// StopInstance stops an instance, and returns what its worker has to learn of.
+func (s *Server) StopInstance(
+	ctx context.Context, projectID, workloadID, instanceID string, grace time.Duration,
 ) (workloads.Notice, error) {
 	var records noticed
 
 	records.Store = s.Store
 	service := app.NewReportService(depending(&records), "test")
-	err := service.StopStart(ctx, projectID, workloadID, startID, workloads.Terminate, grace)
+	err := service.StopInstance(ctx, projectID, workloadID, instanceID, workloads.Terminate, grace)
 
 	return records.notice, errors.Join(err)
 }
 
-// Signal stops a start with signal.
+// Signal stops an instance with signal.
 func (s *Server) Signal(
-	ctx context.Context, projectID, workloadID, startID string, signal workloads.Signal,
+	ctx context.Context, projectID, workloadID, instanceID string, signal workloads.Signal,
 	grace time.Duration,
 ) error {
-	return errors.Join(s.reports.StopStart(ctx, projectID, workloadID, startID, signal, grace))
+	return errors.Join(s.reports.StopInstance(ctx, projectID, workloadID, instanceID, signal, grace))
 }
 
 // RemoveWorker removes a worker by its ID.

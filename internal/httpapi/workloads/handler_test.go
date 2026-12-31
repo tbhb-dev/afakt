@@ -145,7 +145,7 @@ type steered struct {
 	attends []string
 }
 
-const instanceID = "workload_start_01kc000000e008000000000002"
+const instanceID = "workload_instance_01kc000000e008000000000002"
 
 func (s *steered) CreateWorkload(
 	_ context.Context, request workloads.CreateWorkloadRequest,
@@ -155,17 +155,17 @@ func (s *steered) CreateWorkload(
 	return workloads.WorkloadRecord{}, errInternal
 }
 
-func (s *steered) GetStart(context.Context, string, string) (workloads.Start, error) {
-	var start workloads.Start
+func (s *steered) GetInstance(context.Context, string, string) (workloads.Instance, error) {
+	var instance workloads.Instance
 
-	start.ID, start.WorkloadID, start.Command = instanceID, cursor, "[]"
+	instance.ID, instance.WorkloadID, instance.Command = instanceID, cursor, "[]"
 
-	return start, nil
+	return instance, nil
 }
 
 func (s *steered) Attend(instance string) { s.attends = append(s.attends, instance) }
 
-func (s *steered) StopStart(
+func (s *steered) StopInstance(
 	_ context.Context, _, _ string, signal workloads.Signal, grace time.Duration,
 ) error {
 	s.stops = append(s.stops, string(signal)+" "+grace.String())
@@ -211,7 +211,7 @@ func TestAttendAndSignal(t *testing.T) {
 
 	spec := `{"type":"Job","resources":{"vcpus":1,"memory":"1GiB"},"containers":[{"name":"main",` +
 		`"image":"example.test/tools@sha256:` + strings.Repeat("0", 64) + `","command":[]}]}`
-	instance := "/api/v1/workloads/" + cursor + "/starts/" + instanceID
+	instance := "/api/v1/workloads/" + cursor + "/instances/" + instanceID
 
 	call(http.MethodPost, "/api/v1/workloads", spec)
 	call(http.MethodPost, "/api/v1/workloads?attend=true", spec)

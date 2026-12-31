@@ -16,16 +16,16 @@ import (
 
 // waited is an instance with an attending client, claimed by a worker that
 // reported at reported.
-func waited(id string, reported time.Time) domain.StartRecord {
-	var instance domain.StartRecord
+func waited(id string, reported time.Time) domain.InstanceRecord {
+	var instance domain.InstanceRecord
 
-	instance.ID, instance.State = id, workloads.StartClaimed
+	instance.ID, instance.State = id, workloads.InstanceClaimed
 	instance.WorkerReportedAt = reported
 
 	return instance
 }
 
-func ids(instances []domain.StartRecord) []string {
+func ids(instances []domain.InstanceRecord) []string {
 	list := make([]string, 0, len(instances))
 	for _, instance := range instances {
 		list = append(list, instance.ID)
@@ -54,7 +54,7 @@ func TestAttendanceProperties(t *testing.T) {
 		model := attendanceModel{now: now(), connected: true, silent: 0}
 		reported := model.now
 
-		attendance.Look(model.now, []domain.StartRecord{waited("a", reported)})
+		attendance.Look(model.now, []domain.InstanceRecord{waited("a", reported)})
 
 		look := func(gap time.Duration, counts bool) {
 			model.now = model.now.Add(gap)
@@ -71,7 +71,7 @@ func TestAttendanceProperties(t *testing.T) {
 				model.silent += gap
 			}
 
-			got := attendance.Look(model.now, []domain.StartRecord{waited("a", reported)})
+			got := attendance.Look(model.now, []domain.InstanceRecord{waited("a", reported)})
 			if abandoned := len(got) == 1; abandoned != (model.silent >= domain.ClientSilence) {
 				run.Fatalf("abandoned %t after %s of silence", abandoned, model.silent)
 			}
@@ -106,10 +106,10 @@ func TestAttendanceStopsASilentClient(t *testing.T) {
 
 	moment := now()
 	waiting := waited("queued", time.Time{})
-	waiting.State = workloads.StartWaiting
+	waiting.State = workloads.InstanceWaiting
 
 	for range 30 {
-		got := attendance.Look(moment, []domain.StartRecord{waited("running", moment), waiting})
+		got := attendance.Look(moment, []domain.InstanceRecord{waited("running", moment), waiting})
 		if len(got) != 0 {
 			t.Fatalf("stopped early: %q", ids(got))
 		}
@@ -117,25 +117,25 @@ func TestAttendanceStopsASilentClient(t *testing.T) {
 		moment = moment.Add(time.Second)
 	}
 
-	got := attendance.Look(moment, []domain.StartRecord{waited("running", moment), waiting})
+	got := attendance.Look(moment, []domain.InstanceRecord{waited("running", moment), waiting})
 	if !slices.Equal(ids(got), []string{"running", "queued"}) {
 		t.Errorf("after 30 s: %q", ids(got))
 	}
 
 	// A server that has started again counts anew.
 	var again domain.Attendance
-	if got := again.Look(moment, []domain.StartRecord{waited("running", moment)}); len(got) != 0 {
+	if got := again.Look(moment, []domain.InstanceRecord{waited("running", moment)}); len(got) != 0 {
 		t.Errorf("after a restart: %q", ids(got))
 	}
 
 	// A reserved instance of a worker that's gone doesn't count.
 	gone := waited("abandoned", moment.Add(-time.Hour))
-	gone.State = workloads.StartReserved
+	gone.State = workloads.InstanceReserved
 
 	for range 40 {
 		moment = moment.Add(time.Second)
 
-		if got := again.Look(moment, []domain.StartRecord{gone}); len(got) != 0 {
+		if got := again.Look(moment, []domain.InstanceRecord{gone}); len(got) != 0 {
 			t.Fatalf("without a connection: %q", ids(got))
 		}
 	}

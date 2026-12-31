@@ -113,6 +113,21 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
+// NewWorkerToken A new worker token.
+type NewWorkerToken struct {
+	// CreatedAt When somebody created it, in RFC 3339.
+	CreatedAt string `json:"createdAt"`
+
+	// ExpiresAt When it ends, in RFC 3339.
+	ExpiresAt string `json:"expiresAt"`
+
+	// Id The token's ID.
+	Id string `json:"id"`
+
+	// Token The string to paste on the worker's computer. It's a secret, and no other answer has it.
+	Token string `json:"token"`
+}
+
 // UpdateWorkerRequest A JSON Patch that changes the labels that people set on a worker. All of its operations apply, or none.
 type UpdateWorkerRequest = []WorkerPatch
 
@@ -260,6 +275,27 @@ type WorkerStatus struct {
 	WorkloadOverhead WorkerOverhead `json:"workloadOverhead"`
 }
 
+// WorkerToken A worker token, without the token itself.
+type WorkerToken struct {
+	// CreatedAt When somebody created it, in RFC 3339.
+	CreatedAt string `json:"createdAt"`
+
+	// ExpiresAt When it ends, in RFC 3339.
+	ExpiresAt string `json:"expiresAt"`
+
+	// Id The token's ID.
+	Id string `json:"id"`
+
+	// UsedBy The ID of the worker that joined with it, missing while nobody has.
+	UsedBy *string `json:"usedBy,omitempty"`
+}
+
+// WorkerTokenList The worker tokens.
+type WorkerTokenList struct {
+	// Tokens The tokens.
+	Tokens []WorkerToken `json:"tokens"`
+}
+
 // WorkerWorkload A workload that the server has on a worker.
 type WorkerWorkload struct {
 	// Id The workload's ID.
@@ -289,6 +325,9 @@ type IfMatch = string
 
 // WorkerRef defines model for WorkerRef.
 type WorkerRef = string
+
+// WorkerTokenID defines model for WorkerTokenID.
+type WorkerTokenID = string
 
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
@@ -397,6 +436,27 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// ListWorkerTokens List the worker tokens.
+	//
+	// No answer has the token itself. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+	//
+	// Corresponds with GET /api/v1/worker-tokens (the `ListWorkerTokens` operationId).
+	ListWorkerTokens(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkerToken Create a token that joins one worker.
+	//
+	// The request has no body. Only this answer has the token, which works once and ends after a few minutes. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+	//
+	// Corresponds with POST /api/v1/worker-tokens (the `CreateWorkerToken` operationId).
+	CreateWorkerToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteWorkerToken End a worker token that nobody has used.
+	//
+	// Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+	//
+	// Corresponds with DELETE /api/v1/worker-tokens/{id} (the `DeleteWorkerToken` operationId).
+	DeleteWorkerToken(ctx context.Context, id WorkerTokenID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListWorkers List the workers that nobody has removed, by name.
 	//
 	// Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed. A server without the lock on its database answers WorkersUnavailable.
@@ -449,6 +509,57 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/workers/{ref}/uncordon (the `UncordonWorker` operationId).
 	UncordonWorker(ctx context.Context, ref WorkerRef, params *UncordonWorkerParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ListWorkerTokens List the worker tokens.
+//
+// No answer has the token itself. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+//
+// Corresponds with GET /api/v1/worker-tokens (the `ListWorkerTokens` operationId).
+func (c *Client) ListWorkerTokens(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkerTokensRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkerToken Create a token that joins one worker.
+//
+// The request has no body. Only this answer has the token, which works once and ends after a few minutes. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+//
+// Corresponds with POST /api/v1/worker-tokens (the `CreateWorkerToken` operationId).
+func (c *Client) CreateWorkerToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkerTokenRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteWorkerToken End a worker token that nobody has used.
+//
+// Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+//
+// Corresponds with DELETE /api/v1/worker-tokens/{id} (the `DeleteWorkerToken` operationId).
+func (c *Client) DeleteWorkerToken(ctx context.Context, id WorkerTokenID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWorkerTokenRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // ListWorkers List the workers that nobody has removed, by name.
@@ -572,6 +683,94 @@ func (c *Client) UncordonWorker(ctx context.Context, ref WorkerRef, params *Unco
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListWorkerTokensRequest constructs an http.Request for the ListWorkerTokens method
+func NewListWorkerTokensRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/worker-tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateWorkerTokenRequest constructs an http.Request for the CreateWorkerToken method
+func NewCreateWorkerTokenRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/worker-tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteWorkerTokenRequest constructs an http.Request for the DeleteWorkerToken method
+func NewDeleteWorkerTokenRequest(server string, id WorkerTokenID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/worker-tokens/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewListWorkersRequest constructs an http.Request for the ListWorkers method
@@ -907,6 +1106,33 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// ListWorkerTokensWithResponse List the worker tokens.
+	//
+	// No answer has the token itself. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/worker-tokens (the `ListWorkerTokens` operationId).
+	ListWorkerTokensWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkerTokensResponse, error)
+
+	// CreateWorkerTokenWithResponse Create a token that joins one worker.
+	//
+	// The request has no body. Only this answer has the token, which works once and ends after a few minutes. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/worker-tokens (the `CreateWorkerToken` operationId).
+	CreateWorkerTokenWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateWorkerTokenResponse, error)
+
+	// DeleteWorkerTokenWithResponse End a worker token that nobody has used.
+	//
+	// Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/worker-tokens/{id} (the `DeleteWorkerToken` operationId).
+	DeleteWorkerTokenWithResponse(ctx context.Context, id WorkerTokenID, reqEditors ...RequestEditorFn) (*DeleteWorkerTokenResponse, error)
+
 	// ListWorkersWithResponse List the workers that nobody has removed, by name.
 	//
 	// Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed. A server without the lock on its database answers WorkersUnavailable.
@@ -969,6 +1195,157 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/workers/{ref}/uncordon (the `UncordonWorker` operationId).
 	UncordonWorkerWithResponse(ctx context.Context, ref WorkerRef, params *UncordonWorkerParams, reqEditors ...RequestEditorFn) (*UncordonWorkerResponse, error)
+}
+
+type ListWorkerTokensResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkerTokenList
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkerTokensResponse) GetJSON200() *WorkerTokenList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWorkerTokensResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkerTokensResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkerTokensResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkerTokensResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkerTokensResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateWorkerTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *NewWorkerToken
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateWorkerTokenResponse) GetJSON201() *NewWorkerToken {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateWorkerTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWorkerTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWorkerTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWorkerTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWorkerTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteWorkerTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteWorkerTokenResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteWorkerTokenResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteWorkerTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteWorkerTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteWorkerTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteWorkerTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteWorkerTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type ListWorkersResponse struct {
@@ -1294,6 +1671,51 @@ func (r UncordonWorkerResponse) ContentType() string {
 	return ""
 }
 
+// ListWorkerTokensWithResponse List the worker tokens.
+//
+// No answer has the token itself. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/worker-tokens (the `ListWorkerTokens` operationId).
+func (c *ClientWithResponses) ListWorkerTokensWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListWorkerTokensResponse, error) {
+	rsp, err := c.ListWorkerTokens(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkerTokensResponse(rsp)
+}
+
+// CreateWorkerTokenWithResponse Create a token that joins one worker.
+//
+// The request has no body. Only this answer has the token, which works once and ends after a few minutes. Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/worker-tokens (the `CreateWorkerToken` operationId).
+func (c *ClientWithResponses) CreateWorkerTokenWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateWorkerTokenResponse, error) {
+	rsp, err := c.CreateWorkerToken(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkerTokenResponse(rsp)
+}
+
+// DeleteWorkerTokenWithResponse End a worker token that nobody has used.
+//
+// Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/worker-tokens/{id} (the `DeleteWorkerToken` operationId).
+func (c *ClientWithResponses) DeleteWorkerTokenWithResponse(ctx context.Context, id WorkerTokenID, reqEditors ...RequestEditorFn) (*DeleteWorkerTokenResponse, error) {
+	rsp, err := c.DeleteWorkerToken(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteWorkerTokenResponse(rsp)
+}
+
 // ListWorkersWithResponse List the workers that nobody has removed, by name.
 //
 // Only for the server's own user on its Unix socket, like each operation on workers. Others get NotAllowed. A server without the lock on its database answers WorkersUnavailable.
@@ -1397,6 +1819,115 @@ func (c *ClientWithResponses) UncordonWorkerWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseUncordonWorkerResponse(rsp)
+}
+
+// ParseListWorkerTokensResponse parses an HTTP response from a ListWorkerTokensWithResponse call
+func ParseListWorkerTokensResponse(rsp *http.Response) (*ListWorkerTokensResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkerTokensResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkerTokenList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateWorkerTokenResponse parses an HTTP response from a CreateWorkerTokenWithResponse call
+func ParseCreateWorkerTokenResponse(rsp *http.Response) (*CreateWorkerTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWorkerTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest NewWorkerToken
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteWorkerTokenResponse parses an HTTP response from a DeleteWorkerTokenWithResponse call
+func ParseDeleteWorkerTokenResponse(rsp *http.Response) (*DeleteWorkerTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteWorkerTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseListWorkersResponse parses an HTTP response from a ListWorkersWithResponse call

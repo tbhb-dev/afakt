@@ -25,7 +25,7 @@ import (
 
 const (
 	testWorkloadID = "workload_0123456789abcdefghjkmnpqrs"
-	testStartID    = "workload_start_0123456789abcdefghjkmnpqrs"
+	testInstanceID = "workload_instance_0123456789abcdefghjkmnpqrs"
 	testImage      = "example.test/agent@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	marker = "ghp_NOT_A_NAME_SECRET_VALUE"
@@ -100,8 +100,8 @@ func terminalServer(t *testing.T, text string) *httptest.Server {
 			case req.Method == http.MethodPost && req.URL.Path == "/api/v1/workloads":
 				writer.Header().Set("Content-Type", "application/json")
 				writer.WriteHeader(http.StatusCreated)
-				_, _ = io.WriteString(writer, `{"id":"`+testWorkloadID+`","firstStartID":"`+
-					testStartID+`","state":"Waiting"}`)
+				_, _ = io.WriteString(writer, `{"id":"`+testWorkloadID+`","firstInstanceID":"`+
+					testInstanceID+`","state":"Waiting"}`)
 			case strings.HasSuffix(req.URL.Path, "/output/Stdout"),
 				strings.HasSuffix(req.URL.Path, "/output/Stderr"):
 				writer.Header().Set("Content-Type", "application/octet-stream")
@@ -116,7 +116,7 @@ func terminalServer(t *testing.T, text string) *httptest.Server {
 				_, _ = io.WriteString(writer, body)
 			default:
 				writer.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(writer, `{"id":"`+testStartID+`","workloadID":"`+
+				_, _ = io.WriteString(writer, `{"id":"`+testInstanceID+`","workloadID":"`+
 					testWorkloadID+`","state":"Ended","outcome":"Succeeded","exitCode":0,`+
 					`"stdout":"Complete","stderr":"Complete","outputMissing":false}`)
 			}

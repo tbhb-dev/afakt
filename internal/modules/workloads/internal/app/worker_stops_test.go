@@ -77,28 +77,21 @@ func (s sent) after(t *testing.T, want time.Duration) {
 	}
 }
 
-// askStop stops one more claimed start of the worker a.
+// askStop stops one more claimed instance of the worker a.
 func askStop(t *testing.T, service *app.ReportService, store *memory) {
 	t.Helper()
 
-	number := len(store.starts)
-	workload, start := name("workload", number), name("start", number)
+	number := len(store.instances)
+	workload, instance := name("workload", number), name("instance", number)
 
 	store.mu.Lock()
-	store.reserve(workload, start, "a")
-	claimed := store.starts[start]
-	claimed.State, claimed.ClaimedAt = workloads.StartClaimed, time.Now()
-	store.starts[start] = claimed
+	store.reserve(workload, instance, "a")
+	claimed := store.instances[instance]
+	claimed.State, claimed.ClaimedAt = workloads.InstanceClaimed, time.Now()
+	store.instances[instance] = claimed
 	store.mu.Unlock()
 
-	err := service.StopStart(
-		t.Context(),
-		projectID,
-		workload,
-		start,
-		workloads.Terminate,
-		time.Second,
-	)
+	err := service.StopInstance(t.Context(), projectID, workload, instance, workloads.Terminate, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

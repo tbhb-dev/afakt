@@ -180,8 +180,8 @@ func TestRunFirstSignal(t *testing.T) {
 			t.Parallel()
 
 			fake := newFakeServer()
-			fake.starts = []*workloads.WorkloadStart{
-				endedStart(workloads.WorkloadStartOutcomeStopped, test.status, "Stopped"),
+			fake.instances = []*workloads.WorkloadInstance{
+				endedInstance(workloads.WorkloadInstanceOutcomeStopped, test.status, "Stopped"),
 			}
 			printed, reading := newLines(), make(chan struct{})
 			started := begin(t, fake, func(request *run.Request) {
@@ -263,8 +263,8 @@ func TestRunSignalBeforeTheCommandStarted(t *testing.T) {
 	t.Parallel()
 
 	fake := newFakeServer()
-	fake.starts = []*workloads.WorkloadStart{
-		endedStart(workloads.WorkloadStartOutcomeStopped, -1, ""),
+	fake.instances = []*workloads.WorkloadInstance{
+		endedInstance(workloads.WorkloadInstanceOutcomeStopped, -1, ""),
 	}
 	reading := make(chan struct{})
 	started := begin(t, fake, untilStopped(fake, reading))
@@ -282,8 +282,8 @@ func heldCreate(t *testing.T) (*running, chan struct{}) {
 	t.Helper()
 
 	fake := newFakeServer()
-	fake.starts = []*workloads.WorkloadStart{
-		endedStart(workloads.WorkloadStartOutcomeStopped, -1, ""),
+	fake.instances = []*workloads.WorkloadInstance{
+		endedInstance(workloads.WorkloadInstanceOutcomeStopped, -1, ""),
 	}
 	asked, answer := make(chan struct{}), make(chan struct{})
 	started := begin(t, fake, func(request *run.Request) {

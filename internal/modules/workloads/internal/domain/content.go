@@ -11,6 +11,10 @@ import (
 
 // The limits on the content that the server stores for workloads.
 const (
+	// MaxInputSize is the largest stored input.
+	MaxInputSize = 8 << 20
+	// MaxInputWrites is how many inputs the server stores at once.
+	MaxInputWrites = 4
 	// MaxInputTransfers is how many inputs the server sends to workers at once.
 	MaxInputTransfers = 4
 	// InputTransferTime is how long one of those transfers may take.
@@ -29,8 +33,8 @@ const (
 	// MaxOutputStreamParts and MaxOutputStreamSize limit one output stream.
 	MaxOutputStreamParts = 320
 	MaxOutputStreamSize  = 8 << 20
-	// MaxOutputStartSize limits both output streams of a start together.
-	MaxOutputStartSize = 12 << 20
+	// MaxOutputInstanceSize limits both output streams of an instance together.
+	MaxOutputInstanceSize = 12 << 20
 )
 
 const digestPrefix = "sha256:"

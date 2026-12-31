@@ -3,7 +3,7 @@
 
 package app
 
-// The worker takes the starts that are reserved for it: it prepares each one,
+// The worker takes the instances that are reserved for it: it prepares each one,
 // stores its intent, and claims it. It works from the folders, so no workflow
 // takes part.
 
@@ -19,11 +19,14 @@ import (
 
 const prepareKey = "prepare"
 
-// Starts is the server's side of a start that the worker takes. A
-// [workloads.RefusalError] is its last word about a start.
-type Starts interface {
+// Instances is the server's side of an instance that the worker takes. A
+// [workloads.RefusalError] is its last word about an instance.
+type Instances interface {
 	Preparation(ctx context.Context, claim workloads.Claim) (workloads.Preparation, error)
 	Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error)
+	// Input returns the whole input of a claimed instance. An input that no worker
+	// can ever read is [workloads.ErrContentDamaged].
+	Input(ctx context.Context, claim workloads.Claim) ([]byte, error)
 	Refuse(ctx context.Context, refusal workloads.Refusal) error
 }
 
@@ -174,7 +177,7 @@ func (t *taken) progress(offer workloads.Offer, done int64) {
 }
 
 // entries are the report's entries of the preparations that have no folder yet.
-func (t *taken) entries() []workloads.StartReport {
+func (t *taken) entries() []workloads.InstanceReport {
 	if t == nil {
 		return nil
 	}
@@ -182,12 +185,12 @@ func (t *taken) entries() []workloads.StartReport {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	list := make([]workloads.StartReport, 0, len(t.preparing))
+	list := make([]workloads.InstanceReport, 0, len(t.preparing))
 
 	for offer, preparation := range t.preparing {
-		var entry workloads.StartReport
+		var entry workloads.InstanceReport
 
-		entry.ID, entry.Reservation, entry.Phase = offer.StartID, offer.Reservation,
+		entry.ID, entry.Reservation, entry.Phase = offer.InstanceID, offer.Reservation,
 			workloads.PhasePreparing
 		entry.Progress = new(preparation.progress)
 		list = append(list, entry)
@@ -198,9 +201,9 @@ func (t *taken) entries() []workloads.StartReport {
 
 // merge adds to the entries of the folders those of the preparations that no
 // folder has. The preparations have to be read before the folders.
-func merge(folders, preparations []workloads.StartReport) []workloads.StartReport {
+func merge(folders, preparations []workloads.InstanceReport) []workloads.InstanceReport {
 	for _, preparation := range preparations {
-		if !slices.ContainsFunc(folders, func(entry workloads.StartReport) bool {
+		if !slices.ContainsFunc(folders, func(entry workloads.InstanceReport) bool {
 			return entry.ID == preparation.ID && entry.Reservation == preparation.Reservation
 		}) && len(folders) < maxEntries {
 			folders = append(folders, preparation)
@@ -212,37 +215,41 @@ func merge(folders, preparations []workloads.StartReport) []workloads.StartRepor
 
 // take has each offer prepared that has no folder yet, one at a time.
 func (d *delivery) take(ctx context.Context, sender workloads.Claim, found workloads.Folders) {
-	// Unclear is never empty: an unread folder may have a start that takes room.
+	// Unclear is never empty: an unread folder may have an instance that takes room.
 	if len(found.Unread) > 0 || !d.Hypervisor.RunsWorkloads() {
 		return
 	}
 
 offers:
 	for _, offer := range d.taken.open() {
-		for _, start := range found.Starts {
-			own := start.StartID == offer.StartID
-			// The intent is there, or another start has the room.
-			if own && start.Reservation == offer.Reservation || !own && start.TakesRoom() {
+		for _, instance := range found.Instances {
+			own := instance.InstanceID == offer.InstanceID
+			// The intent is there, or another instance has the room.
+			if own && instance.Reservation == offer.Reservation || !own && instance.TakesRoom() {
 				continue offers
 			}
 		}
 
 		claim := sender
-		claim.StartID, claim.Reservation = offer.StartID, offer.Reservation
+		claim.InstanceID, claim.Reservation = offer.InstanceID, offer.Reservation
 
 		d.work.start(ctx, prepareKey, func() error { return d.prepare(ctx, claim) },
 			func(err error) {
-				d.log.WarnContext(ctx, "start not prepared", "start", offer.StartID, "error", err)
+				d.log.WarnContext(ctx, "instance not prepared", "instance", offer.InstanceID, "error", err)
 			})
 
 		return
 	}
 }
 
-// prepare gets what a reserved start needs, and stores the intent to claim it.
-// A start that the worker can't take, it refuses.
+// prepare gets what a reserved instance needs, and stores the intent to claim it.
+// An instance that the worker can't take, it refuses.
 func (d *delivery) prepare(ctx context.Context, claim workloads.Claim) error {
-	offer := workloads.Offer{StartID: claim.StartID, Reservation: claim.Reservation, Number: 0}
+	offer := workloads.Offer{
+		InstanceID:  claim.InstanceID,
+		Reservation: claim.Reservation,
+		Number:      0,
+	}
 	own, cancel := context.WithCancel(ctx)
 
 	defer cancel()
@@ -253,7 +260,7 @@ func (d *delivery) prepare(ctx context.Context, claim workloads.Claim) error {
 
 	defer d.taken.done(offer)
 
-	needs, err := d.Starts.Preparation(own, claim)
+	needs, err := d.Instances.Preparation(own, claim)
 	if err == nil {
 		err = d.Folders.Prepare(own, needs, func(done int64) { d.taken.progress(offer, done) })
 		if err != nil && own.Err() == nil {
@@ -283,23 +290,28 @@ func (d *delivery) prepare(ctx context.Context, claim workloads.Claim) error {
 	return err
 }
 
-// refuse tells the server why the worker doesn't take a start.
+// refuse tells the server why the worker doesn't take an instance.
 func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause error) error {
 	refusal := workloads.Refusal{Claim: claim, Reason: domain.PreparationFailed, Message: ""}
 	if unprepared, ok := errors.AsType[workloads.PreparationError](cause); ok {
 		refusal.Reason = unprepared.Reason
 	}
 
-	d.log.WarnContext(ctx, "the worker doesn't take a start",
-		"start", claim.StartID, "reason", refusal.Reason, "error", cause)
+	// Only afakt's own words go to the server, never an error's text.
+	if image, ok := errors.AsType[*workloads.ImageError](cause); ok {
+		refusal.Message = image.Reason
+	}
 
-	err := d.Starts.Refuse(ctx, refusal)
+	d.log.WarnContext(ctx, "the worker doesn't take an instance",
+		"instance", claim.InstanceID, "reason", refusal.Reason, "error", cause)
+
+	err := d.Instances.Refuse(ctx, refusal)
 	if _, last := errors.AsType[workloads.RefusalError](err); err != nil && !last {
 		return errors.Join(err)
 	}
 
 	d.taken.refuse(
-		workloads.Offer{StartID: claim.StartID, Reservation: claim.Reservation, Number: 0},
+		workloads.Offer{InstanceID: claim.InstanceID, Reservation: claim.Reservation, Number: 0},
 	)
 
 	return nil
@@ -307,21 +319,29 @@ func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause erro
 
 // claim sends the claim of a stored intent, and stores the answer. Without an
 // answer, the same claim goes again.
-func (d *delivery) claim(ctx context.Context, sender workloads.Claim, start workloads.Folder) {
-	if !start.Unclaimed || start.Answer != "" || d.Starts == nil || d.work.running(prepareKey) {
+func (d *delivery) claim(ctx context.Context, sender workloads.Claim, instance workloads.Folder) {
+	if !instance.Unclaimed || instance.Answer != "" || d.Instances == nil ||
+		d.work.running(prepareKey) {
 		return
 	}
 
-	sender.StartID, sender.Reservation = start.StartID, start.Reservation
+	sender.InstanceID, sender.Reservation = instance.InstanceID, instance.Reservation
 
-	d.work.start(ctx, "claim "+start.Dir, func() error {
-		answer, err := d.Starts.Claim(ctx, sender)
+	d.work.start(ctx, "claim "+instance.Dir, func() error {
+		answer, err := d.Instances.Claim(ctx, sender)
 		if err != nil {
-			return d.refused(ctx, start, err)
+			return d.refused(ctx, instance, err)
 		}
 
-		return d.Folders.Received(ctx, start, answer)
+		return d.Folders.Received(ctx, instance, answer)
 	}, func(err error) {
-		d.log.WarnContext(ctx, "start not claimed", "start", start.StartID, "error", err)
+		d.log.WarnContext(
+			ctx,
+			"instance not claimed",
+			"instance",
+			instance.InstanceID,
+			"error",
+			err,
+		)
 	})
 }

@@ -17,6 +17,7 @@ go_library(
     deps = [
         "//internal/modules/workloads",
         "//internal/platform/cli",
+        "//internal/platform/cli/serverfailure",
         "//sdk/go",
         "//sdk/go/workloads",
         "//vendor/github.com/spf13/cobra",
@@ -26,6 +27,7 @@ go_library(
 go_test(
     name = "run_test",
     srcs = [
+        "input_test.go",
         "run_test.go",
         "signals_test.go",
     ],

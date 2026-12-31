@@ -47,7 +47,7 @@ func createRequest(name string) workloads.CreateWorkloadRequest {
 			Type: "job", Resources: workloads.JobResources{VCPUs: jobCPUs, Memory: "8GiB"},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
-				Command: []string{"claude", "--print", "hello"},
+				Command: []string{"claude", "--print", "hello"}, StdinContent: nil,
 			}},
 			LLMProfile: "claude-code:primary", Credentials: nil,
 		},
@@ -60,29 +60,29 @@ func (l *lifecycle) create(t *testing.T, name string) workloads.CreatedWorkload 
 	created, err := l.records.reports.CreateWorkload(t.Context(), createRequest(name))
 	must(t, err)
 
-	l.parents[created.StartID] = created.WorkloadID
+	l.parents[created.InstanceID] = created.WorkloadID
 
 	return created
 }
 
-func seedIneligible(t *testing.T, fixture *lifecycle) map[string]workloads.StartState {
+func seedIneligible(t *testing.T, fixture *lifecycle) map[string]workloads.InstanceState {
 	t.Helper()
 
 	ctx := t.Context()
 	ended := fixture.create(t, "ended")
-	_, err := fixture.records.StopStart(
+	_, err := fixture.records.StopInstance(
 		ctx,
 		defaultProject,
 		ended.WorkloadID,
-		ended.StartID,
+		ended.InstanceID,
 		time.Second,
 	)
 	must(t, err)
 
 	stopped := fixture.create(t, "stopped")
-	_, err = fixture.database.ExecContext(ctx, `UPDATE workload_starts
+	_, err = fixture.database.ExecContext(ctx, `UPDATE workload_instances
 		SET stop_requested_at=created_at, stop_reason='user-request' WHERE id=$1`,
-		fixture.key("workload_start", stopped.StartID))
+		fixture.key("workload_instance", stopped.InstanceID))
 	must(t, err)
 
 	terminating := fixture.create(t, "terminating")
@@ -102,9 +102,11 @@ func seedIneligible(t *testing.T, fixture *lifecycle) map[string]workloads.Start
 	)
 	must(t, err)
 
-	return map[string]workloads.StartState{
-		ended.StartID: workloads.StartEnded, stopped.StartID: workloads.StartWaiting,
-		terminating.StartID: workloads.StartWaiting, requested.StartID: workloads.StartWaiting,
+	return map[string]workloads.InstanceState{
+		ended.InstanceID:       workloads.InstanceEnded,
+		stopped.InstanceID:     workloads.InstanceWaiting,
+		terminating.InstanceID: workloads.InstanceWaiting,
+		requested.InstanceID:   workloads.InstanceWaiting,
 	}
 }
 
@@ -132,20 +134,20 @@ func checkCreate(
 	one, err := service.CreateWorkload(ctx, request)
 	must(t, err)
 
-	fixture.parents[one.StartID] = one.WorkloadID
+	fixture.parents[one.InstanceID] = one.WorkloadID
 
 	checkCreateReplay(t, fixture, request, one)
 
 	two := fixture.create(t, "second")
 
 	// Only the instance whose client waits for it is one to watch.
-	if got := attended(t, fixture); !slices.Contains(got, one.StartID) ||
-		slices.Contains(got, two.StartID) {
+	if got := attended(t, fixture); !slices.Contains(got, one.InstanceID) ||
+		slices.Contains(got, two.InstanceID) {
 		t.Errorf("attended: %q", got)
 	}
 
 	for _, created := range []workloads.CreatedWorkload{one, two} {
-		got := fixture.read(ctx, t, created.StartID)
+		got := fixture.read(ctx, t, created.InstanceID)
 		record, err := fixture.records.Record(ctx, defaultProject, created.WorkloadID)
 		must(t, err)
 
@@ -153,7 +155,7 @@ func checkCreate(
 
 		must(t, json.Unmarshal([]byte(got.Command), &command))
 
-		if got.State != workloads.StartWaiting || got.WorkerID != "" || got.Reservation != 0 ||
+		if got.State != workloads.InstanceWaiting || got.WorkerID != "" || got.Reservation != 0 ||
 			record.State != workloads.WorkloadWaiting || !slices.Equal(command, []string{"claude", "--print", "hello"}) {
 			t.Fatalf("create recorded %+v and %+v", got, record)
 		}
@@ -191,7 +193,7 @@ func checkCreateReplay(
 	)
 
 	if count != 0 {
-		t.Fatal("a workload remained after its first start failed to insert")
+		t.Fatal("a workload remained after its first instance failed to insert")
 	}
 
 	request = createRequest("first")
@@ -225,7 +227,7 @@ func makeReady(t *testing.T, server *Server, worker *testWorker) {
 
 func checkOneReservation(
 	t *testing.T, fixture *lifecycle, second *Server, worker *testWorker,
-	one, two workloads.CreatedWorkload, ineligible map[string]workloads.StartState,
+	one, two workloads.CreatedWorkload, ineligible map[string]workloads.InstanceState,
 ) workloads.Claim {
 	t.Helper()
 
@@ -258,23 +260,23 @@ func checkOneReservation(
 		t.Fatalf("two attempts reserved %t and %t, want one reservation", left.took, right.took)
 	}
 
-	for start, state := range ineligible {
-		got := fixture.read(ctx, t, start)
+	for instance, state := range ineligible {
+		got := fixture.read(ctx, t, instance)
 		if got.State != state || got.Reservation != 0 {
-			t.Fatalf("an ineligible start changed to %+v", got)
+			t.Fatalf("an ineligible instance changed to %+v", got)
 		}
 	}
 
-	if waiting := fixture.read(ctx, t, two.StartID); waiting.State != workloads.StartWaiting {
-		t.Fatalf("the second start became %+v before the first released its slot", waiting)
+	if waiting := fixture.read(ctx, t, two.InstanceID); waiting.State != workloads.InstanceWaiting {
+		t.Fatalf("the second instance became %+v before the first released its slot", waiting)
 	}
 
 	requireOffer(t, fixture.records, worker.report, workloads.Offer{
-		StartID: one.StartID, Reservation: 1, Number: 1,
+		InstanceID: one.InstanceID, Reservation: 1, Number: 1,
 	})
 
 	return workloads.Claim{
-		StartID:     one.StartID,
+		InstanceID:  one.InstanceID,
 		WorkerID:    worker.id,
 		Run:         worker.report.Run,
 		Reservation: 1,
@@ -291,8 +293,8 @@ func checkReserveAfterRetry(
 	refusal := workloads.Refusal{Claim: claim, Reason: domain.RegistryUnreachable, Message: ""}
 	must(t, server.Refuse(ctx, refusal))
 
-	got := fixture.read(ctx, t, one.StartID)
-	if got.State != workloads.StartWithdrawn || !got.RetryAfter.After(time.Now()) {
+	got := fixture.read(ctx, t, one.InstanceID)
+	if got.State != workloads.InstanceWithdrawn || !got.RetryAfter.After(time.Now()) {
 		t.Fatalf("withdrawal left %+v", got)
 	}
 
@@ -301,17 +303,17 @@ func checkReserveAfterRetry(
 		t,
 		server,
 		worker.report,
-		workloads.Offer{StartID: two.StartID, Reservation: 1, Number: secondControl},
+		workloads.Offer{InstanceID: two.InstanceID, Reservation: 1, Number: secondControl},
 	)
 
-	_, err := server.StopStart(ctx, defaultProject, two.WorkloadID, two.StartID, time.Second)
+	_, err := server.StopInstance(ctx, defaultProject, two.WorkloadID, two.InstanceID, time.Second)
 	must(t, err)
 
 	// Move the retry just into the past without sleeping for the backoff.
 	_, err = fixture.database.ExecContext(
 		ctx,
-		"UPDATE workload_starts SET retry_after=created_at WHERE id=$1",
-		fixture.key("workload_start", one.StartID),
+		"UPDATE workload_instances SET retry_after=created_at WHERE id=$1",
+		fixture.key("workload_instance", one.InstanceID),
 	)
 	must(t, err)
 
@@ -320,7 +322,11 @@ func checkReserveAfterRetry(
 		t,
 		server,
 		worker.report,
-		workloads.Offer{StartID: one.StartID, Reservation: retryReservation, Number: retryControl},
+		workloads.Offer{
+			InstanceID:  one.InstanceID,
+			Reservation: retryReservation,
+			Number:      retryControl,
+		},
 	)
 
 	_, err = server.Claim(ctx, claim)
@@ -334,8 +340,8 @@ func checkReserveAfterRetry(
 	}
 
 	third := fixture.create(t, "another-start")
-	if got := fixture.read(ctx, t, third.StartID); got.State != workloads.StartWaiting {
-		t.Errorf("a claimed start did not hold its slot: %+v", got)
+	if got := fixture.read(ctx, t, third.InstanceID); got.State != workloads.InstanceWaiting {
+		t.Errorf("a claimed instance did not hold its slot: %+v", got)
 	}
 
 	checkReservedConstraint(t, fixture, worker, third)
@@ -360,7 +366,7 @@ func checkReservedConstraint(
 ) {
 	t.Helper()
 
-	const reserve = `UPDATE workload_starts SET state='reserved', worker_id=$2,
+	const reserve = `UPDATE workload_instances SET state='reserved', worker_id=$2,
 		reservation_no=1, reserved_at=created_at WHERE id=$1`
 
 	ctx := t.Context()
@@ -370,7 +376,7 @@ func checkReservedConstraint(
 	_, err := fixture.database.ExecContext(
 		ctx,
 		reserve,
-		fixture.key("workload_start", third.StartID),
+		fixture.key("workload_instance", third.InstanceID),
 		worker.key,
 	)
 	must(t, err)
@@ -379,7 +385,7 @@ func checkReservedConstraint(
 	_, err = fixture.database.ExecContext(
 		ctx,
 		reserve,
-		fixture.key("workload_start", extra.StartID),
+		fixture.key("workload_instance", extra.InstanceID),
 		worker.key,
 	)
 

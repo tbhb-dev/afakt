@@ -99,7 +99,7 @@ func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) err
 }
 
 func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
-	// Recorded here, so a worker that dies right after the start leaves it behind.
+	// Recorded here, so a worker that dies right after the instance leaves it behind.
 	err := recordProcess(".", os.Getpid())
 	if err != nil {
 		return err
@@ -292,7 +292,12 @@ func (plan boot) runGuest(
 
 	claim, receipt, err := plan.records.claim()
 	if err != nil {
-		return fmt.Errorf("open the claimed start: %w", err)
+		return fmt.Errorf("open the claimed instance: %w", err)
+	}
+
+	input, err := plan.records.input(receipt.StdinContent)
+	if err != nil {
+		return err
 	}
 
 	bootCfg := Boot{
@@ -303,6 +308,7 @@ func (plan boot) runGuest(
 		Guest:        machine.Guest(),
 		Identity:     identity,
 		Create:       create,
+		Input:        input,
 		AllowPrivate: plan.Spec.AllowPrivate,
 		Model:        plan.Model,
 		SignedIn:     func() { room.signedIn.Store(true); discardSigned() },

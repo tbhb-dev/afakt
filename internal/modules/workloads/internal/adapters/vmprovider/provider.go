@@ -94,7 +94,7 @@ type guest struct {
 	done    chan struct{}
 	failure error  // Why the workload ended, if the log says so. Set before done closes.
 	log     []byte // What our own supervisor logged, once done is closed.
-	// Where that goes if the start fails.
+	// Where that goes if the instance fails.
 	failedLog string
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder.
@@ -103,12 +103,13 @@ type guest struct {
 	life *os.File
 }
 
-// RunStart boots the start from the server in the folder of start, once, if it's
-// due and the worker has the room.
-func (p Provider) RunStart(
-	ctx context.Context, start workloads.Folder, room func(context.Context) bool,
+// RunInstance boots the instance from the server in the folder of instance, once, if it's
+// due and the worker has the room. run is the current one of the worker's program,
+// which the boot names to the server.
+func (p Provider) RunInstance(
+	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
 ) error {
-	return p.bootOnce(ctx, start, room, p.launchStart)
+	return p.bootOnce(ctx, instance, run, room, p.launchInstance)
 }
 
 func (p Provider) controlSocket(dir string) string {

@@ -20,7 +20,7 @@ const attendanceInterval = time.Second
 type AttendanceStore interface {
 	// ListAttended returns, without a lock, every instance with an attending
 	// client that hasn't ended and has no stop, in the order of their workloads' IDs.
-	ListAttended(ctx context.Context) ([]domain.StartRecord, error)
+	ListAttended(ctx context.Context) ([]domain.InstanceRecord, error)
 }
 
 // Attend says that the attending client of an instance is still there.
@@ -49,7 +49,7 @@ func (s *ReportService) StopAbandoned(ctx context.Context, log *slog.Logger, now
 		log.InfoContext(ctx, "the client of an instance is gone, so it stops",
 			"workload", instance.WorkloadID, "instance", instance.ID)
 
-		failed = append(failed, s.StopStart(ctx, instance.ProjectID, instance.WorkloadID,
+		failed = append(failed, s.StopInstance(ctx, instance.ProjectID, instance.WorkloadID,
 			instance.ID, workloads.Terminate, workloads.DefaultTerminationGrace))
 	}
 

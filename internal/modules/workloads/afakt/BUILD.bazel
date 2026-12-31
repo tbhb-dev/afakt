@@ -17,6 +17,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/cli/afakt/worker",
         "//internal/modules/workloads/internal/cli/afakt/workload",
         "//internal/modules/workloads/internal/cli/afakt/workload/run",
         "//internal/platform/cli",

@@ -16,6 +16,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 )
 
+// Tells the errortype analyzer how PathError is used.
+var _ error = (*os.PathError)(nil)
+
 const (
 	first, second = "versions/1", "versions/2"
 	theirs        = "somebody's file"
@@ -53,6 +56,7 @@ func Run(t *testing.T, driver programs.Driver, system string) {
 		"never absent": neverAbsent,
 		"file":         refuseFile,
 		"other errors": otherErrors,
+		"explain":      explain,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -142,6 +146,20 @@ func otherErrors(t *testing.T, driver programs.Driver, link string) {
 	if err == nil || errors.Is(err, programs.ErrNotLink) || errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a file in the place of the folder: %v", err)
 	}
+}
+
+// explain checks that the driver has nothing to add to an error.
+func explain(t *testing.T, driver programs.Driver, link string) {
+	t.Helper()
+
+	failed := &os.PathError{Op: "fork/exec", Path: link, Err: os.ErrPermission}
+
+	got := driver.Explain(failed)
+	if !errors.Is(got, failed) || got.Error() != failed.Error() {
+		t.Errorf("an error became %v", got)
+	}
+
+	want(t, driver.Explain(nil), nil)
 }
 
 func want(t *testing.T, got, want error) {

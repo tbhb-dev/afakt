@@ -3,7 +3,7 @@
 
 package vmprovider
 
-// These end the start of a workload from the server, for its named worker.
+// These end the instance of a workload from the server, for its named worker.
 
 import (
 	"cmp"
@@ -26,29 +26,29 @@ import (
 // stop may still save the exit, before the worker destroys its machine.
 const stopSlack = 5 * time.Second
 
-// Cause stores why the host ends the start, unless a reason is there already. A
+// Cause stores why the host ends the instance, unless a reason is there already. A
 // later stop with a shorter grace shortens a stop's, and changes nothing else.
-func (p Provider) Cause(start workloads.Folder, cause workloads.Cause) error {
-	identity, err := startOf(start)
+func (p Provider) Cause(instance workloads.Folder, cause workloads.Cause) error {
+	identity, err := instanceOf(instance)
 	if err != nil {
 		return err
 	}
 
 	record := caused{
-		ManagedStart: identity, Reason: cause.Reason, At: cause.At.UTC().Round(0),
+		ManagedInstance: identity, Reason: cause.Reason, At: cause.At.UTC().Round(0),
 		Signal: cause.Signal, Grace: cause.Grace,
 	}
 
-	stored, err := readCause(start.Dir, identity)
+	stored, err := readCause(instance.Dir, identity)
 	if err == nil && stored != nil && cause.Reason == workloads.StoppedReason &&
 		stored.ShortenedBy(cause.Grace) {
 		record.At, record.Signal = stored.At, stored.Signal
 
-		return replaceRecord(p.records, start.Dir, causeRecord, record)
+		return replaceRecord(p.records, instance.Dir, causeRecord, record)
 	}
 
 	// A record that can't be read stays too.
-	return writeFirst(p.records, start.Dir, causeRecord, record)
+	return writeFirst(p.records, instance.Dir, causeRecord, record)
 }
 
 // replaceRecord writes the record name in place of the one that's there. Unlike
@@ -85,7 +85,7 @@ func writeFirst(writer atomicfile.Writer, dir, name string, value any) error {
 	return errors.Join(err, writer.Keep(filepath.Join(dir, name)))
 }
 
-func readCause(dir string, start ManagedStart) (*workloads.Cause, error) {
+func readCause(dir string, instance ManagedInstance) (*workloads.Cause, error) {
 	var record caused
 
 	found, err := readRecord(dir, causeRecord, &record)
@@ -93,7 +93,7 @@ func readCause(dir string, start ManagedStart) (*workloads.Cause, error) {
 		return nil, err
 	}
 
-	if record.ManagedStart != start || record.Reason == "" || record.At.IsZero() {
+	if record.ManagedInstance != instance || record.Reason == "" || record.At.IsZero() {
 		return nil, fmt.Errorf("record %s of %s: %w", causeRecord, dir, errContradiction)
 	}
 
@@ -102,26 +102,26 @@ func readCause(dir string, start ManagedStart) (*workloads.Cause, error) {
 	}, nil
 }
 
-// Stop ends the virtual machine of the start. Its main process gets signal first,
+// Stop ends the virtual machine of the instance. Its main process gets signal first,
 // TERM without one, and KILL once grace is over. A later call with a shorter
 // grace shortens that. A supervisor that doesn't acknowledge the stop within a
 // second, or isn't done a moment after the grace period, is ended with its
 // machine. Without a supervisor, there's nothing to do: a launch looks for the
 // stored reason before it starts one.
 func (p Provider) Stop(
-	ctx context.Context, start workloads.Folder, signal workloads.Signal, grace time.Duration,
+	ctx context.Context, instance workloads.Folder, signal workloads.Signal, grace time.Duration,
 ) error {
-	_, err := startOf(start)
+	_, err := instanceOf(instance)
 	if err != nil {
 		return err
 	}
 
-	held, err := isHeld(start.Dir)
+	held, err := isHeld(instance.Dir)
 	if err != nil || !held {
 		return err
 	}
 
-	record, err := readBoot(start.Dir)
+	record, err := readBoot(instance.Dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -131,16 +131,16 @@ func (p Provider) Stop(
 	}
 
 	handle := new(guest)
-	handle.dir, handle.key, handle.done = start.Dir, record.Key, make(chan struct{})
+	handle.dir, handle.key, handle.done = instance.Dir, record.Key, make(chan struct{})
 
 	if record.Socket != "" {
-		handle.socket = p.controlSocket(start.Dir)
+		handle.socket = p.controlSocket(instance.Dir)
 	}
 
 	watching, unwatch := context.WithCancel(context.WithoutCancel(ctx))
 	defer unwatch()
 
-	go watchRelease(watching, start.Dir, handle.done)
+	go watchRelease(watching, instance.Dir, handle.done)
 
 	if handle.askGraceful(ctx, signal, grace) && handle.exited(grace+cmp.Or(p.slack, stopSlack)) {
 		return nil

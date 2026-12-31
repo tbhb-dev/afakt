@@ -11,17 +11,21 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
-// Lock order: the start, then its stream, then the content. A transaction that
+// Lock order: the instance, then its stream, then the content. A transaction that
 // takes several of these rows takes them in this order.
 
 // contentPage is how many records one read of the sweep returns.
 const contentPage = 100
 
-// unreferenced holds for content that no row refers to.
+// unreferenced holds for content that no output part refers to, and no workload
+// that hasn't ended.
 const unreferenced = `NOT EXISTS (SELECT 1 FROM workload_output_parts
-	WHERE workload_output_parts.content_id=workload_content.id)`
+	WHERE workload_output_parts.content_id=workload_content.id)
+	AND NOT EXISTS (SELECT 1 FROM workloads
+	WHERE workloads.stdin_workload_content_id=workload_content.id AND workloads.ended_at IS NULL)`
 
 // expired holds for content to delete. $1 is now, and $2 the latest time at which
 // unreferenced content became available.
@@ -40,22 +44,22 @@ func (s *Store) DeploymentID(ctx context.Context) (string, error) {
 
 // BeginContent records content that's about to be written.
 func (s *Store) BeginContent(ctx context.Context, content workloads.Content) error {
-	const insert = `INSERT INTO workload_content (id, project_id, object_name, start_id,
+	const insert = `INSERT INTO workload_content (id, project_id, object_name, instance_id,
 		stream, size, digest, state, created_at, write_until)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, 'writing', $8, $9)`
 
 	key, keyErr := s.db.ID("workload_content", content.ID)
 	project, projectErr := s.db.ID("project", content.ProjectID)
 
-	start, startErr := s.db.ID("workload_start", content.StartID)
+	instance, instanceErr := s.db.OptionalID("workload_instance", content.InstanceID)
 
-	err := errors.Join(keyErr, projectErr, startErr)
+	err := errors.Join(keyErr, projectErr, instanceErr)
 	if err != nil {
 		return err
 	}
 
 	err = s.exec(ctx, insert, key, project, content.ObjectName,
-		start, string(content.Stream), content.Size, content.Digest,
+		instance, database.Optional(string(content.Stream)), content.Size, content.Digest,
 		s.db.TimeValue(content.CreatedAt), s.db.TimeValue(content.WriteUntil))
 	if err != nil {
 		return fmt.Errorf("record content: %w", err)
@@ -95,6 +99,35 @@ func (s *Store) DiscardContent(ctx context.Context, id string, now time.Time) er
 	}
 
 	return nil
+}
+
+// StoredInput returns the record of an available input. It fails with
+// [workloads.ErrContentDamaged] without one.
+func (s *Store) StoredInput(ctx context.Context, contentID string) (workloads.Content, error) {
+	const query = `SELECT object_name, object_nuid, size, digest FROM workload_content
+		WHERE id=$1 AND state='available' AND instance_id IS NULL`
+
+	var content workloads.Content
+
+	key, err := s.db.ID("workload_content", contentID)
+	if err != nil {
+		return content, err
+	}
+
+	err = s.scan(ctx, []any{
+		&content.ObjectName, &content.ObjectNUID, &content.Size, &content.Digest,
+	}, query, key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return content, workloads.ErrContentDamaged
+	}
+
+	if err != nil {
+		return content, fmt.Errorf("read the input's record: %w", err)
+	}
+
+	content.ID = contentID
+
+	return content, nil
 }
 
 // ExpiredContent returns a page of content that's ready to be marked for
@@ -175,6 +208,16 @@ func (s *Store) MarkContent(
 			s.db.TimeValue(now), s.db.TimeValue(unreferencedBefore), key)
 		if err != nil {
 			return fmt.Errorf("mark content: %w", err)
+		}
+
+		// An ended workload lets go of its input, so that the record can go.
+		const release = `UPDATE workloads SET stdin_workload_content_id=NULL
+			WHERE stdin_workload_content_id=$1 AND ended_at IS NOT NULL
+			AND EXISTS (SELECT 1 FROM workload_content WHERE id=$1 AND state='deleting')`
+
+		err = s.exec(ctx, release, key)
+		if err != nil {
+			return fmt.Errorf("release content: %w", err)
 		}
 
 		return nil

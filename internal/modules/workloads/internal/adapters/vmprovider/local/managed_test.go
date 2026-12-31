@@ -64,7 +64,7 @@ func TestServer(t *testing.T) {
 	found := server.Scan(t.Context())
 	locks, held := app.FolderSlot{Folders: server}.Held(t.Context())
 
-	if len(found.Starts) != 0 || len(found.Unread) != 1 || held != nil || locks.Unread == nil {
+	if len(found.Instances) != 0 || len(found.Unread) != 1 || held != nil || locks.Unread == nil {
 		t.Errorf("scan %+v, held %+v, %v", found, locks, held)
 	}
 
@@ -95,8 +95,8 @@ func mustOK(t *testing.T, err error) {
 	}
 }
 
-// outputStart is the start of the tests of output.
-const outputStart = "workload_start_01kc000000e008000000000001"
+// outputInstance is the instance of the tests of output.
+const outputInstance = "workload_instance_01kc000000e008000000000001"
 
 func TestOpenOutput(t *testing.T) {
 	t.Parallel()
@@ -106,16 +106,16 @@ func TestOpenOutput(t *testing.T) {
 
 	var intent workloads.Intent
 
-	intent.StartID = outputStart
+	intent.InstanceID = outputInstance
 	intent.WorkerID = "worker_01kc000000e0080000000000"
 	intent.WorkloadID, intent.Reservation = "output-workload", 2
 	mustOK(t, server.Intend(t.Context(), intent))
 
-	start := server.Scan(t.Context()).Starts[0]
-	start.Gone, start.Held = false, true // Its supervisor may still write more.
-	mustOK(t, os.WriteFile(filepath.Join(start.Dir, "stdout"), []byte("from the guest"), 0o600))
+	instance := server.Scan(t.Context()).Instances[0]
+	instance.Gone, instance.Held = false, true // Its supervisor may still write more.
+	mustOK(t, os.WriteFile(filepath.Join(instance.Dir, "stdout"), []byte("from the guest"), 0o600))
 
-	file, err := server.OpenOutput(t.Context(), start, workloads.Stdout)
+	file, err := server.OpenOutput(t.Context(), instance, workloads.Stdout)
 	if err != nil || file == nil {
 		t.Fatalf("open output: %v", err)
 
@@ -129,13 +129,13 @@ func TestOpenOutput(t *testing.T) {
 		t.Fatalf("output = %q", data)
 	}
 
-	checkUnavailableOutput(t, server, start)
+	checkUnavailableOutput(t, server, instance)
 }
 
-func checkUnavailableOutput(t *testing.T, server local.Server, start workloads.Folder) {
+func checkUnavailableOutput(t *testing.T, server local.Server, instance workloads.Folder) {
 	t.Helper()
 
-	file, err := server.OpenOutput(t.Context(), start, workloads.Stderr)
+	file, err := server.OpenOutput(t.Context(), instance, workloads.Stderr)
 	if file != nil {
 		_ = file.Close()
 	}
@@ -144,9 +144,9 @@ func checkUnavailableOutput(t *testing.T, server local.Server, start workloads.F
 		t.Errorf("missing output: %v", err)
 	}
 
-	mustOK(t, os.Mkdir(filepath.Join(start.Dir, "stderr"), 0o700))
+	mustOK(t, os.Mkdir(filepath.Join(instance.Dir, "stderr"), 0o700))
 
-	file, err = server.OpenOutput(t.Context(), start, workloads.Stderr)
+	file, err = server.OpenOutput(t.Context(), instance, workloads.Stderr)
 	if file != nil {
 		_ = file.Close()
 	}
@@ -155,7 +155,7 @@ func checkUnavailableOutput(t *testing.T, server local.Server, start workloads.F
 		t.Errorf("directory in place of output: %v", err)
 	}
 
-	file, err = server.OpenOutput(t.Context(), start, workloads.Stream("Other"))
+	file, err = server.OpenOutput(t.Context(), instance, workloads.Stream("Other"))
 	if file != nil {
 		_ = file.Close()
 	}
@@ -166,7 +166,7 @@ func checkUnavailableOutput(t *testing.T, server local.Server, start workloads.F
 }
 
 // Safety: the sizes of the parts that went last, so that a later worker sends the
-// same ones, and a folder gives them only for its own start.
+// same ones, and a folder gives them only for its own instance.
 func TestPartsLast(t *testing.T) {
 	t.Parallel()
 
@@ -175,49 +175,49 @@ func TestPartsLast(t *testing.T) {
 
 	var intent workloads.Intent
 
-	intent.StartID = outputStart
+	intent.InstanceID = outputInstance
 	intent.WorkerID = "worker_01kc000000e0080000000000"
 	intent.WorkloadID, intent.Reservation = "output-workload", 2
 	mustOK(t, server.Intend(t.Context(), intent))
 
-	start := server.Scan(t.Context()).Starts[0]
+	instance := server.Scan(t.Context()).Instances[0]
 
-	none, err := server.Parts(t.Context(), start, workloads.Stdout)
+	none, err := server.Parts(t.Context(), instance, workloads.Stdout)
 	if err != nil || len(none) != 0 {
 		t.Fatalf("parts before any: %v, %v", none, err)
 	}
 
-	mustOK(t, server.KeepParts(t.Context(), start, workloads.Stdout, []int64{3}))
-	mustOK(t, server.KeepParts(t.Context(), start, workloads.Stdout, []int64{3, 7}))
+	mustOK(t, server.KeepParts(t.Context(), instance, workloads.Stdout, []int64{3}))
+	mustOK(t, server.KeepParts(t.Context(), instance, workloads.Stdout, []int64{3, 7}))
 
 	later := managedOnly(state, nil)
-	stdout, outErr := later.Parts(t.Context(), start, workloads.Stdout)
-	stderr, errErr := later.Parts(t.Context(), start, workloads.Stderr)
+	stdout, outErr := later.Parts(t.Context(), instance, workloads.Stdout)
+	stderr, errErr := later.Parts(t.Context(), instance, workloads.Stderr)
 	mustOK(t, errors.Join(outErr, errErr))
 
 	if !slices.Equal(stdout, []int64{3, 7}) || len(stderr) != 0 {
 		t.Errorf("parts = %v and %v", stdout, stderr)
 	}
 
-	other := start
+	other := instance
 	other.Reservation++
 
 	_, err = later.Parts(t.Context(), other, workloads.Stdout)
 	keep := later.KeepParts(t.Context(), other, workloads.Stdout, []int64{1})
 
 	if err == nil || keep == nil {
-		t.Errorf("another start got the parts: %v, %v", err, keep)
+		t.Errorf("another instance got the parts: %v, %v", err, keep)
 	}
 
-	mustOK(t, later.KeepParts(t.Context(), start, workloads.Stderr, []int64{1 << 30}))
+	mustOK(t, later.KeepParts(t.Context(), instance, workloads.Stderr, []int64{1 << 30}))
 
-	_, err = later.Parts(t.Context(), start, workloads.Stderr)
+	_, err = later.Parts(t.Context(), instance, workloads.Stderr)
 	if err == nil {
 		t.Error("read a part larger than any")
 	}
 
-	_, err = later.Parts(t.Context(), start, workloads.Stream("Other"))
-	keep = later.KeepParts(t.Context(), start, workloads.Stream("Other"), nil)
+	_, err = later.Parts(t.Context(), instance, workloads.Stream("Other"))
+	keep = later.KeepParts(t.Context(), instance, workloads.Stream("Other"), nil)
 
 	if err == nil || keep == nil {
 		t.Errorf("parts of a stream that doesn't exist: %v, %v", err, keep)
@@ -232,7 +232,7 @@ func TestServerRoundTrip(t *testing.T) {
 
 	var intent workloads.Intent
 
-	intent.StartID = outputStart
+	intent.InstanceID = outputInstance
 	intent.WorkerID = "worker_01kc000000e008000000000001"
 	intent.WorkloadID = "one"
 	intent.Reservation = 2
@@ -249,10 +249,10 @@ func TestServerRoundTrip(t *testing.T) {
 		t.Fatalf("held %+v, %v", locks, err)
 	}
 
-	start := server.Scan(t.Context()).Starts[0]
+	instance := server.Scan(t.Context()).Instances[0]
 
-	mustOK(t, server.Input(t.Context(), start, []byte("hello")))
-	mustOK(t, server.DropInput(t.Context(), start))
+	mustOK(t, server.Input(t.Context(), instance, []byte("hello")))
+	mustOK(t, server.DropInput(t.Context(), instance))
 
 	var answer workloads.ClaimAnswer
 
@@ -260,18 +260,18 @@ func TestServerRoundTrip(t *testing.T) {
 	answer.Receipt.ClaimedAt = time.Now().UTC().Round(0)
 	answer.Receipt.Command = []string{"true"}
 
-	mustOK(t, server.Received(t.Context(), start, answer))
-	mustOK(t, server.Cause(t.Context(), start, workloads.Cause{
+	mustOK(t, server.Received(t.Context(), instance, answer))
+	mustOK(t, server.Cause(t.Context(), instance, workloads.Cause{
 		Reason: workloads.StoppedReason,
 		At:     time.Now().UTC().Round(0),
 		Grace:  time.Second,
 	}))
 
-	start = server.Scan(t.Context()).Starts[0]
+	instance = server.Scan(t.Context()).Instances[0]
 
-	mustOK(t, server.Stop(t.Context(), start))
-	mustOK(t, server.Clean(t.Context(), start))
-	mustOK(t, server.Answered(t.Context(), start, domain.EndedAnswer))
+	mustOK(t, server.Stop(t.Context(), instance))
+	mustOK(t, server.Clean(t.Context(), instance))
+	mustOK(t, server.Answered(t.Context(), instance, domain.EndedAnswer))
 
 	locks, err = slot.Held(t.Context())
 	if err != nil || len(locks.Held) != 0 {
@@ -282,9 +282,9 @@ func TestServerRoundTrip(t *testing.T) {
 func refuses(t *testing.T, server local.Server, dir string) {
 	t.Helper()
 
-	var start workloads.Folder
+	var instance workloads.Folder
 
-	start.Dir = dir
+	instance.Dir = dir
 
 	var (
 		needs  workloads.Preparation
@@ -294,16 +294,16 @@ func refuses(t *testing.T, server local.Server, dir string) {
 	)
 
 	for name, err := range map[string]error{
-		"clean":    server.Clean(t.Context(), start),
-		"answered": server.Answered(t.Context(), start, domain.EndedAnswer),
+		"clean":    server.Clean(t.Context(), instance),
+		"answered": server.Answered(t.Context(), instance, domain.EndedAnswer),
 		"prepare":  server.Prepare(t.Context(), needs, func(int64) {}),
 		"intend":   server.Intend(t.Context(), intent),
-		"received": server.Received(t.Context(), start, answer),
-		"cause":    server.Cause(t.Context(), start, cause),
-		"input":    server.Input(t.Context(), start, nil),
-		"drop":     server.DropInput(t.Context(), start),
-		"boot":     server.Boot(t.Context(), start, nil),
-		"stop":     server.Stop(t.Context(), start),
+		"received": server.Received(t.Context(), instance, answer),
+		"cause":    server.Cause(t.Context(), instance, cause),
+		"input":    server.Input(t.Context(), instance, nil),
+		"drop":     server.DropInput(t.Context(), instance),
+		"boot":     server.Boot(t.Context(), instance, 1, nil),
+		"stop":     server.Stop(t.Context(), instance),
 	} {
 		if err == nil {
 			t.Errorf("%s: no error", name)

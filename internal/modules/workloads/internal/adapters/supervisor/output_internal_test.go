@@ -60,6 +60,15 @@ type testProcess struct {
 	workloads.GuestProcess
 
 	exited <-chan struct{}
+	input  *testInput
+}
+
+func (p testProcess) Write(data []byte) (int, error) { return p.input.write(data) }
+
+func (p testProcess) CloseWrite() error {
+	p.input.end()
+
+	return nil
 }
 
 func (p testProcess) ExitCode(ctx context.Context) (*int, error) {
@@ -90,13 +99,13 @@ func runOutput(t *testing.T, output *testOutput, limit time.Duration) (context.C
 	fixture.guest.output = output
 	fixture.supervisor.OutputDir, fixture.supervisor.DrainLimit = dir, limit
 
-	start := fixture.start(ctx, http.StatusOK)
+	instance := fixture.instance(ctx, http.StatusOK)
 	reports := make(chan atExit, 1)
-	start.Exited = func(int) {
+	instance.Exited = func(int) {
 		reports <- atExit{stdout: size(dir, stdoutFile), stderr: size(dir, stderrFile)}
 	}
 
-	got, err := fixture.supervisor.Supervise(ctx, start)
+	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
 		var absent outputRun
 

@@ -31,6 +31,9 @@ type ContentService struct {
 	project string
 	now     func() time.Time
 	log     *slog.Logger
+	// writes and transfers have a slot for each input that's being stored or
+	// sent, which holds its bytes in memory.
+	writes, transfers chan struct{}
 }
 
 // NewContentService returns the service of a server's database, d.Store, and its
@@ -38,8 +41,10 @@ type ContentService struct {
 func NewContentService(d Deps, project string, now func() time.Time) *ContentService {
 	return &ContentService{
 		records: d.Store, objects: d.Content, project: project,
-		now: now,
-		log: slog.New(slog.DiscardHandler),
+		now:       now,
+		log:       slog.New(slog.DiscardHandler),
+		writes:    make(chan struct{}, domain.MaxInputWrites),
+		transfers: make(chan struct{}, domain.MaxInputTransfers),
 	}
 }
 

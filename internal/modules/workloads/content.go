@@ -24,8 +24,8 @@ type Content struct {
 	// ObjectNUID is the object store's own ID of the bytes, known once they're stored.
 	ObjectNUID string
 	Kind       ContentKind
-	// StartID and Stream say what an output counts for. An input has neither.
-	StartID    string
+	// InstanceID and Stream say what an output counts for. An input has neither.
+	InstanceID string
 	Stream     Stream
 	Size       int64
 	Digest     string
@@ -33,30 +33,17 @@ type Content struct {
 	WriteUntil time.Time
 }
 
-// InputRequest is a worker that asks for the input of a start that it has
-// claimed with this reservation, in its current run.
-type InputRequest struct {
-	StartID, WorkerID string
-	Run, Reservation  int64
-}
-
-// Input is the whole input of a start, checked against its digest.
-type Input struct {
-	Data   []byte
-	Digest string
-}
-
 // ContentRef names stored content.
 type ContentRef struct {
-	ID     string
-	Size   int64
-	Digest string
+	ID     string `json:"id"`
+	Size   int64  `json:"size"`
+	Digest string `json:"digest"`
 }
 
-// Stream is one of the two output streams of a start.
+// Stream is one of the two output streams of an instance.
 type Stream string
 
-// A start writes standard output and standard error apart.
+// An instance writes standard output and standard error apart.
 const (
 	Stdout Stream = "stdout"
 	Stderr Stream = "stderr"

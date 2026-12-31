@@ -10,8 +10,8 @@ go_library(
     name = "workerapi",
     srcs = [
         "client.go",
+        "instances.go",
         "report.go",
-        "starts.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerapi",
     visibility = ["//internal/modules/workloads:__subpackages__"],
@@ -26,7 +26,10 @@ go_library(
 
 go_test(
     name = "workerapi_test",
-    srcs = ["client_test.go"],
+    srcs = [
+        "client_test.go",
+        "input_test.go",
+    ],
     deps = [
         ":workerapi",
         "//internal/modules/workloads",

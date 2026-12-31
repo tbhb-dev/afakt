@@ -19,7 +19,7 @@ import (
 
 const (
 	workloadID = "workload_01jzzzzzzzzzzzzzzzzzzzzzzz"
-	startID    = "workload_start_01jzzzzzzzzzzzzzzzzzzzzzzz"
+	instanceID = "workload_instance_01jzzzzzzzzzzzzzzzzzzzzzzz"
 	digest     = "sha256:bef57ec7f53a6d40beb640a780a639c83bc29ac8a9816f1fc6c5c6dcd93c4721"
 	contentID  = "workload_content_01jzzzzzzzzzzzzzzzzzzzzzzz"
 	octets     = "application/octet-stream"
@@ -40,10 +40,10 @@ func (s workloadServer) answer(_ server.StrictHandlerFunc, _ string) server.Stri
 		switch request := request.(type) {
 		case server.GetWorkloadRequestObject:
 			return s.getWorkload(request)
-		case server.GetWorkloadStartRequestObject:
-			return s.getWorkloadStart(request)
-		case server.StopWorkloadStartRequestObject:
-			return s.stopWorkloadStart(request)
+		case server.GetWorkloadInstanceRequestObject:
+			return s.getWorkloadInstance(request)
+		case server.StopWorkloadInstanceRequestObject:
+			return s.stopWorkloadInstance(request)
 		case server.CreateWorkloadInputRequestObject:
 			return s.createWorkloadInput(request)
 		case server.ReadWorkloadOutputRequestObject:
@@ -66,34 +66,36 @@ func (workloadServer) getWorkload(request server.GetWorkloadRequestObject) (any,
 	var answer server.GetWorkload200JSONResponse
 
 	answer.Id, answer.State, answer.Spec.Type = workloadID, workloads.WorkloadStateRunning, workloads.WorkloadSpecTypeJob
-	answer.FirstStartID = startID
+	answer.FirstInstanceID = instanceID
 
 	return answer, nil
 }
 
-func (workloadServer) getWorkloadStart(request server.GetWorkloadStartRequestObject) (any, error) {
-	if request.Id != workloadID || request.Start != startID {
+func (workloadServer) getWorkloadInstance(
+	request server.GetWorkloadInstanceRequestObject,
+) (any, error) {
+	if request.Id != workloadID || request.Instance != instanceID {
 		return nil, errWrongRequest
 	}
 
-	var answer server.GetWorkloadStart200JSONResponse
+	var answer server.GetWorkloadInstance200JSONResponse
 
-	answer.Id, answer.WorkloadID, answer.State = startID, workloadID, workloads.WorkloadStartStateClaimed
+	answer.Id, answer.WorkloadID, answer.State = instanceID, workloadID, workloads.WorkloadInstanceStateClaimed
 
 	return answer, nil
 }
 
-func (workloadServer) stopWorkloadStart(
-	request server.StopWorkloadStartRequestObject,
+func (workloadServer) stopWorkloadInstance(
+	request server.StopWorkloadInstanceRequestObject,
 ) (any, error) {
-	if request.Id != workloadID || request.Start != startID ||
+	if request.Id != workloadID || request.Instance != instanceID ||
 		request.Body == nil || request.Body.TerminationGrace == nil || *request.Body.TerminationGrace != "2s" {
 		return nil, errWrongRequest
 	}
 
-	var answer server.StopWorkloadStart200JSONResponse
+	var answer server.StopWorkloadInstance200JSONResponse
 
-	answer.Id, answer.WorkloadID, answer.State = startID, workloadID, workloads.WorkloadStartStateEnded
+	answer.Id, answer.WorkloadID, answer.State = instanceID, workloadID, workloads.WorkloadInstanceStateEnded
 
 	return answer, nil
 }
@@ -105,7 +107,7 @@ func (s workloadServer) createWorkloadInput(
 
 	_, err := io.ReadFull(request.Body, first[:])
 	if err != nil {
-		return nil, fmt.Errorf("read the start of the upload: %w", err)
+		return nil, fmt.Errorf("read the instance of the upload: %w", err)
 	}
 
 	close(s.inputStarted)
@@ -127,7 +129,7 @@ func (s workloadServer) readWorkloadOutput(ctx context.Context,
 	request server.ReadWorkloadOutputRequestObject,
 ) (any, error) {
 	wantRange := workloads.ReadWorkloadOutputParams{Offset: "0", Size: "11"}
-	if request.Id != workloadID || request.Start != startID ||
+	if request.Id != workloadID || request.Instance != instanceID ||
 		request.Stream != workloads.ReadWorkloadOutputParamsStreamStdout ||
 		request.Params != wantRange {
 		return nil, errWrongRequest
@@ -224,11 +226,11 @@ func TestWorkloadOperations(t *testing.T) {
 
 	checkWorkloadReads(t, client)
 
-	stopped, err := client.StopWorkloadStartWithResponse(ctx, workloadID, startID,
+	stopped, err := client.StopWorkloadInstanceWithResponse(ctx, workloadID, instanceID,
 		workloads.WorkloadStopRequest{Signal: nil, TerminationGrace: new("2s")})
 	if err != nil || stopped.JSON200 == nil ||
-		stopped.JSON200.State != workloads.WorkloadStartStateEnded {
-		t.Fatalf("stop start: %v", err)
+		stopped.JSON200.State != workloads.WorkloadInstanceStateEnded {
+		t.Fatalf("stop instance: %v", err)
 	}
 
 	testUpload(t, client, handlers.inputStarted)
@@ -251,10 +253,10 @@ func checkWorkloadReads(t *testing.T, client *workloads.ClientWithResponses) {
 		t.Fatalf("get workload: %v", err)
 	}
 
-	start, err := client.GetWorkloadStartWithResponse(ctx, workloadID, startID, nil)
-	if err != nil || start.JSON200 == nil ||
-		start.JSON200.State != workloads.WorkloadStartStateClaimed {
-		t.Fatalf("get start: %v", err)
+	instance, err := client.GetWorkloadInstanceWithResponse(ctx, workloadID, instanceID, nil)
+	if err != nil || instance.JSON200 == nil ||
+		instance.JSON200.State != workloads.WorkloadInstanceStateClaimed {
+		t.Fatalf("get instance: %v", err)
 	}
 }
 
@@ -306,7 +308,7 @@ func TestWorkloadOutputStream(t *testing.T) {
 	response, err := client.ReadWorkloadOutput(
 		ctx,
 		workloadID,
-		startID,
+		instanceID,
 		workloads.ReadWorkloadOutputParamsStreamStdout,
 		&workloads.ReadWorkloadOutputParams{Offset: "0", Size: "11"},
 	)
@@ -357,7 +359,7 @@ func TestWorkloadOutputTruncated(t *testing.T) {
 	})
 
 	response, err := client.ReadWorkloadOutput(
-		t.Context(), workloadID, startID, workloads.ReadWorkloadOutputParamsStreamStdout,
+		t.Context(), workloadID, instanceID, workloads.ReadWorkloadOutputParamsStreamStdout,
 		&workloads.ReadWorkloadOutputParams{Offset: "0", Size: "11"},
 	)
 	if err != nil {

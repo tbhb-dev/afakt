@@ -43,20 +43,19 @@ func (f *faulty) writer() atomicfile.Writer {
 func recorderOf(dir string) *recorder {
 	var record intent
 
-	_, _ = readRecord(dir, startRecord, &record)
+	_, _ = readRecord(dir, instanceRecord, &record)
 
 	var writer atomicfile.Writer
 
 	var claim claimed
 
-	claim.ManagedStart = record.ManagedStart
+	claim.ManagedInstance = record.ManagedInstance
 	claim.Control, claim.Run, claim.ClaimedAt = 1, 1, time.Unix(50, 0).UTC()
 
 	err := errors.Join(
 		writeRecord(writer, dir, claimRecord, claim),
-		writeRecord(writer, dir, attemptRecord, marked{
-			ManagedStart: record.ManagedStart,
-			Boot:         "b",
+		writeRecord(writer, dir, attemptRecord, attempted{
+			ManagedInstance: record.ManagedInstance, Boot: "b", Run: 1,
 		}),
 	)
 	if err != nil {
@@ -98,9 +97,9 @@ func TestLinkedFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	found := provider.Starts(t.Context())
+	found := provider.Instances(t.Context())
 	if len(found.Unread) != 1 || !errors.Is(found.Unread[0], errNotAFolder) {
-		t.Errorf("starts %+v, unread %v", found.Starts, found.Unread)
+		t.Errorf("instances %+v, unread %v", found.Instances, found.Unread)
 	}
 }
 
@@ -110,7 +109,7 @@ func TestUnreadableFolderOfWorkloads(t *testing.T) {
 	provider := managedProvider(t)
 	provider.State = filepath.Join(provider.State, "file")
 
-	found := provider.Starts(t.Context())
+	found := provider.Instances(t.Context())
 	if len(found.Unread) != 0 {
 		t.Errorf("without the folder: %v", found.Unread)
 	}
@@ -120,13 +119,13 @@ func TestUnreadableFolderOfWorkloads(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	found = provider.Starts(t.Context())
+	found = provider.Instances(t.Context())
 	if len(found.Unread) != 1 {
 		t.Errorf("with a file in its place: %v", found.Unread)
 	}
 }
 
-func TestStarts(t *testing.T) {
+func TestInstances(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
@@ -140,7 +139,7 @@ func TestStarts(t *testing.T) {
 	lost := managedFolder(t, provider, "lost")
 	write(t, lost, ".new-half", `{"sta`)
 	done := managedFolder(t, provider, "done")
-	record := `{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,"answer":"ended"}`
+	record := `{"instance":"workload_instance_01kc000000e008000000000001","reservation":2,"attempt":1,"answer":"ended"}`
 	write(t, done, answerRecord, record)
 	write(t, provider.State, "one.failed.log", "")
 
@@ -149,17 +148,17 @@ func TestStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	found := provider.Starts(t.Context())
+	found := provider.Instances(t.Context())
 	got := map[string]workloads.Folder{}
 
-	for _, start := range found.Starts {
-		got[start.Dir] = start
+	for _, instance := range found.Instances {
+		got[instance.Dir] = instance
 	}
 
 	want := func(dir, workloadID string, isHeld, gone bool, answer string) workloads.Folder {
 		var folder workloads.Folder
 
-		folder.Dir, folder.WorkloadID, folder.StartID = dir, workloadID, aStart().Start
+		folder.Dir, folder.WorkloadID, folder.InstanceID = dir, workloadID, anInstance().Instance
 		folder.Reservation, folder.Held, folder.Gone, folder.Answer = 2, isHeld, gone, answer
 
 		return folder
@@ -175,7 +174,7 @@ func TestStarts(t *testing.T) {
 		done:   want(done, "done", false, true, domain.EndedAnswer),
 	}
 	if len(found.Unread) != 0 || !maps.Equal(got, expected) {
-		t.Errorf("starts %+v, unread %v", got, found.Unread)
+		t.Errorf("instances %+v, unread %v", got, found.Unread)
 	}
 }
 
@@ -183,30 +182,30 @@ func TestContradictingRecords(t *testing.T) {
 	t.Parallel()
 
 	const (
-		start  = `{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,`
-		moment = `"at":"2026-12-29T00:00:00Z"}`
+		instance = `{"instance":"workload_instance_01kc000000e008000000000001","reservation":2,"attempt":1,`
+		moment   = `"at":"2026-12-29T00:00:00Z"}`
 	)
 
 	good := map[string]string{
-		markerRecord:   start + `"boot":"a"}`,
-		startedRecord:  start + `"boot":"a",` + moment,
-		finishedRecord: start + `"boot":"a","code":3,` + moment,
+		markerRecord:   instance + `"boot":"a"}`,
+		startedRecord:  instance + `"boot":"a",` + moment,
+		finishedRecord: instance + `"boot":"a","code":3,` + moment,
 	}
 
 	for name, test := range map[string]struct {
 		record, data string
 		want         int
 	}{
-		"all good":           {markerRecord, good[markerRecord], 0},
-		"another boot":       {finishedRecord, start + `"boot":"b","code":3,` + moment, 1},
-		"an impossible code": {finishedRecord, start + `"boot":"a","code":256,` + moment, 1},
-		"an exit of no time": {finishedRecord, start + `"boot":"a","code":3}`, 1},
-		"an exit of nothing": {finishedRecord, start + `"boot":"a",` + moment, 1},
-		"a lost exit":        {finishedRecord, start + `"boot":"a","lost":true,` + moment, 0},
-		"a lost exit status": {finishedRecord, start + `"boot":"a","lost":true,"code":0,` + moment, 1},
-		"a start of no time": {startedRecord, start + `"boot":"a"}`, 1},
-		"a start of another": {startedRecord, start + `"boot":"b",` + moment, 1},
-		"no boot record":     {bootRecord, "", 1},
+		"all good":               {markerRecord, good[markerRecord], 0},
+		"another boot":           {finishedRecord, instance + `"boot":"b","code":3,` + moment, 1},
+		"an impossible code":     {finishedRecord, instance + `"boot":"a","code":256,` + moment, 1},
+		"an exit of no time":     {finishedRecord, instance + `"boot":"a","code":3}`, 1},
+		"an exit of nothing":     {finishedRecord, instance + `"boot":"a",` + moment, 1},
+		"a lost exit":            {finishedRecord, instance + `"boot":"a","lost":true,` + moment, 0},
+		"a lost exit status":     {finishedRecord, instance + `"boot":"a","lost":true,"code":0,` + moment, 1},
+		"an instance of no time": {startedRecord, instance + `"boot":"a"}`, 1},
+		"an instance of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
+		"no boot record":         {bootRecord, "", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -225,9 +224,9 @@ func TestContradictingRecords(t *testing.T) {
 				write(t, dir, test.record, test.data)
 			}
 
-			found := provider.Starts(t.Context())
-			if len(found.Unread) != test.want || len(found.Starts) != 1-test.want {
-				t.Errorf("starts %+v, unread %v", found.Starts, found.Unread)
+			found := provider.Instances(t.Context())
+			if len(found.Unread) != test.want || len(found.Instances) != 1-test.want {
+				t.Errorf("instances %+v, unread %v", found.Instances, found.Unread)
 			}
 		})
 	}
@@ -238,7 +237,7 @@ func TestCause(t *testing.T) {
 
 	provider := managedProvider(t)
 	dir := managedFolder(t, provider, profileOwner)
-	old := onlyStart(t, provider)
+	old := onlyInstance(t, provider)
 	old.Reservation++
 
 	stopped := workloads.Cause{
@@ -248,15 +247,15 @@ func TestCause(t *testing.T) {
 	}
 	later := workloads.Cause{Reason: workloads.DeadlineReason, At: time.Unix(20, 0).UTC(), Grace: 0}
 
-	if !errors.Is(provider.Cause(old, stopped), errOtherStart) ||
-		!errors.Is(provider.Stop(t.Context(), old, workloads.Terminate, 0), errOtherStart) {
+	if !errors.Is(provider.Cause(old, stopped), errOtherInstance) ||
+		!errors.Is(provider.Stop(t.Context(), old, workloads.Terminate, 0), errOtherInstance) {
 		t.Error("another reservation got through")
 	}
 
-	start := onlyStart(t, provider)
-	err := errors.Join(provider.Cause(start, stopped), provider.Cause(start, later),
-		provider.Stop(t.Context(), start, workloads.Terminate, 0))
-	got := onlyStart(t, provider).Cause
+	instance := onlyInstance(t, provider)
+	err := errors.Join(provider.Cause(instance, stopped), provider.Cause(instance, later),
+		provider.Stop(t.Context(), instance, workloads.Terminate, 0))
+	got := onlyInstance(t, provider).Cause
 
 	if err != nil || got == nil || *got != stopped {
 		t.Errorf("%v: %+v in %s", err, got, dir)
@@ -270,7 +269,7 @@ func TestCauseShorterStop(t *testing.T) {
 
 	provider := managedProvider(t)
 	managedFolder(t, provider, profileOwner)
-	start := onlyStart(t, provider)
+	instance := onlyInstance(t, provider)
 
 	first := workloads.Cause{
 		Reason: workloads.StoppedReason, At: time.Unix(10, 0).UTC(),
@@ -283,16 +282,16 @@ func TestCauseShorterStop(t *testing.T) {
 	longer := second
 	longer.Grace = time.Minute
 
-	err := errors.Join(provider.Cause(start, first), provider.Cause(start, longer))
-	if got := onlyStart(t, provider).Cause; err != nil || got == nil || *got != first {
+	err := errors.Join(provider.Cause(instance, first), provider.Cause(instance, longer))
+	if got := onlyInstance(t, provider).Cause; err != nil || got == nil || *got != first {
 		t.Fatalf("after a longer stop: %+v, %v", got, err)
 	}
 
 	want := first
 	want.Grace = 0
 
-	err = provider.Cause(start, second)
-	if got := onlyStart(t, provider).Cause; err != nil || got == nil || *got != want {
+	err = provider.Cause(instance, second)
+	if got := onlyInstance(t, provider).Cause; err != nil || got == nil || *got != want {
 		t.Errorf("after a shorter stop: %+v, %v", got, err)
 	}
 }
@@ -320,15 +319,15 @@ type recordModel struct {
 	first          time.Time
 }
 
-func (m *recordModel) broken(start workloads.Folder) string {
+func (m *recordModel) broken(instance workloads.Folder) string {
 	switch {
-	case m.created && !start.Marker:
+	case m.created && !instance.Marker:
 		return "created without a marker"
-	case !m.first.IsZero() && !start.StartedAt.Equal(m.first):
+	case !m.first.IsZero() && !instance.StartedAt.Equal(m.first):
 		return "the start time changed"
-	case start.ExitCode != nil && start.StartedAt.IsZero():
+	case instance.ExitCode != nil && instance.StartedAt.IsZero():
 		return "an exit without its start time"
-	case !start.StartedAt.IsZero() && !start.StartedAt.Equal(m.rec.startedAt):
+	case !instance.StartedAt.IsZero() && !instance.StartedAt.Equal(m.rec.startedAt):
 		return "not the first time"
 	default:
 		return ""
@@ -336,19 +335,19 @@ func (m *recordModel) broken(start workloads.Folder) string {
 }
 
 func (m *recordModel) check(run *rapid.T) {
-	found := m.provider.Starts(run.Context())
-	if len(found.Unread) != 0 || len(found.Starts) != 1 {
-		run.Fatalf("starts %+v, unread %v", found.Starts, found.Unread)
+	found := m.provider.Instances(run.Context())
+	if len(found.Unread) != 0 || len(found.Instances) != 1 {
+		run.Fatalf("instances %+v, unread %v", found.Instances, found.Unread)
 	}
 
-	start := found.Starts[0]
-	wrong := m.broken(start)
+	instance := found.Instances[0]
+	wrong := m.broken(instance)
 
 	if wrong != "" {
-		run.Fatalf("%s: %+v", wrong, start)
+		run.Fatalf("%s: %+v", wrong, instance)
 	}
 
-	m.first = start.StartedAt
+	m.first = instance.StartedAt
 }
 
 func (m *recordModel) actions() map[string]func(*rapid.T) {
@@ -400,7 +399,7 @@ func TestRecordOrders(t *testing.T) {
 	})
 }
 
-func TestRecorderNeedsItsStart(t *testing.T) {
+func TestRecorderNeedsItsInstance(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
@@ -410,14 +409,14 @@ func TestRecorderNeedsItsStart(t *testing.T) {
 		record string
 		want   error
 	}{
-		"no start":      {"", errNoStart},
-		"an empty one":  {"{}", errBadStart},
+		"no instance":   {"", errNoInstance},
+		"an empty one":  {"{}", errBadInstance},
 		"a damaged one": {"?", nil},
 	} {
-		remove(t, dir, startRecord)
+		remove(t, dir, instanceRecord)
 
 		if test.record != "" {
-			write(t, dir, startRecord, test.record)
+			write(t, dir, instanceRecord, test.record)
 		}
 
 		r, err := openRecorder(dir)
@@ -425,7 +424,7 @@ func TestRecorderNeedsItsStart(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 
-		write(t, dir, startRecord, "")
+		write(t, dir, instanceRecord, "")
 	}
 }
 
@@ -459,25 +458,31 @@ func TestRecorderClaim(t *testing.T) {
 	t.Parallel()
 
 	deadline := time.Now().Add(time.Hour).UTC().Round(0)
-	provider, start := claimedStart(t, deadline)
-	rec := recorderOf(start.Dir)
+	provider, instance := claimedInstance(t, deadline)
+	rec := recorderOf(instance.Dir)
 
 	answer := aReceipt(deadline)
 	answer.Receipt.LLMProfile = fixtureProfile
 
-	record, _ := claimedOf(rec.boot.ManagedStart, answer)
+	record, _ := claimedOf(rec.boot.ManagedInstance, answer)
 
-	err := writeRecord(provider.records, start.Dir, claimRecord, record)
+	err := writeRecord(provider.records, instance.Dir, claimRecord, record)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	rec.worker = "worker_01kc000000e008000000000001"
 
+	// A boot after a restart of the worker names the run that boots, and the
+	// receipt keeps the run that claimed.
+	rec.run = 2
+
 	got, receipt, err := rec.claim()
-	if err != nil || got.StartID != start.StartID || got.Reservation != start.Reservation ||
-		got.WorkerID != rec.worker || got.Run != 1 || receipt.Run != got.Run ||
-		!receipt.Deadline.Equal(deadline) || receipt.LLMProfile != fixtureProfile {
+	if err != nil || got.InstanceID != instance.InstanceID ||
+		got.Reservation != instance.Reservation ||
+		got.WorkerID != rec.worker || got.Run != 2 || receipt.Run != 1 ||
+		!receipt.Deadline.Equal(deadline) ||
+		receipt.LLMProfile != fixtureProfile {
 		t.Errorf("claim = %+v, receipt = %+v, err = %v", got, receipt, err)
 	}
 }
@@ -506,7 +511,7 @@ func TestRecorderExitBeforeStart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	after := onlyStart(t, provider)
+	after := onlyInstance(t, provider)
 	if after.StartedAt.IsZero() || after.ExitCode == nil || *after.ExitCode != 3 || !after.Marker {
 		t.Errorf("after %+v", after)
 	}

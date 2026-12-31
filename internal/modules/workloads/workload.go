@@ -12,9 +12,12 @@ import (
 // WorkloadRecord is one workload on the server. A missing time is zero.
 type WorkloadRecord struct {
 	ID, ProjectID, Name string
-	// FirstStartID is the start that was recorded with the workload.
-	FirstStartID    string
+	// FirstInstanceID is the instance that was recorded with the workload.
+	FirstInstanceID string
 	Spec            StoredSpec
+	// StdinContent is the input that a new workload refers to. Only a creation
+	// sets it, and a read leaves it nil.
+	StdinContent    *ContentRef
 	CreatedAt       time.Time
 	FirstClaimedAt  time.Time
 	TTL             time.Duration
@@ -32,7 +35,7 @@ type WorkloadRecord struct {
 // commands and credential references.
 type StoredSpec string
 
-// State describes the whole workload, including the time between starts.
+// State describes the whole workload, including the time between instances.
 type State string
 
 // Only WorkloadTerminated and WorkloadLost are final.
@@ -49,7 +52,7 @@ const (
 )
 
 // RequestNamespace keeps the request keys of two kinds of callers apart, so
-// that neither can reach the other's starts.
+// that neither can reach the other's instances.
 type RequestNamespace string
 
 // A caller sends its own keys in APIRequests. The server makes up the keys of
@@ -59,9 +62,9 @@ const (
 	InternalRequests RequestNamespace = "internal"
 )
 
-// Start records one use of a workload. Its command is private JSON. A zero
+// Instance records one use of a workload. Its command is private JSON. A zero
 // deadline, number or time means it has not been set.
-type Start struct {
+type Instance struct {
 	ID, WorkloadID, ProjectID string
 	RequestNamespace          RequestNamespace
 	RequestKey, RequestDigest string
@@ -73,19 +76,19 @@ type Start struct {
 	// Attended says that a client waits for this instance, as in [CreateWorkloadRequest].
 	//exhaustruct:optional
 	Attended bool
-	State    StartState
-	// The reservation stays on a start that has ended, if it had one.
+	State    InstanceState
+	// The reservation stays on an instance that has ended, if it had one.
 	WorkerID                       string
 	Reservation                    int64
 	ReservedAt, ClaimedAt          time.Time
 	StartedAt, FinishedAt, EndedAt time.Time
 	StopRequestedAt                time.Time
 	StopReason                     string
-	// A claimed start can have an outcome before its cleanup is confirmed.
+	// A claimed instance can have an outcome before its cleanup is confirmed.
 	Outcome  Outcome
 	Reason   string
 	ExitCode *int
-	// The last time that a worker didn't take the start: its name, the reason and
+	// The last time that a worker didn't take the instance: its name, the reason and
 	// its text. Refusals counts the failed tries, and RetryAfter is when the
 	// next one is due.
 	RefusedBy, RefusalReason, RefusalMessage string
@@ -93,16 +96,16 @@ type Start struct {
 	RetryAfter                               time.Time
 	// WorkerReportedAt is when the worker of the reservation last reported.
 	WorkerReportedAt time.Time
-	// OutputMissing says that some output of the start is gone for good.
+	// OutputMissing says that some output of the instance is gone for good.
 	OutputMissing  bool
 	Stdout, Stderr Output
 	Revision       uint64
 }
 
-// Outcome says how one start ended. An empty one isn't known yet.
+// Outcome says how one instance ended. An empty one isn't known yet.
 type Outcome string
 
-// Only a succeeded start has to have the exit code zero.
+// Only a succeeded instance has to have the exit code zero.
 const (
 	OutcomeSucceeded Outcome = "succeeded"
 	OutcomeFailed    Outcome = "failed"
@@ -110,17 +113,17 @@ const (
 	OutcomeLost      Outcome = "lost"
 )
 
-// StartState describes one start.
-type StartState string
+// InstanceState describes one instance.
+type InstanceState string
 
-// Only StartEnded allows a new start.
+// Only InstanceEnded allows a new instance.
 const (
-	StartHeld      StartState = "held"
-	StartWaiting   StartState = "waiting"
-	StartReserved  StartState = "reserved"
-	StartWithdrawn StartState = "withdrawn"
-	StartClaimed   StartState = "claimed"
-	StartEnded     StartState = "ended"
+	InstanceHeld      InstanceState = "held"
+	InstanceWaiting   InstanceState = "waiting"
+	InstanceReserved  InstanceState = "reserved"
+	InstanceWithdrawn InstanceState = "withdrawn"
+	InstanceClaimed   InstanceState = "claimed"
+	InstanceEnded     InstanceState = "ended"
 )
 
 // WorkloadSpec describes the requested guest.
