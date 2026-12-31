@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//nolint:gosec // Credential Manager's functions take pointers.
 package windows
 
 import (
@@ -14,19 +13,6 @@ import (
 	"golang.org/x/sys/windows"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
-)
-
-// Credential Manager's functions, in advapi32.dll. golang.org/x/sys/windows
-// doesn't declare them.
-//
-//nolint:gochecknoglobals // Handles to the library's functions.
-var (
-	library         = windows.NewLazySystemDLL("advapi32.dll")
-	writeCredential = library.NewProc("CredWriteW")
-	readCredential  = library.NewProc("CredReadW")
-	dropCredential  = library.NewProc("CredDeleteW")
-	listCredentials = library.NewProc("CredEnumerateW")
-	freeCredentials = library.NewProc("CredFree")
 )
 
 const (
@@ -66,6 +52,12 @@ type attribute struct {
 // errortype can't tell how this type is used otherwise.
 var _ error = syscall.Errno(0)
 
+// advapi32 returns one of Credential Manager's functions, none of which
+// golang.org/x/sys/windows declares.
+func advapi32(name string) *windows.LazyProc {
+	return windows.NewLazySystemDLL("advapi32.dll").NewProc(name)
+}
+
 // read returns the generic credential of the target name.
 func read(target string) (item, error) {
 	var got item
@@ -77,7 +69,7 @@ func read(target string) (item, error) {
 
 	var found *credential
 
-	done, _, err := readCredential.Call(
+	done, _, err := advapi32("CredReadW").Call(
 		uintptr(unsafe.Pointer(name)), generic, 0, uintptr(unsafe.Pointer(&found)),
 	)
 	// Windows sets found when the call succeeds, which nilaway can't see.
@@ -127,7 +119,7 @@ func write(from item) error {
 		made.Attributes, made.AttributeCount = &head, 1
 	}
 
-	done, _, err := writeCredential.Call(uintptr(unsafe.Pointer(&made)), 0)
+	done, _, err := advapi32("CredWriteW").Call(uintptr(unsafe.Pointer(&made)), 0)
 	if done == 0 {
 		return failure(err)
 	}
@@ -142,7 +134,7 @@ func remove(target string) error {
 		return failure(err)
 	}
 
-	done, _, err := dropCredential.Call(uintptr(unsafe.Pointer(name)), generic, 0)
+	done, _, err := advapi32("CredDeleteW").Call(uintptr(unsafe.Pointer(name)), generic, 0)
 	if done == 0 {
 		return failure(err)
 	}
@@ -163,7 +155,7 @@ func enumerate(filter string) ([]item, error) {
 		found **credential
 	)
 
-	done, _, err := listCredentials.Call(
+	done, _, err := advapi32("CredEnumerateW").Call(
 		uintptr(unsafe.Pointer(pattern)), 0,
 		uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&found)),
 	)
@@ -192,7 +184,9 @@ func enumerate(filter string) ([]item, error) {
 
 // free gives back the memory that a read or a list returned.
 func free(buffer unsafe.Pointer) {
-	freeCredentials.Call(uintptr(buffer)) //nolint:errcheck // CredFree returns nothing.
+	// CredFree returns nothing, so the last error that comes back says nothing.
+	_, _, last := advapi32("CredFree").Call(uintptr(buffer))
+	_ = last
 }
 
 // failure names the failure that a Win32 error code of these calls stands for.
