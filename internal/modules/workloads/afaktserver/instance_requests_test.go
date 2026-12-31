@@ -37,7 +37,8 @@ func TestInstanceRequestCutThroughModule(t *testing.T) {
 	ctx, done := module.EnterRequest(t.Context(), record.FirstInstanceID)
 	defer done()
 
-	err = module.StopInstance(t.Context(), record.ID, record.FirstInstanceID, time.Second)
+	err = module.StopInstance(t.Context(), record.ID, record.FirstInstanceID,
+		workloads.Terminate, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -75,7 +75,7 @@ A connection to the terminal breaks or the caller crashes. A write to redirected
 
 One test runs the built client with its output already closed, against a stand-in server, and checks the stop request. The client learns of a closed pipe only at the next write, so a command that writes nothing more keeps running until it ends.
 
-On 2026-12-31, a real workload behind `afakt-server-next` ran `sleep 600`. After `kill -9` of the client, the server stopped it 31 seconds later, and the instance ended 11 seconds after that. After `kill -HUP`, the stop came 29 seconds later, and the end 10 seconds after it. A detached `create` was still running after 75 seconds. A relay between the client and the server was also stopped for 15 seconds during a run. The command went on, all of its output arrived once, and `run` returned its status. Nobody has tried a lost network between two computers, a suspended client, or a sleeping computer.
+On 2026-12-31, a real workload behind `afakt-server-next` ran `sleep 600`. After `kill -9` of the client, the server stopped it 31 seconds later, and the instance ended 11 seconds after that. After `kill -HUP`, the stop came 29 seconds later, and the end 10 seconds after it. A detached `create` was still running after 75 seconds. In another trial, the relay between the client and the server stopped for 15 seconds during a run. The command went on, its output arrived once, and `run` returned the command's status. Nobody has tried a lost network between two computers, a suspended client, or a sleeping computer.
 
 ## Prevention
 
@@ -85,7 +85,7 @@ The supervisor starts the main process only when `run` asks for its output, and 
 
 When the calling process goes away, it can't give the command's exit status. If copying output fails and the caller is still running, `run` returns 125 with `write the command's output` and the reason, and the supervisor stops the main process, while [`exec`](client-disconnects.md) would return 1 and leave its command running. A second interrupt returns 2 and gives the error `stopped waiting, so the workload stops its command`. In `list` and `view`, a kept workload is `exited`, or `lost` if the supervisor had to turn its virtual machine off. The supervisor's log then says `main process outlived its run command`.
 
-The server's log says `the client of an instance is gone, so it stops`. A `run` sends a read of the output or the state that got no reply again, for about 30 seconds. After that it has lost the server. It prints a warning with the workload's ID and the words `once it has heard nothing from run for 30 seconds`, and returns 125. A failed or unconfirmed stop gives `warning: could not stop workload`.
+The server's log says `the client of an instance is gone, so it stops`. When a read of the output or the state doesn't get a reply, `run` sends it again for about 30 seconds. After that, it has lost the server and prints a warning with the workload's ID and the words `once it has heard nothing from run for 30 seconds`, and returns 125. A failed or unconfirmed stop gives `warning: could not stop workload`.
 
 ## Handling
 

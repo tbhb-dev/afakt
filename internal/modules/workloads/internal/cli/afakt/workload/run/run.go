@@ -125,9 +125,9 @@ type Request struct {
 	//exhaustruct:optional
 	Patience time.Duration
 	Signals  Signals
-	Out            io.Writer
-	ErrOut         io.Writer
-	Errors         io.Writer // Raw command stderr for afakt's own warnings.
+	Out      io.Writer
+	ErrOut   io.Writer
+	Errors   io.Writer // Raw command stderr for afakt's own warnings.
 }
 
 // Runner creates a workload, streams its output, and returns its exit status.
@@ -348,7 +348,12 @@ func (p patient) GetWorkloadInstanceWithResponse(
 	for {
 		began := time.Now()
 
-		answer, err := p.Server.GetWorkloadInstanceWithResponse(ctx, id, instance, params, editors...)
+		answer, err := p.Server.GetWorkloadInstanceWithResponse(
+			ctx,
+			id,
+			instance,
+			params,
+			editors...)
 		if err == nil || !silence.Again(ctx, began, err) {
 			return answer, errors.Join(err)
 		}

@@ -84,7 +84,7 @@ The process starts only when `run` is there to read the output, so it can't prin
 
 If the connection seems lost, `run` waits up to 1 second for the reason, in case the workload has ended. It doesn't connect again, because the supervisor lets only one client attach to a main process, once. The supervisor still records the exit code of the process if it learns it. `list` shows that, unless `--rm` has deleted the workload.
 
-`afakt-next` allows 35 seconds for each read of up to 1 MiB. A short reply body lets it resume from the last delivered byte. A read without any reply, such as after the computer slept, is sent again from the same byte, until such reads have gone unanswered for about 30 seconds. After the fifth break in a row without new bytes, the client returns 125 without a stop request. [The server then stops the workload](run-client-disconnects.md) once it has heard nothing from `run` for 30 seconds. For output that the server marks as missing, `run` checks the final status and returns a nonzero exit code from the command if it has one, or 125 otherwise.
+`afakt-next` allows 35 seconds for each read of up to 1 MiB. A short reply body lets it resume from the last delivered byte. When a read doesn't get a reply, such as after the computer slept, the client sends it again from the same byte. It stops once those reads have failed for about 30 seconds. After the fifth break in a row without new bytes, the client returns 125 without a stop request. [The server then stops the workload](run-client-disconnects.md) once it has heard nothing from `run` for 30 seconds. For output that the server marks as missing, `run` checks the final status and returns a nonzero exit code from the command if it has one, or 125 otherwise.
 
 ### What to do
 

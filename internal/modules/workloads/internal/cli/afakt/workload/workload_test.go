@@ -303,7 +303,16 @@ func TestRunGoesOnAfterBrokenRequests(t *testing.T) {
 	server := httptest.NewServer(stand)
 	t.Cleanup(server.Close)
 
-	status, out := runWorkload(t, server.URL, "workload", "run", "--image", testImage, "--", "agent")
+	status, out := runWorkload(
+		t,
+		server.URL,
+		"workload",
+		"run",
+		"--image",
+		testImage,
+		"--",
+		"agent",
+	)
 
 	stand.mu.Lock()
 	defer stand.mu.Unlock()
