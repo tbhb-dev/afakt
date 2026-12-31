@@ -378,15 +378,7 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 		Vcpus: job.Resources.VCPUs, Memory: job.Resources.Memory,
 	}
 	view.Spec.LlmProfile = optional(job.LLMProfile)
-	if job.DeleteWhenEnded {
-		view.Spec.DeleteWhenEnded = new(true)
-	}
-
-	if record.State == workloads.WorkloadTerminating && record.FilesLeft.Path != "" {
-		view.FilesLeft = &api.WorkloadFilesLeft{
-			Path: record.FilesLeft.Path, Reason: record.FilesLeft.Reason,
-		}
-	}
+	showDeletion(&view, job, record)
 
 	view.Spec.Containers = make([]api.WorkloadContainer, 0, len(job.Containers))
 

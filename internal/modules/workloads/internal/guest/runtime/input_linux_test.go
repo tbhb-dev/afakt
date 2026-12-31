@@ -96,7 +96,7 @@ func standIn(test tester, folder string) (*running, *shim, <-chan struct{}) {
 
 	// An output that nobody opens would have to be canceled.
 	for _, path := range []string{paths.Stdout, paths.Stderr} {
-		output, err := os.OpenFile(path, os.O_WRONLY, 0) //nolint:gosec // The test's own pipe.
+		output, err := os.OpenFile(filepath.Clean(path), os.O_WRONLY, 0)
 		if err != nil {
 			test.Fatal(err)
 		}
