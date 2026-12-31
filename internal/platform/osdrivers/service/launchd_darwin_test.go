@@ -311,10 +311,6 @@ func enable(
 	}
 }
 
-// patience is how long a test waits for launchd. A busy Mac can start a job much later than
-// it should, so only a real failure takes this long.
-const patience = 2 * time.Minute
-
 // process waits for a process of the job that isn't the old one, and returns its ID.
 func process(t *testing.T, driver service.Launchd, name string, old int) int {
 	t.Helper()
@@ -368,36 +364,6 @@ func expectDumpRequest(t *testing.T, driver service.Launchd, name string, pid in
 	if driver.RequestDump(t.Context(), name, pid) == nil {
 		t.Error("a job without a process got a request")
 	}
-}
-
-// expectRuns waits for two runs of the last definition, which take ten seconds. The
-// first one, which it replaced, runs no more.
-func expectRuns(t *testing.T, first, last string) {
-	t.Helper()
-
-	replaced := runs(first)
-
-	for start := time.Now(); runs(last) < 2 && time.Since(start) < patience; {
-		// ast-grep-ignore: go-testing-024 -- launchd doesn't say when a program ran.
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	if runs(last) < 2 || runs(first) != replaced {
-		t.Fatalf("the job ran %d times, and the replaced one %d times after %d",
-			runs(last), runs(first), replaced)
-	}
-}
-
-// runs counts the lines that a job has written.
-func runs(path string) int {
-	return strings.Count(read(path), "\n")
-}
-
-// read returns the content of a file, or nothing without one.
-func read(path string) string {
-	content, _ := os.ReadFile(path) //nolint:gosec // The test's own file.
-
-	return string(content)
 }
 
 // expect fails unless launchd knows the job and its definition is there, or neither.
