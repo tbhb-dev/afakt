@@ -71,7 +71,7 @@ An ended instance also has an outcome:
 | Phase | Cause |
 | --- | --- |
 | `Succeeded` | All main containers ended with exit code 0 |
-| `Failed` | One of them ended with another code, a plain init container failed, or the active deadline passed. For the deadline, the reason is `DeadlineExceeded` |
+| `Failed` | One of them ended with another code, a plain init container failed, the active deadline passed, or a stop ended the instance. For the deadline, the reason is `DeadlineExceeded`. For a stop, it's `UserRequest` if somebody asked the server for it, and `Stopped` if only the worker's host reports it |
 
 ### Uses of the `Terminated` state
 
