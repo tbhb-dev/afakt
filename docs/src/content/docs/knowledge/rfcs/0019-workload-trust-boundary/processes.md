@@ -29,7 +29,7 @@ sidebar: {label: Processes, order: 1}
 
 ## Trials of this design
 
-**Trials on Linux, macOS, and Windows ran the supervisor, the proxy, and the guest in this design,** with real virtual machines. Their programs were throwaway ones on `main`'s drivers, with a stand-in for the server. A result of a trial doesn't mean that afakt does it already. Of the eight questions that each trial asked, all passed on Linux and macOS, and seven on Windows, where the sandbox needs changes. A second trial on Linux tried only the proxy's sandbox.
+**Trials on Linux, macOS, and Windows ran the supervisor, the proxy, and the guest in this design,** with real virtual machines. Their programs were throwaway ones on `main`'s drivers, with a stand-in for the server. A result of a trial doesn't mean that afakt does it already. Of the eight questions that each trial asked, all passed on Linux and macOS, and seven on Windows, where the sandbox needed changes. A second trial on Linux tried only the proxy's sandbox.
 
 **The trials didn't try** the guest's name lookups through the proxy, the SSH agent, published ports, terminals, more than one container, a second session, or a quarantine.
 
