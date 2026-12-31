@@ -102,12 +102,12 @@ func (s *Store) FindRepository(
 		created, updated database.Time
 	)
 
-	installation, provider := &record.Installation, &record.Provider
+	connection, provider := &record.Connection, &record.Provider
 
 	err = querier.QueryRowContext(ctx, query, forgeAddress, externalID).Scan(
 		&record.ID, &record.ProjectID, &record.IntegrationID, &record.Revision, &record.ExternalID,
 		&record.Name, &record.Address, &branch, &created, &updated,
-		&installation.ID, &installation.ExternalID, &installation.Account, &installation.State,
+		&connection.ID, &connection.ExternalID, &connection.Account, &connection.State,
 		&provider.ID, &provider.Kind, &provider.Address,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -120,14 +120,14 @@ func (s *Store) FindRepository(
 
 	record.DefaultBranch = branch.String
 	record.CreatedAt, record.UpdatedAt = created.Time, updated.Time
-	installation.ProviderID = provider.ID
+	connection.ProviderID = provider.ID
 
 	err = errors.Join(
 		s.publicID(forge.RepositoryKind, &record.ID),
 		s.publicID(history.Project, &record.ProjectID),
 		s.publicID(forge.IntegrationKind, &record.IntegrationID),
-		s.publicID(forge.InstallationKind, &installation.ID),
-		s.publicID(forge.ProviderKind, &installation.ProviderID),
+		s.publicID(forge.ConnectionKind, &connection.ID),
+		s.publicID(forge.ProviderKind, &connection.ProviderID),
 		s.publicID(forge.ProviderKind, &provider.ID),
 	)
 	if err != nil {

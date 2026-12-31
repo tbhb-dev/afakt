@@ -33,7 +33,7 @@ func NormalizeRepository(wanted forge.NewRepository) (forge.NewRepository, error
 	repository, atForge := rebase(wanted.Address, address)
 
 	err = check(
-		field{"installation's external ID", isExternalID(wanted.InstallationExternalID)},
+		field{"connection's external ID", isExternalID(wanted.ConnectionExternalID)},
 		field{"external ID", isExternalID(wanted.ExternalID)},
 		field{"name", isName(wanted.Name)},
 		field{"address", atForge && len(repository) <= maxAddress && isPrintable(repository)},

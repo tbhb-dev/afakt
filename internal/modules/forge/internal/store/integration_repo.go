@@ -13,14 +13,14 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/history"
 )
 
-// AddIntegration returns the integration of a project and an installation, which
+// AddIntegration returns the integration of a project and a connection, which
 // it inserts if there's none.
 func (s *Store) AddIntegration(
-	ctx context.Context, projectID string, installation forge.Installation, stamp app.Stamp,
+	ctx context.Context, projectID string, connection forge.Connection, stamp app.Stamp,
 ) (forge.Integration, error) {
 	integration := forge.Integration{
 		ID: "", ProjectID: projectID,
-		ProviderID: installation.ProviderID, InstallationID: installation.ID,
+		ProviderID: connection.ProviderID, ConnectionID: connection.ID,
 	}
 
 	transaction, err := s.db.Tx(ctx)
@@ -30,10 +30,10 @@ func (s *Store) AddIntegration(
 
 	identifier, key, idErr := s.newID(forge.IntegrationKind, stamp)
 	project, projectErr := s.db.ID(history.Project.IDPrefix(), projectID)
-	provider, providerErr := s.db.ID(forge.ProviderKind.IDPrefix(), installation.ProviderID)
-	installed, installationErr := s.db.ID(forge.InstallationKind.IDPrefix(), installation.ID)
+	provider, providerErr := s.db.ID(forge.ProviderKind.IDPrefix(), connection.ProviderID)
+	connectionKey, connectionErr := s.db.ID(forge.ConnectionKind.IDPrefix(), connection.ID)
 
-	err = errors.Join(idErr, projectErr, providerErr, installationErr)
+	err = errors.Join(idErr, projectErr, providerErr, connectionErr)
 	if err != nil {
 		return forge.Integration{}, fmt.Errorf("prepare integration: %w", err)
 	}
@@ -45,7 +45,7 @@ func (s *Store) AddIntegration(
 
 	at := s.db.TimeValue(stamp.At)
 
-	isNew, err := inserted(ctx, transaction, insert, key, at, at, project, installed, provider)
+	isNew, err := inserted(ctx, transaction, insert, key, at, at, project, connectionKey, provider)
 	if err != nil {
 		return forge.Integration{}, err
 	}
@@ -54,14 +54,14 @@ func (s *Store) AddIntegration(
 		integration.ID = identifier
 
 		return integration, s.record(ctx, revision(forge.IntegrationKind, identifier, projectID, 1,
-			history.Field{Name: "forgeProviderID", Value: installation.ProviderID},
-			history.Field{Name: "forgeInstallationID", Value: installation.ID}), stamp)
+			history.Field{Name: "forgeProviderID", Value: connection.ProviderID},
+			history.Field{Name: "forgeConnectionID", Value: connection.ID}), stamp)
 	}
 
 	// A new statement sees what another transaction has just committed.
 	const read = "SELECT id FROM integrations WHERE project_id=$1 AND forge_installation_id=$2"
 
-	err = transaction.QueryRowContext(ctx, read, project, installed).Scan(&integration.ID)
+	err = transaction.QueryRowContext(ctx, read, project, connectionKey).Scan(&integration.ID)
 	if err != nil {
 		return forge.Integration{}, fmt.Errorf("read integration: %w", err)
 	}

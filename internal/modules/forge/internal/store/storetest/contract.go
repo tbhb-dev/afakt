@@ -33,7 +33,7 @@ func Run(t *testing.T, postgres bool, open Open) {
 
 	for name, check := range map[string]func(*testing.T, world){
 		"saves a provider once":                       checkProvider,
-		"saves an installation and its changes":       checkInstallation,
+		"saves a connection and its changes":          checkConnection,
 		"saves at once":                               checkSavesAtOnce,
 		"adds a repository with its history":          checkAdd,
 		"leaves nothing of a refused add":             checkRefusedAdds,
@@ -61,10 +61,10 @@ func Run(t *testing.T, postgres bool, open Open) {
 
 // server has the use cases of one server over its pool.
 type server struct {
-	providers     *app.Providers
-	installations *app.Installations
-	repositories  *app.Repositories
-	handle        *database.Handle
+	providers    *app.Providers
+	connections  *app.Connections
+	repositories *app.Repositories
+	handle       *database.Handle
 }
 
 func newServer(db *database.DB, projects app.Projects) server {
@@ -72,10 +72,10 @@ func newServer(db *database.DB, projects app.Projects) server {
 	records := store.New(handle)
 
 	return server{
-		providers:     app.NewProviders(records, time.Now),
-		installations: app.NewInstallations(records, time.Now),
-		repositories:  app.NewRepositories(records, projects, time.Now),
-		handle:        handle,
+		providers:    app.NewProviders(records, time.Now),
+		connections:  app.NewConnections(records, time.Now),
+		repositories: app.NewRepositories(records, projects, time.Now),
+		handle:       handle,
 	}
 }
 
@@ -128,32 +128,32 @@ const (
 	repoName     = "repo"
 )
 
-// installed saves a provider to the forge at an address, and an installation
+// saveConnection saves a provider to the forge at an address, and a connection
 // of it.
-func (s server) installed(
-	test reporter, address, externalID string, state forge.InstallationState,
-) (forge.Provider, forge.Installation) {
+func (s server) saveConnection(
+	test reporter, address, externalID string, state forge.ConnectionState,
+) (forge.Provider, forge.Connection) {
 	test.Helper()
 
 	provider, err := s.providers.Save(test.Context(),
 		forge.Provider{ID: "", Kind: forgeKind, Address: address})
 	must(test, err)
 
-	installation, err := s.installations.Save(test.Context(), forge.Installation{
+	connection, err := s.connections.Save(test.Context(), forge.Connection{
 		ID: "", ProviderID: provider.ID, ExternalID: externalID,
 		Account: accountName, State: state,
 	})
 	must(test, err)
 
-	return provider, installation
+	return provider, connection
 }
 
-func newRepository(address, installation, external string) forge.NewRepository {
+func newRepository(address, connection, external string) forge.NewRepository {
 	return forge.NewRepository{
-		ForgeAddress:           address,
-		InstallationExternalID: installation,
-		ExternalID:             external,
-		Name:                   repoName,
-		Address:                strings.TrimSuffix(address, "/") + "/owner/repo",
+		ForgeAddress:         address,
+		ConnectionExternalID: connection,
+		ExternalID:           external,
+		Name:                 repoName,
+		Address:              strings.TrimSuffix(address, "/") + "/owner/repo",
 	}
 }

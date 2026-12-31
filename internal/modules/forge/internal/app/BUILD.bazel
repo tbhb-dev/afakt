@@ -10,8 +10,8 @@ repo_files()
 go_library(
     name = "app",
     srcs = [
+        "connection.go",
         "doc.go",
-        "installation.go",
         "provider.go",
         "repository.go",
         "stamp.go",

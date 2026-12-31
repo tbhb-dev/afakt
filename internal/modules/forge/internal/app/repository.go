@@ -24,16 +24,16 @@ type Projects interface {
 type RepositoryStore interface {
 	// InTx runs work in one transaction, which the other writes need.
 	InTx(ctx context.Context, work func(context.Context) error) error
-	// LockInstallation reads the installation that the forge at this address knows
+	// LockConnection reads the connection that the forge at this address knows
 	// by this ID. No save changes it until the transaction ends. Without one, it
-	// returns forge.ErrInstallationUnknown.
-	LockInstallation(
+	// returns forge.ErrConnectionUnknown.
+	LockConnection(
 		ctx context.Context, forgeAddress, externalID string,
-	) (forge.Installation, error)
-	// AddIntegration returns the integration of a project and an installation,
+	) (forge.Connection, error)
+	// AddIntegration returns the integration of a project and a connection,
 	// which it inserts if there's none.
 	AddIntegration(
-		ctx context.Context, projectID string, installation forge.Installation, stamp Stamp,
+		ctx context.Context, projectID string, connection forge.Connection, stamp Stamp,
 	) (forge.Integration, error)
 	// AddRepository inserts a repository of an integration. If a project has it
 	// already, it returns a forge.TakenError.
@@ -59,7 +59,7 @@ func NewRepositories(
 }
 
 // Add adds a repository to a project, with the project's integration with the
-// installation if it isn't there yet. A refused add leaves nothing.
+// connection if it isn't there yet. A refused add leaves nothing.
 func (r *Repositories) Add(
 	ctx context.Context, projectID string, newRepository forge.NewRepository,
 ) (forge.Repository, error) {
@@ -133,19 +133,19 @@ func (r *Repositories) project(ctx context.Context, projectID string) (string, e
 func (r *Repositories) add(
 	ctx context.Context, projectID string, wanted forge.NewRepository, change Stamp,
 ) (forge.Repository, error) {
-	installation, err := r.store.LockInstallation(
-		ctx, wanted.ForgeAddress, wanted.InstallationExternalID,
+	connection, err := r.store.LockConnection(
+		ctx, wanted.ForgeAddress, wanted.ConnectionExternalID,
 	)
 	if err != nil {
 		return forge.Repository{}, err
 	}
 
-	err = domain.CheckInstallation(installation)
+	err = domain.CheckConnection(connection)
 	if err != nil {
 		return forge.Repository{}, err
 	}
 
-	integration, err := r.store.AddIntegration(ctx, projectID, installation, change)
+	integration, err := r.store.AddIntegration(ctx, projectID, connection, change)
 	if err != nil {
 		return forge.Repository{}, err
 	}

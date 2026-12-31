@@ -32,7 +32,7 @@ func TestNormalizeRepository(t *testing.T) {
 	t.Parallel()
 
 	valid := forge.NewRepository{
-		ForgeAddress: "https://Forge.test:443/", InstallationExternalID: "0a",
+		ForgeAddress: "https://Forge.test:443/", ConnectionExternalID: "0a",
 		ExternalID: "1296269", Name: "repo", Address: "https://FORGE.test/Owner/repo",
 	}
 
@@ -45,7 +45,7 @@ func TestNormalizeRepository(t *testing.T) {
 	type change = func(n *forge.NewRepository, value string)
 
 	forgeAddressOf := func(n *forge.NewRepository, v string) { n.ForgeAddress = v }
-	installation := func(n *forge.NewRepository, v string) { n.InstallationExternalID = v }
+	connection := func(n *forge.NewRepository, v string) { n.ConnectionExternalID = v }
 	external := func(n *forge.NewRepository, v string) { n.ExternalID = v }
 	name := func(n *forge.NewRepository, v string) { n.Name = v }
 	address := func(n *forge.NewRepository, v string) { n.Address = v }
@@ -55,7 +55,7 @@ func TestNormalizeRepository(t *testing.T) {
 		set          change
 	}{
 		{"forge address", plainAddress, forgeAddressOf},
-		{fieldInstallation, "", installation},
+		{fieldConnection, "", connection},
 		{"external ID", "01296269", external},
 		{"name", "", name},
 		{fieldAddress, "https://other.test/owner/repo", address},

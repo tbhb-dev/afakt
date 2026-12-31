@@ -23,9 +23,9 @@ import (
 )
 
 var (
-	_ app.ProviderStore     = (*Store)(nil)
-	_ app.InstallationStore = (*Store)(nil)
-	_ app.RepositoryStore   = (*Store)(nil)
+	_ app.ProviderStore   = (*Store)(nil)
+	_ app.ConnectionStore = (*Store)(nil)
+	_ app.RepositoryStore = (*Store)(nil)
 )
 
 // Store is the module's records.
