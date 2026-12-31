@@ -269,6 +269,7 @@ func spec() workloads.WorkloadSpec {
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
 			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
+			StdinContent: nil,
 		}},
 		LlmProfile: new("claude-code:primary"),
 		Credentials: new([]workloads.WorkloadCredential{{

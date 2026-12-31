@@ -86,16 +86,21 @@ func TestInstanceCredentials(t *testing.T) {
 		expectCredentialRefusal(t, service, claim)
 	}
 
+	// The run that started again gets them, and the run before it no longer does.
 	restarted := holder()
 	restarted.Run++
 	row := store.rows["w"]
 	row.Run = restarted.Run
 	store.rows["w"] = row
 
-	expectCredentialRefusal(t, service, restarted)
 	expectCredentialRefusal(t, service, holder())
 
-	if reads != 1 {
+	credentials, err := service.Credentials(ctx, restarted)
+	if err != nil || len(credentials) != 1 {
+		t.Fatalf("after a restart: %v, %v", credentials, err)
+	}
+
+	if reads != 2 {
 		t.Fatalf("the secrets port was called %d times", reads)
 	}
 }

@@ -28,12 +28,16 @@ afakt-next-workload-run - run a command in a new workload through the server
 ## Synopsis
 
 ```text
-afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] [--github-token SECRET] [-- COMMAND [ARG...]]
+afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] [--github-token SECRET] [-i] [-- COMMAND [ARG...]]
 ```
 
 ## Description
 
-The command creates a workload through the server's Unix socket. It copies the workload's standard output and standard error to its own streams, then reads the exit status from the server. Each terminal shows control characters and changes to text direction as text, while allowing line breaks, tabs, and colors. A file or pipe receives the original bytes. The workload can't read input from this command.
+The command creates a workload through the server's Unix socket. It copies the workload's standard output and standard error to its own streams, then reads the exit status from the server. Each terminal shows control characters and changes to text direction as text, while allowing line breaks, tabs, and colors. A file or pipe receives the original bytes.
+
+Without `-i`, the workload's command doesn't get any input. With `-i`, `run` reads its own standard input to the end and stores it on the server before it creates the workload. The input is complete before the command starts, and the command gets the whole input, then its end. It can't answer a question later, and `run` has no option for a terminal. In a terminal, press Ctrl-D on an empty line to end the input. The input has at most 8 MiB. The server keeps it until the workload has ended, and at least 24 hours after the upload. A workload whose command has exited hasn't ended, and `afakt-next` can't end one yet, so for now the input stays on the server. The worker's computer keeps a copy, readable only by the worker's account, until the virtual machine is gone.
+
+If a worker refuses the workload for a reason that no worker can get past, such as an image whose `USER` is neither 1000 nor root, `run` prints that reason and returns 125.
 
 Press Ctrl-C to ask the server to stop the workload. Closing the terminal, `SIGTERM`, or an error reading or writing the output or reading the final status also makes this request once the command has the workload ID. The command gives the stop request up to 10 seconds. If the request fails, the warning gives the ID. Use `afakt-next workload view ID` to check it and `afakt-next workload stop ID` to stop it if it's still running. Both commands need the same socket.
 
@@ -65,6 +69,9 @@ When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next wo
 `--github-token SECRET`
 : Give the name of a stored `github-token` secret. Enter only its name on the command line. The workload gets a reference to the credential. Its main container gets `GH_TOKEN`, set to a made-up placeholder that isn't the token, so that `gh` starts. The server refuses the workload if the project has no `github-token` secret with that name.
 
+`-i`, `--interactive`
+: Read standard input to its end, and give it to the command as its whole input.
+
 `--socket PATH`
 : Give the absolute path of the server's Unix socket. You can also set `AFAKT_NEXT_SOCKET`.
 
@@ -91,6 +98,12 @@ When the server reports a command exit status, `run` returns it. The command can
 : afakt failed, for example because the server refused to start the workload or the client lost its connection to the output.
 
 ## Examples
+
+Give a command a file as its input:
+
+```sh
+afakt-next workload run --image "$IMAGE" -i -- sha256sum <prompt.txt
+```
 
 This example uses `AFAKT_NEXT_SOCKET` and an image reference stored in `IMAGE`.
 

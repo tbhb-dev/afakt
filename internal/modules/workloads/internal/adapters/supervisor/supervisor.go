@@ -80,10 +80,15 @@ func (s Supervisor) Supervise(
 	session := &session{
 		guest: guest, proxy: proxy, container: instance.Create.Name, cancel: cancel,
 		ended: make(chan struct{}), outputDone: make(chan struct{}), cutOutput: cutOutput, err: nil,
+		exited: make(chan struct{}),
 	}
 
 	go session.drainOutput(drain, mainTaskID, cmp.Or(s.OutputDir, "."), s.Stderr)
 	go session.awaitExit(ctx, instance.Exited, cmp.Or(s.DrainLimit, drainLimit), s.Stderr)
+
+	if instance.Receipt.StdinContent != nil {
+		go session.feed(ctx, mainTaskID, instance.Input, s.Stderr)
+	}
 
 	return session, nil
 }
@@ -239,7 +244,7 @@ func createAndStart(
 	}
 
 	create := instance.Create
-	create.Hold, create.Tty, create.Stdin = false, false, false
+	create.Hold, create.Tty, create.Stdin = false, false, instance.Receipt.StdinContent != nil
 	environment.apply(&create, instance.Receipt.LLMProfile)
 
 	_, err = guest.CreateContainerWithResponse(ctx, create)
