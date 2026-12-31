@@ -547,7 +547,7 @@ func TestStopStaleProcessRecord(t *testing.T) {
 	requireUnixFixture(t)
 
 	provider, instance := claimedInstance(t, time.Time{})
-	provider.Sockets = socketDir(t)
+	provider.Sockets = shortDir(t)
 
 	hold(t, instance.Dir)
 
@@ -618,6 +618,23 @@ func TestSignalKeyMismatch(t *testing.T) {
 	assertCatAlive(t, cmd, stdin, out)
 }
 
+// shortFolder is a new folder with a short path, which the test's own folder doesn't have.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "afakt-") }
+
+// shortDir is a new folder whose sockets fit a path on macOS. Those of t.TempDir are too long there.
+func shortDir(t *testing.T) string {
+	t.Helper()
+
+	dir, err := shortFolder()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
+}
+
 func TestStopControlReplies(t *testing.T) {
 	t.Parallel()
 	requireUnixFixture(t)
@@ -631,7 +648,7 @@ func checkRefusedKill(t *testing.T) {
 	t.Parallel()
 
 	cmd, stdin, out := spawnCat(t)
-	dir := socketDir(t)
+	dir := shortDir(t)
 
 	var plan boot
 
@@ -660,7 +677,7 @@ func checkRefusedKill(t *testing.T) {
 func checkUnconfirmedShutdown(t *testing.T) {
 	t.Parallel()
 
-	dir := socketDir(t)
+	dir := shortDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 
@@ -679,7 +696,7 @@ func checkUnconfirmedShutdown(t *testing.T) {
 func checkAcknowledgedKill(t *testing.T) {
 	t.Parallel()
 
-	dir := socketDir(t)
+	dir := shortDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 
@@ -775,22 +792,4 @@ func assertGoneState(t *testing.T, dir string, want bool, label string) {
 	if err != nil || isGone != want {
 		t.Fatalf("%s: gone = %t, err = %v (want %t)", label, isGone, err, want)
 	}
-}
-
-// shortFolder returns a folder in which a Unix socket's path fits. A Mac's own temporary
-// folder is too deep for one, and Bazel sets TMPDIR to it.
-func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "vm") }
-
-// socketDir is t.TempDir for a folder that holds a socket.
-func socketDir(t *testing.T) string {
-	t.Helper()
-
-	dir, err := shortFolder()
-	if err != nil {
-		return t.TempDir()
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
-	return dir
 }

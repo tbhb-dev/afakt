@@ -14,8 +14,6 @@ import (
 	"io"
 	"log/slog"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/guestclient"
 )
 
 const (
@@ -45,6 +43,13 @@ func (PrivateKey) LogValue() slog.Value { return slog.StringValue(mask) }
 // MarshalText returns the mask.
 func (PrivateKey) MarshalText() ([]byte, error) { return []byte(mask), nil }
 
+// Identity is what the host holds for the link of one boot of one workload. The workload proxy is the one that uses
+// it, as a guestclient.Identity.
+type Identity struct {
+	Certificate tls.Certificate // The host's certificate and key, which never go into the guest.
+	Guest       []byte          // DER. The one certificate that the host accepts.
+}
+
 // Guest is what a workload's boot files carry to its guest.
 type Guest struct {
 	HostCertificate   []byte     // DER. The one certificate that the guest trusts.
@@ -54,7 +59,7 @@ type Guest struct {
 
 // New makes the credentials for one workload, returning the host identity and
 // the boot files carried to its guest.
-func New() (guestclient.Identity, Guest, error) {
+func New() (Identity, Guest, error) {
 	var server, client x509.Certificate
 
 	server.DNSNames = []string{serverName}
@@ -64,20 +69,20 @@ func New() (guestclient.Identity, Guest, error) {
 
 	host, err := selfSigned(&server)
 	if err != nil {
-		return guestclient.Identity{}, Guest{}, fmt.Errorf("guest connection host: %w", err)
+		return Identity{}, Guest{}, fmt.Errorf("guest connection host: %w", err)
 	}
 
 	guest, err := selfSigned(&client)
 	if err != nil {
-		return guestclient.Identity{}, Guest{}, fmt.Errorf("guest connection guest: %w", err)
+		return Identity{}, Guest{}, fmt.Errorf("guest connection guest: %w", err)
 	}
 
 	key, err := x509.MarshalPKCS8PrivateKey(guest.PrivateKey)
 	if err != nil {
-		return guestclient.Identity{}, Guest{}, fmt.Errorf("guest connection guest key: %w", err)
+		return Identity{}, Guest{}, fmt.Errorf("guest connection guest key: %w", err)
 	}
 
-	identity := guestclient.Identity{
+	identity := Identity{
 		Certificate: host,
 		Guest:       guest.Certificate[0],
 	}

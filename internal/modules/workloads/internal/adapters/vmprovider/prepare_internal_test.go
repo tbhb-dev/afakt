@@ -713,7 +713,7 @@ func TestImageCommand(t *testing.T) {
 		img.Entrypoint, img.Cmd = test.entrypoint, test.cmd
 		spec.Command, spec.ImageCommand = test.given, test.imageCommand
 
-		create, err := containerCreate(img, spec)
+		create, err := containerCreateParams(img, spec)
 		if create.Args != nil {
 			args = *create.Args
 		}
