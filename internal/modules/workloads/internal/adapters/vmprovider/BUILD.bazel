@@ -75,6 +75,7 @@ go_test(
         "images_internal_test.go",
         "lifecycle_internal_test.go",
         "lock_internal_test.go",
+        "mainexit_internal_test.go",
         "managed_internal_test.go",
         "modellogs_internal_test.go",
         "prepare_internal_test.go",
