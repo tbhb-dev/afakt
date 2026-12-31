@@ -53,7 +53,7 @@ None.
 
 ## Detection
 
-For the memory limit, the error has `the workload proxy took more memory than it may, so it was ended`. After another end, the reason is what broke with the proxy, such as `read the container's exit`, and no message names the proxy.
+For the memory limit, the error has `the workload proxy took more memory than it may, so it was ended`. After another end, the reason is what broke with the proxy, such as `read the container's exit`, and the message doesn't mention the proxy.
 
 ## Handling
 

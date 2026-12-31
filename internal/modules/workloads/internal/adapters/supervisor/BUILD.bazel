@@ -42,6 +42,7 @@ go_test(
         "output_internal_test.go",
         "restart_internal_test.go",
         "supervisor_internal_test.go",
+        "world_internal_test.go",
     ],
     data = ["//cmd/afakt-workload-proxy-next"] + glob(["testdata/fuzz/**"]),
     embed = [":supervisor"],

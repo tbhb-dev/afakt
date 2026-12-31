@@ -115,7 +115,8 @@ func startHolder(t *testing.T, provider *Provider, lock *files.Lock, input *os.F
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(ctx, self) //nolint:gosec // This test's own binary, started again.
+	cmd := new(exec.Cmd)
+	cmd.Path, cmd.Args = self, []string{self}
 
 	cmd.Env = append(os.Environ(), slotHolder+"=1")
 
@@ -130,6 +131,8 @@ func startHolder(t *testing.T, provider *Provider, lock *files.Lock, input *os.F
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	context.AfterFunc(ctx, func() { _ = cmd.Process.Kill() })
 
 	_, err = io.ReadFull(output, make([]byte, 2))
 	if err != nil {

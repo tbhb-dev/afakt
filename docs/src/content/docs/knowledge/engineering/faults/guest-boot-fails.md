@@ -90,7 +90,7 @@ afakt now [prevents](#prevention) one more cause. On an M1 Mac that was short of
 
 If disk lookup or formatting fails during first boot, the kernel panics before the guest signs in.
 
-On Windows, the program that starts afakt may run it in a job object that allows no breakaway. Windows then refuses to start the supervisor outside the job, so afakt starts none.
+On Windows, the program that starts afakt may run it in a job object that doesn't allow a breakaway. Windows then refuses to start the supervisor outside the job, so afakt starts none.
 
 A failed module lock check or module pack failure stops `/init`. `images/vm-base/modules_test.sh` exercises bad checksums and pack selections, and uses a stand-in to simulate a failed insertion.
 
@@ -115,7 +115,7 @@ On a Mac, afakt attaches each disk with the caching mode `cached`. The trials fo
 | `the guest's sign-in failed` | The guest broke a rule of the protocol, so its program may not belong to this afakt |
 | `the VM ended before its guest signed in` | The guest switched the virtual machine off. On Linux, a kernel that panics looks the same, because a restart ends the virtual machine there |
 | `the workload ended: the VM failed: the guest's kernel may have crashed` | macOS reported an error, as it does when something kills the virtual machine's process, or when the guest's kernel [panics after the sign-in](guest-connection-breaks.md). On Linux, the hypervisor failed or something killed it, and the supervisor's log has `the hypervisor failed` |
-| `Windows refused to start the supervisor outside this program's job object` | A job object holds afakt and allows no breakaway. Start afakt from a program outside that job |
+| `Windows refused to start the supervisor outside this program's job object` | A job object holds afakt and doesn't allow a breakaway. Start afakt from a program outside that job |
 | Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
 
 After 90 seconds without a ready supervisor, the error is `context deadline exceeded: its log is` and the path, without a reason.

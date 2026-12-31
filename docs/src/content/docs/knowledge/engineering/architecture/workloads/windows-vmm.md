@@ -86,9 +86,9 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 ### Proxy
 
-The new module tree starts the two processes on Windows, without a sandbox yet. The proxy runs in a job object, gets the guest's socket with `WSADuplicateSocket`, and talks to the supervisor on a pipe without a name. It gets both once it runs, so it inherits neither. No workload starts there yet, because the supervisor can't check who listens on the server's socket.
+Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets the guest's socket with `WSADuplicateSocket`, and a pipe without a name to the supervisor, so it inherits neither. No workload starts there yet, because the supervisor can't check who listens on the server's socket.
 
-The proxy's sandbox comes in [a later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). The proxy then runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
+[A later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) adds the proxy's sandbox. The proxy then runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
 
 | Part | Setting |
 | --- | --- |

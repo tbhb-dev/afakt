@@ -111,7 +111,8 @@ func verifyParentDeath(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(ctx, self) //nolint:gosec // This test's own binary, started again.
+	cmd := new(exec.Cmd)
+	cmd.Path, cmd.Args = self, []string{self}
 
 	cmd.Env = append(os.Environ(),
 		proxyLifetimeMode+"="+mode, proxyPathVariable+"="+realProxy(t, ""))
@@ -234,9 +235,9 @@ func runFixtureParent() error {
 	defer func() { _ = links.Close() }()
 	defer func() { _ = control.Close() }()
 
-	//nolint:gosec // The proxy that this test's own setup built.
-	cmd := exec.CommandContext(ctx, os.Getenv(proxyPathVariable))
-
+	path := os.Getenv(proxyPathVariable)
+	cmd := new(exec.Cmd)
+	cmd.Path, cmd.Args = path, []string{path}
 	cmd.Env, cmd.Stderr = []string{}, os.Stdout
 	links.Attach(cmd)
 
