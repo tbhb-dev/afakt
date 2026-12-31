@@ -28,7 +28,7 @@ A term page defines one word or phrase that afakt uses in a specific way. Each e
 
 - Docs, code, or an interface introduces a word with an afakt-specific meaning.
 - An existing definition turns out to be wrong, stale, or unclear.
-- A draft term needs review and approval.
+- A draft term needs review, or the maintainer confirms it.
 - A term needs a new name, a replacement, a split into two concepts, or retirement.
 
 Skip adding a term in these cases:
@@ -54,8 +54,8 @@ Skip adding a term in these cases:
 4. Write `description` as one plain-text sentence ending with a period. Leave out Markdown syntax and keep it at most 300 characters. State what the thing is and what sets it apart. Below the frontmatter, add concise context without repeating `description` verbatim and without a top-level `#` heading.
 5. Choose one or more areas for `tags` from `#TermArea` in `docs/cue/term.cue`. When a term starts a new area, add that area in alphabetical order to `#TermArea` in the same pull request, along with any test fixtures that mirror the closed list.
 6. If two terms are easy to mix up, list the other file under `distinct-from` in `x-afakt-relations` on one page only. Link that page in the body and explain how the two differ. The site shows the comparison on both pages.
-7. Set `x-afakt-term-status` to `draft`. The term then appears on [Term drafts](/knowledge/terms/drafts/) until an independent review approves it.
-8. For an initialism or acronym, create a `Term Alias` page in `docs/src/content/docs/knowledge/terms/` with its own `x-afakt-id`, `x-afakt-alias-kind: initialism` or `acronym`, `x-afakt-term-alias-status` matching the term's retirement state, and `alias-of: [<term>.md]` under `x-afakt-relations`. Give it one paragraph with no headings, whose plain text matches `description` and links only to that term.
+7. Set `x-afakt-term-status` to `draft`. The pull request merges with the term as a draft, and the term appears on [Term drafts](/knowledge/terms/drafts/) until the maintainer confirms it.
+8. For an initialism or acronym, create a `Term Alias` page in `docs/src/content/docs/knowledge/terms/` with its own `x-afakt-id`, `x-afakt-alias-kind: initialism` or `acronym`, `x-afakt-term-alias-status: draft`, and `alias-of: [<term>.md]` under `x-afakt-relations`. Give it one paragraph with no headings, whose plain text matches `description` and links only to that term.
 9. Run the [checks](#check-a-term) and open a pull request.
 
 ### Check a term
@@ -67,19 +67,27 @@ bazelisk test //docs:kb_check_test //docs:terms_test //docs:records_test //docs:
 bazelisk test //:vale_test //:cspell_test
 ```
 
-An agent that didn't write the term, or the maintainer, reviews a draft before approving it:
+When a change adds an area to `#TermArea` and updates the `kbcue` test data, run both `kbcue` test targets too:
+
+```sh
+bazelisk test //internal/adapter/outbound/kbcue:kbcue_test //internal/modules/knowledge/internal/adapters/kbcue:kbcue_test
+```
+
+An agent that didn't write the term reviews the draft and reports what needs work:
 
 1. Compare `description` and the body against the architecture, process, or code pages that use the word.
 2. Confirm that no other term covers the same concept and that no other page keeps a conflicting definition.
 3. Verify that `tags`, `x-afakt-synonyms`, `distinct-from`, and any `Term Alias` pages match how the docs use the word.
-4. Change `x-afakt-term-status` (and any matching alias status) to `approved` if everything holds, or report what needs revision.
+4. Report what needs revision, or confirm that the draft is ready to merge. Leave `x-afakt-term-status` and any non-retired `x-afakt-term-alias-status` as `draft`.
+
+The pull request merges with the term as a draft. Afterward, the maintainer finds it on [Term drafts](/knowledge/terms/drafts/) and sets `x-afakt-term-status` (and any matching alias status) to `approved` once confirmed.
 
 ### Change a term
 
 1. Decide whether the new wording still describes the same concept. If the concept itself changed, follow [Replace or split a term](#replace-or-split-a-term).
 2. Edit `description`, the body, `tags`, or relations. Leave `x-afakt-id`, `generated`, and any existing `updated` field alone.
 3. Search `docs/` for links and mentions of the term, and update passages that relied on the old meaning.
-4. Set `x-afakt-term-status` back to `draft` for review when a change alters the meaning of an approved term, though fixes to spelling or links don't need that.
+4. Set `x-afakt-term-status` back to `draft` for review and maintainer confirmation on [Term drafts](/knowledge/terms/drafts/) when a change alters the meaning of an approved term, though fixes to spelling or links don't need that.
 5. Run the [checks](#check-a-term).
 
 ### Rename a term
@@ -112,7 +120,7 @@ To split a term that covers two concepts:
 
 ## Done when
 
-- `bazelisk test //docs:kb_check_test //docs:terms_test //docs:records_test //docs:links_test` passes, along with `//:vale_test` and `//:cspell_test`.
+- `bazelisk test //docs:kb_check_test //docs:terms_test //docs:records_test //docs:links_test` passes, along with `//:vale_test`, `//:cspell_test`, and both `kbcue` test targets when `#TermArea` changed.
 - The term appears in [Terms](/knowledge/terms/) (and on [Term drafts](/knowledge/terms/drafts/) while in `draft`), and search finds it by its title, aliases, and synonyms.
 - No other page keeps a second, conflicting definition of the same word.
 - Docs stop using retired or former names outside pages that explain them.
