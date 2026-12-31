@@ -243,7 +243,7 @@ func (h *halt) waitForGuest(room *reception, ended chan error) {
 	}
 }
 
-// run boots the guest and keeps the VM until the guest's work ends.
+// run has the supervisor boot the guest, and keeps the VM until the guest's work ends.
 //
 //coverage:ignore Only a real hypervisor runs a VM.
 func (plan boot) run(
@@ -267,23 +267,21 @@ func (plan boot) run(
 		return err
 	}
 
-	machine, err := driver(bootDir).Start(ctx, spec)
-	if err != nil {
-		return errors.Join(err)
+	start := func(ctx context.Context) (hypervisor.VM, error) {
+		return driver(bootDir).Start(ctx, spec)
 	}
-	defer func() { _ = machine.Destroy(context.WithoutCancel(ctx)) }()
 
 	return recordMain(plan.records, func(exit mainExit, over <-chan struct{}) error {
 		return plan.runGuest(
-			ctx, machine, identity, room, attached, superviseFn, exit, over, finish,
+			ctx, start, identity, room, attached, superviseFn, exit, over, finish,
 		)
 	})
 }
 
 //coverage:ignore Only a signed supervisor opens a live guest session.
 func (plan boot) runGuest(
-	ctx context.Context, machine hypervisor.VM, identity bootfiles.Identity,
-	room *reception, attached attachment, superviseFn Supervise,
+	ctx context.Context, start func(context.Context) (hypervisor.VM, error),
+	identity bootfiles.Identity, room *reception, attached attachment, superviseFn Supervise,
 	exit mainExit, over <-chan struct{}, finish finishGuest,
 ) error {
 	create, err := containerCreate(plan.Image, plan.Spec)
@@ -301,12 +299,16 @@ func (plan boot) runGuest(
 		return err
 	}
 
+	booting := &bootedMachine{start: start, machine: nil}
+
+	defer booting.destroy(ctx)
+
 	bootCfg := Boot{
 		ID:           plan.Spec.Labels[idLabel],
 		Claim:        claim,
 		Receipt:      receipt,
 		ServerSocket: plan.Link,
-		Guest:        machine.Guest(),
+		Machine:      booting.boot,
 		Identity:     identity,
 		Create:       create,
 		Input:        input,
@@ -327,17 +329,15 @@ func (plan boot) runGuest(
 
 	guest, err := superviseFn(ctx, bootCfg)
 	if err != nil {
-		ended, _ := awaitEnd(ctx, machine.Exited(), powerLimit)
-		if ended.Reason != workloads.VMFailed {
-			// A guest powers itself off after its session, so that's no reason.
-			ended.Reason = ""
-		}
-
-		return unasked(err, ended)
+		return booting.failed(ctx, err)
 	}
 	defer guest.Close()
 
-	return finish(machine, guest, exit, over, guest.MainOutputDone(), ctx.Err)
+	if booting.machine == nil {
+		return errNoMachine
+	}
+
+	return finish(booting.machine, guest, exit, over, guest.MainOutputDone(), ctx.Err)
 }
 
 // sign gives the machine an initramfs with new certificates for this boot, and

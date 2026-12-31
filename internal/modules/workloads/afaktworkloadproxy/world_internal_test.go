@@ -193,12 +193,9 @@ func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
 			HostCertificate:  hostCertificate.Certificate[0],
 			HostKey:          handover.NewKey(key),
 			GuestCertificate: guestCertificate.Certificate[0],
-			Credentials: []handover.Credential{
-				{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
-			},
-			AllowPrivate: nil,
-			NameServers:  nil,
-			Networks:     []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
+			AllowPrivate:     nil,
+			NameServers:      nil,
+			Networks:         []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
 		},
 		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
 }
@@ -627,15 +624,15 @@ type world struct {
 	early       bool
 }
 
-// start runs a proxy with the world around it. Change may change the handover before the proxy reads it.
-func start(t *testing.T, change func(*handover.Document)) *world {
+// start runs a proxy with the world around it. Change may change the values before the proxy reads them.
+func start(t *testing.T, change func(*handover.Values)) *world {
 	t.Helper()
 
 	return launch(t, change, false)
 }
 
 // launch is [start]. With early, the guest's connection is gone before the guest signs in.
-func launch(t *testing.T, change func(*handover.Document), early bool) *world {
+func launch(t *testing.T, change func(*handover.Values), early bool) *world {
 	t.Helper()
 
 	around := new(world)
@@ -664,23 +661,29 @@ func launch(t *testing.T, change func(*handover.Document), early bool) *world {
 	document, guestIdentity := linkKeys(t)
 	document.ServerSocket = server(t, around.server)
 
+	values := handover.Values{Credentials: []handover.Credential{
+		{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
+	}}
 	if change != nil {
-		change(&document)
+		change(&values)
 	}
 
-	around.run(document, guestIdentity, roots)
+	around.run(document, values, guestIdentity, roots)
 
 	return around
 }
 
 // run starts the guest and the proxy, and waits for the proxy to say that the guest has signed in.
-func (w *world) run(document handover.Document, guestIdentity guest.Identity, roots *authority) {
+func (w *world) run(
+	document handover.Document, values handover.Values,
+	guestIdentity guest.Identity, roots *authority,
+) {
 	t := w.t
 	t.Helper()
 
 	var sent bytes.Buffer
 
-	err := document.Encode(&sent)
+	err := errors.Join(document.Encode(&sent), values.Encode(&sent))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -690,9 +693,13 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	w.control, w.guestEnd = supervisorEnd, guestEnd
 
 	module, err := New(Deps{
-		Handover: &sent, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
+		Handover: &sent, Ready: io.Discard, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
 		Guests: only(hostEnd), Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
 	})
+	if err == nil {
+		err = module.ShutIn()
+	}
+
 	if err != nil || module == nil {
 		t.Fatal(err)
 
@@ -703,9 +710,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	workload, profile, dial := module.Workload()
 
 	model, err := modelproxy.New(modelproxy.Deps{
-		Log: slog.New(
-			slog.DiscardHandler,
-		),
+		Log:        slog.New(slog.DiscardHandler),
 		WorkloadID: workload,
 		Profile:    profile,
 		Server:     dial,

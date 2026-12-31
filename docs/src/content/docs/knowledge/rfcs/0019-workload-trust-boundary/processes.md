@@ -125,7 +125,7 @@ A trial on Linux showed that the proxy has to do three jobs before its sandbox i
 
 ## The sandbox on each system
 
-As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#proxy), a virtual machine doesn't start before the proxy is in its sandbox. This section shows the later design, because the first version has no sandbox and [starts the machine first](steps.md#order-of-the-start). The network is new. Until now, the sandbox refused every connection.
+As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#proxy), a virtual machine doesn't start before the proxy is in its sandbox. This section shows the later design. The first version had no sandbox and [started the machine first](steps.md#order-of-the-start). The network is new. Until now, the sandbox refused every connection.
 
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |

@@ -221,10 +221,15 @@ func serveFixture(
 		return nil, nil, nil
 	}
 
-	supervise := func(_ context.Context, instance Boot) (Session, error) {
+	supervise := func(ctx context.Context, instance Boot) (Session, error) {
+		_, err := instance.Machine(ctx)
+		if err != nil {
+			return nil, err
+		}
+
 		instance.SignedIn()
 
-		err := instance.Created()
+		err = instance.Created()
 		if err != nil {
 			return nil, err
 		}

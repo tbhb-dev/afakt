@@ -19,6 +19,10 @@ const (
 	ControlDescriptor = 4
 )
 
+// Ready is the line that the proxy writes on its standard output once it's shut in. The supervisor gives it the
+// workload's [Values] only then.
+const Ready = "ready\n"
+
 // The errors have no part of the document, which holds secrets.
 var (
 	errDocument   = errors.New("the handover isn't a valid document")
@@ -32,7 +36,8 @@ type Credential struct {
 	Token Token
 }
 
-// Document is what the proxy needs for one boot of one workload.
+// Document is what the proxy needs to shut itself in, and for one boot of one workload. The values of the workload's
+// credentials aren't in it: they come later, as [Values].
 type Document struct {
 	WorkloadID string
 	// LLMProfile is the model profile as PROVIDER:NAME, or empty without one.
@@ -45,7 +50,6 @@ type Document struct {
 	HostKey          Key
 	GuestCertificate []byte // DER. The one certificate that the host accepts.
 
-	Credentials []Credential
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
 
@@ -57,6 +61,11 @@ type Document struct {
 	Networks []netip.Prefix
 }
 
+// Values are what the proxy gets once it's shut in.
+type Values struct {
+	Credentials []Credential
+}
+
 // wire is a Document as JSON, with its secrets as they are.
 type wire struct {
 	WorkloadID       string           `json:"workloadId"`
@@ -65,10 +74,13 @@ type wire struct {
 	HostCertificate  []byte           `json:"hostCertificate"`
 	HostKey          []byte           `json:"hostKey"`
 	GuestCertificate []byte           `json:"guestCertificate"`
-	Credentials      []wireCredential `json:"credentials,omitempty"`
 	AllowPrivate     []netip.AddrPort `json:"allowPrivate,omitempty"`
 	NameServers      []netip.Addr     `json:"nameServers,omitempty"`
 	Networks         []netip.Prefix   `json:"networks"`
+}
+
+type wireValues struct {
+	Credentials []wireCredential `json:"credentials"`
 }
 
 type wireCredential struct {
@@ -86,12 +98,18 @@ func (d Document) Encode(writer io.Writer) error {
 		HostCertificate:  d.HostCertificate,
 		HostKey:          d.HostKey.Reveal(),
 		GuestCertificate: d.GuestCertificate,
-		Credentials:      nil,
 		AllowPrivate:     d.AllowPrivate,
 		NameServers:      d.NameServers,
 		Networks:         d.Networks,
 	}
-	for _, credential := range d.Credentials {
+
+	return encode(writer, out)
+}
+
+// Encode writes the values to the proxy's standard input, after its document.
+func (v Values) Encode(writer io.Writer) error {
+	out := wireValues{Credentials: []wireCredential{}}
+	for _, credential := range v.Credentials {
 		out.Credentials = append(out.Credentials,
 			wireCredential{
 				Name:  credential.Name,
@@ -100,6 +118,10 @@ func (d Document) Encode(writer io.Writer) error {
 			})
 	}
 
+	return encode(writer, out)
+}
+
+func encode(writer io.Writer, out any) error {
 	err := json.MarshalWrite(writer, out)
 	if err != nil {
 		return fmt.Errorf("write the handover: %w", err)
@@ -108,31 +130,60 @@ func (d Document) Encode(writer io.Writer) error {
 	return nil
 }
 
-// Decode reads the one document at the start of from, and checks that it has each value that the proxy needs. It
-// doesn't wait for the end of from.
-func Decode(from io.Reader) (Document, error) {
+// Reader reads what the supervisor writes to the proxy's standard input: a [Document], and then [Values].
+type Reader struct {
+	decoder *jsontext.Decoder
+}
+
+// NewReader reads from the start of from.
+func NewReader(from io.Reader) Reader {
+	return Reader{decoder: jsontext.NewDecoder(from)}
+}
+
+// Document reads the document, and checks that it has each value that the proxy needs. It doesn't wait for what
+// comes after it.
+func (r Reader) Document() (Document, error) {
 	var got wire
 
-	err := json.UnmarshalDecode(jsontext.NewDecoder(from), &got, json.RejectUnknownMembers(true))
+	err := r.next(&got)
 	if err != nil {
-		return Document{}, errDocument // The decoder's own error can quote a secret.
+		return Document{}, err
 	}
 
-	made := Document{
+	if !got.complete() {
+		return Document{}, fmt.Errorf(
+			"%w: the workload, the server's socket, a key or the host's networks",
+			errIncomplete,
+		)
+	}
+
+	return Document{
 		WorkloadID:       got.WorkloadID,
 		LLMProfile:       got.LLMProfile,
 		ServerSocket:     got.ServerSocket,
 		HostCertificate:  got.HostCertificate,
 		HostKey:          NewKey(got.HostKey),
 		GuestCertificate: got.GuestCertificate,
-		Credentials:      nil,
 		AllowPrivate:     got.AllowPrivate,
 		NameServers:      got.NameServers,
 		Networks:         got.Networks,
+	}, nil
+}
+
+// Values reads the values that follow the document, and checks each credential.
+func (r Reader) Values() (Values, error) {
+	var got wireValues
+
+	err := r.next(&got)
+	if err != nil {
+		return Values{}, err
 	}
+
+	var made Values
+
 	for _, credential := range got.Credentials {
 		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {
-			return Document{}, fmt.Errorf("%w: a credential's name, kind or token", errIncomplete)
+			return Values{}, fmt.Errorf("%w: a credential's name, kind or token", errIncomplete)
 		}
 
 		made.Credentials = append(made.Credentials,
@@ -143,14 +194,16 @@ func Decode(from io.Reader) (Document, error) {
 			})
 	}
 
-	if !got.complete() {
-		return Document{}, fmt.Errorf(
-			"%w: the workload, the server's socket, a key or the host's networks",
-			errIncomplete,
-		)
+	return made, nil
+}
+
+func (r Reader) next(into any) error {
+	err := json.UnmarshalDecode(r.decoder, into, json.RejectUnknownMembers(true))
+	if err != nil {
+		return errDocument // The decoder's own error can quote a secret.
 	}
 
-	return made, nil
+	return nil
 }
 
 func (w wire) complete() bool {

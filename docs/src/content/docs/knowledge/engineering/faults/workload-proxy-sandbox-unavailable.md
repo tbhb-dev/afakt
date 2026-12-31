@@ -18,13 +18,17 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/modules/workloads/internal/osdrivers/linux/proxysandbox/tries_internal_test.go#TestASandboxThatCantBeApplied"
     shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/supervisor/shutin_internal_test.go#TestARefusedSandboxBootsNoMachine"
+    shows: stand-in
 x-afakt-code:
   - file: internal/modules/workloads/internal/osdrivers/linux/proxysandbox/sandbox.go
     names: [Apply, landlock, seccomp]
   - file: internal/modules/workloads/internal/osdrivers/macos/proxysandbox/sandbox.go
     names: [Apply]
   - file: internal/modules/workloads/afaktworkloadproxy/module.go
-    names: [Run]
+    names: [ShutIn]
+  - file: internal/modules/workloads/internal/adapters/supervisor/proxy.go
+    names: [greet, awaitShutIn]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 ---
@@ -35,11 +39,11 @@ x-afakt-relations:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 4 | 8, critical | Read in code | Stand in |
 
-The workload proxy shuts itself in before it reads anything from the guest, with Landlock and seccomp on Linux, and with `sandbox_init` on macOS. If the system refuses the sandbox, the proxy ends.
+The workload proxy shuts itself in before it gets a credential or reads anything from the guest, with Landlock and seccomp on Linux, and with `sandbox_init` on macOS. If the system refuses the sandbox, the proxy ends.
 
 ## Effect
 
-The workload doesn't start. Nobody loses work, because the container hasn't started. Severity is 2.
+The workload doesn't start. The virtual machine never boots, and the supervisor doesn't ask for the credentials. Nobody loses work. Severity is 2.
 
 ## Cause
 
@@ -54,13 +58,13 @@ None.
 
 ## Detection
 
-The start fails. The supervisor's log has `shut the workload proxy in`, and then the reason, such as `the kernel's Landlock is too old for the sandbox` or `sandbox_init refused the workload proxy's sandbox`.
+The start fails with `the workload proxy didn't shut itself in`. The supervisor's log has `shut the workload proxy in`, and then the reason, such as `the kernel's Landlock is too old for the sandbox` or `sandbox_init refused the workload proxy's sandbox`.
 
 ## Handling
 
 ### What afakt does
 
-The proxy ends before it reads from the guest, and the start fails. No setting turns the sandbox off.
+The proxy ends, and the start fails before a virtual machine boots. The supervisor stops a proxy that says nothing for 30 seconds, with the same result. No setting turns the sandbox off.
 
 ### What to do
 

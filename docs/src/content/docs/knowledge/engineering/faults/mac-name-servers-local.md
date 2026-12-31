@@ -33,7 +33,7 @@ x-afakt-relations:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
-The workload proxy sends its lookups to the servers in `/etc/resolv.conf`. Its sandbox on macOS refuses every address of the Mac, a name server there included.
+The workload proxy sends its lookups to the servers in `/etc/resolv.conf`. On macOS, it doesn't ask one on the Mac itself, at a loopback address or at another address of the Mac. Its sandbox refuses only the loopback ones. The proxy leaves out the others with a check of its own.
 
 ## Effect
 

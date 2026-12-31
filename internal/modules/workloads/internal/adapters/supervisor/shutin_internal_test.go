@@ -9,56 +9,225 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
+	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
+// seccompFilters counts the seccomp filters of a process. Only Linux says so, in procfs.
+func seccompFilters(process string) (int, error) {
+	status, err := fs.ReadFile(os.DirFS("/proc"), process+"/status")
+	if err != nil {
+		return 0, fmt.Errorf("read the process's status: %w", err)
+	}
+
+	_, after, _ := strings.Cut(string(status), "Seccomp_filters:")
+	line, _, _ := strings.Cut(after, "\n")
+
+	count, err := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil {
+		return 0, fmt.Errorf("count the seccomp filters: %w", err)
+	}
+
+	return count, nil
+}
+
 // verifyShutIn is the safety property that the built program applies its sandbox: it has one seccomp filter more than
-// this process. Only Linux says so in procfs.
+// this process. It may run outside the test's own goroutine.
 func verifyShutIn(t *testing.T, pid int) {
 	t.Helper()
-
-	filters := func(process string) int {
-		status, err := fs.ReadFile(os.DirFS("/proc"), process+"/status")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, after, found := strings.Cut(string(status), "Seccomp_filters:")
-		line, _, _ := strings.Cut(after, "\n")
-
-		count, err := strconv.Atoi(strings.TrimSpace(line))
-		if !found || err != nil {
-			t.Fatal("procfs doesn't count the seccomp filters")
-		}
-
-		return count
-	}
 
 	_, err := os.Stat("/proc/self/status")
 	if errors.Is(err, fs.ErrNotExist) {
 		return
 	}
 
-	if own, proxy := filters("self"), filters(strconv.Itoa(pid)); proxy <= own {
-		t.Errorf("the proxy has %d seccomp filters, and this process %d", proxy, own)
+	own, ownErr := seccompFilters("self")
+	proxy, proxyErr := seccompFilters(strconv.Itoa(pid))
+
+	err = errors.Join(ownErr, proxyErr)
+	if err != nil || proxy <= own {
+		t.Errorf("the proxy has %d seccomp filters, and this process %d: %v", proxy, own, err)
+	}
+}
+
+// processOf is the process that runs the program at path, or 0 where the system has no procfs to ask.
+func processOf(t *testing.T, path string) int {
+	t.Helper()
+
+	processes := os.DirFS("/proc")
+
+	entries, err := fs.ReadDir(processes, ".")
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0
+	}
+
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil {
+			continue
+		}
+
+		line, err := fs.ReadFile(processes, entry.Name()+"/cmdline")
+		if err == nil && string(line) == path+"\x00" {
+			return pid
+		}
+	}
+
+	t.Errorf("no process runs %s", path)
+
+	return 0
+}
+
+// Safety: the built proxy is shut in before it gets a value, and the values are there before the machine boots.
+func TestTheProxyIsShutInBeforeTheValuesAndTheMachine(t *testing.T) {
+	t.Parallel()
+
+	// A name of its own, which tells this test's proxy from the others.
+	var path string
+
+	ctx, fixture := newWorld(t, func(t *testing.T, dir string) string {
+		t.Helper()
+
+		path = filepath.Join(dir, "proxy-of-its-own")
+
+		err := os.Symlink(realProxy(t, dir), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return path
+	})
+
+	var (
+		guard sync.Mutex
+		order []string
+	)
+
+	note := func(step string) {
+		if pid := processOf(t, path); pid != 0 {
+			verifyShutIn(t, pid)
+		}
+
+		guard.Lock()
+		defer guard.Unlock()
+
+		order = append(order, step)
+	}
+	fixture.valuesAsked = func() { note("values") }
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Machine = func(context.Context) (net.Listener, error) {
+		note("boot")
+
+		return fixture.port, nil
+	}
+
+	booted, err := fixture.supervisor.Supervise(ctx, instance)
+	if err != nil || booted == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(booted.Close)
+
+	guard.Lock()
+	defer guard.Unlock()
+
+	if !slices.Equal(order, []string{"values", "boot"}) {
+		t.Errorf("the start went %q", order)
+	}
+}
+
+// Safety: a sandbox that the system refuses fails the start before any machine boots, and no value is asked for.
+func TestARefusedSandboxBootsNoMachine(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newBrokenWorld(t, noSandbox)
+
+	var asked, boots atomic.Int32
+
+	fixture.valuesAsked = func() { asked.Add(1) }
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Machine = func(context.Context) (net.Listener, error) {
+		boots.Add(1)
+
+		return fixture.port, nil
+	}
+
+	session, err := fixture.supervisor.Supervise(ctx, instance)
+	if session != nil || !errors.Is(err, errNotShutIn) || ctx.Err() != nil {
+		t.Fatalf("got %v", err)
+	}
+
+	if asked.Load() != 0 || boots.Load() != 0 {
+		t.Errorf("%d requests for values and %d boots", asked.Load(), boots.Load())
+	}
+
+	log, err := os.ReadFile(filepath.Join(fixture.dir, "proxy.log"))
+	if err != nil || !strings.Contains(string(log), errFixtureSandbox.Error()) {
+		t.Errorf("the log has %q and %v", log, err)
+	}
+}
+
+// Liveness: a proxy that never says that it's shut in doesn't hold the start. Safety: nothing else counts as saying so.
+func TestAwaitShutIn(t *testing.T) {
+	t.Parallel()
+
+	silent, to := io.Pipe()
+
+	t.Cleanup(func() { _ = to.Close() })
+
+	late := make(chan time.Time, 1)
+	late <- time.Time{}
+
+	err := awaitShutIn(silent, late)
+	if !errors.Is(err, errSilent) || !errors.Is(err, errNotShutIn) {
+		t.Errorf("a silent proxy: got %v", err)
+	}
+
+	for said, want := range map[string]error{
+		handover.Ready: nil,
+		"other\n":      errNotReady,
+		"read":         io.ErrUnexpectedEOF,
+		"":             io.EOF,
+	} {
+		err := awaitShutIn(strings.NewReader(said), nil)
+		if !errors.Is(err, want) || (want != nil && !errors.Is(err, errNotShutIn)) {
+			t.Errorf("%q: got %v", said, err)
+		}
 	}
 }
 
 // inherited takes the supervisor's two connections. A stand-in that gives them to the module isn't shut in, so it can
 // dial a site on loopback.
-func inherited() (net.Conn, net.Conn, error) {
-	guest, guestErr := sockets.Inherited(handover.GuestDescriptor, "guest")
-	control, controlErr := sockets.Inherited(handover.ControlDescriptor, "supervisor")
+func inherited() (net.Listener, net.Conn, error) {
+	passed, err := sockets.Inherited(handover.GuestsDescriptor, "guests")
+	if err != nil {
+		return nil, nil, err
+	}
 
-	return guest, control, errors.Join(guestErr, controlErr)
+	guests, err := sockets.Passed(passed)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	control, err := sockets.Inherited(handover.ControlDescriptor, "supervisor")
+
+	return guests, control, err
 }
 
 type fixtureDialer struct{ address string }

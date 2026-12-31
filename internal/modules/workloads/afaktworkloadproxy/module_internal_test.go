@@ -34,7 +34,7 @@ import (
 // quiet is a Deps with a handover, and nothing of the world around the proxy.
 func quiet(sent io.Reader) Deps {
 	return Deps{
-		Handover: sent, Log: slog.New(slog.DiscardHandler),
+		Handover: sent, Ready: io.Discard, Log: slog.New(slog.DiscardHandler),
 		Guests: nil, Control: nil, Outside: nil, Roots: nil,
 	}
 }
@@ -327,7 +327,7 @@ func TestOtherDestinationsGetTheBytes(t *testing.T) {
 func TestWithoutACredential(t *testing.T) {
 	t.Parallel()
 
-	around := start(t, func(document *handover.Document) { document.Credentials = nil })
+	around := start(t, func(values *handover.Values) { values.Credentials = nil })
 	if len(around.module.Hosts()) != 0 {
 		t.Fatalf("want no host with a credential, got %v", around.module.Hosts())
 	}
@@ -797,6 +797,26 @@ func TestLossOf(t *testing.T) {
 		if !errors.Is(got, loss.want) {
 			t.Errorf("%s: %v", name, got)
 		}
+	}
+}
+
+// Safety: a proxy that isn't shut in reads nothing from the guest or the supervisor.
+func TestNeedsToBeShutIn(t *testing.T) {
+	t.Parallel()
+
+	module := buildWithPrivateTargets(t, nil)
+	module.RegisterModels(noModels{Models: nil})
+
+	err := module.RegisterSupervisor(func(workloads.GuestContainers) (http.Handler, error) {
+		return http.NotFoundHandler(), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = module.Run(t.Context())
+	if !errors.Is(err, errNotShutIn) {
+		t.Errorf("want %v, got %v", errNotShutIn, err)
 	}
 }
 

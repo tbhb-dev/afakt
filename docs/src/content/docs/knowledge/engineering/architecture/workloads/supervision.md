@@ -123,7 +123,7 @@ On Linux, speed and start time differed by no more than the noise. On Windows, t
 | 11 | Boot the virtual machine | Supervisor |
 | 12 | Accept the guest's connection, and pass it to the proxy | Supervisor |
 
-- **This is the order with the proxy's sandbox.** The first version has none, and [starts the machine first](../../../rfcs/0019-workload-trust-boundary/steps.md#order-of-the-start). The supervisor requests the values, accepts the guest's connection, and only then starts the proxy.
+- **This is the order with the proxy's sandbox.** The new programs have the sandbox on Linux and macOS, and follow steps 6, 7, and 10 to 12. Steps 8 and 9 aren't built.
 - **With the sandbox, code from the guest can't run before step 11.** If the proxy can't lock itself in, the virtual machine doesn't start. A weaker mode doesn't exist.
 - **With [RFC-0023](../../../rfcs/0023-spiffe-identities/lifecycle.md#the-start-of-a-workload),** the server signs the workload's certificate, and the files that the guest boots from have no secret.
 - **Keys and values go through the pipe,** never through arguments or the environment, because other processes can read those.

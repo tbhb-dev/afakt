@@ -198,7 +198,7 @@ func TestNoGuestWithinTheLimit(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 
-	_, err = dialPort(ctx, instance.Guest)
+	_, err = dialPort(ctx, fixture.port)
 	if err == nil {
 		t.Error("the port still takes connections")
 	}
@@ -219,7 +219,7 @@ func TestThePortClosesAtTheSignIn(t *testing.T) {
 	asked := false
 	instance.SignedIn = func() {
 		asked = true
-		_, open = dialPort(ctx, instance.Guest)
+		_, open = dialPort(ctx, fixture.port)
 	}
 
 	session, err := fixture.supervisor.Supervise(ctx, instance)

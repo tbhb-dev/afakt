@@ -23,8 +23,8 @@ func Apply(link string) error {
 	return proxysandbox.Apply(link)
 }
 
-// NameServers returns the name servers that the proxy can ask, of those that the host lists. The sandbox keeps the
-// proxy from this Mac's own addresses, so a Mac with name servers only there can't have a proxy.
+// NameServers returns the name servers that the proxy asks, of those that the host lists. It asks none on this Mac,
+// so a Mac with name servers only there can't have a proxy.
 func NameServers(listed []netip.Addr, own []netip.Prefix) ([]netip.Addr, error) {
 	return proxysandbox.Reachable(listed, own)
 }

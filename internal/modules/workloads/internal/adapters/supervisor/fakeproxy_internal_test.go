@@ -204,9 +204,30 @@ func signedInLine() ([]byte, error) {
 	return line, nil
 }
 
+// noSandbox is a proxy whose system refuses the sandbox.
+const noSandbox = "no-sandbox"
+
+var errFixtureSandbox = errors.New("shut the workload proxy in: the stand-in's system refuses")
+
 // serveBroken is the broken proxy.
 func serveBroken(how string) error {
-	_, err := handover.Decode(os.Stdin)
+	handed := handover.NewReader(os.Stdin)
+
+	_, err := handed.Document()
+	if err != nil {
+		return err
+	}
+
+	if how == noSandbox {
+		return errFixtureSandbox
+	}
+
+	_, err = os.Stdout.WriteString(handover.Ready)
+	if err != nil {
+		return err
+	}
+
+	_, err = handed.Values()
 	if err != nil {
 		return err
 	}

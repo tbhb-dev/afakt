@@ -39,15 +39,17 @@ type Session interface {
 	Close()
 }
 
-// Boot is what a supervisor hands to [Supervise] once the machine has booted.
+// Boot is what a supervisor hands to [Supervise] before the machine boots.
 type Boot struct {
 	ID           string
 	Claim        workloads.Claim
 	Receipt      workloads.Receipt
 	ServerSocket string
-	Guest        net.Listener
-	Identity     bootfiles.Identity
-	Create       workloads.GuestContainer
+	// Machine boots the virtual machine, and returns where its guest connects.
+	// Supervise calls it at most once, after everything that has to be there first.
+	Machine  func(context.Context) (net.Listener, error)
+	Identity bootfiles.Identity
+	Create   workloads.GuestContainer
 	// Input is the whole standard input of the main process, checked against
 	// Receipt.StdinContent. Without one there, the process has no input.
 	Input        []byte
@@ -60,5 +62,5 @@ type Boot struct {
 	Exited       func(code int)
 }
 
-// Supervise starts the workload of a booted machine.
+// Supervise boots a workload's machine, and starts the workload in it.
 type Supervise func(ctx context.Context, boot Boot) (Session, error)

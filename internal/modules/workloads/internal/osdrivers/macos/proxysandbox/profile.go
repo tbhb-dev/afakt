@@ -21,7 +21,8 @@ var (
 	errLinkPath = errors.New("the path of the server's socket has a control character")
 )
 
-// rules denies everything but signals to itself, facts about its own process, and TCP and UDP to other computers.
+// rules denies everything but signals to itself, facts about its own process, and TCP and UDP to every address but
+// loopback, so also to the Mac's other addresses.
 // Keep them as they are: a later deny of loopback does nothing after (allow network-outbound (remote ip)).
 const rules = `(version 1)
 (deny default)
@@ -57,8 +58,8 @@ func profile(link string) (string, error) {
 	return rules + `(allow network-outbound (remote unix-socket (path-literal "` + quoted + `")))` + "\n", nil
 }
 
-// Reachable returns the listed name servers that the sandbox lets the proxy ask: those that aren't on this Mac. own
-// holds the Mac's addresses, each with its network. It fails if servers are listed and all of them are on the Mac.
+// Reachable returns the listed name servers that the proxy asks: those that aren't on this Mac, of which the sandbox
+// refuses the ones on loopback. own holds the Mac's addresses, each with its network. It fails if servers are listed and all of them are on the Mac.
 func Reachable(listed []netip.Addr, own []netip.Prefix) ([]netip.Addr, error) {
 	kept := slices.DeleteFunc(slices.Clone(listed), func(server netip.Addr) bool {
 		server = server.Unmap()

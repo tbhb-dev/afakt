@@ -567,7 +567,7 @@ func TestASandboxThatCantBeApplied(t *testing.T) {
 }
 
 // Safety: the built proxy ends with why its sandbox can't be applied, and says nothing to the guest or the supervisor
-// before it does.
+// before it does. It never says that it's ready, so the supervisor sends it no value and boots no machine.
 func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 	t.Parallel()
 
@@ -579,14 +579,14 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 
 	sent := handoverToRead(t)
 
-	var said bytes.Buffer
+	var said, ready bytes.Buffer
 
 	guest, guestEnd := pair(t)
 	supervisor, supervisorEnd := pair(t)
 
 	command := runnable(os.Args[0])
 	command.Env = []string{tryVariable + "=" + program, targetVariable + "=" + binary}
-	command.Stdin, command.Stderr, command.Stdout = sent, &said, &said
+	command.Stdin, command.Stderr, command.Stdout = sent, &said, &ready
 	command.ExtraFiles = []*os.File{guestEnd, supervisorEnd}
 
 	err := command.Run()
@@ -599,6 +599,10 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 			"shut the workload proxy in: the kernel's Landlock is too old",
 		) {
 		t.Errorf("the proxy said %q and ended with %v", said.String(), err)
+	}
+
+	if ready.Len() != 0 {
+		t.Errorf("the proxy wrote %q on its standard output", ready.String())
 	}
 
 	for name, end := range map[string]*os.File{"guest": guest, "supervisor": supervisor} {
@@ -632,7 +636,6 @@ func handoverToRead(t *testing.T) *bytes.Buffer {
 		HostCertificate:  []byte("host"),
 		HostKey:          handover.NewKey(der),
 		GuestCertificate: []byte("guest"),
-		Credentials:      nil,
 		AllowPrivate:     nil,
 		NameServers:      nil,
 		Networks:         []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},

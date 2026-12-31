@@ -17,9 +17,15 @@ import (
 // build puts the proxy together from its modules.
 func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: p.Stdin, Log: log,
+		Handover: p.Stdin, Ready: p.Stdout, Log: log,
 		Guests: nil, Control: nil, Outside: nil, Roots: nil,
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Before the module of models, which needs the hosts that get a credential.
+	err = proxy.ShutIn()
 	if err != nil {
 		return nil, err
 	}

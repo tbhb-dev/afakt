@@ -245,11 +245,16 @@ func fixtureParent(t *testing.T, dir, proxy string) {
 	}
 }
 
-// signInThrough passes the guest's socket to the fixture proxy, and waits for the proxy to report the sign-in.
+// signInThrough gives the fixture proxy no credential, passes it the guest's socket, and waits for it to report the
+// sign-in.
 func signInThrough(
-	ctx context.Context, guests net.Conn, socket *os.File, control net.Conn,
+	ctx context.Context, proxy *proxyProcess, guests net.Conn, socket *os.File, control net.Conn,
 ) error {
-	err := sockets.Pass(guests, socket)
+	err := proxy.give(handover.Values{Credentials: nil})
+	if err == nil {
+		err = sockets.Pass(guests, socket)
+	}
+
 	if err != nil {
 		return err
 	}
@@ -274,7 +279,7 @@ func runFixtureParent() error {
 	}
 	defer func() { _ = socket.Close() }()
 
-	document, err := handover.Decode(os.Stdin)
+	document, err := handover.NewReader(os.Stdin).Document()
 	if err != nil {
 		return err
 	}
@@ -305,7 +310,7 @@ func runFixtureParent() error {
 		return err
 	}
 
-	err = signInThrough(ctx, guests, socket, control)
+	err = signInThrough(ctx, proxy, guests, socket, control)
 	if err != nil {
 		return err
 	}
@@ -349,12 +354,17 @@ func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Receipt.Deadline = time.Unix(1, 0)
-	listener := &observedListener{Listener: instance.Guest, accepts: 0}
-	instance.ServerSocket, instance.Guest = filepath.Join(fixture.dir, "unreachable.sock"), listener
+	boots := 0
+	instance.ServerSocket = filepath.Join(fixture.dir, "unreachable.sock")
+	instance.Machine = func(context.Context) (net.Listener, error) {
+		boots++
+
+		return fixture.port, nil
+	}
 
 	_, err := fixture.supervisor.Supervise(ctx, instance)
-	if !errors.Is(err, context.DeadlineExceeded) || listener.accepts != 0 {
-		t.Fatalf("expired boot had %d accepts, returned %v", listener.accepts, err)
+	if !errors.Is(err, context.DeadlineExceeded) || boots != 0 {
+		t.Fatalf("expired boot had %d boots, returned %v", boots, err)
 	}
 }
 

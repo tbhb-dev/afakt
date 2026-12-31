@@ -87,3 +87,5 @@ func self() (string, error) {
 func checkPeer(conn syscall.Conn) error {
 	return control(conn, func(uintptr) error { return nil })
 }
+
+func peerChecker() func(syscall.Conn) error { return checkPeer }

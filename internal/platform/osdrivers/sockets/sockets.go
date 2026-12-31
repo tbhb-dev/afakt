@@ -71,6 +71,10 @@ func SameUser(conn net.Conn) bool {
 // user. Windows has no such answer, and accepts every open connection.
 func CheckPeer(conn syscall.Conn) error { return checkPeer(conn) }
 
+// PeerChecker returns [CheckPeer] for a process that can't ask for its own user later, such as one in a sandbox that
+// refuses the call. It asks now.
+func PeerChecker() func(syscall.Conn) error { return peerChecker() }
+
 // control calls check with the open socket of conn, and fails on a connection without one.
 func control(conn syscall.Conn, check func(fd uintptr) error) error {
 	var failed error

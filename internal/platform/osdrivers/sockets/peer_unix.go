@@ -19,6 +19,12 @@ func self() (string, error) { return "uid:" + strconv.Itoa(os.Geteuid()), nil }
 
 func checkPeer(conn syscall.Conn) error { return checkUser(conn, os.Geteuid(), peer) }
 
+func peerChecker() func(syscall.Conn) error {
+	user := os.Geteuid()
+
+	return func(conn syscall.Conn) error { return checkUser(conn, user, peer) }
+}
+
 // checkUser fails unless the process at the other end of conn runs as the user uid.
 // lookup finds the user of the open socket fd.
 func checkUser(conn syscall.Conn, uid int, lookup func(fd uintptr) (int, error)) error {
