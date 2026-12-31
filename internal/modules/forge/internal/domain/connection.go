@@ -4,33 +4,41 @@
 package domain
 
 import (
-	"regexp"
-
 	"go.tbhb.dev/afakt/internal/modules/forge"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-var kindPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-
-// NormalizeConnection checks a connection that's about to be saved, and returns
-// it with the address in its one spelling.
+// NormalizeConnection checks a connection that's about to be saved, and
+// returns it with its provider's ID in the form with the prefix.
 func NormalizeConnection(connection forge.Connection) (forge.Connection, error) {
-	address, err := ParseAddress(connection.Address)
+	providerID, err := typeid.Parse(forge.ProviderKind.IDPrefix(), connection.ProviderID)
 	if err != nil {
-		return forge.Connection{}, err
+		return forge.Connection{}, forge.ErrProviderUnknown
 	}
+
+	state := connection.State
 
 	err = check(
 		field{"connection ID", connection.ID == ""},
-		field{
-			"forge kind",
-			len(connection.Kind) <= maxKind && kindPattern.MatchString(connection.Kind),
-		},
+		field{"connection's external ID", isExternalID(connection.ExternalID)},
+		field{"account", isName(connection.Account)},
+		field{"state", state == forge.ConnectionActive || state == forge.ConnectionRemoved},
 	)
 	if err != nil {
 		return forge.Connection{}, err
 	}
 
-	connection.Address = address
+	connection.ProviderID = providerID
 
 	return connection, nil
+}
+
+// CheckConnection says whether a project can get a repository through an
+// connection that afakt knows.
+func CheckConnection(connection forge.Connection) error {
+	if connection.State == forge.ConnectionRemoved {
+		return forge.ErrConnectionRemoved
+	}
+
+	return nil
 }

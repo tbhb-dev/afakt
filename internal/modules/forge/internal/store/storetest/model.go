@@ -19,11 +19,11 @@ import (
 // once of two repositories.
 const firstID, lastID, otherOdds = 10, 19, 3
 
-// The installations of each forge: two that are there, one that's removed, and
+// The connections of each forge: two that are there, one that's removed, and
 // one that nobody saved.
 const (
-	removedInstallation = "3"
-	unknownInstallation = "4"
+	removedConnection = "3"
+	unknownConnection = "4"
 )
 
 // checkModel adds repositories to two projects with two servers, also two at
@@ -33,7 +33,7 @@ func checkModel(t *testing.T, env world) {
 
 	model := repositoryModel{
 		env:          env,
-		projects:     []string{env.projects.add(), env.projects.add()},
+		projects:     []string{env.projects.add().ID, env.projects.add().ID},
 		repositories: map[string]string{},
 		integrations: map[string]bool{},
 		runs:         0,
@@ -44,9 +44,9 @@ func checkModel(t *testing.T, env world) {
 
 		for _, name := range []string{"a", "b"} {
 			address := model.address(name)
-			env.first.installed(run, address, "1", forge.InstallationActive)
-			env.first.installed(run, address, "2", forge.InstallationActive)
-			env.first.installed(run, address, removedInstallation, forge.InstallationRemoved)
+			env.first.saveConnection(run, address, "1", forge.ConnectionActive)
+			env.first.saveConnection(run, address, "2", forge.ConnectionActive)
+			env.first.saveConnection(run, address, removedConnection, forge.ConnectionRemoved)
 		}
 
 		run.Repeat(map[string]func(*rapid.T){"add": model.add, "add at once": model.addAtOnce})
@@ -77,14 +77,14 @@ func (m *repositoryModel) address(name string) string {
 func apply(
 	repositories map[string]string, integrations map[string]bool, made addition, answer error,
 ) bool {
-	installation := made.add.InstallationExternalID
+	connection := made.add.ConnectionExternalID
 	repository := made.address + " " + made.add.ExternalID
 
 	switch owner, taken := repositories[repository]; {
-	case installation == unknownInstallation:
-		return errors.Is(answer, forge.ErrInstallationUnknown)
-	case installation == removedInstallation:
-		return errors.Is(answer, forge.ErrInstallationRemoved)
+	case connection == unknownConnection:
+		return errors.Is(answer, forge.ErrConnectionUnknown)
+	case connection == removedConnection:
+		return errors.Is(answer, forge.ErrConnectionRemoved)
 	case taken:
 		refusal, ok := errors.AsType[forge.TakenError](answer)
 
@@ -92,7 +92,7 @@ func apply(
 	}
 
 	repositories[repository] = made.project
-	integrations[made.project+" "+made.address+" "+installation] = true
+	integrations[made.project+" "+made.address+" "+connection] = true
 
 	return answer == nil
 }
@@ -106,14 +106,14 @@ func (m *repositoryModel) repository(run *rapid.T) (string, string) {
 
 // draw draws an add of the repository.
 func (m *repositoryModel) draw(run *rapid.T, address, external string) addition {
-	installation := rapid.SampledFrom(
-		[]string{"1", "1", "2", "2", removedInstallation, unknownInstallation},
-	).Draw(run, "installation")
+	connection := rapid.SampledFrom(
+		[]string{"1", "1", "2", "2", removedConnection, unknownConnection},
+	).Draw(run, "connection")
 
 	return addition{
 		project: rapid.SampledFrom(m.projects).Draw(run, "project"),
 		address: address,
-		add:     newRepository(address, installation, external),
+		add:     newRepository(address, connection, external),
 	}
 }
 
