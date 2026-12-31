@@ -69,6 +69,7 @@ go_library(
 go_test(
     name = "vmprovider_test",
     srcs = [
+        "delete_internal_test.go",
         "disks_test.go",
         "images_internal_test.go",
         "lifecycle_internal_test.go",

@@ -84,6 +84,11 @@ func TestServerWithoutFolders(t *testing.T) {
 		}
 
 		refuses(t, server, t.TempDir())
+
+		left, err := server.Delete(t.Context(), "workload")
+		if left != nil || err == nil {
+			t.Errorf("%s: deleted: %+v, %v", name, left, err)
+		}
 	}
 }
 
@@ -308,5 +313,14 @@ func refuses(t *testing.T, server local.Server, dir string) {
 		if err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+func TestServerDeletes(t *testing.T) {
+	t.Parallel()
+
+	left, err := managedOnly(t.TempDir(), nil).Delete(t.Context(), "a workload without files")
+	if left != nil || err != nil {
+		t.Errorf("left %+v, %v", left, err)
 	}
 }

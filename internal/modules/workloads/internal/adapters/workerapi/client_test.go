@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"slices"
 	"testing"
 	"time"
 
@@ -47,7 +48,8 @@ func TestReport(t *testing.T) {
 			reply(
 				t,
 				writer,
-				`{"reservations":[{"instance":"two","reservation":8}],"stops":[{"instance":"three",
+				`{"deletions":[{"workload":"four","number":9}],
+				"reservations":[{"instance":"two","reservation":8}],"stops":[{"instance":"three",
 			"reservation":3,"reason":"UserRequest","terminationGrace":"12s","unknown":true}],"control":11}`,
 			)
 		}),
@@ -64,6 +66,7 @@ func TestReport(t *testing.T) {
 	got, err := workerapi.New(client).Report(t.Context(), testReport())
 	want := workloads.Answer{
 		Replaced: false, Control: 11,
+		Deletions: []workloads.Deletion{{WorkloadID: "four", Number: 9}},
 		Reserved: []workloads.Offer{{InstanceID: "two", Reservation: 8, Number: 0}},
 		Stops: []workloads.Stop{
 			{
@@ -415,5 +418,39 @@ func reply(t *testing.T, writer http.ResponseWriter, body string) {
 	_, err := io.WriteString(writer, body)
 	if err != nil {
 		t.Errorf("send response: %v", err)
+	}
+}
+
+// A confirmation says which files are left, or that none are.
+func TestConfirmDeletion(t *testing.T) {
+	t.Parallel()
+
+	var bodies []string
+
+	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Error(err)
+		}
+
+		bodies = append(bodies, req.Method+" "+req.URL.Path+" "+string(body))
+		reply(t, writer, "{}")
+	})
+
+	report := workloads.DeletionReport{
+		WorkerID: "worker", Run: 2, WorkloadID: "four", Number: 9, Left: nil,
+	}
+
+	gone := client.ConfirmDeletion(t.Context(), report)
+	report.Left = &workloads.FilesLeft{Path: "/disk", Reason: "locked"}
+	kept := client.ConfirmDeletion(t.Context(), report)
+
+	want := []string{
+		`POST /v1/workloads/four/deletion {"id":"worker","number":9,"run":2}`,
+		`POST /v1/workloads/four/deletion {"filesLeft":{"path":"/disk","reason":"locked"},` +
+			`"id":"worker","number":9,"run":2}`,
+	}
+	if errors.Join(gone, kept) != nil || !slices.Equal(bodies, want) {
+		t.Errorf("sent %q, %v", bodies, errors.Join(gone, kept))
 	}
 }

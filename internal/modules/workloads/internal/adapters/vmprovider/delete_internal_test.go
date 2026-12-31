@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+)
+
+// filledFolder is the folder of a workload with a disk, a log and a control socket.
+func filledFolder(t *testing.T, provider Provider) string {
+	t.Helper()
+
+	dir := managedFolder(t, provider, profileOwner)
+	write(t, dir, "disk", "data")
+
+	err := errors.Join(
+		os.MkdirAll(provider.Logs, privateDir),
+		os.MkdirAll(filepath.Dir(provider.controlSocket(dir)), privateDir),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, filepath.Dir(provider.controlSocket(dir)), "control", "")
+	write(t, provider.Logs, filepath.Base(dir)+".log", "")
+	write(t, provider.Logs, filepath.Base(dir)+".failed.log", "")
+
+	return dir
+}
+
+func deletingProvider(t *testing.T) Provider {
+	t.Helper()
+
+	provider := managedProvider(t)
+	provider.Logs, provider.Sockets = t.TempDir(), t.TempDir()
+
+	return provider
+}
+
+func there(path string) bool {
+	_, err := os.Lstat(path)
+
+	return err == nil
+}
+
+// Every file of the workload goes, except the log of a failed boot. A workload
+// without files is no error.
+func TestDelete(t *testing.T) {
+	t.Parallel()
+
+	provider := deletingProvider(t)
+	dir := filledFolder(t, provider)
+
+	for range 2 {
+		left, err := provider.Delete(t.Context(), profileOwner)
+		if left != nil || err != nil {
+			t.Fatalf("left %+v, %v", left, err)
+		}
+	}
+
+	log := filepath.Join(provider.Logs, filepath.Base(dir)+".log")
+	for _, path := range []string{dir, filepath.Dir(provider.controlSocket(dir)), log} {
+		if there(path) {
+			t.Errorf("%s is still there", path)
+		}
+	}
+
+	if !there(filepath.Join(provider.Logs, filepath.Base(dir)+".failed.log")) {
+		t.Error("the log of the failed boot went")
+	}
+}
+
+// Safety: nothing goes while the workload's virtual machine isn't proven gone,
+// because a supervisor holds the folder or its process still runs.
+func TestDeleteWhileItRuns(t *testing.T) {
+	t.Parallel()
+
+	for name, run := range map[string]func(t *testing.T, dir string){
+		"a supervisor holds the folder": hold,
+		"its process runs": func(t *testing.T, dir string) {
+			t.Helper()
+
+			err := recordProcess(dir, os.Getpid())
+			if err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider := deletingProvider(t)
+			dir := filledFolder(t, provider)
+			run(t, dir)
+
+			left, err := provider.Delete(t.Context(), profileOwner)
+			if left != nil || !errors.Is(err, errStillRuns) || !there(filepath.Join(dir, "disk")) {
+				t.Errorf("left %+v, %v, disk there: %v", left, err, there(filepath.Join(dir, "disk")))
+			}
+		})
+	}
+}
+
+// A file that can't be removed is named, no listing reads what's left, and the
+// next try removes it.
+func TestDeleteLeavesFiles(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() <= 0 {
+		t.Skip("this needs a user whom a folder's permissions bind")
+	}
+
+	provider := deletingProvider(t)
+	dir := filledFolder(t, provider)
+	moved := filepath.Join(provider.State, deletedFolder+filepath.Base(dir))
+	locked := filepath.Join(moved, "locked")
+
+	err := os.Mkdir(filepath.Join(dir, "locked"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, filepath.Join(dir, "locked"), "file", "")
+
+	err = os.Chmod(filepath.Join(dir, "locked"), 0o500)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.Chmod(locked, privateDir) })
+
+	left, err := provider.Delete(t.Context(), profileOwner)
+	if err != nil || left == nil || left.Path != moved ||
+		!strings.Contains(left.Reason, filepath.Join(locked, "file")) {
+		t.Fatalf("left %+v, %v", left, err)
+	}
+
+	if found := provider.Instances(t.Context()); len(found.Instances) != 0 || len(found.Unread) != 0 {
+		t.Errorf("a half removed folder is listed: %+v", found)
+	}
+
+	err = os.Chmod(locked, privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	left, err = provider.Delete(t.Context(), profileOwner)
+	if left != nil || err != nil || there(moved) {
+		t.Errorf("the next try left %+v, %v", left, err)
+	}
+}
+
+// What a message has of files left stays within its limits, and whole.
+func TestFilesLeftFits(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("é", workloads.MaxLeftPath)
+	got := filesLeft(long, errors.New(long+"\xff"))
+
+	if len(got.Path) > workloads.MaxLeftPath || len(got.Reason) > workloads.MaxLeftReason ||
+		!strings.HasSuffix(got.Path, "é") || !strings.HasSuffix(got.Reason, "é") {
+		t.Errorf("path of %d bytes, reason of %d", len(got.Path), len(got.Reason))
+	}
+}
