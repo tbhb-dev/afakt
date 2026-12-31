@@ -5,8 +5,8 @@ description: How people and tools write and exchange workflow definitions.
 x-afakt-id: 01mb6k6zabf25agmq7kxez4791
 x-afakt-architecture-status: wip
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-31T22:36:26Z"
+  by: codex/gpt-6.3-astra
+  at: "2026-12-31T23:00:18Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Concrete syntax, order: 17}
 ---
@@ -37,6 +37,17 @@ For example, here is one possible way to write a wait. The field names and the r
   }
 }
 ```
+
+## What does structured authoring cost?
+
+Explicit fields give tools a common way to inspect a workflow. A longer definition can take an agent less time to edit. For example, spelling out both routes can help the agent change one outcome without disturbing the other. Count the tokens and correction attempts needed to [make and verify the edit](checking-definitions.md#how-much-work-does-a-property-cost).
+
+- **Control flow can get verbose.** To say “ask again until the review passes,” an author might need a test and a route back to the question. Nesting the steps makes the loop easier to spot but can put the exit condition far from the start.
+- **Guards need a notation.** A guard that compares two values can take a whole object to write. A string like `review.score >= 3` takes less space but needs its own parser and source locations.
+- **Reuse can hide the scope of an edit.** Sharing a wait saves repetition. An edit to its default deadline can change every caller. Can the editor show which waits would change before the author saves?
+- **Diagnostics need source locations.** One expanded step can draw fields from different files. A checker that reports only a path in the JSON leaves the author to find the right line. Can the Go library locate each field in the source, even in an incomplete definition?
+
+The cost of writing a loop says little about what it can compute. A finite JSON document can describe a wait that repeats forever. Even a machine with two states can do that. Whether the workflow language is Turing complete depends on the [rules for computation](computational-model.mdx), including what state a workflow can store and how it can change that state.
 
 ## How much should a wait express?
 
