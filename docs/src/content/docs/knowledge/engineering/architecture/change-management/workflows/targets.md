@@ -77,7 +77,7 @@ Without an [integration](../environments.md#targets), afakt neither reaches nor 
 | An agent writes the steps | It reads the target | It asks a person for the facts that it needs, and the version names them as the source |
 | Right before the start | `ReadTargets` compares the target with the version | A person gets a question once nothing else is missing. `ReadTargets` compares their observation |
 | A step, or its way back | A program, an agent, or a person does it | Only a person. `CheckSteps` refuses any other step |
-| The check | `RunCheck` looks at the target | With their “done”, the person writes what they see now. `RunCheck` compares that with what the step says. If the check comes later, that's another question |
+| The check | `RunCheck` looks at the target | When the person closes the request as `Fulfilled`, the reply says what they see now. `RunCheck` compares that with what the step says. If the check comes later, that's another question |
 | A look after a failure | `LookAtStep` reads the target | It asks a person |
 
 - **A person says what's there, and not whether it worked.** The version has the values that the check expects, and a program compares them. That's less certain than a reading, so the result says who saw it.

@@ -57,7 +57,7 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 | Attempt workflow | The change workflow | The attempt's record is there, but not its workflow |
 | Work of the kind `prepare` | The change workflow | The change needs steps, or a look at its targets after an attempt |
 | Work of the kind `operate` | The attempt workflow | The next step is for an agent |
-| Question workflow | The work service, as for every question | The change needs a yes or some advice, or a step is for a person |
+| Question workflow | The work service, as for every question | The change needs a yes or some advice, or a person has to look at a target |
 | Pull workflow | The work service, as for every pull | There's a new pull, such as one that a step opened |
 
 **Builds don't start here.** If an agent has to write code, that's a work item. Its [build](../../work-management/workflows/build/index.md) opens the pull, and that pull is a blocker of the change.

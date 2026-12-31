@@ -37,7 +37,7 @@ The scores use the scale from [How to write a fault page](../../../processes/fau
 | Hundreds of strangers' issues at once | The operator overlooks their other work | The count of open requests from strangers | Show them as one entry, and hold back their reads beyond a share | 2 × 3 = 6, critical |
 | A handler's launch ends without a result | Nobody works on the open request | A request past its limit without a handler at work | [Keep it open](../../../../../../requirements/server/work-service/request-stays-open.yaml) with the failure on it, and let the next launch start | 1 × 3 = 3 |
 | A handler closes a request whose requester didn't get what they asked | The requester thinks that nobody listened | A requester opens it again | Let them, and keep both endings | 2 × 2 = 4 |
-| The requester never gets the reply | They wait for an answer that exists | An open entry in the list of changes to send | Keep it there, and try again | 1 × 2 = 2 |
+| The requester never gets the reply | They wait for an answer that exists | An open entry in the list of changes to send | Keep it there, and try again. A person with access sends a refused one again | 1 × 2 = 2 |
 | Work and a request wait for each other | Neither can ever go on | A link that would close a circle | Refuse the link | 2 × 2 = 4 |
 
 ## Alarms

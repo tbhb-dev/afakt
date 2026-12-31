@@ -53,7 +53,7 @@ A person with access reads it and does one of these:
 
 ### Replies to a stranger
 
-afakt tells the requester about acceptance and about the ending with fixed words and the link to the record. A reply in free words goes out only after a person with access has read it. afakt then posts it on the issue and closes the issue.
+afakt tells the requester about acceptance and about the ending with fixed words and the link to the record. A reply in free words goes out only after a person with access has read it. afakt then posts it on the issue and closes the issue. If the forge refuses it, afakt [doesn't try again by itself](../project-management/workflows/write/index.md#moves), and a person with access sends it again.
 
 ## Duplicates
 

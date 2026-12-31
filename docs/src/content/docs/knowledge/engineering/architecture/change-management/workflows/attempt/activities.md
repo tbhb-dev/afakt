@@ -32,7 +32,7 @@ This page lists what the [attempt workflow](index.md) calls, what it waits for, 
 | `OpenPull`, `ClosePull` | Opens the pull of a step or a way back, or closes it if it hasn't merged. Before the call to the forge, `OpenPull` writes the [link between the pull and the attempt](../targets.md#pulls-with-configuration-files) | It finds the pull with the same key, or sees that somebody has closed it |
 | `RunCheck` | Looks once whether the targets are as the step says. For a target without an integration, it compares the observation | It only reads |
 | `LookAtStep` | Says whether a step has altered its target, from afakt's own records and from the target or an observation | It only reads |
-| `StoreResult` | Stores the result of each step and each way back with its time and evidence, also of the last one. If another step follows, it frees the targets that nothing later alters. At a turn, it also stores the time and the cause | It finds the result of that step in that direction |
+| `StoreResult` | Stores the result of each step and each way back with its time and evidence, also of the last one. If another step follows, it frees the targets that nothing later alters. At a turn, it also stores the time and the cause. If the step's [request](steps.md#steps-for-a-person) is still open, it closes it as `Withdrawn` | It finds the result of that step in that direction |
 | `RetakeTarget` | Takes a freed target again, or keeps the place in the line | It has the target or the place already |
 | `EndAttempt` | Checks that each step that has begun has a result, and that no launch of the attempt is open. Then it ends the grant and stores the state of the attempt. Unless that's `halfway`, it frees the targets in the same transaction | The attempt has ended already |
 
@@ -40,11 +40,11 @@ This page lists what the [attempt workflow](index.md) calls, what it waits for, 
 
 ## Signals and waits
 
-`wake` comes after an answer, a merge, a stop, or a change that the integration has seen at a target.
+`wake` comes after an answer, a request's ending, a merge, a stop, or a change that the integration has seen at a target.
 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
-| A step by an outside system or a person | The answer | The step's own time limit, and then the attempt goes back |
+| A step by an outside system or a person | The system's answer, or the [end of the person's request](steps.md#steps-for-a-person) | The step's own time limit, and then the attempt goes back |
 | A step by an agent | The launch's result | The step's own time limit, and then the workflow [ends the launch](steps.md#steps-for-an-agent). If its worker doesn't report, [the open launch comes first](steps.md#an-agent-on-an-unreachable-worker) |
 | The merge of a pull | A wake after it, or after the pull workflow has [returned a failure](../../../work-management/workflows/pull/index.md#pulls-of-an-attempt) | The step's own time limit, and then the attempt goes back |
 | A check | A look with a clear answer, or a person's observation | The same |
@@ -55,6 +55,6 @@ There's no limit for the whole attempt, because each part has one. During a long
 
 ## Records
 
-For each step and each way back, also for the last one, this workflow writes the result with its evidence. A person's observations during the attempt are part of that evidence. The time and the cause of the turn come from here too, and so do the state of the attempt and the list of targets that are free. Its launches, questions, and pulls get a link, which has the step and the direction. It never changes the steps or the state of the change.
+For each step and each way back, also for the last one, this workflow writes the result with its evidence. A person's observations during the attempt are part of that evidence. The time and the cause of the turn come from here too, and so do the state of the attempt and the list of targets that are free. Its launches, requests, questions, and pulls get a link, which has the step and the direction. It never changes the steps or the state of the change.
 
 **It doesn't open an incident.** The [checks of the environment](../../environments.md#deployments) do that, if they still fail after the attempt has gone back. The incident then gets a link to the change.

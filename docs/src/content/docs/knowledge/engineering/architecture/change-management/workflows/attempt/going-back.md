@@ -57,7 +57,7 @@ First, what's under way comes to its end:
 | A step by a program | It finishes this step, and the check looks once. If the try has failed, there's no other |
 | A step by an outside system | That's a program too, so it finishes. The workflow waits for the answer until the step's time is over, and then the check looks once. Without an answer, the result is `unknown` |
 | A step by an agent | The agent's grant ends first, and then its launch. The result is `unknown`. If its worker doesn't report, the attempt [ends after the launch](steps.md#an-agent-on-an-unreachable-worker) |
-| A step by a person | The question ends as `Withdrawn`, and the result is `unknown` |
+| A step by a person | afakt withdraws the request, and the result is `unknown` |
 | A wait for a pull | The workflow closes the pull, because a later merge would alter the target without an attempt. If the forge is down, it tries until that works. After a stop of everything, [the pull workflow](../../../work-management/workflows/pull/faults.md#pauses-and-stops) prevents the merge as well. If the pull has merged already, that's a step by an outside system |
 | A check | It looks once more |
 | A way back | The same as for a step |
