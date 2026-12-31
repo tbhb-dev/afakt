@@ -58,7 +58,7 @@ The build's record keeps the number and the end of the attempt. A person's reque
 | What happens | What every workflow does |
 | --- | --- |
 | Somebody pauses the record, or an item above it | It starts nothing new. What runs already can finish, and its result counts after the pause. A [pull of an attempt](pull/index.md#pulls-of-an-attempt) goes on |
-| Somebody stops an agent | The call returns `cancelled`. The agent has no launch then until somebody gives it work again. The server has paused the work behind it, and the workflow gives it work only after the end of that pause. This doesn't count as a failure |
+| Somebody cancels a task or interrupts a conversation | A task ends as `Cancelled`, and any further work needs a new task. The current turn of a conversation ends as `Interrupted`, and the conversation can take another message. The server pauses the work in either case. The workflow waits for the pause to end before it gives out more work. The workflow excludes both outcomes from its count of failures |
 | The operator stops everything | Each agent stops, also with `cancelled`. The workflows stay and start nothing until the operator ends safe mode and says what stays paused |
 | Its starter cancels it, because the item is `Dropped` or the pull is `Closed`. Or a person cancels the build that they asked for without a work item | It passes that on to its agent and waits until that has stopped. Then it writes what it knows, and ends |
 | It fails | [Its agent goes on](../../agents/execution.md#a-failed-calling-workflow) and finishes its launch. The next wake starts the workflow again, and `MayStart` holds back the next launch until that one has ended |
