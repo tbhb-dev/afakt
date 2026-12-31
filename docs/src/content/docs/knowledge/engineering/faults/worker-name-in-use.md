@@ -27,7 +27,9 @@ x-afakt-code:
   - file: internal/app/workerreport/workerreport.go
     names: [note, renew]
   - file: internal/adapter/outbound/store/records/worker.go
-    names: [SaveWorkerReport, RemoveWorker]
+    names: [SaveWorkerReport]
+  - file: internal/adapter/outbound/store/records/removal.go
+    names: [RemoveWorker]
 ---
 
 # A worker's name is in use

@@ -162,12 +162,35 @@ amd64=ghcr.io/tbhb-dev/afakt-vm-base-amd64@$(digest amd64 2)
 arm64=ghcr.io/tbhb-dev/afakt-vm-base-arm64@$(digest arm64 2)
 header="# version: $v2"
 
+case_name="newest ignores next tags with a higher build count"
+for arch in amd64 arm64; do
+  list $arch "$(version $arch 3 next "next-$v3"),$(version $arch 2 latest "$v2")"
+done
+selects "$v2" 2
+
+selects_next() {
+  local out
+  out=$("$script" newest-next 2>"$dir/error")
+  diff -u <(printf 'version=%s\namd64_digest=%s\narm64_digest=%s\n' \
+    "$1" "$(digest amd64 "$2")" "$(digest arm64 "$2")") - <<<"$out"
+}
+case_name="newest-next selects the highest common next pair and ignores latest"
+list amd64 "$(version amd64 3 latest "$v3"),$(version amd64 2 next "next-$v2"),$(version amd64 1 "next-$v1")"
+list arm64 "$(version arm64 3 next "next-$v3"),$(version arm64 2 "next-$v2"),$(version arm64 1 "next-$v1")"
+selects_next "next-$v2" 2
+case_name="newest-next fails without a next tag"
+both latest "$v3"
+refuses "no version of amd64 has the tag next" newest-next
+
 case_name="a signed pair, without a look at the registry"
 both latest "$v3"
 : >"$dir/requests"
 pins "# A comment." "" "$header" "$amd64" "$arm64"
 "$script" check "$dir/images.txt"
 [[ ! -s $dir/requests ]]
+case_name="a signed next pair passes check"
+pins "# version: next-$v2" "$amd64" "$arm64"
+"$script" check "$dir/images.txt"
 
 command=check
 # rejects NAME MESSAGE LINE...

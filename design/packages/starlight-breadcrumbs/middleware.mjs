@@ -26,14 +26,15 @@ function trail(entries, found) {
 // That includes a page that hides itself with `sidebar.hidden`.
 // That link becomes the current one, so that the sidebar stays open there.
 // The page has its title as the label, unless that's a long sentence, such as a requirement's.
-function below(entries, path, title) {
+// Each folder in between has a link too. A page whose folders have no pages says `folderPages: false`.
+function below(entries, path, { title, folderPages = true }) {
   const rest = []
   for (let at = path; ; ) {
     const up = at.replace(/[^/]+\/?$/, "")
     if (up === "/" || up === at) return
     const folder = at.slice(up.length).replace(/\/$/, "")
     const words = folder.replaceAll("-", " ").replace(/^./, first => first.toUpperCase())
-    rest.unshift({ label: at !== path ? words : title.length <= 60 ? title : folder, href: at })
+    if (at === path || folderPages) rest.unshift({ label: at !== path ? words : title.length <= 60 ? title : folder, href: at })
     const crumbs = trail(entries, item => {
       if (item.href !== up) return false
       item.isCurrent = true
@@ -47,7 +48,7 @@ function below(entries, path, title) {
 export function onRequest({ locals, url }) {
   if (url.pathname === "/") return
   const route = locals.starlightRoute
-  const crumbs = trail(route.sidebar, item => item.isCurrent) ?? below(route.sidebar, url.pathname, route.entry.data.title) ?? [{ label: route.entry.data.title, href: url.pathname }]
+  const crumbs = trail(route.sidebar, item => item.isCurrent) ?? below(route.sidebar, url.pathname, route.entry.data) ?? [{ label: route.entry.data.title, href: url.pathname }]
   if (route.topic) {
     const { label, href, landingPage } = route.topic
     crumbs.unshift({ label, href: href ?? landingPage })

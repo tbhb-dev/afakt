@@ -1,0 +1,14 @@
+---
+type: Event
+title: A record of a forge connection changed
+description: A forge connection, which represents one account at a forge provider, is new or has changed.
+tags:
+  - work
+x-afakt-id: 01mb28stwzedvt5h52e477e589
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.forge-connection.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a forge connection commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"

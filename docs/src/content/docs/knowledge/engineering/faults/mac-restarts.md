@@ -73,4 +73,4 @@ afakt can't start any of these workloads again.
 
 ### Not built yet
 
-The plan has a command that copies files out of a workload that has ended, also out of a `lost` one. It also has the supervisor leave each file on the disk as last written when the computer shuts down. `lost` stays final: afakt won't start such a workload again by itself.
+The plan has no command that copies files out of an ended workload. A [snapshot](../architecture/workloads/snapshots.md#taking-one) and a workload from it do that. After a crash, the snapshot waits for the next instance to save the disks. The plan also has the supervisor leave each file on the disk as last written when the computer shuts down. A lost instance [doesn't come back](../architecture/workloads/instances.md#crashes). A task continues by itself in a new one, but a [one-off workload](../architecture/workloads/instances.md#one-off-workloads) has only one.

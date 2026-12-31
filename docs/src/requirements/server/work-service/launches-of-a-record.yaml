@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayemnaseesatm8z00jas27y
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: somebody looks at a work item, a criterion, a plan, a pull, a review, or a question
+  when: somebody looks at a work item, a criterion, a plan, a build, a pull, a review, or a question
   system: work service
   shall: show the launches that made it, worked on it, or reviewed it, each with its kind of work and its result
 x-afakt-reason: Most agents work on something other than the work item itself, and a pull can have none.

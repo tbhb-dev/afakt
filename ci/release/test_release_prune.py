@@ -4,6 +4,7 @@
 """Guard what pruning deletes, against recorded answers of GitHub and its registry."""
 
 import json
+import re
 import runpy
 import subprocess
 import sys
@@ -70,9 +71,15 @@ def run(
     """Run the script and return the paths that it asked GitHub to delete.
 
     A manifest of None can't be read. A version of None is one that GitHub
-    counts and doesn't list.
+    counts and doesn't list. GitHub fails to delete a version marked "refused".
     """
     deleted = [] if deleted is None else deleted
+    refused = [
+        f"{BASE}/{name}/versions/{v['id']}"
+        for name, found in packages.items()
+        for v in found
+        if v and "refused" in v
+    ]
 
     def github(command: tuple[str, ...], **_: object) -> str:
         if command[:3] == ("oras", "manifest", "fetch"):
@@ -82,6 +89,8 @@ def run(
                 raise subprocess.CalledProcessError(1, command)
             return manifest if isinstance(manifest, str) else json.dumps(manifest)
         if "DELETE" in command:
+            if command[-1] in refused:
+                raise subprocess.CalledProcessError(1, command)
             deleted.append(command[-1])
             return ""
         if command[-1] == ".version_count":
@@ -139,7 +148,9 @@ def test_the_oldest_releases_over_the_ceiling_go(
     platforms = [*(untagged(100 + c) for c in counts), untagged(999)]
     packages = {"afakt-server": [*found, *platforms]}
     deleted = run(monkeypatch, git_refs(counts), packages, manifests=manifests)
-    assert deleted == gone("afakt-server", *goes) + untag(*reversed(goes))
+    # The platform images of the releases that go are leftovers in the same run.
+    leftovers = [*(100 + count for count in goes), 999]
+    assert deleted == gone("afakt-server", *goes, *leftovers) + untag(*reversed(goes))
 
 
 def test_the_ceiling_takes_no_release_that_the_age_rules_keep_for_good(
@@ -170,19 +181,22 @@ def test_a_tag_stays_while_the_bundle_or_the_server_image_does(
 
 
 @pytest.mark.parametrize("dry_run", [["--dry-run"], []])
-def test_leftovers_are_counted_and_never_deleted(
+@pytest.mark.parametrize("package", PACKAGES)
+def test_only_the_servers_leftovers_go_lists_first(
+    package: str,
     dry_run: list[str],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # 1 is a kept release with platform image 2. 3 and 4 sign them as subjects,
     # and 5 lists signature 6 under the tag that cosign gives it. 7 is younger
-    # than a day and lists 8, and nothing tells what 9 is. 10 lists 11, and 12
-    # signs 10, which nothing kept names.
+    # than a day and lists 8, and nothing tells what 9 is. 13 lists 10, which
+    # lists 11, the oldest, and 12 signs 10. Nothing kept names these four,
+    # and 13 also names 2, which stays.
     signature = version(5, 30)
     signature["metadata"]["container"]["tags"] = ["sha256-1"]
-    found = [version(1, 2), signature, untagged(7, 0.9)]
-    found += [untagged(count) for count in (2, 3, 4, 6, 8, 9, 10, 11, 12)]
+    found = [version(1, 2), signature, untagged(7, 0.9), untagged(11, 5)]
+    found += [untagged(count) for count in (2, 3, 4, 6, 8, 9, 10, 12, 13)]
     manifests = {
         1: index(2),
         2: image(kept=100),
@@ -196,15 +210,109 @@ def test_leftovers_are_counted_and_never_deleted(
         10: index(11),
         11: image(kept=100, old=7),
         12: image(e=3) | {"subject": {"digest": "sha256:10"}},
+        13: index(10, 2),
     }
-    packages = {"afakt-server": found}
-    refs = git_refs(range(1, 12))
+    packages = {package: found}
+    refs = git_refs(range(1, 11))
     deleted = run(monkeypatch, refs, packages, *dry_run, manifests=manifests)
     out = capsys.readouterr().out
-    assert "versions/" not in out + "".join(deleted)
-    line = "afakt-server: 3 leftover versions with 10 bytes\n"
-    assert (line in out) == bool(dry_run)
-    assert "afakt-server: 1 releases with 100 bytes, and 1 with 100 within" in out
+    sweeps = package == "afakt-server"
+    order = gone(package, 12, 13, 10, 11) if sweeps else []
+    assert deleted == ([] if dry_run else order)
+    named = [line.split()[2:6] for line in out.splitlines() if "versions/" in line]
+    dates = {v["name"]: v["created_at"] for v in found}
+    expected = [
+        [path, "leftover", f"sha256:{path.rpartition('/')[2]}", "of"] for path in order
+    ]
+    assert named == (expected if dry_run else [])
+    for path in order if dry_run else []:
+        digest = f"sha256:{path.rpartition('/')[2]}"
+        assert f"leftover {digest} of {dates[digest]}\n" in out
+    counted = f"{package}: 4 leftover versions with 10 bytes\n"
+    assert (counted in out) == (sweeps or bool(dry_run))
+
+
+@pytest.mark.parametrize("dry_run", [["--dry-run"], []])
+def test_a_run_takes_100_leftovers_and_the_next_one_the_rest(
+    dry_run: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # The limit cuts between list 200, the last to go by age, and its images.
+    found = [untagged(count, 3) for count in range(100, 199)]
+    found += [untagged(200), untagged(201, 4), untagged(202, 4)]
+    manifests = {200: index(201, 202)}
+    packages = {"afakt-server": found}
+    refs = git_refs(range(1, 11))
+    first = run(monkeypatch, refs, packages, *dry_run, manifests=manifests)
+    out = capsys.readouterr().out
+    assert "afakt-server: this run takes 100 leftovers, and 2 wait\n" in out
+    if dry_run:
+        assert not first
+        assert out.count("would delete ") == 100
+        assert re.findall(r"^waits: (\S+) of ", out, re.MULTILINE) == [
+            "sha256:201",
+            "sha256:202",
+        ]
+        return
+    # 201 and 202 are older than 200, and still go after it.
+    assert first == gone("afakt-server", *range(100, 199), 200)
+    found[:] = [v for v in found if gone("afakt-server", v["id"])[0] not in first]
+    second = run(monkeypatch, refs, packages, manifests=manifests)
+    assert second == gone("afakt-server", 201, 202)
+
+
+@pytest.mark.parametrize(
+    ("refused", "goes", "tags"),
+    [
+        # A release over the age limit. Its platform image 101 stays with it.
+        (1, [], []),
+        # A leftover list. Its image 301 stays with it.
+        (300, [1, 101], [1]),
+    ],
+)
+def test_a_failed_deletion_takes_nothing_that_it_names(
+    refused: int,
+    goes: list[int],
+    tags: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    servers = [version(1, 31), untagged(101, 4), untagged(300, 3), untagged(301)]
+    bundles = [version(count, 1) for count in range(2, 13)]
+    manifests = {1: index(101), 300: index(301)}
+    next(v for v in servers if v["id"] == refused)["refused"] = True
+    packages = {"afakt-server": servers, "afakt-bundle": bundles}
+    deleted: list[str] = []
+    with pytest.raises(SystemExit, match="afakt-server: "):
+        run(
+            monkeypatch,
+            git_refs(range(1, 13)),
+            packages,
+            deleted=deleted,
+            manifests=manifests,
+        )
+    assert deleted == gone("afakt-server", *goes) + untag(*tags)
+
+
+@pytest.mark.parametrize("unread", [101, 300])
+def test_an_unreadable_leftover_keeps_the_releases_too(
+    unread: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Release 1 is over the age limit, and the others' cleanup goes on.
+    servers = [version(1, 31), untagged(101), untagged(300)]
+    bundles = [version(1, 15), *(version(count, 1) for count in range(2, 13))]
+    manifests = {1: index(101), unread: None}
+    packages = {"afakt-server": servers, "afakt-bundle": bundles}
+    deleted: list[str] = []
+    with pytest.raises(SystemExit, match="afakt-server: "):
+        run(
+            monkeypatch,
+            git_refs(range(1, 13)),
+            packages,
+            deleted=deleted,
+            manifests=manifests,
+        )
+    assert deleted == gone("afakt-bundle", 1)
 
 
 def test_a_dry_run_shows_what_the_ceiling_takes_and_leaves_behind(
@@ -309,7 +417,9 @@ def test_canceled_releases_go_after_a_day(
         {**version(26, 30), "metadata": {"container": {"tags": []}}},
     ]
     deleted = run(monkeypatch, git_refs(range(1, 11)), {package: found})
-    assert deleted == [f"{BASE}/{package}/versions/{count}" for count in (20, 21)]
+    # 26 has no tag. It goes from the server's package alone, as a leftover.
+    expected = (20, 21, 26) if package == "afakt-server" else (20, 21)
+    assert deleted == gone(package, *expected)
 
 
 def test_an_expired_release_shared_with_a_canceled_one_waits(

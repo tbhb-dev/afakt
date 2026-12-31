@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - mcp
+x-afakt-id: 01mb1cv6w9e2wsqbp0fczwczb3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a server of the Model Context Protocol (MCP) changes the name, the description, or the input of a tool
+  system: server
+  shall: go on showing agents the version that the operator accepted, until the operator accepts another one
+x-afakt-reason: An agent follows what a description says, and the owner of the server can change it at any time.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  changed-description:
+    method: test
+    level: part
+    shows: After a change of a description, a new agent still gets the old one. The list of servers says that something differs.
+  new-tool:
+    method: test
+    level: part
+    shows: An MCP server adds a tool. No agent sees it, and a call of it fails.

@@ -8,9 +8,9 @@
       "description": "The server's answer to a part of an output stream that a worker sends.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["next_offset", "stop"],
+      "required": ["nextOffset", "stop"],
       "properties": {
-        "next_offset": {"description": "Where the stream goes on.", "type": "integer", "minimum": 0, "maximum": 8388608},
+        "nextOffset": {"description": "Where the stream goes on.", "type": "integer", "minimum": 0, "maximum": 8388608},
         "stop": {"description": "Whether the server takes no more of this stream.", "type": "boolean"}
       }
     },

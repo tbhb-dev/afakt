@@ -36,15 +36,15 @@ const (
 
 func oauthToken(length int) string { return oauthStart + "01-" + strings.Repeat("a", length) }
 
-// checkPaste compares what Clean does with a paste: it keeps the paste without the spaces
+// checkPaste compares what Complete does with a paste: it keeps the paste without the spaces
 // around it, or refuses it with this detail.
 func checkPaste(paste, detail string) error {
-	result, err := claudecode.New(claudecode.Claude("")).Clean(secret.NewBytes([]byte(paste)))
+	result, err := claudecode.New(claudecode.Claude("")).Complete(secret.TextData("token", paste))
 	if detail != "" {
 		return checkDetail(err, secret.ValueInvalid, detail)
 	}
 
-	if kept := string(result.Value.Reveal()); err != nil || kept != strings.TrimSpace(paste) {
+	if kept := result.Data.Text("token"); err != nil || kept != strings.TrimSpace(paste) {
 		return fmt.Errorf("kept %q of %q: %w", kept, paste, err)
 	}
 

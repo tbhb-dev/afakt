@@ -29,7 +29,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/vmimage/image_test.go#TestImageSignatures
         shows: stand-in
-      - test: internal/bootstrap/server/imagepulls_internal_test.go#TestImagePull
+      - test: internal/bootstrap/server/server_internal_test.go#TestImagePull
         shows: stand-in
   - id: every-pull
     text: The server checks the signature on every download, also for an image in the cache.

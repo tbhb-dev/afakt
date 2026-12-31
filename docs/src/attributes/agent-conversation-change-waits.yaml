@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Change waiting
+x-afakt-id: 01mb287g9afqctx2w1ehs81yhg
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as `status` of `GET /api/v1/agent-conversations/{id}`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet

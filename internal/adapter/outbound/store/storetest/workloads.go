@@ -16,7 +16,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -54,15 +53,12 @@ func databaseKey(t *testing.T, postgres bool) func(prefix, id string) string {
 func Workloads(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
 	t.Helper()
 
-	const other = "project_01kc000000e008000000000002"
-
 	key := databaseKey(t, postgres)
-
-	const addProject = "INSERT INTO projects (id, name) VALUES ($1, 'other')"
-
 	ctx := t.Context()
-	_, err := database.ExecContext(ctx, addProject, key("project", other))
+	added, err := store.InsertProject(ctx, otherName, operator())
 	must(t, err)
+
+	other := added.ID
 
 	insert := func(number, project, name string) error {
 		id := key("workload", workloadPrefix+number)
@@ -131,11 +127,7 @@ func finishWorkload(t *testing.T, store records.Store, database *sql.DB, first s
 
 	ctx := t.Context()
 
-	var report worker.Report
-
-	report.ID, report.Name = workerPrefix+"7", "seven"
-	report.OS, report.Architecture, report.Version = "linux", "amd64", "test"
-	must(t, store.SaveWorkerReport(ctx, report))
+	must(t, store.SaveWorkerReport(ctx, firstReport(workerPrefix+"7", "seven")))
 
 	const finish = `UPDATE workloads SET created_at='2026-12-01T00:00:00.000000Z',
 		first_claimed_at='2026-12-01T01:00:00.000000Z', last_reservation=2,
@@ -153,7 +145,8 @@ func finishWorkload(t *testing.T, store records.Store, database *sql.DB, first s
 	want := workload.Record{
 		ID: workloadPrefix + "1", ProjectID: defaultProject, Name: "build", Spec: "{}",
 		CreatedAt: start, FirstClaimedAt: start.Add(time.Hour), TTL: time.Hour,
-		LastReservation: reservation, WorkerID: report.ID, State: workload.Terminated,
+		LastReservation: reservation, WorkerID: workerPrefix + "7", State: workload.Terminated,
+		Reason:                 "",
 		TerminationRequestedAt: start.Add(requested), TerminatedAt: start.Add(ended),
 		EndedAt: start.Add(ended), Revision: revision,
 	}
@@ -173,9 +166,9 @@ const (
 // InsertStart takes IDs in the database's spelling, like InsertWorkload.
 func InsertStart(ctx context.Context, database *sql.DB, start, parent, key, command string) error {
 	const insert = `INSERT INTO workload_starts
-		(id, workload_id, project_id, request_key, request_digest, created_at,
+		(id, workload_id, project_id, request_namespace, request_key, request_digest, created_at,
 		queued_at, command, is_exclusive, state, revision)
-		SELECT $1, id, project_id, $3, $4, '2026-12-01T01:00:00.000000Z',
+		SELECT $1, id, project_id, 'api', $3, $4, '2026-12-01T01:00:00.000000Z',
 		'2026-12-01T00:00:00.000000Z', $5, false, 'waiting', 1 FROM workloads WHERE id=$2`
 
 	_, err := database.ExecContext(ctx, insert, start, parent, key, digest, command)
@@ -213,6 +206,7 @@ func checkStarts(
 	const duplicate = "request_key"
 
 	checkRefusal(t, insert("2", "3", "build"), duplicate)
+	checkNamespaces(t, database, key, parent)
 	checkOpenStarts(t, store, database, func() error { return insert("2", "1", "again") })
 	execute(t, database, `UPDATE workload_starts SET state='ended', ended_at=created_at,
 		outcome='stopped', is_exclusive=true, exclusive_text='busy',
@@ -226,6 +220,55 @@ func checkStarts(
 	// The starts that stay open belong to no worker, as the later checks expect.
 	execute(t, database, "UPDATE workload_starts SET outcome='stopped', ended_at=created_at, "+
 		"state='ended' WHERE ended_at IS NULL")
+}
+
+// A namespace keeps its keys apart from the other's: the same key is another
+// start there, and no other namespace exists. The workload already has an open
+// start of the first namespace, which it keeps.
+func checkNamespaces(
+	t *testing.T, database *sql.DB, key func(string, string) string, parent string,
+) {
+	t.Helper()
+
+	const (
+		same       = "build"
+		namespaces = 2
+		other      = workloadPrefix + "n"
+		duplicate  = `INSERT INTO workload_starts (id, workload_id, project_id, request_namespace,
+			request_key, request_digest, queued_at, command, is_exclusive, state, revision)
+			SELECT $1, $2, project_id, $3, request_key, request_digest, queued_at, command,
+			is_exclusive, state, revision FROM workload_starts WHERE workload_id=$4`
+	)
+
+	ctx := t.Context()
+	must(t, InsertWorkload(ctx, database, key("workload", other),
+		key("project", defaultProject), "", "{}"))
+
+	insert := func(number string, namespace workload.RequestNamespace) error {
+		_, err := database.ExecContext(ctx, duplicate, key("workload_start", startPrefix+number),
+			key("workload", other), string(namespace), key("workload", parent))
+
+		return errors.Join(err)
+	}
+
+	checkRefusal(t, insert("n", workload.APIRequests), "request_key")
+	checkRefusal(t, insert("n", "launch"), "workload_starts_request_namespace_check")
+	must(t, insert("n", workload.InternalRequests))
+
+	var both int
+
+	const count = "SELECT count(DISTINCT request_namespace) FROM workload_starts WHERE request_key=$1"
+
+	must(t, database.QueryRowContext(ctx, count, same).Scan(&both))
+
+	if both != namespaces {
+		t.Errorf("got the key in %d namespaces, want %d", both, namespaces)
+	}
+
+	_, err := database.ExecContext(ctx, "UPDATE workload_starts SET state='ended', "+
+		"outcome='stopped', ended_at=created_at WHERE workload_id=$1", key("workload", other))
+	must(t, err)
+	checkRefusal(t, insert("p", workload.InternalRequests), "request_key")
 }
 
 func checkStartRecords(t *testing.T, store records.Store) {
@@ -249,6 +292,7 @@ func checkStartRecords(t *testing.T, store records.Store) {
 	var ended workload.Start
 
 	ended.ID, ended.WorkloadID, ended.ProjectID = first, parent, defaultProject
+	ended.RequestNamespace = workload.APIRequests
 	ended.RequestKey, ended.RequestDigest, ended.Command = "build", digest, `["true"]`
 	ended.CreatedAt, ended.Age, ended.EndedAt = age.Add(time.Hour), age, age.Add(time.Hour)
 	ended.ActiveDeadline, ended.Exclusive, ended.ExclusiveText = time.Hour, true, new("busy")

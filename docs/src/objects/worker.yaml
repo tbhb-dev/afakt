@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Object
+title: Worker
+x-afakt-id: 01mb1s9s70e6eagdhb2bpnhpk0
+x-afakt-object-status: draft
+x-afakt-object:
+  defined-in:
+    - ../content/docs/knowledge/terms/worker.md
+  never-shown:
+    ID: It's for programs. A command takes the name.
+    Workload overhead: Nobody has measured it yet.

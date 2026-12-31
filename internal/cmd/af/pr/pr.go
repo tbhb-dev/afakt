@@ -42,11 +42,16 @@ func newSize(deps factory.Factory, mode func() (cmdutil.OutputMode, error)) *cob
 // part runs another command of this group and captures its plain report.
 func part(build func(factory.Factory, func() (cmdutil.OutputMode, error)) *cobra.Command,
 ) check.Part {
-	return func(ctx context.Context, out io.Writer, args ...string) error {
-		//nolint:exhaustruct_v5 // The commands write to Stdout alone.
-		cmd := build(factory.Factory{Stdout: out}, func() (cmdutil.OutputMode, error) {
-			return cmdutil.OutputMode{Format: cmdutil.ModePlain, Agent: false}, nil
-		})
+	return func(
+		ctx context.Context, out io.Writer, getenv func(string) string, args ...string,
+	) error {
+		//nolint:exhaustruct_v5 // The commands use these two alone.
+		cmd := build(
+			factory.Factory{Stdout: out, Getenv: getenv},
+			func() (cmdutil.OutputMode, error) {
+				return cmdutil.OutputMode{Format: cmdutil.ModePlain, Agent: false}, nil
+			},
+		)
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
 		cmd.SetArgs(args)
 

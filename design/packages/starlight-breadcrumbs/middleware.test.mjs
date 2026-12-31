@@ -7,10 +7,10 @@ import { onRequest } from "./middleware.mjs"
 const link = (label, href, isCurrent = false) => ({ type: "link", label, href, isCurrent })
 
 // The breadcrumbs of a page, and the links that are current afterward.
-function visit(pathname, title, current) {
+function visit(pathname, title, current, data) {
   const list = [link("Overview", "/records/", current === "/records/"), link("First", "/records/first/")]
   const sidebar = [{ type: "group", label: "Records", entries: list }]
-  const starlightRoute = { sidebar, entry: { data: { title } } }
+  const starlightRoute = { sidebar, entry: { data: { title, ...data } } }
   onRequest({ locals: { starlightRoute }, url: new URL(pathname, "https://docs.invalid") })
   return {
     crumbs: starlightRoute.breadcrumbs.map(({ label, href }) => [label, href]),
@@ -35,6 +35,9 @@ assert.deepEqual(visit("/records/secret/", "Hidden page"), {
   crumbs: [records, overview, ["Hidden page", "/records/secret/"]],
   current: ["/records/"],
 })
+
+// Folders without pages of their own get no link.
+assert.deepEqual(visit("/records/guest/v1/exec/", "exec", undefined, { folderPages: false }).crumbs, [records, overview, ["exec", "/records/guest/v1/exec/"]])
 
 // Nothing above the page is in the sidebar.
 assert.deepEqual(visit("/elsewhere/page/", "Alone"), { crumbs: [["Alone", "/elsewhere/page/"]], current: [] })

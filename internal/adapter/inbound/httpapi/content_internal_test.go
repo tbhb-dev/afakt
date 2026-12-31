@@ -117,16 +117,16 @@ func TestUpload(t *testing.T) {
 	}
 
 	for target, code := range map[string]string{
-		query("4", "input"):                  "content-size-mismatch",
-		query("5", "other"):                  "content-digest-mismatch",
-		query("8388609", "input"):            "content-too-large",
-		"":                                   badRequest,
-		"?size=5":                            badRequest,
-		query("-1", "input"):                 badRequest,
-		"?size=5&digest=sha256:ABC":          badRequest,
-		query("5", "input") + "&size=5":      badRequest,
-		query("5", "input") + "&dry_run=yes": badRequest,
-		"?size=%zz&digest=x":                 badRequest,
+		query("4", "input"):                 "content-size-mismatch",
+		query("5", "other"):                 "content-digest-mismatch",
+		query("8388609", "input"):           "content-too-large",
+		"":                                  badRequest,
+		"?size=5":                           badRequest,
+		query("-1", "input"):                badRequest,
+		"?size=5&digest=sha256:ABC":         badRequest,
+		query("5", "input") + "&size=5":     badRequest,
+		query("5", "input") + "&dryRun=yes": badRequest,
+		"?size=%zz&digest=x":                badRequest,
 	} {
 		recorder = httptest.NewRecorder()
 		post(recorder, target, "input")

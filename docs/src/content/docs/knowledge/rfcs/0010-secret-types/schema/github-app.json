@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/secret/v1/github-app.json",
+  "title": "The key of a GitHub App",
+  "$defs": {
+    "GitHubApp": {
+      "description": "The data of a secret of the type github-app.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["appID", "privateKey"],
+      "properties": {
+        "appID": {
+          "description": "The App's ID on GitHub.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "x-afakt-public": true
+        },
+        "privateKey": {
+          "description": "The App's private key, as text from the file that GitHub gives out.",
+          "type": "string",
+          "maxLength": 16384
+        }
+      }
+    }
+  }
+}

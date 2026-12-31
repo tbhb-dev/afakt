@@ -9,10 +9,14 @@ repo_files()
 go_library(
     name = "supervisorlink",
     srcs = [
+        "claim.go",
+        "input.go",
         "output.go",
+        "preparation.go",
         "refusals.go",
         "report.go",
         "repository.go",
+        "result.go",
         "serve.go",
         "start.go",
     ],
@@ -27,6 +31,7 @@ go_library(
         "//internal/domain/worker",
         "//internal/domain/workload",
         "//internal/driver/folders",
+        "//internal/support/health",
         "//internal/support/wirecheck",
     ],
 )
@@ -34,21 +39,29 @@ go_library(
 go_test(
     name = "supervisorlink_test",
     srcs = [
+        "claim_internal_test.go",
         "export_test.go",
+        "input_internal_test.go",
         "output_internal_test.go",
+        "output_test.go",
+        "preparation_internal_test.go",
         "refusals_internal_test.go",
         "report_internal_test.go",
         "repository_test.go",
+        "result_internal_test.go",
         "serve_test.go",
         "start_test.go",
+        "stops_test.go",
     ],
     embed = [":supervisorlink"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//api/server/v1",
         "//internal/app/workers",
         "//internal/domain/agent",
         "//internal/domain/worker",
         "//internal/domain/workload",
+        "//internal/support/wirecheck",
         "//vendor/pgregory.net/rapid",
     ],
 )

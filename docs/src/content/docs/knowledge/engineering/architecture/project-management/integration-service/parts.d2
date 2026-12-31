@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  other: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: down
+
+receiver: Receiver {
+  class: other
+}
+nats: NATS {
+  shape: cylinder
+}
+intake: Intake
+lists: Lists and cursors {
+  shape: cylinder
+}
+workflows: Read, Comparison, Write
+others: Workflows of work and change management {
+  class: other
+}
+port: Forge port {
+  limiter: A limiter for each installation
+}
+forge: Forge {
+  class: other
+}
+work: Work service {
+  class: other
+}
+records: afakt's records {
+  shape: cylinder
+}
+
+receiver -> nats: "external event"
+nats -> intake
+intake -> lists: entry
+lists -> workflows
+workflows -> port: calls
+others -> port: calls
+port -> forge
+workflows -> work
+work -> records: changes

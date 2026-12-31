@@ -1,0 +1,44 @@
+---
+type: Component Reference
+title: Spinner
+description: Show that a refresh is running while the old content stays.
+tags: [design-system, components, feedback]
+status: experimental
+updated: "2026-12-30"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import Refresh from "@afakt/ui/Spinner/Refresh.example.tsx"
+import refreshSource from "@afakt/ui/Spinner/Refresh.example.tsx?raw"
+
+Show that a refresh is running while the old content stays.
+
+<Example source={refreshSource}>
+  <Refresh client:visible />
+</Example>
+
+## When to use
+
+Use it for a refresh that a person asked for. Put it beside the button that they pressed, and keep the old content.
+
+## When not to use
+
+For a first load, use the [Content skeleton](/knowledge/design/components/feedback/content-skeleton/). For work with a known total, use [Progress](/knowledge/design/components/feedback/progress/).
+
+## Anatomy
+
+A small ring, and a word that says what's going on. Both share one place, as wide as the word.
+
+## States
+
+- For the first 200 ms, the spinner is invisible and holds its space, so the page doesn't shift. If the answer arrives sooner, the person never sees the spinner.
+- The ring turns four times, once a second. Then the word takes its place.
+- With reduced motion, the word shows in place of the ring from the start.
+
+## Content
+
+Say what's going on in one word, such as `Refreshing`. Leave the result to the caller.
+
+## Phone
+
+The word stays on one line. In a row that wraps, the spinner can move below the button.

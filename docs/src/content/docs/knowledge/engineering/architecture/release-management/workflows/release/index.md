@@ -59,18 +59,18 @@ The diagram leaves out that somebody can [drop or withdraw](channels.md#drop-or-
 | Start | It has artifacts, but no notes | `describing` | Writes the notes |
 | Start | It has both, and isn't `withdrawn` | `offering` | Works out what each channel lacks |
 | Start | It's `withdrawn` | `withdrawing` | The same as in the row for a withdrawal |
-| `proving` | Each check has passed, and each pull has its approval | `building` | Runs `StartBuild` |
+| `proving` | Each check has passed, and each pull [counts as judged](build-and-notes.md#proof-for-the-commits) | `building` | Runs `StartBuild` |
 | `proving` | A check failed or a reviewer asked for changes, and the repair has merged | `dropped` | Runs `DropRelease`, which also opens the next release |
 | `building` | The build has succeeded, and all evidence is there | `describing` | Runs `StoreArtifacts`, and writes the notes |
 | `building` | The build failed for the first time | `building` | Runs `StartBuild` once more |
-| `building` | It failed for the second time | `dropped` | Runs `DropRelease`, which also [writes a `defect`](build-and-notes.md#a-failed-build) |
+| `building` | It failed for the second time | `dropped` | Runs `DropRelease`, which also [writes a `Defect`](build-and-notes.md#a-failed-build) |
 | `describing` | There are notes that `CheckNotes` accepts, or an answer to each finding | `offering` | Works out what each channel lacks |
 | `describing` | The agent says that the [version is wrong](build-and-notes.md#a-wrong-version) | `dropped`, or `released` if a destination has the release | Opens the next release, and closes each channel that this one isn't in yet. Then it waits for the publications that run. [A fault](faults.md#faults) can end the workflow here |
 | `describing` | For the third time in a row, a launch has failed, the notes weren't valid, or a reviewer has asked for changes | `asking` | Asks the operator. The question has the three reasons and a recommendation |
 | `describing` | The agent can't go on without an answer | `asking` | Waits for the answer to the agent's question |
 | `asking` | An answer is there | `describing` | Starts `notes` with the question and the answer. The count starts again |
 | `offering` | A reviewer asks for changes | `describing` | Starts `notes` with the findings |
-| `offering` | Somebody edits the notes | `offering` | The review of the old version and a question about it end as `withdrawn`. The workflow gets new ones |
+| `offering` | Somebody edits the notes | `offering` | The review of the old version and a question about it end as `Withdrawn`. The workflow gets new ones |
 | `offering` | [Nothing is missing](../index.md#settled-releases), and a destination has the release | `released` | Ends |
 | `offering` | Nothing is missing, and no destination has it | `dropped` | Runs `DropRelease`, with the newer release or the operator's no as the reason |
 | `proving`, `building`, `describing`, `offering`, `asking` | Somebody drops the release while [no destination can have it](channels.md#drop-or-withdraw) | `dropped` | Cancels what runs, such as its build, and waits until that has stopped |

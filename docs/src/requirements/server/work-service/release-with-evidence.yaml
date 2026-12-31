@@ -6,9 +6,9 @@ x-afakt-id: 01maz17f5ffmp8688msecc58zy
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - a commit of a release lacks a passed check, one of its pulls lacks an approval that counts, or an artifact lacks its evidence
+    - a commit lacks a passed check, a pull lacks both valid approval and a repair ready to release, or an artifact lacks evidence
   system: work service
-  shall: publish none of its artifacts
+  shall: publish none of the release's artifacts
 x-afakt-reason: Nobody can take back what's published, so the evidence has to be there before.
 x-afakt-relations:
   derived-from:
@@ -17,16 +17,24 @@ x-afakt-verification:
   one-missing:
     method: test
     level: part
-    shows: Each of the three is missing once. No destination gets anything, and the release says what it waits for.
+    shows: Each of the three is missing once, and no pull has a repair from a late review. No destination gets anything, and the release says what it waits for.
   merged-anyway:
     method: test
     level: part
-    shows: Somebody merged a pull on the forge without its verdict. The release waits until a reviewer has approved that pull.
+    shows: Somebody merged a pull on the forge without its verdict, and no review of it has led to a repair. The release waits until a reviewer has approved that pull.
   changes-asked:
     method: test
     level: part
-    shows: One pull has a verdict with a request for changes. No destination gets anything.
+    shows: One pull has a verdict with a request for changes, and no repair from that review has merged. No destination gets anything.
+  defect-done:
+    method: test
+    level: part
+    shows: After its merge, a pull gets the verdict `ChangesRequested`. The release with the pull and its fix waits until the defect from that review, which has no criterion about a release or an environment, is `Done`. Then it goes out, although nobody has approved that pull.
+  waits-for-environment:
+    method: test
+    level: part
+    shows: A pull of a hosted service gets `ChangesRequested` after its merge, and the defect from that review has a criterion about an environment. The repair is ready to release once it has merged and each other criterion holds. Until then, the release with the pull and the repair waits. Then it goes out, a program deploys it, and the defect is `Done` once the check in the environment has passed.
   approval-gone:
     method: test
     level: part
-    shows: Somebody dismisses the approval of one pull on the forge. In the work item of another, a criterion changes. The release waits until both pulls have a new approval.
+    shows: Somebody dismisses the approval of one pull on the forge. In the work item of another, a criterion changes. Neither pull has a repair from a late review. The release waits until both pulls have a new approval.

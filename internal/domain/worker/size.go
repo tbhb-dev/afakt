@@ -22,6 +22,12 @@ type Report struct {
 	Capacity, Allocatable        Resources
 	OverheadMemoryBytes          int64
 	NotReadyReason               string
+	// Starts has the starts on the worker, and Complete says that it has all of them.
+	Starts   []StartReport
+	Complete bool
+	// Control is the last control number that the worker has stored. It's nil if
+	// the report has none.
+	Control *int64
 }
 
 // Resources describes the size of the computer or the part available for workloads.

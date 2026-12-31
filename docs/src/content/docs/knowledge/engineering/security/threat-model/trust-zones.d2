@@ -16,7 +16,7 @@ computer: The user's computer {
     cli -> supervisor: TB4 control socket, key for each workload
     cli -> terminal: guest output, unfiltered
     supervisor -> server: TB6 model requests
-    worker -> server: TB6 repository downloads
+    worker -> server: TB6 repositories, reports, claims, and results
   }
 }
 
@@ -38,3 +38,4 @@ computer.user.server -> services: TB10 checks of tokens and signers
 computer.user.cli -> collector: TB11 records of registry calls
 computer.user.server -> temporal: TB12 agent runs and their results
 computer.user.worker -> temporal: TB12 agent runs and their results
+internet -> computer.user.server: TB13 GitHub's webhooks, checked by signature

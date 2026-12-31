@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvwmejpbxkpnnjgsg710
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a task ends that names files for artifacts
+  system: server
+  shall: publish these files as artifacts of the task's agent, with the same record as an upload
+x-afakt-reason: An agent without shell commands, or one that forgot to publish, would otherwise leave its files in a workload that ends.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  same-record:
+    method: test
+    level: whole
+    shows: One agent uploads a folder, and another one leaves the same folder in its output, at a path that its task names. Both artifacts have the same fields, digests, and kind of maker.
+  missing-path:
+    method: test
+    level: part
+    shows: A task requires two paths, and one is missing. The launch is `Failed` with `OutputMissing`, and the other path is an artifact.
+  newer-version:
+    method: test
+    level: part
+    shows: The task updates an artifact that gets another version meanwhile. The files are a new artifact, and the result has `VersionOutdated`.

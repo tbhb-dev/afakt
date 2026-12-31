@@ -66,9 +66,9 @@ The worker returns the result and deletes the workload with its files. It doesn'
 ### What to do
 
 1. [Read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch), and save any output that you need.
-2. If the reason ends in `-workload-may-still-run`, look for the workload's ID with `afakt workload list --local` on the worker's computer. If it's there, [copy the files that you need](main-process-ends-first.md#what-to-do) first. The next launch or `run` on that computer can delete them, and so does `afakt workload delete --local ID`. You can't undo that. Then run `delete`.
+2. If the reason ends in `-workload-may-still-run`, look for the workload's ID with `afakt workload list --local` on the worker's host. If it's there, [copy the files that you need](main-process-ends-first.md#what-to-do) first. The next launch or `run` on that host can delete them, and so does `afakt workload delete --local ID`. You can't undo that. Then run `delete`.
 3. Send the request again if you still want the work. The agent may have done part of it already.
 
 ### Not built yet
 
-The plan is a record for each workload in the server's database. It [changes to `lost`](../architecture/workloads/lifecycle.md#lost) when the workload ends by itself, and the files stay until somebody deletes the workload.
+The plan is a record for each instance in the server's database. It [becomes `Lost`](../architecture/workloads/instances.md#crashes) when the machine ends by itself, and the disks stay for the next instance. A task then continues by itself, and a conversation waits for a message.

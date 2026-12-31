@@ -12,9 +12,12 @@ The oldest go first, and the newest ten stay whatever their size.
 
 A package whose listing is short, or whose manifests can't be read, loses nothing.
 
-Versions without a registry tag stay, because one can be a platform of a list
-that stays. --dry-run deletes nothing, prints what would go, and counts the
-untagged versions that no kept list names.
+A leftover is an untagged version over a day old that no kept list names, such
+as a platform of a deleted release. afakt-server loses its leftovers, at most
+MAX_LEFTOVERS in a run, and the other packages keep theirs. Releases go first,
+and each list before what it names. A failed deletion ends the package's run.
+--dry-run deletes nothing, prints what would go, and counts every package's
+leftovers.
 """
 
 import argparse
@@ -24,6 +27,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from graphlib import TopologicalSorter
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -39,6 +43,9 @@ SERVER_AGE = timedelta(days=30)
 UNTAGGED_AGE = timedelta(days=1)
 # The most that the blobs of one package's releases take, in bytes.
 CEILING = 20_000_000_000
+# The most leftovers that one run deletes. The job has 20 minutes, and its token
+# 1,000 REST requests an hour, which the whole repository shares.
+MAX_LEFTOVERS = 100
 # Git tags have a + before the commit and registry tags a _.
 RELEASE = re.compile(r"v\d+\.\d+\.0-dev\.(\d+)[+_]([0-9a-f]{7,40})")
 
@@ -168,13 +175,13 @@ def over_ceiling(
     return over
 
 
-def count_leftovers(
+def find_leftovers(
     package: str,
     listed: dict[str, Version],
     staying: dict[str, Version],
     known: Manifests,
-) -> None:
-    """Print the untagged versions that no kept list names. Nothing deletes them."""
+) -> list[str]:
+    """Return the leftovers, each list before what it names, and print their size."""
     # A release pushes its platform images before their list.
     pushed = datetime.now(UTC) - UNTAGGED_AGE
     old = {
@@ -198,6 +205,15 @@ def count_leftovers(
     freed = blobs(with_listed(package, found, known), known)
     size = sum(freed[blob] for blob in freed.keys() - blobs(used, known).keys())
     sys.stdout.write(f"{package}: {len(found)} leftover versions with {size} bytes\n")
+    # A run that's cut off then leaves no list that names a missing manifest.
+    oldest = sorted(found, key=lambda d: (listed[d]["created_at"], d))
+    order = TopologicalSorter(dict.fromkeys(oldest, ()))
+    for digest in oldest:
+        # In the manifest's order, so that a dry run names what a real run takes.
+        for child in children(known[digest]):
+            if child in found:
+                order.add(child, digest)
+    return list(order.static_order())
 
 
 def prune(
@@ -240,17 +256,39 @@ def prune(
         try:
             known: Manifests = {}
             over = over_ceiling(package, staying, tagged, known)
+            sweeps = package == "afakt-server"
+            leftovers = []
+            if sweeps or dry_run:
+                stays = {d: v for d, v in staying.items() if d not in over}
+                leftovers = find_leftovers(package, listed, stays, known)
+            # Only now, after every read, may anything go.
             doomed = [(digest, []) for digest in stale]
             doomed += [(digest, ["over the ceiling"]) for digest in reversed(over)]
-            if dry_run:
-                stays = {d: v for d, v in staying.items() if d not in over}
-                count_leftovers(package, listed, stays, known)
+            if sweeps:
+                taken = leftovers[:MAX_LEFTOVERS]
+                waiting = leftovers[MAX_LEFTOVERS:]
+                doomed += [
+                    (d, [f"leftover {d} of {listed[d]['created_at']}"]) for d in taken
+                ]
+                sys.stdout.write(
+                    f"{package}: this run takes {len(taken)} leftovers, "
+                    f"and {len(waiting)} wait\n"
+                )
+                for digest in waiting if dry_run else []:
+                    created = listed[digest]["created_at"]
+                    sys.stdout.write(f"waits: {digest} of {created}\n")
         except (subprocess.CalledProcessError, ValueError) as error:
             faults.append(f"{package}: {error}")
     for digest, why in doomed:
-        version = listed.pop(digest)
+        version = listed[digest]
         note = " ".join([*sorted(tags_of(version)), *why])
-        delete(f"{path}/{version['id']}", note, dry_run=dry_run)
+        try:
+            delete(f"{path}/{version['id']}", note, dry_run=dry_run)
+        except subprocess.CalledProcessError as error:
+            # It may be a list that stays, so nothing after it goes.
+            faults.append(f"{package}: {error}")
+            break
+        del listed[digest]
     return kept.union(*map(tags_of, listed.values()))
 
 
@@ -273,7 +311,7 @@ def main() -> None:
             ref = f"repos/tbhb-dev/afakt/git/refs/tags/{tag}"
             delete(ref, tag, dry_run=dry_run)
     if faults:
-        msg = "Reading these packages failed:\n" + "\n".join(faults)
+        msg = "Pruning these packages failed:\n" + "\n".join(faults)
         raise SystemExit(msg)
 
 

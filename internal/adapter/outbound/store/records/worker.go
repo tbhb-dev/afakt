@@ -10,18 +10,20 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
-// SaveWorkerReport keeps the newest report of a live worker, including its name. It
-// fails with worker.ErrRemoved for a removed one.
+// SaveWorkerReport keeps the newest report of a live worker, including its name,
+// and what it says about the worker's starts. It fails with worker.ErrRemoved for a
+// removed worker.
 func (s Store) SaveWorkerReport(ctx context.Context, report worker.Report) error {
-	key, err := s.databaseID("worker", report.ID)
+	key, err := s.database.ID("worker", report.ID)
 	if err != nil {
 		return err
 	}
 
-	transaction, err := s.db.BeginTx(ctx, nil)
+	transaction, err := s.database.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin worker report: %w", err)
 	}
@@ -61,7 +63,7 @@ func (s Store) writeReport(
 		key, report.Name, report.OS, report.Architecture, report.Hypervisor, report.Version,
 		all.CPUs, all.MemoryBytes, all.Workloads, free.CPUs, free.MemoryBytes, free.Workloads,
 		report.OverheadMemoryBytes, report.NotReadyReason, report.Run, report.Sequence,
-		s.timeValue(time.Now()),
+		s.database.TimeValue(time.Now()),
 	}
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -88,21 +90,12 @@ func (s Store) writeReport(
 		return nil
 	}
 
-	return writeOne(transaction.QueryRowContext(ctx, refresh, args...), sql.ErrNoRows)
-}
-
-// RemoveWorker keeps the row of a worker and frees its name. It fails with
-// worker.ErrStale unless the worker with this ID is at this revision and not removed.
-func (s Store) RemoveWorker(ctx context.Context, identifier string, revision uint64) error {
-	key, err := s.databaseID("worker", identifier)
+	err = dialect.WriteOne(transaction.QueryRowContext(ctx, refresh, args...), sql.ErrNoRows)
 	if err != nil {
 		return err
 	}
 
-	query := "UPDATE workers SET removed_at=" + s.now() + ",updated_at=" + s.now() +
-		" WHERE id=$1 AND revision=$2 AND removed_at IS NULL RETURNING id"
-
-	return writeOne(s.db.QueryRowContext(ctx, query, key, revision), worker.ErrStale)
+	return s.applyReport(ctx, transaction, key, report)
 }
 
 type lastReport struct {
@@ -114,7 +107,7 @@ func (s Store) lockWorker(
 	ctx context.Context, transaction *sql.Tx, key string,
 ) (lastReport, error) {
 	query := "SELECT removed_at IS NOT NULL,report_run,report_sequence FROM workers WHERE id=$1"
-	if s.postgres {
+	if s.database.Postgres {
 		query += " FOR UPDATE"
 	}
 
@@ -132,14 +125,14 @@ func (s Store) lockWorker(
 func (s Store) registerWorker(
 	ctx context.Context, transaction *sql.Tx, insert string, args []any,
 ) (bool, error) {
-	if s.postgres {
+	if s.database.Postgres {
 		_, err := transaction.ExecContext(ctx, "SAVEPOINT registration")
 		if err != nil {
 			return false, fmt.Errorf("prepare registration: %w", err)
 		}
 	}
 
-	err := writeOne(transaction.QueryRowContext(ctx, insert, args...), sql.ErrNoRows)
+	err := dialect.WriteOne(transaction.QueryRowContext(ctx, insert, args...), sql.ErrNoRows)
 	if s.workerConflict(err) != "workers_pkey" {
 		return err == nil, err
 	}

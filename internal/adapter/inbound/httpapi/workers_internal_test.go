@@ -23,6 +23,10 @@ import (
 const (
 	fixtureWorker = "worker_01kc000000e008000000000001"
 	fixtureName   = "studio"
+	fixtureRoute  = "/api/v1/workers/" + fixtureName
+
+	// The codes of problems with a worker.
+	noTag, staleTag, noWorker = "precondition-required", "revision-mismatch", "worker-not-found"
 )
 
 // workerFixture has one worker with every field, and fails with err.
@@ -43,15 +47,24 @@ func (f workerFixture) Get(_ context.Context, ref string) (workers.Worker, error
 }
 
 // Remove takes only what the view of the fixture says.
-func (f workerFixture) Remove(_ context.Context, ref, id string, revision uint64) error {
-	switch {
-	case ref != fixtureName && ref != fixtureWorker:
-		return worker.ErrNotFound
-	case id != fixtureWorker || revision != 1:
-		return worker.ErrStale
+func (f workerFixture) Remove(
+	_ context.Context, ref, identifier string, revision uint64, force bool,
+) (worker.Removal, error) {
+	var removed worker.Removal
+
+	removed.ID, removed.Name = identifier, fixtureName
+	if force {
+		removed.Lost.Total = 1
 	}
 
-	return f.err
+	switch {
+	case ref != fixtureName && ref != fixtureWorker:
+		return removed, worker.ErrNotFound
+	case identifier != fixtureWorker || revision != 1:
+		return removed, worker.ErrStale
+	}
+
+	return removed, f.err
 }
 
 func (f workerFixture) worker() workers.Worker {
@@ -94,8 +107,11 @@ func askWorkers(
 func workerRoutes() [][2]string {
 	return [][2]string{
 		{http.MethodGet, "/api/v1/workers"},
-		{http.MethodGet, "/api/v1/workers/studio"},
-		{http.MethodDelete, "/api/v1/workers/studio"},
+		{http.MethodGet, fixtureRoute},
+		{http.MethodDelete, fixtureRoute},
+		{http.MethodPatch, fixtureRoute},
+		{http.MethodPost, fixtureRoute + "/cordon"},
+		{http.MethodPost, fixtureRoute + "/uncordon"},
 	}
 }
 
@@ -133,10 +149,14 @@ func (u untouched) List(context.Context) ([]workers.Worker, error) {
 	return nil, nil
 }
 
-func (u untouched) Remove(context.Context, string, string, uint64) error {
+func (u untouched) Remove(
+	context.Context, string, string, uint64, bool,
+) (worker.Removal, error) {
 	u.t.Error("a refused caller reached the table")
 
-	return nil
+	var none worker.Removal
+
+	return none, nil
 }
 
 func (u untouched) Get(context.Context, string) (workers.Worker, error) {
@@ -159,8 +179,8 @@ func TestWorkerList(t *testing.T) {
 		`"allocatable":{"cpus":12,"memory":"56GiB","workloads":1},` +
 		`"capacity":{"cpus":12,"memory":"64GiB","workloads":1},` +
 		`"conditions":[{"reason":"VersionMismatch","status":"false","type":"Ready"}],` +
-		`"reported_at":"2026-12-28T20:14:10Z","version":"dev",` +
-		`"workload_overhead":{"memory":"512MiB"}}}]}`
+		`"reportedAt":"2026-12-28T20:14:10Z","version":"dev",` +
+		`"workloadOverhead":{"memory":"512MiB"}}}]}`
 
 	if status != http.StatusOK || !sameJSON(t, body, want) {
 		t.Errorf("got %d %s, want %s", status, body, want)
@@ -240,22 +260,53 @@ func TestWorkerRemoval(t *testing.T) {
 		status       int
 		tags         []string
 	}{
-		{route, "", http.StatusNoContent, []string{tag}},
-		{route, "precondition-required", http.StatusPreconditionRequired, nil},
+		{route, `"total":0`, http.StatusOK, []string{tag}},
+		{route + "?force=true", `"total":1`, http.StatusOK, []string{tag}},
+		{route + "?force=false", badRequest, http.StatusBadRequest, []string{tag}},
+		{route, noTag, http.StatusPreconditionRequired, nil},
 		{
-			route, "revision-mismatch", http.StatusPreconditionFailed,
+			route, staleTag, http.StatusPreconditionFailed,
 			[]string{`"` + fixtureWorker + `:2"`},
 		},
-		{"/api/v1/workers/gone", "worker-not-found", http.StatusNotFound, []string{tag}},
+		{"/api/v1/workers/gone", noWorker, http.StatusNotFound, []string{tag}},
 		{route, badRequest, http.StatusBadRequest, []string{"W/" + tag}},
 		{route, badRequest, http.StatusBadRequest, []string{tag, tag}},
-		{route + "?dry_run=true", badRequest, http.StatusBadRequest, []string{tag}},
+		{route + "?dryRun=true", badRequest, http.StatusBadRequest, []string{tag}},
 	} {
 		status, body := removal(t, test.target, test.tags...)
-		if status != test.status || (test.code == "") != (body == "") ||
-			!strings.Contains(body, test.code) {
+		if status != test.status || !strings.Contains(body, test.code) {
 			t.Errorf("%s %q: %d %s, want %d %s",
 				test.target, test.tags, status, body, test.status, test.code)
 		}
+	}
+}
+
+// A removal that the server refuses names the workloads and how many there are.
+func TestWorkerRemovalWithWorkloads(t *testing.T) {
+	t.Parallel()
+
+	refused := &worker.HasWorkloadsError{Held: worker.Held{
+		Workloads: []worker.HeldWorkload{{ID: "workload_1", Name: "build", State: "exited"}},
+		Total:     1,
+	}}
+	mux := http.NewServeMux()
+	own := os.Geteuid()
+	RegisterWorkers(mux, slog.New(slog.DiscardHandler), workerFixture{refused}, own)
+
+	ctx := context.WithValue(t.Context(), callerKey{}, own)
+	request := httptest.NewRequestWithContext(ctx, http.MethodDelete,
+		"/api/v1/workers/"+fixtureName, nil)
+	request.Header.Set("If-Match", `"`+fixtureWorker+`:1"`)
+
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, request)
+
+	body := recorder.Body.String()
+	if recorder.Code != http.StatusConflict ||
+		recorder.Header().Get("Content-Type") != "application/problem+json" ||
+		!strings.Contains(body, `"code":"worker-has-workloads"`) ||
+		!strings.Contains(body, `"workloads":{"items":[{"id":"workload_1","name":"build",`+
+			`"state":"exited"}],"total":1}`) {
+		t.Errorf("got %d %s", recorder.Code, body)
 	}
 }

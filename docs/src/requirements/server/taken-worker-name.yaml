@@ -24,4 +24,4 @@ x-afakt-verification:
   answer:
     method: test
     level: part
-    shows: "`TestModelRequestsWithLockedDatabase` gets 409 with `name-in-use` for a rename and 200 for an older report with the same name."
+    shows: "`TestReportRefusals` gets 409 with `name-in-use` when the records refuse a rename, and `TestStore/sequences` saves an older report with the same name without an error."

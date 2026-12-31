@@ -2,17 +2,15 @@
 type: Term
 title: workspace resume
 x-afakt-id: 01majrkvr6f2mbwkepj03xqcyb
-description: Attaching a suspended workspace to a new workload.
-x-afakt-term-status: approved
+description: A retired word for attaching a suspended workspace to a new workload.
+x-afakt-term-status: retired
 tags: [workloads]
-x-afakt-synonyms:
-  - label: resume
-    status: admitted
-    note: Where the context is clear.
+x-afakt-relations:
+  superseded-by: [workload-instance.md, saved-memory.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T00:53:29Z"
-updated: "2026-12-28"
+updated: "2026-12-29"
 ---
 
-The new workload has its own ID and gets the saved files, but nothing that was in the old one's memory. afakt plans to use the same container image digest as before the [suspension](workspace-suspension.md), and not to run the setup script again. Resume isn't built. See [suspend and resume](../engineering/architecture/workspaces/suspend-and-resume.md#resume).
+A [workspace](workspace.md) stays with its [workload](workload.md). A message to an idle conversation either resumes the same [instance](workload-instance.md) from [saved memory](saved-memory.md) or starts a new instance on the stored disks. To give another workload the files, start it from a [snapshot](workload-snapshot.md). See [idle conversations](../engineering/architecture/workloads/instances.md#idle-conversations).

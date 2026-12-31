@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvx2ea4v6f31dxm4tfhh
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - an artifact belongs to the project
+  system: server
+  shall: keep the artifact with its address and versions, whatever happens to the agents that worked on it
+x-afakt-reason: A person promotes a report because they still need it when the work is over.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  both-agents-gone:
+    method: test
+    level: whole
+    shows: An agent publishes an artifact, another one adds a version, and a person promotes it. After the deletion of both agents, their workloads, and their workspaces, its address opens each version.

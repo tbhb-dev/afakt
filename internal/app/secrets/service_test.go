@@ -61,6 +61,16 @@ func (d *database) MoveSecretVersion(_ context.Context, id string, _ uint64, v s
 	return d.moveErr
 }
 
+func (d *database) SetSecretState(
+	_ context.Context, read secret.Secret, next secret.State, reason string,
+) error {
+	record := d.records[read.ID]
+	record.State, record.StateReason = next, reason
+	d.records[read.ID] = record
+
+	return nil
+}
+
 func (d *database) ReadSecret(_ context.Context, secretID string) (secret.Secret, error) {
 	err := d.fail(d.readErr)
 	if err != nil {
@@ -151,6 +161,13 @@ func newFixture() fixture {
 	return fixture{&store, values, service, output, &held}
 }
 
+// item is what the store keeps for dataOf.
+func item(kind secret.Type, value string) []byte {
+	encoded, _ := dataOf(kind, value).Encode()
+
+	return encoded
+}
+
 func (fix fixture) add(t *testing.T, kind secret.Type) (secret.Secret, error) {
 	t.Helper()
 
@@ -158,7 +175,7 @@ func (fix fixture) add(t *testing.T, kind secret.Type) (secret.Secret, error) {
 
 	record.Name, record.Type = secretName, kind
 
-	return fix.service.Create(t.Context(), "user", record, []byte(madeUpValue))
+	return fix.service.Create(t.Context(), "user", record, dataOf(kind, madeUpValue))
 }
 
 // check expects the number of items, and no value in anything but the store.
@@ -241,7 +258,7 @@ func ExampleService_CheckNew() {
 
 	fmt.Println("Name check:", fix.service.CheckNew(ctx, record))
 
-	stored, err := fix.service.Create(ctx, "user", record, []byte(madeUpValue))
+	stored, err := fix.service.Create(ctx, "user", record, dataOf(record.Type, madeUpValue))
 	if err != nil {
 		fmt.Println(err)
 
@@ -278,7 +295,12 @@ func TestCreateReturnsStoredRecord(t *testing.T) {
 		record.Name, record.Type, record.State = secretName, secret.ClaudeCodeOAuthToken, test.input
 		before := time.Now()
 
-		got, err := fix.service.Create(t.Context(), "user", record, []byte(madeUpValue))
+		got, err := fix.service.Create(
+			t.Context(),
+			"user",
+			record,
+			dataOf(record.Type, madeUpValue),
+		)
 		if err != nil || got.State != test.want || got.CreatedAt.IsZero() {
 			t.Fatalf("Create(%q) = %+v, %v", test.input, got, err)
 		}
@@ -315,7 +337,7 @@ func TestCreateAndGrant(t *testing.T) {
 		grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
 
 		switch {
-		case kind == secret.GitHubPackagesToken:
+		case kind == secret.GitHubPackagesToken, kind == secret.SSHKey, kind == secret.GitHubApp:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -450,7 +472,7 @@ func TestGrantForProfile(t *testing.T) {
 		want.GrantID, want.Part, want.Purpose = grant.ID, secret.LLMGateway, secret.ProfileLoad
 
 		switch {
-		case kind == secret.GitHubPackagesToken:
+		case kind == secret.GitHubPackagesToken, kind == secret.SSHKey, kind == secret.GitHubApp:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -658,7 +680,7 @@ func TestCancelWhileWaiting(t *testing.T) {
 		end := func(call string, err error) { ended <- fmt.Errorf("%s: %w", call, err) }
 
 		go func() { end("check", service.CheckNew(ctx, record)) }()
-		go func() { _, err := service.Create(ctx, "", record, []byte("a")); end("create", err) }()
+		go func() { _, err := service.Create(ctx, "", record, dataOf(record.Type, "a")); end("create", err) }()
 		go func() { _, err := service.GrantForProfile(ctx, record.ID); end("grant", err) }()
 		go func() { _, err := service.GrantImagePull(ctx, "p1"); end("image grant", err) }()
 		go func() { end("recover", service.Recover(ctx)) }()
@@ -704,14 +726,14 @@ func TestCreateRefusesItsInput(t *testing.T) {
 
 	record.Type = secret.ClaudeCodeOAuthToken
 
-	_, emptyErr := fix.service.Create(t.Context(), "user", record, nil)
+	_, emptyErr := fix.service.Create(t.Context(), "user", record, secret.NewData(nil))
 	_, typeErr := fix.add(t, "password")
 
 	small := secretstoretest.NewFake(len(madeUpValue) - 1)
 	fix.service = secrets.New(fix.database, small, fix.database, fix.lock, slog.Default(), "d1")
 	_, sizeErr := fix.add(t, secret.ClaudeCodeOAuthToken)
 
-	if !errors.Is(emptyErr, secrets.ErrEmptyValue) || !errors.Is(typeErr, secrets.ErrUnknownType) ||
+	if !hasCode(emptyErr, secret.ValueInvalid) || !errors.Is(typeErr, secrets.ErrUnknownType) ||
 		!errors.Is(sizeErr, secret.ErrSecretTooLarge) {
 		t.Errorf("%v, %v, %v", emptyErr, typeErr, sizeErr)
 	}
@@ -773,8 +795,8 @@ func (test renewalCase) check(t *testing.T) {
 	record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, test.state, 1
 	fix.database.records[record.ID] = record
 
-	for i, value := range []string{oldSignIn, madeUp}[:test.before] {
-		_, _ = fix.values.Put(ctx, secret.Key("d1", record.ID, uint64(i+1)), []byte(value))
+	for i, value := range [][]byte{item(secret.AgyLogin, oldSignIn), item(secret.AgyLogin, madeUp)}[:test.before] {
+		_, _ = fix.values.Put(ctx, secret.Key("d1", record.ID, uint64(i+1)), value)
 	}
 
 	var calls int
@@ -860,7 +882,11 @@ func (fix fixture) addSignIn(t *testing.T) secret.Secret {
 	record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, secret.Ready, 1
 	fix.database.records[record.ID] = record
 
-	_, err := fix.values.Put(t.Context(), secret.Key("d1", record.ID, 1), []byte(oldSignIn))
+	_, err := fix.values.Put(
+		t.Context(),
+		secret.Key("d1", record.ID, 1),
+		item(record.Type, oldSignIn),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

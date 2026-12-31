@@ -1,0 +1,32 @@
+---
+type: Requirement
+tags:
+  - mcp
+  - agents
+x-afakt-id: 01mb1re4rbe2d9kgmn2jrxedej
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the arguments of a tool call are outside the limits that its agent has for that server
+  system: server
+  shall: refuse the call, and send nothing to the tool's own server
+x-afakt-reason: The credential of a server such as GitHub's can reach every repository, so only the gateway limits an agent to its own.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-repository:
+    method: test
+    level: whole
+    shows: An agent with limits for one repository reads an issue in another one, which the credential could read. The call fails, and that server's log has no request.
+  missing-argument:
+    method: test
+    level: part
+    shows: If a call leaves out an argument with a limit, the gateway refuses it.
+  spec-without-limits:
+    method: test
+    level: part
+    shows: Without limits, a spec that lists a tool of such a server gets `400`, and there's no new agent.
+  other-argument:
+    method: test
+    level: part
+    shows: Before the operator accepts a tool, the list shows each argument that has no limit, such as an ID. When the tool gets another one, agents keep the old version until the operator accepts it.

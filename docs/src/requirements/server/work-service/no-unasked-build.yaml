@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb21zxhde9796700mqf8csg2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an agent or another automation asks for a build without a work item
+  system: work service
+  shall: refuse it, and say that the work needs a work item
+x-afakt-reason: Otherwise, an agent could start work that needs the operator's yes.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+    - "../../../needs/decide-spending.yaml"
+x-afakt-verification:
+  agent-asks:
+    method: test
+    level: part
+    shows: A program with an agent's rights requests a build without a work item. The server refuses it, and no launch starts. Then the agent writes a work item, which waits for its yes like any other.
+  script-of-a-person:
+    method: test
+    level: part
+    shows: A script with the operator's access asks for the same build, and gets it.

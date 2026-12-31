@@ -15,18 +15,24 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/webhook",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/secret"],
+    deps = [
+        "//internal/domain/event",
+        "//internal/domain/secret",
+        "//vendor/golang.org/x/time/rate",
+    ],
 )
 
 go_test(
     name = "webhook_test",
     srcs = [
         "github_test.go",
+        "limits_test.go",
         "secret_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         ":webhook",
+        "//internal/domain/event",
         "//internal/domain/secret",
     ],
 )

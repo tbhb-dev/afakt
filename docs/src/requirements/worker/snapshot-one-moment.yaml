@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy1eenbnfjbh6wcdy2v
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the worker takes a snapshot
+  system: worker
+  shall: copy every lasting disk at the same moment, while nothing writes to any of them
+x-afakt-reason: Disks from different moments give files that never existed together.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  two-disks:
+    method: test
+    level: whole
+    shows: A guest writes pairs of files to two disks before and after the request. The snapshot has no half pair.
+  thawed:
+    method: test
+    level: part
+    shows: If the guest thawed during the copy, the worker drops it and tries again.

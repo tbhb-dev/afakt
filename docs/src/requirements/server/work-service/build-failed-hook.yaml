@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work-management
+x-afakt-id: 01mb28bc2kefbs263rg1vfq87m
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a `pre-commit` or `pre-push` hook of the repository fails or changes a file"
+  system: work service
+  shall: "push nothing from that attempt"
+x-afakt-reason: "The commit would go out without passing the repository's own checks, or without the change that a hook made."
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  fails:
+    method: test
+    level: part
+    shows: "A repository with a failing hook doesn't get a push, and the maker gets the hook's output."
+  rewrites:
+    method: test
+    level: part
+    shows: "A hook that rewrites a file leads to the same result."

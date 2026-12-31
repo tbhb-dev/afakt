@@ -43,16 +43,17 @@ runs:
         fi
         echo "${added}The run used ${after} of ${before} MB. Saves: ${save}."
         [[ "${save}" != "true" ]] || echo "save=true" >> "${GITHUB_OUTPUT}"
-    # GitHub keeps 10 GiB for the repository. After a save, it deletes the caches that
-    # nobody has used for the longest time, and a few Linux saves fill all of it. So a
-    # Linux job saves only when enough of what it used is new. Until then, each push
-    # gets the same results again, so they add up, and a later push saves them. The
-    # mac-cache workflow limits how often macOS and Windows save.
+    # GitHub keeps 10 GiB for the repository. Over that, it deletes the caches that
+    # nobody has used for the longest time. So a Linux job saves only when enough of
+    # what it used is new. Until then, each push gets the same results again, so they
+    # add up, and a later push saves them. The mac-cache workflow limits how often
+    # macOS and Windows save. CI's push to main then deletes all but the newest cache
+    # of each kind, with the action delete-replaced-caches.
     #
-    # Only the merge queue uses the caches for macOS and Windows, so every Linux job
-    # looks them up, also when it saves nothing. A lookup counts as a use and downloads
-    # nothing. Without its cache, the Windows job takes 13 minutes and not 5, and the
-    # macOS job 17 to 28 and not 6 to 13.
+    # Until then, GitHub can be over its limit for a moment. Only the merge queue uses
+    # the caches for macOS and Windows, so every Linux job looks them up, also when it
+    # saves nothing. A lookup counts as a use and downloads nothing. Without its cache,
+    # a macOS or Windows job takes far longer.
     - name: Keep the macOS cache in use
       if: runner.os == 'Linux'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0

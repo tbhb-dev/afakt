@@ -57,7 +57,7 @@ func TestHarnessProvider(t *testing.T) {
 		case providers[harness] == "":
 			want = "harness"
 		case provider != providers[harness] || separator != ":" || name != primary && name != "a":
-			want = "llm_profile"
+			want = "llmProfile"
 		}
 
 		err := agent.ValidateExecutionSettings(agent.ExecutionSettings{
@@ -190,14 +190,14 @@ func TestCommandPresence(t *testing.T) {
 
 	for _, test := range []struct {
 		list    []agent.AllowedCommand
-		encoded string // The list's member of harness_settings, if any.
+		encoded string // The list's member of harnessSettings, if any.
 		hook    string // What the hook gets.
 	}{
 		{nil, "", ""},
-		{[]agent.AllowedCommand{}, `"allowed_commands":[]`, "[]"},
+		{[]agent.AllowedCommand{}, `"allowedCommands":[]`, "[]"},
 		{
 			[]agent.AllowedCommand{{Command: oneWord, RefusedOptions: nil}},
-			`"allowed_commands":[{"command":"cat"}]`, `[{"command":"cat"}]`,
+			`"allowedCommands":[{"command":"cat"}]`, `[{"command":"cat"}]`,
 		},
 	} {
 		launch := validLaunch()
@@ -216,7 +216,7 @@ func TestCommandPresence(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if strings.Contains(string(data), "allowed_commands") != (test.encoded != "") ||
+		if strings.Contains(string(data), "allowedCommands") != (test.encoded != "") ||
 			!strings.Contains(string(data), test.encoded) || decoded.CommandList() != test.hook ||
 			!reflect.DeepEqual(
 				decoded.HarnessSettings.AllowedCommands,

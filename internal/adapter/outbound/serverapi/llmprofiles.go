@@ -38,7 +38,7 @@ func (c *Client) CreateLLMProfile(
 
 	//nolint:errchkjson // Text always encodes.
 	body, _ := json.Marshal(serverv1.CreateLLMProfileRequest{
-		Provider: provider, Name: name, SecretId: secretID,
+		Provider: provider, Name: name, SecretID: secretID,
 	})
 	ask := call{http.MethodPost, profilesPath, body, shortLimit, maxAnswer, true}
 	err := c.do(ctx, ask, &profile)

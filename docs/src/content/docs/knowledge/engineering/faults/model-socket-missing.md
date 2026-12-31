@@ -102,7 +102,7 @@ With `--llm-profile`, `afakt workload create` and `afakt workload run` check `li
 
 The server doesn't notice every cause, and `/readyz` can stay at 200:
 
-- **Behind PgBouncer without a direct connection,** the socket still opens and `model_socket` passes. The log has `secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL`. Workers can download repositories. The server refuses worker reports with status 503 and `workers-unavailable`, and `afakt worker list` and `afakt worker remove` get the same. Model requests get status 503 with `gateway-unavailable: this server takes no model requests`.
+- **Behind PgBouncer without a direct connection,** the socket still opens and `model_socket` passes. The log has `secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL`. Workers can download repositories. The server refuses worker reports with status 503 and `workers-unavailable`, and `afakt worker list`, `label`, `cordon`, `uncordon`, and `remove` get the same. Model requests get status 503 with `gateway-unavailable: this server takes no model requests`.
 - **Without an absolute path,** the server logs `no absolute path for link.sock` and leaves `model_socket` out of `/readyz`.
 - **Without `unix`,** `/readyz` has no `model_socket` either, and the log has nothing about it.
 - **If others can open the folder** of a running server, only `create`, `run`, and the workload's log show it.

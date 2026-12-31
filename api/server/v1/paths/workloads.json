@@ -109,5 +109,69 @@
         "why": "The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record. The server writes no audit entry for it either, also not when it refuses the caller."
       }
     }
+  },
+  "/api/v1/workloads/{id}/starts/{start}/stop": {
+    "post": {
+      "operationId": "stopWorkloadStart",
+      "summary": "Stop one start of a workload. The mark stays, so a second stop changes nothing. A start that no worker has claimed ends at once. A claimed one ends when its worker confirms it.",
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The workload's ID, with or without workload_.",
+          "schema": {"type": "string", "maxLength": 35}
+        },
+        {
+          "name": "start",
+          "in": "path",
+          "required": true,
+          "description": "The start's ID, with or without workload_start_.",
+          "schema": {"type": "string", "maxLength": 41}
+        }
+      ],
+      "requestBody": {
+        "required": false,
+        "description": "How the start stops. An empty body takes the defaults.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WorkloadStopRequest"}}}
+      },
+      "responses": {
+        "200": {
+          "description": "The start as it is now.",
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WorkloadStart"}}}
+        },
+        "400": {
+          "description": "invalid-request: an ID or the body is invalid.",
+          "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        },
+        "403": {
+          "description": "not-allowed: the caller isn't the server's own user on its Unix socket.",
+          "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        },
+        "404": {
+          "description": "not-found: no such start of this workload in the project.",
+          "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        },
+        "500": {
+          "description": "internal-error: the server failed, such as on a write to its database.",
+          "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        },
+        "503": {
+          "description": "The server is about to stop, in plain text, or cancelled: the request ended during the call.",
+          "content": {
+            "application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}},
+            "text/plain": {"schema": {"$ref": "#/components/schemas/ServerStopping"}}
+          }
+        },
+        "504": {
+          "description": "timeout: the database took too long. The stop may have been recorded.",
+          "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+        }
+      },
+      "x-afakt-audit": {
+        "records": [],
+        "why": "The call reads no secret's value and grants no credential. It only ends work, and afakt has no ledger record for that yet."
+      }
+    }
   }
 }

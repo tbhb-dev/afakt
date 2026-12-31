@@ -4,7 +4,8 @@
 set -euo pipefail
 
 root=$PWD
-packages=$PWD/${1:?usage: images_test.sh PROGRAM_PACKAGES}
+packages=$PWD/${1:?usage: images_test.sh PROGRAM_PACKAGES NEXT_PROGRAM_PACKAGES}
+next_packages=$PWD/${2:?usage: images_test.sh PROGRAM_PACKAGES NEXT_PROGRAM_PACKAGES}
 dir=$(mktemp -d "${TEST_TMPDIR:?}/images.XXXXXX")
 case_name="repository setup"
 cleanup() {
@@ -277,6 +278,92 @@ for pair_image in vm-base-amd64 vm-base-arm64; do
   if select_image "$pair_image" 2>notice; then exit 1; fi
 done
 
+# next-arm64 and next-amd64 select from their own packages and their own next tags.
+publish_next_commit() {
+  local commit
+  commit=$(git rev-parse --short "$1")
+  list_versions "v0.1.0-dev.9_abcdef0 next next-v0.1.0-dev.10_$commit"
+}
+case_name="first next image publication"
+list_versions 404
+first_next=$(select_image vm-base-next-arm64)
+[[ $first_next == *image=next-v0.1.0-dev.* ]]
+check_next_change() {
+  publish_next_commit HEAD
+  local image actual want=$2
+  local images=(vm-base-next-arm64 vm-base-next-amd64)
+  mkdir -p "$(dirname "$1")"
+  echo change >>"$1"
+  git add .
+  git commit -qm "next change"
+  for image in "${images[@]}"; do
+    case_name="next selection after changing $1 ($image)"
+    actual=$(select_image "$image")
+    if [[ $want == publish ]]; then
+      [[ $actual == *image=next-v0.1.0-dev.* ]]
+    else
+      [[ -z $actual ]]
+    fi
+  done
+}
+[[ -s $next_packages ]]
+while IFS= read -r package; do
+  check_next_change "$package/code.go" publish
+done <"$next_packages"
+check_next_change cmd/afakt-guest/BUILD.bazel publish
+check_next_change images/kernel/virtio-amd64.config publish
+check_next_change images/kernel/vz-arm64.config publish
+check_next_change images/kernel/hyperv-amd64.config skip
+check_next_change internal/modules/workloads/internal/store/store.go skip
+check_next_change cmd/afakt-guest-init/main_linux.go skip
+check_next_change cmd/afakt-guest-init-next/main_test.go skip
+case_name="next-only guest change leaves today's VM images alone"
+publish_commit HEAD
+echo change >>cmd/afakt-guest-init-next/main_linux.go
+git add .
+git commit -qm "next guest only"
+for old_image in vm-base-arm64 vm-base-amd64 vm-base-hyperv-amd64; do
+  actual=$(select_image "$old_image")
+  [[ -z $actual ]]
+done
+
+case_name="next pair rebuilds together when tags disagree and ignores latest"
+commit_next=$(git rev-parse --short HEAD)
+echo unrelated >>README
+git commit -qam "unrelated after next"
+write_raw_page vm-base-amd64 \
+  "[{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.12_$commit_a\"]}}},{\"metadata\":{\"container\":{\"tags\":[\"next\",\"next-v0.1.0-dev.11_$commit_next\"]}}}]"
+write_raw_page vm-base-arm64 \
+  "[{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.12_$commit_a\"]}}},{\"metadata\":{\"container\":{\"tags\":[\"next\",\"next-v0.1.0-dev.11_$commit_next\"]}}}]"
+actual=$(select_image vm-base-next-amd64)
+[[ -z $actual ]]
+actual=$(select_image vm-base-next-arm64)
+[[ -z $actual ]]
+write_raw_page vm-base-arm64 \
+  "[{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.12_$commit_a\"]}}},{\"metadata\":{\"container\":{\"tags\":[\"next\",\"next-v0.1.0-dev.12_$commit_b\"]}}}]"
+actual=$(select_image vm-base-next-amd64)
+[[ $actual == *image=next-v0.1.0-dev.* ]]
+actual=$(select_image vm-base-next-arm64)
+[[ $actual == *image=next-v0.1.0-dev.* ]]
+case_name="today's images ignore a newer next tag"
+write_raw_page vm-base-amd64 \
+  "[{\"metadata\":{\"container\":{\"tags\":[\"next\",\"next-v0.1.0-dev.99_$commit_next\"]}}},{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.11_$commit_a\"]}}}]"
+write_raw_page vm-base-arm64 \
+  "[{\"metadata\":{\"container\":{\"tags\":[\"next\",\"next-v0.1.0-dev.99_$commit_next\"]}}},{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.11_$commit_a\"]}}}]"
+actual=$(select_image vm-base-amd64)
+[[ $actual == *image=v0.1.0-dev.* ]]
+actual=$(select_image vm-base-arm64)
+[[ $actual == *image=v0.1.0-dev.* ]]
+actual=$(select_image vm-base-next-amd64)
+[[ -z $actual ]]
+actual=$(select_image vm-base-next-arm64)
+[[ -z $actual ]]
+actual=$("$root/ci/release/latest-build.sh" vm-base-amd64)
+[[ $actual == "11 $commit_a" ]]
+actual=$("$root/ci/release/latest-build.sh" vm-base-amd64 next)
+[[ $actual == "99 $commit_next" ]]
+rm -rf pages/*
+
 # The build job stages the modules for signing; the publish job attaches the
 # signed ones and pushes only with publish=true.
 mkdir -p .bazel-bin/images/vm-base packs
@@ -419,6 +506,10 @@ sign key "$cert" -noattr
 publish
 grep -qx publish=true "$GITHUB_OUTPUT"
 test -s work/signed/hyperv-amd64.tar
+# The name of an image with the new guest programs ends with its architecture too.
+case_name="verify a signed image with the new guest programs"
+cp work/signed/hyperv-amd64.tar next-hyperv-amd64.tar
+python3 ci/release/verify_vm.py next-hyperv-amd64.tar "$cert"
 
 # latest moves only after the index and every platform manifest verify.
 cat >bin/cosign <<'STUB'
@@ -572,6 +663,22 @@ waited=$(pauses)
 case_name="refuse to sign a tag"
 if sign_image latest; then exit 1; fi
 [[ ! -s calls ]]
+case_name="sign a next image moves next and ignores a newer latest"
+list_versions "latest v0.1.0-dev.99_abcdef0"
+: >"$CALLS"
+"$root/ci/release/sign-image.sh" "$repo" "$index" next-v0.1.0-dev.10_abcdef0 >notice 2>&1
+grep -qx "oras tag $repo@$index next" calls
+if grep -q "oras tag $repo@$index latest" calls; then exit 1; fi
+case_name="keep a newer next tag"
+list_versions "next next-v0.1.0-dev.11_abcdef0"
+: >"$CALLS"
+"$root/ci/release/sign-image.sh" "$repo" "$index" next-v0.1.0-dev.10_abcdef0 >notice 2>&1
+if grep -q '^oras tag' calls; then exit 1; fi
+case_name="signing today's image ignores a newer next tag"
+list_versions "next next-v0.1.0-dev.99_abcdef0"
+: >"$CALLS"
+"$root/ci/release/sign-image.sh" "$repo" "$index" v0.1.0-dev.10_abcdef0 >notice 2>&1
+grep -qx "oras tag $repo@$index latest" calls
 
 # The publish job pushes only the bytes the build job digested.
 mkdir -p layout/blobs/sha256

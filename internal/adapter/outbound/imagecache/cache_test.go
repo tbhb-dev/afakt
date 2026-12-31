@@ -81,6 +81,11 @@ func TestCacheUse(t *testing.T) {
 	clean(t, dir, 0)
 	check(t, dir, false, "blobs/one")
 
+	err = imagecache.Cache{}.Clean(dir)
+	if err != nil {
+		t.Errorf("clean of a cache below its limit: %v", err)
+	}
+
 	file := filepath.Join(dir, "file")
 	write(t, file, 1)
 

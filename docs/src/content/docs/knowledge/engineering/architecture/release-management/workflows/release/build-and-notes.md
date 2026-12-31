@@ -23,10 +23,12 @@ This page says how a release in the [release workflow](index.md) gets its proof 
 The proof comes before the build, because that's the first step with a high cost. `CheckCommits` looks at the first three [conditions](../../releases.md#before-anybody-gets-it):
 
 1. Each commit is on the branch of its line, and its checks have passed.
-2. Each pull since the previous release has an approval.
+2. Each pull since the previous release has an approval that counts. If a late review asked for changes, its `Defect` has to be `Done` instead. It's also enough if the repair has merged with its approval, and the only criteria still open are [ones that a release or an environment has to meet](../../releases.md#work-items-and-releases).
 3. If the product has two or more repositories, the checks have also passed for the parts together.
 
-**A pull without a verdict gets its review from the [pull workflow](../../../work-management/workflows/pull/index.md)** (proposed). This one only waits for it.
+**A pull without an approval that counts gets its review from the [pull workflow](../../../work-management/workflows/pull/index.md#moves)** (proposed). If the approval stops counting after the merge, the work service starts that workflow again. This one only waits.
+
+**Those criteria don't hold back the release** (proposed). Otherwise, the release and the `Defect` would wait for each other. The other criteria get their verifications in the meantime. The check in an environment follows the deployment, on the same `Defect`.
 
 **A release never changes its commits.** If one of them needs a repair, the release waits until that has merged. Then it can't go out any more, because the repair isn't in it. In one transaction, afakt drops it and opens the next release with both. That one [replaces it](../index.md#who-opens-a-release), so nobody has to request it again.
 
@@ -42,10 +44,10 @@ The proof comes before the build, because that's the first step with a high cost
 After the second failure, `DropRelease` does this in one transaction:
 
 1. It sets the release to `dropped`, with the reason. Nobody gets this version again.
-2. It looks for an open `defect` about failed builds of this line, and adds the release there. Without one, it writes a new item, with the two logs as its origin.
+2. It looks for an open `Defect` about failed builds of this line, and adds the release there. Without one, it writes a new item, with the two logs as its origin.
 3. It opens the next release if the [start of the product](../index.md#who-opens-a-release) calls for one. With `merge`, one of the product's artifacts has to have changed since. With `request`, only another request counts.
 
-The [work item workflow](../../../work-management/workflows/work-item/index.md) takes the item from there, and work on it [waits for the operator's yes](../index.md#work-items-from-these-workflows). A program writes it, and not an agent, so a failure of this workflow can't leave a dropped release without its `defect`.
+The [work item workflow](../../../work-management/workflows/work-item/index.md) takes the item from there, and work on it [waits for the operator's yes](../index.md#work-items-from-these-workflows). A program writes it, and not an agent, so a failure of this workflow can't leave a dropped release without its `Defect`.
 
 ## Notes
 

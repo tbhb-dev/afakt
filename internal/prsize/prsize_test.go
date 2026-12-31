@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -179,22 +180,81 @@ func TestMeasure(t *testing.T) {
 			base := source.commit(test.base)
 			head := source.commit(test.head)
 
-			got, err := prsize.Measure(t.Context(), source.dir, base, head)
+			got, exempt, err := prsize.Measure(t.Context(), source.dir, base, head, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			if got != test.want {
-				t.Errorf("got %+v, want %+v", got, test.want)
+			if got != test.want || exempt != 0 {
+				t.Errorf("got %+v and %d exempt files, want %+v", got, exempt, test.want)
 			}
 		})
+	}
+}
+
+func TestMeasurePatterns(t *testing.T) {
+	t.Parallel()
+
+	source := repo{t, t.TempDir()}
+	source.git("init", "-q")
+
+	rules := files{attributes: "x/keep.py pr-size\nz/** -pr-size\n"}
+	base := source.commit(rules)
+	// The head's own attributes don't count, and z/a.py is exempt already.
+	head := source.commit(files{
+		attributes: rules[attributes] + "x/a.py pr-size\n",
+		"x/a.py":   code, "x/y/a.py": code, "x/keep.py": code, "y/a.py": code, "z/a.py": code,
+	})
+
+	for title, test := range map[string]struct {
+		patterns []string
+		code     int64
+		exempt   int
+	}{
+		"none":                   {nil, 4, 0},
+		"an unset variable":      {[]string{""}, 4, 0},
+		"two, and one overruled": {[]string{"x/**", "y/*.py"}, 1, 3},
+		"a trailing colon":       {[]string{"y/**", ""}, 3, 1},
+		"everything":             {[]string{"*"}, 1, 4}, // Also .gitattributes itself.
+		"no match":               {[]string{"y"}, 4, 0},
+	} {
+		t.Run(title, func(t *testing.T) {
+			t.Parallel()
+
+			got, exempt, err := prsize.Measure(t.Context(), source.dir, base, head, test.patterns)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got.Code != test.code || exempt != test.exempt {
+				t.Errorf("got %d lines of code and %d exempt files, want %d and %d",
+					got.Code, exempt, test.code, test.exempt)
+			}
+		})
+	}
+}
+
+func TestMeasureRefusesPatterns(t *testing.T) {
+	t.Parallel()
+
+	for _, pattern := range []string{"a b", "a\tb", "a\n*", "a\r", `"a"`, "!a"} {
+		_, _, err := prsize.Measure(
+			t.Context(),
+			t.TempDir(),
+			"main",
+			"HEAD",
+			[]string{"ok", pattern},
+		)
+		if err == nil || !strings.Contains(err.Error(), strconv.Quote(pattern)) {
+			t.Errorf("%q: got %v", pattern, err)
+		}
 	}
 }
 
 func TestMeasureReportsGitErrors(t *testing.T) {
 	t.Parallel()
 
-	_, err := prsize.Measure(t.Context(), t.TempDir(), "main", "HEAD")
+	_, _, err := prsize.Measure(t.Context(), t.TempDir(), "main", "HEAD", nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "git diff: ") {
 		t.Errorf("got %v", err)
 	}

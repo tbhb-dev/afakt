@@ -13,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -47,7 +48,12 @@ func create(t *testing.T, service *secrets.Service, name string) secret.Secret {
 	record.ProjectID, record.Name = project, name
 	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
 
-	record, err := service.Create(t.Context(), "uid:1000", record, []byte("made-up-value-41d2"))
+	record, err := service.Create(
+		t.Context(),
+		"uid:1000",
+		record,
+		secret.TextData("token", "made-up-value-41d2"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,4 +104,43 @@ func TestServersShareStore(t *testing.T) {
 	if string(grant.Value()) != "made-up-value-41d2" {
 		t.Errorf("the first server read %q", grant.Value())
 	}
+}
+
+// The encrypted store of secret values keeps its contract on SQLite.
+func TestSecretValues(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "server.db")
+
+	store, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = store.Close() })
+
+	storetest.SecretValues(t, store, storetest.OpenSQL(t, "sqlite", path))
+}
+
+func TestKeySecrets(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	storetest.KeySecrets(t, func() storetest.KeyStore { return openFolder(t, folder) })
+}
+
+func TestKeyTypeMigration(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "afakt.db")
+	database := storetest.OpenSQL(t, "sqlite", path)
+
+	storetest.KeyTypeMigration(t, sqlite.Migrations(), database, func() error {
+		store, err := sqlite.Open(t.Context(), path)
+		if err != nil {
+			return err
+		}
+
+		return store.Close()
+	})
 }

@@ -137,9 +137,9 @@ func TestRefusals(t *testing.T) {
 	)
 
 	long := strings.Repeat("a", 62) // With "-2", it's too long.
-	used := `{"provider":"claude-code","name":"primary","secret_name":"new"},
+	used := `{"provider":"claude-code","name":"primary","secretName":"new"},
 		{"provider":"claude-code","name":"primary-2"},{"provider":"codex","name":"primary-3"},
-		{"provider":"claude-code","name":"` + long + `","secret_name":"new"}`
+		{"provider":"claude-code","name":"` + long + `","secretName":"new"}`
 	down := cmdutil.NewCodeError("server-unreachable", "No server.")
 
 	check(t, &fake{}, "claude primary", 1, `error: usage: unknown LLM provider "claude": use one`)
@@ -188,12 +188,42 @@ func TestAfterCreate(t *testing.T) {
 		"secret-store-locked":      "Its secret is saved, but your keychain is locked. ",
 		"secret-store-unanswered":  "Its secret is saved, but the keychain didn't answer in time. ",
 		"secret-store-denied":      "macOS refused access to its secret. Restart the server, ",
-		"secret-needs-rotation":    "Its secret no longer works. Use another name ",
+		"secret-needs-rotation":    "Its secret no longer works, so sign in again. Use another name ",
 		"secret-store-unavailable": "The server's log can say why\n",
 	} {
-		view := `{"state":"unavailable","state_reason":"` + reason + `"}`
+		view := `{"state":"unavailable","stateReason":"` + reason + `"}`
 		check(t, &fake{view: view}, work, 1,
 			"error: "+reason+": "+exists+"it isn't ready. "+advice, saved)
+	}
+}
+
+// The advice for a secret that no longer works leads to a new sign-in where the command
+// can take one, and asks for a new secret elsewhere.
+func TestSignInAgainAdvice(t *testing.T) {
+	t.Parallel()
+
+	for provider, advice := range map[string]string{
+		"claude-code": "afakt llm profile create claude-code again-2\n",
+		"agy":         "afakt llm profile create agy again-2\n",
+		"codex":       "afakt llm profile create codex again-2 --secret NEW-SECRET\n",
+	} {
+		var out strings.Builder
+
+		server := &person{
+			view: `{"state":"needs-rotation","stateReason":"secret-missing"}`, profiles: "",
+			typed: nil, sent: "",
+			listed: `{"id":"s","name":"old","type":"` +
+				string(llmprofile.Provider(provider).SecretType()) + `","state":"ready"}`,
+		}
+		err := create.Run(t.Context(), server, create.Options{
+			Ref:    llmprofile.Ref{Provider: llmprofile.Provider(provider), Name: "again"},
+			Secret: "old", Out: &out, ErrOut: &out, Prompter: server,
+		})
+
+		if text := fmt.Sprint(err, "\n"); !strings.Contains(text, "sign in again") ||
+			!strings.Contains(text, advice) {
+			t.Errorf("%s: %q lacks %q", provider, text, advice)
+		}
 	}
 }
 
@@ -230,9 +260,9 @@ func (p *person) PrepareSecret(_ context.Context, _, _ string, skip bool) (strin
 }
 
 func (p *person) CreateSecret(
-	_ context.Context, name, kind string, value secret.Bytes, skip bool,
+	_ context.Context, name, kind string, data secret.Data, skip bool,
 ) (factory.Secret, error) {
-	p.sent += name + " " + kind + " " + string(value.Reveal())
+	p.sent += name + " " + kind + " " + data.Text(secret.Type(kind).Field())
 	p.skips += fmt.Sprint(skip, ",")
 
 	return answer[factory.Secret](&p.fake, "check", `{"id":"secret_4","name":"`+name+`"}`)
@@ -391,10 +421,31 @@ func TestAgyCommand(t *testing.T) {
 func TestAgyRefusals(t *testing.T) {
 	t.Parallel()
 
-	taken := &fake{profiles: `{"provider":"agy","name":"primary","secret_name":"old"}`}
+	taken := &fake{profiles: `{"provider":"agy","name":"primary","secretName":"old"}`}
 	check(t, taken, "agy primary", 1, "error: profile-exists: The LLM profile agy:primary "+
 		"exists already, with the secret old. Choose another name: "+
 		"afakt llm profile create agy primary-2\n")
 	check(t, &fake{}, "agy primary", 1,
 		"error: no-terminal: A new agy profile needs a new sign-in. ")
+}
+
+// A paste that isn't UTF-8 goes to no server, which could only get it repaired.
+func TestPasteNotUTF8(t *testing.T) {
+	t.Parallel()
+
+	for _, provider := range []llmprofile.Provider{llmprofile.ClaudeCode, llmprofile.Agy} {
+		var out strings.Builder
+
+		person := &person{view: ready, profiles: "", typed: nil, sent: "", paste: "made-up-\xff"}
+		failure := create.Run(t.Context(), person, create.Options{
+			Ref:    llmprofile.Ref{Provider: provider, Name: "primary"},
+			Secret: "", Out: &out, ErrOut: &out, Prompter: person,
+		})
+
+		code, _ := cmdutil.ErrorCode(failure)
+		if code != "value-invalid" || person.sent != "" ||
+			strings.Contains(fmt.Sprint(failure, out.String()), "made-up") {
+			t.Errorf("%s: %v, sent %q", provider, failure, person.sent)
+		}
+	}
 }

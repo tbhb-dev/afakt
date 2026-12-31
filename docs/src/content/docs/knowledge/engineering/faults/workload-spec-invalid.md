@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A stored workload has an invalid spec
-description: The server logs the ID of a workload or start without the invalid spec or command.
+description: The server logs the ID of a workload or instance without the invalid spec or command.
 x-afakt-id: 01mb0rbvm2f31rhrm9cenhcshd
 x-afakt-fault-status: draft
 generated:
@@ -15,8 +15,8 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 3
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/server_internal_test.go#TestWorkloadAfterRestart"
-    shows: real-service
+  - test: "internal/adapter/inbound/httpapi/contract_internal_test.go#TestWorkloadRead"
+    shows: stand-in
   - test: "internal/adapter/inbound/httpapi/contract_internal_test.go#TestWorkloadStart"
     shows: stand-in
 x-afakt-relations:
@@ -34,13 +34,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 1 | 3 | Reproduced | Real service, Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 3 | 1 | 3 | Reproduced | Stand in |
 
-The server can read the row, but the workload's spec or the start's command doesn't match its schema.
+The server can read the row, but the workload's spec or the instance's command doesn't match its schema.
 
 ## Effect
 
-Nobody can read that workload or start through the API. Other records remain available. Severity is 3 because a person has to repair the record.
+Nobody can read that workload or instance through the API. Other records remain available. Severity is 3 because a person has to repair the record.
 
 ## Cause
 
@@ -52,7 +52,7 @@ Both databases require a JSON object for a spec and an array for a command. The 
 
 ## Detection
 
-The request returns status 500 with `internal-error`. The server logs `invalid spec for` followed by the workload ID, or `invalid command for` followed by the start ID.
+The request returns status 500 with `internal-error`. The server logs `invalid spec for` followed by the workload ID, or `invalid command for` followed by the instance ID, which begins with `workload_start_` on `main`.
 
 ## Handling
 
@@ -62,7 +62,7 @@ The server leaves the row alone. It keeps the spec and command out of the error 
 
 ### What to do
 
-Use the trace ID in the answer to find the workload or start ID in the log. Check what wrote the record. Keep a private copy of the database before you try to restore the record from a good copy.
+Use the trace ID in the answer to find the workload ID or instance ID in the log. Check what wrote the record. Keep a private copy of the database before you try to restore the record from a good copy.
 
 ### Not built yet
 

@@ -6,6 +6,7 @@ package storetest
 import (
 	"database/sql"
 	"maps"
+	"reflect"
 	"testing"
 	"time"
 
@@ -47,7 +48,7 @@ func WorkerList(t *testing.T, store records.Store, database *sql.DB) {
 	// Neither number is part of what people see.
 	want.Run, want.Sequence = 0, 0
 
-	if got.Report != want || got.Revision != 3 || !got.Unschedulable ||
+	if !reflect.DeepEqual(got.Report, want) || got.Revision != 3 || !got.Unschedulable ||
 		!maps.Equal(got.UserLabels, map[string]string{"network": "home"}) ||
 		time.Since(got.ReportedAt).Abs() > time.Minute {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -67,12 +68,13 @@ func checkReadWorker(t *testing.T, store records.Store, listed worker.Record) {
 		got, err := store.ReadWorker(ctx, ref)
 		must(t, err)
 
-		if got.ID != listed.ID || got.Report != listed.Report || got.Revision != listed.Revision {
+		if got.ID != listed.ID || got.Revision != listed.Revision ||
+			!reflect.DeepEqual(got.Report, listed.Report) {
 			t.Errorf("%s: got %+v, want %+v", ref, got, listed)
 		}
 	}
 
-	for _, ref := range []string{"gone", workerPrefix + "2", workerPrefix + "3", "unknown", ""} {
+	for _, ref := range []string{"gone", workerPrefix + "2", workerPrefix + "3", "nobody", ""} {
 		_, err := store.ReadWorker(ctx, ref)
 		wantError(t, err, worker.ErrNotFound)
 	}
@@ -89,10 +91,11 @@ func sample(identifier, name string) worker.Report {
 	)
 
 	return worker.Report{
-		ID: identifier, Name: name, Version: "v0.1.0", OS: "macos", Architecture: "arm64",
+		ID: identifier, Name: name, Version: "v0.1.0", OS: macOS, Architecture: macArch,
 		Hypervisor: "vz", Run: run, Sequence: sequence,
 		Capacity:            worker.Resources{CPUs: all, MemoryBytes: memory, Workloads: two},
 		Allocatable:         worker.Resources{CPUs: free, MemoryBytes: room, Workloads: one},
 		OverheadMemoryBytes: overhead, NotReadyReason: "NoHypervisor",
+		Starts: nil, Complete: false, Control: nil,
 	}
 }

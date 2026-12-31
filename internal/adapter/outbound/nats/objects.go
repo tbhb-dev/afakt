@@ -129,16 +129,28 @@ func (o Objects) Remove(ctx context.Context, name, nuid string) error {
 		nuid = info.NUID
 	}
 
+	subjects := []string{metaSubject(name)}
 	if nuid != "" {
-		err = store.stream.Purge(ctx, jetstream.WithPurgeSubject(chunkSubjects+nuid))
+		// The chunks go first, so that a repetition still finds them.
+		subjects = []string{chunkSubjects + nuid, metaSubject(name)}
+	}
+
+	return store.purgeAll(ctx, subjects...)
+}
+
+// purgeAll removes every message of each subject, in order. It refuses a
+// subject that would take more than one object with it.
+func (b *bucket) purgeAll(ctx context.Context, subjects ...string) error {
+	for _, subject := range subjects {
+		err := oneSubject(subject)
+		if err != nil {
+			return err
+		}
+
+		err = b.stream.Purge(ctx, jetstream.WithPurgeSubject(subject))
 		if err != nil {
 			return contentError("remove from "+contentStream, err)
 		}
-	}
-
-	err = store.stream.Purge(ctx, jetstream.WithPurgeSubject(metaSubject(name)))
-	if err != nil {
-		return contentError("remove from "+contentStream, err)
 	}
 
 	return nil

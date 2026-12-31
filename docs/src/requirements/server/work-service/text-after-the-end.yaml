@@ -20,4 +20,4 @@ x-afakt-verification:
   criterion:
     method: test
     level: part
-    shows: Somebody changes a criterion of an item that's `done`. That fails, and the answer says to open the item again first.
+    shows: Somebody changes a criterion of an item that's `Done`. That fails, and the answer says to open the item again first.

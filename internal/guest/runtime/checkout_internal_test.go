@@ -81,6 +81,18 @@ func sameFiles(t *testing.T, workspace, commit string) {
 	if status := git(t, workspace, "status", "--porcelain"); status != "" {
 		t.Error("status:", status)
 	}
+
+	detached(t, workspace)
+}
+
+// detached checks that the checkout made no ref, and left HEAD at the commit itself.
+func detached(t *testing.T, workspace string) {
+	t.Helper()
+
+	name := git(t, workspace, "rev-parse", "--symbolic-full-name", "HEAD")
+	if refs := git(t, workspace, "for-each-ref"); name != "HEAD" || refs != "" {
+		t.Error("HEAD isn't detached, or there are refs:", name, refs)
+	}
 }
 
 // sameRules checks that each script of the checkout runs as a command of exec

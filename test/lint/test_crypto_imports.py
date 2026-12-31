@@ -120,21 +120,57 @@ def test_banned_list_has_required_message() -> None:
         assert desc == REQUIRED_DESC
 
 
+def _unused(root: Path, config_text: str) -> list[str]:
+    """List what an exception allows and its package doesn't import outside tests.
+
+    An exception can come before its package, because a change of the settings goes
+    into a pull request of its own.
+    """
+    errors: list[str] = []
+    for pkg_dir, allowed in _parse_exceptions(config_text):
+        go_files = sorted((root / pkg_dir).glob("*.go"))
+        if not go_files:
+            continue
+        used: set[str] = set()
+        for go_file in go_files:
+            if not go_file.name.endswith("_test.go"):
+                used.update(_imports(go_file.read_text()))
+        unused = [pkg for pkg in allowed if pkg not in used]
+        if unused:
+            errors.append(f"{pkg_dir} no longer imports {unused}")
+    return errors
+
+
 def test_crypto_exceptions_are_still_used() -> None:
     """Every excepted package still imports every listed dependency outside tests."""
-    entries = _parse_exceptions(Path(".golangci.yml").read_text())
-    seen: set[str] = set()
-    assert entries
-    for pkg_dir, allowed in entries:
-        assert pkg_dir not in seen, f"duplicate exception for {pkg_dir}"
-        seen.add(pkg_dir)
-        used: set[str] = set()
-        for go_file in Path(pkg_dir).glob("*.go"):
-            if go_file.name.endswith("_test.go"):
-                continue
-            used.update(_imports(go_file.read_text()))
-        unused = [pkg for pkg in allowed if pkg not in used]
-        assert not unused, f"{pkg_dir} no longer imports {unused}"
+    config = Path(".golangci.yml").read_text()
+    folders = [pkg_dir for pkg_dir, _ in _parse_exceptions(config)]
+    assert folders
+    assert len(folders) == len(set(folders)), "a package has two exceptions"
+    assert not _unused(Path(), config)
+
+
+def test_an_exception_can_come_before_its_package(tmp_path: Path) -> None:
+    """An exception passes until its package is there and lacks an import."""
+    config = (
+        "linters:\n"
+        "  exclusions:\n"
+        "    rules:\n"
+        "      # Reason: allowed for test\n"
+        "      - path: '(^|/)internal/seal/[^/]+\\.go$'\n"
+        "        linters: [depguard]\n"
+        "        text: \"^import '(crypto/aes|crypto/cipher)' is not allowed from list "
+        f"'{RULE_NAME}'\"\n"
+    )
+    assert not _unused(tmp_path, config)
+
+    folder = tmp_path / "internal/seal"
+    folder.mkdir(parents=True)
+    (folder / "seal.go").write_text('package seal\nimport "crypto/aes"\n')
+    (folder / "seal_test.go").write_text('package seal\nimport "crypto/cipher"\n')
+    assert _unused(tmp_path, config) == [
+        "internal/seal no longer imports ['crypto/cipher']"
+    ]
 
 
 def test_no_unexcepted_crypto_imports() -> None:

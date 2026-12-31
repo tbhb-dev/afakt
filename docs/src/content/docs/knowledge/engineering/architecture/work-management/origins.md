@@ -29,7 +29,8 @@ Another agent approves every item before work on it starts. Completing the item'
 | A person with access | Somebody asks for faster tests | No |
 | An agent that works with that person | While they talk, it notices a second cause | No |
 | A goal or an approved plan | The plan splits a goal into three items | No |
-| An incident, a problem, or a failed check on a target branch | A release deletes files | No, if the work makes the product do again what it did before. A fix from a problem still needs one if its [risk](#risk-of-an-improvement) is `high` |
+| An incident, a problem, or a failed check on a target branch | A release deletes files | Only if its [risk](#risk-of-an-improvement) is `High`, or if the work does more than make the product do again what it did before |
+| A [late review](workflows/pull/index.md#moves), which comes after the merge | The reviewer finds a mistake in a pull that somebody has merged by hand | Only if its [risk](#risk-of-an-improvement) is `High`, or if the fix does more than repair what merged |
 | A missed target | Half of all requests take longer than promised | No, unless the target itself should change |
 | Work that got stuck | The same step has failed in five launches | No, unless an agent would get more rights |
 | A new version of a dependency | A library has a security fix | Only for a major update |
@@ -46,22 +47,22 @@ Nobody asked for an improvement, so its risk decides who has to agree. As for [c
 
 | Fact | Risk | Who has to agree |
 | --- | --- | --- |
-| It alters who may do something, or how afakt judges work: reviews, checks, limits, or the loop itself | `high` | The operator, every time |
-| Going back to the commit before doesn't undo it, for example because it converts stored data | `high` | The operator, every time |
-| Users, agents, or other programs notice a difference | `medium` | The operator, unless the loop [may start it alone](#rights-of-a-loop) |
-| None of these | `low` | The operator, unless the loop may start it alone |
+| It alters who may do something, or how afakt judges work: reviews, checks, limits, or the loop itself | `High` | The operator, every time |
+| Going back to the commit before doesn't undo it, for example because it converts stored data | `High` | The operator, every time |
+| Users, agents, or other programs notice a difference | `Medium` | The operator, unless the loop [may start it alone](#rights-of-a-loop) |
+| None of these | `Low` | The operator, unless the loop may start it alone |
 
-- **An item from a loop lists the files that it's going to change.** Otherwise, nobody could know its risk before the build. The [knowledge base](../project-management/products.md#knowledge-bases) of the product says which files belong to which row. If a file isn't in that list, the risk is `high`, and so is a change to the list.
-- **The pull shows whether that was right.** For each new [head](pulls.md#heads), afakt works out the risk again from the files that it changes. A fix from a problem has no list, so its pull is the first to show the risk (proposed).
+- **An item from a loop lists the files that it's going to change.** Otherwise, nobody could know its risk before the build. The [knowledge base](../project-management/products.md#knowledge-bases) of the product says which files belong to which row. If a file isn't in that list, the risk is `High`, and so is a change to the list.
+- **The pull shows whether that was right.** For each new [head](pulls.md#heads), afakt works out the risk again from the files that it changes. A fix from an incident, a problem, a failed check, or a late review has no list, so its pull is the first to show the risk (proposed).
 - **A yes counts for one risk.** If the risk goes up later, the merge waits for another yes.
 - **An agent can raise the risk of an item,** and never lower it.
-- **A stricter control counts as `medium`** when a program can show that nothing else changes. That works for a lower limit, for example.
+- **A stricter control counts as `Medium`** when a program can show that nothing else changes. That works for a lower limit, for example.
 
 ### Rights of a loop
 
-For each loop, the operator sets what it may start alone: nothing, `low`, or `medium` too. It begins with nothing.
+For each loop, the operator sets what it may start alone: nothing, `Low`, or `Medium` too. It begins with nothing.
 
-Each improvement has a criterion with the measurement that should get better, because a merge doesn't show that it did. After 20 improvements that are `done`, afakt asks the operator whether the loop may start more alone. The [question](questions.md) says how often the measurement got better, and what went wrong.
+Each improvement has a criterion with the measurement that should get better, because a merge doesn't show that it did. After 20 improvements that are `Done`, afakt asks the operator whether the loop may start more alone. The [question](questions.md) says how often the measurement got better, and what went wrong.
 
 **The loop loses this right by itself.** That happens when one of its changes causes an incident, or when somebody has to undo one. Then nothing new starts without a yes, and what's under way needs one before the merge.
 
@@ -93,4 +94,4 @@ A loop that can't write an item keeps a list of what it has found, and estimates
 
 1. **Do other automations need limits too?** The proposal is no. An incident or a missed target doesn't happen more often because an agent looks for one.
 2. **Does a loop need one limit for tokens or money instead of a share?** A share is easier to understand. But 30% of an idle project is almost nothing, although there would be room for more.
-3. **Where does a loop begin?** The proposal is that it may start nothing alone, so that the operator sees its first items. It could also begin with `low`.
+3. **Where does a loop begin?** The proposal is that it may start nothing alone, so that the operator sees its first items. It could also begin with `Low`.

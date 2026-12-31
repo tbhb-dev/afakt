@@ -4,6 +4,7 @@
 package check
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,7 +16,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/prsize"
 )
+
+// askLimit is how long GitHub has for its answer.
+const askLimit = 30 * time.Second
 
 // testsQuery lists the tests that depend on the changed packages, without the
 // manual ones, and every domain test that depends on them. The universe of the
@@ -45,6 +52,8 @@ var needsPostgres = regexp.MustCompile(
 var testEvent = regexp.MustCompile(`(?m)^ *(?:label: "(.*)"|overall_status: (\w+))$`)
 
 var errEdits = errors.New("the checks also saw edits that aren't in the push")
+
+var errNoAnswer = errors.New("GitHub gave no answer")
 
 type result struct {
 	Name   string `json:"name"`
@@ -259,12 +268,51 @@ func (c *checker) reportEdits(ctx context.Context) {
 func (c *checker) checkSize(ctx context.Context, base string) {
 	var out strings.Builder
 
-	err := c.size(ctx, &out, base, "HEAD")
+	err := c.size(ctx, &out, c.getenv, base, "HEAD")
+	if errors.Is(err, prsize.ErrOverLimit) && c.getenv(prsize.ExemptVariable) == "" {
+		patterns, askErr := c.askGitHub(ctx)
+		if askErr != nil {
+			out.WriteString(prsize.ExemptVariable + " isn't set, and " + askErr.Error() + "\n")
+		} else {
+			out.Reset()
+
+			err = c.size(ctx, &out, func(name string) string {
+				if name == prsize.ExemptVariable {
+					return patterns
+				}
+
+				return c.getenv(name)
+			}, base, "HEAD")
+		}
+	}
+
 	if err != nil {
 		out.WriteString("for a stacked pull request, set AFAKT_PR_BASE to the branch below it\n")
 	}
 
 	c.report.add("size", out.String(), err)
+}
+
+// askGitHub reads the repository's Actions variable that CI passes to the size check.
+// It names the repository, because origin can be a local copy.
+func (c *checker) askGitHub(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, askLimit)
+	defer cancel()
+
+	var out, stderr strings.Builder
+
+	err := c.run(ctx, &out, &stderr, "gh", "variable", "get", prsize.ExemptVariable,
+		"--repo", "tbhb-dev/afakt")
+	if err == nil {
+		return strings.TrimSpace(out.String()), nil
+	}
+
+	reason, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n")
+	if ctx.Err() != nil {
+		reason = "it took over " + askLimit.String()
+	}
+
+	return "", fmt.Errorf("%w: %s", errNoAnswer, cmp.Or(reason, err.Error()))
 }
 
 // checkLint runs the fault handling, architecture and format tests. Outside the hook,
@@ -362,5 +410,5 @@ func (c *checker) measure(ctx context.Context, out io.Writer, base string, tests
 		}
 	}
 
-	return c.coverage(ctx, out, base, profile.Name())
+	return c.coverage(ctx, out, c.getenv, base, profile.Name())
 }

@@ -156,7 +156,8 @@ func (s Service) runMain(
 	return workloadID, code, err
 }
 
-// create prepares a new workload that runs command, and launch boots it.
+// create prepares a new workload that runs command, and launch boots it. The boot gets
+// the images first, so the workload's folder says what it uses of them.
 func (s Service) create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(Boot, Start) error,
 ) (string, error) {
@@ -165,31 +166,9 @@ func (s Service) create(ctx context.Context, opts workload.LocalOptions, command
 		return "", errors.Join(err)
 	}
 
-	boot, link, err := s.Host.Open(ctx)
-	if err != nil {
-		return "", errors.Join(err)
-	}
-
-	if opts.LLMProfile != "" {
-		err = s.ModelSocket.Check(ctx, link)
-		if err != nil {
-			return "", errors.Join(err)
-		}
-	}
-
-	disk, err := boot.Prepare(ctx)
-	if err != nil {
-		return "", errors.Join(err)
-	}
-
-	err = s.checkDisk(disk.Folder)
+	ready, err := s.prepare(ctx, opts)
 	if err != nil {
 		return "", err
-	}
-
-	image, err := boot.Resolve(ctx, opts.Image)
-	if err != nil {
-		return "", errors.Join(err)
 	}
 
 	workloadID := rand.Text()
@@ -198,16 +177,16 @@ func (s Service) create(ctx context.Context, opts workload.LocalOptions, command
 
 	start.Profile = opts.LLMProfile
 	start.Spec.Labels = map[string]string{workloadLabel: workloadID}
-	start.Spec.ImageRef = image
+	start.Spec.ImageRef = ready.image
 	start.Spec.Command = command
 	start.Spec.AllowPrivate = slices.Clone(opts.AllowPrivate)
 	start.Spec.Resources.Disks = opts.Disks
 
-	err = DeletionAdvice(workloadID, launch(boot, start))
+	err = DeletionAdvice(workloadID, launch(ready.boot, start))
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
 		return "", fmt.Errorf("stopped while booting: if the log doesn't say why, "+
-			"the image may lack a tool, or check %s: %w", disk.Template, err)
+			"the image may lack a tool, or check %s: %w", ready.disk.Template, err)
 	}
 
 	if err != nil {

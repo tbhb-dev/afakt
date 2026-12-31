@@ -53,13 +53,13 @@ x-afakt-rules:
         shows: Apart from the exception, each `http.Server` in the code sets all four timeouts, and no code uses `http.ListenAndServe` or `http.DefaultServeMux`.
   go-service-007:
     level: must
-    rule: Match each route on both method and exact path, answer an unknown route with 404 and a known route with another method with 405, and cap the request body size. For a browser app, the listener returns the app's page for an unknown path outside its API and its files.
+    rule: Match each route on both method and exact path, answer an unknown route with 404 and a known route with another method with 405, and cap the request body size. For a browser app, return the app's page for a `GET` of any path outside its API and its files, and 405 for another method there.
     reason: A service exposes the routes it declares and can't buffer an unbounded body. Only the app has the list of its own addresses, and can say that one doesn't exist.
     verification:
       - method: inspection
         shows: The pattern of each route has a method and an exact path, a request with another method gets 405, and `http.MaxBytesHandler` or `http.MaxBytesReader` caps each body.
       - method: inspection
-        shows: An unknown path gets 404, except that the listener of a browser app answers one outside its API and its files with the app's page.
+        shows: An unknown path gets 404, also below the paths of a browser app's API and files, whereas outside these two, a `GET` gets the app's page and any other method 405.
   go-service-008:
     level: must
     rule: Read settings once at startup into a typed struct, check them, and fail startup with the name of the invalid setting before the service listens.
@@ -76,7 +76,7 @@ x-afakt-rules:
         shows: The setting for a secret is the path of a file, and no log call or error gets that file's content.
 x-afakt-exceptions:
   - "`go-service-002`: in `afakt server`, `GET /healthz` may also fail if the [fault manager](../../../content/docs/knowledge/engineering/architecture/fdir/watchdog.md#what-it-checks) itself hangs, even though the process runs and can handle a request. This exception is for a plan: `afakt server` doesn't have a fault manager yet. Nothing in the process could react to such a hang. The fault manager is a part of the process there, and not a dependency."
-  - "`go-service-006`: `ReadHeaderTimeout` is enough for a server with long sessions, such as the one for the guest connection. Its peers have to authenticate first, and it limits the number of streams and the size of its buffers."
+  - "`go-service-006`: the server for the guest-supervisor connection in `internal/adapter/inbound/guestconn/session.go` sets only `ReadHeaderTimeout`, because its one session can last as long as the workload runs. The guest has to authenticate first, and the server limits the number of streams and the size of its buffers."
 x-afakt-relations:
   see-also:
     - ../standards.yaml

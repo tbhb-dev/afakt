@@ -23,6 +23,7 @@ type table struct {
 	gone    bool
 	fails   error  // Of the removal.
 	between func() // Somebody else, after the first read.
+	writes  int    // Changes of what people set.
 }
 
 func (t *table) ReadWorker(_ context.Context, ref string) (worker.Record, error) {
@@ -41,7 +42,58 @@ func (t *table) ReadWorker(_ context.Context, ref string) (worker.Record, error)
 
 func (t *table) ListWorkers(context.Context) ([]worker.Record, error) { return nil, nil }
 
-func (t *table) RemoveWorker(_ context.Context, id string, revision uint64) error {
+func (t *table) RemoveWorker(
+	_ context.Context, identifier string, revision uint64, _ bool,
+) (worker.Held, error) {
+	var none worker.Held
+
+	if t.fails != nil {
+		return none, t.fails
+	}
+
+	if t.gone || identifier != t.row.ID || revision != t.row.Revision {
+		return none, worker.ErrStale
+	}
+
+	t.gone = true
+
+	return none, nil
+}
+
+func (t *table) HeldWorkloads(context.Context, string) (worker.Held, error) {
+	var none worker.Held
+
+	return none, nil
+}
+
+func (t *table) SetWorkerLabels(
+	_ context.Context, id string, revision uint64, labels map[string]string,
+) (worker.Record, error) {
+	err := t.write(id, revision)
+	if err != nil {
+		return worker.Record{}, err
+	}
+
+	t.row.UserLabels = labels
+
+	return t.row, nil
+}
+
+func (t *table) SetWorkerUnschedulable(
+	_ context.Context, id string, revision uint64, unschedulable bool,
+) (worker.Record, error) {
+	err := t.write(id, revision)
+	if err != nil {
+		return worker.Record{}, err
+	}
+
+	t.row.Unschedulable = unschedulable
+
+	return t.row, nil
+}
+
+// write runs what every change of the worker does before it writes.
+func (t *table) write(id string, revision uint64) error {
 	if t.fails != nil {
 		return t.fails
 	}
@@ -50,7 +102,8 @@ func (t *table) RemoveWorker(_ context.Context, id string, revision uint64) erro
 		return worker.ErrStale
 	}
 
-	t.gone = true
+	t.writes++
+	t.row.Revision++
 
 	return nil
 }
@@ -61,6 +114,8 @@ func oneWorker() *table {
 
 	return rows
 }
+
+const removedMeanwhile = "removed since the read"
 
 // Safety: only the worker with this ID at this revision goes away.
 func TestRemoveRefused(t *testing.T) {
@@ -79,7 +134,7 @@ func TestRemoveRefused(t *testing.T) {
 		{"changed since the read", "a", "a", 1, func(rows *table) {
 			rows.between = func() { rows.row.Revision = 2 }
 		}, worker.ErrStale},
-		{"removed since the read", "a", "a", 1, func(rows *table) {
+		{removedMeanwhile, "a", "a", 1, func(rows *table) {
 			rows.between = func() { rows.gone = true }
 		}, worker.ErrNotFound},
 		{"the database fails", "a", "a", 1, func(rows *table) {
@@ -94,9 +149,9 @@ func TestRemoveRefused(t *testing.T) {
 		directory := workers.NewDirectory(rows, "dev", workers.New(rows))
 		already := rows.gone
 
-		err := directory.Remove(t.Context(), test.ref, test.id, test.revision)
+		_, err := directory.Remove(t.Context(), test.ref, test.id, test.revision, false)
 		if !errors.Is(err, test.want) ||
-			(rows.gone != already && test.name != "removed since the read") {
+			(rows.gone != already && test.name != removedMeanwhile) {
 			t.Errorf("%s: %v, removed %t", test.name, err, rows.gone)
 		}
 	}
@@ -147,7 +202,7 @@ func TestRemoveEndsReports(t *testing.T) {
 		start := time.Now()
 		ended := startWait(open)
 
-		err := directory.Remove(t.Context(), studio, "a", 1)
+		_, err := directory.Remove(t.Context(), studio, "a", 1, false)
 		if err != nil {
 			t.Fatal(err)
 		}

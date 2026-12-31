@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-Claude Code, Codex, and Antigravity each look for skills in the home folder or the repository. A skill can also run commands. With `none`, `repository_settings` of the [agent spec](agent-spec.md) keeps the skills of a repository out, and [skills that a caller names](../engineering/architecture/agents/spec/index.md#skills) come later.
+Claude Code, Codex, and Antigravity each look for skills in the home folder or the repository. A skill can also run commands. With `none`, `repositorySettings` of the [agent spec](agent-spec.md) keeps the skills of a repository out, and [skills that a caller names](../engineering/architecture/agents/spec/index.md#skills) come later.

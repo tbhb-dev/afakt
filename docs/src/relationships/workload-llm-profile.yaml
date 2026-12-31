@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: LLM profile
+x-afakt-id: 01mb286r8af8rrqgnycdwmt9k9
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/llm-profile.md
+  count: one
+  says: Gives a one-off workload access to models.

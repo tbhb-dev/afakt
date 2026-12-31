@@ -13,14 +13,14 @@ import { malformedException } from "./src/records/exceptions.ts"
 import { COMES_FROM } from "./src/records/target.ts"
 
 const folders = {
-  alarms: "Alarm", requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System", rules: "Rules", objects: "Object", relationships: "Relationship",
+  alarms: "Alarm", events: "Event", requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System", rules: "Rules", objects: "Object", relationships: "Relationship",
   "calls-to-action": "Call to Action", attributes: "Attribute",
 }
 type Doc = Record<string, any>
 
 const partTypes = ["Relationship", "Call to Action", "Attribute"]
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["definitions", "common", "relations", "requirement", "rules", "alarm", "object"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["definitions", "common", "relations", "requirement", "rules", "alarm", "object", "event"].map(name => `docs/cue/${name}.cue`)
 
 const exported = spawnSync(cue, ["export", ...schemas, "-e", "relations"], { encoding: "utf8" })
 assert.equal(exported.status, 0, exported.stderr)
@@ -324,6 +324,18 @@ x-afakt-relations:
   detects: [../faults/example.md]
   handled-by: [../alarms/example.md]
 `
+const event = `type: Event
+title: A workload changed
+description: Its record has another state.
+${id("s")}x-afakt-event-status: approved
+x-afakt-event-type: dev.afakt.workload.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to a workload commits
+x-afakt-event-schema: api/events/v1/change.json
+x-afakt-relations:
+  sent-by: [../systems/server.yaml]
+  read-by: [../systems/server.yaml]
+`
 for (const [source, from, to, want] of [
   [alarm, "", "", undefined],
   [alarm, "  handled-by: [../alarms/example.md]\n", "", /handled-by/],
@@ -334,6 +346,16 @@ for (const [source, from, to, want] of [
   [alarm, "x-afakt-relations:", "x-afakt-alarm-without-fault: Nobody has written the page.\nx-afakt-relations:", /doesn't need this/],
   [alarm, "level: today", "level: summary", /alarm-level/],
   [alarm, "title: A disk is almost full", `title: ${"a".repeat(61)}`, /title/],
+  [event, "", "", undefined],
+  [event, "workload.changed", "workload.updated", /event-type/],
+  [event, "AFAKT_EVENTS", "AFAKT_EXTERNAL_EVENTS", /event-type/],
+  [event, "dev.afakt.workload.changed\nx-afakt-event-stream: AFAKT_EVENTS", "dev.afakt.external.pull.changed\nx-afakt-event-stream: AFAKT_EXTERNAL_EVENTS", undefined],
+  [event, "dev.afakt.workload", "dev.afakt.external.pull", /event-type/],
+  [event, "  sent-by: [../systems/server.yaml]\n", "", /sent-by/],
+  [event, "sent-by: [", "sent-by: [../systems/worker.yaml, ", /sent-by/],
+  [event, "  read-by: [../systems/server.yaml]\n", "", /read-by/],
+  [event, /approved([\s\S]*)x-afakt-event-schema.*\n([\s\S]*) {2}read-by.*\n/, "draft$1$2", undefined],
+  [event, /x-afakt-event-schema.*\n/, "", /event-schema/],
   [requirement, "", "", undefined],
   [requirement, "approved", "stable", /requirement-status/],
   [requirement, /x-afakt-verification:[\s\S]*/, "", /x-afakt-verification/],
@@ -427,7 +449,7 @@ if (recordNames.error) throw recordNames.error
 assert.equal(recordNames.status, 0, recordNames.stderr)
 assert.deepEqual(JSON.parse(recordNames.stdout).sort(), Object.keys(folders).sort())
 const samples = {
-  alarms: alarm, requirements: requirement, constraints: constraint, needs: need, systems: system, rules, objects: object, relationships: relationship,
+  alarms: alarm, events: event, requirements: requirement, constraints: constraint, needs: need, systems: system, rules, objects: object, relationships: relationship,
   "calls-to-action": action, attributes: attribute,
 }
 for (const [folder, source] of Object.entries(samples)) {

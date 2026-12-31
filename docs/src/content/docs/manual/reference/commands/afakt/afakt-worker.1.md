@@ -30,15 +30,31 @@ afakt-worker - start the afakt worker, and see the workers that the server knows
 ```text
 afakt worker [OPTION...]
 afakt worker start [OPTION...]
+afakt worker label NAME KEY=VALUE... KEY-...
 afakt worker list [OPTION...]
+afakt worker cordon NAME
+afakt worker uncordon NAME
 afakt worker remove NAME [OPTION...]
 ```
 
 ## Description
 
-`afakt worker` on its own does the same as [`afakt worker start`](afakt-worker-start.1.md) and takes the same options. [`afakt worker list`](afakt-worker-list.1.md) and [`afakt worker remove`](afakt-worker-remove.1.md) don't run a worker. They ask the server on this computer.
+`afakt worker` on its own does the same as [`afakt worker start`](afakt-worker-start.1.md) and takes the same options. Only those two run a worker. The others send their requests to the server on this computer.
 
 ## Commands
+
+### Run a worker
+
+[`afakt worker start`](afakt-worker-start.1.md)
+: Start the afakt worker.
+
+### Manage workers
+
+[`afakt worker cordon`](afakt-worker-cordon.1.md)
+: Close a worker to new workloads.
+
+[`afakt worker label`](afakt-worker-label.1.md)
+: Set or remove the labels of a worker.
 
 [`afakt worker list`](afakt-worker-list.1.md)
 : List the workers that the server knows.
@@ -46,8 +62,8 @@ afakt worker remove NAME [OPTION...]
 [`afakt worker remove`](afakt-worker-remove.1.md)
 : Remove a worker that doesn't come back.
 
-[`afakt worker start`](afakt-worker-start.1.md)
-: Start the afakt worker.
+[`afakt worker uncordon`](afakt-worker-uncordon.1.md)
+: Open a worker to new workloads again.
 
 ## Options
 
@@ -62,4 +78,4 @@ Anyone who can write to a worker's queue starts an agent on that host with the s
 
 ## See also
 
-[afakt(1)](afakt.1.md), [afakt-worker-list(1)](afakt-worker-list.1.md), [afakt-worker-remove(1)](afakt-worker-remove.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md)
+[afakt(1)](afakt.1.md), [afakt-worker-cordon(1)](afakt-worker-cordon.1.md), [afakt-worker-label(1)](afakt-worker-label.1.md), [afakt-worker-list(1)](afakt-worker-list.1.md), [afakt-worker-remove(1)](afakt-worker-remove.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md), [afakt-worker-uncordon(1)](afakt-worker-uncordon.1.md)

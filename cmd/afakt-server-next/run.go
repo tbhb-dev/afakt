@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"slices"
+
+	"go.tbhb.dev/afakt/internal/httpapi/system"
+	webserver "go.tbhb.dev/afakt/internal/modules/web/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/events"
+	"go.tbhb.dev/afakt/internal/platform/events/relay"
+	"go.tbhb.dev/afakt/internal/platform/health"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/webroutes"
+)
+
+type runner struct {
+	name string
+	done chan struct{}
+	err  error
+}
+
+func startRunner(
+	ctx context.Context, name string, work runnerFunc, early chan<- struct{},
+) *runner {
+	entry := &runner{name: name, done: make(chan struct{}), err: nil}
+
+	go func() {
+		defer close(entry.done)
+
+		entry.err = work(ctx)
+
+		select {
+		case early <- struct{}{}:
+		default:
+		}
+	}()
+
+	return entry
+}
+
+func (r *runner) wait() error {
+	<-r.done
+
+	if r.err == nil {
+		return nil
+	}
+
+	return fmt.Errorf("%s: %w", r.name, r.err)
+}
+
+type listeners struct {
+	api    *httpserver.Server
+	link   *httpserver.Server
+	health *httpserver.Server
+	web    *webserver.Module // It opens no listener without an origin.
+}
+
+type listener interface {
+	Start(ctx context.Context) error
+	Run(ctx context.Context) error
+}
+
+func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
+	proc.Version = cmp.Or(proc.Version, "dev")
+
+	cfg, showVersion, err := load(proc)
+	if errors.Is(err, errHelpShown) {
+		return 0
+	}
+
+	var mode cli.OutputMode
+
+	if err != nil {
+		return cli.Exit(err, proc.Stderr, mode)
+	}
+
+	if showVersion {
+		_, err = fmt.Fprintf(proc.Stdout, "%s %s\n", programName, proc.Version)
+
+		return cli.Exit(errors.Join(err), proc.Stderr, mode)
+	}
+
+	log := newLogger(proc.Stderr, cfg.logLevel, cfg.logFormat)
+
+	err = serve(ctx, log, cfg, proc.Version, proc.LookupEnv, mods)
+
+	return cli.Exit(err, proc.Stderr, mode)
+}
+
+func newLogger(out io.Writer, level slog.Level, format string) *slog.Logger {
+	opts := &slog.HandlerOptions{AddSource: false, Level: level, ReplaceAttr: nil}
+
+	if format == "text" {
+		return slog.New(slog.NewTextHandler(out, opts))
+	}
+
+	return slog.New(slog.NewJSONHandler(out, opts))
+}
+
+func serve(
+	ctx context.Context,
+	log *slog.Logger,
+	cfg serverConfig,
+	version string,
+	lookup func(string) (string, bool),
+	mods moduleSet,
+) error {
+	// Before anything opens, so that a refused address of the web UI stops the start here.
+	webUI, err := newWebUI(log, cfg.web)
+	if err != nil {
+		return err
+	}
+
+	conn, err := connect(ctx, log, cfg, version, lookup, mods.migrations)
+	if err != nil {
+		return err
+	}
+
+	prog, err := build(log, cfg, conn, mods)
+	if err != nil {
+		return errors.Join(err, conn.close())
+	}
+
+	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopReady()
+
+	srv, err := start(ctx, readyCtx, log, cfg, version, conn, prog, webUI)
+	if err != nil {
+		conn.workflows.worker.Stop() // Its activities use the bus.
+		prog.bus.Stop()
+
+		return errors.Join(err, conn.close())
+	}
+
+	return runAndStop(ctx, stopReady, srv, prog, conn)
+}
+
+// start starts the modules, then the server's worker, and opens the listeners.
+func start(
+	ctx, readyCtx context.Context,
+	log *slog.Logger,
+	cfg serverConfig,
+	version string,
+	conn connections,
+	prog *program,
+	webUI *webserver.Module,
+) (listeners, error) {
+	prog.checks.Ready("temporal", conn.workflows.temporal.Healthy)
+
+	started := make([]runnerFunc, 0, len(prog.starts))
+
+	for i, module := range prog.starts {
+		err := module.start(ctx)
+		if err != nil {
+			return listeners{}, errors.Join(
+				fmt.Errorf("start module-%d: %w", i, err),
+				stopStarted(ctx, started),
+			)
+		}
+
+		if module.stop != nil {
+			started = append(started, module.stop)
+		}
+	}
+
+	outbox := events.NewOutbox(conn.db.For("events"))
+	outboxRelay := relay.New(outbox, prog.bus, log)
+
+	err := conn.workflows.start(ctx, log, outboxRelay)
+	if err != nil {
+		return listeners{}, errors.Join(err, stopStarted(ctx, started))
+	}
+
+	srv, err := startListeners(ctx, readyCtx, log, cfg, version, prog, webUI)
+	if err != nil {
+		conn.workflows.worker.Stop() // Its activities call the modules.
+
+		return listeners{}, errors.Join(err, stopStarted(ctx, started))
+	}
+
+	return srv, nil
+}
+
+// stopStarted stops modules whose start succeeded before a later start failed, in
+// reverse order, with a canceled context.
+func stopStarted(ctx context.Context, started []runnerFunc) error {
+	canceled, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	cancel()
+
+	var err error
+
+	for _, stop := range slices.Backward(started) {
+		err = errors.Join(err, stop(canceled))
+	}
+
+	return err
+}
+
+func startListeners(
+	ctx, readyCtx context.Context,
+	log *slog.Logger,
+	cfg serverConfig,
+	version string,
+	prog *program,
+	webUI *webserver.Module,
+) (listeners, error) {
+	healthHandler, err := health.Handler(readyCtx, http.NotFoundHandler(), prog.checks)
+	if err != nil {
+		return listeners{}, fmt.Errorf("build health handler: %w", err)
+	}
+
+	requests, err := registerSystemRoutes(
+		readyCtx, log, version, prog.checks, prog.apiMux, webUI.Routes(),
+	)
+	if err != nil {
+		return listeners{}, err
+	}
+
+	healthMux := http.NewServeMux()
+	healthMux.Handle("GET /healthz", healthHandler)
+	healthMux.Handle("GET /readyz", healthHandler)
+
+	linkLimits := make(map[string]int64, len(prog.linkStreams))
+	for _, pattern := range prog.linkStreams {
+		linkLimits[pattern] = httpserver.NoLimit
+	}
+
+	srv := listeners{
+		api: httpserver.New(log.With("listener", "api"), prog.apiMux, httpserver.Options{
+			Socket:        cfg.apiSocket(),
+			Runtime:       cfg.dataDir,
+			Open:          []string{"GET /api/v1/system/health", "GET /api/v1/system/version"},
+			WhileDraining: []string{"GET /api/v1/system/status"},
+			Requests:      requests,
+		}),
+		link: httpserver.New(log.With("listener", "link"), prog.linkMux, httpserver.Options{
+			Socket:           cfg.linkSocket(),
+			Runtime:          cfg.dataDir,
+			UnencryptedHTTP2: true,
+			BodyLimits:       linkLimits,
+			Streams:          prog.linkStreams,
+		}),
+		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
+			Addresses:  []string{cfg.healthAddress},
+			PortAdvice: "choose another with --health-address",
+			Open:       []string{"GET /healthz", "GET /readyz"},
+		}),
+		web: webUI,
+	}
+
+	err = srv.start(ctx)
+
+	return srv, err
+}
+
+func registerSystemRoutes(
+	readyCtx context.Context,
+	log *slog.Logger,
+	version string,
+	checks *health.Checklist,
+	mux *http.ServeMux,
+	webRoutes webroutes.Registry,
+) (*httpserver.Requests, error) {
+	readiness, err := checks.Readiness(readyCtx)
+	if err != nil {
+		return nil, fmt.Errorf("build readiness check: %w", err)
+	}
+
+	requests := new(httpserver.Requests)
+
+	systemHandler, err := system.New(system.Deps{
+		Log: log.With("api", "system"), Ready: readiness, Version: version,
+		PID: os.Getpid(), Requests: requests,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build system routes: %w", err)
+	}
+
+	systemHandler.RegisterHTTP(mux)
+
+	err = systemHandler.RegisterWeb(webRoutes)
+	if err != nil {
+		return nil, fmt.Errorf("build web routes of the system: %w", err)
+	}
+
+	return requests, nil
+}
+
+func (srv listeners) start(ctx context.Context) error {
+	var started []listener
+
+	for _, entry := range []struct {
+		name string
+		s    listener
+	}{
+		{"api", srv.api},
+		{"link", srv.link},
+		{"health", srv.health},
+		{"web", srv.web},
+	} {
+		err := entry.s.Start(ctx)
+		if err != nil {
+			closeStarted(ctx, started)
+
+			return fmt.Errorf("start %s listener: %w", entry.name, err)
+		}
+
+		started = append(started, entry.s)
+	}
+
+	return nil
+}
+
+// closeStarted closes listeners opened by Start when a later Start fails.
+// Run closes a listener's ports immediately when given a canceled context.
+func closeStarted(ctx context.Context, started []listener) {
+	canceled, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	cancel()
+
+	for _, s := range started {
+		_ = s.Run(canceled)
+	}
+}
+
+// runAndStop runs listeners, modules, and the server's worker until ctx ends or any
+// runner returns, then stops in reverse dependency order: readiness off, API, web, and link
+// listeners drained, worker stopped, modules stopped, health listener stopped, event bus
+// stopped, Temporal stopped, database closed, telemetry flushed, and folder lock
+// released. The worker stops before the modules, because its activities call them.
+func runAndStop(
+	ctx context.Context,
+	stopReady context.CancelFunc,
+	srv listeners,
+	prog *program,
+	conn connections,
+) error {
+	base := context.WithoutCancel(ctx)
+	apiCtx, cancelAPI := context.WithCancel(base)
+	linkCtx, cancelLink := context.WithCancel(base)
+	workCtx, cancelWork := context.WithCancel(base)
+	modCtx, cancelMods := context.WithCancel(base)
+	healthCtx, cancelHealth := context.WithCancel(base)
+
+	early := make(chan struct{}, 1)
+	apiRunner := startRunner(apiCtx, "api", srv.api.Run, early)
+	linkRunner := startRunner(linkCtx, "link", srv.link.Run, early)
+	healthRunner := startRunner(healthCtx, "health", srv.health.Run, early)
+	webRunner := startRunner(apiCtx, "web", srv.web.Run, early) // It drains with the API.
+	workRunner := startRunner(workCtx, "temporal-worker", conn.workflows.worker.Run, early)
+
+	modRunners := make([]*runner, 0, len(prog.modules))
+	for i, fn := range prog.modules {
+		modRunners = append(
+			modRunners, startRunner(modCtx, fmt.Sprintf("module-%d", i), fn, early),
+		)
+	}
+
+	select {
+	case <-ctx.Done():
+	case <-early:
+	}
+
+	stopReady()
+	cancelAPI()
+	cancelLink()
+
+	runErr := errors.Join(apiRunner.wait(), webRunner.wait(), linkRunner.wait())
+
+	cancelWork()
+
+	runErr = errors.Join(runErr, workRunner.wait())
+
+	cancelMods()
+
+	for _, mod := range modRunners {
+		runErr = errors.Join(runErr, mod.wait())
+	}
+
+	cancelHealth()
+
+	runErr = errors.Join(runErr, healthRunner.wait())
+
+	prog.bus.Stop()
+
+	return errors.Join(runErr, conn.close())
+}

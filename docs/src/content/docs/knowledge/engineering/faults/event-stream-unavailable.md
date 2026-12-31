@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: NATS can't keep the stream for external events
-description: The server can't set up the stream at its start, and runs without it until a restart.
+description: The server can't set up the stream at its start, and refuses webhooks with 503 until a restart.
 x-afakt-id: 01maz6z6n4fmktcfzatpa8dsf2
 x-afakt-fault-status: draft
 generated:
@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: start
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 1
+x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: internal/bootstrap/server/server_internal_test.go#TestServerStartsWithoutStream
@@ -26,19 +26,25 @@ x-afakt-code:
     names: [EnsureStreams, Report, ensureExternal, streamError]
   - file: internal/bootstrap/server/server.go
     names: [ensureStreams, natsFolder]
+  - file: internal/adapter/outbound/nats/external.go
+    names: [PublishExternal]
+  - file: internal/adapter/inbound/webhook/github.go
+    names: [GitHub]
 ---
 
 # NATS can't keep the stream for external events
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 1 | 2 | 2 | Reproduced | Real service |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service |
 
 At its start, the server creates the stream `AFAKT_EXTERNAL_EVENTS` in NATS, or brings its settings up to date. NATS can refuse that, or not answer.
 
 ## Effect
 
-The server starts, does its other work, and answers 200 on `/readyz`. Severity is 1, because afakt doesn't publish to the stream yet, so nobody loses an event today. That changes with the webhook receiver. A server that never had the stream has no place for events from outside, such as webhooks from GitHub, until a later start creates it. An update can fail too. The stream from an earlier start then stays, with its old settings.
+The server starts, does its other work, and answers 200 on `/readyz`. A server that never had the stream has no place for events from outside until a later start creates it. It answers each signed `pull_request` webhook with 503, and GitHub doesn't send that one again by itself. Somebody can [ask GitHub for it again](https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks) within three days. An update can fail too. The stream from an earlier start then stays, with its old settings.
+
+Severity is 2, because webhooks stop becoming events until a person acts. afakt doesn't read the events yet, so people keep their work and results. With the first reader, the scores need another look.
 
 ## Cause
 
@@ -67,7 +73,7 @@ The server logs `the stream for external events isn't set up: webhooks may not b
 
 ### What afakt does
 
-It logs the error and runs without trying again. If JetStream itself is off, this one report covers both the stream and the [store for workload content](content-store-unavailable.md). Otherwise the server still tries to open the store. If NATS answers no request while the server starts, although the connection itself works, the server waits five seconds for the stream and another five for the store before it goes on. Both messages are then in the log. The start takes about 10 seconds longer. `/readyz` can still show `"nats":true`, because it only pings NATS. It never asks for more copies of a stream that exists.
+It logs the error and runs without trying again. For each signed `pull_request` webhook, it logs `can't publish the event of a webhook`, with the delivery ID and an `error` such as `publish to AFAKT_EXTERNAL_EVENTS: no response from stream`. If JetStream itself is off, this one report covers both the stream and the [store for workload content](content-store-unavailable.md). Otherwise the server still tries to open the store. If NATS answers no request while the server starts, although the connection itself works, the server waits five seconds for the stream and another five for the store before it goes on. Both messages are then in the log. The start takes about 10 seconds longer. `/readyz` can still show `"nats":true`, because it only pings NATS. It never asks for more copies of a stream that exists.
 
 ### What to do
 
@@ -79,4 +85,4 @@ If the built-in NATS can't sync a message to disk, it refuses later messages in 
 
 ### Not built yet
 
-Nobody has decided whether the server should try again without a restart, or whether `/readyz` should show this.
+Nobody has decided whether the server should [try again without a restart](https://github.com/tbhb-dev/afakt/issues/2520), or whether `/readyz` should show this.

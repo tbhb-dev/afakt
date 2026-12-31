@@ -52,6 +52,10 @@ type boot struct {
 	//exhaustruct:optional
 	Model *Model `json:"model,omitempty"` // Nil without an LLM profile.
 	//exhaustruct:optional
+	Managed bool `json:"managed,omitempty"` // A workload from the server, not a local one.
+	//exhaustruct:optional
+	records *recorder // The supervisor's, for a managed one.
+	//exhaustruct:optional
 	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
 }
 

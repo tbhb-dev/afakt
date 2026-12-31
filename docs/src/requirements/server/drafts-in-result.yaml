@@ -5,19 +5,18 @@ tags:
 x-afakt-id: 01maynsbfwevvr04ntjw5s346g
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a launch ends
   system: server
-  shall: keep a copy of each declared draft in the launch's result, with its SHA-256 and whether this launch changed it
-x-afakt-reason: The drafts of earlier launches stay in `/output`, and a caller has to tell which ones this launch wrote.
+  shall: record with each message of a conversation the output of the turn that answered it
+x-afakt-reason: A workflow that sent a message could otherwise take an older output for its answer.
 x-afakt-relations:
   derived-from:
     - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
-  changed-and-kept:
+  two-turns:
     method: test
     level: whole
-    shows: A launch changes one of two declared drafts. Its result has both, and marks only that one as changed.
-  later-change:
+    shows: When one message follows another, each has the results of its own turn, and the second turn doesn't change the output of the first message.
+  pending:
     method: test
     level: part
-    shows: A later launch changes a draft. The copy in the earlier launch's result doesn't change.
+    shows: While the second turn runs, the workload's output is `Pending` with a higher number, and it has nothing from the first turn.

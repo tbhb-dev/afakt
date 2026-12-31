@@ -51,7 +51,7 @@ x-afakt-rules:
   go-testing-007:
     level: must
     rule: Give each external parser or decoder a native Go fuzz target with valid and malformed seeds checked into `testdata/fuzz`.
-    reason: Affected tests run the seed corpus, and a nightly job on `main` looks for new inputs, one minute for each target.
+    reason: Affected tests run the seed corpus. A nightly job on Linux looks for new inputs, one minute for each target that isn't in a test file for macOS or Windows.
     verification:
       - method: inspection
         shows: Each parser or decoder of outside input has a `Fuzz` function, with at least one valid and one malformed seed in its folder under `testdata/fuzz/`.

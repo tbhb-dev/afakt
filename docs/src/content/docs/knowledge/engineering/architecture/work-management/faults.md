@@ -24,7 +24,7 @@ Everything on this page is a proposal.
 
 Work often takes a detour, and the model has a place for each one:
 
-- a failed check, a failed [merge](pulls.md#merges), or the verdict `changes-requested`,
+- a failed check, a failed [merge](pulls.md#merges), or the verdict `ChangesRequested`,
 - a [question](questions.md) without an answer,
 - a change to the same record on both sides, where [one side has the last word](../project-management/integrations.md#what-afakt-syncs),
 - a pull that somebody merges on the forge without the verdicts that it needs.
@@ -39,7 +39,7 @@ The scores use the scale from [How to write a fault page](../../../processes/fau
 
 | Fault | Effect | What shows it | Response | Score |
 | --- | --- | --- | --- | --- |
-| An outside system refuses the credentials | Syncing stops, and no merge starts until the operator has new ones | The refusal of a call | Stop the calls and [tell the operator](../../../../../../requirements/server/integration-service/refused-credentials.yaml) | 2 × 3 = 6 |
+| An outside system refuses the credentials | Syncing stops, and no merge starts until a call with them works again | The refusal of a call | Stop the calls, apart from a try every ten minutes, and [tell the operator](../../../../../../requirements/server/integration-service/refused-credentials.yaml) | 2 × 3 = 6 |
 | An outside system doesn't answer | Merges have to wait, and other work goes on | Failed calls | [Keep the changes](../../../../../../requirements/server/integration-service/outside-system-down.yaml), and try again | 1 × 3 = 3 |
 | The forge refuses more calls for now | Changes arrive there later | A refusal, often with a time in it | Wait until that time. Without one, wait a minute, and longer after each refusal | 1 × 3 = 3 |
 | An event never arrives | A record is out of date, and work waits for something that has happened | The regular comparison | [Bring in the change](../../../../../../requirements/server/integration-service/missed-events.yaml) | 1 × 4 = 4 |
@@ -53,6 +53,8 @@ The scores use the scale from [How to write a fault page](../../../processes/fau
 | A launch ends without a result | The subject still needs the work | The end of the launch | [Show the failure](../../../../../../requirements/server/work-service/launches-of-a-record.yaml), and let the next launch start | 1 × 3 = 3 |
 | Every launch for a subject fails in the same way | The work stops, and each try costs something | Failures in a row | Stop at a [limit](#open-questions), and ask the operator | 2 × 3 = 6 |
 | afakt stops taking the next step | All work stands still, and no wait ever gets late | A [detector](../fdir/detectors.md) outside the work service. The last look at all waits is more than 10 minutes old | Start that part again, and then raise an alarm | 3 × 2 = 6 |
+| A change to a record doesn't get a revision | An old state of the record is wrong, and nothing says so | The revisions don't add up to the record | [Store both together](../../../../../../requirements/server/work-service/keep-revisions.yaml), and compare them in tests | 3 × 1 = 3 |
+| Somebody edits a long text again and again | Its old texts fill the disk | The size of the old texts of a record | [Remove the oldest ones](../../../../../../requirements/server/work-service/history-text-limit.yaml) | 2 × 2 = 4 |
 
 ## Alarms
 
@@ -60,7 +62,7 @@ An alarm is for a problem that afakt couldn't fix, and that [somebody has to sol
 
 | Alarm | Level | Goes off for | Ends when | If nobody acts |
 | --- | --- | --- | --- | --- |
-| An outside system refuses afakt's credentials | Today. The agent passes it on at once, because only the operator can sign in | Refused credentials | A call with the credentials of that integration succeeds | Changes from that system stop, and merges there have to wait |
+| An outside system refuses afakt's credentials | Today. The agent passes it on at once, because only the operator can sign in | Refused credentials | A call for that provider or connection succeeds | Changes from that system stop, and merges there have to wait |
 | afakt can't compare a project with its forge | Today, for an agent first | A comparison that fails again and again, although the forge answers | A comparison finishes | Pulls in afakt get more and more out of date, and work waits for something that has happened |
 | Work doesn't go on | Today, for an agent first | A last look at the waits that's more than 10 minutes old, even after a restart of that part | A look at all waits finishes | All work stands still, and no screen says why |
 

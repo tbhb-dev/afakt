@@ -17,6 +17,12 @@ const ErrWorkerNoLaunches Error = "named workers on Linux report, but take no la
 
 var workerName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
+// Locks is what one look at the locks of a worker's slot found.
+type Locks struct {
+	Held   []string // The workload of each lock that a supervisor holds.
+	Unread error    // Why a lock couldn't be read or tried.
+}
+
 // ValidWorkerName reports whether name matches the worker name syntax.
 func ValidWorkerName(name string) bool { return workerName.MatchString(name) }
 

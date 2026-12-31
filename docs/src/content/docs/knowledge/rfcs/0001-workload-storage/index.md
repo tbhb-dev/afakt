@@ -57,15 +57,19 @@ Probably, an overlay writes to its upper folder with the rights of root, who mou
 
 **Nothing that a container can write shares a disk with what the guest needs** to run the next command. Moving only `/tmp` and `/var/tmp` isn't enough. A writable root, Docker's images, and command output can fill the same disk.
 
-| Disk | What's on it | Size | Kept when a workload parks |
+| Disk | What's on it | Size | Kept for the next instance |
 | --- | --- | --- | --- |
-| **System** (new) | The guest's `/tmp`, `/run`, and system changes, the records of containerd, and command output | Fixed, 2 GiB | No |
-| Scratch | Container roots, `/tmp`, `/var/tmp`, scratch volumes, Docker's data, and unpacked images | Configurable | No |
-| Workspace | `/workspace` and `/output` | Configurable | Yes |
+| **System** (new) | The guest's `/tmp`, `/run`, and system changes, the records of containerd, and command output | Fixed, 2 GiB | No. It belongs to the guest |
+| Scratch | Container roots, `/tmp`, `/var/tmp`, scratch volumes, Docker's data, and unpacked images | Configurable | Yes |
+| Workspace | `/workspace` | Configurable | Yes |
 | Home | The home folder | Configurable | Yes |
+| Input (optional) | `/mnt/workload/input` | As large as the inputs need | No. It belongs to the instance |
+| Output (optional) | `/mnt/workload/output` | `output.maxSizeBytes` | Yes |
+
+A disk that's kept belongs to the workload. The [stages of an idle conversation](../../engineering/architecture/workloads/instances.md#idle-conversations) say how long a worker keeps it, and [stored copies](../../engineering/architecture/workloads/storage.md#stored-copies) how the server keeps it.
 
 - **Command output needs two limits:** one for each command, and one for the total. Containers produce it, and the guest stores it on the system disk (tbhb-dev/afakt#629).
-- **`/input` and `/context` go on the system disk.** Root writes them before each launch, and a full scratch disk would block that.
+- **[Input](../../engineering/architecture/workloads/input-output.md#input) has a disk of its own.** Each instance gets it anew, and a full scratch disk can't block that.
 - **`/tmp` and `/var/tmp` become folders of their own on scratch.** They're then plain ext4 mounts and not part of an overlay. The reserve works there.
 
 **When a disk is full:**

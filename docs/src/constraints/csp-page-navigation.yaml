@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://www.w3.org/TR/CSP3/#directives-navigation
+    title: Content Security Policy Level 3, section 6.4
+x-afakt-id: 01mb1byvy5fvs8q06xr4ycspya
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: The Content Security Policy standard
+  fact: doesn't provide a rule for where a page's own scripts and links can move the page
+x-afakt-consequence: A page with the strictest policy can still open another site in its own tab, with data in the address. Chromium 160, Firefox 162, and WebKit 27.2 did so in a test on Linux. Inside a frame, the policy of the page around it decides, and all three browsers then refused the move.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A new version of the standard

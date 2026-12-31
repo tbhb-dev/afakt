@@ -12,6 +12,7 @@ go_library(
         "bus.go",
         "content.go",
         "doc.go",
+        "external.go",
         "messages.go",
         "objects.go",
         "streams.go",
@@ -19,7 +20,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/nats",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//api/events/v1",
         "//internal/app/workload/content",
+        "//internal/domain/event",
         "//internal/domain/workload",
         "//internal/support/faults",
         "//vendor/github.com/nats-io/nats.go:nats_go",
@@ -33,6 +36,7 @@ go_test(
     srcs = [
         "bus_test.go",
         "objects_internal_test.go",
+        "reconnect_internal_test.go",
         "streams_internal_test.go",
     ],
     embed = [":nats"],

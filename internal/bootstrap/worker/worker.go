@@ -10,8 +10,8 @@ import (
 	"log/slog"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker/agentlaunches"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/hostresources"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/workeridentity"
@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
@@ -41,7 +42,7 @@ func run(
 		own := log.With("service", "worker", "source", cfg.Source)
 
 		if cfg.WorkerName == "" {
-			err := httpapi.Serve(ctx, own, cfg.Port)
+			err := health.Serve(ctx, own, cfg.Port)
 			if err != nil {
 				return fmt.Errorf("worker: %w", err)
 			}
@@ -60,20 +61,24 @@ func run(
 			return workeridentity.Open(ctx, own, paths.State)
 		}
 
-		return temporalworker.Run(ctx, log, connect(ctx, lookup, platform, cfg, own),
+		opts, gate, _ := connect(ctx, lookup, platform, cfg, own)
+
+		return temporalworker.Run(ctx, opts,
 			func(ctx context.Context) error {
-				health := func() error { return httpapi.Serve(ctx, own, cfg.Port) }
+				probes := func() error { return health.Serve(ctx, own, cfg.Port) }
 
 				var reserve worker.Resources
 
 				reserve.CPUs, reserve.MemoryBytes = cfg.Worker.ReservedCPUs, cfg.Worker.ReservedBytes
+				server := link(ctx, lookup)
 				reporter := workerreport.Reporter{
 					Name: cfg.WorkerName, Version: cfg.Version, Platform: platform,
 					Reserve: reserve, Open: open,
-					Host: hostresources.Host{}, Sender: link(ctx, lookup),
+					Host: hostresources.Host{}, Sender: server, Busy: gate.Busy,
+					Folders: localworkload.Server(lookup), Ends: server,
 				}
 
-				return serve(ctx, own, reporter, health)
+				return serve(ctx, own, reporter, probes)
 			})
 	}
 }
@@ -81,7 +86,7 @@ func run(
 // serve reports beside the health check, and waits for the last report before
 // Temporal stops its poller.
 func serve(
-	ctx context.Context, log *slog.Logger, reporter workerreport.Reporter, health func() error,
+	ctx context.Context, log *slog.Logger, reporter workerreport.Reporter, probes func() error,
 ) error {
 	reporting, cancel := context.WithCancel(ctx)
 
@@ -89,7 +94,7 @@ func serve(
 
 	group.Go(func() { reporter.Run(reporting, log) })
 
-	err := health()
+	err := probes()
 
 	cancel()
 
@@ -98,28 +103,31 @@ func serve(
 	return err
 }
 
-// connect joins the parts of a worker that runs its launches as local workloads.
+// connect joins the parts of a worker that runs its launches as local workloads. It
+// also returns the gate of the worker's slot, which the reports ask too, and the harness,
+// whose run a test replaces.
 func connect(
 	ctx context.Context,
 	lookup func(string) (string, bool),
 	platform string,
 	cfg config.Config,
 	log *slog.Logger,
-) temporalworker.Options {
+) (temporalworker.Options, *app.Gate, *activities.AgentHarness) {
 	workloads, here := localworkload.New(lookup, nil, nil)
 	client := link(ctx, lookup)
 	runner := agent.Runner{
 		Run: workloads.RunMain, View: workloads.View, Repository: client.LaunchRepository, Log: log,
 	}
 
+	harness := &activities.AgentHarness{Worker: cfg.WorkerName, Run: runner.Launch, Beat: 0}
+	// The starts from the server that the folders still have take the slot too.
+	gate := app.NewGate(app.Slots{here, localworkload.Server(lookup)}, platform, log)
+
 	return temporalworker.Options{
 		Name: cfg.WorkerName, Version: cfg.Version,
 		Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
-		Slot: app.WorkerSlot{Slot: here, Platform: platform},
-		Log:  log, Harness: &activities.AgentHarness{
-			Worker: cfg.WorkerName, Run: runner.Launch, Beat: 0,
-		},
-	}
+		Gate: gate, Log: log, Work: agentlaunches.Work(harness),
+	}, gate, harness
 }
 
 func link(ctx context.Context, lookup func(string) (string, bool)) *serverapi.Client {

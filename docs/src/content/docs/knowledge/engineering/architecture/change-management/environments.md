@@ -97,7 +97,7 @@ A library can still have changes. When the credential for its package registry e
 2. Argo CD brings the release in, and the check passes. This deployment is `running`, and the one before it has `ended`.
 3. Because it worked there, the release also gets into the channel that production follows. That starts a second change.
 4. In production, one request in twenty fails. The attempt puts the earlier release back, whose checks pass. The new deployment is `failed`, and the attempt is `undone`.
-5. An agent for `prepare` reads the results. Another try would fail too, so it writes a `defect` and drops the change. The next release has the fix, and gets a change of its own.
+5. An agent for `prepare` reads the results. Another try would fail too, so it writes a `Defect` and drops the change. The next release has the fix, and gets a change of its own.
 
 **A failed release doesn't go anywhere else.** If other environments wait for it, such as those of other customers, their changes don't start. Environments that follow the same channel get a release one after the other. A bad one stops at the first.
 
@@ -110,7 +110,7 @@ Often, files in a repository say how an environment should look, and a program s
 - **A question to the operator comes before the merge,** because the program doesn't wait for one afterward.
 - **The merge waits for its turn at the target,** like the start of an attempt. Otherwise, the program would apply the files while something else is under way there. A pull that's a step or a way back of the attempt at that target doesn't wait.
 - **For a new release, the change comes first.** One of its steps is a pull that edits the version. It needs a verdict, like any other pull.
-- **A hold on the target also keeps new pulls from merging.** A pull can still merge if it's for an incident, or if it's a step of a running attempt or of its way back.
+- **A hold on the target also keeps new pulls from merging.** A pull can still merge if it's for an incident and afakt [has saved the logs](../incident-management/workflows/incident/steps.md#evidence-before-a-step), or if it's a step of a running attempt or of its way back.
 - **The way back doesn't wait for a pull.** The program stops applying the files, and the earlier state comes back at once. A pull with its verdict then corrects the files, and the attempt isn't over before that.
 
 ## Changes to the same target

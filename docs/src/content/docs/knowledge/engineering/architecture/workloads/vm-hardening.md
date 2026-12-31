@@ -57,7 +57,7 @@ A guest that controls the proxy or the hypervisor process must not be able to do
 | 2 | Reach another workload: its processes, sockets, disks, or virtual machine | Sandbox | Sandbox. Linux depends on the sandbox alone, see [Isolation levels](#isolation-levels) |
 | 3 | Reach the worker's credentials, the keychain, or another service of the host | Sandbox | Sandbox |
 | 4 | Connect to an address that the network rules deny | The supervisor makes every connection | Has no network |
-| 5 | Copy a key that's useful elsewhere or later, or use the supervisor connection from another host | Has only keys for this boot, and not the certificate of the supervisor | Has none. Its guest has the key for the guest connection |
+| 5 | Copy a key that's useful elsewhere or later, or use the supervisor-server connection from another host | Has only keys for this boot, and not the certificate of the supervisor | Has none. Its guest has the key for the guest-proxy connection |
 | 6 | Start a program, or live longer than its workload | Sandbox, and the supervisor ends it. One gap on macOS | The same, without the gap |
 | 7 | Stop, delay, or undo a destroy or a quarantine | The supervisor doesn't ask it | The same |
 | 8 | Use more memory or processes than its limit | Limits of the system. Threads have none on macOS and Windows | Limits on Linux. Elsewhere, the size of the machine |
@@ -93,7 +93,7 @@ No layer inside the guest is in this list. The guest's own hardening catches acc
 | Device | Purpose |
 | --- | --- |
 | Disks | See [VM disks](vm-disks.md). Those that the guest shouldn't change are read-only in the hypervisor, not only in the guest |
-| Socket (`vsock`, or a Hyper-V socket) | The connection to the host, the guest connection |
+| Socket (`vsock`, or a Hyper-V socket) | The connection to the host, the guest-proxy connection |
 | Random numbers | A good start for the guest's random number generator |
 | Serial console | From the guest to the log, with a limit. The host never sends anything there |
 | USB controller, on macOS only | Disks that arrive after the boot, if there are any |
@@ -101,7 +101,7 @@ No layer inside the guest is in this list. The guest's own hardening catches acc
 
 **There's no** network interface, shared folder, display, sound, clipboard, or memory balloon. The reasons for excluding the network interface and shared folder are below:
 
-- **No network interface.** Everything goes through the guest connection, so there's one place for the rules, and one place to cut the workload off. A guest that turns off its own firewall still can't send a packet.
+- **No network interface.** Everything goes through the guest-proxy connection, so there's one place for the rules, and one place to cut the workload off. A guest that turns off its own firewall still can't send a packet.
 - **No shared folder.** File sharing is a large interface that gives the guest names and paths of the host. On Hyper-V, it even works with the rights of the system. Files travel through calls and disks instead.
 
 **The host never mounts or reads a disk that a guest wrote,** because a crafted file system can attack the kernel that mounts it. Archives and patches work the same way: the host counts and hashes the bytes. Where somebody has to look inside, a program without rights or another virtual machine does it.
@@ -132,7 +132,7 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 | It has | It doesn't have |
 | --- | --- |
 | Pipes to the supervisor | Files, sockets, or a way to open one |
-| The key of the host certificate of the guest connection, for this boot. The [launch token](network-credentials.md#a-model-request) of a running launch, for 5 minutes (proposed) | The key of the supervisor's certificate, the control key |
+| The key of the host certificate of the guest-proxy connection, for this boot. The [launch token](network-credentials.md#a-model-request) of a running launch, for 5 minutes (proposed) | The key of the supervisor's certificate, the control key |
 | Memory up to its limit | A way to start a program |
 | A clock and random numbers | A list of the processes on the host, or their arguments |
 
@@ -148,10 +148,10 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 
 The supervisor starts the virtual machine and connects to the network. It has the keys as well. Those rights belong to the supervisor alone. For its protection, the supervisor never interprets anything from the guest.
 
-- **From the proxy, it takes a small, fixed set of messages,** each with a size limit. It checks every name, address, and size as if the guest had written it, because the guest might have. A message that isn't in the set ends the workload.
+- **From the proxy, it takes a small, fixed set of messages,** each with a size limit. It checks every name, address, and size as if the guest had written it, because the guest might have. A message that isn't in the set ends the instance.
 - **It picks the file names.** For logs and saved state, the proxy sends contents, and never a path. Each file has a limit.
 - **It decides about time.** The lease, the limits, and the quarantine flag are in its memory and on its disk. A compromised proxy can't extend its workload's life.
-- **It starts only the proxy,** and on Linux the hypervisor process. The worker, or `afakt` with `--local`, downloads the images and checks their signatures before the supervisor starts.
+- **It starts only the proxy,** and on Linux the hypervisor process. The worker downloads the images and checks their signatures before the supervisor starts.
 - **It has a sandbox too, where tests have covered one.** On macOS, a profile limits it to the workload's folder and the network. On Windows, it's an ordinary account without rights over virtual machines, once the [service](windows-vmm.md) exists. On Linux, it has a systemd unit with limits, and a Landlock layer can follow.
 
 ### Control socket
@@ -174,9 +174,8 @@ The orders only come through the control socket. They never come through the con
 
 `afakt workload exec`, `shell`, `logs`, and the messages of `run` show text that a guest wrote. The command runs with all the rights of the person, so it's a target too:
 
-- **It reads a small, fixed format** from the supervisor, with a limit on each message, and a fuzz test covers the code. It never sees the guest connection.
+- **It reads a small, fixed format** from the supervisor, with a limit on each message, and a fuzz test covers the code. It never sees the guest-proxy connection.
 - **It replaces control characters** in the output of `exec` and `logs` when that goes to a terminal, and always in names and error messages (proposed). A terminal runs commands in the text that it shows, such as those that change its title or its clipboard. `shell` and `attach` pass everything through, because programs with a full screen need it.
-- **On Windows, it refuses to run from an administrator's shell.** Only `create` and `start` accept `AFAKT_ALLOW_ELEVATED=1` to allow it, for throwaway machines (proposed for `start`). `run`, `exec`, `shell`, `logs`, and `start -a` always refuse.
 
 ## Operating systems
 
@@ -212,13 +211,11 @@ Isolation between two workloads differs by system. afakt reports the level:
 | --- | --- | --- |
 | `full` | macOS. Windows with the service | The system confines each machine by itself. On macOS, that would be the user's account. On Windows, it's an account that only has this machine's files |
 | `shared user` | Linux | Every other virtual machine on the host, because they all run as the same user |
-| `Hyper-V group` | Windows, first iteration, `--local` only | From the hypervisor process, the same as `full`. But the supervisor, and every other program of this person, controls all virtual machines, and in effect every file |
-| `elevated` | Windows, from an administrator's shell with the variable | The same, from a supervisor with an administrator's rights |
+| `Hyper-V group` | Windows, first iteration | From the hypervisor process, the same as `full`. But the supervisor, and every other program of this account, controls all virtual machines, and in effect every file |
 
 - **A level never drops without notice.** If a part is missing, the workload can't start and the message identifies the part.
-- **A worker needs `full` on macOS and Windows,** and `shared user` on Linux.
-- **`--local` prints the level at each start,** and the workload's record has it. `view` shows it.
-- **There's one exception for `--local` on Linux.** Without a systemd manager for the user, the workload runs without limits on memory and tasks. `afakt` prints that exception.
+- **A worker needs `full` on macOS,** `shared user` on Linux, and `Hyper-V group` on Windows in the first iteration. On Windows, it needs `full` once the service exists.
+- **The worker reports the level,** and the instance's record has it. `view` shows it. When a workload starts on a Windows worker at the `Hyper-V group` level, `create` says that the worker's account controls every virtual machine on its computer.
 
 **A person's own machine is a special case.** A worker's account runs nothing but afakt. The account of a person also has their browser, their mail, and their keys. If a guest breaks out of everything there, it has access to each of those. More depends on the same layers, which still have to hold.
 
@@ -245,7 +242,7 @@ The test in CI records these gaps as acceptable:
 | Gap | System | Why it's acceptable |
 | --- | --- | --- |
 | A compromised proxy can start any number of threads | macOS, Windows | Neither system has a limit for one process. Its memory limit ends it at some point. With 1,000 threads, timers of other programs were 1 ms late at most |
-| A compromised proxy can keep running after the supervisor ends | macOS | It has no connection left, and uses up to 256 MiB. The worker, or the next `afakt` command, ends it |
+| A compromised proxy can keep running after the supervisor ends | macOS | It has no connection left, and uses up to 256 MiB. The worker ends it |
 | The proxy can read some system files, and write to its own folder for temporary files | Windows | They have no secrets. The supervisor deletes the folder after the virtual machine ends |
 | Apple has deprecated the sandbox interface | macOS | Apple's supported one is too weak. [macOS](macos-vmm.md) has the comparison and the plan if Apple removes it |
 | A compromised hypervisor process can start itself again, and write files next to its sockets | Linux | It can't run them, and doesn't gain any rights |
@@ -282,7 +279,7 @@ Prototypes in place of afakt's programs went through this list. Across all three
 **Other tests that have to pass:**
 
 - **A supervisor that hangs.** A test program stops it, and the worker has to forcibly end it after 1 second. The virtual machine ends within 5 seconds, in 20 of 20 tries. This one matters most, because it works whatever the cause is.
-- **A destroy during the boot,** and one while the guest floods the guest connection.
+- **A destroy during the boot,** and one while the guest floods the guest-proxy connection.
 - **The messages between proxy and supervisor.** A fuzz test sends the supervisor random ones for an hour.
 - **Names and addresses from a hostile name server,** which the supervisor has to handle when it looks up a name.
 
@@ -304,7 +301,7 @@ Prototypes in place of afakt's programs went through this list. Across all three
 
 ## In the first iteration
 
-macOS and Linux run local workloads. [Virtual machine process](../../security/zones/virtual-machine-process.md) and the pages around it describe today's protection.
+On `main`, macOS and Linux run local workloads. [Virtual machine process](../../security/zones/virtual-machine-process.md) and the pages around it describe today's protection.
 
 | Topic | Now |
 | --- | --- |
@@ -318,4 +315,4 @@ macOS and Linux run local workloads. [Virtual machine process](../../security/zo
 | Output | `exec` passes on control characters. There's no `logs` yet |
 | The hostile test | CI runs one on Linux, in place of the hypervisor process. There's none for the proxy, and none on macOS or Windows |
 
-The split into supervisor and proxy comes with the new guest connection, and before Linux and Windows get code of their own for it. Until the test passes, only run code in a workload that you'd accept in your own account.
+The split into supervisor and proxy comes with the new guest-proxy connection, and before Linux and Windows get code of their own for it. Until the test passes, only run code in a workload that you'd accept in your own account.

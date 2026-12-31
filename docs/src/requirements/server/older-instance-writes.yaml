@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppxteph9zvcxzwc28cx9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a write arrives for an instance that's older than the workload's newest one
+  system: server
+  shall: refuse it
+x-afakt-reason: A machine that the server replaced may still run, and could overwrite the results of the newer one.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  late-status:
+    method: test
+    level: part
+    shows: After the server created instance 2, a status report and an upload of files with number 1 have no effect.

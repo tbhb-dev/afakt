@@ -118,7 +118,7 @@ func TestOutputRoute(t *testing.T) {
 	}
 
 	code, body := post(fake, sent)
-	if code != http.StatusOK || body != `{"next_offset":10,"stop":true}` || fake.body != "bytes" ||
+	if code != http.StatusOK || body != `{"nextOffset":10,"stop":true}` || fake.body != "bytes" ||
 		fake.part.StartID != partStart || fake.part.WorkerID != partWorker || fake.part.Offset != 5 {
 		t.Errorf("got %d %s for %+v", code, body, fake.part)
 	}
@@ -127,14 +127,14 @@ func TestOutputRoute(t *testing.T) {
 		status int
 		err    error
 	}{
-		"not-found":                 {http.StatusNotFound, workload.ErrNotFound},
+		codeNotFound:                {http.StatusNotFound, workload.ErrNotFound},
 		"output-not-accepted":       {http.StatusConflict, workload.ErrOutputRefused},
 		"output-conflict":           {http.StatusConflict, workload.ErrOutputConflict},
 		"content-size-mismatch":     {http.StatusBadRequest, workload.ErrContentSize},
 		"content-digest-mismatch":   {http.StatusBadRequest, workload.ErrContentDigest},
 		"content-store-full":        {http.StatusInsufficientStorage, workload.ErrContentStoreFull},
 		"content-store-unavailable": {http.StatusServiceUnavailable, workload.ErrContentStoreUnavailable},
-		"database-unavailable":      {http.StatusServiceUnavailable, context.DeadlineExceeded},
+		codeNoDatabase:              {http.StatusServiceUnavailable, context.DeadlineExceeded},
 	} {
 		fake.err = row.err
 		checkRefused(t, row.status, want, func() (int, string) { return post(fake, sent) })

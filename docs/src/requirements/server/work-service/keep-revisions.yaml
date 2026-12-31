@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb23qdvjf65vtkmhz5jnz1z2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: work service
+  shall: keep each change to a record of work or project management as a revision, with its author, time, reason, and new values
+x-afakt-reason: Without it, nobody can say what a record said when somebody approved or built it.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  each-kind:
+    method: test
+    level: part
+    shows: A change to a record of each kind adds a revision. The revisions from 1 to the last one add up to the record.
+  failed-change:
+    method: test
+    level: part
+    shows: A change that fails doesn't add a revision.

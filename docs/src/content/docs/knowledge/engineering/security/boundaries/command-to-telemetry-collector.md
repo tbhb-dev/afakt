@@ -6,7 +6,7 @@ sidebar:
 description: "Records of the calls to an image registry, if the user chose a collector."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-30"
 x-afakt-id: 01map2p80heaz8q4zfq2sp4wpf
 x-afakt-label: TB11
 x-afakt-relations:
@@ -22,18 +22,15 @@ x-afakt-relations:
 
 From [Z3](../zones/user-account.md) to [Z8](../zones/telemetry-collector.md).
 
-## What crosses
+## Attack surface
 
-Local `create` and `run` send a record of each call to an image registry. They do that only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. A record has:
+| Entry point | Data |
+| --- | --- |
+| Records of calls to an image registry, from local `create` and `run` | The host name of the registry and its port, also of a private one. The operation, the number of tries, and the times. The result, with the kind of failure. The version of `afakt` |
+| Durations of these calls, when the command ends | Each with its operation and result. For a failed call, that includes the name of the fault, as in its record |
+| OpenTelemetry's own variables | What the user puts into them, such as a token for the collector |
 
-- the host name of the registry and its port, also of a private one
-- the operation, the number of tries, and the times
-- the result, with the kind of failure
-- the version of `afakt`
-
-When the command ends, it also sends the durations of these calls. Each has its operation and result. For a failed call, that includes the name of the fault, as in its record.
-
-What the user puts into OpenTelemetry's own variables goes along, such as a token for the collector. What `afakt` itself adds doesn't include the name of the image, the workload's ID, its command, or the text of an error. The guest can't add anything, because `afakt` makes all these calls before the guest starts.
+Local `create` and `run` send all this only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. What `afakt` itself adds doesn't include the name of the image, the workload's ID, its command, or the text of an error. The guest can't add anything, because `afakt` makes all these calls before the guest starts.
 
 ## What protects it
 

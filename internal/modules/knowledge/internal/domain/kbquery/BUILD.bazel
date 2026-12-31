@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+exports_files(["testdata/context.json"])
+
+go_library(
+    name = "kbquery",
+    srcs = [
+        "page_context.go",
+        "page_export.go",
+        "page_query.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/modules/knowledge/internal/domain"],
+)
+
+go_test(
+    name = "kbquery_test",
+    srcs = [
+        "page_export_test.go",
+        "page_query_test.go",
+        "page_relation_test.go",
+        "page_rule_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embedsrcs = ["testdata/context.json"],
+    deps = [
+        ":kbquery",
+        "//internal/modules/knowledge/internal/domain",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
+
+gobco_test(
+    name = "kbquery_gobco_test",
+    data = [
+        "testdata/context.json",
+        "//vendor:modules.txt",
+    ],
+    go_mod = "//:go.mod",
+    tests = [":kbquery_test"],
+)

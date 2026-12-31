@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/secret/v1/ssh-key.json",
+  "title": "A key for SSH, with which the server signs",
+  "$defs": {
+    "SSHKey": {
+      "description": "The data of a secret of the type ssh-key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["privateKey"],
+      "properties": {
+        "privateKey": {
+          "description": "The private key as text in the format of OpenSSH, without a passphrase. Ed25519, ECDSA, or RSA.",
+          "type": "string",
+          "maxLength": 16384
+        },
+        "publicKey": {
+          "description": "The public half, in one line as GitHub takes it. The server computes it from the private key.",
+          "type": "string",
+          "maxLength": 4096,
+          "readOnly": true,
+          "x-afakt-public": true
+        },
+        "use": {
+          "description": "What the server may do with the key.",
+          "type": "string",
+          "enum": ["GitSigning"],
+          "default": "GitSigning",
+          "x-afakt-public": true
+        }
+      }
+    },
+    "SSHKeyOptions": {
+      "description": "The options of the generator.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "description": "The type of the key.",
+          "type": "string",
+          "enum": ["Ed25519", "ECDSA", "RSA"],
+          "default": "Ed25519"
+        }
+      }
+    }
+  }
+}

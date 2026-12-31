@@ -13,7 +13,7 @@ generated:
 
 A change to a rule is in force as soon as it reaches `main`, before the maintainer reads it. [Rule drafts](/knowledge/engineering/rules/drafts/) shows each rule that's new, changed, or removed since the maintainer last confirmed the rules, with its old text, its new text, or both. The page does the same for a topic's own fields, such as its scope and exceptions. A last section lists the topics with the status `draft`.
 
-Only the maintainer confirms.
+The maintainer confirms, or a review by an agent that the maintainer asked for. What needs the maintainer's own opinion stays on the page until they give it.
 
 ## Confirm a rule
 

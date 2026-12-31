@@ -117,7 +117,7 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
        ~/Library/Application\ Support/dev.afakt/run/server.sock "$@"
    }
    id=$(pbpaste | tr -d '[:space:]' |
-     jq -Rs '{name: "claude-2", value: @base64,
+     jq -Rs '{name: "claude-2", data: {token: .},
        type: "claude-code-oauth-token"}' |
      api --json @- http://localhost/api/v1/secrets | jq -r .id)
    ```
@@ -128,11 +128,11 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
    profile=http://localhost/api/v1/llm-profiles/claude-code:primary
    tag=$(api -o /dev/null -w '%header{etag}' "$profile")
    api -X PATCH -H "If-Match: $tag" \
-     --json '[{"op":"replace","path":"/secret_id","value":"'"$id"'"}]' \
+     --json '[{"op":"replace","path":"/secretID","value":"'"$id"'"}]' \
      "$profile"
    ```
 
-   The answer has the new name as its `secret_name`. The next model request uses the new secret. The old one stays in your keychain, where it's worthless.
+   The answer has the new name as its `secretName`. The next model request uses the new secret. The old one stays in your keychain, where it's worthless.
 
 ## End the Docker server
 

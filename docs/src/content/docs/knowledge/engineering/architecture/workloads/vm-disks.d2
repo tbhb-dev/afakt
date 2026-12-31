@@ -9,22 +9,24 @@ read: Read-only disks {
   addons: Add-ons
   images: Container images
   toolbox: Toolbox
-  wsimage: Workspace image
 }
 
 guest: Virtual machine
 
 write: Writable disks {
   grid-rows: 1
-  temp: Deleted when suspended {
+  temp: New for each instance {
     grid-rows: 1
     system: "System\n(the guest)"
-    scratch: "Scratch\n(containers)"
+    input: Input
   }
-  kept: Kept when suspended {
+  kept: Lasting {
     grid-rows: 1
+    scratch: "Scratch"
     workspace: Workspace
     home: Home
+    volumes: Volumes
+    output: Output
   }
 }
 

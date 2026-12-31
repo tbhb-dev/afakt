@@ -47,7 +47,7 @@ Each entry has these fields:
 `command`
 : The program name and any words that must directly follow it, with one space between them. `git diff` allows `git diff HEAD`, and `git` alone allows every Git subcommand. `/usr/bin/git` needs its own entry. Each command can stand in the list once.
 
-`refused_options`
+`refusedOptions`
 : An optional array of options that the command may not have. `--output` also matches `--output=a`, and `-i` matches every group of short options with that letter, such as `-ni`. A longer option with one dash, such as `-exec`, matches only the whole word. The check doesn't recognize shortened long options.
 
 ## Matching
@@ -90,7 +90,7 @@ On each JSON refusal, `af` tries to append one line to the workload's standard e
 Allow a file read and a Git diff without an output file.
 
 ```sh
-export AFAKT_ALLOWED_COMMANDS='[{"command":"cat"},{"command":"git diff","refused_options":["--output"]}]'
+export AFAKT_ALLOWED_COMMANDS='[{"command":"cat"},{"command":"git diff","refusedOptions":["--output"]}]'
 echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git diff HEAD"}}' |
   af agent check-command
 ```

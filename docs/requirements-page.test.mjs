@@ -50,17 +50,26 @@ try {
   assert.match(await band.locator(".page-lead").textContent(), /^A software factory\. /)
   await accessible()
 
-  // Text and an origin narrow the list, and the address keeps both. A system keeps its heading while one below it has a match.
+  // Text and an origin narrow the list, and the address keeps only the origin. A search shows one list of the best matches.
+  assert.equal(await result.textContent(), `All ${total} requirements`)
+  const headings = page.locator(".catalog :is(h2, h3, h4):visible")
+  const before = await headings.allTextContents()
   await search.fill("delete remove")
-  await page.waitForURL(/\?q=delete\+remove$/)
+  await result.filter({ hasText: / of / }).waitFor()
   const found = await rows.count()
   assert.ok(found > 0 && found < total)
   assert.equal(await result.textContent(), `${found} of ${total} requirements`)
-  assert.deepEqual(await page.locator(".catalog :is(h2, h3, h4):visible").allTextContents(), ["Command-line tool", "Workload commands", "Delete command"])
+  assert.equal(page.url(), list)
+  assert.deepEqual(await headings.allTextContents(), ["Best matches"])
   await page.getByRole("checkbox", { name: /^Constraint/ }).check()
   assert.equal(await result.textContent(), "No requirements match")
   assert.equal(await page.locator(".catalog h2:visible").count(), 0)
-  await page.getByRole("button", { name: "Clear filters" }).click()
+  await search.fill("")
+  await result.filter({ hasText: / of / }).waitFor()
+  assert.equal(page.url(), `${list}?from=Constraint`)
+  assert.ok(await page.getByRole("checkbox", { name: /^Constraint/ }).isChecked(), "Clearing the field keeps the filters")
+  await page.getByRole("button", { name: "Clear", exact: true }).click()
+  assert.deepEqual(await headings.allTextContents(), before)
   assert.equal(await rows.count(), total)
   assert.equal(page.url(), list)
   assert.ok(await search.evaluate(node => node === document.activeElement), "Clearing puts focus back in the field")
@@ -68,15 +77,17 @@ try {
   // Going back brings back the search, the results, and the filter.
   await page.goto(`${list}?from=Need`)
   await search.fill("delete")
-  await page.waitForURL(url => url.searchParams.get("q") === "delete")
+  // Only the best matches name the part, so this waits for the search.
+  await rows.first().locator(".part").waitFor()
   const view = async () => [page.url(), await search.inputValue(), await result.textContent(), await rows.locator("a").evaluateAll(links => links.map(link => link.href)), await page.locator(".catalog input:checked").evaluateAll(boxes => boxes.map(box => box.value))]
-  const before = await view()
-  assert.ok(before[3].length > 0 && before[3].length < total)
+  const kept = await view()
+  assert.equal(kept[0], `${list}?from=Need`)
+  assert.ok(kept[3].length > 0 && kept[3].length < total)
   await rows.locator("a").first().click()
-  await page.waitForURL(before[3][0])
+  await page.waitForURL(kept[3][0])
   await page.goBack()
-  await result.filter({ hasText: before[2] }).waitFor()
-  assert.deepEqual(await view(), before)
+  await result.filter({ hasText: kept[2] }).waitFor()
+  assert.deepEqual(await view(), kept)
 
   // An address with a filter applies it.
   await page.goto(`${list}?from=Need`)
@@ -92,13 +103,13 @@ try {
   assert.equal(await filters.textContent(), "Filters (1 in use)")
   assert.equal(await page.locator(".catalog fieldset:visible").count(), 0)
   await filters.press("Enter")
-  assert.equal(await page.locator(".catalog fieldset:visible").count(), 2)
+  assert.equal(await page.locator(".catalog fieldset:visible").count(), 3)
   await accessible()
   await page.setViewportSize({ width: 1280, height: 900 })
 
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
-  assert.match(await page.locator("h1").textContent(), /^Where a person gives the --local flag, when a person deletes a workload, the delete command shall /)
+  assert.match(await page.locator("h1").textContent(), /^When a person deletes a workload, the delete command shall /)
   assert.ok(await titleSize() < listSize, "A sentence as the title has smaller text")
   assert.match(await page.locator("main").textContent(), /Need: The operator needs to /)
   await checkBadge("requirement", "src/requirements/command-line-tool/workload-commands/delete-command/delete-removes-files.yaml")
@@ -234,10 +245,12 @@ try {
   // Each heading has the rows of the table or the list that follows it, if there's one before the next heading.
   const shown = () => page.locator(".sl-markdown-content").evaluate(content => {
     const found = []
-    for (const node of content.querySelectorAll("h2, h3, h4, h5, h6, table, .catalog ul")) {
+    for (const node of content.querySelectorAll(":is(h2, h3, h4, h5, h6):not(.best *), table, .catalog section[data-path] ul")) {
       if (/^H\d$/.test(node.tagName)) {
         const link = node.querySelector("a:not([href^='#'])")
-        found.push({ level: Number(node.tagName[1]), title: node.textContent.trim(), system: link?.getAttribute("href") ?? null, faults: [] })
+        // A heading of a catalog ends with the number of its rows.
+        const title = node.textContent.replace(node.querySelector(".number")?.textContent ?? "", "").trim()
+        found.push({ level: Number(node.tagName[1]), title, system: link?.getAttribute("href") ?? null, faults: [] })
       } else {
         found.at(-1).faults = [...node.querySelectorAll("tbody td:first-child, li")].map(row => row.querySelector("a"))
           .map(link => link.getAttribute("href") + (link.nextSibling?.nodeType === Node.TEXT_NODE ? link.nextSibling.data.trimEnd() : ""))
@@ -247,7 +260,7 @@ try {
   })
   assert.deepEqual(await shown(), groups)
   assert.ok(await band.getByText(`${active.length} faults`, { exact: true }).isVisible())
-  assert.equal(await page.getByRole("heading", { level: 3, name: "Workload commands", exact: true }).count(), 1)
+  assert.equal(await page.getByRole("heading", { level: 3, name: /^Workload commands \d+$/ }).count(), 1)
   await accessible()
 
   // A fault leads to the page of its system, which lists it.

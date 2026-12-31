@@ -7,7 +7,7 @@
       "description": "The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "run", "sequence", "version", "labels", "capacity", "allocatable", "workload_overhead", "conditions"],
+      "required": ["id", "name", "run", "sequence", "version", "labels", "capacity", "allocatable", "workloadOverhead", "conditions"],
       "properties": {
         "id": {"description": "The worker's permanent ID.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "name": {"description": "The worker's name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]{0,62}$"},
@@ -17,14 +17,35 @@
         "labels": {"$ref": "#/$defs/WorkerReportLabels"},
         "capacity": {"$ref": "worker.json#/$defs/WorkerResources", "description": "What the computer has."},
         "allocatable": {"$ref": "worker.json#/$defs/WorkerResources", "description": "What remains for workloads after the owner's reserve."},
-        "workload_overhead": {"$ref": "worker.json#/$defs/WorkerOverhead"},
+        "workloadOverhead": {"$ref": "worker.json#/$defs/WorkerOverhead"},
         "conditions": {
           "description": "Whether the worker can take a workload.",
           "type": "array",
           "minItems": 1,
           "maxItems": 1,
           "items": {"$ref": "#/$defs/WorkerReportCondition"}
-        }
+        },
+        "starts": {
+          "description": "An entry for each start on this worker, from its preparation until the server has confirmed its end.",
+          "type": "array",
+          "maxItems": 128,
+          "items": {"$ref": "#/$defs/WorkerReportStart"}
+        },
+        "complete": {"description": "Whether starts has every start that the worker has.", "type": "boolean"},
+        "control": {"description": "The last control number that the worker has stored. The server hands them out for each worker, for claims and stops.", "type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      }
+    },
+    "WorkerReportStart": {
+      "description": "One start on the worker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "reservation", "phase"],
+      "properties": {
+        "id": {"description": "The start's ID.", "type": "string", "maxLength": 41, "pattern": "^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "reservation": {"description": "The number of the reservation.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "phase": {"description": "How far the start is on the worker.", "type": "string", "enum": ["preparing", "starting", "running", "ending"]},
+        "progress": {"description": "How far the preparation is: a number that only grows while the reservation lasts, also across a restart of the worker, such as the bytes of images and disks that are there. Only a larger number counts as progress, so a repeated one doesn't. After two minutes without progress, the server takes the reservation back.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "startedAt": {"description": "When the main process started, in RFC 3339, once that's known.", "type": "string", "maxLength": 35}
       }
     },
     "WorkerReportLabels": {
@@ -50,11 +71,26 @@
       }
     },
     "WorkerReportAnswer": {
-      "description": "The server's acknowledgment of a report.",
+      "description": "The server's answer to a report. It has nothing for a report that a newer one has replaced, and the worker then keeps its stored control number.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "removed": {"description": "Somebody removed the worker with this ID. It registers again only with a new one.", "type": "boolean"}
+        "removed": {"description": "Somebody removed the worker with this ID. It registers again only with a new one.", "type": "boolean"},
+        "control": {"description": "The worker's newest control number, for its next report to repeat.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "stops": {"description": "Every start that the worker has to stop. A stop stays in each answer until the server has confirmed the end.", "type": "array", "maxItems": 10000, "items": {"$ref": "#/$defs/WorkerStop"}}
+      }
+    },
+    "WorkerStop": {
+      "description": "A start that the worker has to stop.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "reservation", "reason", "terminationGrace", "unknown"],
+      "properties": {
+        "start": {"description": "The start's ID.", "type": "string", "maxLength": 41, "pattern": "^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "reservation": {"description": "The number of the reservation to stop.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "reason": {"description": "Why the start has to stop.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "terminationGrace": {"description": "The time between TERM and KILL, in whole seconds.", "type": "string", "maxLength": 3, "pattern": "^([0-9]|[1-5][0-9]|60)s$"},
+        "unknown": {"description": "Whether the server has no such current start and reservation. The worker then removes only this virtual machine.", "type": "boolean"}
       }
     }
   }

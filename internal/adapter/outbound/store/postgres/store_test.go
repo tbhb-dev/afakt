@@ -5,13 +5,15 @@ package postgres_test
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
+	"math/big"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
@@ -33,11 +35,17 @@ func emptySchema(t *testing.T) string {
 	}
 
 	admin := storetest.OpenSQL(t, "pgx", dsn)
-	name := fmt.Sprintf("store_%d", time.Now().UnixNano())
+
+	number, err := rand.Int(rand.Reader, big.NewInt(math.MaxInt64))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	name := "store_" + number.String()
 
 	create := "CREATE ROLE " + name + " LOGIN; CREATE SCHEMA AUTHORIZATION " + name // #nosec G202 -- The name is a number.
 
-	_, err := admin.ExecContext(t.Context(), create)
+	_, err = admin.ExecContext(t.Context(), create)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,17 +110,22 @@ func TestStore(t *testing.T) {
 	storetest.WorkerList(t, store, database)
 	storetest.WorkerRemoval(t, store, openStore(t, path), database)
 	storetest.WorkerRemovalOrders(t, store, database)
+	storetest.WorkerChanges(t, store, openStore(t, path), database)
 	storetest.Workers(t, database, storetest.PostgresWorkerColumns)
 	storetest.Workloads(t, store, database, true)
 	storetest.StartStatus(t, store, database, true)
 	storetest.Content(t, store, database, true)
 	storetest.Outputs(t, store, database, true)
 	storetest.OutputParts(t, store, database, true)
+	storetest.Lifecycle(t, store, database, true)
+	storetest.Claims(t, store, openStore(t, path), database, true)
 	storetest.SecretAudit(t, store, database)
+	storetest.SecretValues(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)
 	storetest.Deployment(t, store, openStore(t, path), openStore(t, emptySchema(t)), database)
 	storetest.Connected(t, store)
+	storetest.BlockedReport(t, openStore(t, path), "pgx", path)
 }
 
 func TestProperties(t *testing.T) {
@@ -133,6 +146,28 @@ func TestMigrations(t *testing.T) {
 
 		return func() error { return open(t.Context(), path) }, storetest.OpenSQL(t, "pgx", path)
 	})
+}
+
+func TestKeySecrets(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	storetest.KeySecrets(t, func() storetest.KeyStore {
+		store, err := postgres.Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return store
+	})
+}
+
+func TestKeyTypeMigration(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	storetest.KeyTypeMigration(t, postgres.Migrations(), storetest.OpenSQL(t, "pgx", path),
+		func() error { return open(t.Context(), path) })
 }
 
 func TestMigrationLockTimeout(t *testing.T) {
@@ -265,4 +300,45 @@ func TestConcurrentOpen(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The default level of these stores' transactions is the strictest one, which the
+// store doesn't take for a new project.
+const strictest = " synchronous_commit=off default_transaction_isolation=serializable"
+
+func TestProjects(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t) + strictest
+	storetest.Projects(t, openStore(t, path), storetest.OpenSQL(t, "pgx", path), true)
+}
+
+func TestProjectProperties(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t) + strictest
+	database := storetest.OpenSQL(t, "pgx", path)
+	storetest.ProjectProperties(t, openStore(t, path), openStore(t, path), database)
+}
+
+func TestHistoryCoverage(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	openStore(t, path)
+	storetest.HistoryCoverage(t, storetest.OpenSQL(t, "pgx", path), true)
+}
+
+func TestProjectWriter(t *testing.T) {
+	t.Parallel()
+
+	storetest.HoldProject(t, postgres.Open)
+}
+
+// The address has no option, so the store has the server's settings for durability.
+func TestProjectSurvives(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	storetest.ProjectSurvives(t, postgres.Open, path, storetest.OpenSQL(t, "pgx", path))
 }

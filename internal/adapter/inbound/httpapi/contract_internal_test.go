@@ -6,6 +6,7 @@ package httpapi
 import (
 	"cmp"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"io/fs"
@@ -25,6 +26,7 @@ import (
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -99,6 +101,11 @@ func otherAnswers() map[string][]asked {
 			{"/broken", false, false, nil, http.StatusBadRequest},
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
 		}, common...),
+		"stopWorkloadStart": append([]asked{
+			{broken, false, false, nil, http.StatusBadRequest},
+			{"/broken", false, false, nil, http.StatusBadRequest},
+			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
+		}, common...),
 		"listWorkers": common,
 		"createWorkloadInput": append([]asked{
 			{"?size=x&digest=" + emptyDigest, false, false, nil, http.StatusBadRequest},
@@ -121,7 +128,7 @@ func otherAnswers() map[string][]asked {
 			{"", false, false, workload.ErrContentStoreUnavailable, down},
 		}, common...),
 		"listLLMProfiles": append([]asked{
-			{"?secret_id=x", false, false, nil, http.StatusBadRequest},
+			{"?secretID=x", false, false, nil, http.StatusBadRequest},
 		}, common...),
 	}
 }
@@ -208,9 +215,9 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	server.Profiles = profiles
 	server.Workers = workerFixture{ask.fails}
 	server.ReadWorkload, server.Project = workloadFixture{"", ask.fails}, testProject
+	server.Stops = &stopsFake{stops: nil, grace: 0, err: ask.fails}
 	server.Content = contentOver(&contentFake{nil, nil, ask.fails, nil, 0})
-	server.Requests, server.Checks = new(Requests), Checks{}
-	server.Webhook = http.NotFoundHandler()
+	server.Requests, server.Checks = new(Requests), health.Checks{}
 	recorder := httptest.NewRecorder()
 
 	handler, err := server.routes(t.Context(), slog.New(slog.DiscardHandler))
@@ -313,7 +320,7 @@ func verifyQuery(t *testing.T, method, route string, contract operation) {
 	const secretID = "secret_01kc000000e008000000000001"
 
 	// The server reads the filter only as one optional string in the query.
-	filter := parameter{"secret_id", "query", false, struct {
+	filter := parameter{"secretID", "query", false, struct {
 		Type string `json:"type"`
 	}{"string"}}
 	if contract.OperationID == "listLLMProfiles" && !slices.Contains(contract.Parameters, filter) {
@@ -399,7 +406,7 @@ func TestWorkloadStart(t *testing.T) {
 
 	checkStartBody(t, server, get)
 
-	trace := regexp.MustCompile(`"trace_id":"[0-9a-f]+"`)
+	trace := regexp.MustCompile(`"traceID":"[0-9a-f]+"`)
 	missing := func(parent, id string) string {
 		return trace.ReplaceAllString(get(parent, id, http.StatusNotFound), "")
 	}
@@ -421,12 +428,108 @@ func TestWorkloadStart(t *testing.T) {
 	}
 }
 
+// storedWorkloads has workloads of testProject, each with its spec under its ID.
+type storedWorkloads struct {
+	workloadFixture
+
+	specs map[string]string
+}
+
+func (s storedWorkloads) Record(
+	_ context.Context, project, identifier string,
+) (workload.Record, error) {
+	var record workload.Record
+
+	spec, found := s.specs[identifier]
+	if project != testProject || !found {
+		return record, workload.ErrNotFound
+	}
+
+	record.ID, record.Name, record.State = identifier, "build", workload.Waiting
+	record.Spec = workload.StoredSpec(spec)
+
+	return record, nil
+}
+
+// The route gives a workload as it's stored. A workload of another project looks like one that
+// isn't there, and a stored spec that isn't valid stays out of the answer and of the log.
+func TestWorkloadRead(t *testing.T) {
+	t.Parallel()
+
+	const (
+		broken  = "workload_01kc000000e008000000000003"
+		missing = "workload_01kc000000e008000000000009"
+		spec    = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"containers":[{
+			"name":"main","command":["echo","hi"],
+			"image":"example@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}`
+	)
+
+	var logs strings.Builder
+
+	server := new(Server)
+	server.Project, server.ReadWorkload = testProject, storedWorkloads{
+		workloadFixture{"", nil}, map[string]string{
+			parentID: spec, broken: strings.Replace(spec, `"type"`, `"private-field":1,"type"`, 1),
+		},
+	}
+	mux := http.NewServeMux()
+
+	err := server.registerWorkloads(mux, slog.New(slog.NewTextHandler(&logs, nil)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	trace := regexp.MustCompile(`"traceID":"[0-9a-f]+"`)
+	get := func(id string, status int) string {
+		ctx := context.WithValue(t.Context(), callerKey{}, 0)
+		recorder := httptest.NewRecorder()
+		path := "/api/v1/workloads/" + id
+		mux.ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+
+		if recorder.Code != status {
+			t.Errorf("got %d %s, want %d", recorder.Code, recorder.Body, status)
+		}
+
+		return trace.ReplaceAllString(recorder.Body.String(), "")
+	}
+
+	checkStored(t, get(parentID, http.StatusOK),
+		`{"id":"`+parentID+`","name":"build","state":"waiting","spec":`+spec+`}`)
+
+	want := get(missing, http.StatusNotFound)
+	server.Project = "other"
+
+	if !strings.Contains(want, `"code":"not-found"`) || get(parentID, http.StatusNotFound) != want {
+		t.Error("a missing workload and another project's one must look the same:", want)
+	}
+
+	server.Project = testProject
+
+	body := get(broken, http.StatusInternalServerError)
+	if !strings.Contains(body, "internal-error") || !strings.Contains(logs.String(), broken) ||
+		strings.Contains(body+logs.String(), "private-field") {
+		t.Errorf("invalid spec: %s, log %s", body, logs.String())
+	}
+}
+
+// checkStored compares two JSON values, whatever their order and space.
+func checkStored(t *testing.T, got, want string) {
+	t.Helper()
+
+	gotJSON, wantJSON := jsontext.Value(got), jsontext.Value(want)
+
+	err := errors.Join(gotJSON.Canonicalize(), wantJSON.Canonicalize())
+	if err != nil || string(gotJSON) != string(wantJSON) {
+		t.Errorf("got %s, want %s: %v", got, want, err)
+	}
+}
+
 func checkStartBody(t *testing.T, server *Server, get func(string, string, int) string) {
 	t.Helper()
 
 	body := get(parentID, startID, http.StatusOK)
 
-	for _, field := range []string{`"active_deadline":"1h"`, `"command":["true"]`, `"exclusive_text":"build"`} {
+	for _, field := range []string{`"activeDeadline":"1h"`, `"command":["true"]`, `"exclusiveText":"build"`} {
 		if !strings.Contains(body, field) || strings.Contains(body, "private") {
 			t.Errorf("expected %s and no private data in %s", field, body)
 		}
@@ -435,8 +538,8 @@ func checkStartBody(t *testing.T, server *Server, get func(string, string, int) 
 	server.ReadWorkload = workloadFixture{"[]", nil}
 
 	body = get(parentID, startID, http.StatusOK)
-	if !strings.Contains(body, `"command":[]`) || strings.Contains(body, "active_deadline") ||
-		strings.Contains(body, "exclusive_text") {
+	if !strings.Contains(body, `"command":[]`) || strings.Contains(body, "activeDeadline") ||
+		strings.Contains(body, "exclusiveText") {
 		t.Errorf("start without options: %s", body)
 	}
 }

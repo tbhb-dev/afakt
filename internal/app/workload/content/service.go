@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -30,6 +31,8 @@ type Records interface {
 
 	// DeploymentID tells the database from every other one.
 	DeploymentID(ctx context.Context) (string, error)
+	// ClaimedInput returns where the input of a claimed start is.
+	ClaimedInput(ctx context.Context, request workload.InputRequest) (workload.StoredPart, error)
 	BeginContent(ctx context.Context, content workload.Content) error
 	CompleteContent(ctx context.Context, id, nuid string, now time.Time) error
 	DiscardContent(ctx context.Context, id string, now time.Time) error
@@ -82,6 +85,7 @@ type Service struct {
 	project string
 	now     func() time.Time
 	writes  chan struct{}
+	log     *slog.Logger
 }
 
 // New returns the service of a server's database, with the clock that says how
@@ -91,6 +95,7 @@ func New(records Records, project string, now func() time.Time) *Service {
 	return &Service{
 		records: records, objects: nil, project: project,
 		now: now, writes: make(chan struct{}, workload.MaxInputWrites),
+		log: slog.New(slog.DiscardHandler),
 	}
 }
 
@@ -143,11 +148,23 @@ func (s *Service) write(
 	return nuid, nil
 }
 
-// release marks the record of a failed write, so that it takes no room. If this
-// fails too, the sweep deletes the record once its time to write is over.
+// release cleans up after a failed write, and returns why the write failed. A
+// failed cleanup only reaches the log: the sweep deletes the record once its
+// time to write is over.
 func (s *Service) release(ctx context.Context, content workload.Content, cause error) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTime)
 	defer cancel()
 
-	return errors.Join(cause, s.records.DiscardContent(ctx, content.ID, s.now()))
+	err := s.cleanUp(ctx, content)
+	if err != nil {
+		s.log.WarnContext(ctx, "couldn't discard the record of a failed write, and the sweep "+
+			"deletes it later", "content", content.ID, "error", err)
+	}
+
+	return cause
+}
+
+// cleanUp marks the record of a failed write, so that it takes no room.
+func (s *Service) cleanUp(ctx context.Context, content workload.Content) error {
+	return errors.Join(s.records.DiscardContent(ctx, content.ID, s.now()))
 }

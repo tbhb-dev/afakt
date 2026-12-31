@@ -148,14 +148,11 @@ func checkBundleObjects(t *testing.T, root, source string, bundle *packed) {
 	t.Helper()
 
 	dest, header := unpack(t, bundle, bundle.Format)
-	tree := do(t, root, "rev-parse", source+"^{tree}")
 
-	if bundle.Source != source || do(t, dest, "rev-parse", bundle.Commit+"^{tree}") != tree ||
-		do(t, dest, "show", "-s", "--format=%s", bundle.Commit) != "Copy of commit "+source ||
-		do(t, dest, "rev-list", "--parents", "-n1", bundle.Commit) != bundle.Commit ||
-		!strings.HasSuffix(header, bundle.Commit+" "+ref) || strings.Count(header, " refs/") != 1 {
-		t.Fatalf("want source %s and tree %s, got source %s and header %q",
-			source, tree, bundle.Source, header)
+	if bundle.Source != source || bundle.Commit != source ||
+		history(t, dest, source) != history(t, root, source) ||
+		!strings.HasSuffix(header, source+" "+ref) || strings.Count(header, " refs/") != 1 {
+		t.Fatalf("want source %s, got %+v and header %q", source, bundle.BundleInfo, header)
 	}
 
 	want := strings.Fields(do(t, dest, "rev-list", "--objects", "--no-object-names", bundle.Commit))
@@ -212,8 +209,6 @@ func testBundleOutcomes(t *testing.T, check func(t *testing.T, root, temp, step 
 		"version": "version", "read HEAD": "'" + readCommit + "'",
 		"locate objects": "'rev-parse --path-format=absolute '*",
 		"init":           "'init -q --bare '*",
-		"read tree":      "'log '*",
-		"write commit":   "'commit-tree '*",
 		"write ref":      "'update-ref '*",
 		"pack":           makePack, "read submodules": "'ls-tree '*",
 	} {

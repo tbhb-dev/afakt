@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"hook_event_name\":\"PostToolUse\",\"cwd\":\"/repo\",\"tool_name\":\"apply_patch\",\"tool_input\":{\"command\":\"*** Begin Patch\"},\"tool_response\":\"Done\"}")

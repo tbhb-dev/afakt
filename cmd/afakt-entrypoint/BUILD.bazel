@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("//cmd/afakt-guest-init-next:linked.bzl", "linked_test")
+
+repo_files()
+
+go_library(
+    name = "afakt-entrypoint_lib",
+    srcs = [
+        "doc.go",
+        "main_linux.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-entrypoint",
+    visibility = ["//visibility:private"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/modules/workloads/afaktentrypoint",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/modules/workloads/afaktentrypoint",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_binary(
+    name = "afakt-entrypoint",
+    embed = [":afakt-entrypoint_lib"],
+    goarch = "arm64",
+    goos = "linux",
+    pure = "on",
+    static = "on",
+    # Lint the program as built, so macOS checks its Linux sources too.
+    tags = ["go-lint"],
+    visibility = ["//:__subpackages__"],
+)
+
+go_binary(
+    name = "entrypoint_amd64",
+    embed = [":afakt-entrypoint_lib"],
+    goarch = "amd64",
+    goos = "linux",
+    pure = "on",
+    static = "on",
+    visibility = ["//:__subpackages__"],
+)
+
+# The entrypoint runs in any image and under any limits, so it stays small.
+linked_test(
+    name = "linked_test",
+    allowed_packages = [
+        "go.tbhb.dev/afakt/internal/modules/workloads/afaktentrypoint",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint",
+    ],
+    allowed_prefixes = ["golang.org/x/sys/"],
+    binary = ":afakt-entrypoint",
+)

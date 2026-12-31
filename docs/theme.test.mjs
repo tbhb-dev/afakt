@@ -40,7 +40,7 @@ try {
   assert.deepEqual(architectureItems, [[
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
-    "Quality requirements", "Risks and technical debt", "Agents", "Workloads", "Workspaces", "Secrets", "Audit log", "FDIR", "Observability", "Web UI", "Alarms",
+    "Quality requirements", "Risks and technical debt", "Agents", "Workloads", "Workspaces", "Artifacts", "Secrets", "MCP gateway", "MCP server", "Audit log", "FDIR", "Observability", "Web UI", "Alarms",
     "Events", "GitHub webhooks",
     "Project management", "Work management",
     "Incident management", "Problem management", "Change management", "Release management",
@@ -362,12 +362,12 @@ try {
     frame.querySelector(".copy").getBoundingClientRect().top >= frame.querySelector("pre").getBoundingClientRect().bottom),
   "The copy button is below the code on a phone")
   await visit("knowledge/terms/")
-  await page.getByLabel("Filter terms").fill("lease")
-  await page.locator("[data-term-filter]").getByRole("status").filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
-  const match = await page.locator("[data-term-results] dt a").first().boundingBox()
+  await page.getByRole("searchbox", { name: "Search terms" }).fill("lease")
+  await page.locator(".catalog [role=status]").filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
+  const match = await page.locator(".catalog .best a").first().boundingBox()
   assert.ok(match.y >= 0 && match.y + match.height <= 844, `The first match is on a phone's screen, at ${match.y}px`)
   await visit("knowledge/engineering/requirements/")
-  const labelHeights = await page.locator(".catalog fieldset label").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+  const labelHeights = await page.locator(".catalog fieldset label:not([hidden])").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
   assert.ok(labelHeights.length && labelHeights.every(height => height >= 24), `Filter labels are 24px high: ${labelHeights}`)
   await page.setViewportSize({ width: 1024, height: 768 })
   await visit("knowledge/design/cli/waiting-and-progress/")

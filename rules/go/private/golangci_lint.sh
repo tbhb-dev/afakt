@@ -142,10 +142,12 @@ if ! grep -q '^root=' "$tmp/driver_config"; then
   exit 0
 fi
 
-# golangci-lint has no lock around x/tools' export data importer, which used
-# to race (golang/go#34895, #67725, #70015). With Go's race detector and 16
-# threads, version 2.16.0 reports nothing over all of afakt's packages, but it
-# has crashed there in CI with "concurrent map read and map write".
+# golangci-lint can crash with "concurrent map read and map write",
+# "concurrent map iteration and map write", or "concurrent map writes": while
+# one goroutine checks a package from source, another reads or iterates a scope
+# that it still writes. Fewer threads make that rarer but don't rule it out, so
+# the script runs it once more after that crash. Go's race detector reported
+# nothing over all of afakt's packages with 16 threads and version 2.16.0.
 export GOMAXPROCS=$threads
 
 # Run from the module root, as `golangci-lint run` would be, so the Go
@@ -157,18 +159,28 @@ if [[ -n $go_mod ]]; then
 fi
 
 # The limits on findings would count for all packages together, and hide some.
-status=0
-(
-  cd "$moddir"
-  "$root/$golangci_lint" run \
-    --config "$ws/$config" \
-    --path-mode=abs \
-    --show-stats=false \
-    --max-issues-per-linter=0 \
-    --max-same-issues=0 \
-    --output.json.path="$tmp/issues.json" \
-    ./...
-) >"$tmp/log" 2>&1 || status=$?
+lint() {
+  status=0
+  (
+    cd "$moddir"
+    "$root/$golangci_lint" run \
+      --config "$ws/$config" \
+      --path-mode=abs \
+      --show-stats=false \
+      --max-issues-per-linter=0 \
+      --max-same-issues=0 \
+      --output.json.path="$tmp/issues.json" \
+      ./...
+  ) >"$tmp/log" 2>&1 || status=$?
+}
+
+lint
+# 0 and 1 are a finished run, whatever the log says.
+if ((status > 1)) && grep -qxE 'fatal error: concurrent map ((read|iteration) and map write|writes)' "$tmp/log"; then
+  echo "golangci_lint.sh: golangci-lint crashed on a concurrent map access, running it once more" >&2
+  rm -f "$tmp/issues.json"
+  lint
+fi
 
 "$root/$report" \
   -in "$tmp/issues.json" \

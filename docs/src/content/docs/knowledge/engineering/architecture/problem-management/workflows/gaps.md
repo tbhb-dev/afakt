@@ -24,7 +24,7 @@ The workflows need more than the [problem model](../index.md) has today. Each is
 
 | Gap | Proposal |
 | --- | --- |
-| When do two failures look the same? | They have the same product and kind, and the same name of what failed. For an incident, that's the alarm or the check of the environment that opened it, even if others join. It's the test for a check, and the kind of work with the reason for a launch or a merge. Time and place don't count. Together, these three are the key of a failure |
+| When do two failures look the same? | They have the same product and kind, and the same name of what failed. For an incident, that's the alarm or the check of the environment that opened it, even if others join. If a report, an agent, or the operator opened it, that's the kind of effect, from the fixed choices of [the form for a report](../../incident-management/response.md#reports-from-strangers). It's the test for a check, and the kind of work with the reason for a launch or a merge. Time and place don't count. Together, these three are the key of a failure |
 | How does afakt keep the logs and measurements of a failure, for how long, and how do secrets come out of them? | That's left to a design of its own, later. Until then, an investigation gets [what's still there](problem/investigation.md#the-start-of-an-investigation) |
 | May an investigation say more than the causes? | Yes. There are [three more results](problem/investigation.md#results-of-an-investigation), such as an older problem with the same cause |
 | Can one case lead to one investigation after another? | No. A [reason counts once](problem/investigation.md#the-start-of-an-investigation) |
@@ -41,4 +41,4 @@ The workflows need more than the [problem model](../index.md) has today. Each is
 | --- | --- |
 | How do reviews keep to [the turn](problem/investigation.md#the-turn)? | `MayStart` gets one more condition. If the launch is about a problem, that problem has the turn |
 | What are the [other items](problem/fixes.md#from-the-explanation-to-the-fixes) from an explanation, such as a new alarm? | Improvements. The same risks and limits apply, because they make the product do something new |
-| Which waits are missing? | The turn and the room for a fix, each with a limit of 1 day. A fix that's `done` but not in use everywhere gets 7 days, and the watch 90 |
+| Which waits are missing? | The turn and the room for a fix, each with a limit of 1 day. A fix that's `Done` but not in use everywhere gets 7 days, and the watch 90 |

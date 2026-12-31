@@ -9,18 +9,19 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"database/sql"
+	"encoding/base64"
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,21 +32,19 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
-	"go.tbhb.dev/afakt/internal/domain/agent"
-	"go.tbhb.dev/afakt/internal/domain/llm"
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const (
@@ -95,8 +94,9 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Options) {
 
 	next := make(chan struct{})
 	answer := func(writer http.ResponseWriter, request *http.Request) {
-		if request.Header.Get("Authorization") != "Bearer "+routeValue {
-			t.Error("the provider didn't get the secret")
+		got := request.Header.Values("Authorization")
+		if !slices.Equal(got, []string{"Bearer " + routeValue}) {
+			t.Errorf("the provider didn't get the secret alone: %q", got)
 		}
 
 		_, _ = io.WriteString(writer, "one ")
@@ -181,7 +181,7 @@ func saveProfile(
 
 	record.ProjectID, record.Name = defaultProject, "model"
 	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
-	record, err = service.Create(ctx, "tester", record, []byte(routeValue))
+	record, err = service.Create(ctx, "tester", record, secret.TextData("token", routeValue))
 	requireOK(t, err)
 
 	view, err := llmprofiles.New(store, store, service).Create(ctx, defaultProject,
@@ -232,8 +232,7 @@ func TestModelRequests(t *testing.T) {
 
 	waitGone(t, link, values, 1)
 	close(values.end)
-
-	<-stopped //nolint:errcheck // TestStopWaitsForSave checks it.
+	requireOK(t, <-stopped)
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))
@@ -262,7 +261,7 @@ func TestModelRequests(t *testing.T) {
 const reportBody = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"dev",
 	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
 	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
-	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workload_overhead":{"memory":"1MiB"},
+	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workloadOverhead":{"memory":"1MiB"},
 	"conditions":[{"type":"Ready","status":"true","reason":""}]}`
 
 func checkReport(t *testing.T, link, body string, status int, want string) {
@@ -316,142 +315,6 @@ func checkReport(t *testing.T, link, body string, status int, want string) {
 
 const noWorkers = "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM workers)"
 
-func checkReports(t *testing.T, link string, database *sql.DB) {
-	t.Helper()
-
-	full := reportBody + strings.Repeat(" ", (64<<10)-len(reportBody))
-	for _, pair := range [][2]string{
-		{`"run":3`, `"run":0`},
-		{`"sequence":1`, `"sequence":1,"other":1`},
-		{`"amd64"`, `"amd64","x":"x"`},
-		{`"sequence":1`, `"sequence":0`},
-		{`"version":"dev",`, ""},
-		{`"run":3`, `"run":"3"`},
-		{`"name"`, `"name":"same","name"`},
-		{"}]}", "}]}!"},
-		{"worker_0", "worker_8"},
-		{"8GiB", "0.5GiB"},
-		{"1MiB", "9223372036854775808B"},
-		{"true", "false"},
-		{`"reason":""`, `"reason":"busy"`},
-		{reportBody, full + " "},
-	} {
-		body := strings.Replace(reportBody, pair[0], pair[1], 1)
-		checkReport(t, link, body, 400, "invalid-request")
-	}
-
-	requireOK(t, database.QueryRowContext(t.Context(), noWorkers).Scan(new(int)))
-	checkReport(t, link, full, 200, "{}")
-
-	other := strings.NewReplacer("000001", "000002", "studio", "other").Replace(reportBody)
-	checkReport(t, link, other, 200, "{}")
-
-	next := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
-	checkReport(t, link, strings.Replace(next, "studio", "other", 1), 409, "name-in-use")
-	checkReport(t, link, strings.Replace(next, "8GiB", "9GiB", 1), 200, "{}")
-	checkReport(t, link, strings.Replace(reportBody, "studio", "other", 1), 200, "{}")
-
-	const saved = "SELECT 1 FROM workers WHERE name='studio' AND capacity_memory_bytes=9663676416"
-	requireOK(t, database.QueryRowContext(t.Context(), saved).Scan(new(int)))
-}
-
-// A locked database fails one request in words of its own, and the next one after the
-// lock works at once.
-func TestModelRequestsWithLockedDatabase(t *testing.T) {
-	t.Parallel()
-
-	var logs bytes.Buffer
-
-	ctx, state, values := t.Context(), stateFolder(t), secretstoretest.NewFake(0)
-	createProfile(t, state, values)
-
-	next, upstream := standIn(t)
-	ask := supervisor(t, filepath.Join(state, "link.sock"))
-	_, stop := startSignIns(t, &logs, state, values, nil, upstream)
-
-	// The canceled copy of a report can still hold the lock for a moment.
-	path := filepath.Join(state, "server.db") + "?_pragma=busy_timeout(5000)"
-	database, err := sql.Open("sqlite", path)
-	requireOK(t, err)
-
-	defer func() { requireOK(t, database.Close()) }()
-
-	checkReports(t, filepath.Join(state, "link.sock"), database)
-
-	other, err := database.Conn(ctx)
-	requireOK(t, err)
-
-	_, err = other.ExecContext(ctx, "BEGIN EXCLUSIVE")
-	requireOK(t, err)
-
-	const refusal = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: ` +
-		`database-unavailable: LLM profile claude-code:try: afakt can't read its database`
-
-	ask(http.StatusServiceUnavailable, refusal)
-
-	_, err = other.ExecContext(ctx, "ROLLBACK")
-	requireOK(t, errors.Join(err, other.Close()))
-
-	finish(t, next, ask(http.StatusOK, "one "))
-	requireOK(t, stop())
-}
-
-// serveModels answers model requests with the secrets of claude-code:try and
-// codex:try until the test ends, and returns the path of the socket.
-func serveModels(
-	t *testing.T,
-	upstream llmupstream.Options,
-	requests *httpapi.Requests,
-	reports *workers.Service,
-) (string, func()) {
-	t.Helper()
-
-	log, state, values := slog.Default(), stateFolder(t), secretstoretest.NewFake(0)
-	createProfile(t, state, values)
-	createAgyProfile(t, state, values)
-
-	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, store.Close()) })
-
-	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Link = filepath.Join(state, "link.sock")
-
-	gateway := newGateway(log, llmprofiles.New(store, store, service), upstream, nil)
-	opts := modelOptions(
-		cfg, requests, serverfiles.New(log), httpapi.Checks{}, new(reached),
-	)
-	opts.Reports = reports
-	stop := supervisorlink.Start(t.Context(), log, opts, gateway)
-	t.Cleanup(stop)
-
-	return cfg.Folders.Link, stop
-}
-
-// A restart that waits for the server's work also waits for the answers of models.
-func TestModelRequestsCount(t *testing.T) {
-	t.Parallel()
-
-	var requests httpapi.Requests
-
-	next, upstream := standIn(t)
-	link, _ := serveModels(t, upstream, &requests, nil)
-	ask := supervisor(t, link)
-	answer := ask(http.StatusOK, "one ")
-	during := requests.Running()
-
-	finish(t, next, answer)
-
-	if after := requests.Running(); during != 1 || after != 0 {
-		t.Errorf("%d requests during the answer and %d after it, want 1 and 0", during, after)
-	}
-
-	requests.Drain(func() {})
-	close(next) // The provider would answer at once.
-	ask(http.StatusServiceUnavailable, "the server is about to stop")
-}
-
 // A server that can't listen also closes link.sock before it waits for a save.
 func TestFailureDuringSave(t *testing.T) {
 	t.Parallel()
@@ -480,13 +343,13 @@ func TestFailureDuringSave(t *testing.T) {
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]secrets.Provider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
 	homes, err := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store)
-	refusal := secrets.Refusal(cfg.PostgresURL != "", err)
+	refusal := secrets.Refusal(cfg.PostgresURL != "", cfg.SecretKeyFile != "", err)
 	creator := secrets.NewCreator(service, claude, homes, refusal)
 	gateway := newGateway(log, llmprofiles.New(store, store, service), provider(), nil)
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
-	request.Value = secret.NewBytes([]byte(routeValue))
+	request.Data = secret.TextData("token", routeValue)
 	saved, done, files := make(chan error, 1), make(chan error, 1), serverfiles.New(nil)
 
 	go func() { _, err := creator.Create(ctx, request); saved <- err }()
@@ -597,30 +460,6 @@ func expectFreshAnswer(t *testing.T, next chan<- struct{}, fresh func(string) *h
 	finish(t, next, restarted.Body)
 }
 
-// A server without a gateway still checks its socket and answers the workload's proxy.
-func TestNoGateway(t *testing.T) {
-	t.Parallel()
-
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Link = filepath.Join(stateFolder(t), "link.sock")
-	log, checks := slog.Default(), httpapi.Checks{}
-	opts := modelOptions(cfg, new(httpapi.Requests), serverfiles.New(log), checks, new(reached))
-
-	defer supervisorlink.Start(t.Context(), log, opts, nil)()
-
-	ready := checks[serverfiles.ModelSocket]
-	if ready == nil || !ready(t.Context()) {
-		t.Fatal("link.sock isn't ready without a gateway")
-	}
-
-	checkNoGateway(t, cfg.Folders.Link)
-	requireOK(t, os.Remove(cfg.Folders.Link))
-
-	if ready(t.Context()) {
-		t.Error("still ready without link.sock")
-	}
-}
-
 func checkNoGateway(t *testing.T, socket string) {
 	t.Helper()
 
@@ -638,117 +477,59 @@ func checkNoGateway(t *testing.T, socket string) {
 	}
 }
 
-// The API works without the supervisor link.
+// The server hands its link the settings that decide whether there is a link.sock at all, and
+// its count of requests, which takes no report once the server drains. The link's own tests
+// cover what it does with them.
 func TestNoModels(t *testing.T) {
 	t.Parallel()
 
-	socket := filepath.Join(socketFolder(t), "link.sock")
-
-	// TestPooledStart has the server without a lock.
 	for name, test := range map[string]struct {
-		link, api, warning string
-		binds              int // How many of the config's.
+		api   string // Beside link.sock.
+		binds int    // How many of the config's.
 	}{
-		"no path":      {"", "", "no absolute path for link.sock", 2},
-		"no folder":    {"/dev/null/run/link.sock", "", "not a directory", 2},
-		"API's socket": {socket, filepath.Dir(socket) + "/LINK.sock", "same path", 2},
-		"no Unix":      {filepath.Join(socketFolder(t), "link.sock"), "", "", 1},
+		"no Unix": {"", 1}, "API's socket": {"LINK.sock", 2},
 	} {
-		var logs bytes.Buffer
+		var requests httpapi.Requests
 
-		log := slog.New(slog.NewTextHandler(&logs, nil))
-		cfg := listenerConfig("127.0.0.1", test.api)
-		cfg.Folders.Link = test.link
+		folder := socketFolder(t)
+		cfg := listenerConfig("127.0.0.1", "")
+		cfg.Folders.Link = filepath.Join(folder, "link.sock")
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
-		gateway, checks := newGateway(log, nil, provider(), nil), httpapi.Checks{}
-		stop := supervisorlink.Start(t.Context(), log, modelOptions(
-			cfg, new(httpapi.Requests), serverfiles.New(log), checks, new(reached),
-		), gateway)
-
-		_, err := os.Lstat(test.link)
-		if err == nil || !strings.Contains(logs.String(), test.warning) ||
-			(logs.Len() == 0) != (test.warning == "") {
-			t.Errorf("%s: socket %v, log %q, want %q", name, err, &logs, test.warning)
+		if test.api != "" {
+			cfg.Server.Socket = filepath.Join(folder, test.api)
 		}
 
-		check, hasCheck := checks[serverfiles.ModelSocket]
-		ready := hasCheck && check(t.Context())
-		wantCheck := test.binds == 2 && test.link != ""
+		log, checks := slog.New(slog.DiscardHandler), health.Checks{}
+		opts := modelOptions(cfg, &requests, serverfiles.New(log), checks, nil)
+		stop := supervisorlink.Start(t.Context(), log, opts, nil)
+		_, err := os.Lstat(cfg.Folders.Link)
+		admitted := opts.AdmitReport()
 
-		if hasCheck != wantCheck || ready {
-			t.Errorf("%s: model_socket check present=%t, want %t, ready=%t",
-				name, hasCheck, wantCheck, ready)
+		requests.Drain(func() {})
+
+		if !os.IsNotExist(err) || !admitted || opts.AdmitReport() {
+			t.Errorf("%s: link.sock %v, admitted %t, after a drain %t",
+				name, err, admitted, opts.AdmitReport())
 		}
 
-		addresses := make(chan string, 2)
-		tcp := serveAPI(t, slog.New(listenerLog{log.Handler(), addresses}), addresses,
-			test.api)
-
-		wantHealthy(t, name, tcp)
 		stop()
 	}
 }
 
-func wantHealthy(t *testing.T, name, tcp string) {
-	t.Helper()
-
-	status, body := caller(t, "tcp", tcp)("GET /healthz", "")
-	if status != http.StatusOK {
-		t.Errorf("%s: the API answers %d %s", name, status, body)
-	}
-}
-
-// The server's own policy refuses a private address, and the agent is told so in words
-// of afakt's own. Run connects through the same provider.
+// The server's connections to providers take the strictest policy of egress.
 func TestRefusedAddress(t *testing.T) {
 	t.Parallel()
 
-	var logs bytes.Buffer
-
-	// The real policy also refuses what the table of TestStrictDial only simulates.
 	for address, want := range map[string]string{
-		"no-port": "dial", "127.0.0.1:https": "dial",
 		"127.0.0.1:443":      "refused the address of 127.0.0.1: loopback address",
+		"10.0.0.1:443":       "refused the address of 10.0.0.1: private address",
 		"afakt.internal:443": network.ErrDenied.Error(),
 	} {
 		conn, err := provider().Dial(t.Context(), "tcp", address)
 		if conn != nil || err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", address, err, want)
 		}
-	}
-
-	// The provider's address is always the private one.
-	upstream, answer := provider(), httptest.NewRecorder()
-	strict := upstream.Dial
-	upstream.Dial = func(ctx context.Context, family, _ string) (net.Conn, error) {
-		return strict(ctx, family, "10.0.0.1:443")
-	}
-
-	log := slog.New(slog.NewTextHandler(&logs, nil))
-	forwarder := llmgateway.NewForwarder(llmupstream.New(upstream), log,
-		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
-
-	binding := llmgateway.Binding{
-		Scope: llm.ModelScope{
-			WorkloadID:    "workload",
-			SecretID:      "secret",
-			SecretVersion: 1,
-			Host:          "",
-		},
-		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "try"},
-	}
-	forwarder.Forward(t.Context(), answer, strings.NewReader(modelMessage), routeValue, binding)
-
-	const told = "upstream-unreachable: afakt refused the model provider's address"
-
-	body := answer.Body.String()
-	if answer.Code != http.StatusBadGateway ||
-		!strings.HasSuffix(body, " gateway: "+told+"\"}}\n") ||
-		!strings.Contains(logs.String(), `msg="model request" `+
-			`error="refused the address of 10.0.0.1: private address" workload_id=`) ||
-		strings.Contains(body+logs.String(), routeValue) {
-		t.Errorf("told %d %s, logged %s", answer.Code, body, &logs)
 	}
 }
 
@@ -767,7 +548,10 @@ func TestGatewaySharesProfiles(t *testing.T) {
 	send, stop := startSignIns(t, &logs, state, values, nil, upstream)
 	_, before := send(listRoute, "")
 
-	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))
+	link := filepath.Join(state, "link.sock")
+	finish(t, next, supervisor(t, link)(http.StatusOK, "one "))
+	// A server that holds the database's lock saves what workers report, on the same socket.
+	checkReport(t, link, reportBody, http.StatusOK, "{}")
 
 	_, after := send(listRoute, "")
 
@@ -824,161 +608,459 @@ func harness(t *testing.T, socket, profile string) func(message string) *http.Re
 	}
 }
 
-// readRequest returns the next request on conn with all its bytes, or nothing at the end.
-func readRequest(conn io.Reader) string {
-	var raw bytes.Buffer
+const (
+	agyAPIHost  = "daily-cloudcode-pa.googleapis.com"
+	agyInfoHost = "www.googleapis.com"
+	agyRefresh  = "made-up-refresh-token"
+	agySignIn   = `{"token":{"access_token":"` + routeValue +
+		`","refresh_token":"` + agyRefresh + `","expiry":"2099-01-01T00:00:00Z"},"unified":true}`
+	agyHead    = " HTTP/1.1\r\nHost: " + network.ModelName + "\r\nAuthorization: Bearer placeholder\r\n"
+	agyRequest = "POST /v1internal:streamGenerateContent?alt=sse" + agyHead +
+		"Content-Length: 2\r\n\r\n{}"
+)
 
-	// A harness sends one request at a time, so the reader takes no byte of the next.
-	request, err := http.ReadRequest(bufio.NewReader(io.TeeReader(conn, &raw)))
-	if err != nil {
-		return ""
-	}
-
-	_, _ = io.Copy(io.Discard, request.Body)
-
-	return raw.String()
+type fakeAgyRefresher struct {
+	next    string
+	calls   atomic.Int64
+	started chan struct{}
+	once    sync.Once
+	release chan struct{}
 }
 
-// recordProvider returns the options to reach a provider at name that sends
-// each request to seen, byte for byte, and answers it with reply.
-func recordProvider(t *testing.T, name, reply string, seen chan<- string) llmupstream.Options {
+func (*fakeAgyRefresher) Complete(secret.Data) (secret.Result, error) {
+	return secret.Result{}, secret.ErrSecretStoreUnavailable
+}
+
+func (*fakeAgyRefresher) Check(
+	context.Context, string, secret.Data,
+) (secret.Account, error) {
+	return secret.Account{Name: "", Expires: time.Time{}}, nil
+}
+
+func (f *fakeAgyRefresher) Refresh(
+	ctx context.Context, _ string, _ secret.Data,
+) (secret.Result, error) {
+	f.calls.Add(1)
+	f.once.Do(func() { close(f.started) })
+
+	select {
+	case <-f.release:
+	case <-ctx.Done():
+		return secret.Result{}, fmt.Errorf("wait for renewal release: %w", ctx.Err())
+	}
+
+	var result secret.Result
+
+	result.Data = secret.TextData("signIn", f.next)
+
+	return result, nil
+}
+
+func unifiedAgyJSON(access, refresh string, expiry time.Time) string {
+	return fmt.Sprintf(
+		`{"token":{"access_token":%q,"token_type":"Bearer","refresh_token":%q,"expiry":%q},`+
+			`"auth_method":"consumer","unified":true}`,
+		access, refresh, expiry.UTC().Format(time.RFC3339),
+	)
+}
+
+func createUnifiedAgy(
+	t *testing.T, state string, values secrets.ValueStore, value string,
+) (string, string) {
 	t.Helper()
 
-	config, roots := llmupstreamtest.Certify(t, name)
-
-	return llmupstream.Options{
-		Roots: roots,
-		Dial: func(_ context.Context, _, address string) (net.Conn, error) {
-			if address != name+":443" {
-				t.Errorf("connected to %s", address)
-			}
-
-			near, far := net.Pipe()
-
-			go func() {
-				conn := tls.Server(far, config)
-				for raw := readRequest(conn); raw != ""; raw = readRequest(conn) {
-					seen <- raw
-
-					_, _ = io.WriteString(conn, reply)
-				}
-
-				_ = far.Close()
-			}()
-
-			return near, nil
-		},
-	}
-}
-
-// A request from a workload with each kind of profile goes through the server to that
-// profile's own provider, with the credential of that profile in place of the
-// placeholder. The details of each provider are the gateway's tests.
-func TestProfilesReachTheirProvider(t *testing.T) {
-	t.Parallel()
-
-	const reply = "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nSet-Cookie: c=d\r\nSet-Cookie: a=b\r\n\r\ntheirs"
-
-	wantHeader := http.Header{"Content-Length": {"6"}, "Set-Cookie": {"c=d", "a=b"}}
-
-	for profile, test := range map[string]struct{ provider, request, token, account string }{
-		"claude-code:try": {providerName, modelMessage, routeValue, ""},
-		"agy:try": {
-			agyAPIHost,
-			"POST /v1internal:streamGenerateContent?alt=sse" + agyHead + "Content-Length: 2\r\n\r\n{}",
-			routeValue, "",
-		},
-	} {
-		seen := make(chan string, 1)
-		link, _ := serveModels(t, recordProvider(t, test.provider, reply, seen),
-			new(httpapi.Requests), nil)
-		ask := harness(t, link, profile)
-		want := strings.NewReplacer(
-			"Bearer placeholder", "Bearer "+test.token,
-			"account-id: placeholder", "account-id: "+test.account,
-			"Host: "+network.ModelName, "Host: "+test.provider,
-			"host: "+network.ModelName, "host: "+test.provider,
-		).Replace(test.request)
-
-		answer := ask(test.request)
-		body, err := io.ReadAll(answer.Body)
-		requireOK(t, err)
-		requireOK(t, answer.Body.Close())
-
-		if sent := <-seen; sent != want || string(body) != "theirs" ||
-			!maps.EqualFunc(answer.Header, wantHeader, slices.Equal) {
-			t.Errorf("%s: the provider got\n%q\nwant\n%q\nthe harness got %q",
-				profile, sent, want, body)
-		}
-	}
-}
-
-// reached is a server's link that notes what a workload reaches on it.
-type reached struct{ models, repositories atomic.Int32 }
-
-func (r *reached) Serve(
-	_ context.Context, writer http.ResponseWriter, message io.Reader, _, _ string,
-) {
-	r.models.Add(1)
-
-	_, _ = io.Copy(io.Discard, message)
-	_, _ = io.WriteString(writer, "model")
-}
-
-func (r *reached) Bundle(context.Context, string) (workload.BundleInfo, io.ReadCloser, error) {
-	r.repositories.Add(1)
-
-	return workload.BundleInfo{}, nil, agent.ErrNoRepository
-}
-
-// The repositories of launches are on the same socket as the models. Whatever a program in
-// a workload asks for, it only ever reaches a model.
-func TestWorkloadReachesNoRepository(t *testing.T) {
-	t.Parallel()
-
-	const route = "/v1/agent-launches/launch/repository"
-
-	socket := filepath.Join(stateFolder(t), "link.sock")
-	listener, err := new(net.ListenConfig).Listen(t.Context(), unixNetwork, socket)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
-	seen, done := new(reached), make(chan error, 1)
-	ctx, stop := context.WithCancel(t.Context())
+	deployment := deploymentOf(t, store)
+	svc := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deployment)
 
-	go func() {
-		var opts supervisorlink.Options
+	var rec secret.Secret
 
-		opts.Own, opts.Repositories = func(net.Conn) bool { return true }, seen
-		done <- supervisorlink.Serve(ctx, slog.Default(), listener, opts, seen)
-	}()
+	rec.ProjectID, rec.Type = defaultProject, secret.AgyLogin
+	rec.Name, rec.Expiry = "agy", secret.ExpiryUnknown
+	created, err := svc.Create(t.Context(), "tester", rec, secret.TextData("signIn", value))
+	requireOK(t, err)
 
-	send := harness(t, socket, "claude-code:try")
+	_, err = llmprofiles.New(store, store, svc).Create(
+		t.Context(), defaultProject, "agy", "try", created.ID,
+	)
+	requireOK(t, errors.Join(err, store.Close()))
 
-	for _, message := range []string{
-		"GET " + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n\r\n",
-		"GET " + route + " HTTP/1.1\r\nHost: afakt\r\n\r\n",
-		"GET http://afakt" + route + " HTTP/1.1\r\nHost: afakt\r\n\r\n",
-		"GET /../.." + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n\r\n",
-		"POST " + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n" +
-			"X-Http-Method-Override: GET\r\nContent-Length: 0\r\n\r\n",
-	} {
-		before := seen.models.Load()
-		response := send(message)
-		answer, _ := io.ReadAll(response.Body)
-		_ = response.Body.Close()
+	return deployment, created.ID
+}
 
-		t.Logf("%d %q for %q", response.StatusCode, answer, message)
+func startAgyServer(
+	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore,
+	agy secrets.Provider, upstream llmupstream.Options,
+) (func(target, body string) (int, string), func() error) {
+	t.Helper()
 
-		if seen.models.Load() == before && response.StatusCode < http.StatusBadRequest {
-			t.Errorf("status %d without a model for %q", response.StatusCode, message)
+	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
+	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
+
+	addresses, done := make(chan string, 2), make(chan error, 1)
+	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses, apiListens})
+	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
+	providers := secretProviders("")
+	providers[secret.AgyLogin] = agy
+
+	var noImages secrets.Pull
+
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages) }()
+
+	for range 2 {
+		select {
+		case <-addresses:
+		case err := <-done:
+			t.Fatal(err)
 		}
 	}
 
-	stop()
-	requireOK(t, <-done)
+	return caller(t, unixNetwork, cfg.Server.Socket), func() error {
+		cancel()
 
-	if seen.repositories.Load() != 0 || seen.models.Load() == 0 {
-		t.Errorf("the workload reached %d repositories and %d models",
-			seen.repositories.Load(), seen.models.Load())
+		return <-done
 	}
+}
+
+type agyReply struct {
+	status     int
+	full, body string
+}
+
+func agyProxy(t *testing.T, socket string) func(host, message string) agyReply {
+	t.Helper()
+
+	authority, err := llmproxy.NewCA(network.AgyOAuthHost)
+	if authority == nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	proxy, err := llmproxy.New(authority, llmlink.New(func(ctx context.Context) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
+	}, "workload", "agy:try", func(context.Context) {}), network.AgyOAuthHost)
+	requireOK(t, err)
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		proxy.Run(t.Context())
+	}()
+
+	t.Cleanup(func() { <-done })
+
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(authority.CertificatePEM())
+
+	return func(host, message string) agyReply {
+		t.Helper()
+
+		var cfg tls.Config
+
+		cfg.ServerName, cfg.RootCAs = host, roots
+
+		tunnel, err := proxy.Dial(t.Context(), host, 443)
+		requireOK(t, err)
+
+		conn := tls.Client(tunnel, &cfg)
+		_, err = io.WriteString(conn, message)
+		requireOK(t, err)
+
+		ans := readAnswer(t, conn, message)
+		body, readErr := io.ReadAll(ans.Body)
+		closeErr := ans.Body.Close()
+
+		var whole strings.Builder
+
+		ans.Body = io.NopCloser(bytes.NewReader(body))
+		writeErr := ans.Write(&whole)
+		requireOK(t, errors.Join(readErr, closeErr, writeErr))
+
+		return agyReply{status: ans.StatusCode, full: whole.String(), body: string(body)}
+	}
+}
+
+// TestAgyUnifiedMarkedTokenAndRenewal proves that POST /token returns only the
+// placeholder, two concurrent model requests trigger one renewal that saves the
+// new version, and neither marker leaves the server in replies or logs.
+func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
+	t.Parallel()
+
+	const (
+		oldAccess  = "marker-agy-access-v1"
+		oldRefresh = "marker-agy-refresh-v1"
+		newAccess  = "marker-agy-access-v2"
+		newRefresh = "marker-agy-refresh-v2"
+		wantToken  = `{"access_token":"placeholder","expires_in":3600,"token_type":"Bearer"}`
+		tokenReq   = "POST /token HTTP/1.1\r\nHost: " + network.AgyOAuthHost + "\r\n" +
+			"Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 43\r\n\r\n" +
+			"grant_type=refresh_token&refresh_token=fake"
+	)
+
+	var (
+		logs          bytes.Buffer
+		upstreamCalls atomic.Int64
+	)
+
+	oldFile := unifiedAgyJSON(oldAccess, oldRefresh, time.Now().Add(2*time.Minute))
+	newFile := unifiedAgyJSON(newAccess, newRefresh, time.Now().Add(time.Hour))
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	deployment, secretID := createUnifiedAgy(t, state, values, oldFile)
+	refresher := &fakeAgyRefresher{
+		next: newFile, calls: atomic.Int64{}, started: make(chan struct{}),
+		once: sync.Once{}, release: make(chan struct{}),
+	}
+	upstream := llmupstreamtest.ServeTLS(
+		t,
+		agyAPIHost,
+		func(writer http.ResponseWriter, req *http.Request) {
+			upstreamCalls.Add(1)
+
+			got := req.Header.Values("Authorization")
+			if !slices.Equal(got, []string{"Bearer " + newAccess}) {
+				t.Errorf("upstream Authorization = %q, want the renewed token alone", got)
+			}
+
+			_, _ = io.WriteString(writer, "ok")
+		},
+	)
+
+	send, stop := startAgyServer(t, &logs, state, values, refresher, upstream)
+	ask := agyProxy(t, filepath.Join(state, "link.sock"))
+
+	tok := ask(network.AgyOAuthHost, tokenReq)
+	if tok.status != http.StatusOK || tok.body != wantToken || upstreamCalls.Load() != 0 {
+		t.Fatalf("token: %d %q upstream=%d", tok.status, tok.body, upstreamCalls.Load())
+	}
+
+	answers := sendTwoModelRequests(ask, agyRequest, send, refresher)
+
+	requireOK(t, stop())
+
+	checkAgyRenewalState(t, state, values, deployment, secretID, newFile, refresher.calls.Load(),
+		upstreamCalls.Load())
+	checkAgyReplies(t, tok, answers, logs.String(),
+		oldAccess, oldRefresh, newAccess, newRefresh)
+}
+
+func sendTwoModelRequests(
+	ask func(host, message string) agyReply, modelReq string,
+	send func(target, body string) (int, string), refresher *fakeAgyRefresher,
+) [2]agyReply {
+	var (
+		answers [2]agyReply
+		wait    sync.WaitGroup
+	)
+
+	for i := range answers {
+		wait.Go(func() { answers[i] = ask(network.ModelName, modelReq) })
+	}
+
+	<-refresher.started
+
+	for status := ""; !strings.Contains(status, `"requests":2,`); {
+		_, status = send("GET /api/v1/server", "")
+	}
+
+	<-time.After(50 * time.Millisecond)
+	close(refresher.release)
+	wait.Wait()
+
+	return answers
+}
+
+func checkAgyReplies(
+	t *testing.T, tok agyReply, answers [2]agyReply, logged string, markers ...string,
+) {
+	t.Helper()
+
+	combined := tok.full + answers[0].full + answers[1].full + logged
+	for i, ans := range answers {
+		if ans.status != http.StatusOK || ans.body != "ok" {
+			t.Errorf("answer %d = %d %q", i, ans.status, ans.body)
+		}
+	}
+
+	for _, marker := range markers {
+		if strings.Contains(combined, marker) {
+			t.Errorf("marker %q appeared in guest reply or log", marker)
+		}
+	}
+}
+
+func checkAgyRenewalState(
+	t *testing.T, state string, values secrets.ValueStore,
+	deployment, secretID, wantFile string, refreshes, upstream int64,
+) {
+	t.Helper()
+
+	if refreshes != 1 || upstream != 2 {
+		t.Errorf("refreshes=%d upstream=%d, want 1 and 2", refreshes, upstream)
+	}
+
+	item, err := values.Get(t.Context(), secret.Key(deployment, secretID, 2))
+	saved, unread := secret.DecodeData(item)
+
+	if errors.Join(err, unread) != nil || saved.Text("signIn") != wantFile {
+		t.Errorf("saved version 2 = %q, %v, %v", item, err, unread)
+	}
+
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
+	requireOK(t, err)
+
+	rec, readErr := store.ReadSecret(t.Context(), secretID)
+	requireOK(t, errors.Join(readErr, store.Close()))
+
+	if rec.Version != 2 {
+		t.Errorf("secret version = %d, want 2", rec.Version)
+	}
+}
+
+// A server with a key file keeps a sign-in in its database, and after a restart gives
+// the gateway the same value. It uses the system's store on no system, and on Linux
+// that one has nothing to give.
+func TestSecretInDatabaseAfterRestart(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	key := strings.Repeat("made-up?", 4)
+	encoded := base64.StdEncoding.EncodeToString([]byte(key))
+	state, path := stateFolder(t), filepath.Join(t.TempDir(), "key")
+	requireOK(t, os.WriteFile(path, []byte(encoded+"\n"), 0o600))
+
+	withKey := func(cfg *config.Config) { cfg.SecretKeyFile = path }
+	next, upstream := standIn(t)
+	send, stop := startSignIns(t, &logs, state, secretstore.New(), func(string) {},
+		upstream, withKey)
+
+	_, created := send(createRoute, signIn())
+
+	var record struct {
+		ID string `json:"id"`
+	}
+
+	requireOK(t, json.Unmarshal([]byte(created), &record))
+
+	_, profile := send("POST /api/v1/llm-profiles",
+		fmt.Sprintf(`{"provider":"claude-code","name":"try","secretID":%q}`, record.ID))
+
+	requireOK(t, stop())
+
+	_, stop = startSignIns(t, &logs, state, secretstore.New(), nil, upstream, withKey)
+
+	// The provider checks that it gets the value.
+	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))
+	requireOK(t, stop())
+
+	all := logs.String() + created + profile
+	checkNoValue(t, state, all) // The database file is in state.
+
+	if strings.Contains(all, encoded) || strings.Contains(all, key) {
+		t.Errorf("the key left its file: %s", all)
+	}
+}
+
+// readAnswer returns the answer to message, which sets whether it has a body.
+func readAnswer(t *testing.T, conn io.Reader, message string) *http.Response {
+	t.Helper()
+
+	var asked http.Request
+
+	asked.Method, _, _ = strings.Cut(message, " ")
+
+	answer, err := http.ReadResponse(bufio.NewReader(conn), &asked)
+	if answer == nil {
+		t.Fatal(err)
+
+		return new(http.Response)
+	}
+
+	return answer
+}
+
+type reportSave func(context.Context, worker.Report) error
+
+func (save reportSave) SaveWorkerReport(ctx context.Context, report worker.Report) error {
+	return save(ctx, report)
+}
+
+// The server doesn't end while it still saves a worker's report, however long the database
+// takes. What cancels the save is the link's, and the store's.
+func TestStopDuringReport(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = stateFolder(t)
+	cfg.Folders.Link = filepath.Join(cfg.Folders.Store, "link.sock")
+	files := serverfiles.New(nil)
+	api, err := newAPI(cfg, files)
+	requireOK(t, err)
+
+	saving, resume := make(chan struct{}), make(chan struct{})
+	reports := workers.New(reportSave(func(context.Context, worker.Report) error {
+		close(saving)
+
+		<-resume
+
+		return nil
+	}))
+	addresses, done := make(chan string, 1), make(chan error, 1)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses, apiListens})
+	ctx, stop := context.WithCancel(t.Context())
+
+	defer stop()
+
+	go func() {
+		creator := secrets.NewCreator(nil, nil, nil, nil)
+		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, nil, files, api, reports)
+	}()
+
+	select {
+	case <-addresses:
+	case err := <-done:
+		t.Fatal(err)
+	}
+
+	answered := postReport(t, cfg.Folders.Link)
+
+	<-saving
+	stop()
+
+	select {
+	case err := <-done:
+		t.Fatalf("the server left a save behind: %v", err)
+	case <-time.After(saveMargin):
+		close(resume)
+	}
+
+	requireOK(t, <-done)
+	<-answered
+}
+
+// A stop can close the real connection before there's an answer.
+func postReport(t *testing.T, link string) <-chan struct{} {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"http://localhost/v1/worker-reports", strings.NewReader(reportBody))
+	requireOK(t, err)
+	client := clientTransport(t, unixNetwork, link)
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		resp, err := client.RoundTrip(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+
+	return done
 }

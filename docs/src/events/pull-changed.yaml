@@ -1,0 +1,14 @@
+---
+type: Event
+title: A pull changed
+description: A pull is new or has changed, for example because it has another state or a new head.
+tags:
+  - work
+x-afakt-id: 01mb1svavyfkyt7c2kpebjpbw8
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.pull.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a pull commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"

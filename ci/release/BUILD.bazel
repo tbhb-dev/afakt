@@ -61,9 +61,12 @@ pytest_test(
 
 sh_test(
     name = "release_images_test",
-    size = "small",
+    size = "medium",
     srcs = ["images_test.sh"],
-    args = ["$(rootpath //images/vm-base:program_packages)"],
+    args = [
+        "$(rootpath //images/vm-base:program_packages)",
+        "$(rootpath //images/vm-base:next_program_packages)",
+    ],
     data = [
         "latest-build.sh",
         "module_signatures.py",
@@ -73,6 +76,8 @@ sh_test(
         "sign-image.sh",
         "verify_vm.py",
         "version.sh",
+        "//images/vm-base:next_program_packages",
+        "//images/vm-base:next_programs",
         "//images/vm-base:program_packages",
         "//images/vm-base:programs",  # So that CI selects the test when their packages change.
     ],

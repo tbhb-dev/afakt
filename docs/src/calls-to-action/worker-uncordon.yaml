@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Uncordon
+x-afakt-id: 01mb1s9zqfepvv5yf18ba0jt7e
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/worker.yaml]
+x-afakt-call-to-action:
+  who: operator
+  says: Lets new workloads go to the worker again.

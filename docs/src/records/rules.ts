@@ -2,6 +2,7 @@
 // Copyright Tony Burns
 
 import { getCollection, getEntry, type CollectionEntry } from "astro:content"
+import { status } from "@afakt/starlight-theme/status.mjs"
 import { listNote } from "./count"
 import { inline, proseLink } from "./inline"
 import { target } from "./target"
@@ -12,12 +13,12 @@ export const ruleList = {
   engineering: { title: "Rules", description: "Repository rules and how to verify them." },
   design: { title: "Design rules", description: "Rules for the design of afakt and how to verify them." },
 }
-const catalog = (area: Area) => `/knowledge/${area}/rules/`
+const listAddress = (area: Area) => `/knowledge/${area}/rules/`
 
 function address(id: string) {
   const [area, ...parts] = id.split("/")
   const path = parts.join("/")
-  return { path, href: `${catalog(area as Area)}${path}/` }
+  return { path, href: `${listAddress(area as Area)}${path}/` }
 }
 
 export async function topics(area: Area) {
@@ -36,6 +37,39 @@ export async function list(area: Area) {
   const sections = await Promise.all(active.map(topic))
   const note = listNote(sections.flatMap(({ rules }) => rules).length, sections.length)
   return { ...ruleList[area], sections, note }
+}
+
+const LEVELS = { must: "Must", should: "Should" }
+const CHECKED_BY = { program: "Program", review: "Review", "review-only": "Review only" }
+
+/** What the shared catalog shows for an area's list: the filters, and a section for each topic. */
+export function catalog(topics: Awaited<ReturnType<typeof topic>>[]) {
+  const titles = new Map(topics.map(({ path, title }) => [path, title]))
+  return {
+    groups: [
+      { name: "topic", label: "Topic", text: (path: string) => titles.get(path)! },
+      { name: "level", label: "Level", text: (level: string) => LEVELS[level as keyof typeof LEVELS] },
+      { name: "verification", label: "Checked by", text: (by: string) => CHECKED_BY[by as keyof typeof CHECKED_BY] },
+    ],
+    // The catalog counts a section with those whose path starts with its own. The colon keeps "go" apart from "go/testing".
+    sections: topics.map(({ path, href, title, state, rules }) => ({
+      path: `${path}:`, level: 2, href, title,
+      rows: rules.map(({ id, href, level, rule, verification }) => {
+        const program = verification.some(({ method }) => method === "test")
+        const review = verification.some(({ method }) => method === "inspection")
+        return {
+          href, names: [id], badge: status("Rules", state),
+          title: rule.flatMap(part => part.kind === "link" ? part.label : part),
+          facts: [id, LEVELS[level], `Checked by ${program ? review ? "a program and review" : "a program" : "review"}`],
+          values: {
+            topic: [path],
+            level: [level],
+            verification: [...(program ? ["program"] : []), ...(review ? ["review"] : []), ...(review && !program ? ["review-only"] : [])],
+          },
+        }
+      }),
+    })),
+  }
 }
 
 /** The table of contents of a topic's page. */

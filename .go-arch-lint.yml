@@ -8,6 +8,30 @@ allow:
   depOnAnyVendor: false
   deepScan: false  # The Bazel test parses imports without invoking Go.
 
+# The new tree of RFC 0018 has no components here: the layer tests and depguard
+# check it.
+exclude:
+  - internal/modules
+  - internal/platform
+  - internal/httpapi
+  - internal/httpapi/guest
+  - test/integration/api
+  - test/integration/signin
+  - test/perf/webhooks
+  - cmd/af-next
+  - cmd/afakt-next
+  - cmd/afakt-guest-next
+  - cmd/afakt-guest-init-next
+  - cmd/afakt-entrypoint
+  - cmd/afakt-release
+  - cmd/afakt-server-next
+  - cmd/afakt-watchdog-next
+  - cmd/afaktup-next
+  - internal/httpapi/system
+  - test/e2e/afakt-release
+  - test/e2e/afakt-watchdog-next
+  - test/e2e/afaktup-next
+
 components:
   cmd_af: {in: cmd/af}
   cmd_release_list: {in: cmd/release-list}
@@ -70,9 +94,12 @@ components:
   afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
   afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
+  afakt_worker_cordon: {in: internal/cmd/afakt/worker/cordon}
+  afakt_worker_label: {in: internal/cmd/afakt/worker/label}
   afakt_worker_list: {in: internal/cmd/afakt/worker/list}
   afakt_worker_remove: {in: internal/cmd/afakt/worker/remove}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
+  afakt_worker_uncordon: {in: internal/cmd/afakt/worker/uncordon}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
   cmd_afakt_server: {in: cmd/afakt-server}
@@ -112,15 +139,22 @@ components:
   vulnscan_e2e: {in: test/e2e/vulnscan}
   api_guest: {in: api/guest/v1}
   api_server: {in: api/server/v1}
+  api_server_secrets: {in: api/server/secrets/v1}
+  api_secrets_data: {in: api/secrets/v1/data}
+  api_events: {in: api/events/v1}
   domain_agent: {in: internal/domain/agent}
+  domain_history: {in: internal/domain/history}
+  domain_integration: {in: internal/domain/integration}
   domain_kb: {in: internal/domain/kb}
   domain_kblint: {in: internal/domain/kblint}
   domain_kblint_rules: {in: internal/domain/kblint/rules}
   domain_kbquery: {in: internal/domain/kbquery}
+  domain_event: {in: internal/domain/event}
   domain_llm: {in: internal/domain/llm}
   domain_llmprofile: {in: internal/domain/llmprofile}
   domain_network: {in: internal/domain/network}
   domain_ownership: {in: internal/domain/ownership}
+  domain_project: {in: internal/domain/project}
   domain_release: {in: internal/domain/release}
   domain_secret: {in: internal/domain/secret}
   domain_typeid: {in: internal/domain/typeid}
@@ -156,12 +190,15 @@ components:
   in_llmproxy: {in: internal/adapter/inbound/llmproxy}
   in_supervisorlink: {in: internal/adapter/inbound/supervisorlink}
   in_temporalworker: {in: internal/adapter/inbound/temporalworker}
+  in_temporalworker_agents: {in: internal/adapter/inbound/temporalworker/agentlaunches}
   in_temporalworker_server: {in: internal/adapter/inbound/temporalworker/servertest}
   in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
+  out_dialect: {in: internal/adapter/outbound/store/dialect}
+  out_projects: {in: internal/adapter/outbound/store/projects}
   out_records: {in: internal/adapter/outbound/store/records}
   out_sqlite: {in: internal/adapter/outbound/store/sqlite}
   out_postgres: {in: internal/adapter/outbound/store/postgres}
@@ -181,10 +218,13 @@ components:
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
+  out_secretstore_encrypted: {in: internal/adapter/outbound/secretstore/encrypted}
   out_secretprovider_githubpackages: {in: internal/adapter/outbound/secretprovider/githubpackages}
   out_secretprovider_claudecode: {in: internal/adapter/outbound/secretprovider/claudecode}
   out_secretprovider_agylogin: {in: internal/adapter/outbound/secretprovider/agylogin}
   out_secretprovider_codexlogin: {in: internal/adapter/outbound/secretprovider/codexlogin}
+  out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
+  out_secretprovider_sshkey: {in: internal/adapter/outbound/secretprovider/sshkey}
   out_serverapi: {in: internal/adapter/outbound/serverapi}
   out_terminaltool: {in: internal/adapter/outbound/terminaltool}
   out_vendortool: {in: internal/adapter/outbound/vendortool}
@@ -254,6 +294,7 @@ components:
   s_telemetry: {in: internal/support/telemetry}
   s_guestconn: {in: internal/support/guestconn}
   s_idbytes: {in: internal/support/idbytes}
+  s_health: {in: internal/support/health}
   s_httphead: {in: internal/support/httphead}
   s_testkit: {in: internal/support/testkit}
   s_wire: {in: internal/support/wire}
@@ -272,6 +313,9 @@ components:
   guest_runtime: {in: internal/guest/runtime}
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
+  # RFC 0018's API, for every group
+  sdk: {in: [sdk/go, sdk/go/*]}
+  guestclient: {in: internal/guestclient}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -323,7 +367,10 @@ vendors:
   tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
   sigstore_go: {in: [github.com/sigstore/sigstore-go/**, github.com/sigstore/protobuf-specs/**]}
   xsys: {in: golang.org/x/sys/**}
+  xssh: {in: golang.org/x/crypto/ssh}
   bpf: {in: golang.org/x/net/bpf}
+  netutil: {in: golang.org/x/net/netutil}
+  xrate: {in: golang.org/x/time/rate}
   term: {in: golang.org/x/term}
   goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
   yaml: {in: go.yaml.in/yaml/v3}
@@ -337,6 +384,8 @@ vendors:
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
+  gotools: {in: golang.org/x/tools/**}
+  oapi_runtime: {in: [github.com/oapi-codegen/runtime, github.com/oapi-codegen/runtime/**]}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -397,7 +446,7 @@ deps:
   af_pr:
     mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
     canUse: [cobra]
-  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil], canUse: [cobra]}
+  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil, prsize], canUse: [cobra]}
   af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
@@ -417,13 +466,17 @@ deps:
   domain_agent:
     mayDependOn: [domain_agent, domain_llmprofile, domain_typeid, domain_workload]
     canUse: [rapid]
+  domain_history: {mayDependOn: [domain_history, domain_typeid]}
+  domain_integration: {mayDependOn: [domain_history, domain_integration]}
   domain_kb: {mayDependOn: [domain_kb], canUse: [rapid]}
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
   domain_kbquery: {mayDependOn: [domain_kb, domain_kbquery], canUse: [rapid]}
+  domain_event: {mayDependOn: [domain_event]}
   domain_llm: {mayDependOn: [domain_llm]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
+  domain_project: {mayDependOn: [domain_history, domain_project, domain_typeid]}
   domain_secret: {mayDependOn: [domain_secret, domain_typeid], canUse: [rapid]}
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
@@ -444,7 +497,7 @@ deps:
     canUse: [rapid]
   app_ownership: {mayDependOn: [app_ownership, domain_ownership, domain_secret]}
   app_secrets:
-    mayDependOn: [app_ownership, domain_ownership, domain_secret, domain_workload, app_secrets,
+    mayDependOn: [api_server_secrets, app_ownership, domain_ownership, domain_secret, domain_workload, app_secrets,
                   s_idbytes, s_safego, out_secretstoretest]
     canUse: [rapid]
   app_supervisor: {mayDependOn: [domain_llmprofile, domain_network], canUse: [rapid]}
@@ -457,7 +510,7 @@ deps:
   workflow: {mayDependOn: [domain_agent, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agent, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_worker, domain_workload, config, drv_folders], canUse: [toml]}
-  apigen: {mayDependOn: [apigen], canUse: [jsonschema_go, rapid]}
+  apigen: {mayDependOn: [apigen], canUse: [jsonschema_go, rapid, yaml]}
   lintpackages: {mayDependOn: [lintpackages], canUse: [modfile]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
@@ -474,25 +527,32 @@ deps:
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
-    mayDependOn: [in_httpapi, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
+    mayDependOn: [in_httpapi, s_health, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
                   app_content,
                   app_agent, app_secrets, app_workers, domain_worker, api_server]
-    canUse: [rapid]
+    canUse: [netutil, rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink:
     mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders, domain_worker,
-                  domain_typeid, app_workers, api_server, s_wirecheck]
+                  domain_typeid, app_workers, api_server, s_health, s_wirecheck]
     canUse: [rapid]
+  # The worker's generic part, like the code for workloads, never imports code for agents: its
+  # list has no domain_agent, app_agent, workflow or activities. in_temporalworker_agents is
+  # the one exception.
   in_temporalworker:
-    mayDependOn: [in_temporalworker, domain_agent, domain_workload, workflow, activities]
+    mayDependOn: [in_temporalworker, domain_workload]
     canUse: [temporal_sdk, rapid]  # Only a test can use rapid.
+  # The named exception: what a worker registers for launches of agents. Part 5 of the split
+  # of workloads from agents removes it.
+  in_temporalworker_agents:
+    mayDependOn: [in_temporalworker_agents, in_temporalworker, workflow, activities]
   in_temporalworker_server:
-    mayDependOn: [in_temporalworker, domain_agent, domain_typeid, domain_workload, app_agent,
+    mayDependOn: [in_temporalworker, domain_agent, domain_typeid, domain_workload, app_agent, app_workload,
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
-  in_webhook: {mayDependOn: [in_webhook, domain_secret]}
+  in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
     canUse: [rapid]
@@ -507,18 +567,25 @@ deps:
     canUse: [erofs, compress, oci_registry]
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
-    mayDependOn: [app_ownership, app_secrets, domain_ownership, domain_secret, out_records, out_secretstoretest,
-                  out_sqlite, out_storetest, drv_files, s_atomicfile, s_idbytes, s_privatefolder]
+    mayDependOn: [app_ownership, app_secrets, domain_history, domain_ownership, domain_secret,
+                  out_records, out_secretstoretest, out_sqlite, out_storetest, drv_files, s_atomicfile,
+                  s_idbytes, s_privatefolder]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
     canUse: [pgx]
-  out_records: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid, domain_worker, domain_workload]}
+  out_dialect: {mayDependOn: [domain_typeid]}
+  out_projects:
+    mayDependOn: [domain_history, domain_project, domain_typeid, out_dialect, s_idbytes]
+  out_records:
+    mayDependOn: [domain_llmprofile, domain_secret, domain_worker, domain_workload, out_dialect, out_projects]
   out_storetest:
-    mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_llmprofile, domain_ownership,
-                  domain_secret, domain_typeid, domain_worker, domain_workload, out_records, s_idbytes]
+    mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_history,
+                  domain_integration, domain_llmprofile, domain_ownership, domain_project, domain_secret,
+                  domain_typeid, domain_worker, domain_workload, out_records, out_secretstore_encrypted,
+                  out_secretstoretest, s_idbytes]
     canUse: [rapid]
-  out_nats: {mayDependOn: [app_content, domain_workload, out_nats, s_faults], canUse: [nats]}
+  out_nats: {mayDependOn: [app_content, domain_event, domain_workload, out_nats, s_faults, api_events], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_devtool: {mayDependOn: [out_devtool]}
@@ -529,6 +596,8 @@ deps:
     canUse: [rapid]
   out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
   out_secretstoretest: {mayDependOn: [app_secrets, domain_secret, out_secretstoretest]}
+  out_secretstore_encrypted:
+    mayDependOn: [domain_secret, out_secretstore_encrypted]
   out_secretstore:
     mayDependOn: [app_secrets, domain_secret, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.
@@ -544,6 +613,11 @@ deps:
     mayDependOn: [app_secrets, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego,
                   s_testkit]
     canUse: [rapid]  # Only a test can use it.
+  out_secretprovider_githubapp:
+    mayDependOn: [app_secrets, domain_secret, out_secretprovider_githubapp]
+  out_secretprovider_sshkey:
+    mayDependOn: [app_secrets, domain_secret, out_secretprovider_sshkey]
+    canUse: [xssh]
   out_serverapi:
     mayDependOn: [out_serverapi, api_server, domain_ownership, domain_workload, drv_files, driver_sockets,
                   s_errs, domain_secret, domain_worker, s_wirecheck]
@@ -620,13 +694,13 @@ deps:
     canUse: [oci_registry, rapid]
   out_vmprovider:
     mayDependOn: [out_vmprovider, s_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
-                  supervisor, s_faults, s_faultstest, app_workload, domain_workload, drv_files,
-                  drv_hypervisor, s_errs, s_guestconn, api_guest, driver_process, s_atomicfile]
+                  supervisor, s_faults, s_faultstest, app_workload, domain_worker, domain_workload,
+                  drv_files, drv_hypervisor, s_errs, s_guestconn, api_guest, driver_process, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
   out_hostresources: {mayDependOn: [out_hostresources, driver_diskspace, driver_memory]}
   out_vmprovider_local:
-    mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_workload, drv_files,
-                  drv_folders, driver_programs_host, s_faults, s_program]
+    mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_worker, domain_workload,
+                  drv_files, drv_folders, driver_programs_host, s_faults, s_program]
   out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, app_workload, domain_workload]}
   out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_workload]}
@@ -660,7 +734,7 @@ deps:
   s_faults_around: {mayDependOn: [s_faults_around]}
   s_privatefolder: {mayDependOn: [s_privatefolder, drv_folders]}
   s_safego: {mayDependOn: [s_safego]}
-  s_atomicfile: {mayDependOn: [s_atomicfile]}
+  s_atomicfile: {mayDependOn: [s_atomicfile, drv_files]}
   s_capture: {mayDependOn: [s_capture]}
   s_telemetry: {mayDependOn: [s_faults, s_telemetry], canUse: [grpc, logr, otel, otel_proto]}
   s_guestconn: {mayDependOn: [s_guestconn]}
@@ -668,6 +742,7 @@ deps:
   s_wire: {mayDependOn: [api_guest, s_guestconn, s_wire]}
   s_wirecheck: {mayDependOn: [api_guest, s_wire, s_wirecheck], canUse: [jsonschema_go]}
   s_guestrules: {mayDependOn: [api_guest, s_wire, s_guestrules]}
+  s_health: {mayDependOn: [s_health]}
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_testkit], canUse: [testscript]}
   s_program:
@@ -707,7 +782,10 @@ deps:
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}
   cmd_launch: {mayDependOn: [guest_launch]}
-  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
+  sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime, rapid]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}
@@ -718,6 +796,8 @@ deps:
   vulnscan_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   api_guest: {mayDependOn: [api_guest]}
   api_server: {mayDependOn: [api_server]}
+  api_server_secrets: {mayDependOn: [api_server_secrets]}
+  api_secrets_data: {mayDependOn: [api_secrets_data]}
   afakt:
     mayDependOn: [afakt_factory, afakt_root, boot_afakt, afakt, cmdutil, s_cliprompt, s_faults,
                   s_program, s_telemetry, s_testkit, service, domain_secret]
@@ -727,7 +807,8 @@ deps:
                   afakt_root, cmdutil, cmdutiltest, service, domain_llmprofile, domain_workload, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory:
-    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload, domain_secret]
+    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload, domain_secret,
+                  domain_worker]
     canUse: [cobra, term]
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
@@ -752,10 +833,16 @@ deps:
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_shell], canUse: [cobra, term]}
   afakt_workload_view: {mayDependOn: [afakt_factory, cmdutil, domain_workload, afakt_workload_view], canUse: [cobra]}
   afakt_worker:
-    mayDependOn: [afakt_factory, afakt_worker_list, afakt_worker_remove, afakt_worker_start]
+    mayDependOn: [afakt_factory, afakt_worker_cordon, afakt_worker_label, afakt_worker_list,
+                  afakt_worker_remove, afakt_worker_start, afakt_worker_uncordon]
     canUse: [cobra]
+  afakt_worker_cordon: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_cordon], canUse: [cobra, rapid]}
+  afakt_worker_uncordon: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_uncordon], canUse: [cobra]}
+  afakt_worker_label:
+    mayDependOn: [afakt_factory, cmdutil, domain_worker, afakt_worker_label]
+    canUse: [cobra, rapid]
   afakt_worker_remove:
-    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
+    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove, domain_worker]
     canUse: [cobra, rapid]
   afakt_worker_list: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_list], canUse: [cobra, rapid]}
   afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}
@@ -797,19 +884,24 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
-                  domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
+                  domain_llmprofile, domain_network, domain_ownership, domain_secret,
                   domain_agent, domain_worker, domain_workload, app_agent, app_workers,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, app_content, config, s_idbytes,
-                  in_httpapi, in_web, in_webhook,
+                  s_health, in_httpapi, in_web, in_webhook,
+                  s_testkit,  # Only a test writes the stand-ins for the vendors' tools.
                   out_temporalserver, out_sqlite, out_postgres,
-                  out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,
+                  out_nats, out_secretstore, out_secretstore_encrypted, out_imagecache, out_vmimage,
+                  out_vmimagetest, out_releasebundle,
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,
                   out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
+                  out_secretprovider_githubapp, out_secretprovider_sshkey,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults, out_gitbundle,
-                  out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets]
-    canUse: [temporal_client]  # Only TestLaunchHistory uses it.
+                  out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets,
+                  api_events, s_wirecheck]  # Only TestPullRequestWebhook uses these two.
+    # TestLaunchHistory uses temporal_client, and only TestPullRequestWebhook uses nats.
+    canUse: [temporal_client, nats, xssh]
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, driver_service_host, out_bundlefetch,
@@ -828,6 +920,7 @@ deps:
                   driver_signals, out_gitbundle, out_hostresources, out_llmlink, out_terminaltool, out_vmprovider,
                   out_vmprovider_local, s_faults, drv_folders, boot_localworkload, out_vmprovidertest]
   boot_worker:
-    mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
-                  boot_worker, domain_agent, domain_worker, drv_files, driver_programs_host, out_serverapi,
-                  out_temporalserver, app_workerreport, out_workeridentity, out_hostresources, s_testkit]
+    mayDependOn: [config, s_health, in_temporalworker, in_temporalworker_agents, app_agent, app_workload,
+                  activities, boot_localworkload, boot_worker, domain_agent, domain_worker, drv_files,
+                  driver_programs_host, out_serverapi, out_temporalserver, app_workerreport,
+                  out_workeridentity, out_hostresources, s_testkit]

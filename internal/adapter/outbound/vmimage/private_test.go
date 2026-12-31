@@ -117,6 +117,53 @@ func TestPrivate(t *testing.T) {
 	}
 }
 
+// Fetch lists the files of the image that it checked. Open gives a file of the cache with its
+// media type if it's a manifest, and one that's gone is as unknown as one that never was there.
+func TestPrivateOpen(t *testing.T) {
+	t.Parallel()
+
+	cache, site := t.TempDir(), vmimagetest.PrivateSite(t, runtime.GOARCH)
+	manifest, layer := site.Registry.Image(t, vmimagetest.PrivateRepo, runtime.GOARCH)
+	images := newPrivate(site, func(context.Context, string, [][]byte, string) error { return nil })
+	token := secret.NewBytes([]byte(vmimagetest.PrivateToken))
+
+	image, err := images.Fetch(t.Context(), token, cache, "latest")
+	if err != nil || !slices.Contains(image.Parts, manifest.Digest.String()) ||
+		!slices.Contains(image.Parts, layer.Digest.String()) {
+		t.Fatalf("parts %v, %v", image.Parts, err)
+	}
+
+	expect := func(part, want string) {
+		t.Helper()
+
+		file, err := images.Open(cache, part)
+		got := "open " + file.MediaType
+
+		if err != nil {
+			got = err.Error()
+		} else {
+			err = file.Close()
+			if err != nil {
+				t.Error(err)
+			}
+		}
+
+		if got != want {
+			t.Errorf("%s: %s, want %s", part, got, want)
+		}
+	}
+
+	expect(manifest.Digest.String(), "open "+manifest.MediaType)
+	expect(layer.Digest.String(), "open ")
+
+	err = os.Remove(filepath.Join(cache, "blobs", layer.Digest.Encoded()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expect(layer.Digest.String(), "image-not-found")
+}
+
 // failingPull is a pull with something wrong, and the text of its error.
 type failingPull struct {
 	realm, token, reference string

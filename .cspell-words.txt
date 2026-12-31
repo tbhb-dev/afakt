@@ -119,6 +119,7 @@ confdir
 conftest
 Consolas
 containerregistry
+controlwire
 coredns
 corefile
 covmap
@@ -352,6 +353,7 @@ Landlock
 launchoperator
 ldconfig
 leapsectz
+libatomic
 libc
 libexec
 libfontconfig
@@ -689,6 +691,7 @@ spawnvp
 spiffe
 srcs
 sshcommand
+sshkey
 stampable
 starlark
 startfile
@@ -745,6 +748,7 @@ tdbg
 telemetrygen
 tempfail
 temproot
+Tekton
 Temurin
 Tera
 testdata
@@ -870,3 +874,5 @@ ziglang
 svid
 vulnscan
 Sparkline
+uncordon
+Uncordoned

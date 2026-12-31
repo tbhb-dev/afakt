@@ -27,7 +27,7 @@ func TestHostConfigFiles(t *testing.T) {
 		"/home": {file, "/home" + file}, relativeDir: nil, "": nil,
 	} {
 		got, err := driver.HostConfigFiles(func(name string) (string, bool) {
-			return home, name == "HOME"
+			return home, name == homeEnv
 		})
 		if !slices.Equal(got, want) || errors.Is(err, os.ErrInvalid) != (want == nil) {
 			t.Errorf("home %q: got %q, %v, want %q", home, got, err, want)

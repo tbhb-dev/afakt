@@ -33,7 +33,7 @@ func TestResolve(t *testing.T) {
 
 	for _, key := range []string{
 		"XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME",
-		"XDG_RUNTIME_DIR", "LOCALAPPDATA", programData, "HOME",
+		"XDG_RUNTIME_DIR", "LOCALAPPDATA", programData, homeEnv,
 	} {
 		t.Setenv(key, t.TempDir())
 	}

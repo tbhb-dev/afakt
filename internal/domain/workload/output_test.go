@@ -6,43 +6,59 @@ package workload_test
 import (
 	"testing"
 
-	"pgregory.net/rapid"
-
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // A stream is complete or empty only when it's sealed, has its expected size and
-// never missed anything.
+// never missed anything. The test goes through every case with sizes up to 3, because
+// random ones don't always include an empty stream.
 func TestStreamState(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(run *rapid.T) {
-		size := rapid.Int64Range(0, 3)
+	for size := range int64(4) {
+		for _, missing := range []bool{false, true} {
+			for _, sealed := range []bool{false, true} {
+				output := workload.Output{
+					Size: size, Expected: nil, Missing: missing, Sealed: sealed,
+				}
+				checkState(t, output)
 
-		output := workload.Output{
-			Size: size.Draw(run, "size"), Expected: nil,
-			Missing: rapid.Bool().Draw(run, "missing"), Sealed: rapid.Bool().Draw(run, "sealed"),
+				for expected := range int64(4) {
+					output.Expected = &expected
+					checkState(t, output)
+				}
+			}
 		}
-		if rapid.Bool().Draw(run, "known") {
-			output.Expected = new(size.Draw(run, "expected"))
-		}
+	}
+}
 
-		whole := output.Sealed && output.Expected != nil && *output.Expected == output.Size
+func checkState(t *testing.T, output workload.Output) {
+	t.Helper()
 
-		want := workload.StreamMissing
+	whole := output.Sealed && output.Expected != nil && *output.Expected == output.Size
+	want := workload.StreamMissing
 
-		switch {
-		case output.Missing:
-		case !output.Sealed:
-			want = workload.StreamOpen
-		case whole && output.Size == 0:
-			want = workload.StreamEmpty
-		case whole:
-			want = workload.StreamComplete
-		}
+	switch {
+	case output.Missing:
+	case !output.Sealed:
+		want = workload.StreamOpen
+	case whole && output.Size == 0:
+		want = workload.StreamEmpty
+	case whole:
+		want = workload.StreamComplete
+	}
 
-		if got := output.State(); got != want {
-			run.Fatalf("%+v: got %s, want %s", output, got, want)
-		}
-	})
+	if got := output.State(); got != want {
+		t.Errorf("%+v: got %s, want %s", output, got, want)
+	}
+}
+
+// The random streams above are seldom sealed and empty, so this one always is.
+func TestEmptyStream(t *testing.T) {
+	t.Parallel()
+
+	output := workload.Output{Size: 0, Expected: new(int64(0)), Missing: false, Sealed: true}
+	if got := output.State(); got != workload.StreamEmpty {
+		t.Errorf("got %s", got)
+	}
 }

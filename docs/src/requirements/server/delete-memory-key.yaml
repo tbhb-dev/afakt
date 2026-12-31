@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb277j4xea9sw85bwfkf6t6h
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an instance resumes from saved memory, or its saved memory goes without a resume
+  system: server
+  shall: delete the key of that saved memory
+x-afakt-reason: Saved memory can contain any secret that a program in the workload had, and a leftover file is useless without its key.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  resumed:
+    method: test
+    level: part
+    shows: After a resume, the server's record has no key for that saved memory.
+  discarded:
+    method: test
+    level: part
+    shows: After saved memory expires, nothing that the server keeps decrypts a leftover copy of the file.

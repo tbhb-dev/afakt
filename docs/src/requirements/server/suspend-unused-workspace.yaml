@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mayhcxnaf3rscanqtdx759wp
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: the auto-suspend delay has passed since the last use of an `exited` workload that's of the type `empty`, or whose creator asked for a suspend
+  when: the idle timeout of a conversation has passed since its last turn ended, or since its last `exec` or `shell` if that's later, and no message waits
   system: server
-  shall: suspend the workload's workspace
-x-afakt-reason: The disks of an unused workload take space on one host, and only that host can start it again.
+  shall: suspend the conversation's instance
+x-afakt-reason: An idle virtual machine holds a slot and memory that other work could use.
 x-afakt-relations:
   derived-from:
     - "../../needs/desktop-and-commodity-compute.yaml"
@@ -16,8 +16,16 @@ x-afakt-verification:
   after-the-delay:
     method: test
     level: whole
-    shows: After the delay, the workspace is `suspended` and the workload `terminated`. The host has none of their disks anymore.
-  use-delays-it:
+    shows: Five minutes after the end of a turn, the instance is `Suspended` and its slot is free.
+  later:
+    method: test
+    level: whole
+    shows: An hour later, the instance is `Succeeded` with the reason `Idle`, and the next message starts a new one with the same files.
+  after-a-command:
     method: test
     level: part
-    shows: A command from `exec` that runs past the delay keeps the workspace `attached` until it ends.
+    shows: An `exec` after the last turn starts the idle timeout again.
+  during-a-turn:
+    method: test
+    level: part
+    shows: A turn that runs for longer than the idle timeout doesn't suspend the instance.

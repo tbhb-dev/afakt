@@ -57,7 +57,8 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	var opts workload.LocalOptions
 
 	cmd.Flags().StringVar(&opts.Image, "image", "", "Container image reference")
-	cmd.Flags().StringVar(&opts.Repository, "repo", "", "Copy checked-out commit into /workspace")
+	cmd.Flags().StringVar(&opts.Repository, "repo", "",
+		"Copy checked-out commit and its history into /workspace")
 	factory.AddAllowPrivate(cmd, &opts.AllowPrivate)
 
 	requireLocal := cmd.PreRunE

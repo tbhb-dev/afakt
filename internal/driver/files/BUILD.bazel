@@ -19,6 +19,8 @@ go_library(
         "sparse_linux.go",
         "sparse_unix.go",
         "sparse_windows.go",
+        "sync_unix.go",
+        "sync_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/files",
     visibility = ["//:__subpackages__"],
@@ -71,6 +73,7 @@ go_test(
         "private_unix_test.go",
         "private_windows_test.go",
         "sparse_windows_test.go",
+        "sync_unix_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],

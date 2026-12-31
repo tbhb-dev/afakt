@@ -1,0 +1,15 @@
+---
+type: Event
+title: A pull request changed outside
+description: Somebody opened a pull request on GitHub, or changed something about it, such as its commits.
+tags:
+  - github
+x-afakt-id: 01maykfq00f25aqv6hp4m5ge8n
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.external.pull.changed
+x-afakt-event-stream: AFAKT_EXTERNAL_EVENTS
+x-afakt-event-sent-when: a `pull_request` webhook with a valid signature arrives
+x-afakt-event-schema: api/events/v1/external-pull-changed.json
+x-afakt-relations:
+  sent-by:
+    - "../systems/server.yaml"

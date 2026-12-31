@@ -18,8 +18,11 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
-// Part runs another pull request command and writes its report to out.
-type Part func(ctx context.Context, out io.Writer, args ...string) error
+// Part runs another pull request command with this environment, and writes its
+// report to out.
+type Part func(
+	ctx context.Context, out io.Writer, getenv func(string) string, args ...string,
+) error
 
 // Lint returns the packages that golangci-lint checks for the change from base.
 type Lint func(ctx context.Context, base string) string

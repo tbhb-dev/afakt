@@ -4,15 +4,15 @@ title: "afakt security controls"
 sidebar:
   label: Overview
   order: 0
-description: "The controls on local workloads, each linked to the threats it mitigates and the guarantees it satisfies."
+description: "The controls on local workloads and the webhook route, each linked to the threats it mitigates and the guarantees it satisfies."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-30"
 ---
 
 # afakt security controls
 
-`afakt workload --local` applies these controls on a Mac and on Linux. Where the two differ, the page says so. [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md) apply to afakt's private image: `create` and `run` ask the server to check and download it each time, and a named worker doesn't. Both need a saved packages token, and the controls for model requests need a saved model credential. The server can save either one only on a Mac. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
+`afakt workload --local` applies these controls on a Mac and on Linux. Where the two differ, the page says so. [C19](webhook-signature.md) is different, because the server applies it to GitHub's webhooks. [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md) apply to afakt's private image: `create` and `run` ask the server to check and download it each time, and a named worker doesn't. Both need a saved packages token, and the controls for model requests need a saved model credential. The server can save either one only on a Mac. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
 
 - **Satisfies** links to the [host guarantees](../guarantees/).
 - **Mitigates** links to the [threats](../threats/).
@@ -26,7 +26,7 @@ updated: "2026-12-28"
 | [C2](short-device-list.md) | Short device list | [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | Yes |
 | [C3](separate-disks.md) | Separate disks for each guest | [G3](../guarantees/guest-disks-not-mounted.md), [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | In part |
 
-## Guest connection
+## Guest-supervisor connection
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
@@ -78,6 +78,14 @@ These apply to `create --repo`.
 | --- | --- | --- | --- | --- |
 | [C17](no-programs-from-a-repository.md) | No programs from a repository | None | [R12](../threats/repository-code-on-the-host.md) | Yes |
 | [C18](only-the-checked-out-commit.md) | Only the chosen commit | None | [R8](../threats/data-sent-out-by-a-guest.md) | In part |
+
+## Webhooks
+
+This applies to the server's route for GitHub's webhooks.
+
+| ID | Control | Satisfies | Mitigates | Tested |
+| --- | --- | --- | --- | --- |
+| [C19](webhook-signature.md) | Signature on each webhook | None | [R14](../threats/forged-webhook.md), [R16](../threats/webhook-flood.md), [R17](../threats/strangers-text-in-a-webhook.md), [R19](../threats/receiver-takeover.md) | Yes |
 
 ## Telemetry
 

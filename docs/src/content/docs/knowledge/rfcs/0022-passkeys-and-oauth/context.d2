@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Data flow diagram, level 0: the sign-in as one process.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 16
+  }
+}
+
+direction: right
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+operator: "Operator, with\na browser" {class: external-entity}
+terminal: "Terminal on the\nserver's machine" {class: external-entity}
+command: "afakt on another\ncomputer" {class: external-entity}
+private: "Device in the\nprivate network" {class: external-entity}
+guest: Workload {class: external-entity}
+internet: Internet {class: external-entity}
+
+boundary: Server boundary {
+  class: trust-boundary
+  signin: "Sign-in\nof afakt" {class: process}
+}
+
+operator -> boundary.signin: "passkey answers,\nrequests, HTTPS"
+boundary.signin -> operator: "pages, sessions,\nnumbers, HTTPS"
+terminal -> boundary.signin: "number of a new\npasskey, Unix socket"
+boundary.signin -> terminal: "address with a\ncode, Unix socket"
+command -> boundary.signin: "codes, tokens,\nrequests, HTTPS"
+boundary.signin -> command: "tokens,\nanswers, HTTPS"
+private -> boundary.signin: "any request,\nHTTPS"
+guest -> operator: "pages, through a\nforwarded port, HTTP"
+guest -> command: "output of agents,\nterminal"
+internet -> operator: "pages,\nHTTPS"

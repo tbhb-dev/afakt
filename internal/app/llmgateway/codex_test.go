@@ -102,7 +102,7 @@ func codexBacking(t *testing.T, authFile string) *backing {
 
 	gone := back.Delete(t.Context(), key)
 
-	_, err := back.Put(t.Context(), key, []byte(authFile))
+	_, err := back.Put(t.Context(), key, item(back.kind, authFile))
 	if gone != nil || err != nil {
 		t.Fatal(gone, err)
 	}

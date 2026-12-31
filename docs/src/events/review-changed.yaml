@@ -1,0 +1,14 @@
+---
+type: Event
+title: A review changed
+description: A review is new or has changed, for example because it's out of date.
+tags:
+  - work
+x-afakt-id: 01mb1svaw2e838dbv0m6drm933
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.review.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a review commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"

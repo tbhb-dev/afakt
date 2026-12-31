@@ -4,26 +4,21 @@
 
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Prose from "../../../../components/Prose.astro"
-import { objects, OBJECTS_DESCRIPTION, parts } from "../../../../records/objects"
+import { objectPage, objects, OBJECTS_DESCRIPTION, parts } from "../../../../records/objects"
 
 const all = await objects()
-const headings = all.map(({ id, title }) => ({ depth: 2, slug: id, text: title }))
 ---
-<StarlightPage frontmatter={{ type: "Object List", title: "Objects", description: OBJECTS_DESCRIPTION, header: { note: `${all.length} objects`, lead: OBJECTS_DESCRIPTION } }} {headings}>
-  {all.map(({ id, title, badge, definitions, tables }) => (
-    <section>
-      <h2 id={id}>{title}</h2>
-      <p><span class="page-status-badge" data-variant={badge.variant}>{badge.label}</span></p>
-      <p>Defined as {definitions.map((text, i) => <>{i > 0 && " and "}<Prose parts={parts(text, id)} /></>)}.</p>
-      {tables.map(table => (
-        <>
-          <h3>{table.title}</h3>
-          <table>
-            <thead><tr>{table.columns.map(column => <th>{column}</th>)}</tr></thead>
-            <tbody>{table.rows.map(row => <tr id={row.id}>{row.cells.map(cell => <td><Prose parts={parts(cell, id)} /></td>)}</tr>)}</tbody>
-          </table>
-        </>
+<StarlightPage frontmatter={{ type: "Object List", title: "Objects", description: OBJECTS_DESCRIPTION, header: { note: `${all.length} objects`, lead: OBJECTS_DESCRIPTION } }}>
+  <table>
+    <thead><tr><th>Object</th><th>Defined as</th><th>Status</th></tr></thead>
+    <tbody>
+      {all.map(({ id, title, badge, definitions }) => (
+        <tr>
+          <td><a href={objectPage(id)}>{title}</a></td>
+          <td>{definitions.map((text, i) => <>{i > 0 && " and "}<Prose parts={parts(text, id)} /></>)}</td>
+          <td><span class="page-status-badge" data-variant={badge.variant}>{badge.label}</span></td>
+        </tr>
       ))}
-    </section>
-  ))}
+    </tbody>
+  </table>
 </StarlightPage>

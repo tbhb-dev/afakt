@@ -13,7 +13,7 @@ sidebar: {label: Overview, order: 0}
 
 # Events architecture
 
-An event is a short message about a change to a record, and it says where to find that record. With events, the web UI shows a change without asking all the time, and a push to GitHub can start work in afakt. Nobody has built any of this yet. [Today](#today) says what exists.
+An event is a short message about a change to a record, and it says where to find that record. With events, the web UI shows a change without asking all the time, and a push to GitHub can start work in afakt. [Today](#today) lists the parts that exist.
 
 ## The whole in five minutes
 
@@ -90,5 +90,6 @@ Everything else on these pages is a proposal.
 ## Today
 
 - The server starts a NATS server of its own, or connects to one. At its start, it checks the connection and sets up the stream for external events. It has no other streams. It also accepts a connection without encryption or credentials.
-- The [webhook receiver](../../../../../../../../internal/adapter/inbound/webhook/github.go) checks the signature of a push and writes a log line.
-- afakt doesn't send or read events, and the catalog doesn't exist yet.
+- The [webhook receiver](../../../../../../../../internal/adapter/inbound/webhook/github.go) checks the signature of a webhook. For each `pull_request` webhook, it publishes an external event to that stream.
+- The server writes each project's change event into the [outbox](../../../terms/outbox.md) in the same transaction as the change. Those rows wait there for a relay, which doesn't exist yet.
+- afakt doesn't read events or send change events yet. The [catalog](envelope.md#the-catalog) has draft records for workloads and for the records of [work management](../work-management/index.md). It also has one for the external event of a pull request.

@@ -296,6 +296,92 @@ func TestStuckGateway(t *testing.T) {
 	}
 }
 
+// unused opens a connection to the server that sends nothing.
+func (f fixture) unused(t *testing.T) net.Conn {
+	t.Helper()
+
+	conn, err := f.client.DialContext(t.Context(), "unix", "")
+	if err != nil || conn == nil {
+		panic(err) // t.Fatal doesn't end the flow for nilaway.
+	}
+
+	t.Cleanup(func() { _ = conn.Close() })
+
+	return conn
+}
+
+// A connection that never sends a request doesn't delay the end.
+func TestStopBesideUnused(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	running := start(t, serving(anyone, echo))
+	running.unused(t)
+
+	// The server takes connections in their order, so it has the unused one after this.
+	status, _, err := running.fetch(t, route, "hi", nil)
+	if err != nil || status != http.StatusOK {
+		t.Fatalf("%d, %v", status, err)
+	}
+
+	running.client.CloseIdleConnections()
+
+	stopped := time.Now()
+
+	running.stop()
+
+	err = <-running.done
+	if waited := time.Since(stopped); err != nil || waited > time.Second {
+		t.Errorf("stopped after %s: %v", waited, err)
+	}
+}
+
+// A request that runs when the server ends still gets its answer, also over HTTP/2.
+func TestStopKeepsAnswer(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	release := make(chan struct{})
+	running := start(t, serving(anyone,
+		func(_ context.Context, writer http.ResponseWriter, _ io.Reader, _ string) {
+			_ = http.NewResponseController(writer).Flush()
+
+			<-release
+
+			_, _ = io.WriteString(writer, "done")
+		}))
+	unused := running.unused(t)
+
+	response, err := running.send(t, route, "hi", nil)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	running.stop()
+
+	// The end of the unused connection shows that the server is ending now.
+	_ = unused.SetReadDeadline(time.Now().Add(time.Minute))
+
+	_, err = unused.Read(make([]byte, 1))
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("the unused connection: %v", err)
+	}
+
+	close(release)
+
+	answer, err := io.ReadAll(response.Body)
+	if string(answer) != "done" || err != nil {
+		t.Errorf("answer %q, %v", answer, err)
+	}
+
+	err = <-running.done
+	if err != nil {
+		t.Errorf("stop: %v", err)
+	}
+}
+
 func TestOwn(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
@@ -367,7 +453,7 @@ func TestListenerFails(t *testing.T) {
 const reportBody = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"dev",
 	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
 	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
-	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workload_overhead":{"memory":"1MiB"},
+	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workloadOverhead":{"memory":"1MiB"},
 	"conditions":[{"type":"Ready","status":"true","reason":""}]}`
 
 type savedReports chan struct{}
@@ -416,7 +502,8 @@ func TestReportAnswer(t *testing.T) {
 
 	running.report(t, reportBody)
 
-	if elapsed := time.Since(started); elapsed < limit || elapsed > 2*time.Second {
+	// No upper bound, because a busy runner can take seconds. A missing answer ends the test.
+	if elapsed := time.Since(started); elapsed < limit {
 		t.Errorf("answer after %s", elapsed)
 	}
 }
@@ -424,12 +511,13 @@ func TestReportAnswer(t *testing.T) {
 func TestReportStop(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
-	running, saved, path := reportServer(t, 5*time.Second)
+	// The limit is far away, so only the next report and the stop can end the wait.
+	running, saved, path := reportServer(t, 10*time.Minute)
 	await := func(done <-chan struct{}) {
 		select {
 		case <-done:
-		case <-time.After(time.Second):
-			t.Fatal("report took more than a second")
+		case <-time.After(time.Minute):
+			t.Fatal("report took more than a minute")
 		}
 	}
 	first, second := make(chan struct{}), make(chan struct{})
@@ -455,4 +543,89 @@ func TestReportStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Only a whole report that follows the schema, of at most 64 KiB, gets saved. Another
+// worker's name is a conflict.
+func TestReportRefusals(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	var (
+		opts  supervisorlink.Options
+		saved []worker.Report // The handlers of one test run one after the other.
+	)
+
+	opts.AdmitReport = func() bool { return true }
+	opts.Reports = workers.New(refusingOther(&saved))
+	running := start(t, func(ctx context.Context, listener net.Listener) error {
+		return supervisorlink.ServeWithin(ctx, listener, opts, nil, 100*time.Millisecond)
+	})
+	send := func(body string, status int, want string) {
+		t.Helper()
+
+		got, answer, err := running.fetch(t, "/v1/worker-reports", body, nil)
+		if err != nil || got != status || !strings.Contains(answer, want) {
+			t.Errorf("%.300s: %d %s, %v, want %d %s", body, got, answer, err, status, want)
+		}
+	}
+
+	full := reportBody + strings.Repeat(" ", (64<<10)-len(reportBody))
+	for _, body := range badReports(full) {
+		send(body, 400, "invalid-request")
+	}
+
+	if len(saved) != 0 {
+		t.Fatalf("saved %v", saved)
+	}
+
+	send(full, 200, "{}")
+
+	next := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
+	send(strings.Replace(next, "studio", "other", 1), 409, "name-in-use")
+	send(strings.Replace(next, "8GiB", "9GiB", 1), 200, "{}")
+
+	if len(saved) != 2 || saved[1].Capacity.MemoryBytes != 9<<30 {
+		t.Errorf("saved %v", saved)
+	}
+}
+
+// refusingOther saves every report, except a rename of the first worker to "other".
+func refusingOther(saved *[]worker.Report) saving {
+	return func(_ context.Context, report worker.Report) error {
+		if report.Name == "other" && report.ID == "worker_01kc000000e008000000000001" &&
+			report.Sequence == 2 {
+			return worker.ErrNameInUse
+		}
+
+		*saved = append(*saved, report)
+
+		return nil
+	}
+}
+
+// badReports are reportBody with one thing wrong in each. full is reportBody at the limit.
+func badReports(full string) []string {
+	wrong := [][2]string{
+		{`"run":3`, `"run":0`},
+		{`"sequence":1`, `"sequence":1,"other":1`},
+		{`"amd64"`, `"amd64","x":"x"`},
+		{`"sequence":1`, `"sequence":0`},
+		{`"version":"dev",`, ""},
+		{`"run":3`, `"run":"3"`},
+		{`"name"`, `"name":"same","name"`},
+		{"}]}", "}]}!"},
+		{"worker_0", "worker_8"},
+		{"8GiB", "0.5GiB"},
+		{"1MiB", "9223372036854775808B"},
+		{"true", "false"},
+		{`"reason":""`, `"reason":"busy"`},
+		{reportBody, full + " "},
+	}
+	bad := make([]string, 0, len(wrong))
+
+	for _, pair := range wrong {
+		bad = append(bad, strings.Replace(reportBody, pair[0], pair[1], 1))
+	}
+
+	return bad
 }

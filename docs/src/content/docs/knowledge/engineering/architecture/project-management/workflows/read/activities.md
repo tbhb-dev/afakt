@@ -27,7 +27,8 @@ This page lists what the [read workflow](index.md) calls, what it waits for, and
 | `StoreRecord` | Compares the versions, and changes afakt's records and the link. It also adds what has to go back, and takes the entry off the list. A [merge of configuration files](storing.md#merges-of-configuration-files) can add a new change, with the pull's targets and permission. It's one transaction | The versions are the same already |
 | `CheckRepository` | Reads the repository once, to tell a fault of one record from an outage | It only reads |
 | `SetAside` | Gives an entry a later time, and adds one to its failures | The time is there already |
-| `NoteRefusal` | Writes the time of the refusal to the integration | The time is there already |
+
+No activity notes a refusal of the credentials, because the [port writes it](../../integration-service/calls.md#errors) to the forge provider or the connection.
 
 ## Waits
 
@@ -39,7 +40,7 @@ This page lists what the [read workflow](index.md) calls, what it waits for, and
 | An entry that waits for another record | The step that stores or drops that record | None |
 | More calls | A timer, with the time from the forge | None. The [comparison](../compare/index.md) has calls of its own |
 | The forge, when it's down | A look every minute | [1 hour, and then the operator hears about it](../../../work-management/faults.md#open-questions) |
-| New credentials | A wake after the change | None. The alarm goes off at once |
+| The end of a refusal of the credentials | A wake after the port has removed the mark | None. The alarm goes off at once |
 
 ## Records
 

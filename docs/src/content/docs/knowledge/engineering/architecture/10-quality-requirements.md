@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T16:47:31Z"
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-30"
 tags: [afakt, architecture]
 title: Quality requirements
 type: Architecture Overview
@@ -38,10 +38,10 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 
 | Stimulus | Response | Measure |
 | --- | --- | --- |
-| A guest tries another way onto the network. | Its one path out is the hop. The hop refuses private, loopback, link-local, metadata, and rebound addresses for TCP and User Datagram Protocol (UDP). | A device inventory counts zero Network Interface Cards (NIC). Tests run a hostile guest with capture removed. |
+| A guest tries another way onto the network. | Its one path out is the guest-proxy connection. The supervisor refuses private, loopback, link-local, metadata, and rebound addresses for TCP and User Datagram Protocol (UDP). | A device inventory counts zero Network Interface Cards (NIC). Tests run a hostile guest with capture removed. |
 | An answer comes back from a provider. | The harness gets the same bytes, compressed or not, and each piece before the provider sends the next one. An answer that breaks off never looks complete. | Tested with random bytes, headers, and splits into reads, and with `gzip`, `br`, and `zstd` from the harness to the provider. |
 | A scan after a run looks for credentials. | Raw and encoded keys are absent from logs, records, harness homes, process arguments, and environments. | A spike's scan of 149,051 files found none. |
-| A hostile guest floods the hop. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | A corrected guard, run once offline, tripped within 51 to 197 ms and passed all but three cases. The hostile-guest test still has to pass in VMs. |
+| A hostile guest floods the guest-supervisor connection. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | A corrected guard, run once offline, tripped within 51 to 197 ms and passed all but three cases. The hostile-guest test still has to pass in VMs. |
 | A tool call sends hostile input. | The gateway refuses batches, deep nesting, oversize bodies, and mismatched headers, and sends nothing to the upstream. | Gateway tests. |
 | The gateway forwards a model request. | The upstream sees the same headers in the same order and case. The credentials are the one change. | A recorder upstream. |
 | A revoked worker tries to act. | Revoking closes its session and refuses renewal. A verifier that's offline still accepts it until its certificate expires, about 1 hour later. | A spike closed an online session in 0.4 ms and refused the next handshake. The durable revocation records aren't built. |
@@ -50,11 +50,11 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 
 | Stimulus | Response | Measure |
 | --- | --- | --- |
-| A superseded supervisor writes. | The lease generation check aborts the write. | Database tests. |
+| A superseded supervisor writes. | The instance number check refuses the write. | Database tests. |
 | A stale session owner appends. | The append fails on the owner epoch and the expected last sequence. | Transcript tests. |
-| Resumes race for one workspace. | The second fails with `workload-busy`. One live workload per workspace. | A unique index and a test. |
+| A workload with an instance gets a request for another. | The database allows at most one instance of a workload that hasn't ended, and one workload for each disk. | A unique index and a test. |
 | A client retries a request with its idempotency key. | It gets the first response. The same key with a different body gets 422. | API tests. |
-| A client writes with a stale revision. | `412 revision-mismatch`, and the command-line tool exits 75. | API and command-line tool tests. |
+| A client writes with a stale `metadata.generation`. | `412 revision-mismatch`, and the command-line tool exits 75. | API and command-line tool tests. |
 | 50 requests meet an expired model token at once. | One refresh, and all 50 succeed. | Gateway tests. |
 
 ### Record
@@ -63,7 +63,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | --- | --- | --- |
 | The gateway can't write a model request record or a tool call intent. | The gateway doesn't send the request upstream. | Gateway tests. A spike measured the intent record 3.8 to 12.2 ms ahead of a remote upstream's call. |
 | A transaction commits late. | The relay publishes it on its next pass and never skips it. | Relay tests. Proposed: a row pending over 5 minutes raises `event-relay-stalled`. |
-| The object store is down when somebody creates an agent. | A retryable 503, and the server commits nothing. | API tests. |
+| The object store is down when somebody creates a task or a conversation. | A retryable 503, and the server commits nothing. | API tests. |
 
 ### End
 
@@ -92,7 +92,7 @@ Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux
 | --- | --- | --- |
 | A launch starts on a warm guest. | The harness produces its first output. | Target: first output under 10 s, warm, on vz. |
 | A workload runs a command. | It starts in a guest. | Spike medians over 15 runs: cold 1.65 s on vz, 10.91 s on Firecracker, 2.00 s on HCS. Warm 162, 290, and 101 ms. No tail yet. |
-| A workspace resumes. | The disks attach and the harness loads its session. | Spike figures: hot-attach 1.33 s on vz, 62 ms on Firecracker, 53 ms on HCS. From agent start to the session loading, 2.4, 4.3 and 1.0 s, Before that, Firecracker spent 17.6 to 20.4 s booting to the guest agent, which a warm pool hides. |
+| A conversation goes on in a new instance. | The disks attach and the harness loads its session. | Spike figures: hot-attach 1.33 s on vz, 62 ms on Firecracker, 53 ms on HCS. From agent start to the session loading, 2.4, 4.3 and 1.0 s, Before that, Firecracker spent 17.6 to 20.4 s booting to the guest agent, which a warm pool hides. |
 
 Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux VM provider. The Linux figures here are Firecracker's until `cloud-hypervisor` gets its own.
 

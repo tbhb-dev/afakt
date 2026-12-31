@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -59,7 +60,7 @@ type ServerSecrets interface {
 	// the sign-in, or "".
 	PrepareSecret(ctx context.Context, name, kind string, skipTool bool) (string, error)
 	CreateSecret(
-		ctx context.Context, name, kind string, value secret.Bytes, skipCheck bool,
+		ctx context.Context, name, kind string, data secret.Data, skipCheck bool,
 	) (Secret, error)
 }
 
@@ -69,14 +70,29 @@ type Worker = serverv1.Worker
 // WorkerCondition says whether a worker is ready.
 type WorkerCondition = serverv1.WorkerCondition
 
-// ServerWorkers shows and removes the workers that the running server knows.
+// The workloads that the view of a worker lists, and a removed worker.
+type (
+	// WorkerWorkloads are the workloads that a worker's view lists.
+	WorkerWorkloads = serverv1.WorkerWorkloads
+	// WorkerWorkload is one of them.
+	WorkerWorkload = serverv1.WorkerWorkload
+	// WorkerRemoval is a removed worker with the workloads that are now lost.
+	WorkerRemoval = serverv1.WorkerRemoval
+)
+
+// ServerWorkers shows, changes and removes the workers that the running server knows.
 type ServerWorkers interface {
 	// Workers returns the workers that nobody has removed, by name.
 	Workers(ctx context.Context) ([]Worker, error)
 	// Worker returns the worker with this name or ID, and the tag that a change needs.
 	Worker(ctx context.Context, ref string) (Worker, string, error)
-	// DeleteWorker removes the worker with this ID, unless its tag has changed.
-	DeleteWorker(ctx context.Context, id, tag string) error
+	// DeleteWorker removes the worker with this ID, unless its tag has changed. With
+	// force, the server marks its workloads as lost.
+	DeleteWorker(ctx context.Context, id, tag string, force bool) (WorkerRemoval, error)
+	// LabelWorker changes the labels that people set, unless the tag has changed.
+	LabelWorker(ctx context.Context, id, tag string, changes []worker.LabelChange) (Worker, error)
+	// CordonWorker closes it to new workloads or opens it, unless the tag has changed.
+	CordonWorker(ctx context.Context, id, tag string, unschedulable bool) (Worker, error)
 }
 
 // ServerLLMProfiles manages the LLM profiles of the running server.

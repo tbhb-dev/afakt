@@ -150,7 +150,7 @@ An `Architecture` page has `x-afakt-architecture-status` instead of `status`. `d
 | `approved` | A review accepted the page, and it matches the code. |
 | `retired` | The page no longer applies. |
 
-A page with the type Architecture, Process, Procedure, Guide, RFC, RFC Page, or Fault has `generated`, which says who wrote it and when. An edit leaves it alone, because otherwise two edits of one page conflict.
+A page with the type Architecture, Process, Procedure, Guide, RFC, Web UI RFC, RFC Page, or Fault has `generated`, which says who wrote it and when. An edit leaves it alone, because otherwise two edits of one page conflict.
 
 ## Date of the last change
 

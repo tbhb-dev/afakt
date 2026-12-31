@@ -31,6 +31,8 @@ func Unavailable() error { return errors.Join(host.Driver{}.CheckWorkloads()) }
 type Host struct {
 	// Folders resolves the folders for local workloads. Each call of a method asks once.
 	Folders func(context.Context) (folders.Folders, error)
+	// Managed resolves the folders for the workloads from the server.
+	Managed func(context.Context) (folders.Folders, error)
 	// Progress returns where a person sees the progress of a start, or nil if nobody does.
 	Progress func() io.Writer
 	// Telemetry records the calls of image fetches. Nil records nothing.
@@ -56,14 +58,18 @@ func (h Host) Open(ctx context.Context) (app.Boot, string, error) {
 	return &boot{provider: provider}, provider.Link, nil
 }
 
-// Wait waits for the last supervisor of this named worker.
-func (h Host) Wait(ctx context.Context, log func(string, ...any), name string) error {
+// Held tries the lock of each slot of a named worker on this computer once.
+func (h Host) Held(ctx context.Context) (workload.Locks, error) {
 	provider, err := h.open(ctx)
 	if err != nil {
-		return err
+		var none workload.Locks
+
+		return none, err
 	}
 
-	return errors.Join(provider.WaitWorker(ctx, log, name))
+	held, unread := provider.HeldSlots()
+
+	return workload.Locks{Held: held, Unread: unread}, nil
 }
 
 // Enter finds a live workload whose main process hasn't ended. It gives a silent
@@ -73,7 +79,7 @@ func (h Host) Wait(ctx context.Context, log func(string, ...any), name string) e
 func (h Host) Enter(
 	ctx context.Context, workloadID string, wait time.Duration,
 ) (app.Guest, error) {
-	provider, err := h.open(ctx)
+	provider, err := h.openFor(ctx, workloadID)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +127,7 @@ func await(
 
 // Exited returns the status of the workload's main process, if that has ended.
 func (h Host) Exited(ctx context.Context, workloadID string) (int, bool, error) {
-	provider, err := h.open(ctx)
+	provider, err := h.openFor(ctx, workloadID)
 	if err != nil {
 		return 0, false, err
 	}
@@ -135,7 +141,7 @@ func (h Host) Exited(ctx context.Context, workloadID string) (int, bool, error) 
 func (h Host) View(ctx context.Context, workloadID string) (workload.LocalView, error) {
 	var view workload.LocalView
 
-	provider, err := h.open(ctx)
+	provider, err := h.openFor(ctx, workloadID)
 	if err != nil {
 		return view, err
 	}
@@ -166,7 +172,7 @@ func (h Host) List(ctx context.Context) ([]workload.Local, error) {
 // Delete stops a local workload whose supervisor runs, or discards one without.
 // Either way, its folder and disks are removed.
 func (h Host) Delete(ctx context.Context, workloadID string) error {
-	provider, err := h.open(ctx)
+	provider, err := h.openFor(ctx, workloadID)
 	if err != nil {
 		return err
 	}
@@ -212,17 +218,43 @@ func stop(ctx context.Context, provider vmprovider.Provider, workloadID string) 
 
 // open returns the provider of the workloads in the folders of this moment.
 func (h Host) open(ctx context.Context) (vmprovider.Provider, error) {
-	var provider vmprovider.Provider
-
 	paths, err := h.Folders(ctx)
 	if err != nil {
-		return provider, errors.Join(err)
+		var none vmprovider.Provider
+
+		return none, errors.Join(err)
 	}
+
+	return local(paths), nil
+}
+
+// openFor is open for a command about one workload, which has to be a local one.
+func (h Host) openFor(ctx context.Context, workloadID string) (vmprovider.Provider, error) {
+	var none vmprovider.Provider
+
+	paths, err := h.Managed(ctx)
+	if err != nil {
+		return none, errors.Join(err)
+	}
+
+	if paths.State != "" {
+		_, err = os.Lstat(managed(paths).Folder(workloadID))
+		if err == nil {
+			return none, fmt.Errorf("workload %q: %w", workloadID, workload.ErrManaged)
+		}
+	}
+
+	return h.open(ctx)
+}
+
+// local is the provider of the local workloads in paths.
+func local(paths folders.Folders) vmprovider.Provider {
+	var provider vmprovider.Provider
 
 	provider.Assets, provider.State, provider.Logs = paths.Assets, paths.State, paths.Logs
 	provider.Cache, provider.Sockets, provider.Link = paths.Cache, paths.Runtime, paths.Link
 
-	return provider, nil
+	return provider
 }
 
 // find returns the guest of a workload whose supervisor runs.

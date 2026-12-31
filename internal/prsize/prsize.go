@@ -7,7 +7,9 @@ package prsize
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path"
 	"slices"
@@ -51,30 +53,58 @@ const (
 	sheBangMax = 200 // scc looks no further for an interpreter.
 )
 
+// ExemptVariable names the environment variable with patterns that don't count.
+const ExemptVariable = "PR_SIZE_EXEMPT"
+
+// ErrOverLimit reports a change that's too large.
+var ErrOverLimit = errors.New(
+	"the change is over the size limit, so split it into stacked pull requests",
+)
+
+var errPattern = errors.New("a pattern in " + ExemptVariable + " can't have a space, a tab, " +
+	"or a line break, or start with a quote or an exclamation mark")
+
 type change struct{ old, path string }
 
 type repo struct {
-	ctx context.Context //nolint:containedctx // One value lives for one Measure call.
-	dir string
+	ctx     context.Context //nolint:containedctx // One value lives for one Measure call.
+	dir     string
+	options []string // Git's own, before the command.
 }
 
 // Measure counts the lines that head adds since it left base, in the Git
-// repository at dir.
-func Measure(ctx context.Context, dir, base, head string) (Size, error) {
+// repository at dir. It leaves out the files that a pattern matches, and also
+// returns how many files only the patterns left out. A pattern means the same as
+// in .gitattributes, and a line there with pr-size wins over it.
+func Measure(
+	ctx context.Context, dir, base, head string, patterns []string,
+) (Size, int, error) {
 	setup()
 
-	source := repo{ctx, dir}
+	source := repo{ctx, dir, nil}
 
 	var total Size
 
+	lines, err := attributeLines(patterns)
+	if err != nil {
+		return total, 0, err
+	}
+
 	changes, err := source.changes(base, head)
 	if err != nil {
-		return total, err
+		return total, 0, err
 	}
 
 	exempt, err := source.exempt(base, head, changes)
 	if err != nil {
-		return total, err
+		return total, 0, err
+	}
+
+	before := len(exempt)
+
+	err = source.exemptLines(exempt, base, changes, lines)
+	if err != nil {
+		return total, 0, err
 	}
 
 	for _, file := range changes {
@@ -84,14 +114,33 @@ func Measure(ctx context.Context, dir, base, head string) (Size, error) {
 
 		got, err := source.file(base, head, file)
 		if err != nil {
-			return total, err
+			return total, 0, err
 		}
 
 		total.Code += got.Code
 		total.Raw += got.Raw
 	}
 
-	return total, nil
+	return total, len(exempt) - before, nil
+}
+
+// attributeLines writes each pattern as a line of a .gitattributes file. It refuses
+// a pattern that would change the meaning of its line.
+func attributeLines(patterns []string) (string, error) {
+	var lines strings.Builder
+
+	for _, pattern := range patterns {
+		if strings.ContainsAny(pattern, " \t\r\n") ||
+			strings.HasPrefix(pattern, `"`) || strings.HasPrefix(pattern, "!") {
+			return "", fmt.Errorf("%w: %q", errPattern, pattern)
+		}
+
+		if pattern != "" {
+			lines.WriteString(pattern + " -" + attribute + "\n")
+		}
+	}
+
+	return lines.String(), nil
 }
 
 func (r repo) file(base, head string, file change) (Size, error) {
@@ -151,34 +200,63 @@ func (r repo) changes(base, head string) ([]change, error) {
 // files. A new generated file often comes with its attribute, so those come from
 // the head.
 func (r repo) exempt(base, head string, changes []change) (map[string]bool, error) {
+	found := map[string]bool{}
+
+	return found, errors.Join(
+		r.attributes(found, changes, "--source="+base, attribute),
+		r.attributes(found, changes, "--source="+head, "linguist-generated", "linguist-vendored"),
+	)
+}
+
+// exemptLines adds the files that these lines of attributes leave out. Git reads
+// core.attributesFile before .gitattributes, whose lines therefore win.
+func (r repo) exemptLines(
+	found map[string]bool, base string, changes []change, lines string,
+) (err error) {
+	if lines == "" {
+		return nil
+	}
+
+	file, err := os.CreateTemp("", "gitattributes-*")
+	if err != nil {
+		return fmt.Errorf("create the attributes file: %w", err)
+	}
+
+	defer func() { err = errors.Join(err, os.Remove(file.Name())) }()
+
+	_, err = file.WriteString(lines)
+
+	err = errors.Join(err, file.Close())
+	if err != nil {
+		return fmt.Errorf("write the attributes file: %w", err)
+	}
+
+	r.options = []string{"-c", "core.attributesFile=" + file.Name()}
+
+	return r.attributes(found, changes, "--source="+base, attribute)
+}
+
+// attributes asks Git for attributes of the changed files, and adds the exempt ones.
+func (r repo) attributes(found map[string]bool, changes []change, query ...string) error {
 	var paths bytes.Buffer
 	for _, file := range changes {
 		paths.WriteString(file.path + "\x00")
 	}
 
-	found := map[string]bool{}
+	out, err := r.git(paths.Bytes(), "check-attr", append([]string{"--stdin", "-z"}, query...)...)
+	if err != nil {
+		return err
+	}
 
-	for _, query := range [][]string{
-		{"--source=" + base, attribute},
-		{"--source=" + head, "linguist-generated", "linguist-vendored"},
-	} {
-		args := append([]string{"--stdin", "-z"}, query...)
-
-		out, err := r.git(paths.Bytes(), "check-attr", args...)
-		if err != nil {
-			return nil, err
-		}
-
-		for record := range slices.Chunk(split(out), fieldCount) {
-			name, key, value := record[0], record[1], record[2]
-			if key == attribute && value == "unset" ||
-				key != attribute && (value == "set" || value == "true") {
-				found[name] = true
-			}
+	for record := range slices.Chunk(split(out), fieldCount) {
+		name, key, value := record[0], record[1], record[2]
+		if key == attribute && value == "unset" ||
+			key != attribute && (value == "set" || value == "true") {
+			found[name] = true
 		}
 	}
 
-	return found, nil
+	return nil
 }
 
 // added returns the lines that head adds to one file. A moved file has only its
@@ -221,7 +299,7 @@ func (r repo) added(base, head string, file change) ([]byte, error) {
 
 func (r repo) git(stdin []byte, command string, args ...string) ([]byte, error) {
 	//nolint:gosec // Git gets each argument as it is, without a shell.
-	cmd := exec.CommandContext(r.ctx, "git", append([]string{command}, args...)...)
+	cmd := exec.CommandContext(r.ctx, "git", slices.Concat(r.options, []string{command}, args)...)
 	cmd.Dir = r.dir
 	cmd.Stdin = bytes.NewReader(stdin)
 

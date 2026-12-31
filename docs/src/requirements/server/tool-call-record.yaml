@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - mcp
+  - audit
+x-afakt-id: 01mb1cv6w5ff5sgp296yny5kmd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an agent calls a tool
+  system: server
+  shall: store a record of the call before it sends anything to the tool's own server, and refuse the call if it can't
+x-afakt-reason: After a crash, the operator could otherwise not find out what an agent had done.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  order:
+    method: test
+    level: part
+    shows: The tool's own server gets a call, and the record is already in the database at that moment.
+  no-database:
+    method: test
+    level: part
+    shows: The database refuses to write. The agent gets an error, and the tool's own server doesn't hear of the call.
+  no-values:
+    method: test
+    level: part
+    shows: A call has a made-up secret in an argument, and another one in its result. Neither is anywhere in the database.

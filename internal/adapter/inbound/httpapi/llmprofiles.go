@@ -19,11 +19,12 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
 const (
-	secretIDField = "secret_id"
+	secretIDField = "secretID"
 	tagField      = "If-Match"
 )
 
@@ -93,7 +94,7 @@ func createProfile(
 			return 0, nil, errInvalidRequest
 		}
 
-		id, err := typeid.Parse("secret", asked.SecretId)
+		id, err := typeid.Parse("secret", asked.SecretID)
 		if err != nil {
 			return 0, nil, badField(secretIDField)
 		}
@@ -135,7 +136,8 @@ func listProfiles(projectID string, service LLMProfileService) secretHandler {
 // one means all profiles.
 func secretFilter(rawQuery string) (string, error) {
 	query, err := url.ParseQuery(rawQuery)
-	if err != nil {
+	// Another name, such as a misspelled one, would otherwise list every profile.
+	if err != nil || len(query) > 1 || len(query) == 1 && !query.Has(secretIDField) {
 		return "", errInvalidRequest
 	}
 
@@ -161,7 +163,7 @@ func viewProfile(ctx context.Context, projectID string, service LLMProfileServic
 
 		// The answer gets ServeListener's usual time once the wait is over.
 		err = http.NewResponseController(writer).
-			SetWriteDeadline(time.Now().Add(llmprofile.LoadLimit + timeout))
+			SetWriteDeadline(time.Now().Add(llmprofile.LoadLimit + health.Timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the view of an LLM profile", "", err}
 		}
@@ -340,7 +342,7 @@ func profileBody(view llmprofile.View) serverv1.LLMProfile {
 	profile := view.Record.Profile
 	body := serverv1.LLMProfile{
 		Id: profile.ID, Provider: string(profile.Ref.Provider), Name: profile.Ref.Name,
-		Ref: profile.Ref.String(), SecretId: profile.SecretID, SecretName: view.Record.SecretName,
+		Ref: profile.Ref.String(), SecretID: profile.SecretID, SecretName: view.Record.SecretName,
 		Revision: int(profile.Revision), //nolint:gosec // Revisions count changes.
 		State:    serverv1.LLMProfileState(view.State), StateReason: nil,
 		CreatedAt: profile.CreatedAt.UTC().Format(time.RFC3339),

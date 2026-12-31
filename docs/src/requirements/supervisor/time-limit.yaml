@@ -3,11 +3,11 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01maka348hf3w8vkayde246tp9
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a workload's time to live, with the computer's sleep, has passed since a worker first claimed it, or with `--local` since its creation
+  when: an instance's time to live has passed since the worker's claim
   system: supervisor
-  shall: end the workload and keep its workspace, and with `--local` its other files too
+  shall: end the instance and keep the workload's disks
 x-afakt-reason: A job that hangs, or a workload that someone forgot, otherwise holds its memory until the computer restarts.
 x-afakt-relations:
   derived-from:
@@ -17,12 +17,16 @@ x-afakt-verification:
   no-terminal:
     method: test
     level: whole
-    shows: A workload with a limit of one minute ends after that minute without any `afakt` command running, and the files in `/workspace` are still there. With `--local`, those in `/tmp` are too.
+    shows: An instance with a limit of one minute ends after that minute without any `afakt` command running, and its files in `/workspace` and `/tmp` are still there.
   waiting-is-free:
     method: test
     level: whole
-    shows: A workload with a limit of one minute waits two minutes for a worker. It then runs, and ends a minute after the worker's claim.
+    shows: A workload has a limit of one minute. It waits twice as long for a worker. It then runs. A minute after the claim, it ends.
   sleep-counts:
     method: test
     level: whole
-    shows: A workload has a limit of one hour. After two hours of sleep, it ends within a minute.
+    shows: An instance has a limit of one hour. The computer sleeps for two. The instance then ends within a minute.
+  suspended-is-free:
+    method: test
+    level: whole
+    shows: An instance with a limit of one hour is `Suspended` for two hours. After the resume, it runs on.

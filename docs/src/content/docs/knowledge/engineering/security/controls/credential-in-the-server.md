@@ -63,7 +63,7 @@ x-afakt-requirements:
   - id: token-answer-placeholder
     text: The answer to `agy`'s token request has only the placeholder.
     evidence:
-      - test: internal/bootstrap/server/agy_internal_test.go#TestAgyUnifiedMarkedTokenAndRenewal
+      - test: internal/bootstrap/server/models_internal_test.go#TestAgyUnifiedMarkedTokenAndRenewal
         shows: stand-in
   - id: provider-certificate
     text: The server refuses a provider without a valid certificate for its name.

@@ -1,0 +1,54 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright Tony Burns
+
+-- No server has a start yet, and SQLite can't change a UNIQUE constraint of a table.
+DROP TABLE workload_starts;
+
+CREATE TABLE workload_starts (
+    id TEXT NOT NULL CONSTRAINT workload_starts_pkey PRIMARY KEY,
+    workload_id TEXT NOT NULL CONSTRAINT workload_starts_workload_id_fkey REFERENCES workloads (id),
+    project_id TEXT NOT NULL CONSTRAINT workload_starts_project_id_fkey REFERENCES projects (id),
+    request_namespace TEXT NOT NULL CONSTRAINT workload_starts_request_namespace_check CHECK (request_namespace IN ('api', 'internal')),
+    request_key TEXT NOT NULL CONSTRAINT workload_starts_request_key_check CHECK (length(request_key) BETWEEN 1 AND 255 AND instr(request_key, char(0)) = 0),
+    request_digest TEXT NOT NULL CONSTRAINT workload_starts_request_digest_check CHECK (length(request_digest) = 64 AND instr(request_digest, char(0)) = 0 AND request_digest NOT GLOB '*[^0-9a-f]*'),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')),
+    queued_at TEXT NOT NULL,
+    command TEXT NOT NULL CONSTRAINT workload_starts_command_check CHECK (json_valid(command) AND json_type(command) = 'array'),
+    active_deadline INTEGER CONSTRAINT workload_starts_active_deadline_check CHECK (active_deadline > 0), -- nanoseconds
+    is_exclusive INTEGER NOT NULL CONSTRAINT workload_starts_is_exclusive_check CHECK (is_exclusive IN (0, 1)),
+    exclusive_text TEXT CONSTRAINT workload_starts_exclusive_text_check CHECK (exclusive_text IS NULL OR (is_exclusive AND length(exclusive_text) <= 1024 AND instr(exclusive_text, char(0)) = 0)),
+    state TEXT NOT NULL CONSTRAINT workload_starts_state_check CHECK (state IN
+        ('held', 'waiting', 'reserved', 'withdrawn', 'claimed', 'ended')),
+    ended_at TEXT,
+    worker_id TEXT CONSTRAINT workload_starts_worker_id_fkey REFERENCES workers (id),
+    reservation_no INTEGER CONSTRAINT workload_starts_reservation_no_check CHECK (reservation_no >= 1),
+    reserved_at TEXT,
+    claimed_at TEXT,
+    started_at TEXT,
+    finished_at TEXT,
+    stop_requested_at TEXT,
+    stop_reason TEXT CONSTRAINT workload_starts_stop_reason_check CHECK (length(stop_reason) BETWEEN 1 AND 63 AND instr(stop_reason, char(0)) = 0 AND stop_reason NOT GLOB '*[^a-z-]*' AND stop_reason NOT GLOB '-*' AND stop_reason NOT GLOB '*-' AND stop_reason NOT GLOB '*--*'),
+    outcome TEXT CONSTRAINT workload_starts_outcome_check CHECK (outcome IN ('succeeded', 'failed', 'stopped', 'lost')),
+    reason TEXT CONSTRAINT workload_starts_reason_check CHECK (length(reason) BETWEEN 1 AND 63 AND instr(reason, char(0)) = 0 AND reason NOT GLOB '*[^a-z-]*' AND reason NOT GLOB '-*' AND reason NOT GLOB '*-' AND reason NOT GLOB '*--*'),
+    exit_code INTEGER CONSTRAINT workload_starts_exit_code_check CHECK (exit_code BETWEEN 0 AND 255),
+    revision INTEGER NOT NULL CONSTRAINT workload_starts_revision_check CHECK (revision >= 1),
+    input_content_id TEXT CONSTRAINT workload_starts_input_content_id_fkey REFERENCES workload_content (id),
+    is_output_missing INTEGER NOT NULL DEFAULT 0 CONSTRAINT workload_starts_is_output_missing_check CHECK (is_output_missing IN (0, 1)),
+    CONSTRAINT workload_starts_reservation_check CHECK ((worker_id IS NULL) = (reservation_no IS NULL) AND (worker_id IS NULL) = (reserved_at IS NULL)),
+    CONSTRAINT workload_starts_state_reservation_check CHECK (state = 'ended' OR (state IN ('reserved', 'withdrawn', 'claimed')) = (reservation_no IS NOT NULL)),
+    CONSTRAINT workload_starts_state_claimed_check CHECK (state <> 'claimed' OR claimed_at IS NOT NULL),
+    CONSTRAINT workload_starts_claimed_at_check CHECK (claimed_at IS NULL OR (state IN ('claimed', 'ended') AND reservation_no IS NOT NULL)),
+    CONSTRAINT workload_starts_started_at_check CHECK (started_at IS NULL OR claimed_at IS NOT NULL),
+    CONSTRAINT workload_starts_finished_at_check CHECK (finished_at IS NULL OR started_at IS NOT NULL),
+    CONSTRAINT workload_starts_stop_check CHECK ((stop_requested_at IS NULL) = (stop_reason IS NULL)),
+    CONSTRAINT workload_starts_state_outcome_check CHECK (CASE state WHEN 'ended' THEN outcome IS NOT NULL WHEN 'claimed' THEN TRUE ELSE outcome IS NULL END),
+    CONSTRAINT workload_starts_outcome_reason_check CHECK (outcome IS NOT NULL OR (reason IS NULL AND exit_code IS NULL)),
+    CONSTRAINT workload_starts_succeeded_check CHECK (outcome IS NOT 'succeeded' OR exit_code IS 0),
+    CONSTRAINT workload_starts_state_ended_check CHECK ((state = 'ended') = (ended_at IS NOT NULL)),
+    CONSTRAINT workload_starts_project_id_request_namespace_request_key_key UNIQUE (project_id, request_namespace, request_key)
+);
+
+CREATE INDEX workload_starts_workload_id_idx ON workload_starts (workload_id);
+CREATE INDEX workload_starts_worker_id_idx ON workload_starts (worker_id);
+CREATE UNIQUE INDEX workload_starts_workload_id_key ON workload_starts (workload_id) WHERE ended_at IS NULL;
+CREATE INDEX workload_starts_input_content_id_idx ON workload_starts (input_content_id);

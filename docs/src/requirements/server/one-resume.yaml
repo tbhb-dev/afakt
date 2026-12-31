@@ -5,9 +5,8 @@ tags:
 x-afakt-id: 01mak76ya9e6haxfawawefqzcg
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  if: two requests want to resume the same workspace
   system: server
-  shall: refuse the second one with an error that says that the workspace is in use
+  shall: keep at most one instance of each workload that hasn't ended, also counting a suspended one
 x-afakt-reason: Copies of the same files would drift apart before anyone notices.
 x-afakt-relations:
   derived-from:
@@ -16,8 +15,8 @@ x-afakt-verification:
   same-moment:
     method: test
     level: whole
-    shows: Of two requests at the same moment, one gets a running workload, and the other gets the error.
-  one-after-the-other:
+    shows: For a conversation without an instance, messages that arrive at the same moment get one instance, and the later one waits.
+  suspended:
     method: test
     level: part
-    shows: After the workload of the first request has ended and the workspace is `suspended` again, a second request gets a running workload.
+    shows: A message for a conversation with a `Suspended` instance resumes that instance, and the server doesn't create another.

@@ -3,11 +3,11 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01mak76yayewcss9kp5cz90vvk
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a launch uses the workspace of an earlier one
   system: worker
-  shall: replace the caller's files from the earlier launch before the agent starts
+  shall: replace the earlier launch's supplied files with the launcher's supplied files before the new launch's process starts
 x-afakt-reason: Instructions of the last task could send the agent in the wrong direction.
 x-afakt-relations:
   derived-from:
@@ -21,4 +21,4 @@ x-afakt-verification:
   places:
     method: test
     level: whole
-    shows: Files of the new launch replace the old ones in `/input` and in `/context`, and the log of the setup script is still in `/context/setup.log`.
+    shows: The launcher's supplied files replace the earlier launch's supplied files, and the setup script's log remains available separately.

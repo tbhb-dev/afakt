@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Workloads from this snapshot
+x-afakt-id: 01mb2870apec99zg29xbn0kgcn
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/snapshot.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/workload.md
+  count: many
+  says: They start with a copy of its files.

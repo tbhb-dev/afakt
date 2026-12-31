@@ -23,11 +23,13 @@ x-afakt-code:
     names: [Connect, Connected]
   - file: internal/adapter/outbound/nats/objects.go
     names: [contentError]
+  - file: internal/adapter/outbound/nats/external.go
+    names: [PublishExternal]
   - file: internal/app/workload/content/sweep.go
     names: [Sweep]
   - file: internal/bootstrap/server/server.go
     names: [runServer]
-  - file: internal/adapter/inbound/httpapi/health.go
+  - file: internal/support/health/health.go
     names: [Enable]
   - file: deploy/compose/server/compose.yaml
   - file: deploy/compose/server/update.py
@@ -45,7 +47,7 @@ This page is about a server that's running. While afakt's server starts, a NATS 
 
 ## Effect
 
-`/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works, except for the [content of workloads](#what-afakt-does). After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart can end a running agent launch, and without a folder for data it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
+`/readyz` answers 503. A signed `pull_request` webhook gets 503 after four seconds at most, and GitHub doesn't send it again by itself. The NATS client may still send its event once NATS is back. The rest of the server still works, except for the [content of workloads](#what-afakt-does). After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart can end a running agent launch, and without a folder for data it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 In the Docker deployment, an update can make it worse. The updater also installs a newer release on a server that isn't healthy. If NATS is still away, neither the new version nor the old one [can start](service-down-at-start.md), and the server is down until NATS is back. This comes from reading the code.
 
@@ -78,6 +80,8 @@ NATS can also stop answering without closing its connections, such as when its p
 - **It ran again after 12 minutes:** the server had given up, and stayed unready.
 
 The limit between the two comes from the NATS client's default settings, about 10 minutes.
+
+**For webhooks:** the server logs `can't publish the event of a webhook`, with the delivery ID and the error. It doesn't try again. Somebody can [ask GitHub for the delivery again](https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks) within three days. This comes from reading the code and the tests with a stand-in for NATS.
 
 **For the content of workloads:** inputs and outputs are in the `AFAKT_CONTENT` bucket. A write counts only once the database says that the content is available, so these failures don't take away anything that the server has confirmed.
 

@@ -16,20 +16,20 @@ sidebar: {label: Allowed commands, order: 3}
 
 # Allowed commands
 
-`harness_settings.allowed_commands` limits the shell commands that a harness starts, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. The server [refuses a list](fields.md#restrictions-and-the-image) for an image that didn't pass the tests in a workload. Apart from the image, `ValidateExecutionSettings` checks the list itself, and refuses any list for `agy`. [Rendering](rendering.md#allowed-commands) has what each harness gets.
+`harnessSettings.allowedCommands` gives the harness a list to check before it starts a shell command, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. `ValidateExecutionSettings` checks the list and refuses any list for `agy`. [Rendering](rendering.md#allowed-commands) has what each harness gets.
 
-The list prevents mistakes and isn't a security boundary: the workload is that.
+A cooperating agent can use the list as a suggestion to avoid mistakes. afakt treats the entire VM as hostile. An agent can do only what the credentials allow that afakt uses for it outside the VM. Gateways, the supervisor, and the server enforce access from outside the VM.
 
 ## The list
 
 ```json
-[{"command": "git diff", "refused_options": ["--output", "--ext-diff", "--textconv"]}, {"command": "cat"}]
+[{"command": "git diff", "refusedOptions": ["--output", "--ext-diff", "--textconv"]}, {"command": "cat"}]
 ```
 
 | Part | Meaning |
 | --- | --- |
 | `command` | The program, and the words that must follow it. `git` alone allows every Git command. One space stands between two words |
-| `refused_options` | Options that the command may not have. Each starts with a dash and has a name after it. An empty list is the same as none |
+| `refusedOptions` | Options that the command may not have. Each starts with a dash and has a name after it. An empty list is the same as none |
 
 - Without a list, afakt doesn't add the hook, and the harness runs every command. With `[]`, the hook refuses every call of a program.
 - Each string isn't empty, is valid UTF-8, and has no NUL or control characters. The encoded list is at most 8 KiB.
@@ -54,7 +54,7 @@ A *fixed word* has its whole value in the text. Quotes are fine, and the check c
 
 ### Refused options
 
-These rules hold for a call whose entry has `refused_options`. **They look at every word after the entry's words, also after `--`.** A `--` can end the options, but it can also be the value of the option before it. For a file with such a name, the agent writes `./-O`.
+These rules hold for a call whose entry has `refusedOptions`. **They look at every word after the entry's words, also after `--`.** A `--` can end the options, but it can also be the value of the option before it. For a file with such a name, the agent writes `./-O`.
 
 | Rule | Detail |
 | --- | --- |

@@ -1,0 +1,821 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/rfc/v1/workload.json",
+  "title": "Workloads and their instances",
+  "$defs": {
+    "ObjectMeta": {
+      "description": "What each stored object has about itself. The server sets every field except name.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "The permanent ID, a TypeID with the prefix of the object's type.",
+          "type": "string",
+          "maxLength": 64
+        },
+        "name": {
+          "description": "A name that the creator picks, unique among objects of its type in the project.",
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "generation": {
+          "description": "The version of the spec. It goes up at each change of the spec.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "createdAt": {"description": "When the server created the object, in UTC.", "type": "string", "maxLength": 40},
+        "deletedAt": {"description": "When a delete began, in UTC. Missing before that.", "type": "string", "maxLength": 40},
+        "owner": {"$ref": "#/$defs/ObjectRef"}
+      }
+    },
+    "ObjectRef": {
+      "description": "Points to an object by type and ID. As an owner, it's the only party whose layer may change the object, and only the server sets it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id"],
+      "properties": {
+        "type": {"description": "The type of the object.", "type": "string", "enum": ["AgentTask", "AgentConversation"]},
+        "id": {"description": "The ID of the object.", "type": "string", "maxLength": 64}
+      }
+    },
+    "Condition": {
+      "description": "One statement about an object, such as RestartRequired or WorkerReachable.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "status"],
+      "properties": {
+        "type": {"description": "The name of the condition.", "type": "string", "maxLength": 63},
+        "status": {"description": "Whether the statement holds.", "type": "string", "enum": ["True", "False", "Unknown"]},
+        "reason": {"description": "Why, as one word in CamelCase.", "type": "string", "maxLength": 63},
+        "message": {"description": "Why, for a person.", "type": "string", "maxLength": 1024},
+        "lastTransitionTime": {"description": "When the status last changed, in UTC.", "type": "string", "maxLength": 40}
+      }
+    },
+    "Workload": {
+      "description": "A lasting place for work. It keeps its disks, and each boot is a WorkloadInstance.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metadata", "spec"],
+      "properties": {
+        "metadata": {"$ref": "#/$defs/ObjectMeta"},
+        "spec": {"$ref": "#/$defs/WorkloadSpec"},
+        "status": {"$ref": "#/$defs/WorkloadStatus"}
+      }
+    },
+    "WorkloadSpec": {
+      "description": "What a workload runs. The server writes the fixed defaults into it once, at the creation, and nothing else. The table of fields says what a change of each does.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resources": {
+          "description": "The size of the virtual machine and of its disks.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "vcpus": {"description": "Virtual processors.", "type": "integer", "minimum": 1, "maximum": 1024},
+            "memory": {
+              "description": "Memory with its unit, as in 8GiB.",
+              "type": "string",
+              "maxLength": 14,
+              "pattern": "^[1-9][0-9]*([KMGT]i)?B$"
+            },
+            "disks": {
+              "description": "The sizes of the disks, as RFC 0001 has them. The second RFC sets the fields.",
+              "type": "object",
+              "additionalProperties": true,
+              "maxProperties": 8
+            }
+          }
+        },
+        "workerSelector": {
+          "description": "Labels that a worker must have, such as os and architecture.",
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {"pattern": "^[a-zA-Z0-9_./-]{1,63}$"},
+          "additionalProperties": {"type": "string", "maxLength": 63}
+        },
+        "priority": {"description": "The place on the waiting list.", "type": "string", "enum": ["Low", "Normal", "Urgent"]},
+        "lease": {
+          "description": "Limits on the life of one instance. They don't remove the workload.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ttl": {
+              "description": "The longest that an instance may exist, from the worker's claim, without the time that it's suspended.",
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "^([0-9]+(ms|s|m|h))+$"
+            },
+            "idleTimeout": {
+              "description": "The longest time without use of an instance.",
+              "type": "string",
+              "maxLength": 32,
+              "pattern": "^([0-9]+(ms|s|m|h))+$"
+            }
+          }
+        },
+        "activeDeadline": {
+          "description": "The longest time that an instance may run, from the worker's claim, without the time that it's suspended.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^([0-9]+(ms|s|m|h))+$"
+        },
+        "terminationGrace": {
+          "description": "The time between TERM and KILL at a stop, up to 60s.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^([0-9]+(ms|s|m|h))+$"
+        },
+        "retention": {
+          "description": "How long afakt keeps the disks after the workload's last use, or forever. Without it, the server's setting counts.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(forever|([0-9]+(ms|s|m|h))+)$"
+        },
+        "restartPolicy": {
+          "description": "When a container that ended starts again in the same instance.",
+          "type": "string",
+          "enum": ["Never", "OnFailure", "Always"]
+        },
+        "fromSnapshot": {
+          "description": "The ID of the snapshot that the disks start from. Not together with workspace.",
+          "type": "string",
+          "maxLength": 44,
+          "pattern": "^workload_snapshot_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "workspace": {"$ref": "#/$defs/WorkloadWorkspace"},
+        "input": {"$ref": "#/$defs/WorkloadInput"},
+        "output": {"$ref": "#/$defs/WorkloadOutput"},
+        "llmProfile": {"description": "The LLM profile as PROVIDER:NAME. Refused for a task or conversation, where the server picks one for each instance.", "type": "string", "maxLength": 75},
+        "security": {
+          "description": "The security setting of every container, as security presets have it today.",
+          "type": "object",
+          "additionalProperties": true,
+          "maxProperties": 16
+        },
+        "addons": {
+          "description": "Names of add-ons.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {"description": "An add-on.", "type": "string", "maxLength": 63}
+        },
+        "defaultContainer": {"description": "The container that exec, shell, and logs use.", "type": "string", "maxLength": 63},
+        "volumes": {
+          "description": "Named storage, as today. The second RFC sets the fields.",
+          "type": "array",
+          "maxItems": 128,
+          "items": {"description": "One volume.", "type": "object", "additionalProperties": true, "maxProperties": 32}
+        },
+        "credentials": {
+          "description": "Credentials that afakt adds to matching requests of the workload. Their own RFC sets the fields.",
+          "type": "array",
+          "maxItems": 32,
+          "items": {"description": "One credential.", "type": "object", "additionalProperties": true, "maxProperties": 32}
+        },
+        "files": {
+          "description": "Files of a launcher, as today. The second RFC sets the fields.",
+          "type": "array",
+          "maxItems": 32,
+          "items": {"description": "One file.", "type": "object", "additionalProperties": true, "maxProperties": 32}
+        },
+        "initContainers": {
+          "description": "Containers that run first, and sidecars.",
+          "type": "array",
+          "maxItems": 128,
+          "items": {"$ref": "#/$defs/Container"}
+        },
+        "containers": {
+          "description": "The main containers.",
+          "type": "array",
+          "maxItems": 128,
+          "items": {"$ref": "#/$defs/Container"}
+        }
+      }
+    },
+    "WorkloadInput": {
+      "description": "What the workload gets at /mnt/workload/input, on a disk of its own. Nobody can change it later.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {"description": "Add the disk and the folder.", "type": "boolean"},
+        "parameters": {
+          "description": "The contents of parameters.json, up to 64 KiB. No secrets.",
+          "type": "object",
+          "additionalProperties": true,
+          "maxProperties": 256
+        },
+        "workloads": {
+          "description": "Workloads whose output this one gets.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "description": "One workload and its folder.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["workload"],
+            "properties": {
+              "workload": {
+                "description": "The ID of the workload.",
+                "type": "string",
+                "maxLength": 35,
+                "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+              },
+              "name": {
+                "description": "The name of the folder below workloads. The ID without one.",
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "digest": {
+                "description": "The output to use. Without one, the server picks the newest at the creation, and status.input has it.",
+                "type": "string",
+                "maxLength": 71,
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "WorkloadOutput": {
+      "description": "What the workload hands back from /mnt/workload/output, on a disk of its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {"description": "Add the disk and the folder.", "type": "boolean"},
+        "required": {
+          "description": "Count an empty folder as a failure, and with a resultsSchema also a missing results.json.",
+          "type": "boolean"
+        },
+        "maxSizeBytes": {
+          "description": "The size of the disk, 1 GiB by default.",
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 1099511627776
+        },
+        "resultsSchema": {
+          "description": "The JSON Schema that results.json has to fit, up to 64 KiB. It can't refer to an address.",
+          "type": "object",
+          "additionalProperties": true,
+          "maxProperties": 256
+        }
+      }
+    },
+    "OutputStatus": {
+      "description": "One collected output. A guest wrote its message, results, and files.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "phase"],
+      "properties": {
+        "number": {
+          "description": "Which output of the workload this is. It goes up with each turn.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "phase": {
+          "description": "Pending until the server has the output.",
+          "type": "string",
+          "enum": ["Pending", "Succeeded", "Failed"]
+        },
+        "reason": {
+          "description": "Why it failed.",
+          "type": "string",
+          "enum": ["FailureReported", "OutputMissing", "OutputInvalid", "OutputTooLarge", "OutputLost"]
+        },
+        "message": {"description": "The first 1024 bytes of the file failure.", "type": "string", "maxLength": 1024},
+        "results": {
+          "description": "The object from results.json.",
+          "type": "object",
+          "additionalProperties": true,
+          "maxProperties": 256
+        },
+        "image": {
+          "description": "The stored files, as an OCI image.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sizeBytes", "digest"],
+          "properties": {
+            "sizeBytes": {"description": "The size of the archive.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+            "digest": {
+              "description": "The digest of the image's manifest.",
+              "type": "string",
+              "maxLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        "skippedFiles": {
+          "description": "How many links, devices, and other special files afakt left out.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "WorkloadWorkspace": {
+      "description": "Where the files of a new workspace come from. Without it, the workspace starts empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [{"required": ["git"]}, {"required": ["folder"]}],
+      "properties": {
+        "git": {
+          "description": "A clone over HTTPS, which the guest makes.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository"],
+          "dependentRequired": {"createBranch": ["branch"]},
+          "properties": {
+            "repository": {"description": "The HTTPS address, without a user name or password.", "type": "string", "maxLength": 2048, "pattern": "^https://[^@/?# ]+/[^@?# ]+$"},
+            "ref": {"description": "A branch, a tag, or the whole ID of a commit. Without it, the default branch.", "type": "string", "maxLength": 255},
+            "branch": {"description": "The branch to work on.", "type": "string", "maxLength": 255},
+            "createBranch": {"description": "Create the branch at ref if the repository doesn't have it.", "type": "boolean"}
+          }
+        },
+        "folder": {
+          "description": "One commit of a repository on the server's computer.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "commit"],
+          "properties": {
+            "path": {"description": "The absolute path of the repository.", "type": "string", "maxLength": 4096, "pattern": "^/"},
+            "commit": {"description": "The whole ID of the commit.", "type": "string", "maxLength": 64, "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"}
+          }
+        }
+      }
+    },
+    "WorkspaceStatus": {
+      "description": "What the workspace started with. Missing for one that started empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit"],
+      "properties": {
+        "commit": {"description": "The commit that the patch compares with.", "type": "string", "maxLength": 64, "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"},
+        "branch": {"description": "The branch that the workspace started on. Missing with a detached HEAD.", "type": "string", "maxLength": 255}
+      }
+    },
+    "Container": {
+      "description": "One container, with the field names of a Kubernetes container where they fit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "description": "Unique among the containers of the workload.",
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "image": {"description": "An image reference. The digest that the server found for it is in status.images.", "type": "string", "maxLength": 512},
+        "command": {
+          "description": "Replaces the entry point of the image.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {"description": "One word.", "type": "string", "maxLength": 65536}
+        },
+        "args": {
+          "description": "Replaces the command of the image.",
+          "type": "array",
+          "maxItems": 1024,
+          "items": {"description": "One word.", "type": "string", "maxLength": 65536}
+        },
+        "hold": {"description": "Keep the container open without a command, for exec and shell.", "type": "boolean"},
+        "env": {
+          "description": "Variables as NAME=value. No secrets.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {"description": "One variable.", "type": "string", "maxLength": 32768}
+        },
+        "workingDir": {"description": "The folder to start in.", "type": "string", "maxLength": 4096},
+        "tty": {"description": "Give the main process a terminal.", "type": "boolean"},
+        "stdin": {"description": "Keep the input of the main process open.", "type": "boolean"},
+        "stdinContent": {
+          "description": "Stored content that the main process gets as its whole standard input, as today.",
+          "type": "object",
+          "additionalProperties": true,
+          "maxProperties": 8
+        },
+        "user": {"description": "Who runs the main process.", "type": "string", "enum": ["Image", "Run", "Root"]},
+        "mounts": {
+          "description": "Where volumes appear, as today. The second RFC sets the fields.",
+          "type": "array",
+          "maxItems": 128,
+          "items": {"description": "One mount.", "type": "object", "additionalProperties": true, "maxProperties": 32}
+        },
+        "ports": {
+          "description": "TCP ports that the container listens on.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {"description": "A port.", "type": "integer", "minimum": 1, "maximum": 65535}
+        },
+        "restartPolicy": {
+          "description": "Replaces the policy of the workload. Always on an init container makes a sidecar.",
+          "type": "string",
+          "enum": ["Never", "OnFailure", "Always"]
+        },
+        "startupProbe": {"description": "As today.", "type": "object", "additionalProperties": true, "maxProperties": 4},
+        "readinessProbe": {"description": "As today.", "type": "object", "additionalProperties": true, "maxProperties": 4},
+        "resources": {
+          "description": "Limits inside the virtual machine.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "vcpus": {"description": "Virtual processors.", "type": "integer", "minimum": 1, "maximum": 1024},
+            "memory": {
+              "description": "Memory with its unit.",
+              "type": "string",
+              "maxLength": 14,
+              "pattern": "^[1-9][0-9]*([KMGT]i)?B$"
+            }
+          }
+        },
+        "security": {
+          "description": "Replaces the workload's security setting for this container.",
+          "type": "object",
+          "additionalProperties": true,
+          "maxProperties": 16
+        },
+        "addons": {
+          "description": "The add-ons that this container may use.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {"description": "An add-on.", "type": "string", "maxLength": 63}
+        }
+      }
+    },
+    "WorkloadStatus": {
+      "description": "Where a workload is. Only the server writes it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "instanceNumber"],
+      "properties": {
+        "phase": {
+          "description": "The workload's place across its boots.",
+          "type": "string",
+          "enum": ["Active", "Idle", "Finished", "Blocked", "Lost", "Terminating", "Terminated"]
+        },
+        "reason": {"description": "Why it's in this phase, in CamelCase.", "type": "string", "maxLength": 63},
+        "instanceNumber": {
+          "description": "The number of the newest instance, or 0 before the first one.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "instanceID": {
+          "description": "The instance that hasn't ended, if there is one. A suspended one counts.",
+          "type": "string",
+          "maxLength": 44,
+          "pattern": "^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "observedGeneration": {
+          "description": "The newest generation of the spec that the running instance has.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pendingChanges": {
+          "description": "Fields whose change waits for the next instance.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {"description": "The path of a field.", "type": "string", "maxLength": 255}
+        },
+        "workspace": {"$ref": "#/$defs/WorkspaceStatus"},
+        "output": {"$ref": "#/$defs/OutputStatus"},
+        "images": {
+          "description": "The digest that each container's image has in this workload. A moved tag doesn't change it.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "description": "One container's image.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["container", "digest"],
+            "properties": {
+              "container": {
+                "description": "The name of the container.",
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "digest": {
+                "description": "The digest of the image's manifest or index.",
+                "type": "string",
+                "maxLength": 71,
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "input": {
+          "description": "The outputs that the input has, in the order of the spec.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "description": "One workload's output.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["workload", "digest"],
+            "properties": {
+              "workload": {
+                "description": "The ID of the workload.",
+                "type": "string",
+                "maxLength": 35,
+                "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+              },
+              "digest": {
+                "description": "The digest of the output's image.",
+                "type": "string",
+                "maxLength": 71,
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "expiresAt": {
+          "description": "When afakt deletes the disks, in UTC. Missing while the workload is in use, and with retention forever.",
+          "type": "string",
+          "maxLength": 40
+        },
+        "disks": {
+          "description": "The disks of the workload, saved together as one set.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "description": "The disksVersion of the newest confirmed save.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "storedVersion": {
+              "description": "The disksVersion of the newest stored copy.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "worker": {
+              "description": "The worker whose disks are newer than the stored copy, also after a crash without a save. Missing once the stored copy is as new.",
+              "type": "string",
+              "maxLength": 63
+            }
+          }
+        },
+        "conditions": {
+          "description": "Statements about the workload.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {"$ref": "#/$defs/Condition"}
+        }
+      }
+    },
+    "WorkloadInstance": {
+      "description": "One boot of a workload: a new virtual machine on one worker, which never starts again. Only the server creates and changes it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metadata", "spec"],
+      "properties": {
+        "metadata": {"$ref": "#/$defs/ObjectMeta"},
+        "spec": {"$ref": "#/$defs/WorkloadInstanceSpec"},
+        "status": {"$ref": "#/$defs/WorkloadInstanceStatus"}
+      }
+    },
+    "WorkloadInstanceSpec": {
+      "description": "What this boot runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workloadID", "number", "generation", "disksVersion", "workloadSpec"],
+      "properties": {
+        "workloadID": {
+          "description": "The workload that it's a boot of.",
+          "type": "string",
+          "maxLength": 35,
+          "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "number": {
+          "description": "Counts the instances of the workload from 1. An older number is refused.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "generation": {
+          "description": "The generation of the workload's spec that it started with.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "disksVersion": {
+          "description": "The disksVersion that it started from, or 0 for new disks.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "workloadSpec": {"$ref": "#/$defs/WorkloadSpec"}
+      }
+    },
+    "WorkloadInstanceStatus": {
+      "description": "What happened to one boot.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase"],
+      "properties": {
+        "phase": {
+          "description": "The state of this boot.",
+          "type": "string",
+          "enum": ["Waiting", "Provisioning", "Running", "Suspended", "Stopping", "Quarantined", "Succeeded", "Failed", "Lost"]
+        },
+        "reason": {"description": "Why it's in this phase, in CamelCase.", "type": "string", "maxLength": 63},
+        "llmProfile": {
+          "description": "The LLM profile that the server picked for this instance, and why.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "reason"],
+          "properties": {
+            "name": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
+            "reason": {
+              "description": "Named by a spec, kept from the instance before, or the least recently used.",
+              "type": "string",
+              "enum": ["Named", "Kept", "LeastRecentlyUsed"]
+            }
+          }
+        },
+        "exitCode": {
+          "description": "The exit code of the default container, if anybody knows it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "worker": {"description": "The worker that claimed it.", "type": "string", "maxLength": 63},
+        "hypervisor": {"description": "The hypervisor that it ran on.", "type": "string", "maxLength": 32},
+        "architecture": {"description": "The CPU architecture of the worker.", "type": "string", "enum": ["amd64", "arm64"]},
+        "appliedGeneration": {
+          "description": "The last generation of the workload's spec that reached it in place.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "savedDisksVersion": {
+          "description": "The disksVersion that it saved last. Missing without a confirmed save.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "startedAt": {"description": "When its main containers started.", "type": "string", "maxLength": 40},
+        "suspendedAt": {"description": "When its memory was saved last. Missing while it runs.", "type": "string", "maxLength": 40},
+        "memoryExpiresAt": {
+          "description": "When the worker deletes the saved memory. The instance ends then.",
+          "type": "string",
+          "maxLength": 40
+        },
+        "endedAt": {"description": "When it ended.", "type": "string", "maxLength": 40},
+        "conditions": {
+          "description": "Statements about the instance, such as GuestReady or WorkerReachable.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {"$ref": "#/$defs/Condition"}
+        },
+        "containers": {
+          "description": "The status of each container, as today.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {"description": "One container.", "type": "object", "additionalProperties": true, "maxProperties": 32}
+        }
+      }
+    },
+    "WorkloadTemplate": {
+      "description": "Metadata and a spec, from which the server creates a workload.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spec"],
+      "properties": {
+        "metadata": {
+          "description": "What the created workload gets.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"name": {"description": "A name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"}}
+        },
+        "spec": {"$ref": "#/$defs/WorkloadSpec"}
+      }
+    },
+    "WorkloadSnapshot": {
+      "description": "A copy of the lasting disks of a workload at one moment, without its output. It never changes, and workloads can start from it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spec"],
+      "properties": {
+        "metadata": {"$ref": "#/$defs/ObjectMeta"},
+        "spec": {"$ref": "#/$defs/WorkloadSnapshotSpec"},
+        "status": {"$ref": "#/$defs/WorkloadSnapshotStatus"}
+      }
+    },
+    "WorkloadSnapshotSpec": {
+      "description": "What to copy, and how long to keep it. Nobody can change it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workloadID"],
+      "properties": {
+        "workloadID": {
+          "description": "The source.",
+          "type": "string",
+          "maxLength": 35,
+          "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "retention": {
+          "description": "How long afakt keeps it after its last use, or forever. Without it, the server's setting counts.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(forever|([0-9]+(ms|s|m|h))+)$"
+        }
+      }
+    },
+    "WorkloadSnapshotStatus": {
+      "description": "The state of a snapshot.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase"],
+      "properties": {
+        "phase": {
+          "description": "Workloads can start from it only while it's ready.",
+          "type": "string",
+          "enum": ["Creating", "Ready", "Failed", "Lost", "Deleted"]
+        },
+        "reason": {
+          "description": "Why it's in this phase, in CamelCase.",
+          "type": "string",
+          "maxLength": 63
+        },
+        "instanceNumber": {
+          "description": "The number of the source's instance that wrote the disks last.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "worker": {"description": "The worker that has the copy.", "type": "string", "maxLength": 63},
+        "architecture": {
+          "description": "The CPU architecture of the programs on the disks.",
+          "type": "string",
+          "enum": ["amd64", "arm64"]
+        },
+        "takenAt": {
+          "description": "The moment whose files it has, in UTC.",
+          "type": "string",
+          "maxLength": 40
+        },
+        "expiresAt": {
+          "description": "When afakt deletes it. Missing if it stays forever.",
+          "type": "string",
+          "maxLength": 40
+        },
+        "conditions": {
+          "description": "Statements about the snapshot, such as Stored.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {"$ref": "#/$defs/Condition"}
+        }
+      }
+    },
+    "WorkloadSnapshotList": {
+      "description": "A page of snapshots, the newest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "description": "The snapshots.",
+          "type": "array",
+          "maxItems": 500,
+          "items": {"$ref": "#/$defs/WorkloadSnapshot"}
+        },
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+      }
+    },
+    "WorkloadList": {
+      "description": "A page of workloads.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {"description": "The workloads.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/Workload"}},
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+      }
+    },
+    "WorkloadInstanceList": {
+      "description": "A page of instances, the newest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "description": "The instances.",
+          "type": "array",
+          "maxItems": 500,
+          "items": {"$ref": "#/$defs/WorkloadInstance"}
+        },
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+      }
+    }
+  }
+}

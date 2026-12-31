@@ -42,7 +42,7 @@ The table has these columns:
 : The worker's [name](afakt-worker-start.1.md#options).
 
 `READY`
-: `true`, `false` with the reason in brackets, or `unknown`. The server works it out at each request. A worker without a report for more than 30 seconds is `unknown`. A worker with another version than the server's is `false (VersionMismatch)`. Otherwise, the worker's own statement counts, such as `false (TakesNoLaunchesYet)` on Linux.
+: `true`, `false` with the reason in brackets, or `unknown`. The server works it out at each request. A worker without a report for more than 30 seconds is `unknown`. A worker with another version than the server's is `false (VersionMismatch)`. One that reports but took no work from its queue is `false (NotPolling)`, until it asks for work again. Otherwise, the worker's own statement counts, such as `false (TakesNoLaunchesYet)` on Linux.
 
 `SCHEDULING`
 : `cordoned` if the worker takes no new workloads, and `-` otherwise. No command cordons a worker yet.

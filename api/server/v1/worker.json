@@ -13,13 +13,60 @@
         "name": {"description": "The worker's name, which no other worker has.", "type": "string", "maxLength": 63},
         "labels": {"$ref": "#/$defs/WorkerLabels"},
         "spec": {"$ref": "#/$defs/WorkerSpec"},
-        "status": {"$ref": "#/$defs/WorkerStatus"}
+        "status": {"$ref": "#/$defs/WorkerStatus"},
+        "workloads": {"$ref": "#/$defs/WorkerWorkloads", "description": "What the server has on the worker. Only the view of one worker has it."}
+      }
+    },
+    "WorkerWorkloads": {
+      "description": "The workloads that the server still has on a worker. Their disks are on its computer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "items"],
+      "properties": {
+        "total": {"description": "How many there are.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "items": {"description": "All of these workloads, by ID.", "type": "array", "maxItems": 10000, "items": {"$ref": "#/$defs/WorkerWorkload"}}
+      }
+    },
+    "WorkerWorkload": {
+      "description": "A workload that the server has on a worker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "state"],
+      "properties": {
+        "id": {"description": "The workload's ID.", "type": "string", "maxLength": 35},
+        "name": {"description": "The workload's name, if it has one.", "type": "string", "maxLength": 63},
+        "state": {"description": "The workload's state.", "type": "string", "enum": ["waiting", "provisioning", "created", "running", "exited", "terminating", "quarantined"]}
+      }
+    },
+    "WorkerRemoval": {
+      "description": "A worker that the server has removed. The server deletes no file, so the disks of its workloads are still on this worker's computer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "workloads"],
+      "properties": {
+        "id": {"description": "The removed worker's ID.", "type": "string", "maxLength": 33},
+        "name": {"description": "The removed worker's name, which is free again.", "type": "string", "maxLength": 63},
+        "workloads": {"$ref": "#/$defs/WorkerWorkloads", "description": "The workloads that the removal marked as lost, with the state that each had before."}
+      }
+    },
+    "WorkerHasWorkloads": {
+      "description": "The RFC 9457 problem document of a removal that the server refused, because it still has workloads on the worker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "status", "detail", "code", "traceID", "workloads"],
+      "properties": {
+        "title": {"description": "The name of the HTTP status.", "type": "string", "maxLength": 64},
+        "status": {"description": "The HTTP status.", "type": "integer", "minimum": 400, "maximum": 599},
+        "detail": {"description": "Text for people.", "type": "string", "maxLength": 2048},
+        "code": {"description": "A stable name for the cause.", "type": "string", "maxLength": 64, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "traceID": {"description": "Unique to this answer.", "type": "string", "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
+        "workloads": {"$ref": "#/$defs/WorkerWorkloads", "description": "What the server has on the worker."}
       }
     },
     "WorkerLabels": {
-      "description": "The labels that people set, with os, architecture and hypervisor from the worker. The worker's own win.",
+      "description": "The labels that people set, 64 at most, with os, architecture and hypervisor from the worker. The worker's own win.",
       "type": "object",
-      "maxProperties": 64,
+      "maxProperties": 67,
       "propertyNames": {"pattern": "^[a-z][a-z0-9_.-]{0,62}$"},
       "additionalProperties": {"type": "string", "maxLength": 63}
     },
@@ -36,11 +83,11 @@
       "description": "What the worker reported last, and whether it's ready now.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["capacity", "allocatable", "workload_overhead", "conditions", "version", "reported_at"],
+      "required": ["capacity", "allocatable", "workloadOverhead", "conditions", "version", "reportedAt"],
       "properties": {
         "capacity": {"$ref": "#/$defs/WorkerResources", "description": "What the computer has."},
         "allocatable": {"$ref": "#/$defs/WorkerResources", "description": "What remains for workloads after the owner's reserve."},
-        "workload_overhead": {"$ref": "#/$defs/WorkerOverhead"},
+        "workloadOverhead": {"$ref": "#/$defs/WorkerOverhead"},
         "conditions": {
           "description": "Whether the worker can take a workload.",
           "type": "array",
@@ -49,7 +96,7 @@
           "items": {"$ref": "#/$defs/WorkerCondition"}
         },
         "version": {"description": "The worker's version of afakt.", "type": "string", "maxLength": 128},
-        "reported_at": {"description": "When the last report arrived, in RFC 3339.", "type": "string", "maxLength": 32}
+        "reportedAt": {"description": "When the last report arrived, in RFC 3339.", "type": "string", "maxLength": 32}
       }
     },
     "WorkerCondition": {
@@ -86,6 +133,24 @@
       "additionalProperties": false,
       "required": ["memory"],
       "properties": {"memory": {"$ref": "#/$defs/WorkerMemory"}}
+    },
+    "UpdateWorkerRequest": {
+      "description": "A JSON Patch that changes the labels that people set on a worker. All of its operations apply, or none.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {"$ref": "#/$defs/WorkerPatch"}
+    },
+    "WorkerPatch": {
+      "description": "One change to one label. replace and remove fail if the worker lacks the label.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "path"],
+      "properties": {
+        "op": {"description": "What to do with the label.", "type": "string", "enum": ["add", "replace", "remove"]},
+        "path": {"description": "The label, as /labels/KEY. os, architecture and hypervisor belong to the worker.", "type": "string", "pattern": "^/labels/[a-z][a-z0-9_.-]{0,62}$", "maxLength": 71},
+        "value": {"description": "The new value, which can be empty. add and replace need it, and remove has none.", "type": "string", "maxLength": 63, "pattern": "^[A-Za-z0-9_.-]{0,63}$"}
+      }
     },
     "WorkerList": {
       "description": "The workers that nobody has removed, by name.",

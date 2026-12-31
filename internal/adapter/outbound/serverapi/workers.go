@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 const workersPath = "/api/v1/workers"
@@ -31,7 +32,7 @@ func (c *Client) Workers(ctx context.Context) ([]serverv1.Worker, error) {
 func (c *Client) Worker(ctx context.Context, ref string) (serverv1.Worker, string, error) {
 	var found serverv1.Worker
 
-	ask := call{http.MethodGet, workerPath(ref), nil, shortLimit, maxAnswer, false}
+	ask := call{http.MethodGet, workerPath(ref), nil, shortLimit, maxList, false}
 
 	header, err := c.exchange(ctx, ask, "", &found)
 	if err != nil {
@@ -47,12 +48,46 @@ func (c *Client) Worker(ctx context.Context, ref string) (serverv1.Worker, strin
 	return found, tag, nil
 }
 
-// DeleteWorker removes the worker with this ID if its ETag is still tag.
-func (c *Client) DeleteWorker(ctx context.Context, identifier, tag string) error {
-	ask := call{http.MethodDelete, workerPath(identifier), nil, shortLimit, maxAnswer, true}
-	_, err := c.exchange(ctx, ask, tag, nil)
+// DeleteWorker removes the worker with this ID if its ETag is still tag. With force,
+// the server marks its workloads as lost, which the answer lists.
+func (c *Client) DeleteWorker(
+	ctx context.Context, identifier, tag string, force bool,
+) (serverv1.WorkerRemoval, error) {
+	path := workerPath(identifier)
+	if force {
+		path += "?force=true"
+	}
 
-	return err
+	var removed serverv1.WorkerRemoval
+
+	ask := call{http.MethodDelete, path, nil, shortLimit, maxList, true}
+	_, err := c.exchange(ctx, ask, tag, &removed)
+
+	if err == nil && removed.Id != identifier {
+		err = coded("server-error", "The afakt server's answer to the removal is about "+
+			"another worker. Check with: afakt worker list")
+	}
+
+	return removed, err
+}
+
+// hasWorkloads turns the list of a refused removal into the domain's error.
+func hasWorkloads(list serverv1.WorkerWorkloads) error {
+	held := worker.Held{Total: list.Total, Workloads: nil}
+
+	for _, item := range list.Items {
+		name := ""
+
+		if item.Name != nil {
+			name = *item.Name
+		}
+
+		held.Workloads = append(held.Workloads, worker.HeldWorkload{
+			ID: item.Id, Name: name, State: string(item.State),
+		})
+	}
+
+	return &worker.HasWorkloadsError{Held: held}
 }
 
 func workerPath(ref string) string { return workersPath + "/" + url.PathEscape(ref) }

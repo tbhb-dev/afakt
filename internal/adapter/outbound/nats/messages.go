@@ -35,9 +35,7 @@ func (o Objects) WalkMetadata(
 
 	cfg.FilterSubject = metaSubjects + ">"
 
-	var unread error
-
-	err := o.walk(ctx, cfg, after, func(messages []delivered) {
+	return o.walk(ctx, cfg, after, func(messages []delivered) error {
 		found := make([]content.Metadata, 0, len(messages))
 
 		for _, message := range messages {
@@ -48,11 +46,9 @@ func (o Objects) WalkMetadata(
 			}
 
 			// Which bytes such a message names stays unknown, so the walk
-			// fails and nothing gets removed for want of a name.
+			// stops there and nothing gets removed for want of a name.
 			if json.Unmarshal(message.data, &meta) != nil {
-				unread = errMetadata
-
-				return
+				return errMetadata
 			}
 
 			found = append(found, content.Metadata{
@@ -61,9 +57,9 @@ func (o Objects) WalkMetadata(
 		}
 
 		page(found)
-	})
 
-	return errors.Join(err, unread)
+		return nil
+	})
 }
 
 // WalkChunks reads where every chunk is, without its bytes.
@@ -72,7 +68,7 @@ func (o Objects) WalkChunks(ctx context.Context, page func([]content.Chunk)) err
 
 	cfg.FilterSubject, cfg.HeadersOnly = chunkSubjects+">", true
 
-	return o.walk(ctx, cfg, 0, func(messages []delivered) {
+	return o.walk(ctx, cfg, 0, func(messages []delivered) error {
 		found := make([]content.Chunk, 0, len(messages))
 
 		for _, message := range messages {
@@ -81,6 +77,8 @@ func (o Objects) WalkChunks(ctx context.Context, page func([]content.Chunk)) err
 		}
 
 		page(found)
+
+		return nil
 	})
 }
 
@@ -93,9 +91,10 @@ type delivered struct {
 }
 
 // walk reads the messages of the bucket's stream in pages, through a consumer of
-// its own.
+// its own. It stops at the first page that fails.
 func (o Objects) walk(
-	ctx context.Context, cfg jetstream.ConsumerConfig, after uint64, page func([]delivered),
+	ctx context.Context, cfg jetstream.ConsumerConfig, after uint64,
+	page func([]delivered) error,
 ) error {
 	store, err := o.open(ctx)
 	if err != nil {
@@ -124,7 +123,10 @@ func (o Objects) walk(
 			break
 		}
 
-		page(messages)
+		err = page(messages)
+		if err != nil {
+			return err
+		}
 	}
 
 	info, err := consumer.Info(ctx)
@@ -204,10 +206,20 @@ func (o Objects) PurgeMetadata(ctx context.Context, name string, through uint64)
 	return o.purge(ctx, metaSubject(name), through)
 }
 
-// purge never takes a wildcard: a NUID and an encoded name have none.
-func (o Objects) purge(ctx context.Context, subject string, through uint64) error {
+// oneSubject refuses a subject that would take more than one object with it: a
+// NUID and an encoded name have no wildcard.
+func oneSubject(subject string) error {
 	if strings.ContainsAny(subject, "*> ") || strings.HasSuffix(subject, ".") {
 		return contentError("remove from "+contentStream, errStreamRequest)
+	}
+
+	return nil
+}
+
+func (o Objects) purge(ctx context.Context, subject string, through uint64) error {
+	err := oneSubject(subject)
+	if err != nil {
+		return err
 	}
 
 	store, err := o.open(ctx)

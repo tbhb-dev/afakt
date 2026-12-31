@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Shared classes for data flow diagrams. Import them without pulling in the
+# legend nodes below:
+#
+#   classes: {
+#     ...@../../data-flow.classes
+#   }
+classes: {
+  external-entity: {
+    shape: rectangle
+  }
+  process: {
+    shape: rectangle
+    style.border-radius: 8
+  }
+  process-circle: {
+    shape: circle
+  }
+  data-store: {
+    shape: cylinder
+  }
+  trust-boundary: {
+    style.stroke-dash: 5
+    style.fill: transparent
+  }
+}
+
+direction: right
+
+user: External entity {
+  class: external-entity
+}
+
+internet: Internet {
+  class: external-entity
+}
+
+boundary: Trust boundary {
+  class: trust-boundary
+
+  service: Process {
+    class: process
+  }
+
+  store: Data store {
+    class: data-store
+  }
+
+  service -> store: "records, SQL"
+}
+
+user -> boundary.service: "requests, HTTPS"
+boundary.service -> internet: "queries, HTTPS"

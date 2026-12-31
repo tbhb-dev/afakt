@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 # Ask each agent for its version as the run user. Check that the tools beside
-# them start, the C library, the certificates, the home folder, the
-# settings for each agent's first start, that Codex's background server starts
-# and doesn't update itself, and that the image names no source repository:
+# them start, the C library, the library that Node needs, the certificates, the
+# home folder, the settings for each agent's first start, that Codex's
+# background server starts and doesn't update itself, and that the image names
+# no source repository:
 # version_test.sh JQ IMAGE ARCH CODEX_AUTH_TEST AGY_TOKEN_TEST.
 set -euo pipefail
 jq=$1 image=$2 arch=${3%_v8} codex_auth_test=$4 agy_token_test=$5
@@ -89,6 +90,8 @@ run bash -c '
   printf "af %s\n" "$(af version)"
   getconf GNU_LIBC_VERSION
   test -s /etc/ssl/certs/ca-certificates.crt
+  # Node needs it, and mise installs Node only in a workload.
+  python3 -c "import ctypes; ctypes.CDLL(\"libatomic.so.1\")"
 ' >"$TEST_TMPDIR/versions"
 cat "$TEST_TMPDIR/versions"
 grep -qx ubuntu "$TEST_TMPDIR/versions"

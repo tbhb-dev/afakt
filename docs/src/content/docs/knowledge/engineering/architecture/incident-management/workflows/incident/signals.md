@@ -20,7 +20,7 @@ This page says how signals get to the [incident workflow](index.md), and what ha
 
 ## Signals
 
-**Whoever has a signal calls `JoinOrOpen` in the work service.** In one transaction, it looks for an incident of the same product and place that isn't over. The signal joins that one. Without one, the same call opens an incident and sets its level and its time, together with [its hold](end.md#the-hold-while-its-open). Alarms that arrive at the same moment still make one incident this way. For an alarm with `affects-users`, that's the transaction that stores the alarm.
+**Whoever has a signal calls `JoinOrOpen` in the work service.** In one transaction, it looks for an incident of the same product and place that isn't over. The signal joins that one. Without one, the same call opens an incident and sets its level and its time, together with [its hold](end.md#the-hold-while-its-open). If the signal is neither an alarm nor a check, the caller also picks the kind of effect, for the [key of the failure](../../../problem-management/workflows/gaps.md#gaps-in-the-model). Alarms that arrive at the same moment still make one incident this way. For an alarm with `affects-users`, that's the transaction that stores the alarm.
 
 A signal that joins adds its check to the end condition. The workflow gets a wake:
 

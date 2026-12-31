@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"time"
 
@@ -17,9 +18,11 @@ import (
 const reportsPath = "/v1/worker-reports"
 
 // Report sends one report of a named worker on link.sock. The worker is ready
-// unless the report has a reason. It fails with worker.ErrRemoved if somebody removed
-// the worker.
-func (c *Client) Report(ctx context.Context, report worker.Report) error {
+// unless the report has a reason. The answer has the control number to repeat, and
+// no stops yet. It fails with worker.ErrRemoved if somebody removed the worker.
+func (c *Client) Report(ctx context.Context, report worker.Report) (worker.Answer, error) {
+	var got worker.Answer
+
 	const limit = 20 * time.Second
 
 	ready := serverv1.WorkerReportCondition{
@@ -31,19 +34,28 @@ func (c *Client) Report(ctx context.Context, report worker.Report) error {
 	}
 
 	body, err := json.Marshal(serverv1.WorkerReport{
-		Id: report.ID, Name: report.Name, Version: report.Version,
-		Run: report.Run, Sequence: report.Sequence,
+		Id:       report.ID,
+		Name:     report.Name,
+		Version:  report.Version,
+		Run:      report.Run,
+		Sequence: report.Sequence,
 		Labels: serverv1.WorkerReportLabels{
 			Os: report.OS, Architecture: report.Architecture, Hypervisor: report.Hypervisor,
 		},
-		Capacity: resources(report.Capacity), Allocatable: resources(report.Allocatable),
+		Capacity:    resources(report.Capacity),
+		Allocatable: resources(report.Allocatable),
 		WorkloadOverhead: serverv1.WorkerOverhead{
 			Memory: worker.FormatBytes(report.OverheadMemoryBytes),
 		},
 		Conditions: []serverv1.WorkerReportCondition{ready},
+		Starts: starts(
+			report.Starts,
+		),
+		Complete: &report.Complete,
+		Control:  optional(report.Control),
 	})
 	if err != nil {
-		return errors.Join(err)
+		return got, errors.Join(err)
 	}
 
 	ask := call{http.MethodPost, reportsPath, body, limit, maxAnswer, true}
@@ -52,10 +64,47 @@ func (c *Client) Report(ctx context.Context, report worker.Report) error {
 
 	err = c.do(ctx, ask, &answer)
 	if err == nil && answer.Removed != nil && *answer.Removed {
-		return worker.ErrRemoved
+		return got, worker.ErrRemoved
 	}
 
-	return err
+	if answer.Control != nil {
+		got.Control = int64(*answer.Control)
+	}
+
+	return got, err
+}
+
+// starts puts the entries of a report into their form on the wire.
+func starts(entries []worker.StartReport) *[]serverv1.WorkerReportStart {
+	wire := make([]serverv1.WorkerReportStart, 0, len(entries))
+
+	for _, entry := range entries {
+		wire = append(wire, serverv1.WorkerReportStart{
+			Id: entry.ID, Reservation: int(min(entry.Reservation, math.MaxInt64)),
+			Phase:    serverv1.WorkerReportStartPhase(entry.Phase),
+			Progress: optional(entry.Progress), StartedAt: stamp(entry.StartedAt),
+		})
+	}
+
+	return &wire
+}
+
+// optional puts an optional number into its form on the wire.
+func optional(value *int64) *int {
+	if value == nil {
+		return nil
+	}
+
+	return new(int(*value))
+}
+
+// stamp writes a time in RFC 3339, and leaves a missing one out.
+func stamp(at time.Time) *string {
+	if at.IsZero() {
+		return nil
+	}
+
+	return new(at.UTC().Format(time.RFC3339Nano))
 }
 
 // resources puts a size of the worker into its form on the wire.

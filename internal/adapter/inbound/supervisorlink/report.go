@@ -12,10 +12,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -25,22 +27,56 @@ import (
 const (
 	reportLimit      = 64 << 10
 	reportWriteLimit = 15 * time.Second
+	// answerReadLimit is what the write limit leaves after the wait.
+	answerReadLimit = 4 * time.Second
 )
+
+// saveGuard keeps calls into the database apart from the end of the listener.
+type saveGuard struct {
+	sync.RWMutex
+
+	accepting bool
+}
+
+// close waits for the calls that hold the guard, and lets no other one start.
+func (g *saveGuard) close() {
+	g.Lock()
+	g.accepting = false
+	g.Unlock()
+}
+
+// answer waits, and then reads what to say to a saved report. The wait can use up
+// the request's own time, so the read has a limit of its own. A listener that
+// stops reads no more, and answers with nothing. It fails with worker.ErrRemoved
+// if somebody removed the worker while the report was open.
+func (g *saveGuard) answer(
+	request context.Context, service *workers.Service, report worker.Report, wait func() bool,
+) (worker.Answer, error) {
+	var nothing worker.Answer
+
+	if wait() {
+		return nothing, worker.ErrRemoved
+	}
+
+	ctx, cancel := context.WithTimeout(request, answerReadLimit)
+	defer cancel()
+
+	g.RLock()
+	defer g.RUnlock()
+
+	if !g.accepting || request.Err() != nil {
+		return nothing, nil
+	}
+
+	return service.Answer(ctx, report)
+}
 
 // reports returns the route and a stop that waits even for a database call
 // that outlasts HTTP shutdown. No handler can start another save after stop.
 func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.HandlerFunc, func()) {
-	var saves sync.RWMutex
-
 	checker, setup := wirecheck.New(serverv1.Schemas)
-	accepting := setup == nil
+	saves := &saveGuard{RWMutex: sync.RWMutex{}, accepting: setup == nil}
 	refused := newRefusals()
-
-	stop := func() {
-		saves.Lock()
-		accepting = false
-		saves.Unlock()
-	}
 
 	return func(writer http.ResponseWriter, req *http.Request) {
 		ctx, cancel := context.WithTimeout(req.Context(), timeout)
@@ -60,7 +96,7 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 
 		saves.RLock()
 
-		if !accepting || !opts.AdmitReport() {
+		if !saves.accepting || !opts.AdmitReport() {
 			saves.RUnlock()
 
 			refused.unavailable(ctx, log, writer, "try again shortly")
@@ -84,21 +120,23 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 
 		saves.RUnlock()
 
-		if err == nil && wait() {
-			err = worker.ErrRemoved // Somebody removed the worker while the report was open.
+		var answer worker.Answer
+
+		if err == nil {
+			answer, err = saves.answer(req.Context(), opts.Reports, report, wait)
 		}
 
-		refused.answerReport(ctx, log, writer, report.ID, err)
-	}, stop
+		refused.answerReport(ctx, log, writer, report.ID, answer, err)
+	}, saves.close
 }
 
 func (r *refusals) answerReport(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
-	identifier string, err error,
+	identifier string, answer worker.Answer, err error,
 ) {
 	// A removed worker learns it from the answer, which is no refusal.
-	var answer serverv1.WorkerReportAnswer
+	msg := encodeAnswer(answer)
 	if errors.Is(err, worker.ErrRemoved) {
-		answer.Removed, err = new(true), nil
+		msg.Removed, err = new(true), nil
 	}
 
 	switch {
@@ -113,7 +151,7 @@ func (r *refusals) answerReport(ctx context.Context, log *slog.Logger, writer ht
 		r.accepted(identifier)
 		writer.Header().Set("Content-Type", "application/json")
 
-		if json.MarshalWrite(writer, answer) != nil {
+		if json.MarshalWrite(writer, msg) != nil {
 			log.DebugContext(ctx, "worker disconnected")
 		}
 	}
@@ -146,7 +184,7 @@ func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 
 	problem := serverv1.Error{
 		Title: http.StatusText(status), Status: status, Code: code, Detail: detail,
-		TraceId: hex.EncodeToString(trace[:]), Errors: nil,
+		TraceID: hex.EncodeToString(trace[:]), Errors: nil,
 	}
 
 	writer.Header().Set("Content-Type", "application/problem+json")
@@ -155,7 +193,7 @@ func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 	err := json.MarshalWrite(writer, problem)
 
 	log.WarnContext(ctx, "refused a worker's request", "code", code, "worker_id", identifier,
-		"trace_id", problem.TraceId, "disconnected", err != nil)
+		"trace_id", problem.TraceID, "disconnected", err != nil)
 }
 
 func decodeReport(checker *wirecheck.Checker, raw []byte) (worker.Report, bool) {
@@ -181,7 +219,84 @@ func decodeReport(checker *wirecheck.Checker, raw []byte) (worker.Report, bool) 
 	report.Allocatable.MemoryBytes, available = worker.ParseBytes(free.Memory)
 	report.OverheadMemoryBytes, overhead = worker.ParseBytes(msg.WorkloadOverhead.Memory)
 
-	return report, errors.Join(err, total, available, overhead) == nil &&
+	var startsErr error
+
+	report.Complete = msg.Complete != nil && *msg.Complete
+	report.Starts, startsErr = decodeStarts(msg.Starts)
+
+	if msg.Control != nil {
+		report.Control = new(int64(*msg.Control))
+	}
+
+	return report, errors.Join(err, total, available, overhead, startsErr) == nil &&
 		workload.ValidWorkerName(msg.Name) &&
 		(ready.Status == serverv1.WorkerReportConditionStatusTrue) == (ready.Reason == "")
+}
+
+// decodeStarts reads the entries of a report. The server doesn't keep the phase.
+func decodeStarts(entries *[]serverv1.WorkerReportStart) ([]worker.StartReport, error) {
+	if entries == nil {
+		return nil, nil
+	}
+
+	starts := make([]worker.StartReport, 0, len(*entries))
+
+	var failed error
+
+	for _, entry := range *entries {
+		identifier, idErr := typeid.Parse("workload_start", entry.Id)
+		started, timeErr := decodeTime(entry.StartedAt)
+		failed = errors.Join(failed, idErr, timeErr)
+
+		var progress *int64
+		if entry.Progress != nil {
+			progress = new(int64(*entry.Progress))
+		}
+
+		starts = append(starts, worker.StartReport{
+			ID: identifier, Reservation: uint64(max(entry.Reservation, 0)),
+			Phase: worker.Phase(entry.Phase), StartedAt: started, Progress: progress,
+		})
+	}
+
+	return starts, failed
+}
+
+// decodeTime reads a time in RFC 3339 that a message may leave out.
+func decodeTime(text *string) (time.Time, error) {
+	if text == nil {
+		return time.Time{}, nil
+	}
+
+	instant, err := time.Parse(time.RFC3339Nano, *text)
+
+	return instant, errors.Join(err)
+}
+
+// encodeAnswer leaves out what the answer doesn't have, so that an answer with
+// nothing to say is empty.
+func encodeAnswer(answer worker.Answer) serverv1.WorkerReportAnswer {
+	var msg serverv1.WorkerReportAnswer
+
+	if answer.Control > 0 {
+		msg.Control = new(int(answer.Control))
+	}
+
+	if len(answer.Stops) == 0 {
+		return msg
+	}
+
+	stops := make([]serverv1.WorkerStop, 0, len(answer.Stops))
+	for _, stop := range answer.Stops {
+		stops = append(stops, serverv1.WorkerStop{
+			Start: stop.StartID, Reservation: int(min(stop.Reservation, maxNumber)),
+			Reason:           stop.Reason,
+			TerminationGrace: strconv.FormatInt(int64(stop.Grace/time.Second), 10) + "s",
+			Unknown:          stop.Unknown,
+		})
+	}
+
+	msg.Stops = &stops
+
+	return msg
 }

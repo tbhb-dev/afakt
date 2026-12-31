@@ -2,6 +2,15 @@
 type: Architecture
 title: The web UI's backend
 description: The part of afakt-server for the browser, with its open routes and the checks of each request.
+x-afakt-paths:
+  - internal/adapter/inbound/web/
+x-afakt-relations:
+  describes:
+    - "../../../../../../requirements/server/web-open-routes.yaml"
+    - "../../../../../../requirements/server/web-other-names.yaml"
+    - "../../../../../../requirements/server/web-other-sites.yaml"
+    - "../../../../../../requirements/server/web-server-state.yaml"
+    - "../../security/threats/web-ui-used-by-others.md"
 x-afakt-id: 01mayjwb40ecnrb57jvr9dawv8
 x-afakt-architecture-status: draft
 generated:
@@ -36,9 +45,8 @@ The web listener has **a router of its own, with a closed list.** It never passe
 | Path | Answer |
 | --- | --- |
 | `GET /assets/…` | A file of the page. Its name has a hash, so browsers keep it for a year |
-| `GET /api/v1/health` | Which of the server's checks pass |
-| `GET /api/v1/version` | The server's version (new) |
-| `GET /api/v1/llm-profiles` | The list of LLM profiles |
+| `GET /api/v1/system/health` | Which of the server's checks pass |
+| `GET /api/v1/system/version` | The server's version |
 | Any other path below `/api/` or `/assets/` | `404` |
 | `GET` of any other path | The page. For an address that it doesn't know, the app itself shows that nothing is there |
 | Any other method | `405` |
@@ -47,7 +55,7 @@ The web listener has **a router of its own, with a closed list.** It never passe
 - **The web listener reuses the answer of the health route for one second.** Each request would otherwise run every check again, the database included. Without a sign-in, anyone in the private network can send them without a limit.
 - **The listener refuses every route outside this table.** Opening another one needs its own security review, because launches, workloads, and secrets say much more than this list.
 - **The health route checks the server's files and external services,** such as a PostgreSQL database. It leaves out built-in services because they stop with the server.
-- **The list of LLM profiles has the ID and the name of each secret,** and never its value or its account. Requests about secrets themselves stay on the Unix socket, and so does every use of a profile.
+- **The list of LLM profiles comes after sign-in.** It has the ID and the name of each secret, and never its value or its account. Requests about secrets themselves stay on the Unix socket, and so does every use of a profile.
 
 ## Checks of each request
 
@@ -75,16 +83,16 @@ The policy has no hash and no `unsafe-inline`, because all scripts and styles ar
 
 ### Workloads
 
-**A workload can connect to the web UI only if a person opened a way for it.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, private addresses, and each address of its own computer. A person can make an exception with `--allow-private ADDRESS:PORT`, but only for a private IPv4 address that isn't the computer's own.
+**A workload can connect to the web UI only if a person opened a way for it.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, private addresses, and each address of its host. A person can make an exception with `--allow-private ADDRESS:PORT`, but only for a private IPv4 address that isn't the host's own.
 
 | Address of the web UI | Can a workload connect to it? |
 | --- | --- |
-| An address of the workload's own computer | No, not even with the exception |
+| An address of the workload's host | No, not even with the exception |
 | On the tailnet | No, not even with the exception |
-| Any other private IPv4 address, such as one of an ingress gateway, or of a container on the same computer | Only if a person allowed this address and port for the workload |
-| A public address, such as one of an ingress gateway | Yes, without an exception, if the gateway lets in the workload's computer |
+| Any other private IPv4 address, such as one of an ingress gateway, or of a container on the same host | Only if a person allowed this address and port for the workload |
+| A public address, such as one of an ingress gateway | Yes, without an exception, if the gateway lets in the host |
 
-**For that reason, an ingress gateway offers the web UI only at a tailnet address or a private one,** and its name leads only there. A check of the sender's address isn't enough, because the workload's computer is in the private network itself.
+**For that reason, an ingress gateway offers the web UI only at a tailnet address or a private one,** and its name leads only there. A check of the sender's address isn't enough, because the host is in the private network itself.
 
 A workload that can connect reads the [open routes](#routes) like any other device in that network. It can't change anything. Once there's a sign-in, it also needs a session.
 

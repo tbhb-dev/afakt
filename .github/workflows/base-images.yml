@@ -138,6 +138,10 @@ jobs:
             runner: ubuntu-26.04-arm
           - target: hyperv-amd64
             runner: ubuntu-26.04
+          - target: next-amd64
+            runner: ubuntu-26.04
+          - target: next-arm64
+            runner: ubuntu-26.04-arm
     outputs:
       sign: ${{ steps.build.outputs.sign }}  # A target without modules sets nothing, so it can't undo another's true.
     env:
@@ -244,6 +248,10 @@ jobs:
             runner: ubuntu-24.04-arm
           - target: hyperv-amd64
             runner: ubuntu-26.04
+          - target: next-amd64
+            runner: ubuntu-26.04
+          - target: next-arm64
+            runner: ubuntu-24.04-arm
     env:
       IMAGE: vm-base-${{ matrix.target }}
     steps:
@@ -290,9 +298,10 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           target=${IMAGE#vm-base-}
+          repo="ghcr.io/tbhb-dev/afakt-${IMAGE/vm-base-next-/vm-base-}"
           digest=$(
             cd "$RUNNER_TEMP/vm-base/signed"
-            oras push --format 'go-template={{.digest}}' "ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \
+            oras push --format 'go-template={{.digest}}' "$repo:$VERSION" \
               "$target.tar:application/vnd.afakt.vm.v1.tar"
           )
-          ci/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest" "$VERSION"
+          ci/release/sign-image.sh "$repo" "$digest" "$VERSION"

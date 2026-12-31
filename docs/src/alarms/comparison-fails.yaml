@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Alarm
+title: afakt can't compare a project with its forge
+description: The comparison of a repository fails again and again, although the forge answers.
+tags:
+  - events
+x-afakt-id: 01mb1wavameqxa3b93bd8rbgwx
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: a comparison of that repository finishes
+x-afakt-consequence: Pulls in afakt get more and more out of date, and work waits for something that has happened.
+x-afakt-alarm-without-fault: The integration service isn't built yet, and its fault pages come with the code.

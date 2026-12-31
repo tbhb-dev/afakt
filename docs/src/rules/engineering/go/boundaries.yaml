@@ -19,14 +19,14 @@ x-afakt-rules:
         shows: In `rules/go`, each package is in a component too, and imports only what the lists of that component allow.
   go-boundaries-002:
     level: must
-    rule: Allow command leaves to import their own domain package, `internal/cmdutil`, and their binary's factory package (`internal/cmd/<binary>/factory`). Forbid leaf-to-leaf, leaf-to-adapter, domain-to-adapter, domain-to-cmd, and adapter-to-wiring imports.
+    rule: Allow command leaves to import only domain packages, `internal/cmdutil`, and their binary's factory package (`internal/cmd/<binary>/factory`). Forbid leaf-to-leaf, leaf-to-adapter, domain-to-adapter, domain-to-cmd, and adapter-to-wiring imports.
     reason: Deny-by-default edges prevent cross-command coupling and keep domain packages free of transport dependencies.
     verification:
       - method: test
         program: //:go_arch_lint_test
         shows: No command leaf, domain package, or adapter imports something that its component's `mayDependOn` list leaves out.
       - method: inspection
-        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a command leaf has only itself, its domain package, `cmdutil`, and its binary's factory, the list of a domain package has only domain packages, and no adapter's list has a `boot_` component.
+        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a command leaf has only itself, domain packages, `cmdutil`, its binary's factory, what only its tests import, and what an entry in `x-afakt-exceptions` names, the list of a domain package has only domain packages, and no adapter's list has a `boot_` component.
   go-boundaries-003:
     level: must
     rule: Forbid domain packages from importing `context`, `crypto/rand`, `database/sql`, `flag`, `net`, `net/http`, `os`, `os/exec`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm). `net/netip` and `net/url` only hold values, so they stay allowed.
@@ -93,11 +93,11 @@ x-afakt-rules:
         shows: A new fake is in `<pkg>test` below its package, a new harness is in a shared test package, a test that starts a built program is in `test/e2e`, and the `go_library` of each helper has `testonly = True`.
   go-boundaries-010:
     level: must
-    rule: "Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) in every Go module, and include all Go targets in `go_arch_lint_test`'s `srcs`, apart from the code that `go-boundaries-006` leaves out."
+    rule: "Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) beside the `go.mod` of every module that has Go packages and isn't a fixture, and include all Go targets in `go_arch_lint_test`'s `srcs`, apart from the code that `go-boundaries-006` leaves out."
     reason: Implicit vendor access, or a target that the test never sees, would bypass boundary enforcement.
     verification:
       - method: inspection
-        shows: Beside each `go.mod` that isn't a fixture is a `.go-arch-lint.yml` with these three settings, and the `srcs` of the module's `go_arch_lint_test` leave out only the code that `go-boundaries-006` leaves out.
+        shows: Beside each `go.mod`, except in a fixture or in a module without Go files that only pins a tool, is a `.go-arch-lint.yml` with these three settings, and the `srcs` of the module's `go_arch_lint_test` leave out only the code that `go-boundaries-006` leaves out.
   go-boundaries-011:
     level: must
     rule: In `internal/bootstrap`, only build the parts of a program, pass them to each other, start them, wait, and stop them in order. Put a decision in `internal/domain` or `internal/app`, and access to anything outside the program in an adapter. The meaning of a setting belongs in `internal/config`, and an interface in the package that calls it.
@@ -156,7 +156,8 @@ x-afakt-retired-rules:
   - go-boundaries-004
 x-afakt-exceptions:
   - "`go-boundaries-011` to `go-boundaries-015` allow what `test/layers/exceptions.yaml` lists, which was there before the test. New code doesn't go on that list. Whoever fixes an entry deletes it there."
-  - "`go-boundaries-016`: `internal/domain/workload` and `internal/app/workload` still have the types of a launch and the run of a harness, and import `internal/domain/agentrun`. Don't add to them. They move to `internal/domain/agent` and `internal/app/agent`."
+  - "`go-boundaries-002`: `af pr size` also imports `internal/prsize`, the code of that repository tool."
+  - "`go-boundaries-002`: `afakt server start`, `afakt server healthcheck`, and `afakt worker start` also import `internal/cmdutil/service`, which has the command code that the server and the worker share. `afakt server healthcheck` imports `internal/config` too, because the server's address is a setting."
   - "`go-boundaries-001`: `faultgen`, `lint-packages`, and `vulnscan` have only their entry package, `internal/cmd/<binary>/<binary>/`. Each does one small job for Bazel. The entry package handles its wiring and files, and starts a child process if the job needs one. A layer for command leaves or a domain would be empty."
   - "`go-boundaries-001`: `internal/apigen`, `internal/lintpackages`, and `internal/prsize` are outside the layers. Each has the code of one repository tool: `apigen`, `lint-packages`, or `af pr size`."
   - "`go-boundaries-001`: the programs in `rules/go` have no layers. Each is one package, with at most one small library beside it, such as `private/scratch`. Each does one small job for Bazel, and a layer for command leaves or a domain would be empty."

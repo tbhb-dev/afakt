@@ -6,7 +6,7 @@ sidebar:
 description: The components of a local workload on the MAESTRO layers, the links between them and the paths that matter most.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-31"
 x-afakt-values:
   - text: 1 GB
     file: internal/adapter/outbound/vmprovider/launch.go
@@ -23,7 +23,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | --- | --- | --- |
 | `afakt` | The user's account | Fetches the images and checks them. Starts a supervisor for each workload and sends it commands. With `--repo`, runs the user's Git to copy a commit. Writes the guest's output to the user's terminal |
 | `afakt-workload`, the supervisor | The user's account, without a sandbox | Owns one virtual machine from its start to its stop. Serves the control socket and the guest's one connection. Connects the guest's programs to public addresses and to private ones that the user allowed |
-| `afakt-server` | The user's account, without a sandbox | With an LLM profile, puts the credential into the workload's model requests and sends them to the model provider. Downloads afakt's private image when a program of the user asks for it. Both work only on a Mac, because the server can't save a credential on Linux. Accepts requests to start agents on named workers |
+| `afakt-server` | The user's account, without a sandbox | With an LLM profile, puts the credential into the workload's model requests and sends them to the model provider. Downloads afakt's private image when a program of the user asks for it. Both work only on a Mac, because the server can't save a credential on Linux. Accepts requests to start agents on named workers. Checks GitHub's webhooks and publishes an event for each one about a pull request |
 | Temporal | The server's account when built in | Holds prompts, profile names, and results in workflow history and delivers tasks to named workers |
 | `afakt-worker` | The user's account, without a sandbox | With a name, gets requests for agent runs from Temporal and starts a workload for each |
 | Virtual machine process on a Mac | The user's account, in a macOS sandbox | Apple's program. Runs the guest and emulates its devices |
@@ -34,6 +34,8 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | GitHub's API | GitHub | Says whose a packages token is, and what it can do |
 | `sigstore` | The project behind it | Publishes the keys for checking who signed an image |
 | Model provider | Anthropic, OpenAI, or Google | Answers model requests |
+| NATS | Built into the server, or a server of its own | Keeps the events from webhooks |
+| GitHub's webhooks | GitHub | Tell the server about changes in a repository |
 | Servers on the internet | Anyone | Answer the programs in the guest |
 | Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry |
 
@@ -48,7 +50,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | L3 Agent frameworks | None from afakt. The user can start an agent in the guest |
 | L4 Deployment infrastructure | `afakt`, the supervisor, `afakt-server`, the virtual machine process, the guest, and the images |
 | L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts. An LLM profile also adds a connection log and a line in the server log for each model request. `delete` keeps the connection log. When the logs of deleted workloads exceed 1 GB in total, the next launch with an LLM profile removes the oldest ones. `afakt` can also send records of its calls to the registry to a collector |
-| L6 Security and compliance | The control key, the key of each boot, the image digests, the signature on the private image, and the model credential and the packages token in the user's keychain |
+| L6 Security and compliance | The control key, the key of each boot, the image digests, the signature on the private image, the webhook secret from a file, and the model credential and the packages token in the user's keychain |
 | L7 Agent ecosystem | The user |
 
 ## Links
@@ -58,9 +60,11 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | `afakt` to the supervisor | A Unix socket at `afakt/ID/control` under the user's private temporary directory on a Mac, and under the user's runtime directory on Linux. Without a runtime directory, Linux uses afakt's state folder. The key stays with the boot record. Each connection starts with the workload's key |
 | Guest to the supervisor | One virtual socket connection for each boot, with Transport Layer Security (TLS) 1.3 and HTTP/2. The guest dials it. Each side accepts only the other one's certificate for this boot. The supervisor then closes the port. For an `agy` profile, the supervisor also ends HTTPS to `oauth2.googleapis.com:443` within that connection and answers `POST /token` with the placeholder |
 | Guest to `afakt` | Streams inside that connection. The supervisor checks each frame before `afakt` gets it |
+| GitHub, or a proxy or tunnel before it, to `afakt-server` | `POST /webhooks/github` on a listener of its own, over HTTP without TLS. A header has the HMAC-SHA256 signature of the body |
+| `afakt-server` to NATS | The server publishes each event from a webhook to the stream `AFAKT_EXTERNAL_EVENTS`. The built-in NATS has no port. With `--nats-url`, the server connects to that address, and uses the file in `AFAKT_NATS_CREDENTIALS_FILE` if there is one |
 | Caller to `afakt-server` | HTTP over `server.sock`. Only the server's Unix user can submit an agent launch |
 | `afakt-server` to Temporal | The server starts `AgentLauncher` on `agents/<worker>`. The built-in service listens on loopback without a sign-in |
-| Supervisor and `afakt-worker` to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user. Supervisors send model requests, and workers download repositories |
+| Supervisor and `afakt-worker` to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user. Supervisors send model requests. Workers download repositories and send reports. `main` also has routes for the output, outcome, and end of a workload instance, which no worker uses yet. In the design, workers use them. They also fetch the preparation and the input of an instance, and claim or refuse it |
 | `afakt-worker` to Temporal | gRPC without encryption or a sign-in, to any address that the user configures. The manual recommends the same computer or an SSH forward, but `afakt-worker` accepts any other address too |
 | `afakt-server` to the model provider | HTTPS with the user's credential. The host is `api.anthropic.com` for Claude Code and `chatgpt.com` for Codex. For `agy`, it's `daily-cloudcode-pa.googleapis.com` or `www.googleapis.com` |
 | Supervisor to the internet | TCP to public addresses and to private ones that the user allowed. The programs in the guest choose the protocol and check the other side |
@@ -80,6 +84,15 @@ The virtual machine has four disks, a socket device, and a source of random numb
 6. **Repository.** With `--repo`: the user's Git → `afakt` → supervisor → guest. A script in the guest unpacks the files.
 7. **Stop.** `afakt` → supervisor → the virtual machine process.
 8. **Agent launch.** Same-user caller → server API, which checks the request's LLM profile → Temporal → named worker. The prompt and profile name cross both links. The profile credential stays in the server and goes to the model provider on the model request path.
+9. **Webhook.** GitHub → a proxy or tunnel → `afakt-server`, which checks the signature and keeps only identifiers and times → NATS.
+
+## Resume from saved memory
+
+The design lets a conversation that waits [suspend its instance](../../architecture/workloads/instances.md#idle-conversations). `main` doesn't have this yet. It adds one asset at rest and one path:
+
+- **An encrypted file on the worker** has the memory of the guest, the key of the workload's certificate authority, and the key of the boot. Until the resume, afakt doesn't keep these keys anywhere else.
+- **The file works once.** The new supervisor reads the keys. The worker restores the memory and then deletes the file.
+- **The server makes the key of the file** and keeps it. The worker forgets its copy once the file is complete, and gets it again only for a resume. [Saved memory](../../architecture/workloads/kept-files.md#saved-memory) has the rest.
 
 ---
 

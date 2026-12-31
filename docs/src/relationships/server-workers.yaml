@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Workers
+x-afakt-id: 01mb1s9y4sewrahmbftnxphaaa
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/server.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/worker.md
+  count: many
+  says: The server keeps a record of each one, from its reports.

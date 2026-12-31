@@ -9,7 +9,9 @@ import { inline } from "./inline"
 import { target } from "./target"
 
 export const OBJECTS = "/knowledge/product/objects/"
-export const OBJECTS_DESCRIPTION = "The objects of the web UI: what each one is related to, what can be done with it, and what it shows."
+export const OBJECTS_DESCRIPTION = "The objects of the web UI, each with a page of its own."
+export const objectPage = (id: string) => `${OBJECTS}${id}/`
+export const objectDescription = (title: string) => `${title}: what it's related to, what can be done with it, and what it shows.`
 
 type From = CollectionEntry<"attributes">["data"]["x-afakt-attribute"]["from"]
 type Row = { id?: string; cells: string[] }
@@ -27,6 +29,13 @@ async function definition(path: string, label?: string) {
   return label ? `[${label}](${path})` : `[${entry.data.title}](${path}), a ${kind}`
 }
 
+const WHO = {
+  anyone: "Anyone",
+  operator: "The person who runs the server",
+  creator: "Its creator",
+  "operator-or-creator": "The person who runs the server, or its creator",
+}
+
 /** The records of one kind that are part of the object `object`, by title. */
 async function partsOf<C extends "relationships" | "calls-to-action" | "attributes">(collection: C, object: string) {
   const all: CollectionEntry<C>[] = await getCollection(collection)
@@ -42,7 +51,7 @@ async function tables(id: string, object: CollectionEntry<"objects">["data"]["x-
   }))
   const actions = (await partsOf("calls-to-action", id)).map(({ id, data }) => {
     const action = data["x-afakt-call-to-action"]
-    const who = action.who === "anyone" ? "Anyone" : "The person who runs the server"
+    const who = WHO[action.who]
     return { id: `calls-to-action-${id}`, cells: [data.title, who, action.says ?? "", action.command ? `\`${action.command}\`` : ""] }
   })
   // Core content comes first.
@@ -77,6 +86,9 @@ async function tables(id: string, object: CollectionEntry<"objects">["data"]["x-
   ].filter(table => table.rows.length)
 }
 
+// The same ID that the Markdown copy of the page gets from the heading.
+const slug = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replaceAll(" ", "-")
+
 /** Every object by title, with its tables. */
 export async function objects() {
   const all = await Promise.all((await getCollection("objects")).map(async ({ id, data }) => ({
@@ -84,10 +96,11 @@ export async function objects() {
     title: data.title,
     badge: status("Object", data["x-afakt-object-status"]),
     definitions: await Promise.all(data["x-afakt-object"]["defined-in"].map(path => definition(path))),
-    tables: await tables(id, data["x-afakt-object"]),
+    state: data["x-afakt-object-status"],
+    tables: (await tables(id, data["x-afakt-object"])).map(table => ({ ...table, slug: slug(table.title) })),
   })))
   return all.sort((a, b) => a.title.localeCompare(b.title))
 }
 
 /** A cell or a line of the catalog, with its links as the site's addresses. */
-export const parts = (text: string, id: string) => text ? inline(text, `src/objects/${id}.yaml`, OBJECTS) : []
+export const parts = (text: string, id: string) => text ? inline(text, `src/objects/${id}.yaml`, objectPage(id)) : []

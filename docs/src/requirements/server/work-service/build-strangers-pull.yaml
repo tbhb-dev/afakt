@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work-management
+x-afakt-id: 01mb28bc5dexxrk2skcpnyh4gb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "the pull that a build finds for its source branch doesn't come from afakt's own account and the same repository"
+  system: work service
+  shall: "refuse it, and end as `Failed`"
+x-afakt-reason: "A stranger's code would otherwise count as the agent's."
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  fork:
+    method: test
+    level: part
+    shows: "A stand-in forge has a pull from a fork with the same branch name. The build ends as `Failed`, and doesn't record a pull."

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bbsqek9rzq8ax0x48bb1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a program in a workload sends a request to the SSH agent of a `gitSigning` entry"
+  system: server
+  shall: "refuse everything but listing the entry's public key and signing Git data with that key"
+x-afakt-reason: "The same key could otherwise sign a login or a file that has nothing to do with Git."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-namespace:
+    method: test
+    level: part
+    shows: "A login, a signature with another namespace, and a request to add a key all get a refusal."
+  commit:
+    method: test
+    level: whole
+    shows: "`git commit` in a workload makes a commit that verifies with the entry's public key."

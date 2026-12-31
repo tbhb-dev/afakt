@@ -1,0 +1,14 @@
+---
+type: Alarm
+title: GitHub's webhooks don't arrive
+description: The server has an address for webhooks, but three comparisons with GitHub found changes without one.
+tags:
+  - events
+x-afakt-id: 01maykfpzkfmk92n1vjv5p284j
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: a webhook with a valid signature arrives
+x-afakt-consequence: afakt notices changes on GitHub only when it compares, so work starts minutes late.
+x-afakt-alarm-without-fault: The receiver isn't built yet, and its fault pages come with the code.

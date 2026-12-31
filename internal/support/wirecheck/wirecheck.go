@@ -24,7 +24,8 @@ var ErrDefinition = errors.New("unknown schema definition")
 // Checker holds the definitions of one folder of schemas. It's safe for
 // concurrent use.
 type Checker struct {
-	definitions map[string]*jsonschema.Resolved
+	definitions *jsonschema.Resolved // Has a property for each definition, with its name.
+	names       map[string]bool
 	limit       int // Bytes of a message.
 }
 
@@ -32,15 +33,15 @@ type Checker struct {
 // those files. Their names are unique in a folder, which apigen checks. A message
 // can have [wire.MaxMessage] bytes.
 func New(files fs.FS) (*Checker, error) {
-	names, err := fs.Glob(files, "*.json")
+	paths, err := fs.Glob(files, "*.json")
 	if err != nil {
 		return nil, fmt.Errorf("list schemas: %w", err)
 	}
 
 	documents := map[string]*jsonschema.Schema{}
 
-	for _, name := range names {
-		document, err := read(files, name)
+	for _, path := range paths {
+		document, err := read(files, path)
 		if err != nil {
 			return nil, err
 		}
@@ -58,27 +59,35 @@ func New(files fs.FS) (*Checker, error) {
 
 		return document.CloneSchemas(), nil
 	}
-	checker := &Checker{definitions: map[string]*jsonschema.Resolved{}, limit: wire.MaxMessage}
+
+	// One schema for all of them, because resolving each on its own reads every file that it
+	// can reach again.
+	var all jsonschema.Schema
+
+	all.Properties = map[string]*jsonschema.Schema{}
+	names := map[string]bool{}
 
 	for address, document := range documents {
 		for name := range document.Defs {
-			var root jsonschema.Schema
+			var definition jsonschema.Schema
 
-			root.Ref = address + "#/$defs/" + name
-
-			checker.definitions[name], err = root.Resolve(&options)
-			if err != nil {
-				return nil, fmt.Errorf("resolve %s: %w", name, err)
-			}
+			definition.Ref = address + "#/$defs/" + name
+			all.Properties[name] = &definition
+			names[name] = true
 		}
 	}
 
-	return checker, nil
+	definitions, err := all.Resolve(&options)
+	if err != nil {
+		return nil, fmt.Errorf("resolve schemas: %w", err)
+	}
+
+	return &Checker{definitions: definitions, names: names, limit: wire.MaxMessage}, nil
 }
 
 // Within returns the same checker for messages of up to limit bytes.
 func (c *Checker) Within(limit int) *Checker {
-	return &Checker{definitions: c.definitions, limit: limit}
+	return &Checker{definitions: c.definitions, names: c.names, limit: limit}
 }
 
 // Decode scans data, checks it against the named definition and decodes it into
@@ -105,13 +114,21 @@ func Decode[T any](checker *Checker, definition string, data []byte) (T, error) 
 // Validate checks a value that's already decoded, such as a plain text, against the named
 // definition.
 func (c *Checker) Validate(definition string, value any) error {
-	schema, ok := c.definitions[definition]
-	if !ok {
+	if !c.names[definition] {
 		return fmt.Errorf("%w: %s", ErrDefinition, definition)
 	}
 
-	err := schema.Validate(value)
+	err := c.definitions.Validate(map[string]any{definition: value})
 	if err != nil {
+		// The outer two errors only tell where the definition is in the schema for all, and
+		// a long message gets cut at its end.
+		for range 2 {
+			inner := errors.Unwrap(err)
+			if inner != nil {
+				err = inner
+			}
+		}
+
 		return fmt.Errorf("%s: %w", definition, wire.Invalid(err))
 	}
 
@@ -120,7 +137,7 @@ func (c *Checker) Validate(definition string, value any) error {
 
 func (c *Checker) check(definition string, data []byte) error {
 	// A wrong name is the caller's mistake, whatever the data is.
-	if c.definitions[definition] == nil {
+	if !c.names[definition] {
 		return fmt.Errorf("%w: %s", ErrDefinition, definition)
 	}
 

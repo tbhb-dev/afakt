@@ -52,7 +52,7 @@ The first step that's [up to the operator](../change/permission.md#how-long-a-pe
 
 Each step has a time limit in its version. An answer or a merge after that doesn't count as success. The attempt has turned around by then, and its way back begins by [looking at what happened](going-back.md#going-back).
 
-**A pull of a step never gets a `fix`** (proposed). If its reviewer asks for changes, a check fails again after [one repeat](../../../work-management/workflows/pull/index.md#pulls-of-an-attempt), it has a conflict, or its merge fails, the step has failed. This workflow learns of it through a wake, and closes the pull. The next version of the steps can then bring a better one.
+**A pull of a step never gets a `Fix`** (proposed). If its reviewer asks for changes, a check fails again after [one repeat](../../../work-management/workflows/pull/index.md#pulls-of-an-attempt), it has a conflict, or its merge fails, the step has failed. This workflow learns of it through a wake, and closes the pull. The next version of the steps can then bring a better one.
 
 ### One key for each action
 
@@ -69,7 +69,7 @@ Each try has the same key, also after the workflow had to start again. A step an
 - **Each step gets a new agent** (proposed), with rights for this step alone. The launch has to end after its step, because the check and the next permit come before anything else happens.
 - **It gets** the step, the reason for the change, and the results so far. It doesn't get a credential.
 - **The server passes its requests on,** if the grant allows them for the step that's under way. The record of these requests is the evidence, and not what the agent says.
-- **The workflow keeps the step's deadline itself.** Once the step's time is over, it ends the grant for this step, and then the launch. That includes a launch that still waits for a worker. The launch's `time_limit` isn't enough, because it begins with the claim and stays the same for each `Send`.
+- **The workflow keeps the step's deadline itself.** Once the step's time is over, it ends the grant for this step, and then the launch. That includes a launch that still waits for a worker. The launch's `timeLimit` isn't enough, because it begins with the claim and stays the same for each `Send`.
 - **If afakt refuses to create the agent,** `CreateAgent` returns the reason, and there's no launch to wait for. The step has failed without altering anything. A way back has failed too, so the attempt is `halfway`.
 - **If the launch fails before the server has passed on a request,** nothing has happened. That includes a launch that afakt refuses. The same agent then gets the step again with `Send`, after a new `MayStart` and a new permit, while the step's time lasts. In the first build, without `Send`, the step has failed.
 - **If it fails after that,** the result is `unknown` until the check has looked at the target.

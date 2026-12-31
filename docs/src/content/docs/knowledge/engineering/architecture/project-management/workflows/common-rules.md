@@ -32,7 +32,7 @@ Workflows outside this area never see an event from the forge. Read changes the 
 | A pull merges or closes | The state of the pull and of its merge | The workflows of the pull, of its items, and of the pulls that it blocks. If the pull is a step of an [attempt](../../change-management/changes.md#attempts), also that attempt |
 | A pull with configuration files merges, and it isn't part of an attempt | The same, and a [new change](read/storing.md#merges-of-configuration-files) that applies the commit | The same, and the change, whose workflow the work service starts |
 | A push to a branch | The newest commit in the branch's record | The pulls for that branch, since they may have a conflict now |
-| Somebody opens an issue | A new work item. A stranger's waits until a person accepts it | Its workflow, which starts nothing before that |
+| Somebody opens an issue | A new work item. A stranger's arrives as a request, and becomes a work item only once somebody accepts it | The item's workflow, once there's an item |
 | Somebody edits or closes an issue | The work item, if [the person may do that](read/storing.md#edits-that-need-a-right) | The item |
 | A person answers in a comment | An answer | The question |
 
@@ -47,7 +47,7 @@ Each kind of call has one place. Work management keeps the calls that it already
 | Reads after an event or a comparison | Read, and the lists in the comparison |
 | Issues of questions and work items, comments, and edits to the title or the description of a pull | [Write](write/index.md) |
 | The repeat of a failed check on a target branch | [Write](write/index.md), once the [work service](../../work-management/workflows/index.md#a-failed-check-on-a-target-branch) has recorded it. A pull isn't necessary |
-| Commits, pushes, and new pulls for work items | [Build](../../work-management/workflows/build/activities.md#activities) |
+| Commits, pushes, and new pulls of a build | [Build](../../work-management/workflows/build/activities.md#activities) |
 | A commit and a new pull for a step of an attempt or for its way back, such as a new version number in a configuration file. Closing that pull too | The workflow of that [attempt](../../change-management/changes.md#attempts) |
 | afakt's check, automatic merging, the merge queue, repeated checks of a pull's own head, and merges of the target branch into it | [Pull](../../work-management/workflows/pull/activities.md#activities), which also reads the pull before such a step |
 | Reads and steps at the [target](../../change-management/environments.md#targets) of a change | The workflows of change management, through [integrations that aren't forges](index.md#integrations-that-arent-forges) |
@@ -55,11 +55,11 @@ Each kind of call has one place. Work management keeps the calls that it already
 
 **A build or an attempt opens each pull of afakt's own,** and never both. From then on, the two kinds are the same here. Read brings in what happens to them, and the pull workflow takes care of the check and the merge.
 
-**All calls to a forge use one port,** with an adapter for GitHub and a stand-in for tests. The adapter alone knows GitHub's terms and limits. For another forge, only the adapter would be new.
+**All calls to a forge use [one port](../integration-service/calls.md),** with an adapter for GitHub and a stand-in for tests. The adapter alone knows GitHub's terms and limits. For another forge, only the adapter would be new.
 
-**An adapter never waits by itself.** If the forge allows no more calls for now, the activity ends at once with the time when the next one may go out. The workflow keeps that time, so a limit doesn't hold a place on the worker.
+**An adapter never waits for a limit or an outage.** If the forge allows no more calls for now, the activity ends at once with the time when the next one may go out. The workflow keeps that time, so a limit doesn't hold a place on the worker. A caller can wait some seconds for its turn, while the [limiter](../integration-service/calls.md#the-limiter) has another request of the installation open.
 
-**A refusal of the credentials counts for every caller.** GitHub's tokens [work for one hour](../../../../../../../constraints/github-token-one-hour.yaml). After a refusal, the adapter first gets a new one and tries once more. If the forge refuses that too, the integration's record says so (proposed). From then on, the port refuses every call with these credentials, also one from another workflow. That leads to the [alarm for the operator](../../work-management/faults.md#alarms). New credentials remove the note, and the integration service wakes all three workflows.
+**A refusal of the credentials counts for every caller.** GitHub's tokens [work for one hour](../../../../../../../constraints/github-token-one-hour.yaml). After a refusal, the adapter first gets a new one and tries once more. If the forge refuses that too, the connection says so. A refused key of the App goes on the forge provider (proposed). From then on, the port refuses every call with these credentials, also one from another workflow, except for one try every ten minutes. That leads to the [alarm for the operator](../../work-management/faults.md#alarms). A try that works removes the mark, and so does a new key. The integration service then wakes the workflows of each integration that used it. [Calls](../integration-service/calls.md#errors) has the cases.
 
 ## Pauses, stops, and cancellation
 
@@ -83,4 +83,4 @@ The [limits of work management](../../work-management/workflows/common-rules.md#
 
 What if the repository doesn't answer either? Then the forge is down, and the whole workflow waits. That doesn't count as a failure of the entry.
 
-**When the forge doesn't answer at all,** the [breaker](../../fdir/resilience.md#circuit-breakers) opens, and further calls fail at once. The workflows then ask every minute [if they may go on](../../fdir/workflows.md#after-the-last-try).
+**When the forge doesn't answer at all,** the [breaker](../../fdir/resilience.md#circuit-breakers) in the limiter opens, and further calls fail at once. The workflows then ask every minute [if they may go on](../../fdir/workflows.md#after-the-last-try).

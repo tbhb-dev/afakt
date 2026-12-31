@@ -65,13 +65,28 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 			if err != nil {
 				writer.Header().Set("Content-Type", "application/problem+json")
 
-				status, body = secretProblem(request.Context(), log, err)
+				status, body = problemBody(request.Context(), log, err)
 			}
 
 			writer.WriteHeader(status)
 			// The caller has gone if this fails.
 			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 		})
+	}
+}
+
+// problemBody is secretProblem, with what a problem of its own adds to it.
+func problemBody(ctx context.Context, log *slog.Logger, err error) (int, any) {
+	status, problem := secretProblem(ctx, log, err)
+
+	held, has := errors.AsType[*worker.HasWorkloadsError](err)
+	if !has {
+		return status, problem
+	}
+
+	return status, serverv1.WorkerHasWorkloads{
+		Title: problem.Title, Status: problem.Status, Code: problem.Code,
+		Detail: problem.Detail, TraceID: problem.TraceID, Workloads: heldBody(held.Held),
 	}
 }
 
@@ -144,8 +159,17 @@ var secretProblems = []struct {
 	{worker.ErrNotFound, http.StatusNotFound, "worker-not-found", "no such worker"},
 	{worker.ErrStale, http.StatusPreconditionFailed, "revision-mismatch", "the worker " +
 		"changed or was replaced, so read it again"},
+	{worker.ErrHasWorkloads, http.StatusConflict, "worker-has-workloads", "the server " +
+		"still has workloads on this worker, so it removed nothing"},
 	{errNoWorkerTag, http.StatusPreconditionRequired, "precondition-required", "If-Match " +
 		"needs the ETag from a read of the worker"},
+	{worker.ErrInvalidLabel, http.StatusBadRequest, badRequest, "a label has a key such as " +
+		"network and a value of letters, digits, _, . and -, and os, architecture and " +
+		"hypervisor belong to the worker"},
+	{worker.ErrNoLabel, http.StatusBadRequest, badRequest, "the worker lacks a label that " +
+		"the request replaces or removes"},
+	{worker.ErrTooManyLabels, http.StatusBadRequest, badRequest, "a worker has 64 labels " +
+		"from people at most"},
 	{errNoWorkers, unavailable, "workers-unavailable", "this server holds no lock on its " +
 		"database, so it has no workers. Behind a connection pooler, start it with " +
 		"--postgres-direct-url"},
@@ -175,11 +199,11 @@ var secretProblems = []struct {
 	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", agent.ErrPromptTooLarge.Error()},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
 	{errRequestTooLarge, tooLarge, "request-too-large", "the request is too large"},
-	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
+	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the data is over the size limit"},
 	{secret.ErrInvalidName, unprocessable, "invalid-name", nameRule},
 	{secrets.ErrUnknownType, unprocessable, "unknown-type", "afakt has no such secret type"},
 	{secrets.ErrTypeUnavailable, unprocessable, "type-unavailable", "no provider has this type"},
-	{secrets.ErrEmptyValue, unprocessable, "value-invalid", "this isn't a whole secret value"},
+	{nil, unprocessable, "value-invalid", "this isn't a whole secret"},
 	{nil, unprocessable, "value-refused", "the vendor refuses the value"},
 	{nil, unprocessable, "tool-missing", "the vendor's tool isn't installed"},
 	{nil, unprocessable, "tool-untested", "afakt doesn't accept this version of the tool"},
@@ -207,10 +231,11 @@ var secretProblems = []struct {
 	{agent.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{secret.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
-		"create secrets, because afakt can only keep them in a Mac's keychain so far"},
+		"create secrets, because it has no store for them. Set AFAKT_SECRET_KEY_FILE " +
+		"to a key file, and restart the server"},
 	{secrets.ErrPostgres, unavailable, storeDown, "this server can't create " +
-		"secrets, because it uses PostgreSQL. Start it on a Mac without --postgres-url, " +
-		"AFAKT_POSTGRES_URL, and postgres_url in its configuration files"},
+		"secrets, because it uses PostgreSQL and has no key to encrypt them. Set " +
+		"AFAKT_SECRET_KEY_FILE to a key file, and restart the server"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
 	{workload.ErrContentStoreFull, http.StatusInsufficientStorage, "content-store-full", "the " +
@@ -266,10 +291,10 @@ func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serve
 	rand.Read(trace[:])
 
 	body.Title, body.Status = http.StatusText(status), status
-	body.TraceId, body.Errors = hex.EncodeToString(trace[:]), fieldErrors(err, body.Detail)
+	body.TraceID, body.Errors = hex.EncodeToString(trace[:]), fieldErrors(err, body.Detail)
 
 	if status >= http.StatusInternalServerError && body.Code != cancelled {
-		log.ErrorContext(ctx, "request failed", "error", err, "trace_id", body.TraceId)
+		log.ErrorContext(ctx, "request failed", "error", err, "trace_id", body.TraceID)
 	}
 
 	return status, body

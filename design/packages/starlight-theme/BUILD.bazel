@@ -17,10 +17,13 @@ npm_package(
     name = "pkg",
     srcs = [
         "PageTitle.astro",
+        "Sidebar.astro",
+        "SidebarOnce.astro",
         "TwoColumnContent.astro",
         "code.mjs",
         "index.mjs",
         "package.json",
+        "sidebar-tree.mjs",
         "status.d.mts",
         "status.mjs",
         "theme.css",

@@ -25,8 +25,11 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubapp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/sshkey"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/encrypted"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
@@ -49,6 +52,7 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
 	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const (
@@ -75,7 +79,9 @@ func secretProviders(home string) map[secret.Type]secrets.Provider {
 		secret.AgyLogin:             agylogin.New(agylogin.Agy(home)),
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
 		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
+		secret.GitHubApp:            githubapp.New(),
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
+		secret.SSHKey:               sshkey.New(),
 	}
 }
 
@@ -94,7 +100,7 @@ func privateImage(log *slog.Logger, fetcher vmimage.Fetcher) secrets.Pull {
 	}
 }
 
-// run is Run with the parts that a test replaces: the store of secret values, the
+// run is Run with the parts that a test replaces: the system's store of secret values, the
 // providers that check new ones, the way to the model provider, and the private image.
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
@@ -138,7 +144,8 @@ func runLocked(
 	open func(context.Context) (records.Store, string, error), values secrets.ValueStore,
 	providers map[secret.Type]secrets.Provider, upstream llmupstream.Options, images secrets.Pull,
 ) error {
-	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
+	// Before the database opens, so that a server with a wrong file changes nothing.
+	secret, valuesIn, err := readFiles(cfg, values)
 	if err != nil {
 		return err
 	}
@@ -160,13 +167,13 @@ func runLocked(
 		return fmt.Errorf("server: %w", err)
 	}
 
-	service, err := secrets.Start(ctx, log, store, hold.Lock, hold.Sole, values)
+	service, err := secrets.Start(ctx, log, store, hold.Lock, hold.Sole, valuesIn(store))
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
 	homes, err := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store)
-	refusal := secrets.Refusal(cfg.PostgresURL != "", err)
+	refusal := secrets.Refusal(cfg.PostgresURL != "", cfg.SecretKeyFile != "", err)
 	creator := secrets.NewCreator(service, providers, homes, refusal)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
@@ -179,7 +186,7 @@ func runLocked(
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 
 	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
-	connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
+	reports := connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
@@ -193,19 +200,38 @@ func runLocked(
 	unwatch := hold.Watch(context.WithoutCancel(ctx), onLoss, lockCheckInterval, log)
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
-	reports := serveWorkers(api, store, cfg.Version)
+	// Only a server that alone holds its database lists and removes workers.
+	api.Workers = workers.NewDirectory(store, cfg.Version, reports)
 	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
 }
 
-// serveWorkers gives api the workers, and returns what takes their reports. Only a
-// server that alone holds its database does this.
-func serveWorkers(api *httpapi.Server, store records.Store, version string) *workers.Service {
-	reports := workers.New(store)
-	api.Workers = workers.NewDirectory(store, version, reports)
+// readFiles reads the webhook's secret and the key of the secret values from their
+// files. It returns what gives the server its store of secret values, once the database
+// is open: that database with a key file, and else the system's store.
+func readFiles(
+	cfg config.Config, system secrets.ValueStore,
+) (secret.Bytes, func(records.Store) secrets.ValueStore, error) {
+	var none secret.Bytes
 
-	return reports
+	webhookSecret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
+	if err != nil {
+		return none, nil, fmt.Errorf("server: %w", err)
+	}
+
+	if cfg.SecretKeyFile == "" {
+		return webhookSecret, func(records.Store) secrets.ValueStore { return system }, nil
+	}
+
+	key, err := encrypted.ReadKey(cfg.SecretKeyFile)
+	if err != nil {
+		return none, nil, fmt.Errorf("server: %w", err)
+	}
+
+	values := func(rows records.Store) secrets.ValueStore { return encrypted.New(rows, key) }
+
+	return webhookSecret, values, nil
 }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.
@@ -215,16 +241,23 @@ func enablePull(api *httpapi.Server, signed *secrets.SignedImages) {
 	}
 }
 
-// connectDatabase connects the API to its records and checks the database.
+// connectDatabase connects the API to its records and checks the database. It
+// returns what takes the reports of workers, on a server with the lock. Every
+// server takes a stop.
 func connectDatabase(
 	ctx context.Context, api *httpapi.Server, postgres bool, store records.Store,
 	files *serverfiles.Files, path string,
-) {
+) *workers.Service {
+	reports := workers.New(store)
+	reports.Starts, api.Stops = store, reports
+	reports.Reservations = store
 	api.ReadWorkload, api.Content = store.ReadWorkload, content.New(store, defaultProject, time.Now)
 	api.Checks.Enable("postgresql", postgres, store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
 		return files.Present(ctx, serverfiles.Database)
 	})
+
+	return reports
 }
 
 // newAPI returns the API with its settings and without the services behind it.
@@ -236,8 +269,9 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 	api.Launches.Repositories = agent.NewRepositories(gitbundle.Repository{})
 	api.Host, api.Port = cfg.Server.API, cfg.Port
 	api.WebAddresses = cfg.Server.WebListen()
+	api.WebhookAddress = cfg.Server.WebhookListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
-	api.Requests, api.Checks, api.Files = new(httpapi.Requests), httpapi.Checks{}, files
+	api.Requests, api.Checks, api.Files = new(httpapi.Requests), health.Checks{}, files
 
 	var err error
 
@@ -282,15 +316,22 @@ func runServer(
 	// Only a server with the lock sweeps, and it takes reports then too.
 	defer api.Content.Start(ctx, log, bus.Objects(), reports != nil)()
 
-	api.Webhook = webhook.Handler(ctx, log, secret)
+	// Jobs on a timer run only on the server that holds the lock, which alone
+	// takes reports.
+	if reports != nil {
+		defer workers.Watch(ctx, log, reports.Reservations, srv)()
+	}
+
+	api.Webhook = webhook.GitHub(log, secret, bus.PublishExternal)
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
 	models.Reports = reports
 
-	// Without the lock, the server takes no output, as it takes no report.
+	// Without the lock, the server takes no output and sends no input, as it takes
+	// no report.
 	if reports != nil && api.Content != nil {
-		models.Outputs = api.Content
+		models.Outputs, models.Inputs = api.Content, api.Content
 	}
 
 	stopModels := supervisorlink.Start(ctx, log, models, gateway)
@@ -344,7 +385,7 @@ func ensureStreams(ctx context.Context, log *slog.Logger, bus nats.Bus) {
 // modelOptions say where the server takes model requests from local workloads, and the
 // parts of other adapters that the listener uses.
 func modelOptions(
-	cfg config.Config, requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
+	cfg config.Config, requests *httpapi.Requests, files *serverfiles.Files, checks health.Checks,
 	repositories supervisorlink.Repositories,
 ) supervisorlink.Options {
 	return supervisorlink.Options{
@@ -352,7 +393,8 @@ func modelOptions(
 		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
 		Own: sockets.SameUser, Listen: sockets.Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
-		Repositories: repositories, Reports: nil, Outputs: nil, AdmitReport: requests.AdmitReport,
+		Repositories: repositories, Reports: nil, Outputs: nil, Inputs: nil,
+		AdmitReport: requests.AdmitReport,
 	}
 }
 

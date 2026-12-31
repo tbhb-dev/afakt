@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb23qdvceyka9ttf8qrv8bw9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a change to a record leaves its judged content alone
+  system: work service
+  shall: keep counting the verdicts on that content
+x-afakt-reason: Otherwise, a pause or a comment would send approved work back to a review.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/say-it-and-get-it-built.yaml"
+x-afakt-verification:
+  pause:
+    method: test
+    level: part
+    shows: After somebody pauses an approved item and then ends the pause, the item is ready, without another review.
+  comment:
+    method: test
+    level: part
+    shows: Somebody comments on an approved plan. The verdict still counts.

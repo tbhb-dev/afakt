@@ -9,8 +9,10 @@ repo_files()
 go_library(
     name = "workers",
     srcs = [
+        "change.go",
         "list.go",
         "report.go",
+        "watch.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/workers",
     visibility = ["//:__subpackages__"],
@@ -20,9 +22,12 @@ go_library(
 go_test(
     name = "workers_test",
     srcs = [
+        "change_test.go",
         "list_test.go",
         "remove_test.go",
         "report_test.go",
+        "stops_test.go",
+        "watch_test.go",
     ],
     deps = [
         ":workers",

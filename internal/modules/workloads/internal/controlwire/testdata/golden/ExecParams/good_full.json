@@ -1,0 +1,1 @@
+{"container": "main", "id": "exec_1", "command": {"args": ["ls"], "env": ["A=1"], "dir": "/tmp"}, "tty": false, "tunnel": {"id": "t_01JFQ3K7A1B2C3D4E5F6G7H8J9", "input_id": "t_01JFQ3K7A1B2C3D4E5F6G7H8JA"}}

@@ -22,15 +22,27 @@ A project can have any number of integrations. Its code can be in two forges whi
 
 The model allows that, and afakt starts with GitHub alone. Except for these points, this page is a proposal.
 
+In the server, the [integration service](integration-service/index.md) does this work. Pages below it cover intake, the calls to a forge, and the order of work.
+
 ## Parts of an integration
 
 | Part | Meaning | Number |
 | --- | --- | --- |
-| Outside system | Its kind and its address | 1 |
-| Scope | What it covers there, such as an organization, a repository, or a team | 1 or more |
-| Credentials | The [secrets](../secrets/index.md) for calls, and for checking events | Any |
-| Accounts | Which outside account belongs to which person | Any |
+| Outside system | Its kind and its address. For a forge, both come from the connection's provider | 1 |
+| Scope | What it covers there, such as a repository or a team. On a forge, that's at first only the repositories that the operator added. A whole organization could include one of another project | Any |
+| Credentials | The [secrets](../secrets/index.md) for calls, and for checking events. For a forge, the provider has them | Any |
+| Accounts | The outside accounts that wrote something there, each with the forge's number for it and its name. A setting says which ones are the operator's. Once people sign in, afakt can link an account to a person | Any |
 | Synced records | A row for each kind of record, as in the next section | 1 or more |
+| Removed | A mark with the time when somebody [removed it](#open-questions) | 0 or 1 |
+
+One GitHub App can cover the repositories of all projects, so it isn't part of an integration. The server keeps these records for it:
+
+| Record | Parts |
+| --- | --- |
+| Forge provider | The forge's kind and address, and the names of two secrets. The first has the type [`github-app`](../../../rfcs/0009-credential-brokering/rules.md#secret-types), which holds the App's ID and key. The second is the [webhook secret](../github-webhooks/index.md#app-and-secret). That way, afakt stores each only once. It also has the mark of a [refused key](integration-service/calls.md#errors) |
+| Connection | Its provider, its ID on the forge, the account that it's for, and its limits for calls, because GitHub [counts them for each installation](../../../../../../constraints/github-call-limit.yaml). It also has the mark of a [refusal](integration-service/calls.md#errors) |
+
+afakt starts with one provider. The integration refers to one connection, so a project with repositories in two accounts has two integrations.
 
 ## What afakt syncs
 
@@ -48,7 +60,7 @@ For each kind of record, the integration says which way it goes and which side h
 
 **For each record, one side has the last word,** for all the parts that sync. If two sides shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the verdicts that allowed a merge. Those don't sync.
 
-**For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `done`.
+**For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `Done`.
 
 ## External records
 
@@ -59,7 +71,7 @@ An **external record** is what stands for a record of afakt in an outside system
 | Integration | Which outside system it's in |
 | External ID and address | Where to find it there |
 | Versions | The last version that afakt has seen on each side |
-| Gone | Whether somebody deleted it there |
+| Gone | Whether somebody deleted it there, or removed the integration |
 
 A record has at most one external record in each integration, and none of them stands for two records. They can come and go. When both sides change at once, afakt keeps the change from the side with the last word. The [source](../work-management/index.md#parts-of-every-record) of a record never changes, even after somebody deletes the original.
 
@@ -79,7 +91,7 @@ afakt recognizes its own changes when they come back as events, and doesn't send
 
 The [workflows](workflows/index.md) of this area do these steps, and say who starts what.
 
-An event goes to the project whose integration has it in its scope. On a forge, that's a repository, and in an issue tracker, it can be a team. If no scope covers the event, the integration service only counts it.
+An event goes to the project whose integration has it in its scope. On a forge, that's a repository, and in an issue tracker, it can be a team. If no scope covers the event, the integration service only counts it. [Intake](integration-service/intake.md) says how an event from a forge becomes an entry on the list to read.
 
 ## Edits from outside
 
@@ -87,9 +99,9 @@ An event goes to the project whose integration has it in its scope. On a forge, 
 
 **Merges are different.** The forge has the last word, so afakt [records them](../work-management/pulls.md#merges).
 
-**Closing an issue is a request too.** The work item becomes `done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless it still has an open child, pull, or change. In that case, the issue opens again too.
+**Closing an issue is a request too.** The work item becomes `Done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless it still has an open child, pull, or change. In that case, the issue opens again too.
 
-**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because a stranger can't start any work. Somebody with access accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
+**People without access can still report something.** In a public repository, anybody can open an issue. A stranger's arrives as a request, and becomes a work item only once somebody with access accepts it. Its text then becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because a stranger can't start any work. Whoever accepts it writes one, or adopts the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
 
 ## Outages
 
@@ -101,6 +113,6 @@ The [faults](../work-management/faults.md#integration-service) of an integration
 
 ## Open questions
 
-1. **Can two projects share an integration?** The proposal is no, because every part belongs to one project.
-2. **What if somebody removes an integration?** The proposal is that the records remain in afakt, without an external record.
+1. **Can two projects share an integration?** The proposal is no, because every part belongs to one project. Their integrations can refer to the same connection.
+2. **What if somebody removes an integration?** The proposal is that the row stays and gets the mark `removed`, so a repository always has an integration. afakt marks its external records as gone. Pulls keep their last state, and their workflows end.
 3. **Is chat an integration too?** A question could go there, and the answer could come back as an event.

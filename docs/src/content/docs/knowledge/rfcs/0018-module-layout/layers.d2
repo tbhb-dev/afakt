@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+cmd: "cmd/afakt-server"
+
+module: "internal/modules/workloads" {
+  program: afaktserver
+  edges: "mcp, store, activities"
+  workflows
+  subscribers
+  app
+  domain
+  root: "root, events, declarations"
+
+  program -> edges
+  program -> app
+  program -> workflows
+  workflows -> edges: starts activities
+  workflows -> domain
+  program -> subscribers
+  subscribers -> app
+  edges -> app
+  app -> domain
+  domain -> root
+}
+
+other: "Another module"
+httpapi: "internal/httpapi/<group>"
+platform: "internal/platform/"
+shared: "internal/modules/shared"
+faults: "root of internal/modules/faults"
+
+cmd -> module.program
+cmd -> httpapi
+httpapi -> module.root: imports
+other -> module.root: calls
+module.subscribers -> other: hears
+module -> platform
+module -> shared
+platform -> shared
+platform -> faults

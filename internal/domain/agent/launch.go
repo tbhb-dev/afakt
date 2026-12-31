@@ -74,7 +74,7 @@ func CommandImages() []string {
 }
 
 // AllowedCommandsField names the list in a request and in a stored launch.
-const AllowedCommandsField = "harness_settings.allowed_commands"
+const AllowedCommandsField = "harnessSettings.allowedCommands"
 
 // The harnesses that a launch can run.
 const (
@@ -84,21 +84,20 @@ const (
 )
 
 // Launch asks a worker to run a coding agent once, in a new workload.
-//
-//nolint:tagliatelle // afakt's formats use snake_case (naming-004).
 type Launch struct {
-	LaunchID    string `json:"launch_id"` // An agent_launch TypeID.
+	// LaunchID is an agent_launch TypeID.
+	LaunchID    string `json:"launchID"` //nolint:tagliatelle // The server's API writes ID in capitals.
 	Worker      string `json:"worker"`
 	Harness     string `json:"harness"`
-	LLMProfile  string `json:"llm_profile"` // As PROVIDER:NAME.
-	ImageDigest string `json:"image_digest"`
+	LLMProfile  string `json:"llmProfile"` // As PROVIDER:NAME.
+	ImageDigest string `json:"imageDigest"`
 	Prompt      string `json:"prompt"`
 	// TimeLimitSeconds is the longest that the run may take.
-	TimeLimitSeconds int `json:"time_limit_seconds"`
+	TimeLimitSeconds int `json:"timeLimitSeconds"`
 
 	// RepositoryCommit is the commit that /workspace gets. Empty means an empty workspace.
 	//exhaustruct:optional
-	RepositoryCommit string `json:"repository_commit,omitempty"`
+	RepositoryCommit string `json:"repositoryCommit,omitempty"`
 	// Model and Effort say which model the harness uses, and how hard it reasons. An
 	// empty one is left to the harness.
 	//exhaustruct:optional
@@ -109,8 +108,8 @@ type Launch struct {
 	// A nil list allows everything. An empty list allows nothing.
 	//exhaustruct:optional
 	HarnessSettings struct {
-		AllowedCommands []AllowedCommand `json:"allowed_commands,omitzero"`
-	} `json:"harness_settings,omitzero"`
+		AllowedCommands []AllowedCommand `json:"allowedCommands,omitzero"`
+	} `json:"harnessSettings,omitzero"`
 
 	// invalidField keeps what the typed decode would lose.
 	//exhaustruct:optional
@@ -142,11 +141,11 @@ func (l *Launch) UnmarshalJSON(data []byte) error {
 func unknownField(data []byte, options jsontext.Options) string {
 	known := map[int][]string{
 		1: {
-			"launch_id", "worker", "harness", "llm_profile", "image_digest", "prompt",
-			"time_limit_seconds", "repository_commit", "model", "effort", "harness_settings",
+			"launchID", "worker", "harness", "llmProfile", "imageDigest", "prompt",
+			"timeLimitSeconds", "repositoryCommit", "model", "effort", "harnessSettings",
 		},
-		2: {"allowed_commands"},
-		4: {"command", "refused_options"},
+		2: {"allowedCommands"},
+		4: {"command", "refusedOptions"},
 	}
 	decoder := jsontext.NewDecoder(bytes.NewReader(data), options)
 	_, _ = decoder.ReadToken() // The object's brace, or a null.
@@ -165,7 +164,7 @@ func unknownField(data []byte, options jsontext.Options) string {
 		}
 
 		switch name {
-		case "harness_settings", "allowed_commands":
+		case "harnessSettings", "allowedCommands":
 			if decoder.PeekKind() == jsontext.KindNull {
 				invalid = AllowedCommandsField
 			}
@@ -196,14 +195,12 @@ func commandList(list []AllowedCommand) string {
 }
 
 // Result is how a [Launch] ended.
-//
-//nolint:tagliatelle // afakt's formats use snake_case (naming-004).
 type Result struct {
-	LaunchID   string  `json:"launch_id"`
+	LaunchID   string  `json:"launchID"` //nolint:tagliatelle // A result names its launch with a capital ID.
 	Worker     string  `json:"worker"`
-	WorkloadID string  `json:"workload_id"`
+	WorkloadID string  `json:"workloadID"` //nolint:tagliatelle // The API of afakt spells this abbreviation in capitals.
 	Outcome    Outcome `json:"outcome"`
-	ExitCode   *int    `json:"exit_code"` // Nil if nobody knows it.
+	ExitCode   *int    `json:"exitCode"` // Nil if nobody knows it.
 	Stdout     string  `json:"stdout"`
 	Stderr     string  `json:"stderr"`
 	Reason     string  `json:"reason"` // Why it didn't succeed, in kebab case.
@@ -218,7 +215,7 @@ func (l Launch) Validate() error {
 	err := firstInvalid([]fieldCheck{
 		// First: an older afakt can't tell what the rest means.
 		{l.invalidField == "", l.invalidField},
-		{idErr == nil && launchID == l.LaunchID, "launch_id"},
+		{idErr == nil && launchID == l.LaunchID, "launchID"},
 		{workload.ValidWorkerName(l.Worker), "worker name"},
 	})
 	if err != nil {
@@ -234,10 +231,10 @@ func (l Launch) Validate() error {
 	}
 
 	err = firstInvalid([]fieldCheck{
-		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
+		{imageDigest.MatchString(l.ImageDigest), "imageDigest"},
 		{
 			l.RepositoryCommit == "" || workload.CommitFormat(l.RepositoryCommit) != "",
-			"repository_commit",
+			"repositoryCommit",
 		},
 		{
 			utf8.ValidString(l.Prompt) && strings.TrimSpace(l.Prompt) != "" &&
@@ -246,7 +243,7 @@ func (l Launch) Validate() error {
 		},
 		{
 			l.TimeLimitSeconds >= MinTimeLimit && l.TimeLimitSeconds <= MaxTimeLimit,
-			"time_limit_seconds",
+			"timeLimitSeconds",
 		},
 	})
 	if err != nil {

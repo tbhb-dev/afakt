@@ -17,7 +17,7 @@ x-afakt-verification:
   each-archive:
     method: test
     level: part
-    shows: "`/workspace`, `/output`, and a third folder each have a clone, a bare clone, a Python environment, a pipe, and two files whose names differ only in case. afakt unpacks the archive of each without an error, and the other files are there."
+    shows: "`/workspace`, `/mnt/workload/output`, and a third folder each have a clone, a bare clone, a Python environment, a pipe, and two files whose names differ only in case. afakt unpacks the archive of each without an error, and the other files are there."
   number:
     method: test
     level: part
@@ -25,4 +25,4 @@ x-afakt-verification:
   ignored-files:
     method: test
     level: part
-    shows: A file that a `.gitignore` excludes is in the archive of `/output` and in a person's copy.
+    shows: A file that a `.gitignore` excludes is in the archive of `/mnt/workload/output` and in a person's copy.

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "sshkey",
+    srcs = ["sshkey.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/sshkey",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/app/secrets",
+        "//internal/domain/secret",
+        "//vendor/golang.org/x/crypto/ssh",
+    ],
+)
+
+go_test(
+    name = "sshkey_test",
+    srcs = ["sshkey_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":sshkey",
+        "//internal/domain/secret",
+        "//vendor/golang.org/x/crypto/ssh",
+    ],
+)

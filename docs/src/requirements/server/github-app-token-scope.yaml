@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bbgme45v9tz6mba89c1k
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the server requests a token for a `githubAppInstallationToken` entry"
+  system: server
+  shall: "request only `contents: read`, for the repositories that the entry lists"
+x-afakt-reason: "The App may have far more rights than a workload that reads needs."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  request:
+    method: test
+    level: part
+    shows: "A stand-in for GitHub receives a request for a token with only that permission and those repositories."

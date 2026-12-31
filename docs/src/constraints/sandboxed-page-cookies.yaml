@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/sandbox
+    title: "MDN, the sandbox directive"
+x-afakt-id: 01mb1byvycf0dtdm2pzd7z5dxw
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: The sandbox of browsers
+  fact: forbids a page without `allow-same-origin` access to the cookies and the stored data of its address
+x-afakt-consequence: The server can't rely on a cookie for the page's own files. In a test on Linux, Chromium 160 and Firefox 162 sent none of them with the cookie. WebKit 27.2 sent it for an image, a script, and a font, but not for a module or a data file. afakt puts a random value into the path instead. Because the page has no origin of its own, a request for data also needs an answer that allows any origin.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to how afakt shows an artifact

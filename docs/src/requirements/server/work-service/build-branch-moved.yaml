@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work-management
+x-afakt-id: 01mb28bc6reacr2r1t6pbd8cxd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "the source branch isn't where the build started, and doesn't have the maker's commit"
+  system: work service
+  shall: "push nothing, and end as `Outdated`"
+x-afakt-reason: "A push would take back what somebody else pushed meanwhile."
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  moved:
+    method: test
+    level: part
+    shows: "Somebody pushes to the branch during a build. Their commit stays, and the build ends as `Outdated`."
+  retried:
+    method: test
+    level: part
+    shows: "With the maker's commit on the branch already, a second try goes on."

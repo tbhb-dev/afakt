@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The fields needed to find a workload in a list.
+type: object
+additionalProperties: false
+required: [id, phase, image, createdAt]
+properties:
+  id:
+    description: The permanent workload ID.
+    type: string
+    maxLength: 35
+    pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$
+  phase:
+    description: Whether the workload is waiting for its main process, active, or finished.
+    type: string
+    enum: [Waiting, Active, Finished]
+    maxLength: 8
+  image:
+    description: The image reference of the main container.
+    type: string
+    maxLength: 512
+  createdAt:
+    description: When the server created the workload, in RFC 3339.
+    type: string
+    maxLength: 32

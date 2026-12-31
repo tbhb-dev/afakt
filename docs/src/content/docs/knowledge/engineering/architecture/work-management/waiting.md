@@ -33,7 +33,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | A [verdict](reviews.md#verdicts) | A reviewer | The version is there | 1 hour, or 1 day for a person |
 | A [check](reviews.md#checks) | The system that runs it | The version is there | 1 hour |
 | A fix | The author if that's a person, or else an agent | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |
-| The end of a draft | The author if that's a person, or else an agent | The pull becomes a `draft` | 7 days |
+| The end of a draft | The author if that's a person, or else an agent | The pull becomes a `Draft` | 7 days |
 | A running [launch](agents.md) | The agent | The launch starts | The launch's own time limit |
 | A free computer | afakt | The launch could start | 1 hour |
 | Another work item | Whoever that one waits for | Somebody adds the blocker, or the other one opens again | None |
@@ -42,9 +42,9 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | A [target](../change-management/environments.md#changes-to-the-same-target) that another attempt has | Whoever works on that attempt | The change or the pull could start | 1 hour |
 | The end of a [hold](../change-management/environments.md#holds) | Whoever has to meet its condition, or else its author | The hold starts | 1 day |
 | A condition of a [channel](../release-management/publishing.md#channels) | afakt, or the person whose yes it needs | The release is ready for it | The condition's own time, or 1 day for a person |
-| A target branch that [fails a check](reviews.md#checks) | Whoever works on its `defect` | The check fails again | 1 hour |
+| A target branch that [fails a check](reviews.md#checks) | Whoever works on its `Defect` | The check fails again | 1 hour |
 | The build of a [release](../release-management/releases.md#states) | The system that runs it | The build starts | 1 hour |
-| A [release with an item's result](../release-management/releases.md#work-items-and-releases), if a criterion is about that | Whoever that one waits for | The item's pulls have merged | None |
+| A [release with an item's result](../release-management/releases.md#work-items-and-releases), if a criterion is about that | Whoever that one waits for, or whoever can request one | The item's pulls have merged | None. If the product [releases only on request](../release-management/releases.md#start), 1 day while no release with them is open |
 | The [merge queue](pulls.md#merges) | The forge | The pull enters the queue | 1 hour |
 | An outside system that's down | Its owner | The first call fails | 1 hour |
 | The end of a [fault](/knowledge/engineering/faults/) in afakt | Whoever has its alarm, or else afakt | The fault starts | 1 hour |
@@ -68,16 +68,16 @@ The limits are first guesses. Real numbers have to come from use. Waits for othe
 
 ## Pauses
 
-Somebody can pause a work item or a pull, with a reason. That's also possible for a change, a problem, and an incident. A pause on an item also covers everything below it. It covers a pull if it covers each item of that pull.
+Somebody can pause a work item or a pull, with a reason. That's also possible for a change, a problem, and an incident. A pause on an item also covers everything below it. It covers a pull that has items if it covers each of them. For a pull without one, somebody pauses the pull itself.
 
 - **No new launch starts, and no attempt of a change.** What runs already can finish. An attempt goes on together with [its pulls](workflows/pull/index.md#pulls-of-an-attempt), and so do their reviews and merges.
-- **No merge starts.** afakt also takes a queued pull out of the merge queue, and that merge ends as [`withdrawn`](pulls.md#merges). After the pause, afakt asks for a new one if the pull still meets the conditions.
+- **No merge starts.** afakt also takes a queued pull out of the merge queue, and that merge ends as [`Withdrawn`](pulls.md#merges). After the pause, afakt asks for a new one if the pull still meets the conditions.
 - **Verdicts, checks, and answers still arrive.** They count after the pause as they would have before.
 - **Some clocks stand still.** Launches, fixes, and merges can't go on during a pause, so the time doesn't count for them.
 
 **Taking a pull out of the merge queue by hand also pauses it,** in the name of whoever did that. Otherwise, afakt would put it straight back.
 
-**Stopping an agent also pauses the work behind it,** in the name of whoever stopped it. That's also true if its launch still waits for a computer. For a review of a pull, afakt pauses the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. When afakt ends a launch by itself, the work goes on without a pause. There's none after a stop of everything either, because [safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
+**Cancelling a task or interrupting a conversation also pauses the work behind it,** in the name of whoever did so. This also applies while the launch waits for a worker. For a review of a pull, afakt pauses the pull. A [build without a work item](workflows/build/index.md#a-build-without-a-work-item) ends instead, because nothing would start another one. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. When afakt ends a launch by itself, the work goes on without a pause. There's none after a stop of everything either, because [safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
 
 **Only the operator can end a pause of their own.**
 

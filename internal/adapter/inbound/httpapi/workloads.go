@@ -5,12 +5,16 @@ package httpapi
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -45,18 +49,73 @@ func (s *Server) registerWorkloads(mux *http.ServeMux, log *slog.Logger, uid int
 
 			view := serverv1.Workload{
 				Id: record.ID, Name: nil, Spec: spec, State: serverv1.WorkloadState(record.State),
+				Reason: nil,
 			}
 			if record.Name != "" {
 				view.Name = &record.Name
 			}
+
+			view.Reason = optional(record.Reason)
 
 			return http.StatusOK, view, nil
 		},
 	)
 
 	handle("GET /api/v1/workloads/{id}/starts/{start}", s.getWorkloadStart(checker))
+	handle("POST /api/v1/workloads/{id}/starts/{start}/stop", s.stopWorkloadStart(checker))
 
 	return nil
+}
+
+// stopWorkloadStart records a stop, and answers with the start as it is then.
+func (s *Server) stopWorkloadStart(checker *wirecheck.Checker) secretHandler {
+	get := s.getWorkloadStart(checker)
+
+	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
+		parent, parentErr := typeid.Parse("workload", request.PathValue("id"))
+		identifier, startErr := typeid.Parse("workload_start", request.PathValue("start"))
+
+		grace, err := stopGrace(checker, request)
+		if errors.Join(parentErr, startErr, err) != nil {
+			return 0, nil, errInvalidRequest
+		}
+
+		err = s.Stops.StopStart(request.Context(), s.Project, parent, identifier, grace)
+		if err != nil {
+			return 0, nil, &profileError{"stop workload start " + identifier, "", err}
+		}
+
+		return get(writer, request)
+	}
+}
+
+// stopGrace reads the body of a stop, which can be empty.
+func stopGrace(checker *wirecheck.Checker, request *http.Request) (time.Duration, error) {
+	const limit = 1 << 10
+
+	raw, err := io.ReadAll(io.LimitReader(request.Body, limit+1))
+	if err != nil || len(raw) > limit || request.URL.RawQuery != "" {
+		return 0, errInvalidRequest
+	}
+
+	if len(raw) == 0 {
+		return worker.DefaultTerminationGrace, nil
+	}
+
+	asked, err := wirecheck.Decode[serverv1.WorkloadStopRequest](
+		checker, "WorkloadStopRequest", raw,
+	)
+	if err != nil {
+		return 0, errInvalidRequest
+	}
+
+	if asked.TerminationGrace == nil {
+		return worker.DefaultTerminationGrace, nil
+	}
+
+	grace, err := time.ParseDuration(*asked.TerminationGrace)
+
+	return grace, errors.Join(err)
 }
 
 func (s *Server) getWorkloadStart(checker *wirecheck.Checker) secretHandler {

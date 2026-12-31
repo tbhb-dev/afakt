@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "cordon",
+    srcs = ["cordon.go"],
+    importpath = "go.tbhb.dev/afakt/internal/cmd/afakt/worker/cordon",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/cmd/afakt/factory",
+        "//internal/cmdutil",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "cordon_test",
+    srcs = ["cordon_test.go"],
+    deps = [
+        ":cordon",
+        "//internal/cmd/afakt/factory",
+        "//internal/cmdutil",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

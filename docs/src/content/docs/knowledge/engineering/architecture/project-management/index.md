@@ -36,19 +36,19 @@ This page is a planned design, and a proposal except for the [settled points](..
 
 Each [event](../events/envelope.md#names) contains its project, so the server can send a client only those of one project.
 
-Planned [workflows](workflows/index.md) keep a project's records and its forge in step.
+Planned [workflows](workflows/index.md) keep a project's records and its forge in step. They're part of the [integration service](integration-service/index.md).
 
-Workers don't belong to a project. They're the computers that run the workloads of all projects. The server doesn't belong to one either, because it keeps them all.
+Workers don't belong to a project. They're the computers that run the workloads of all projects. The server doesn't belong to one either, because it keeps them all. Neither do its [forge provider and the connections](integrations.md#parts-of-an-integration), which any number of projects can use.
 
 ## Work across repositories and integrations
 
 One piece of work can need changes in two or more repositories, and these can be on different forges. Suppose that a product has its server on one forge and its app on another, and that its issues are in a tracker:
 
-1. Somebody opens an issue in the tracker. In afakt, it becomes a work item of the project.
+1. Somebody with access opens an issue in the tracker. In afakt, it becomes a work item of the project.
 2. The item is about the systems for the server and the app. Its plan describes both changes.
 3. Each repository gets a pull. The one for the app has the other one as its [blocker](../work-management/pulls.md#parts-of-a-pull), so it merges second.
 4. Each forge runs its own checks and merges its own pull. In afakt, both pulls are in one list, with their reviews.
-5. After both merges, a [verification](../work-management/requirements.md#verifications) looks at one commit from each repository. The item is `done`, and the tracker shows that too.
+5. After both merges, a [verification](../work-management/requirements.md#verifications) looks at one commit from each repository. The item is `Done`, and the tracker shows that too.
 
 That works because of these rules:
 
@@ -67,6 +67,7 @@ That works because of these rules:
 ## Rules
 
 - **Each part belongs to one project.** None belongs to two.
+- **Each record has [version history](../work-management/history.md),** so anybody can see what it said before.
 - **Links don't leave the project.** A work item is in the same project as its parent and its pulls. That goes for the items that block it, too. Permissions can then end at the project, and a link can't show somebody a title that they may not see.
 
 ## Open questions

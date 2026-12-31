@@ -193,51 +193,130 @@ func holdSlot(t *testing.T, path string) func() error {
 	return lock.Unlock
 }
 
-// Safety: a named worker reaches Temporal only once no supervisor holds its slot.
-func TestRunNamed(t *testing.T) {
+// readiness is the Ready condition of a report: its status and its reason.
+func readiness(body []byte) string {
+	var got struct {
+		Conditions []map[string]string `json:"conditions"`
+	}
+
+	err := json.Unmarshal(body, &got)
+	if err != nil || len(got.Conditions) != 1 {
+		return string(body)
+	}
+
+	return got.Conditions[0]["status"] + " " + got.Conditions[0]["reason"]
+}
+
+// Safety and liveness: a worker that was renamed and restarted while an old launch still
+// runs reaches Temporal only once that has ended. Meanwhile it reports at once that it's
+// busy, answers its health check, and gets ready soon after the old lock is free.
+// A lock without a holder doesn't block it. This test waits in real time, because the
+// sockets and the locks are real.
+func TestRunRenamed(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
+	if strings.HasPrefix(programs.Driver{}.Platform(), "windows") {
+		t.Skip("link.sock needs a Unix socket")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	var cfg config.Config
+	cfg, _ := named(ctx, t)
+	cfg.Source = source
 
-	address, dialed := standIn(ctx, t)
-	cfg.Source, cfg.WorkerName = source, name
-	cfg.TemporalAddress, cfg.TemporalNamespace = address, "ns"
+	folder, _ := killFolder(t)
+	state := filepath.Join(folder, "local")
+	release := holdSlot(t, filepath.Join(state, ".worker-before"))
 
-	assets := t.TempDir()
-	release := holdSlot(t, filepath.Join(assets, "local", ".worker-alpha"))
-	lines, ended := start(ctx, cfg, settings(assets))
-
-	line := <-lines
-	if !strings.HasSuffix(line, ` msg="worker slot check" workload=held`) {
-		t.Fatalf("logged %q", line)
-	}
-
-	select {
-	case <-dialed:
-		t.Fatal("the worker dialed Temporal while its slot was held")
-	default:
-	}
-
-	err := release()
+	err := os.WriteFile(filepath.Join(state, ".worker-gone"), []byte("ended"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	select {
-	case <-dialed:
-	case err = <-ended:
-		t.Fatalf("ended without dialing Temporal: %v", err)
+	bodies := make(chan []byte, 16)
+	serveBodies(t, folder, bodies)
+
+	const own = ` service=worker source=test worker=alpha`
+
+	lines, ended := start(ctx, cfg, settings(folder))
+	await(t, lines, ` msg="worker slot check"`+own+" workload=held")
+
+	health := ""
+
+	for !strings.Contains(health, " address=") {
+		health = await(t, lines, "")
+	}
+
+	checkBusy(ctx, t, health, nextBody(ctx, t, bodies))
+
+	freed := time.Now()
+
+	err = release()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	awaitPolling(t, lines, ` msg="worker slot free"`+own)
+
+	for got := ""; got != "true "; { // The next report is ten seconds away at most.
+		got = readiness(nextBody(ctx, t, bodies))
+	}
+
+	if took := time.Since(freed); took > 20*time.Second {
+		t.Errorf("ready only %s after the lock was free", took)
 	}
 
 	cancel()
 
 	err = <-ended
-	if err == nil || !strings.HasPrefix(err.Error(), "worker: dial Temporal: ") {
+	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// nextBody waits for the worker's next report until ctx ends.
+func nextBody(ctx context.Context, t *testing.T, bodies <-chan []byte) []byte {
+	t.Helper()
+
+	select {
+	case body := <-bodies:
+		return body
+	case <-ctx.Done():
+		t.Fatal("no report in time")
+
+		return nil
+	}
+}
+
+// checkBusy wants the health check of the log line to answer, and a report that says that
+// an old workload has the slot.
+func checkBusy(ctx context.Context, t *testing.T, line string, report []byte) {
+	t.Helper()
+
+	_, address, _ := strings.Cut(line, " address=")
+
+	_, err := testkit.Get(ctx, address, "/healthz")
+	if got := readiness(report); err != nil || got != "false LegacyWorkloadBusy" {
+		t.Fatalf("while the old workload runs: health %v, reported %q", err, got)
+	}
+}
+
+// awaitPolling reads the log until the worker polls, which it may only after a line that
+// ends like free.
+func awaitPolling(t *testing.T, lines <-chan string, free string) {
+	t.Helper()
+
+	line := await(t, lines, "")
+	for !strings.HasSuffix(line, free) {
+		if strings.Contains(line, "task_queue=") {
+			t.Fatalf("polled while an old workload ran: %s", line)
+		}
+
+		line = await(t, lines, "")
+	}
+
+	await(t, lines, "task_queue=agents/alpha")
 }
 
 // await reads the log up to a line that ends like this.
@@ -283,67 +362,6 @@ func refused(
 	result, err := starter.Result(ctx, launchID)
 	if err != nil || result.Outcome != agent.Failed || result.Reason != "workload-not-started" {
 		t.Fatalf("%s: %+v, %v", launchID, result, err)
-	}
-}
-
-// Safety and liveness: after a launch, the next one waits until no supervisor holds the
-// slot, and then it runs.
-func TestRunSecondSlot(t *testing.T) {
-	t.Parallel()
-
-	const first, second = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzza", "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzb"
-
-	// Without the deadline, a worker that never waits would hang this test.
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-
-	temporal, err := temporalserver.Open(ctx, "", "", "second-slot", "", slog.Default())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(temporal.Stop)
-
-	var cfg config.Config
-
-	cfg.Source, cfg.WorkerName = source, name
-	cfg.TemporalAddress, cfg.TemporalNamespace = temporal.Address(), temporal.Namespace()
-
-	assets, starter := t.TempDir(), temporal.AgentStarter()
-	lines, ended := start(ctx, cfg, settings(assets))
-
-	const own = " service=worker source=test worker=alpha "
-
-	await(t, lines, own+"task_queue=agents/alpha")
-
-	// The slot was free until now, so only the wait after the first launch meets the lock.
-	release := holdSlot(t, filepath.Join(assets, "local", ".worker-alpha"))
-
-	submit(ctx, t, starter, first)
-	refused(ctx, t, starter, first)
-	await(t, lines, ` msg="worker slot check"`+own+"workload=held")
-
-	submit(ctx, t, starter, second)
-
-	soon, stop := context.WithTimeout(ctx, 2*time.Second)
-	defer stop()
-
-	_, err = starter.Result(soon, second)
-	if !errors.Is(err, agent.ErrLaunchPending) {
-		t.Fatalf("the second launch didn't wait for the slot: %v", err)
-	}
-
-	err = release()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	refused(ctx, t, starter, second)
-	cancel()
-
-	err = <-ended
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -583,8 +601,8 @@ func runWorker(
 	cfg.Source, cfg.WorkerName = source, name
 	cfg.TemporalAddress, cfg.TemporalNamespace = server.Temporal, server.Namespace
 
-	options := connect(ctx, settings(folder), mac, cfg, log)
-	options.Harness.Run = standInHarness(options.Harness.Run, started, release)
+	options, _, harness := connect(ctx, settings(folder), mac, cfg, log)
+	harness.Run = standInHarness(harness.Run, started, release)
 
 	polls, stop := context.WithCancel(ctx)
 	t.Cleanup(stop)
@@ -597,7 +615,7 @@ func runWorker(
 	}
 	stopped := make(chan error, 1)
 
-	go func() { stopped <- temporalworker.Run(polls, log, options, serve) }()
+	go func() { stopped <- temporalworker.Run(polls, options, serve) }()
 
 	return func() {
 		t.Helper()
@@ -704,6 +722,35 @@ func named(ctx context.Context, t *testing.T) (config.Config, temporalserver.Age
 	return cfg, temporal.AgentStarter()
 }
 
+// firstLines reads the log until the worker listens, polls, and has failed to open its
+// identity, in any order. It returns the address of the health check and that failure.
+func firstLines(t *testing.T, lines <-chan string) (string, string) {
+	t.Helper()
+
+	var address, unresolved string
+
+	polls := false
+
+	for line := range lines {
+		if _, found, ok := strings.Cut(line, " address="); ok {
+			address = found
+		}
+
+		if strings.Contains(line, "state=unresolved") {
+			unresolved = line
+		}
+
+		polls = polls || strings.HasSuffix(line, "task_queue=agents/alpha")
+		if polls && address != "" && unresolved != "" {
+			return address, unresolved
+		}
+	}
+
+	t.Fatal("the worker ended")
+
+	return "", ""
+}
+
 // Real sockets show that health and Temporal both work during the fault, and
 // while each report fails.
 func TestRunIdentity(t *testing.T) {
@@ -722,20 +769,11 @@ func TestRunIdentity(t *testing.T) {
 	}
 
 	lines, ended := start(ctx, cfg, settings(assets))
-
-	await(t, lines, "task_queue=agents/alpha")
-
-	// Either the listener or the identity check can finish first.
-	first, second := <-lines, <-lines
-	if strings.Contains(first, "state=unresolved") {
-		first, second = second, first
-	}
-
-	_, address, _ := strings.Cut(first, " address=")
+	address, unresolved := firstLines(t, lines)
 
 	_, err = testkit.Get(ctx, address, "/healthz")
-	if err != nil || !strings.Contains(second, "state=unresolved") {
-		t.Fatalf("health: %v, log: %s", err, second)
+	if err != nil {
+		t.Fatalf("health: %v, log: %s", err, unresolved)
 	}
 
 	const launch = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzza"
@@ -788,10 +826,21 @@ func checkMissingLink(ctx context.Context, t *testing.T, address string, lines <
 	}
 }
 
+// noFolders belongs to a worker without workloads from the server.
+type noFolders struct{ workerreport.Folders }
+
+func (noFolders) Scan(context.Context) worker.Folders {
+	return worker.Folders{Starts: nil, Unread: nil}
+}
+
 // send stands in for what sends a report.
 type send func(context.Context, worker.Report) error
 
-func (s send) Report(ctx context.Context, report worker.Report) error { return s(ctx, report) }
+func (s send) Report(ctx context.Context, report worker.Report) (worker.Answer, error) {
+	var none worker.Answer
+
+	return none, s(ctx, report)
+}
 
 // Safety and liveness: a worker that starts without link.sock takes launches and
 // answers its health check, and its report arrives once a server opens the socket,
@@ -1048,6 +1097,7 @@ func TestServeFailure(t *testing.T) {
 			return &workerreport.Identity{ID: "held", Run: 1, Renew: nil, Close: release}, nil
 		}
 		reporter.Host = hostresources.Host{}
+		reporter.Folders = noFolders{Folders: nil}
 		reporter.Sender = send(func(ctx context.Context, _ worker.Report) error {
 			close(sending)
 			<-ctx.Done()

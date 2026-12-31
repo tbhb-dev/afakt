@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Image
+x-afakt-id: 01mb286v8tfghv2370gxhhv9db
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-attribute:
+  kind: core
+  from: {route: "GET /api/v1/workloads/{id}", fields: [spec]}

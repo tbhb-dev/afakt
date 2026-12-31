@@ -582,3 +582,19 @@ func TestFailedDeletionKeepsLog(t *testing.T) {
 		})
 	}
 }
+
+// A launch only knows local workloads, and leaves the other folders alone.
+func TestLaunchKind(t *testing.T) {
+	t.Parallel()
+
+	var spec workload.WorkloadSpec
+
+	managed := managedProvider(t)
+
+	_, launched := managed.Launch(t.Context(), spec)
+	left, err := os.ReadDir(managed.State)
+
+	if !errors.Is(launched, errManagedLaunch) || err != nil || len(left) != 0 {
+		t.Errorf("%v, left %v: %v", launched, left, err)
+	}
+}

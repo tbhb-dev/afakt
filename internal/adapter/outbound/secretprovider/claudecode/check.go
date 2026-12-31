@@ -46,11 +46,11 @@ type checkLine struct {
 // is only in a private settings file, which is gone when Check returns. Claude has
 // its own time limits and retries, so ctx has to end, which stops the process.
 func (p *Provider) Check(
-	ctx context.Context, home string, value secret.Bytes,
+	ctx context.Context, home string, data secret.Data,
 ) (secret.Account, error) {
 	var none secret.Account
 
-	raw := value.Reveal()
+	raw := []byte(data.Text(secret.ClaudeCodeOAuthToken.Field()))
 
 	err := validateToken(raw)
 	if err != nil {

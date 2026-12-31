@@ -9,6 +9,20 @@ base-*)
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md'
   ;;
+vm-base-next-*)
+  # images_test.sh checks this list against the packages that the next images' programs build from.
+  set -- images/vm-base/{BUILD.bazel,build.sh,package.sh,init,load-modules.sh,services.sh} images/kernel \
+    images/vm-base/containerd{-version.sh,.toml} vendor.bzl third_party/vendor.sh \
+    go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc third_party/rules_go_nogo.patch \
+    cmd/afakt-guest-init-next cmd/afakt-guest-next cmd/afakt-guest cmd/afakt-entrypoint \
+    internal/guestclient internal/httpapi/guest \
+    ':(glob)internal/modules/workloads/*' internal/modules/workloads/afakt{entrypoint,guest,guestinit} \
+    internal/modules/workloads/internal/{entrypoint,guest} internal/platform/{bytesize,capture,safego} \
+    api/guest ':(glob)api/*' \
+    cmd/apigen internal/apigen internal/cmd/apigen third_party/oapi-codegen/go.{mod,sum} \
+    ':(exclude)**/*_test.go' ':(exclude)**/*.md' ':(exclude)images/kernel/erofstest' \
+    ':(exclude)images/kernel/hyperv-amd64.config'
+  ;;
 vm-base-*)
   # images_test.sh checks this list against the packages that the image's programs build from.
   # go.mod stands for vendor/, and oapi-codegen writes the code of api/guest.
@@ -36,7 +50,7 @@ set -- "$@" ci/release/{push-built,sign-image}.sh
 scripts=$(dirname "$0")
 latest_build() {
   local status=0 out
-  out=$("$scripts/latest-build.sh" "$1") || status=$?
+  out=$("$scripts/latest-build.sh" "$1" "${2:-latest}") || status=$?
   case $status in
   0) printf '%s\n' "$out" ;;
   3) ;;
@@ -54,6 +68,13 @@ vm-base-amd64 | vm-base-arm64)
     build=$amd64
   fi
   ;;
+vm-base-next-amd64 | vm-base-next-arm64)
+  amd64=$(latest_build vm-base-amd64 next)
+  arm64=$(latest_build vm-base-arm64 next)
+  if [[ -n $amd64 && $amd64 == "$arm64" ]]; then
+    build=$amd64
+  fi
+  ;;
 *)
   build=$(latest_build "$IMAGE")
   ;;
@@ -65,4 +86,7 @@ if [[ -n $build ]] && commit=$(git rev-parse --verify --quiet "${build#* }^{comm
     test "$?" = 1
   fi
 fi
-ci/release/version.sh
+case "$IMAGE" in
+vm-base-next-*) ci/release/version.sh | sed 's/^image=/&next-/' ;;
+*) ci/release/version.sh ;;
+esac

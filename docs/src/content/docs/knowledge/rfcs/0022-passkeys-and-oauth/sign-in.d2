@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Data flow diagram, level 1.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 16
+  }
+}
+
+direction: down
+classes: {
+  ...@../../engineering/data-flow.classes
+}
+
+hostile: "Hostile page: Internet,\nworkload, or neighbor" {class: external-entity}
+stranger: "Device in the\nprivate network" {class: external-entity}
+
+person: "Boundary of the operator's computers" {
+  class: trust-boundary
+  app: Passkey app {class: external-entity; width: 280}
+  browser: Browser {class: process; width: 640}
+  command: afakt {class: process; width: 300}
+  tokens: System store {class: data-store; width: 300}
+}
+
+machine: Boundary of the server's computer {
+  class: trust-boundary
+  proxy: Proxy {class: process; width: 640}
+  web: "Web listener:\npages, /auth/, /oauth/" {class: process; width: 520}
+  api: REST API {class: process; width: 460}
+  admin: afakt admin {class: process}
+  database: Database {class: data-store}
+  keys: Secret store {class: data-store}
+}
+
+hostile -> person.browser: "pages,\nHTTPS or HTTP"
+person.browser -> person.app: "challenge,\nWebAuthn"
+person.app -> person.browser: "signature,\nWebAuthn"
+person.browser -> machine.proxy: "session, answers,\nHTTPS"
+person.browser -> person.command: "authorization code,\nHTTP on loopback"
+person.command -> machine.proxy: "codes, tokens,\nHTTPS"
+person.command -> person.tokens: "tokens,\nsystem call"
+person.tokens -> person.command: "tokens,\nsystem call"
+machine.proxy -> person.browser: "pages, sessions,\nnumbers, HTTPS"
+machine.proxy -> person.command: "tokens,\nanswers, HTTPS"
+stranger -> machine.proxy: "any request,\nHTTPS"
+machine.proxy -> machine.web: "the request,\nHTTP on loopback"
+machine.proxy -> machine.api: "the request,\nHTTP on loopback"
+machine.web -> machine.proxy: "answers,\nHTTP on loopback"
+machine.api -> machine.proxy: "answers,\nHTTP on loopback"
+machine.admin -> machine.web: "number of a passkey,\nUnix socket"
+machine.web -> machine.database: "sessions, passkeys,\nrecords, SQL"
+machine.database -> machine.web: "hashes, public keys,\nSQL"
+machine.database -> machine.api: "sign-ins,\nSQL"
+machine.keys -> machine.web: "key for tokens,\nsystem call"

@@ -17,6 +17,7 @@ go_library(
     deps = [
         "//internal/cmd/af/factory",
         "//internal/cmdutil",
+        "//internal/prsize",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -29,5 +30,6 @@ go_test(
         ":check",
         "//internal/cmd/af/factory",
         "//internal/cmdutil",
+        "//internal/prsize",
     ],
 )

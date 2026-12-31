@@ -2,8 +2,10 @@
 // Copyright Tony Burns
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { availableParallelism } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { Worker } from "node:worker_threads"
 import { parse, parseFragment } from "parse5"
 import { parse as yaml, stringify } from "yaml"
 import { copyLink, generateId, resolveLink } from "@afakt/starlight-links"
@@ -108,51 +110,70 @@ function shown(html) {
   if (tag) return JSON.parse(attributes(parseFragment(tag[0]).childNodes[0])["data-attributes"])
 }
 
-// Astro routes write some of the copies, so this reads every one of them.
-function addAttributes(dir) {
-  for (const entry of readdirSync(dir, { recursive: true })) {
-    if (basename(entry) !== "index.md") continue
-    const file = join(dir, entry)
-    const found = shown(readFileSync(join(dirname(file), "index.html"), "utf8"))
-    if (!found) continue
-    const fields = stringify(found, { lineWidth: 0 })
-    writeFileSync(file, readFileSync(file, "utf8").replace("\n---\n", () => "\n" + fields + "---\n"))
+function attributed(copy, html) {
+  const found = shown(html)
+  if (!found) return copy
+  const fields = stringify(found, { lineWidth: 0 })
+  return copy.replace("\n---\n", () => "\n" + fields + "---\n")
+}
+
+// Writes the copy of one content page, and returns its path. An entry without a page has none.
+export function copyPage(entry, { root, dir, base }, registry) {
+  const file = pathToFileURL(join(root, entry))
+  const source = readFileSync(file, "utf8")
+  const header = source.match(/^---\r?\n([\s\S]*?)\n---\s*/)
+  const data = yaml(header[1])
+  const id = generateId({ entry, data })
+  const output = join(dir, id)
+  const html = join(output, "index.html")
+  if (!existsSync(html)) return
+  const page = join(base, id, "/")
+  try {
+    // Parse the built page only if it has something to take from it, and then only once.
+    const built = readFileSync(html, "utf8")
+    let tree
+    const parsed = () => (tree ??= parse(built))
+    const result = convert(source.slice(header[0].length), {
+      title: data.title, description: data.description, isMdx: entry.endsWith(".mdx"), registry,
+      ...(built.includes("data-markdown") ? marked(parsed()) : {}),
+      resolve: url => address(resolveLink(url, file, root, base, yaml) ?? url, page),
+      diagram: url => readFileSync(new URL(url, file), "utf8"),
+      image: assets(html, parsed),
+    })
+    const copy = join(output, "index.md")
+    writeFileSync(copy, attributed(result, built))
+    return copy
+  } catch (error) {
+    throw new Error(entry + ": " + error.message, { cause: error })
   }
 }
 
-function build(config, dir, registry) {
-  const root = fileURLToPath(new URL("content/docs/", config.srcDir))
-  for (const entry of readdirSync(root, { recursive: true })) {
-    if (!/\.mdx?$/.test(entry)) continue
-    const file = pathToFileURL(join(root, entry))
-    const source = readFileSync(file, "utf8")
-    const header = source.match(/^---\r?\n([\s\S]*?)\n---\s*/)
-    const data = yaml(header[1])
-    const id = generateId({ entry, data })
-    const output = join(fileURLToPath(dir), id)
-    const html = join(output, "index.html")
-    if (!existsSync(html)) continue
-    const page = join(config.base, id, "/")
-    try {
-      // Parse the built page only if it has something to take from it, and then only once.
-      const built = readFileSync(html, "utf8")
-      let tree
-      const parsed = () => (tree ??= parse(built))
-      const result = convert(source.slice(header[0].length), {
-        title: data.title, description: data.description, isMdx: entry.endsWith(".mdx"), registry,
-        ...(built.includes("data-markdown") ? marked(parsed()) : {}),
-        resolve: url => address(resolveLink(url, file, root, config.base, yaml) ?? url, page),
-        diagram: url => readFileSync(new URL(url, file), "utf8"),
-        image: assets(html, parsed),
-      })
-      writeFileSync(join(output, "index.md"), result)
-    } catch (error) {
-      throw new Error(entry + ": " + error.message, { cause: error })
-    }
-  }
-  addAttributes(fileURLToPath(dir))
+// Each page is converted alone, so each processor takes its share of them. One thread
+// would need more time for this than all other steps after the pages.
+function inThreads(entries, site, registry) {
+  const count = Math.min(availableParallelism(), entries.length)
+  return Promise.all(Array.from({ length: count }, (_, at) => new Promise((done, failed) => {
+    const workerData = { entries: entries.filter((_, i) => i % count === at), site, registry }
+    new Worker(new URL("./copies.mjs", import.meta.url), { workerData })
+      .once("message", done)
+      .once("error", failed)
+      .once("exit", code => failed(new Error("A thread of the Markdown copies ended with code " + code)))
+  })))
 }
 
+async function build(config, dir, registry) {
+  const site = { root: fileURLToPath(new URL("content/docs/", config.srcDir)), dir: fileURLToPath(dir), base: config.base }
+  const entries = readdirSync(site.root, { recursive: true }).filter(entry => /\.mdx?$/.test(entry))
+  const written = new Set((await inThreads(entries, site, registry && new URL(registry, config.root).href)).flat())
+  // Astro routes write the other copies, and their pages show a status and a date too.
+  for (const entry of readdirSync(site.dir, { recursive: true })) {
+    const file = join(site.dir, entry)
+    if (basename(entry) !== "index.md" || written.has(file)) continue
+    writeFileSync(file, attributed(readFileSync(file, "utf8"), readFileSync(join(dirname(file), "index.html"), "utf8")))
+  }
+}
+
+// `registry` is the path, from the project's folder, of the module that converts its components.
 export default function asMarkdown({ registry } = {}) {
   return {
     name: "starlight-as-markdown",
@@ -164,7 +185,7 @@ export default function asMarkdown({ registry } = {}) {
           name: "starlight-as-markdown",
           hooks: {
             "astro:config:done"(context) { config = context.config },
-            "astro:build:done"({ dir }) { build(config, dir, registry) },
+            "astro:build:done": ({ dir }) => build(config, dir, registry),
           },
         })
       },

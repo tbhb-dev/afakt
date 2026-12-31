@@ -78,8 +78,8 @@ func checkStartView(t *testing.T, checker *wirecheck.Checker, row viewCase) {
 	}
 
 	want := append([]string{
-		"command", "created_at", "exclusive", "id", "output_missing", "state", "stderr",
-		"stdout", "workload_id",
+		"command", "createdAt", "exclusive", "id", "outputMissing", "state", "stderr",
+		"stdout", "workloadID",
 	}, row.fields...)
 	slices.Sort(want)
 
@@ -89,8 +89,8 @@ func checkStartView(t *testing.T, checker *wirecheck.Checker, row viewCase) {
 		t.Errorf("%s: got %s, want the fields %v: %v", start.State, body, want, err)
 	}
 
-	if row.start.ExitCode != nil && fields["exit_code"] != float64(*row.start.ExitCode) {
-		t.Errorf("exit code: got %v in %s", fields["exit_code"], body)
+	if row.start.ExitCode != nil && fields["exitCode"] != float64(*row.start.ExitCode) {
+		t.Errorf("exit code: got %v in %s", fields["exitCode"], body)
 	}
 }
 
@@ -101,8 +101,8 @@ type viewCase struct {
 
 func startViews() []viewCase {
 	when := time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC)
-	reserved := []string{"reservation", "reserved_at", "worker_id"}
-	claimed := append([]string{"claimed_at"}, reserved...)
+	reserved := []string{"reservation", "reservedAt", "workerID"}
+	claimed := append([]string{"claimedAt"}, reserved...)
 
 	with := func(state workload.StartState, change func(*workload.Start)) workload.Start {
 		var start workload.Start
@@ -138,12 +138,80 @@ func startViews() []viewCase {
 		{with(workload.StartHeld, nil), nil},
 		{with(workload.StartWaiting, nil), nil},
 		{with(workload.StartReserved, nil), reserved},
-		{with(workload.StartWithdrawn, nil), reserved},
+		{with(workload.StartWithdrawn, nil), nil}, // It waits.
 		{with(workload.StartClaimed, nil), claimed},
-		{known, append([]string{"exit_code", "outcome"}, claimed...)},
+		{known, append([]string{"exitCode", "outcome"}, claimed...)},
 		{ended, append([]string{
-			"ended_at", "exit_code", "finished_at", "outcome", "reason", "started_at",
-			"stop_reason", "stop_requested_at",
+			"endedAt", "exitCode", "finishedAt", "outcome", "reason", "startedAt",
+			"stopReason", "stopRequestedAt",
 		}, claimed...)},
+	}
+}
+
+// A withdrawn start shows as one that waits, with the worker that didn't take it
+// and the time of the next try. A reserved one shows neither.
+func TestStartViewAfterARefusal(t *testing.T) {
+	t.Parallel()
+
+	retry := time.Date(2026, 12, 29, 10, 1, 0, 0, time.UTC)
+
+	var start workload.Start
+
+	start.State, start.WorkerID, start.Reservation = workload.StartWithdrawn, "worker_1", 2
+	start.RefusedBy, start.RefusalReason, start.Refusals = "studio", "disk-full", 1
+	start.ReservedAt, start.RetryAfter, start.RefusalMessage = retry, retry, "no space"
+
+	for _, row := range []struct {
+		state      workload.StartState
+		has, lacks []string
+	}{
+		{workload.StartWithdrawn, []string{
+			`"state":"waiting"`, `"retryAfter":"2026-12-29T10:01:00Z"`, `"workerName":"studio"`,
+			`"reason":"disk-full"`, `"message":"no space"`, `"count":1`,
+		}, []string{"workerID", "reservation", "reservedAt"}},
+		{workload.StartReserved, []string{`"workerID":"worker_1"`}, []string{"refusal", "retryAfter"}},
+	} {
+		start.State = row.state
+
+		body, err := json.Marshal(startView(start))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		missing := slices.ContainsFunc(row.has, func(part string) bool {
+			return !strings.Contains(string(body), part)
+		})
+		leaked := slices.ContainsFunc(row.lacks, func(part string) bool {
+			return strings.Contains(string(body), part)
+		})
+
+		if missing || leaked {
+			t.Errorf("%s: got %s", row.state, body)
+		}
+	}
+}
+
+// A claimed start shows as unreachable after a minute of silence, and only then.
+func TestStartViewUnreachable(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		state workload.StartState
+		age   time.Duration
+		want  bool
+	}{
+		{workload.StartClaimed, 50 * time.Second, false},
+		{workload.StartClaimed, 61 * time.Second, true},
+		{workload.StartReserved, time.Hour, false},
+		{workload.StartEnded, time.Hour, false},
+	} {
+		var start workload.Start
+
+		start.State, start.WorkerReportedAt = row.state, time.Now().Add(-row.age)
+
+		view := startView(start)
+		if (view.Unreachable != nil) != row.want {
+			t.Errorf("%s, %s ago: got %v", row.state, row.age, view.Unreachable)
+		}
 	}
 }

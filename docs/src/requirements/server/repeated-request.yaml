@@ -3,11 +3,11 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01mam9vhv1fyyt0xp8nt5ej188
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a client repeats the creation of an agent with the same idempotency key
+  when: a client repeats its request to create a task or conversation with the same idempotency key
   system: server
-  shall: return the answer to the first request, and not create a second agent
+  shall: return the answer to the first request without creating another task, conversation, agent, or launch
 x-afakt-reason: A client that loses the answer can't know whether its request arrived.
 x-afakt-relations:
   derived-from:
@@ -17,7 +17,7 @@ x-afakt-verification:
   lost-answer:
     method: test
     level: part
-    shows: The connection breaks before the answer. The client repeats the request and gets the first answer. After that, the project has one agent with one launch.
+    shows: If the connection breaks before the answer, a retry with the same key returns the first answer. Only the original task or conversation and its agent exist. For a task, its only launch has the original ID. A conversation created without a message still has no launch.
   same-work-key:
     method: test
     level: part

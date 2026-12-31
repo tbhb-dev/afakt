@@ -9,7 +9,7 @@ severity: error
 message: >-
   Return this error, or make the call inside faults.Call with a Reporter, and name a known fault with faults.Wrap.
   If the log is enough, say why on the line above the if: // ast-grep-ignore: fault-handling-002 -- REASON
-files: ["cmd/**", "internal/**", "**/fault_handling/testdata/**"]
+files: ["cmd/**", "internal/**", "sdk/**", "**/fault_handling/testdata/**"]
 ignores:
   - "**/*_test.go"
   - "internal/**/testdata/**"
@@ -17,6 +17,11 @@ ignores:
   - "internal/support/testkit/**"
   - "internal/support/faults/**"
   - "internal/guest/**"
+  - "internal/platform/testutil/**"
+  - "internal/modules/faults/**"
+  - "internal/platform/retry/**"
+  - "internal/modules/*/internal/guest/**"
+  - "internal/httpapi/guest/**"
 constraints:
   ERR: {regex: '^\w*[eE]rr$'}
 utils:

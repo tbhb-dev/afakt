@@ -74,13 +74,13 @@ Whatever else an agent or a person does to a target is a change, even a restart.
 
 ## Work for agents
 
-`prepare` and `operate` are new kinds of work, and `review` gets another subject. The [other kinds](../work-management/agents.md#kinds-of-work) stay the same.
+`prepare` and `operate` are new kinds of work, and `Review` gets another subject. The [other kinds](../work-management/agents.md#kinds-of-work) stay the same.
 
 | Kind | Subject | Result |
 | --- | --- | --- |
 | `prepare` | A change without steps, or one with findings or a failed attempt | A version of its steps, or a reason to drop it |
 | `operate` | An attempt with steps for an agent | What these steps did |
-| `review` | A review of one version of the steps | Its verdict |
+| `Review` | A review of one version of the steps | Its verdict |
 
 - **Of these, only `operate` alters a target.** `prepare` can read it, and that's all.
 - **A step for a program doesn't need an agent.** A deployment often has only such steps.

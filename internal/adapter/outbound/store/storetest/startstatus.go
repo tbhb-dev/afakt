@@ -15,13 +15,13 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // claimStart gives a waiting start to a worker.
 const claimStart = `UPDATE workload_starts SET state='claimed', worker_id=$1, reservation_no=$2,
-	reserved_at=created_at, claimed_at=created_at WHERE id=$3`
+	reserved_at=created_at, claimed_at=created_at,
+	claim_control_no=(SELECT control_no FROM workers WHERE id=$1) WHERE id=$3`
 
 // moveStart puts the open starts into a state with what belongs to it.
 func moveStart(
@@ -49,12 +49,16 @@ func moveStart(
 	return errors.Join(err)
 }
 
-// ClaimStart gives a start to a worker as a claim would. It takes IDs in the
-// database's spelling, like InsertStart.
+// ClaimStart gives a start to a worker as a claim would, with the worker's next
+// control number. It takes IDs in the database's spelling, like InsertStart.
 func ClaimStart(
 	ctx context.Context, database *sql.DB, start, workerKey string, reservation int,
 ) error {
-	_, err := database.ExecContext(ctx, claimStart, workerKey, reservation, start)
+	_, err := database.ExecContext(ctx,
+		"UPDATE workers SET control_no=control_no+1 WHERE id=$1", workerKey)
+	if err == nil {
+		_, err = database.ExecContext(ctx, claimStart, workerKey, reservation, start)
+	}
 
 	return errors.Join(err)
 }
@@ -65,11 +69,7 @@ const statusWorker = workerPrefix + "8"
 func addWorker(t *testing.T, store records.Store, database *sql.DB) string {
 	t.Helper()
 
-	var report worker.Report
-
-	report.ID, report.Name, report.Run = statusWorker, "eight", 1
-	report.OS, report.Architecture, report.Version = "linux", "amd64", "test"
-	must(t, store.SaveWorkerReport(t.Context(), report))
+	must(t, store.SaveWorkerReport(t.Context(), firstReport(statusWorker, "eight")))
 
 	var key string
 
@@ -183,6 +183,13 @@ func StartStatus(t *testing.T, store records.Store, database *sql.DB, postgres b
 
 		got, err := store.ReadWorkload.Start(t.Context(), defaultProject, parent, identifier)
 		must(t, err)
+
+		// The worker's last report is read beside the start, at each read.
+		if got.WorkerReportedAt.IsZero() != (got.WorkerID == "") {
+			t.Errorf("%s: the worker reported at %s", row.set, got.WorkerReportedAt)
+		}
+
+		got.WorkerReportedAt = time.Time{}
 
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s:\ngot  %+v\nwant %+v", row.set, got, want)

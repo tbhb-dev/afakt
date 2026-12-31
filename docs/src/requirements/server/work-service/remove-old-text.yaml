@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb23qdvff3jtkcprtr77cy9j
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator removes an old text of a record
+  system: work service
+  shall: delete the text and record who removed it, and when
+x-afakt-reason: A text with a credential or private data in it must not stay only because somebody once wrote it.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  gone:
+    method: test
+    level: part
+    shows: The operator removes a text. No revision shows it any more, and the revisions themselves are still there.
+  short-text:
+    method: test
+    level: part
+    shows: The operator removes a comment of 80 bytes that an edit has replaced. No revision shows it any more.
+  not-an-agent:
+    method: test
+    level: part
+    shows: An agent tries the same. The work service refuses it.

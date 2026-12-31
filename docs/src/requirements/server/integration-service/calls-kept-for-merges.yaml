@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01mb1wav8qej89p9njpwh4va20
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: outside events ask for more reads than the call limit has room for
+  system: integration service
+  shall: go on with the calls that merges and writes need
+x-afakt-reason: A stranger can cause events with comments, and such events must not hold up a merge.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+    - "../../../constraints/github-call-limit.yaml"
+x-afakt-verification:
+  flood:
+    method: test
+    level: part
+    shows: Events arrive at ten times the hour's calls. A merge that's ready still happens within a minute.
