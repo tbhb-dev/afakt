@@ -46,11 +46,11 @@ func (r WorkloadReader) GetWorkloadsByIDs(
 	return found, errors.Join(err)
 }
 
-// GetStart returns one start of a workload, also an ended one.
-func (r WorkloadReader) GetStart(
-	ctx context.Context, projectID, workloadID, startID string,
-) (workloads.Start, error) {
-	start, err := r.store.ReadStart(ctx, projectID, workloadID, startID)
+// GetInstance returns one instance of a workload, also an ended one.
+func (r WorkloadReader) GetInstance(
+	ctx context.Context, projectID, workloadID, instanceID string,
+) (workloads.Instance, error) {
+	instance, err := r.store.ReadInstance(ctx, projectID, workloadID, instanceID)
 
-	return start, errors.Join(err)
+	return instance, errors.Join(err)
 }

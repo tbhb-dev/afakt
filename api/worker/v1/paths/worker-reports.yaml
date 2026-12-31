@@ -9,10 +9,10 @@ post:
     The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the
     saved report. The server answers at once when something changes for this worker, or after waiting up to 10
     seconds without a change. The answer has two complete lists, reservations and stops, and one number, control,
-    that covers both. A claimed start is in neither list, unless it has to stop.
+    that covers both. A claimed instance is in neither list, unless it has to stop.
   requestBody:
     required: true
-    description: The worker's current state and starts.
+    description: The worker's current state and instances.
     content:
       application/json:
         schema: {$ref: ../schemas/WorkerReport.yaml}
@@ -20,7 +20,7 @@ post:
     '200':
       description: >-
         The worker's reservations, stops, and newest control number, or removed if the worker was removed. Empty
-        if a newer report replaced this one.
+        only if a newer report replaced this one.
       content:
         application/json:
           schema: {$ref: ../schemas/WorkerReportAnswer.yaml}

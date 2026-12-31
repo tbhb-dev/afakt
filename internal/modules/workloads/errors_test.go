@@ -106,9 +106,9 @@ func valueSentinels() []sentinel {
 		{workloads.ErrInvalidLabel, "invalid label change"},
 		{workloads.ErrNoLabel, "no such label"},
 		{workloads.ErrTooManyLabels, "too many labels"},
-		{workloads.ErrImageNotResolved, "the start's image has no digest"},
+		{workloads.ErrImageNotResolved, "the instance's image has no digest"},
 		{workloads.ErrHasWorkloads, "the worker still has workloads"},
-		{workloads.ErrClaimRefused, "the worker doesn't hold this start's claim"},
+		{workloads.ErrClaimRefused, "the worker doesn't hold this instance's claim"},
 		{workloads.ErrNameInUse, "worker name in use"},
 	}
 }

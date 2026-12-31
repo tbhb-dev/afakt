@@ -13,8 +13,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-func (member *testWorker) refusal(start, reason string, number int) workloads.Refusal {
-	claim := member.claim(start)
+func (member *testWorker) refusal(instance, reason string, number int) workloads.Refusal {
+	claim := member.claim(instance)
 	claim.Reservation = int64(max(number, 1))
 
 	return workloads.Refusal{Claim: claim, Reason: reason, Message: "no space\x1b[2J"}
@@ -36,18 +36,18 @@ func checkRefusals(t *testing.T, fixture reservations) {
 	checkRefusalBesideClaim(t, fixture)
 }
 
-// refuseTwice sends one refusal and then again, and expects the same start.
+// refuseTwice sends one refusal and then again, and expects the same instance.
 func (l reservations) refuseTwice(
 	ctx context.Context, t *testing.T, refusal workloads.Refusal,
-) workloads.Start {
+) workloads.Instance {
 	t.Helper()
 
 	must(t, l.records.Refuse(ctx, refusal))
-	first := l.read(ctx, t, refusal.StartID)
+	first := l.read(ctx, t, refusal.InstanceID)
 	must(t, l.second.Refuse(ctx, refusal))
 
-	if again := l.read(ctx, t, refusal.StartID); !reflect.DeepEqual(again, first) {
-		t.Errorf("a repeated refusal changed the start from %+v to %+v", first, again)
+	if again := l.read(ctx, t, refusal.InstanceID); !reflect.DeepEqual(again, first) {
+		t.Errorf("a repeated refusal changed the instance from %+v to %+v", first, again)
 	}
 
 	return first
@@ -58,10 +58,10 @@ func checkPermanentRefusal(t *testing.T, fixture reservations) {
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	start := fixture.reserved(ctx, t, mine)
+	instance := fixture.reserved(ctx, t, mine)
 
-	got := fixture.refuseTwice(ctx, t, mine.refusal(start, domain.ImageNotFound, claimNumber))
-	if got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeFailed ||
+	got := fixture.refuseTwice(ctx, t, mine.refusal(instance, domain.ImageNotFound, claimNumber))
+	if got.State != workloads.InstanceEnded || got.Outcome != workloads.OutcomeFailed ||
 		got.Reason != domain.ImageNotFound || got.RefusalReason != domain.ImageNotFound ||
 		got.Refusals != 0 || !got.RetryAfter.IsZero() ||
 		got.Stdout.State() != workloads.StreamEmpty {
@@ -69,7 +69,7 @@ func checkPermanentRefusal(t *testing.T, fixture reservations) {
 	}
 
 	if taken := fixture.room(ctx, t, mine); taken != 0 {
-		t.Errorf("a failed start takes %d rooms", taken)
+		t.Errorf("a failed instance takes %d rooms", taken)
 	}
 }
 
@@ -80,31 +80,31 @@ func checkPassingRefusal(t *testing.T, fixture reservations) {
 	mine := fixture.worker(t)
 
 	for _, reason := range []string{domain.DiskFull, "something-new"} {
-		start := fixture.reserved(ctx, t, mine)
-		before := fixture.read(ctx, t, start)
-		got := fixture.refuseTwice(ctx, t, mine.refusal(start, reason, claimNumber))
+		instance := fixture.reserved(ctx, t, mine)
+		before := fixture.read(ctx, t, instance)
+		got := fixture.refuseTwice(ctx, t, mine.refusal(instance, reason, claimNumber))
 
-		if got.State != workloads.StartWithdrawn || got.RefusalReason != reason ||
+		if got.State != workloads.InstanceWithdrawn || got.RefusalReason != reason ||
 			got.RefusedBy != mine.report.Name || got.RefusalMessage != "no space [2J" ||
 			got.Refusals != 1 || !near(got.RetryAfter, time.Minute) || !got.Age.Equal(before.Age) ||
 			got.Outcome != "" {
 			t.Errorf("%s: got %+v", reason, got)
 		}
 
-		checkWithdrawn(t, fixture, mine, start)
+		checkWithdrawn(t, fixture, mine, instance)
 	}
 }
 
-// checkWithdrawn expects that a withdrawn start takes no claim and no room.
-func checkWithdrawn(t *testing.T, fixture reservations, mine *testWorker, start string) {
+// checkWithdrawn expects that a withdrawn instance takes no claim and no room.
+func checkWithdrawn(t *testing.T, fixture reservations, mine *testWorker, instance string) {
 	t.Helper()
 
 	ctx := t.Context()
-	_, err := fixture.records.Claim(ctx, mine.claim(start))
+	_, err := fixture.records.Claim(ctx, mine.claim(instance))
 	wantError(t, err, workloads.ErrClaimRefused)
 
 	if taken := fixture.room(ctx, t, mine); taken != 0 {
-		t.Errorf("a withdrawn start takes %d rooms", taken)
+		t.Errorf("a withdrawn instance takes %d rooms", taken)
 	}
 }
 
@@ -115,16 +115,16 @@ func checkRetryDelays(t *testing.T, fixture reservations) {
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	start := fixture.start(ctx, t)
+	instance := fixture.instance(ctx, t)
 
 	for index, minutes := range []int{1, 2, 4, 8, 10, 10} {
 		number := index + 1
-		fixture.reserve(ctx, t, start, mine, number)
-		must(t, fixture.records.Refuse(ctx, mine.refusal(start, domain.DiskFull, number)))
-		got := fixture.read(ctx, t, start)
+		fixture.reserve(ctx, t, instance, mine, number)
+		must(t, fixture.records.Refuse(ctx, mine.refusal(instance, domain.DiskFull, number)))
+		got := fixture.read(ctx, t, instance)
 
-		again, err := fixture.second.ReadStart(ctx, defaultProject,
-			fixture.parents[start], start)
+		again, err := fixture.second.ReadInstance(ctx, defaultProject,
+			fixture.parents[instance], instance)
 		must(t, err)
 
 		if got.Refusals != number || !near(got.RetryAfter, time.Duration(minutes)*time.Minute) ||
@@ -136,13 +136,13 @@ func checkRetryDelays(t *testing.T, fixture reservations) {
 	// A late refusal of an earlier reservation changes nothing.
 	const last, earlier = 7, 6
 
-	fixture.reserve(ctx, t, start, mine, last)
-	before := fixture.read(ctx, t, start)
-	wantError(t, fixture.records.Refuse(ctx, mine.refusal(start, domain.ImageNotFound, earlier)),
+	fixture.reserve(ctx, t, instance, mine, last)
+	before := fixture.read(ctx, t, instance)
+	wantError(t, fixture.records.Refuse(ctx, mine.refusal(instance, domain.ImageNotFound, earlier)),
 		workloads.ErrClaimRefused)
 
-	if after := fixture.read(ctx, t, start); !reflect.DeepEqual(after, before) {
-		t.Errorf("an old refusal changed the start to %+v", after)
+	if after := fixture.read(ctx, t, instance); !reflect.DeepEqual(after, before) {
+		t.Errorf("an old refusal changed the instance to %+v", after)
 	}
 }
 
@@ -154,42 +154,42 @@ func checkRefusalBesideClaim(t *testing.T, fixture reservations) {
 
 	// The claim is first: the refusal changes nothing.
 	for _, reason := range []string{domain.DiskFull, domain.ImageNotFound} {
-		start := fixture.reserved(ctx, t, mine)
-		claimWith(t, fixture.records, mine.claim(start))
-		before := fixture.read(ctx, t, start)
+		instance := fixture.reserved(ctx, t, mine)
+		claimWith(t, fixture.records, mine.claim(instance))
+		before := fixture.read(ctx, t, instance)
 
-		wantError(t, fixture.records.Refuse(ctx, mine.refusal(start, reason, claimNumber)),
+		wantError(t, fixture.records.Refuse(ctx, mine.refusal(instance, reason, claimNumber)),
 			workloads.ErrClaimRefused)
 
-		if after := fixture.read(ctx, t, start); !reflect.DeepEqual(after, before) {
+		if after := fixture.read(ctx, t, instance); !reflect.DeepEqual(after, before) {
 			t.Errorf("%s after a claim: %+v", reason, after)
 		}
 	}
 
 	// The refusal is first: the claim gets nothing to boot with.
-	start := fixture.reserved(ctx, t, mine)
-	must(t, fixture.records.Refuse(ctx, mine.refusal(start, domain.DiskFull, claimNumber)))
+	instance := fixture.reserved(ctx, t, mine)
+	must(t, fixture.records.Refuse(ctx, mine.refusal(instance, domain.DiskFull, claimNumber)))
 
-	_, err := fixture.records.Claim(ctx, mine.claim(start))
+	_, err := fixture.records.Claim(ctx, mine.claim(instance))
 	wantError(t, err, workloads.ErrClaimRefused)
 
-	start = fixture.reserved(ctx, t, mine)
-	must(t, fixture.records.Refuse(ctx, mine.refusal(start, domain.ImageNotFound, claimNumber)))
+	instance = fixture.reserved(ctx, t, mine)
+	must(t, fixture.records.Refuse(ctx, mine.refusal(instance, domain.ImageNotFound, claimNumber)))
 
-	if answer := claimWith(t, fixture.records, mine.claim(start)); answer.Ended == nil {
-		t.Errorf("a claim after the start failed: %+v", answer)
+	if answer := claimWith(t, fixture.records, mine.claim(instance)); answer.Ended == nil {
+		t.Errorf("a claim after the instance failed: %+v", answer)
 	}
 
 	// Both at once: exactly one of them takes.
 	for range 10 {
-		start = fixture.reserved(ctx, t, mine)
+		instance = fixture.reserved(ctx, t, mine)
 		refused := make(chan error, 1)
 
 		go func() {
-			refused <- fixture.second.Refuse(ctx, mine.refusal(start, domain.DiskFull, claimNumber))
+			refused <- fixture.second.Refuse(ctx, mine.refusal(instance, domain.DiskFull, claimNumber))
 		}()
 
-		_, claimErr := fixture.records.Claim(ctx, mine.claim(start))
+		_, claimErr := fixture.records.Claim(ctx, mine.claim(instance))
 		refuseErr := <-refused
 
 		if (claimErr == nil) == (refuseErr == nil) {

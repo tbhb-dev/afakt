@@ -101,7 +101,7 @@ func TestLabel(t *testing.T) {
 
 // checkAnswer fails the test unless the answer is the worker as it is now, at the
 // revision that a next change needs.
-func checkAnswer(t *testing.T, got app.Worker, rows *table) {
+func checkAnswer(t *testing.T, got workloads.Worker, rows *table) {
 	t.Helper()
 
 	if got.Revision != rows.row.Revision || !maps.Equal(got.UserLabels, rows.row.UserLabels) ||
