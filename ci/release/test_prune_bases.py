@@ -63,6 +63,7 @@ class Registry:
     """
 
     def __init__(self) -> None:
+        self.package = "base-alpine"
         self.versions: dict[int, dict] = {}
         self.indexes: dict[str, list[dict]] = {}
         self.layers: dict[str, list[dict]] = {}
@@ -96,6 +97,8 @@ class Registry:
         return answer
 
     def answer(self, args: tuple[str, ...]) -> str | None:
+        # The constants name base-alpine, whichever package the registry has.
+        args = tuple(arg.replace(self.package, "base-alpine") for arg in args)
         if args == COMMITS:
             ages = self.commits.items()
             now = self.now.timestamp()
@@ -159,7 +162,7 @@ class Registry:
 
     def prune(self, *args: str) -> list[int]:
         """Run the script and return what it deleted."""
-        sys.argv = ["prune_bases.py", "base-alpine", *args]
+        sys.argv = ["prune_bases.py", self.package, *args]
         self.deleted = []
         prune_bases.main()
         return self.deleted
@@ -291,6 +294,17 @@ def test_pinned_next_image_stays_under_ceiling(registry: Registry) -> None:
         registry.weigh(platform, 10)
     assert registry.prune() == old_next
     assert set(registry.versions) == {*pinned_next, *new_next}
+
+
+def test_the_newest_and_a_pinned_next_hyperv_image_stay(registry: Registry) -> None:
+    registry.package = "vm-base-hyperv-amd64"
+    today = registry.publish(10, 40, "latest", registry.tag(10, 40))
+    pinned_next = registry.publish(20, 39, f"next-{registry.tag(20, 39)}")
+    old_next = registry.publish(30, 38, f"next-{registry.tag(30, 38)}")
+    new_next = registry.publish(40, 37, "next", f"next-{registry.tag(40, 37)}")
+    registry.answers[PIN_FILE] = digest(20)
+    assert registry.prune() == old_next
+    assert set(registry.versions) == {*today, *pinned_next, *new_next}
 
 
 def test_a_running_publication_loses_nothing(registry: Registry) -> None:

@@ -21,7 +21,7 @@ type reportStore interface {
 }
 
 // ReportService registers workers, refreshes their reports, and tells them which
-// starts to prepare or stop, on the server that holds the database lock.
+// instances to prepare or stop, on the server that holds the database lock.
 type ReportService struct {
 	store   reportStore
 	version string
@@ -55,12 +55,12 @@ func NewReportService(d Deps, version string) *ReportService {
 	}
 }
 
-// StopStart asks a start of a workload to stop, with grace between TERM and
+// StopInstance asks an instance of a workload to stop, with grace between TERM and
 // KILL, and wakes the open report of its worker. It's safe to repeat.
-func (s *ReportService) StopStart(
-	ctx context.Context, projectID, workloadID, startID string, grace time.Duration,
+func (s *ReportService) StopInstance(
+	ctx context.Context, projectID, workloadID, instanceID string, grace time.Duration,
 ) error {
-	notice, err := stopStart(ctx, s.store, stopKeys{projectID, workloadID, startID}, grace)
+	notice, err := stopInstance(ctx, s.store, stopKeys{projectID, workloadID, instanceID}, grace)
 	if err != nil {
 		return err
 	}
@@ -123,12 +123,12 @@ func (s *ReportService) Answer(
 			return nil
 		}
 
-		open, err := s.store.OpenStarts(ctx, report.ID)
+		open, err := s.store.OpenInstances(ctx, report.ID)
 		if err != nil {
 			return errors.Join(err)
 		}
 
-		answer.Control, answer.Stops = worker.Control, domain.AnswerStops(open, report.Starts)
+		answer.Control, answer.Stops = worker.Control, domain.AnswerStops(open, report.Instances)
 		answer.Reserved = domain.AnswerOffers(open)
 
 		return nil
@@ -147,7 +147,7 @@ func (s *ReportService) Answer(
 }
 
 // save keeps the newest report of a live worker, including its name, and what it
-// says about the worker's starts, in one transaction. It fails with
+// says about the worker's instances, in one transaction. It fails with
 // [workloads.ErrRemoved] for a removed worker.
 func (s *ReportService) save(ctx context.Context, report workloads.Report) error {
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
@@ -168,28 +168,28 @@ func (s *ReportService) save(ctx context.Context, report workloads.Report) error
 			return err
 		}
 
-		return s.applyStarts(ctx, report)
+		return s.applyInstances(ctx, report)
 	})
 
 	return errors.Join(err)
 }
 
-// applyStarts writes what a new report says about the worker's starts. The caller
+// applyInstances writes what a new report says about the worker's instances. The caller
 // holds the worker's row. It locks their workloads in the order of their IDs,
 // whatever the order of the report's entries.
-func (s *ReportService) applyStarts(ctx context.Context, report workloads.Report) error {
-	entries := make(map[string][]workloads.StartReport, len(report.Starts))
-	for _, entry := range report.Starts {
+func (s *ReportService) applyInstances(ctx context.Context, report workloads.Report) error {
+	entries := make(map[string][]workloads.InstanceReport, len(report.Instances))
+	for _, entry := range report.Instances {
 		entries[entry.ID] = append(entries[entry.ID], entry)
 	}
 
-	open, err := s.store.OpenStarts(ctx, report.ID)
+	open, err := s.store.OpenInstances(ctx, report.ID)
 	if err != nil {
 		return err
 	}
 
-	for _, start := range open {
-		err = s.applyStart(ctx, report, start, entries[start.ID])
+	for _, instance := range open {
+		err = s.applyInstance(ctx, report, instance, entries[instance.ID])
 		if err != nil {
 			return err
 		}
@@ -198,20 +198,20 @@ func (s *ReportService) applyStarts(ctx context.Context, report workloads.Report
 	return nil
 }
 
-// applyStart writes what the report's entries say about one start. A claimed
-// start that a complete report leaves out is lost.
-func (s *ReportService) applyStart(
-	ctx context.Context, report workloads.Report, start domain.StartRecord,
-	entries []workloads.StartReport,
+// applyInstance writes what the report's entries say about one instance. A claimed
+// instance that a complete report leaves out is lost.
+func (s *ReportService) applyInstance(
+	ctx context.Context, report workloads.Report, instance domain.InstanceRecord,
+	entries []workloads.InstanceReport,
 ) error {
-	lost := len(entries) == 0 && domain.CoveredBy(start, report)
+	lost := len(entries) == 0 && domain.CoveredBy(instance, report)
 	if len(entries) == 0 && !lost {
 		return nil
 	}
 
-	workload, err := s.store.LockWorkload(ctx, start.WorkloadID)
+	workload, err := s.store.LockWorkload(ctx, instance.WorkloadID)
 	if err == nil {
-		start, err = s.store.LockStart(ctx, start.ID)
+		instance, err = s.store.LockInstance(ctx, instance.ID)
 	}
 
 	if err != nil {
@@ -219,33 +219,33 @@ func (s *ReportService) applyStart(
 	}
 
 	if lost {
-		ended, changed := domain.End(start, domain.Lost(""), time.Now())
+		ended, changed := domain.End(instance, domain.Lost(""), time.Now())
 		if !changed {
 			return nil
 		}
 
-		return saveStart(ctx, s.store, workload, ended)
+		return saveInstance(ctx, s.store, workload, ended)
 	}
 
-	return s.applyEntries(ctx, workload, start, entries)
+	return s.applyEntries(ctx, workload, instance, entries)
 }
 
 func (s *ReportService) applyEntries(
-	ctx context.Context, workload workloads.WorkloadRecord, start domain.StartRecord,
-	entries []workloads.StartReport,
+	ctx context.Context, workload workloads.WorkloadRecord, instance domain.InstanceRecord,
+	entries []workloads.InstanceReport,
 ) error {
 	for _, entry := range entries {
-		after, changed := domain.ApplyEntry(start, entry, time.Now())
+		after, changed := domain.ApplyEntry(instance, entry, time.Now())
 		if changed {
-			start = after
+			instance = after
 
-			err := s.saveEntry(ctx, start)
+			err := s.saveEntry(ctx, instance)
 			if err != nil {
 				return err
 			}
 		}
 
-		ran, runs := domain.RunWorkload(workload, start, entry)
+		ran, runs := domain.RunWorkload(workload, instance, entry)
 		if runs {
 			workload = ran
 
@@ -260,13 +260,13 @@ func (s *ReportService) applyEntries(
 }
 
 // saveEntry writes what an entry changes. The progress of a preparation isn't a
-// change that a reader of the start sees, so it leaves the revision alone.
-func (s *ReportService) saveEntry(ctx context.Context, start domain.StartRecord) error {
-	if start.State == workloads.StartReserved {
-		return errors.Join(s.store.SaveProgress(ctx, start))
+// change that a reader of the instance sees, so it leaves the revision alone.
+func (s *ReportService) saveEntry(ctx context.Context, instance domain.InstanceRecord) error {
+	if instance.State == workloads.InstanceReserved {
+		return errors.Join(s.store.SaveProgress(ctx, instance))
 	}
 
-	return errors.Join(s.store.SaveStart(ctx, start))
+	return errors.Join(s.store.SaveInstance(ctx, instance))
 }
 
 // known returns the newest control number that the worker knows of. A report

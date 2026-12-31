@@ -14,10 +14,10 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// preparing is the report's entry of a reserved start with this progress.
-func preparing(start string, progress int64) workloads.StartReport {
-	return workloads.StartReport{
-		ID:          start,
+// preparing is the report's entry of a reserved instance with this progress.
+func preparing(instance string, progress int64) workloads.InstanceReport {
+	return workloads.InstanceReport{
+		ID:          instance,
 		Reservation: claimNumber,
 		Phase:       workloads.PhasePreparing,
 		StartedAt:   time.Time{},
@@ -34,24 +34,28 @@ func (l reservations) sweep(ctx context.Context, t *testing.T, ahead time.Durati
 	must(t, l.records.WithdrawStale(ctx, now, time.Time{}))
 }
 
-func (l reservations) state(ctx context.Context, t *testing.T, start string) workloads.StartState {
+func (l reservations) state(
+	ctx context.Context,
+	t *testing.T,
+	instance string,
+) workloads.InstanceState {
 	t.Helper()
 
-	return l.read(ctx, t, start).State
+	return l.read(ctx, t, instance).State
 }
 
-// ago moves a time of a start into the past.
+// ago moves a time of an instance into the past.
 func (l reservations) ago(
-	ctx context.Context, t *testing.T, column, start string, age time.Duration,
+	ctx context.Context, t *testing.T, column, instance string, age time.Duration,
 ) {
 	t.Helper()
 
 	statements := map[string]string{
-		"reserved_at":   "UPDATE workload_starts SET reserved_at=$2 WHERE id=$1",
-		"progressed_at": "UPDATE workload_starts SET progressed_at=$2 WHERE id=$1",
+		"reserved_at":   "UPDATE workload_instances SET reserved_at=$2 WHERE id=$1",
+		"progressed_at": "UPDATE workload_instances SET progressed_at=$2 WHERE id=$1",
 	}
 
-	_, err := l.database.ExecContext(ctx, statements[column], l.key("workload_start", start),
+	_, err := l.database.ExecContext(ctx, statements[column], l.key("workload_instance", instance),
 		l.instant(time.Now().Add(-age)))
 	must(t, err)
 }
@@ -69,8 +73,8 @@ func checkStale(t *testing.T, fixture reservations) {
 	checkUnlisted(t, fixture)
 }
 
-// Silence takes back a reservation and counts nothing against the start. A
-// claimed start keeps its room however long its worker is silent.
+// Silence takes back a reservation and counts nothing against the instance. A
+// claimed instance keeps its room however long its worker is silent.
 func checkSilence(t *testing.T, fixture reservations) {
 	t.Helper()
 
@@ -78,13 +82,13 @@ func checkSilence(t *testing.T, fixture reservations) {
 	mine := fixture.worker(t)
 	claimed := fixture.reserved(ctx, t, mine)
 	claimWith(t, fixture.records, mine.claim(claimed))
-	start := fixture.reserved(ctx, t, mine)
+	instance := fixture.reserved(ctx, t, mine)
 
 	const soon = 20 * time.Second
 
 	fixture.sweep(ctx, t, soon)
 
-	if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
+	if got := fixture.state(ctx, t, instance); got != workloads.InstanceReserved {
 		t.Fatalf("after 20 seconds: %s", got)
 	}
 
@@ -92,40 +96,41 @@ func checkSilence(t *testing.T, fixture reservations) {
 	later := time.Now().Add(time.Hour)
 	must(t, fixture.records.WithdrawStale(ctx, later, later))
 
-	if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
+	if got := fixture.state(ctx, t, instance); got != workloads.InstanceReserved {
 		t.Errorf("right after a restart: %s", got)
 	}
 
 	fixture.sweep(ctx, t, time.Hour)
-	got := fixture.read(ctx, t, start)
+	got := fixture.read(ctx, t, instance)
 
-	if got.State != workloads.StartWithdrawn || got.Refusals != 0 || !got.RetryAfter.IsZero() ||
+	if got.State != workloads.InstanceWithdrawn || got.Refusals != 0 || !got.RetryAfter.IsZero() ||
 		got.RefusalReason != "" {
 		t.Errorf("after silence: %+v", got)
 	}
 
-	if state := fixture.state(ctx, t, claimed); state != workloads.StartClaimed {
-		t.Errorf("silence ended a claimed start: %s", state)
+	if state := fixture.state(ctx, t, claimed); state != workloads.InstanceClaimed {
+		t.Errorf("silence ended a claimed instance: %s", state)
 	}
 
-	checkStoppedPreparation(t, fixture, mine, start)
+	checkStoppedPreparation(t, fixture, mine, instance)
 	fixture.force(ctx, t, mine)
 }
 
-// The next answer tells the worker to stop the preparation of a withdrawn start.
+// The next answer tells the worker to stop the preparation of a withdrawn instance.
 func checkStoppedPreparation(
-	t *testing.T, fixture reservations, mine *testWorker, start string,
+	t *testing.T, fixture reservations, mine *testWorker, instance string,
 ) {
 	t.Helper()
 
 	ctx := t.Context()
-	report := mine.next(preparing(start, 1))
+	report := mine.next(preparing(instance, 1))
 	must(t, fixture.records.SaveWorkerReport(ctx, report))
 
 	answer, err := fixture.records.ReportAnswer(ctx, report)
 	must(t, err)
 
-	if len(answer.Stops) != 1 || answer.Stops[0].StartID != start || !answer.Stops[0].Unknown {
+	if len(answer.Stops) != 1 || answer.Stops[0].InstanceID != instance ||
+		!answer.Stops[0].Unknown {
 		t.Errorf("got the stops %+v", answer.Stops)
 	}
 }
@@ -138,33 +143,33 @@ func checkProgress(t *testing.T, fixture reservations) {
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	start := fixture.reserved(ctx, t, mine)
-	fixture.send(ctx, t, mine, preparing(start, 1))
+	instance := fixture.reserved(ctx, t, mine)
+	fixture.send(ctx, t, mine, preparing(instance, 1))
 
 	// A count of bytes doesn't fit 32 bits.
 	const long, more = 3 * time.Minute, int64(1) << 33
 
 	for _, progress := range []int64{2, more} {
-		fixture.ago(ctx, t, "progressed_at", start, long)
-		fixture.send(ctx, t, mine, preparing(start, progress))
+		fixture.ago(ctx, t, "progressed_at", instance, long)
+		fixture.send(ctx, t, mine, preparing(instance, progress))
 		fixture.sweep(ctx, t, 0)
 
-		if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
+		if got := fixture.state(ctx, t, instance); got != workloads.InstanceReserved {
 			t.Fatalf("a preparation at %d: %s", progress, got)
 		}
 	}
 
 	// The repeated number comes last, so that nothing hides what it does.
 	for _, again := range []int64{2, more} {
-		fixture.ago(ctx, t, "progressed_at", start, long)
-		fixture.send(ctx, t, mine, preparing(start, again))
+		fixture.ago(ctx, t, "progressed_at", instance, long)
+		fixture.send(ctx, t, mine, preparing(instance, again))
 	}
 
 	fixture.sweep(ctx, t, 0)
 
-	for _, id := range []string{start} {
+	for _, id := range []string{instance} {
 		got := fixture.read(ctx, t, id)
-		if got.State != workloads.StartWithdrawn || got.Refusals != 1 ||
+		if got.State != workloads.InstanceWithdrawn || got.Refusals != 1 ||
 			got.RefusalReason != domain.NoProgress || got.RefusedBy != mine.report.Name ||
 			!near(got.RetryAfter, time.Minute) {
 			t.Errorf("a preparation without progress: %+v", got)
@@ -181,7 +186,7 @@ func checkReportBesideSweep(t *testing.T, fixture reservations) {
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	start := fixture.reserved(ctx, t, mine)
+	instance := fixture.reserved(ctx, t, mine)
 	now := time.Now().Add(time.Hour)
 
 	transaction, err := fixture.database.BeginTx(ctx, nil)
@@ -193,8 +198,12 @@ func checkReportBesideSweep(t *testing.T, fixture reservations) {
 		mine.key, fixture.instant(now))
 	must(t, err)
 
-	_, err = transaction.ExecContext(ctx, "UPDATE workload_starts SET reserved_at=$2 WHERE id=$1",
-		fixture.key("workload_start", start), fixture.instant(now))
+	_, err = transaction.ExecContext(
+		ctx,
+		"UPDATE workload_instances SET reserved_at=$2 WHERE id=$1",
+		fixture.key("workload_instance", instance),
+		fixture.instant(now),
+	)
 	must(t, err)
 
 	done := make(chan error, 1)
@@ -205,7 +214,7 @@ func checkReportBesideSweep(t *testing.T, fixture reservations) {
 	must(t, transaction.Commit())
 	must(t, <-done)
 
-	if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
+	if got := fixture.state(ctx, t, instance); got != workloads.InstanceReserved {
 		t.Errorf("the job missed a report: %s", got)
 	}
 
@@ -213,13 +222,13 @@ func checkReportBesideSweep(t *testing.T, fixture reservations) {
 }
 
 // A claim that arrives while the job looks keeps its room: the job reads the
-// start again under its locks before counting a failure.
+// instance again under its locks before counting a failure.
 func checkClaimBesideSweep(t *testing.T, fixture reservations) {
 	t.Helper()
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	start := fixture.reserved(ctx, t, mine)
+	instance := fixture.reserved(ctx, t, mine)
 	later := time.Now().Add(time.Hour)
 
 	transaction, err := fixture.database.BeginTx(ctx, nil)
@@ -227,7 +236,7 @@ func checkClaimBesideSweep(t *testing.T, fixture reservations) {
 
 	defer func() { _ = transaction.Rollback() }()
 
-	// The worker reports, so that only the state of the start protects it.
+	// The worker reports, so that only the state of the instance protects it.
 	_, err = transaction.ExecContext(ctx,
 		"UPDATE workers SET control_no=1, reported_at=$2 WHERE id=$1", mine.key,
 		fixture.instant(later))
@@ -239,22 +248,22 @@ func checkClaimBesideSweep(t *testing.T, fixture reservations) {
 
 	<-time.After(reach)
 
-	_, err = transaction.ExecContext(ctx, claimStart, mine.key, claimNumber,
-		fixture.key("workload_start", start))
+	_, err = transaction.ExecContext(ctx, claimInstance, mine.key, claimNumber,
+		fixture.key("workload_instance", instance))
 	must(t, err)
 	must(t, transaction.Commit())
 	must(t, <-done)
 
-	got := fixture.read(ctx, t, start)
+	got := fixture.read(ctx, t, instance)
 
-	if got.State != workloads.StartClaimed || got.Refusals != 0 {
-		t.Errorf("the job took a claimed start: %+v", got)
+	if got.State != workloads.InstanceClaimed || got.Refusals != 0 {
+		t.Errorf("the job took a claimed instance: %+v", got)
 	}
 
 	fixture.force(ctx, t, mine)
 }
 
-// A report takes the locks of its starts' workloads in the order of their IDs,
+// A report takes the locks of its instances' workloads in the order of their IDs,
 // whatever the order of its entries, and also for the ones that it leaves out.
 // Only SQLite can record the order of the writes, which follow the locks.
 func checkLockOrder(t *testing.T, fixture reservations) {
@@ -262,41 +271,40 @@ func checkLockOrder(t *testing.T, fixture reservations) {
 
 	ctx := t.Context()
 
-	if probe := startPrefix + "1"; fixture.key("workload_start", probe) != probe {
+	if probe := instancePrefix + "1"; fixture.key("workload_instance", probe) != probe {
 		return
 	}
 
 	mine := fixture.worker(t)
 
-	starts := []string{fixture.start(ctx, t), fixture.start(ctx, t), fixture.start(ctx, t)}
+	instances := []string{
+		fixture.instance(ctx, t),
+		fixture.instance(ctx, t),
+		fixture.instance(ctx, t),
+	}
 
 	// The report lists the first claim and the preparation, and leaves the
 	// middle claim out.
-	slices.SortFunc(starts, func(a, b string) int {
+	slices.SortFunc(instances, func(a, b string) int {
 		return strings.Compare(fixture.parents[a], fixture.parents[b])
 	})
-	fixture.reserve(ctx, t, starts[0], mine, claimNumber)
-	claimWith(t, fixture.records, mine.claim(starts[0]))
-	fixture.reserve(ctx, t, starts[1], mine, claimNumber)
-	receipt := claimWith(t, fixture.records, mine.claim(starts[1])).Receipt
-	fixture.reserve(ctx, t, starts[2], mine, claimNumber)
+	fixture.reserve(ctx, t, instances[0], mine, claimNumber)
+	claimWith(t, fixture.records, mine.claim(instances[0]))
+	fixture.reserve(ctx, t, instances[1], mine, claimNumber)
+	receipt := claimWith(t, fixture.records, mine.claim(instances[1])).Receipt
+	fixture.reserve(ctx, t, instances[2], mine, claimNumber)
 
 	execute(t, fixture.database, "CREATE TABLE written (number INTEGER PRIMARY KEY, id TEXT)")
 	execute(t, fixture.database, `CREATE TRIGGER note AFTER UPDATE OF progressed_at, ended_at
-		ON workload_starts BEGIN INSERT INTO written (id) VALUES (NEW.workload_id); END`)
+		ON workload_instances BEGIN INSERT INTO written (id) VALUES (NEW.workload_id); END`)
 	t.Cleanup(func() {
 		_, err := fixture.database.ExecContext(context.Background(), "DROP TRIGGER note")
 		must(t, err)
 	})
 
 	mine.report.Control, mine.report.Complete = &receipt.Control, true
-	fixture.send(
-		ctx,
-		t,
-		mine,
-		preparing(starts[2], 1),
-		running(starts[0], workloads.PhaseRunning, time.Now()),
-	)
+	fixture.send(ctx, t, mine, preparing(instances[2], 1),
+		running(instances[0], workloads.PhaseRunning, time.Now()))
 
 	rows, err := fixture.database.QueryContext(ctx, "SELECT id FROM written ORDER BY number")
 	must(t, err)
@@ -315,7 +323,7 @@ func checkLockOrder(t *testing.T, fixture reservations) {
 	must(t, rows.Err())
 
 	want := []string{
-		fixture.parents[starts[0]], fixture.parents[starts[1]], fixture.parents[starts[2]],
+		fixture.parents[instances[0]], fixture.parents[instances[1]], fixture.parents[instances[2]],
 	}
 	if !slices.Equal(written, want) {
 		t.Errorf("wrote the workloads %v, want %v", written, want)
@@ -329,13 +337,13 @@ func checkUnlisted(t *testing.T, fixture reservations) {
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	start := fixture.reserved(ctx, t, mine)
-	fixture.ago(ctx, t, "reserved_at", start, workloads.PrepareLimit+time.Second)
+	instance := fixture.reserved(ctx, t, mine)
+	fixture.ago(ctx, t, "reserved_at", instance, workloads.PrepareLimit+time.Second)
 
 	fixture.sweep(ctx, t, 0)
 
-	got := fixture.read(ctx, t, start)
-	if got.State != workloads.StartWithdrawn || got.Refusals != 1 ||
+	got := fixture.read(ctx, t, instance)
+	if got.State != workloads.InstanceWithdrawn || got.Refusals != 1 ||
 		got.RefusalReason != domain.NoProgress || !near(got.RetryAfter, time.Minute) {
 		t.Fatalf("an unlisted reservation: %+v", got)
 	}

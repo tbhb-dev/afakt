@@ -120,6 +120,6 @@ That departs from the standard's [path validation](https://github.com/spiffe/spi
 
 ### A guest and a new authority
 
-**A running guest never gets a new bundle.** It needs the authority only when it dials, and that's at the boot, after a resume, or after a broken connection. If the authority has changed by then, the check fails, and the instance starts again from its disks with new files. In a planned change, only instances that are older than 90 days can meet that.
+**A running guest never gets a new bundle.** It needs the authority only when it dials, and that's at the boot, after a resume, or after a broken connection. If the authority has changed by then, the check fails, and the workload gets a new instance from its disks, with new files. In a planned change, only instances that are older than 90 days can meet that.
 
 The guest's API doesn't need a route for it.

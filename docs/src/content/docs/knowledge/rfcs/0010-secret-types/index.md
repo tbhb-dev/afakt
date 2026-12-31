@@ -1,7 +1,7 @@
 ---
 type: RFC
 title: Secret types with a schema and a generator
-description: Proposes structured data for each secret, a JSON Schema for each type in api/, generators, a rework of the provider interface, and one command for every type.
+description: Structured data for each secret, a JSON Schema for each type in api/, generators, a rework of the provider interface, and one command for every type.
 x-afakt-id: 01mb1vj55mew2b09ca51xaj90e
 x-afakt-label: RFC-0010
 x-afakt-rfc-status: approved
@@ -19,7 +19,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-Today a secret has one value, which is a string of bytes. That fits a token. It doesn't fit the key of a GitHub App, which needs the App's ID beside it, or an SSH key, whose public half a person has to copy to GitHub.
+A secret with one value, a string of bytes, fits a token. It doesn't fit the key of a GitHub App, which needs the App's ID beside it, or an SSH key, whose public half a person has to copy to GitHub.
 
 1. **A secret gets `data`, a structured object,** in place of `value`.
 2. **Each type has a JSON Schema for its `data`,** in `api/` with the other schemas. It also marks the fields that afakt may show, such as a public key.
@@ -37,7 +37,7 @@ The operator decided these points:
 - Secret types have one good provider interface.
 - Names follow [the conventions of the Kubernetes API](https://github.com/kubernetes/community/blob/48e09ee386966b817f332c6299ff524be475b277/contributors/devel/sig-architecture/api-conventions.md), such as `appID` for a field and `GitSigning` for a value.
 
-The operator approved the rest with this RFC. **afakt hasn't built any of it.**
+The operator approved the rest with this RFC. **afakt has built a part of it.** A secret has `data`, and each type has a schema in `api/` and a provider. The server can hand a `github-token` to the part of it that runs workloads. Public and computed fields, generators in the server, and options of the command from the schema aren't built.
 
 ## Two examples
 

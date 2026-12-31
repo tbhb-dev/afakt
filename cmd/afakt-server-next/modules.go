@@ -16,18 +16,22 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
+	agentsapi "go.tbhb.dev/afakt/internal/httpapi/agents"
 	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
-	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/agents"
+	agentsserver "go.tbhb.dev/afakt/internal/modules/agents/afaktserver"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/github"
 	githubserver "go.tbhb.dev/afakt/internal/modules/github/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/models"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	projectsserver "go.tbhb.dev/afakt/internal/modules/projects/afaktserver"
 	secretsactions "go.tbhb.dev/afakt/internal/modules/secrets/actions"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
@@ -57,6 +61,7 @@ type moduleDeps struct {
 	github        github.Config
 	folder        string
 	home          string
+	version       string
 }
 
 // moduleStarter starts a module before listeners open. When a later start fails,
@@ -72,6 +77,9 @@ type moduleHooks struct {
 	starts      []moduleStarter
 	runners     []runnerFunc
 	linkStreams []string
+	linkWatches []string //exhaustruct:optional
+	// apiLimits has the API routes whose bodies can be over the usual limit.
+	apiLimits map[string]int64 //exhaustruct:optional
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -89,6 +97,7 @@ func defaultModules() moduleSet {
 			modelsserver.Migrations(),
 			workloadsserver.Migrations(),
 			forgeserver.Migrations(),
+			agentsserver.Migrations(),
 		},
 		register: registerModules,
 	}
@@ -96,14 +105,21 @@ func defaultModules() moduleSet {
 
 // registerModules builds and registers every module of afakt-server-next.
 func registerModules(deps moduleDeps) (moduleHooks, error) {
+	_, hooks, err := wireModules(deps)
+
+	return hooks, err
+}
+
+// wireModules is [registerModules] that also returns the module a test calls.
+func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 	projectsMod, err := buildProjectsAndForge(deps.db)
 	if err != nil {
-		return moduleHooks{}, err
+		return nil, moduleHooks{}, err
 	}
 
 	secretsMod, err := buildSecretsModule(deps)
 	if err != nil {
-		return moduleHooks{}, err
+		return nil, moduleHooks{}, err
 	}
 
 	modelsMod, err := modelsserver.New(modelsserver.Deps{
@@ -113,17 +129,12 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		Log:       deps.log.With("module", "models"),
 	})
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build models module: %w", err)
+		return nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
 	}
 
 	err = registerAPIRoutes(deps.log, deps.apiMux, secretsMod, modelsMod)
 	if err != nil {
-		return moduleHooks{}, err
-	}
-
-	err = registerWorkloadRoutes(deps.log, deps.db, deps.apiMux)
-	if err != nil {
-		return moduleHooks{}, err
+		return nil, moduleHooks{}, err
 	}
 
 	modelsMod.RegisterHTTP(deps.linkMux)
@@ -139,10 +150,20 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 
 	err = registerGitHub(&hooks, deps)
 	if err != nil {
-		return moduleHooks{}, err
+		return nil, moduleHooks{}, err
 	}
 
-	return hooks, nil
+	workloadsMod, err := registerWorkloads(deps, secretsMod.ForWorkloads(), &hooks)
+	if err != nil {
+		return nil, moduleHooks{}, err
+	}
+
+	err = registerAgents(deps, modelsMod.Facade(), agentWorkloads{workloadsMod}, &hooks)
+	if err != nil {
+		return nil, moduleHooks{}, err
+	}
+
+	return secretsMod, hooks, nil
 }
 
 // buildProjectsAndForge builds projects, and forge, which looks its projects up there.
@@ -238,17 +259,50 @@ func registerAPIRoutes(
 	return nil
 }
 
-func registerWorkloadRoutes(log *slog.Logger, db *database.DB, mux *http.ServeMux) error {
-	workloads := workloadsserver.New(db, projects.DefaultID)
+// agentWorkloads is what agents needs of the module of workloads.
+type agentWorkloads struct{ *workloadsserver.Module }
 
-	handler, err := workloadapi.New(
-		workloadapi.Deps{Workloads: workloads, Log: log.With("api", "workloads")},
-	)
-	if err != nil {
-		return fmt.Errorf("build workload routes: %w", err)
+// CreateWorkload refuses a workload with an input, because workloads can't give one to
+// its main process yet. So no launch runs until it can.
+func (a agentWorkloads) CreateWorkload(
+	ctx context.Context, request workloads.CreateWorkloadRequest, input []byte,
+) (workloads.WorkloadRecord, error) {
+	if len(input) > 0 {
+		return workloads.WorkloadRecord{}, agents.ErrWorkloadInputUnsupported
 	}
 
-	handler.RegisterHTTP(mux)
+	return a.Module.CreateWorkload(ctx, request)
+}
+
+// registerAgents wires the module of agents: its routes on the API's socket, and its
+// workflow on the server's worker.
+func registerAgents(
+	deps moduleDeps, profiles models.ProfileManager, work agentWorkloads, hooks *moduleHooks,
+) error {
+	log := deps.log.With("module", "agents")
+
+	module, err := agentsserver.New(agentsserver.Deps{
+		DB: deps.db.For("agents"), Temporal: deps.temporal, TaskQueue: serverQueue,
+		Profiles: profiles, Workloads: work, ProjectID: projects.DefaultID, Log: log,
+	})
+	if err != nil {
+		return fmt.Errorf("build agents module: %w", err)
+	}
+
+	handler, err := agentsapi.New(agentsapi.Deps{Log: log, Launches: module})
+	if err != nil {
+		return fmt.Errorf("build agents routes: %w", err)
+	}
+
+	handler.RegisterHTTP(deps.apiMux)
+	module.RegisterTemporal(deps.registry)
+
+	if hooks.apiLimits == nil {
+		hooks.apiLimits = make(map[string]int64)
+	}
+
+	hooks.apiLimits[agentsapi.SubmitRoute] = agentsapi.MaxLaunch
+	hooks.runners = append(hooks.runners, module.Run)
 
 	return nil
 }
@@ -264,9 +318,13 @@ type program struct {
 	starts      []moduleStarter
 	modules     []runnerFunc
 	linkStreams []string
+	linkWatches []string
+	apiLimits   map[string]int64
 }
 
-func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet) (*program, error) {
+func build(
+	log *slog.Logger, cfg serverConfig, version string, conn connections, mods moduleSet,
+) (*program, error) {
 	// The data folder lock keeps a second server off this NATS store directory.
 	bus, err := nats.Start(filepath.Join(cfg.dataDir, natsDirName))
 	if err != nil {
@@ -298,6 +356,7 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 			github:        cfg.github,
 			folder:        cfg.dataDir,
 			home:          home,
+			version:       version,
 		})
 		if err != nil {
 			bus.Stop()
@@ -314,5 +373,7 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 		starts:      hooks.starts,
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
+		linkWatches: hooks.linkWatches,
+		apiLimits:   hooks.apiLimits,
 	}, nil
 }

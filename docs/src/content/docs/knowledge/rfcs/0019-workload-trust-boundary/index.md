@@ -4,7 +4,7 @@ title: The trust boundary of a workload
 description: Secures the boundary between a hostile guest and afakt-workload with its proxy. Says how a credential gets to the proxy, and lists the whole attack surface.
 x-afakt-id: 01mb38ej1mfq7tnh1fczm3abbh
 x-afakt-label: RFC-0019
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T10:38:04Z"
@@ -48,13 +48,15 @@ The operator decided on 2026-12-30:
 - An entry can have a [placeholder](../0009-credential-brokering/rules.md#placeholders). An answer that repeats the credential still goes to the program, and the proxy [redacts it](../0009-credential-brokering/requests.md#answers). People can [set the limits](denial-of-service.md#limits-of-a-workload).
 - Fewer parts are better.
 
-The work starts with [one small version](steps.md#the-first-version), and everything else can come later. Private clones went through the server in an older decision, which this replaces. `githubPersonalAccessToken` also covers GitHub's API now. RFC-0009's other decisions still apply. No credential that the proxy adds enters the guest. Callers write `credentials`, and one proxy brokers for all services. Limits to paths apply to each credential, and an `http` secret has a fixed list of host names. Each connection to the server uses HTTP/2 with Transport Layer Security (TLS). As before, the operator trusts [their computers and every account on them](../../engineering/security/assumptions/trusted-computers.md).
+**In [trials of this design](steps.md#trials), a compromised proxy also connected to services on the host's loopback.** On Linux, it did so directly, and on Windows through the server socket that the supervisor passes on. On macOS, it didn't, with the profile whose last rule refuses loopback. The built-in Temporal is one of those services.
 
-**Everything else in these pages is a proposal.** Nobody has built any of it.
+The work starts with [one small version](steps.md#the-first-version), and everything else can come later. Private clones went through the server in an older decision, which this replaces. `githubPersonalAccessToken` also covers GitHub's API now. RFC-0009's other decisions still apply. afakt doesn't put a credential that the proxy adds into the guest. Callers write `credentials`, and one proxy brokers for all services. Limits to paths apply to each credential, apart from [GitHub's API with a stored token](../0009-credential-brokering/rules.md#githubs-api). An `http` secret has a fixed list of host names. Each connection to the server uses HTTP/2 with Transport Layer Security (TLS). As before, the operator trusts [their computers and every account on them](../../engineering/security/assumptions/trusted-computers.md).
+
+**The operator approved the rest of these pages with this RFC,** apart from the [open choices](#first-version), and each part of it works only after somebody has built its step.
 
 ## First version
 
-**The [first version](steps.md#the-first-version) is as small as possible:** an agent in a workload calls GitHub's API with a brokered personal access token. The operator decided that. A generated placeholder lets `gh` start. Right after this version come the placeholder check, limits that people can set, and redaction. The sandbox, more checks of addresses, encrypted connections, renewal, network rules, and Windows come later. These pages describe the later steps too.
+**The [first version](steps.md#the-first-version) is as small as possible:** an agent in a workload calls GitHub's API with a brokered personal access token. The operator decided that. A generated placeholder lets `gh` start. Right after this version come the encrypted connections, then a proxy that starts the containers itself, and then its sandbox. That order is the operator's decision. Only after the sandbox come the placeholder check, limits that people can set, redaction, more checks of addresses, renewal, and network rules. Windows is in every step, beside Linux and macOS, and a step only counts once it works on all three. These pages describe the later steps too.
 
 **The approval of this RFC includes the [new text of `confined-reader`](compromised-proxy.md#the-new-requirement),** an approved requirement. These other choices are proposals, and each one comes up with its own step:
 

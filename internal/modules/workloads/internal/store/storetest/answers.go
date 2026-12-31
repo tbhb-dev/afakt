@@ -14,14 +14,14 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-// answer saves the worker's next report with these starts, and returns what the
+// answer saves the worker's next report with these instances, and returns what the
 // server answers to it.
 func (l *lifecycle) answer(ctx context.Context, t *testing.T, member *testWorker,
-	starts ...workloads.StartReport,
+	instances ...workloads.InstanceReport,
 ) workloads.Answer {
 	t.Helper()
 
-	l.send(ctx, t, member, starts...)
+	l.send(ctx, t, member, instances...)
 
 	answer, err := l.records.ReportAnswer(ctx, member.report)
 	must(t, err)
@@ -29,15 +29,15 @@ func (l *lifecycle) answer(ctx context.Context, t *testing.T, member *testWorker
 	return answer
 }
 
-// entry is the report of a start with the reservation that claimNumber gave.
-func entry(start string) workloads.StartReport {
-	return running(start, workloads.PhaseRunning, time.Time{})
+// entry is the report of an instance with the reservation that claimNumber gave.
+func entry(instance string) workloads.InstanceReport {
+	return running(instance, workloads.PhaseRunning, time.Time{})
 }
 
 // unknownStop is the stop of an entry that the server doesn't know.
-func unknownStop(start string, reservation int64) workloads.Stop {
+func unknownStop(instance string, reservation int64) workloads.Stop {
 	return workloads.Stop{
-		StartID: start, Reservation: reservation, Number: 0, Reason: "unknown",
+		InstanceID: instance, Reservation: reservation, Number: 0, Reason: "unknown",
 		Grace: workloads.DefaultTerminationGrace, Unknown: true,
 	}
 }
@@ -58,7 +58,7 @@ func checkPendingStops(t *testing.T, fixture *lifecycle) {
 	mine, other := fixture.worker(t), fixture.worker(t)
 
 	if got := fixture.answer(ctx, t, mine); got.Control != 0 || got.Stops != nil {
-		t.Errorf("a worker without starts got %+v", got)
+		t.Errorf("a worker without instances got %+v", got)
 	}
 
 	first, second := fixture.claimed(ctx, t, mine), fixture.claimed(ctx, t, mine)
@@ -78,21 +78,21 @@ func checkPendingStops(t *testing.T, fixture *lifecycle) {
 		Reserved: nil,
 	}
 	for _, stopped := range []struct {
-		start string
-		grace time.Duration
+		instance string
+		grace    time.Duration
 	}{{first, time.Second}, {second, time.Minute}} {
 		want.Stops = append(want.Stops, workloads.Stop{
-			StartID: stopped.start, Reservation: claimNumber,
+			InstanceID: stopped.instance, Reservation: claimNumber,
 			Number: want.Control - 1 + int64(len(want.Stops)), Reason: "user-request",
 			Grace: stopped.grace, Unknown: false,
 		})
 	}
 
-	// The stops stay, whether the worker lists the starts or not, also after an
+	// The stops stay, whether the worker lists the instances or not, also after an
 	// outcome.
 	must(t, fixture.record(ctx, mine.claim(first), exited(0)))
 
-	for _, entries := range [][]workloads.StartReport{nil, {entry(first), entry(second)}, nil} {
+	for _, entries := range [][]workloads.InstanceReport{nil, {entry(first), entry(second)}, nil} {
 		got := fixture.answer(ctx, t, mine, entries...)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
@@ -102,7 +102,7 @@ func checkPendingStops(t *testing.T, fixture *lifecycle) {
 	must(t, fixture.end(ctx, mine.claim(first), exited(0)))
 
 	got := fixture.answer(ctx, t, mine)
-	if len(got.Stops) != 1 || got.Stops[0].StartID != second {
+	if len(got.Stops) != 1 || got.Stops[0].InstanceID != second {
 		t.Errorf("after the end: %+v", got)
 	}
 
@@ -145,13 +145,13 @@ func checkUnknownEntries(t *testing.T, fixture *lifecycle) {
 	ctx := t.Context()
 	mine, other := fixture.worker(t), fixture.worker(t)
 	held, ended := fixture.claimed(ctx, t, mine), fixture.claimed(ctx, t, mine)
-	theirs, waiting := fixture.claimed(ctx, t, other), fixture.start(ctx, t)
-	reserved, withdrawn := fixture.start(ctx, t), fixture.start(ctx, t)
-	fixture.move(ctx, t, reserved, workloads.StartReserved, mine)
-	fixture.move(ctx, t, withdrawn, workloads.StartWithdrawn, mine)
+	theirs, waiting := fixture.claimed(ctx, t, other), fixture.instance(ctx, t)
+	reserved, withdrawn := fixture.instance(ctx, t), fixture.instance(ctx, t)
+	fixture.move(ctx, t, reserved, workloads.InstanceReserved, mine)
+	fixture.move(ctx, t, withdrawn, workloads.InstanceWithdrawn, mine)
 	must(t, fixture.end(ctx, mine.claim(ended), exited(0)))
 
-	absent := typeid.New("workload_start", time.Now(), idbytes.New())
+	absent := typeid.New("workload_instance", time.Now(), idbytes.New())
 	moved := entry(held)
 	moved.Reservation++
 
@@ -167,7 +167,7 @@ func checkUnknownEntries(t *testing.T, fixture *lifecycle) {
 		t.Errorf("got %+v, want %+v", got.Stops, want)
 	}
 
-	// The other worker's start goes on.
+	// The other worker's instance goes on.
 	if got := fixture.answer(ctx, t, other, entry(theirs)); got.Stops != nil {
 		t.Errorf("the other worker got %+v", got.Stops)
 	}

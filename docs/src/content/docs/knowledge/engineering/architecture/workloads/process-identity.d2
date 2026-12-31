@@ -15,7 +15,9 @@ kernel -> kernel: hook stores the program\nand changes the address
 kernel -> agent: connection
 agent -> agent: find the program,\ncompute its hash
 agent -> proxy: CONNECT with Afakt-Process
-proxy -> supervisor: name, port, process
-supervisor -> supervisor: check the rules
-supervisor -> agent: connected, or refused
+proxy -> proxy: check the rules
+proxy -> supervisor: audit record's content
+supervisor -> proxy: stored
+proxy -> proxy: connect
+proxy -> agent: connected, or refused
 agent -> kernel: remember a refusal
