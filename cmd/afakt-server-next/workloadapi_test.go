@@ -755,6 +755,7 @@ func searchRecords(t *testing.T, server *testServer) {
 
 	// A record has no exported field, so an encoding of it would have none of its values.
 	records := fmt.Sprintf("%+v", server.records())
+
 	all := slices.Concat([]string{server.log.String(), records}, server.answers)
 	for _, record := range server.reissueRecords() {
 		all = append(all, strings.Join(record[:], " "))
