@@ -49,7 +49,7 @@ A `--name` is a label for people. Inside afakt, only the ID counts. A command al
 
 ## Identities
 
-Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/) ID. The trust domain is one name for the whole deployment, `example.com` in this table. An operator sets it once, and it never changes. Without a choice, it's the DNS name of the server. A deployment on one computer gets a generated name, and a test environment gets a name of its own.
+Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/) ID. The trust domain is one name for the whole deployment, `example.com` in this table. An operator sets it once, and it never changes. Without a choice, the server [makes one](../../../rfcs/0023-spiffe-identities/authority.md#trust-domain) from the deployment's saved ID, such as `01kd2y8m3zf5s9q7v4x6n0t1ab.afakt.internal`.
 
 | Party | ID | How it proves it |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 
 - **The supervisor and its proxy have one name and different rights.** A token is for one service, and the one for the workload API stays with the supervisor.
 - **afakt runs its own certificate authority.** It's part of the server, so a deployment doesn't need another service for it. It only serves afakt's own parties, and other programs can't get an identity from it. In its first version, [one key](../../../rfcs/0023-spiffe-identities/authority.md#one-key-and-no-intermediate) signs every certificate, and another one, only in the server's memory, signs the tokens.
-- **Certificates of the parties last an hour, and their tokens up to 15 minutes.** Their holders renew them before they end, as the [lifetimes](../../../rfcs/0023-spiffe-identities/lifecycle.md#lifetimes) say.
+- **Certificates of the parties last an hour, and their tokens up to 15 minutes.** Each one gets renewed before it ends. The supervisor renews everything of its workload, also what its proxy uses, and the server and a worker renew their own certificates, as the [lifetimes](../../../rfcs/0023-spiffe-identities/lifecycle.md#lifetimes) say.
 - **To join, a worker needs a worker token,** which works once, within five minutes. A person creates it on the server, and runs the printed command on the worker's computer. The worker sends a certificate request with it. The server takes the worker's ID from its own records, and ignores one in the request. A worker on the server's own machine joins in the same way. afakt plans [this join](../../../rfcs/0023-spiffe-identities/joining.md). Today, workers don't join a server.
 
 ### Audiences
@@ -92,21 +92,21 @@ The split into supervisor and proxy comes first, and then the identities, each s
 
 ### Tokens and certificate of a supervisor
 
-![The worker claims a start with its own certificate. For that, it gets a token for the workload API, the trust bundle, and two addresses, and passes them to afakt-workload with the control key. afakt-workload makes a key, and sends a certificate request with its token. The server returns the certificate of the workload, and the tokens for the proxy. Those and the key go on to afakt-workload-proxy. The guest boots with files that have the authorities and the workload's ID. Its agent connects to the proxy and checks the certificate that the proxy shows. Later, afakt-workload renews the tokens and the certificate.](./identity.d2)
+![The worker claims a start with its own certificate. For that, it gets a token for the workload API, the trust bundle, and two addresses, and passes them to afakt-workload with the control key. afakt-workload makes a key, and sends a certificate request with its token. The server returns the certificate of the workload, and the tokens for the proxy. Those, the key, the trust bundle, and the two addresses go on to afakt-workload-proxy. The guest boots with files that have the authorities and the workload's ID. Its agent connects to the proxy and checks the certificate that the proxy shows. Later, afakt-workload renews its token and the certificate after 40 to 60% of their lifetime, and a token of the proxy when less than 90 seconds are left. It passes what the proxy uses on to it.](./identity.d2)
 
 1. First, the worker claims the start. Its answer has a token for the workload API, the trust bundle, and the server's addresses.
 2. Through a pipe, the worker passes these and the control key to the supervisor. The token is never in an argument, a variable, or a file.
 3. With a new key, the supervisor sends a certificate request and its token. The server signs a certificate for the token's workload, and takes only the public key from the request.
-4. Next, the supervisor starts the proxy and passes it the certificate with its key, the trust bundle, and the tokens for the server. Then it deletes its own copy of the key.
-5. About halfway through their lifetimes, it renews the tokens and the certificate. It does that by itself for 24 hours at most, and then needs its worker again.
+4. Next, the supervisor starts the proxy and passes it the certificate with its key, the trust bundle, the addresses of the workload API and the REST API, and the tokens for the server. Then it deletes its own copy of the key.
+5. From then on, the supervisor renews everything. It renews the token for the workload API and the certificate after 40 to 60% of their lifetime, the certificate with a new key. A token of the proxy gets renewed when less than 90 seconds are left, or when the proxy needs one. The supervisor does that by itself for 24 hours at most, and then needs its worker again.
 
-Tokens for an instance go only to the worker that has claimed it. That way, a stolen worker certificate doesn't open the workloads of another host.
+Only the claim and `reissue`, which gets a supervisor a new token, go through the worker, and only through the one that has claimed the instance. The supervisor gets every later token from the server itself. That way, a stolen worker certificate doesn't open the workloads of another host.
 
 **A resume from memory continues the same boot with a new supervisor and proxy.** The saved memory has no token. Programs in the guest still trust the workload's authority of the boot. For that reason, its key waits in the encrypted file with the [saved memory](kept-files.md#saved-memory), and nowhere else. Until the guest checks a certificate of the server's authority, the keys of the guest-proxy connection wait there too. The new supervisor reads them once, and the worker deletes the file. These keys give a reader nothing that the memory itself doesn't.
 
 **When a supervisor gets a new worker,** it keeps its tokens, and refuses a worker with a lower run number. The server refuses a token of an instance with a lower [number](instances.md#counters).
 
-**After a long sleep, certificates and tokens have run out.** The worker has a lasting key in the keychain of the operating system, which it registered when it joined. With it, the worker gets a new certificate, and each supervisor then gets a new token through the worker. Removing the worker ends both.
+**After a long sleep, certificates and tokens have run out.** The worker has a lasting key, which it registered when it joined. It's in the keychain of the operating system. On Linux without a desktop and in containers, it's a file with mode `0600`. With it, the worker gets a new certificate, and each supervisor then gets a new token through the worker. Removing the worker ends both.
 
 ## Keys
 
@@ -114,8 +114,8 @@ Tokens for an instance go only to the worker that has claimed it. That way, a st
 | --- | --- | --- | --- | --- |
 | Control key, 32 random bytes | Worker | Workload configuration | The workload | Using the control socket |
 | Key of afakt's authority | Server | The server's secret store | 10 years | Signing certificates |
-| Token key | Server | The server's memory | 1 day, and its tokens work for an hour more | Signing tokens |
-| Lasting key of a worker | Worker | Keychain | Until somebody removes the worker | A new certificate after a sleep or a restart |
+| Token key | Server | The server's memory | 1 day, and its tokens work for an hour more. A restart of the server makes a new key, and the old tokens end at once | Signing tokens |
+| Lasting key of a worker | Worker | Keychain. On Linux without a desktop and in containers, a file with mode `0600` | Until somebody removes the worker | A new certificate after a sleep or a restart |
 | Certificate of a worker, and its key | Worker, and the server signs | The worker's memory | 1 hour | The worker API |
 | Token for the workload API | Server | Supervisor's memory | 15 minutes | Values of entries, and new tokens and certificates |
 | Tokens for the API and the models | Server | Supervisor's and proxy's memory | 5 minutes | Requests of one instance |
@@ -158,7 +158,7 @@ A model request, or another request to one of afakt's own services, goes to the 
 1. **Credentials from the guest don't count.** For internal names, the proxy removes `Authorization`, cookies, and API keys from the request. The gateway for models is the exception, because it [looks for its placeholder](network-credentials.md#a-model-request). A token that a person pasted into a workload can't act there.
 2. **The server checks every request by itself,** also on a connection that's already open. The identity says who asks, and not what they may do.
 3. **An unknown request fails.** It doesn't fall back to the rights of the supervisor or the worker.
-4. **The supervisor's own requests use a separate interface.** The proxy passes only model requests, signatures, and name lookups of the guest on to the server, and never a request for values. It doesn't have the supervisor's token. Before the tokens come, both processes use one socket. A guest that takes over a proxy without a sandbox has the rights of the user's account. With the claim, it could then pose as the supervisor.
+4. **The supervisor's own requests use a separate interface.** The proxy passes only model requests, signatures, and name lookups of the guest on to the server, and, for a workload with an `afaktAPI` entry, its requests to the REST API. It never passes on a request for values. It doesn't have the supervisor's token. Before the tokens come, both processes use one socket. A guest that takes over a proxy without a sandbox has the rights of the user's account. With the claim, it could then pose as the supervisor.
 
 ## Who may use a workload
 
