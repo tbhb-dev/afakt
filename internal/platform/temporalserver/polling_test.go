@@ -20,6 +20,18 @@ import (
 // Temporal sets the worker name of the whole process.
 const buildName = "v1.2.3"
 
+// stopOnce stops run at its first call.
+func stopOnce(t *testing.T, run temporalserver.Running) func() {
+	t.Helper()
+
+	return sync.OnceFunc(func() {
+		err := run.Stop()
+		if err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 // LastPoll counts only the poller with the identity, keeps its last time after
 // it has stopped, and fails while Temporal is away.
 func TestLastPoll(t *testing.T) {
@@ -33,7 +45,7 @@ func TestLastPoll(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stop := sync.OnceFunc(run.Stop)
+	stop := stopOnce(t, run)
 	defer stop()
 
 	const queue, identity = "workloads/worker_1", "worker_1"

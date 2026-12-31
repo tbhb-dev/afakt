@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -267,6 +268,47 @@ func TestFlagErrorFunc(t *testing.T) {
 	err := root.Execute()
 	if _, ok := errors.AsType[*cli.FlagError](err); !ok {
 		t.Fatalf("expected FlagError, got %T: %v", err, err)
+	}
+}
+
+// pflag repeats a wrong value in its error, and strconv repeats it in the cause. A value
+// can be a pasted token, so neither gets into ours.
+func TestFlagErrorHasNoValue(t *testing.T) {
+	t.Parallel()
+
+	const value = "a-pasted-token"
+
+	for _, test := range []struct{ arg, want string }{
+		{"--count=" + value, "invalid value for --count, which takes the type int"},
+		{"-c" + value, "invalid value for --count, which takes the type int"},
+		{"--all=" + value, "invalid value for --all, which takes the type bool"},
+		{"--address=" + value, "invalid value for --address, which takes an IP address"},
+		{"--name=" + value, "a name is short"},
+	} {
+		var address netip.Addr
+
+		root := new(cobra.Command)
+		root.Run = func(*cobra.Command, []string) {}
+		root.SilenceErrors, root.SilenceUsage = true, true
+		root.SetFlagErrorFunc(cli.FlagErrorFunc)
+		root.Flags().IntP("count", "c", 0, "")
+		root.Flags().Bool("all", false, "")
+		root.Flags().TextVar(&address, "address", netip.Addr{}, "an IP address")
+		root.Flags().Func("name", "", func(string) error {
+			return cli.NewCodeError("usage", "a name is short")
+		})
+		root.SetArgs([]string{test.arg})
+
+		err := root.Execute()
+		if err == nil || err.Error() != test.want {
+			t.Errorf("%s: %v", test.arg, err)
+		}
+
+		for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+			if strings.Contains(fmt.Sprintf("%v %#v", cause, cause), value) {
+				t.Errorf("%s: the value is in %T", test.arg, cause)
+			}
+		}
 	}
 }
 
