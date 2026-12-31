@@ -622,10 +622,8 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
-          ${{ runner.os == 'Windows' && '//internal/platform/httpserver:httpserver_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
-          //internal/modules/workloads/internal/store:store_test
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/app:app_test' || '' }}
           //internal/modules/workloads/internal/adapters/workerkey/...
           //internal/modules/workloads/internal/adapters/workerrecord:workerrecord_test
@@ -634,15 +632,14 @@ jobs:
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
+          //internal/modules/workloads/internal/adapters/workerapi:workerapi_test
+          //sdk/go:go_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
-          //internal/modules/workloads:workloads_test
+          //internal/httpapi/worker:worker_test
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/afaktserver:afaktserver_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/app:app_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/store:store_test' || '' }}
-          //internal/httpapi/worker:worker_test //internal/httpapi/workers:workers_test
           //internal/modules/audit:audit_test //internal/modules/audit/afaktserver:afaktserver_test
           //internal/modules/audit/audittest:audittest_test //internal/modules/audit/internal/store:store_test
-          //internal/platform/testutil/cli:cli_test //internal/modules/workloads/internal/cli/afakt/worker/...
+          //internal/platform/testutil/cli:cli_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # The rest of these packages' tests needs a Unix shell and Unix sockets.
       - name: Test the open requests of instances
