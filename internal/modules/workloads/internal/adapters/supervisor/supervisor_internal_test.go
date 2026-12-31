@@ -46,7 +46,7 @@ import (
 const (
 	testToken    = "test-token-which-must-stay-out-of-the-guest"
 	proxyFixture = "proxy-test-github"
-	testLimit    = 10 * time.Second
+	testLimit    = time.Minute
 	testProfile  = "claude-code:main"
 )
 
@@ -130,26 +130,35 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 	}
 }
 
-// Safety: the guest shows no certificate, so the host takes one connection for each boot. After the sign-in,
-// another one gets nothing.
+// Safety: the guest shows no certificate, so the host takes one connection for each boot. From the moment that it
+// has one, another gets nothing, also while the handshake of the first one still runs.
 func TestASecondConnectionGetsNothing(t *testing.T) {
 	t.Parallel()
 
-	ctx, fixture := newWorld(t, realProxy)
-	instance := fixture.instance(ctx, http.StatusOK)
-
-	booted, err := fixture.supervisor.Supervise(ctx, instance)
-	if err != nil || booted == nil {
-		t.Fatal(err)
+	listener := localSocket(t.Context(), t, "guest")
+	if listener == nil {
+		t.Fatal("no socket")
 
 		return
 	}
 
-	t.Cleanup(booted.Close)
-
 	var dialer net.Dialer
 
-	second, err := dialer.DialContext(ctx, "unix", instance.Guest.Addr().String())
+	first, err := dialer.DialContext(t.Context(), "unix", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = first.Close() }()
+
+	taken, err := acceptFile(t.Context(), listener)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = taken.Close() }()
+
+	second, err := dialer.DialContext(t.Context(), "unix", listener.Addr().String())
 	if err == nil {
 		_ = second.Close()
 

@@ -24,7 +24,10 @@ go_library(
 
 go_test(
     name = "bootfiles_test",
-    srcs = ["bootfiles_internal_test.go"],
+    srcs = [
+        "bootfiles_internal_test.go",
+        "bootfiles_unix_internal_test.go",
+    ],
     embed = [":bootfiles"],
     deps = [
         "//internal/guestclient",
