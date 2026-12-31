@@ -4,8 +4,8 @@
 package supervisor
 
 // The world of a test of the way to the server: the supervisor's code for it, a workload proxy in this process with a
-// stand-in for its model proxy, a server over real TLS on loopback, a network between the two that the test can break, a renewal of tokens, and clocks
-// that the test sets.
+// stand-in for its model proxy, a server over real TLS on loopback, a network between the two that the test can break,
+// a renewal of tokens, and clocks that the test sets.
 
 import (
 	"bytes"

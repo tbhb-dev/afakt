@@ -15,7 +15,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json/v2"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -92,6 +91,23 @@ func (s onlySite) Dial(ctx context.Context, _ string, _ uint16) (interface {
 	return tcp, nil
 }
 
+// document is the handover as the supervisor writes it on its proxy's standard input.
+type document struct {
+	WorkloadID       string       `json:"workloadId"`
+	LLMProfile       string       `json:"llmProfile"`
+	ServerSocket     string       `json:"serverSocket"`
+	HostCertificate  []byte       `json:"hostCertificate"`
+	HostKey          []byte       `json:"hostKey"`
+	GuestCertificate []byte       `json:"guestCertificate"`
+	Credentials      []credential `json:"credentials"`
+}
+
+type credential struct {
+	Name  string `json:"name"`
+	Kind  string `json:"kind"`
+	Token string `json:"token"`
+}
+
 // workloadWithAToken returns the proxy of the module workloads for a workload that has a token for GitHub, and whose
 // api.github.com is a stand-in that answers only a request with that token.
 func workloadWithAToken(t *testing.T) *workloadsproxy.Module {
@@ -107,7 +123,8 @@ func workloadWithAToken(t *testing.T) *workloadsproxy.Module {
 			}
 
 			_, _ = io.WriteString(writer, "authorized\n")
-		}))
+		},
+	))
 	site.TLS = new(tls.Config)
 	site.TLS.MinVersion, site.TLS.Certificates = tls.VersionTLS12, []tls.Certificate{identity}
 	site.StartTLS()
@@ -122,12 +139,12 @@ func workloadWithAToken(t *testing.T) *workloadsproxy.Module {
 	}
 
 	// What the supervisor gives its proxy. The keys of the link to the guest only have to be keys.
-	handover, err := json.Marshal(map[string]any{
-		"workloadId": "wl_1", "llmProfile": "claude-code:main", "serverSocket": "/nowhere/link.sock",
-		"hostCertificate": identity.Certificate[0], "hostKey": key,
-		"guestCertificate": identity.Certificate[0],
-		"credentials": []map[string]string{
-			{"name": "github", "kind": workloads.GitHubTokenKind, "token": githubToken},
+	handover, err := json.Marshal(document{
+		WorkloadID: "wl_1", LLMProfile: "claude-code:main", ServerSocket: "/nowhere/link.sock",
+		HostCertificate: identity.Certificate[0], HostKey: key,
+		GuestCertificate: identity.Certificate[0],
+		Credentials: []credential{
+			{Name: "github", Kind: workloads.GitHubTokenKind, Token: githubToken},
 		},
 	})
 	if err != nil {
@@ -174,13 +191,15 @@ func TestTheModelProxyAnswersTheHostOfACredential(t *testing.T) {
 	defer func() {
 		cancel()
 
-		if err := <-ran; err != nil {
+		err := <-ran
+		if err != nil {
 			t.Error(err)
 		}
 	}()
 
 	status, answer := programAsks(ctx, t, model)
-	if status != http.StatusOK || answer != "authorized\n" || strings.Contains(answer, githubToken) {
+	if status != http.StatusOK || answer != "authorized\n" ||
+		strings.Contains(answer, githubToken) {
 		t.Errorf("got %d and %q", status, answer)
 	}
 }
@@ -189,24 +208,13 @@ func TestTheModelProxyAnswersTheHostOfACredential(t *testing.T) {
 func programAsks(ctx context.Context, t *testing.T, model *modelsproxy.Module) (int, string) {
 	t.Helper()
 
-	roots := x509.NewCertPool()
-	if block, _ := pem.Decode(model.CertificatePEM()); block == nil ||
-		!roots.AppendCertsFromPEM(model.CertificatePEM()) {
-		t.Fatal("the proxy has no certificate of an authority")
-	}
-
-	conn, err := model.Dial(ctx, githubHost, 443)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	config := new(tls.Config)
-	config.RootCAs, config.ServerName, config.MinVersion = roots, githubHost, tls.VersionTLS13
-	secured := tls.Client(conn, config)
+	secured := connect(ctx, t, model)
 
 	defer func() { _ = secured.Close() }()
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+githubHost+"/user", nil)
+	request, err := http.NewRequestWithContext(
+		ctx, http.MethodGet, "https://"+githubHost+"/user", nil,
+	)
 	if err != nil || request == nil {
 		t.Fatal(err)
 
@@ -216,13 +224,7 @@ func programAsks(ctx context.Context, t *testing.T, model *modelsproxy.Module) (
 	request.Header.Set("Authorization", "Bearer placeholder")
 	request.Close = true
 
-	deadline, _ := ctx.Deadline()
-
-	err = secured.SetDeadline(deadline)
-	if err == nil {
-		err = request.Write(secured)
-	}
-
+	err = request.Write(secured)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,4 +244,33 @@ func programAsks(ctx context.Context, t *testing.T, model *modelsproxy.Module) (
 	}
 
 	return response.StatusCode, string(body)
+}
+
+// connect is a program's connection to api.github.com through the model proxy, until ctx's deadline.
+func connect(ctx context.Context, t *testing.T, model *modelsproxy.Module) *tls.Conn {
+	t.Helper()
+
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(model.CertificatePEM()) {
+		t.Fatal("the proxy has no certificate of an authority")
+	}
+
+	conn, err := model.Dial(ctx, githubHost, 443)
+	if err != nil || conn == nil {
+		t.Fatal(err)
+
+		return new(tls.Conn)
+	}
+
+	deadline, _ := ctx.Deadline()
+
+	err = conn.SetDeadline(deadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := new(tls.Config)
+	config.RootCAs, config.ServerName, config.MinVersion = roots, githubHost, tls.VersionTLS13
+
+	return tls.Client(conn, config)
 }

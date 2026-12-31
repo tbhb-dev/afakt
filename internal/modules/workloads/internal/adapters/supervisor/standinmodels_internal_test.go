@@ -12,6 +12,9 @@ import (
 	"net/http/httptest"
 )
 
+// certificatePEM is the type of a certificate's block.
+const certificatePEM = "CERTIFICATE"
+
 // standInModels takes the place of the model proxy of the module models, so that a test here runs one module (M42). It
 // ends the encryption of the connections to api.github.com alone, and has that host's handler answer them. It takes no
 // model request. It dials the site that it serves them on.
@@ -40,10 +43,10 @@ func newStandInModels(hosts map[string]http.Handler) (*standInModels, error) {
 	site.StartTLS()
 
 	return &standInModels{
-		fixtureDialer: fixtureDialer{address: site.Listener.Addr().String()},
-		site:          site,
+		address: site.Listener.Addr().String(),
+		site:    site,
 		authority: pem.EncodeToMemory(
-			&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: identity.Certificate[0]},
+			&pem.Block{Type: certificatePEM, Headers: nil, Bytes: identity.Certificate[0]},
 		),
 	}, nil
 }

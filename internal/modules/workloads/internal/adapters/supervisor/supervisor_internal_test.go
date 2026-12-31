@@ -779,7 +779,7 @@ func fixtureProxy(t *testing.T, dir string) string {
 	t.Cleanup(server.Close)
 
 	ca := pem.EncodeToMemory(
-		&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: server.Certificate().Raw},
+		&pem.Block{Type: certificatePEM, Headers: nil, Bytes: server.Certificate().Raw},
 	)
 	for name, data := range map[string][]byte{
 		"github.pem": ca, "github.addr": []byte(server.Listener.Addr().String()),
