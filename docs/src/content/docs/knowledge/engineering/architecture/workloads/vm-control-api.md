@@ -253,7 +253,7 @@ The names in the parameter tables below are complete, and an unknown one is an e
 | Method | Required |
 | --- | --- |
 | `syncClock` | `now` |
-| `workspace.hydrate` | `mode`, `devices`, `disksVersion` |
+| `workspace.hydrate` | `mode`, `devices`, `disks_version` |
 | `workspace.checkout` | `id`, `format`, `commit`, `size`, `tunnel` |
 | `extractChanges`, `workspace.archive`, `workspace.export` | `tunnel`, `limit` |
 | `workspaceDiff` | `tunnel`, `from` |
@@ -341,7 +341,7 @@ Before a launch, the worker gives the proxy the command of the launch, for `cont
 | --- | --- | --- |
 | `mode` | `fresh`, `empty`, `restart` | See below |
 | `devices` | A list | The disks: `role`, `identity`, and `bytes` |
-| `disksVersion` | Integer from 0 | The [version of the set of disks](instances.md#counters) |
+| `disks_version` | Integer from 0 | The value of the workload's [`disksVersion`](instances.md#counters) |
 | `start_commit` | 40 to 64 hex digits | The commit to check out. For `fresh` |
 | `start_ref` | String, up to 1,024 | The ref to fetch it from |
 | `fetch_refs` | Up to 64 strings of 1,024 | More refs that the launch needs |
@@ -353,14 +353,14 @@ A device's `role` is `scratch`, `workspace`, `home`, `volume`, `output`, or `inp
 | --- | --- | --- |
 | `fresh` | The first, with a repository | Mount. Fetch `start_ref` and any `fetch_refs`. Check out. With a credential, the fetch goes through the [forge proxy](network-credentials.md#git) |
 | `empty` | The first, without a repository | Mount. Nothing else |
-| `restart` (proposed) | A later one | Mount, and compare `disksVersion` with the one on the disks. Keep the lasting disks without formatting them. Skip the fetch and the setup script |
+| `restart` (proposed) | A later one | Mount, and compare `disks_version` with the one on the disks. Keep the lasting disks without formatting them. Skip the fetch and the setup script |
 
 No mode takes the bundle of a folder yet.
 
 1. The guest checks the devices, mounts them, fetches, and checks out.
-2. **Then it answers,** with `mounted` (the roles) and `disksVersion`.
+2. **Then it answers,** with `mounted` (the roles) and `disks_version`.
 3. After the answer, it runs the setup script, if one is due, and checks that no file under Git's control changed.
-4. It writes `hydrated.json`, with the `disksVersion`, and the commits if there's a repository, and sends `workspace.hydrated`.
+4. It writes `hydrated.json`, with the `disks_version`, and the commits if there's a repository, and sends `workspace.hydrated`.
 
 Without a repository, the guest only checks and mounts the disks in steps 1 to 3.
 
@@ -790,7 +790,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 ### Shutdown
 
-**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return the [`disksVersion`](instances.md#counters) that it wrote (proposed).
+**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return the `disks_version` that it wrote (proposed).
 
 - **The answer means that the files are safe.** All processes have ended, and the guest has synced and unmounted the disks. The guest then powers off, and the host ends the machine after 1 second at the latest.
 - **An error leaves the save unconfirmed,** because a disk couldn't be unmounted, a write failed, or a process was still there a second after `KILL`. The code is `-32603`, with the reason `save_failed`. The host ends the machine anyway.
