@@ -108,15 +108,15 @@ The new guest API detects [an incomplete connection report](../../faults/guest-c
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
 
-[A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim starts yet either. When they do, [a claimed start that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
+[A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim instances yet either. When they do, [a claimed instance that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
 
-The faults of a reserved start don't affect anyone yet, because no route creates or reserves a start:
+The faults of a reserved instance don't affect anyone yet, because no route creates or reserves an instance:
 
-- [A worker stops reporting while it holds a start](../../faults/worker-silent.md)
-- [A worker can't prepare a start](../../faults/worker-refuses-start.md)
+- [A worker stops reporting while it holds an instance](../../faults/worker-silent.md)
+- [A worker can't prepare an instance](../../faults/worker-refuses-start.md)
 - [A worker reports but takes no work](../../faults/worker-takes-no-work.md)
 
-When the server begins to place starts, decide again which of these needs an alarm. Until then, whoever reads a start sees why it waits.
+When the scheduler begins to place instances, decide again which of these needs an alarm. Until then, whoever reads an instance sees why it waits.
 
 [The guest can't check a repository out](../../faults/guest-checkout-fails.md): no host sends `workspace.checkout` yet. Once one does, whoever started the workload gets the error.
 
@@ -129,7 +129,7 @@ A [worker that can't read or save its ID](../../faults/worker-identity-unavailab
 - [A workspace can't get its first files](../../faults/repository-refused.md): the reason on the instance has it, once somebody builds the fill.
 - [The output of a workload is missing or invalid](../../faults/output-invalid.md), or [the file system of an output has damage](../../faults/output-file-system-damaged.md): whoever waits for the output gets the reason.
 - If [a worker loses an output](../../faults/output-lost.md), the output says so, and no alarm can bring the files back.
-- [The guest can't unpack an input](../../faults/input-unpack-fails.md): whoever creates the workload sees the failed start.
+- [The guest can't unpack an input](../../faults/input-unpack-fails.md): whoever creates the workload sees that the instance failed to start.
 - [The host with the newest disks doesn't come back](../../faults/newest-disks-host-gone.md): whether it needs an alarm is open until somebody builds that part.
 - [A workload waits after a quarantine](../../faults/quarantine-destroy-blocks-workload.md): nobody has decided on an alarm for it either.
 - [afakt can't restore saved memory](../../faults/saved-memory-restore-fails.md): the conversation goes on from its disks.
@@ -140,7 +140,7 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 
 - [A worker can't read a workload's folder](../../faults/worker-workload-folder-unread.md). It needs an alarm as soon as people can make such workloads: the worker then takes no work, and whoever waits can't tell why.
 - [A full disk refuses a record of a workload from the server](../../faults/worker-disk-full.md). The alarm for a full disk covers its cause.
-- [The server doesn't take the end of a start](../../faults/start-end-not-taken.md). The worker tries again, and a refusal needs an alarm once people can make such workloads.
+- [The server doesn't take the end of an instance](../../faults/start-end-not-taken.md). The worker tries again, and a refusal needs an alarm once people can make such workloads.
 
 The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
 

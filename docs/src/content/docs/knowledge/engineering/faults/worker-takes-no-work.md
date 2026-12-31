@@ -37,11 +37,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Recover | 2 | 1 | 2 | Reproduced | Real service, Stand in |
 
-A worker's reports arrive, but it doesn't start to prepare a reserved start. No route creates or reserves a start yet, and no worker polls a queue for workloads.
+A worker's reports arrive, but it doesn't start to prepare a reserved instance. No route creates or reserves an instance yet, and no worker polls a queue for workloads.
 
 ## Effect
 
-The start waits again, without a delay before its next try. The worker gets no further work while it has the mark. Severity is 2, because it costs time and no work.
+The instance waits again, without a delay before its next try. The worker gets no further work while it has the mark. Severity is 2, because it costs time and no work.
 
 ## Cause
 
@@ -71,4 +71,4 @@ Check the worker's connection to Temporal, and restart `afakt-worker` on that co
 
 ### Not built yet
 
-No scheduler gives the start to another worker.
+No scheduler places the instance on another worker.
