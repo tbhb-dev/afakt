@@ -122,6 +122,8 @@ sh_test(
         "vm-images.sh",
         "//internal/adapter/outbound/vmimage:hyperv/images.txt",
         "//internal/adapter/outbound/vmimage:images.txt",
+        "//internal/modules/workloads/internal/adapters/vmimage:hyperv/images.txt",
+        "//internal/modules/workloads/internal/adapters/vmimage:images.txt",
     ] + select({
         "@platforms//cpu:arm64": ["@cosign_linux_arm64//file"],
         "//conditions:default": ["@cosign_linux_amd64//file"],
