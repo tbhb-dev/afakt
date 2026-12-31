@@ -32,16 +32,7 @@ func (s *Store) CreateWorkload(
 	}
 
 	err = s.InTx(ctx, func(ctx context.Context) error {
-		input, err := s.referInput(ctx, project, workload.StdinContent)
-		if err != nil {
-			return err
-		}
-
-		err = s.writeOne(ctx, workloads.ErrWorkloadNameInUse, `INSERT INTO workloads
-			(id, project_id, name, spec, created_at, ttl, state, revision, stdin_workload_content_id)
-			VALUES ($1,$2,$3,$4,$5,$6,'waiting',1,$7) ON CONFLICT DO NOTHING RETURNING id`,
-			parent, project, database.Optional(workload.Name), string(workload.Spec),
-			s.db.TimeValue(workload.CreatedAt), int64(workload.TTL), input)
+		err := s.insertWorkload(ctx, parent, project, workload)
 		if err != nil {
 			return err
 		}
@@ -79,6 +70,22 @@ func (s *Store) CreateWorkload(
 	default:
 		return none, err
 	}
+}
+
+// insertWorkload writes the row of a new workload, with its reference to its input.
+func (s *Store) insertWorkload(
+	ctx context.Context, key, project string, workload workloads.WorkloadRecord,
+) error {
+	input, err := s.referInput(ctx, project, workload.StdinContent)
+	if err != nil {
+		return err
+	}
+
+	return s.writeOne(ctx, workloads.ErrWorkloadNameInUse, `INSERT INTO workloads
+		(id, project_id, name, spec, created_at, ttl, state, revision, stdin_workload_content_id)
+		VALUES ($1,$2,$3,$4,$5,$6,'waiting',1,$7) ON CONFLICT DO NOTHING RETURNING id`,
+		key, project, database.Optional(workload.Name), string(workload.Spec),
+		s.db.TimeValue(workload.CreatedAt), int64(workload.TTL), input)
 }
 
 // referInput returns the key of the input that a new workload refers to, once it

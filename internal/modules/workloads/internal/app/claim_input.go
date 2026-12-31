@@ -64,6 +64,13 @@ func (d *delivery) drop(ctx context.Context, instance workloads.Folder) {
 	d.work.start(ctx, "drop input "+instance.Dir,
 		func() error { return d.Folders.DropInput(ctx, instance) },
 		func(err error) {
-			d.log.WarnContext(ctx, "input not deleted", "instance", instance.InstanceID, "error", err)
+			d.log.WarnContext(
+				ctx,
+				"input not deleted",
+				"instance",
+				instance.InstanceID,
+				"error",
+				err,
+			)
 		})
 }

@@ -81,11 +81,11 @@ func newFakeServer() *fakeServer {
 		stopCtxLive:     false,
 		stoppedID:       "",
 		stoppedRun:      "",
-		inputErr:     nil,
-		inputEmpty:   false,
-		input:        "",
-		inputSize:    "",
-		inputDigest:  "",
+		inputErr:        nil,
+		inputEmpty:      false,
+		input:           "",
+		inputSize:       "",
+		inputDigest:     "",
 	}
 }
 
