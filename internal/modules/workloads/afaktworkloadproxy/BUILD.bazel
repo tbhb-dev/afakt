@@ -28,6 +28,7 @@ go_library(
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
         "//internal/platform/osdrivers/sockets",
+        "//internal/platform/serverlink",
     ],
 )
 
@@ -48,6 +49,7 @@ go_test(
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
+        "//internal/platform/serverlink",
         "//sdk/go/workloadproxy",
     ],
 )

@@ -91,6 +91,21 @@ func (r *reader) decode(ctx context.Context, chunk []byte, handle handler) (bool
 	return done, err
 }
 
+// drop takes the input that's there already, so that none of it answers a question. It
+// keeps the state of a paste or an escape sequence, and stops after 1 s in any case.
+func (r *reader) drop() {
+	for start := time.Now(); time.Since(start) < limit; {
+		count, err := r.read(r.fd, 0, r.buf[:])
+		if err != nil || count == 0 {
+			return
+		}
+
+		for _, char := range r.buf[:count] {
+			r.decoder.next(char)
+		}
+	}
+}
+
 // discard drops the input that is left after a prompt. It stops once no input
 // came for 300 ms and no paste or escape sequence is open, or on a read error, and
 // after 1 s in any case.

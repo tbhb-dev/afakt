@@ -18,6 +18,18 @@ type Record struct {
 
 	// A grant.
 	GrantID, Part, Purpose, LaunchID string
+
+	// Workers and their certificates, as RFC 0023 has them.
+	WorkerID, WorkerTokenID string
+	Name                    string // The worker's.
+	Address                 string // The caller's IP address.
+	KeySHA256               string // Of a worker's lasting public key, in hexadecimal.
+	Serial                  string // Of a certificate, in hexadecimal.
+
+	// A refusal has the rule that refused it, and how many refusals of the same rule
+	// and address it stands for.
+	Rule  string
+	Count uint64
 }
 
 // Entry is a record as the log gives it back, with the time of writing.
@@ -66,8 +78,9 @@ type Writer interface {
 	// HandOver, and the intent of an Act, can't commit while ctx carries an open
 	// transaction, so the store refuses them: log them before it.
 	//
-	// Refusals are not an Action.Kind; they are written after the refusal regardless
-	// of the action's kind, and if writing fails the request is refused anyway.
+	// Refusals are not an Action.Kind; a record with a Rule is one. They are written
+	// after the refusal regardless of the action's kind, as After is, and if writing
+	// fails the request is refused anyway.
 	Write(ctx context.Context, r Record) error
 }
 

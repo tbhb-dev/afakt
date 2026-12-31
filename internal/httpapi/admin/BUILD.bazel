@@ -1,0 +1,51 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+# The rule in api/defs.bzl reads the configuration, and writes gen.go.
+exports_files(
+    [
+        "gen.go",
+        "oapi.cfg.yaml",
+    ],
+    visibility = ["//api:__subpackages__"],
+)
+
+go_library(
+    name = "admin",
+    srcs = [
+        "admin.go",
+        "doc.go",
+        "gen.go",
+        "handler.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/httpapi/admin",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/platform/apiroute",
+        "//internal/platform/httpserver",
+        "//internal/platform/problemdetails",
+        "//sdk/go/admin",
+        "//vendor/github.com/oapi-codegen/runtime",
+    ],
+)
+
+go_test(
+    name = "admin_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":admin",
+        "//internal/modules/workloads",
+        "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/folders/folderstest",
+        "//internal/platform/problemdetails",
+        "//sdk/go",
+        "//sdk/go/admin",
+    ],
+)

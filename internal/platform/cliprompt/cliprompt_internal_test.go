@@ -28,6 +28,9 @@ const (
 
 	// endContext is a part that ends the context instead of typing.
 	endContext = ""
+	// The names of the two cases that many tables have.
+	interrupt  = "Ctrl+C"
+	serverGone = "server gone"
 )
 
 // console is a pseudo-terminal with a person at it.
@@ -226,11 +229,12 @@ func (c *console) asks(ask asking, stderr *os.File) <-chan error {
 }
 
 // start runs ask, and returns once the prompt is on the screen.
-func (c *console) start(t *testing.T, prompt string, ask asking) <-chan error {
+// before is what's on the screen already.
+func (c *console) start(t *testing.T, prompt string, ask asking, before ...string) <-chan error {
 	t.Helper()
 
 	done := c.asks(ask, c.terminal)
-	c.sees(t, "\x1b[?2004h"+prompt)
+	c.sees(t, strings.Join(before, "")+"\x1b[?2004h"+prompt)
 
 	return done
 }
@@ -287,14 +291,14 @@ func TestConfirm(t *testing.T) {
 		"more text":       {[]string{"yn\rmore\r"}, false, "y", nil},
 		"answers pasted":  {[]string{start + "y\r\n\x04" + end + "n"}, true, "n", nil},
 		"paste after yes": {[]string{"y" + start + "one\r", "two\r" + end}, false, "y", nil},
-		"Ctrl+C":          {[]string{"\x03"}, true, "", ErrCanceled},
+		interrupt:         {[]string{"\x03"}, true, "", ErrCanceled},
 		"Ctrl+D":          {[]string{"\x04"}, true, "", ErrCanceled},
 		"Ctrl+C in paste": {[]string{start + "one\r\x03", "two\r" + end}, true, "", ErrCanceled},
 		"Ctrl+C, kitty":   {[]string{"\x1b[99;5u"}, true, "", ErrCanceled},
 		"Ctrl+C, xterm":   {[]string{"\x1b[27;5;99~"}, true, "", ErrCanceled},
 		"Ctrl+D, kitty":   {[]string{"\x1b[100;5u"}, true, "", ErrCanceled},
 		"Ctrl+D, xterm":   {[]string{"\x1b[27;5;100~"}, true, "", ErrCanceled},
-		"server gone":     {[]string{start + "one\r", endContext, "two\r" + end}, true, "", errGone},
+		serverGone:        {[]string{start + "one\r", endContext, "two\r" + end}, true, "", errGone},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -316,6 +320,87 @@ func TestConfirm(t *testing.T) {
 
 			if len(test.parts) == 1 && took >= 900*time.Millisecond {
 				t.Errorf("took %v", took)
+			}
+		})
+	}
+}
+
+// Only y or Y answers Agree with yes. Any other key is no.
+func TestAgree(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		parts []string
+		shown string
+		want  error
+	}{
+		"yes":            {[]string{"y"}, "y", nil},
+		"capital yes":    {[]string{"Y"}, "y", nil},
+		"no":             {[]string{"n"}, "n", nil},
+		"empty":          {[]string{"\r"}, "n", nil},
+		"another key":    {[]string{"q"}, "n", nil},
+		"a word with y":  {[]string{"why\r"}, "n", nil},
+		"a space first":  {[]string{" y"}, "n", nil},
+		"an arrow first": {[]string{"\x1b[Ay"}, "y", nil},
+		"answers pasted": {[]string{start + "y\r\n" + end + "n"}, "n", nil},
+		interrupt:        {[]string{"\x03"}, "", ErrCanceled},
+		"Ctrl+D":         {[]string{"\x04"}, "", ErrCanceled},
+		serverGone:       {[]string{endContext}, "", errGone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			yes := false
+			ask := func(ctx context.Context, s *Session) error {
+				var err error
+
+				yes, err = s.Agree(ctx, question)
+
+				return err
+			}
+
+			_, err := trial(t, question+" [y/N] ", test.shown, test.parts, ask)
+			if !errors.Is(err, test.want) || yes != (test.shown == "y") {
+				t.Errorf("got %t, %v", yes, err)
+			}
+		})
+	}
+}
+
+// What somebody typed before the question shows doesn't answer it.
+func TestAgreeDropsTypedAhead(t *testing.T) {
+	t.Parallel()
+
+	for name, early := range map[string]string{"a line": "y\r", "a key": "y"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			person := openConsole(t)
+			check(t, await(t, person, person.types(early)))
+
+			// The terminal shows it before the question, so it has arrived.
+			echoed := strings.ReplaceAll(early, "\r", "\r\n")
+			person.sees(t, echoed)
+
+			yes := true
+			done := person.start(
+				t,
+				question+" [y/N] ",
+				func(ctx context.Context, s *Session) error {
+					var err error
+
+					yes, err = s.Agree(ctx, question)
+
+					return err
+				},
+				echoed,
+			)
+
+			check(t, await(t, person, person.types("n")))
+			check(t, await(t, person, done))
+
+			if yes {
+				t.Error("what was typed before the question answered it")
 			}
 		})
 	}
@@ -375,7 +460,7 @@ func TestPanic(t *testing.T) {
 	_, err := trial(t, question, "", []string{"x"}, func(ctx context.Context, s *Session) error {
 		defer func() { recovered = recover() }()
 
-		return s.run(ctx, question, func(key) (bool, error) {
+		return s.run(ctx, question, false, func(key) (bool, error) {
 			_, _ = io.WriteString(s.stderr, "\n") // As the message of the panic would.
 
 			panic("handler")

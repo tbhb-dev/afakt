@@ -135,6 +135,7 @@ func newRoot(t *testing.T, address string, process cli.Process, serverFlags stri
 		},
 		Process: process, Output: output,
 		ServerFlags: func() string { return serverFlags },
+		Worker:      nil, FolderVariable: "", Terminal: nil,
 	}))
 
 	return tree{command: root, output: output, process: process}
@@ -758,7 +759,7 @@ func TestMisspelledCommand(t *testing.T) {
 		ofTokens = `unknown command for "afakt worker token", which has these commands: ` +
 			"create, delete, list"
 		ofWorkers = `unknown command for "afakt worker", which has these commands: ` +
-			"cordon, label, list, remove, token, uncordon"
+			"cordon, join, label, list, remove, token, uncordon"
 	)
 
 	for line, want := range map[string]string{

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The server that a worker has joined.
+type: object
+additionalProperties: false
+required: [address, trustDomain]
+properties:
+  address:
+    description: Where the worker calls the server, such as https://worker-api.example.com:8443.
+    type: string
+    maxLength: 16384
+  trustDomain: {description: The trust domain of the server., type: string, maxLength: 255}
+  workerID: {description: The ID that the server gave the worker., type: string, maxLength: 128}
