@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package logs writes the output streams of a workload's first start.
+// Package logs writes the output streams of a workload's first instance.
 package logs
 
 import (
@@ -32,12 +32,12 @@ const (
 	maxDrops = 5
 )
 
-// OutputReader reads one output stream of a workload start.
+// OutputReader reads one output stream of a workload instance.
 type OutputReader interface {
 	// ReadWorkloadOutput leaves the body unread, so that an answer that breaks off still
 	// gives the bytes that arrived.
 	ReadWorkloadOutput(
-		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
 		stream workloads.ReadWorkloadOutputParamsStream, params *workloads.ReadWorkloadOutputParams,
 		editors ...workloads.RequestEditorFn,
 	) (*http.Response, error)
@@ -66,14 +66,14 @@ type Request struct {
 	Out, ErrOut  io.Writer
 }
 
-// Runner reads stdout and stderr of the workload's first start.
+// Runner reads stdout and stderr of the workload's first instance.
 type Runner func(context.Context, Server, Request) error
 
 // NewCmdLogs constructs the logs command.
 func NewCmdLogs(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "logs [--follow] ID", "Show workload output"
-	cmd.Long = "Write the stored standard output and standard error of a workload's first start " +
+	cmd.Long = "Write the stored standard output and standard error of a workload's first instance " +
 		"to standard output and standard error. With --follow, keep reading until both streams " +
 		"are Complete, Empty, or Missing. A terminal shows control characters, control " +
 		"sequences and characters that turn the direction of text as text, other than line " +
@@ -152,12 +152,12 @@ type streamReader struct {
 // drain reads until an answer has nothing more. The state is that of the whole stream, so
 // it doesn't say that the bytes read so far are all of them.
 func (s *streamReader) drain(
-	ctx context.Context, server OutputReader, workloadID, startID string, pause time.Duration,
+	ctx context.Context, server OutputReader, workloadID, instanceID string, pause time.Duration,
 ) (bool, error) {
 	progressed := false
 
 	for !s.done {
-		advanced, err := s.readOnce(ctx, server, workloadID, startID, pause)
+		advanced, err := s.readOnce(ctx, server, workloadID, instanceID, pause)
 		if err != nil {
 			return progressed, err
 		}
@@ -174,13 +174,13 @@ func (s *streamReader) drain(
 
 // readOnce reads one range, and reports whether there can be more to read right away.
 func (s *streamReader) readOnce(
-	ctx context.Context, server OutputReader, workloadID, startID string, pause time.Duration,
+	ctx context.Context, server OutputReader, workloadID, instanceID string, pause time.Duration,
 ) (bool, error) {
 	readCtx, cancel := context.WithTimeout(ctx, readLimit)
 	defer cancel()
 
 	resp, err := server.ReadWorkloadOutput(
-		readCtx, workloadID, startID, s.kind, &workloads.ReadWorkloadOutputParams{
+		readCtx, workloadID, instanceID, s.kind, &workloads.ReadWorkloadOutputParams{
 			Offset: strconv.FormatInt(s.offset, 10),
 			Size:   strconv.Itoa(maxChunk),
 		},
@@ -265,7 +265,7 @@ func (s *streamReader) updateState(state workloads.WorkloadOutputState, atEnd bo
 	s.done = atEnd && state != workloads.WorkloadOutputStateOpen
 }
 
-// Run reads stdout and stderr from the workload's first start.
+// Run reads stdout and stderr from the workload's first instance.
 func Run(ctx context.Context, server Server, request Request) error {
 	workloadResp, err := server.GetWorkloadWithResponse(ctx, request.ID)
 	if err != nil {
@@ -277,12 +277,12 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return serverfailure.AnswerError()
 	}
 
-	return Follow(ctx, server, found.Id, found.FirstStartID, request)
+	return Follow(ctx, server, found.Id, found.FirstInstanceID, request)
 }
 
-// Follow reads stdout and stderr from the given workload start.
+// Follow reads stdout and stderr from the given workload instance.
 func Follow(
-	ctx context.Context, server OutputReader, workloadID, startID string, request Request,
+	ctx context.Context, server OutputReader, workloadID, instanceID string, request Request,
 ) error {
 	stdout := &streamReader{
 		kind: workloads.ReadWorkloadOutputParamsStreamStdout, dst: request.Out,
@@ -293,7 +293,7 @@ func Follow(
 		offset: 0, drops: 0, done: false, missing: false,
 	}
 
-	err := followStreams(ctx, server, workloadID, startID, request, stdout, stderr)
+	err := followStreams(ctx, server, workloadID, instanceID, request, stdout, stderr)
 	if err != nil {
 		return err
 	}
@@ -306,7 +306,7 @@ func Follow(
 }
 
 func followStreams(
-	ctx context.Context, server OutputReader, workloadID, startID string, request Request,
+	ctx context.Context, server OutputReader, workloadID, instanceID string, request Request,
 	stdout, stderr *streamReader,
 ) error {
 	pollInterval := request.PollInterval
@@ -315,7 +315,7 @@ func followStreams(
 	}
 
 	for {
-		progressed, err := pollStreams(ctx, server, workloadID, startID, pollInterval,
+		progressed, err := pollStreams(ctx, server, workloadID, instanceID, pollInterval,
 			stdout, stderr)
 		if err != nil {
 			return err
@@ -337,15 +337,15 @@ func followStreams(
 }
 
 func pollStreams(
-	ctx context.Context, server OutputReader, workloadID, startID string, pause time.Duration,
+	ctx context.Context, server OutputReader, workloadID, instanceID string, pause time.Duration,
 	stdout, stderr *streamReader,
 ) (bool, error) {
-	outProgressed, err := stdout.drain(ctx, server, workloadID, startID, pause)
+	outProgressed, err := stdout.drain(ctx, server, workloadID, instanceID, pause)
 	if err != nil {
 		return false, err
 	}
 
-	errProgressed, err := stderr.drain(ctx, server, workloadID, startID, pause)
+	errProgressed, err := stderr.drain(ctx, server, workloadID, instanceID, pause)
 	if err != nil {
 		return false, err
 	}

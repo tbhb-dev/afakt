@@ -14,15 +14,15 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// nearWorker is a workload that names a worker itself or with its open start.
+// nearWorker is a workload that names a worker itself or with its open instance.
 type nearWorker struct {
 	held workloads.HeldWorkload
-	// has is [domain.HeldOn], and starts says that the open start is the worker's.
-	has, starts bool
+	// has is [domain.HeldOn], and instances says that the open instance is the worker's.
+	has, instances bool
 }
 
 // near returns, in the order of their IDs, the workloads that the server can have
-// on a worker or has a start of on it. One statement reads them at one moment.
+// on a worker or has an instance of on it. One statement reads them at one moment.
 func (s *Store) near(ctx context.Context, workerID string) ([]nearWorker, error) {
 	key, err := s.db.ID("worker", workerID)
 	if err != nil {
@@ -43,7 +43,7 @@ func (s *Store) near(ctx context.Context, workerID string) ([]nearWorker, error)
 		return err
 	}, `SELECT w.id, w.name, w.state, w.worker_id, o.state, o.worker_id
 		FROM workloads w
-		LEFT JOIN workload_starts o ON o.workload_id=w.id AND o.state<>'ended'
+		LEFT JOIN workload_instances o ON o.workload_id=w.id AND o.state<>'ended'
 		WHERE (w.worker_id=$1 AND w.ended_at IS NULL) OR o.worker_id=$1
 		ORDER BY w.id`, key)
 	if err != nil {
@@ -66,7 +66,7 @@ func (s *Store) scanNear(rows *sql.Rows, worker string) (nearWorker, error) {
 		return one, fmt.Errorf("read a workload of the worker: %w", err)
 	}
 
-	var keyErr, holderErr, startErr error
+	var keyErr, holderErr, instanceErr error
 
 	one.held = workloads.HeldWorkload{ID: "", Name: name.String, State: string(record.State)}
 	one.held.ID, keyErr = s.db.PublicID("workload", key)
@@ -75,21 +75,21 @@ func (s *Store) scanNear(rows *sql.Rows, worker string) (nearWorker, error) {
 		record.WorkerID, holderErr = s.db.PublicID("worker", holder.String)
 	}
 
-	var open *domain.StartRecord
+	var open *domain.InstanceRecord
 
 	if state.Valid {
-		open = new(domain.StartRecord)
-		open.State = workloads.StartState(state.String)
+		open = new(domain.InstanceRecord)
+		open.State = workloads.InstanceState(state.String)
 
 		if starting.Valid {
-			open.WorkerID, startErr = s.db.PublicID("worker", starting.String)
+			open.WorkerID, instanceErr = s.db.PublicID("worker", starting.String)
 		}
 	}
 
 	one.has = domain.HeldOn(record, open, worker)
-	one.starts = open != nil && open.WorkerID == worker
+	one.instances = open != nil && open.WorkerID == worker
 
-	return one, errors.Join(keyErr, holderErr, startErr)
+	return one, errors.Join(keyErr, holderErr, instanceErr)
 }
 
 // HeldWorkloads returns the workloads that the server has on a worker, as
@@ -125,7 +125,7 @@ func (s *Store) TouchedWorkloads(ctx context.Context, workerID string) ([]string
 	var ids []string
 
 	for _, one := range near {
-		if one.has || one.starts {
+		if one.has || one.instances {
 			ids = append(ids, one.held.ID)
 		}
 	}

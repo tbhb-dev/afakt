@@ -608,13 +608,23 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/driver/... //internal/platform/osdrivers/...
           //internal/modules/workloads/internal/osdrivers/...
+          //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
+          //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
+          //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
+      # A passing test shows no log, so this one asks for it: the log has each new
+      # program's answer and the archive's sizes. No shell is named, so Windows keeps
+      # the one of the other steps.
+      - name: Run each new program from the packed archive
+        timeout-minutes: 20
+        run: >-
+          bazel test --config=ci --test_output=all --test_arg=-test.v
+          --test_filter=TestNewProgramsOfArchive //test/e2e/bundle:bundle_test
       # The log shows that TestSchtasks ran against the real schtasks.exe.
       - name: Test the Task Scheduler driver with its log
         if: runner.os == 'Windows'
         timeout-minutes: 10
-        shell: pwsh
         run: >-
           bazel test --config=ci --nocache_test_results --test_output=all
           '--test_arg=-test.v' //internal/platform/osdrivers/service:service_test

@@ -14,7 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
 
-// recorder writes the host's records of one boot of a start from the server. Its
+// recorder writes the host's records of one boot of an instance from the server. Its
 // supervisor has one. Nothing that the guest says goes into them but the exit
 // code. A nil recorder writes nothing.
 type recorder struct {
@@ -50,27 +50,27 @@ func openRecords(plan *boot, dir string) error {
 	return err
 }
 
-// openRecorder returns the recorder of a boot of the start in the folder dir.
-// Nothing boots without a start to record.
+// openRecorder returns the recorder of a boot of the instance in the folder dir.
+// Nothing boots without an instance to record.
 func openRecorder(dir string) (*recorder, error) {
 	var record intent
 
-	found, err := readRecord(dir, startRecord, &record)
-	start := record.ManagedStart
+	found, err := readRecord(dir, instanceRecord, &record)
+	instance := record.ManagedInstance
 
 	if err == nil && !found {
-		err = errNoStart
+		err = errNoInstance
 	}
 
 	if err == nil && !record.valid() {
-		err = errBadStart
+		err = errBadInstance
 	}
 
 	if err != nil {
 		return nil, err
 	}
 
-	attempt, err := readAttempt(dir, start)
+	attempt, err := readAttempt(dir, instance)
 	if err != nil {
 		return nil, err
 	}
@@ -82,12 +82,12 @@ func openRecorder(dir string) (*recorder, error) {
 	return r, nil
 }
 
-// readAttempt reads the record of the boot of start, which names that boot.
-func readAttempt(dir string, start ManagedStart) (marked, error) {
+// readAttempt reads the record of the boot of instance, which names that boot.
+func readAttempt(dir string, instance ManagedInstance) (marked, error) {
 	var attempt marked
 
 	found, err := readRecord(dir, attemptRecord, &attempt)
-	if err == nil && (!found || attempt.ManagedStart != start || attempt.Boot == "") {
+	if err == nil && (!found || attempt.ManagedInstance != instance || attempt.Boot == "") {
 		err = errNoAttempt
 	}
 
@@ -101,7 +101,7 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		receipt workloads.Receipt
 	)
 	if r == nil {
-		return claim, receipt, errNoStart
+		return claim, receipt, errNoInstance
 	}
 
 	var received claimed
@@ -111,12 +111,12 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		return claim, receipt, err
 	}
 
-	if !found || received.ManagedStart != r.boot.ManagedStart || received.Ended != "" {
+	if !found || received.ManagedInstance != r.boot.ManagedInstance || received.Ended != "" {
 		return claim, receipt, errNotDue
 	}
 
 	claim = workloads.Claim{
-		StartID:     r.boot.Start,
+		InstanceID:  r.boot.Instance,
 		WorkerID:    r.worker,
 		Run:         received.Run,
 		Reservation: r.boot.Reservation,
@@ -184,7 +184,7 @@ func (r *recorder) exitedNow() {
 
 	select {
 	case <-r.orphaned:
-		end.orphaned = true // The start is lost with its worker.
+		end.orphaned = true // The instance is lost with its worker.
 	default:
 	}
 

@@ -20,7 +20,7 @@ func (s *Store) OutputPart(
 ) (*workloads.StoredPart, error) {
 	var none *workloads.StoredPart
 
-	start, err := s.db.ID("workload_start", part.StartID)
+	instance, err := s.db.ID("workload_instance", part.InstanceID)
 	if err != nil {
 		return none, err
 	}
@@ -31,8 +31,8 @@ func (s *Store) OutputPart(
 
 	err = s.scan(ctx, []any{&stored.Size, &stored.Digest},
 		`SELECT size, digest FROM workload_output_parts
-		WHERE start_id=$1 AND stream=$2 AND part_offset=$3`,
-		start, string(part.Stream), part.Offset)
+		WHERE instance_id=$1 AND stream=$2 AND part_offset=$3`,
+		instance, string(part.Stream), part.Offset)
 	if errors.Is(err, sql.ErrNoRows) {
 		return none, nil // The port answers nil without a part.
 	}
@@ -44,26 +44,26 @@ func (s *Store) OutputPart(
 	return &stored, nil
 }
 
-// OutputUsage counts what the part's start takes. Only writes that still have
+// OutputUsage counts what the part's instance takes. Only writes that still have
 // time at now count.
 func (s *Store) OutputUsage(
 	ctx context.Context, part workloads.OutputPart, now time.Time,
 ) (domain.OutputUsage, error) {
 	var usage domain.OutputUsage
 
-	start, err := s.db.ID("workload_start", part.StartID)
+	instance, err := s.db.ID("workload_instance", part.InstanceID)
 	if err != nil {
 		return usage, err
 	}
 
 	const totals = `SELECT
-		(SELECT count(*) FROM workload_output_parts WHERE start_id=$1 AND stream=$2),
-		(SELECT CAST(coalesce(sum(size), 0) AS bigint) FROM workload_output_parts WHERE start_id=$1),
+		(SELECT count(*) FROM workload_output_parts WHERE instance_id=$1 AND stream=$2),
+		(SELECT CAST(coalesce(sum(size), 0) AS bigint) FROM workload_output_parts WHERE instance_id=$1),
 		(SELECT coalesce(max(size), 0) FROM workload_content
-			WHERE start_id=$1 AND stream<>$2 AND state='writing' AND write_until>$3)`
+			WHERE instance_id=$1 AND stream<>$2 AND state='writing' AND write_until>$3)`
 
 	err = s.scan(ctx, []any{&usage.Parts, &usage.Stored, &usage.Writing}, totals,
-		start, string(part.Stream), s.db.TimeValue(now))
+		instance, string(part.Stream), s.db.TimeValue(now))
 	if err != nil {
 		return usage, fmt.Errorf("add up the output: %w", err)
 	}
@@ -71,21 +71,25 @@ func (s *Store) OutputUsage(
 	return usage, nil
 }
 
-// MarkOutputMissing records that a stream of a locked start misses something for
+// MarkOutputMissing records that a stream of a locked instance misses something for
 // good.
 func (s *Store) MarkOutputMissing(
-	ctx context.Context, startID string, stream workloads.Stream,
+	ctx context.Context, instanceID string, stream workloads.Stream,
 ) error {
-	start, err := s.db.ID("workload_start", startID)
+	instance, err := s.db.ID("workload_instance", instanceID)
 	if err != nil {
 		return err
 	}
 
-	err = s.exec(ctx, `INSERT INTO workload_outputs (start_id, stream, complete_size, is_missing)
+	err = s.exec(ctx, `INSERT INTO workload_outputs (instance_id, stream, complete_size, is_missing)
 		VALUES ($1, $2, 0, true)
-		ON CONFLICT (start_id, stream) DO UPDATE SET is_missing=true`, start, string(stream))
+		ON CONFLICT (instance_id, stream) DO UPDATE SET is_missing=true`, instance, string(stream))
 	if err == nil {
-		err = s.exec(ctx, "UPDATE workload_starts SET is_output_missing=true WHERE id=$1", start)
+		err = s.exec(
+			ctx,
+			"UPDATE workload_instances SET is_output_missing=true WHERE id=$1",
+			instance,
+		)
 	}
 
 	if err != nil {
@@ -100,26 +104,26 @@ func (s *Store) MarkOutputMissing(
 func (s *Store) AppendPart(
 	ctx context.Context, part workloads.OutputPart, contentID string,
 ) error {
-	start, startErr := s.db.ID("workload_start", part.StartID)
+	instance, instanceErr := s.db.ID("workload_instance", part.InstanceID)
 	content, contentErr := s.db.ID("workload_content", contentID)
 
-	err := errors.Join(startErr, contentErr)
+	err := errors.Join(instanceErr, contentErr)
 	if err != nil {
 		return err
 	}
 
 	// The stream's row comes first, because the part refers to it.
-	err = s.exec(ctx, `INSERT INTO workload_outputs (start_id, stream, complete_size, is_missing)
+	err = s.exec(ctx, `INSERT INTO workload_outputs (instance_id, stream, complete_size, is_missing)
 		VALUES ($1, $2, $3, false)
-		ON CONFLICT (start_id, stream) DO UPDATE SET complete_size=excluded.complete_size`,
-		start, string(part.Stream), part.Offset+part.Size)
+		ON CONFLICT (instance_id, stream) DO UPDATE SET complete_size=excluded.complete_size`,
+		instance, string(part.Stream), part.Offset+part.Size)
 	if err != nil {
 		return fmt.Errorf("move the end of the output: %w", err)
 	}
 
 	err = s.exec(ctx, `INSERT INTO workload_output_parts
-		(start_id, stream, part_offset, size, digest, content_id) VALUES ($1, $2, $3, $4, $5, $6)`,
-		start, string(part.Stream), part.Offset, part.Size, part.Digest, content)
+		(instance_id, stream, part_offset, size, digest, content_id) VALUES ($1, $2, $3, $4, $5, $6)`,
+		instance, string(part.Stream), part.Offset, part.Size, part.Digest, content)
 	if err != nil {
 		return fmt.Errorf("record output part: %w", err)
 	}
@@ -128,18 +132,18 @@ func (s *Store) AppendPart(
 }
 
 // DiscardStreamContent marks everything that's still being written to a stream of
-// a start for the sweep to delete.
+// an instance for the sweep to delete.
 func (s *Store) DiscardStreamContent(
-	ctx context.Context, startID string, stream workloads.Stream, now time.Time,
+	ctx context.Context, instanceID string, stream workloads.Stream, now time.Time,
 ) error {
-	start, err := s.db.ID("workload_start", startID)
+	instance, err := s.db.ID("workload_instance", instanceID)
 	if err != nil {
 		return err
 	}
 
 	err = s.exec(ctx, `UPDATE workload_content SET state='deleting', deleting_at=$1
-		WHERE state='writing' AND start_id=$2 AND stream=$3`,
-		s.db.TimeValue(now), start, string(stream))
+		WHERE state='writing' AND instance_id=$2 AND stream=$3`,
+		s.db.TimeValue(now), instance, string(stream))
 	if err != nil {
 		return fmt.Errorf("discard content: %w", err)
 	}

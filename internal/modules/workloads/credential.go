@@ -12,7 +12,7 @@ import (
 // GitHubTokenKind is the kind of a credential backed by a GitHub access token.
 const GitHubTokenKind = "github-token"
 
-// Credential is one named credential of a claimed start.
+// Credential is one named credential of a claimed instance.
 type Credential struct {
 	Name, Kind string
 	Token      CredentialToken

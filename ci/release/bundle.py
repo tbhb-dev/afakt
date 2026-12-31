@@ -10,7 +10,19 @@ import tarfile
 from pathlib import Path
 
 PLATFORMS = ("linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64")
-PROGRAMS = ("afakt", "afakt-server", "afakt-worker", "afakt-workload", "afaktup")
+PROGRAMS = (
+    "afakt",
+    "afakt-server",
+    "afakt-worker",
+    "afakt-workload",
+    "afaktup",
+    "afakt-next",
+    "afakt-server-next",
+    "afakt-worker-next",
+    "afakt-workload-next",
+    "afakt-workload-proxy-next",
+    "afaktup-next",
+)
 
 
 def pack(binaries: Path, license_file: Path, destination: Path) -> None:

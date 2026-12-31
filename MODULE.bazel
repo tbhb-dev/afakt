@@ -90,6 +90,9 @@ local_path_override(
     path = "rules/typescript",
 )
 
+# The Python interpreter that runs the release packer in a test on Windows.
+bazel_dep(name = "rules_python", version = "1.7.0")
+
 python = use_extension("@afakt_rules_python//:extensions.bzl", "python")
 python.project(
     lock = "@afakt_rules//:uv.lock",
