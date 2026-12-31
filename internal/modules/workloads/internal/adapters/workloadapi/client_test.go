@@ -209,6 +209,199 @@ func TestNoRedirect(t *testing.T) {
 	}
 }
 
+// Never: a proxy from the environment, which would learn where the server is.
+func TestNoProxyFromTheEnvironment(t *testing.T) {
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	var reached atomic.Bool
+
+	go func() {
+		conn, err := listener.Accept()
+		if err == nil {
+			reached.Store(true)
+
+			_ = conn.Close()
+		}
+	}()
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	proxy := "http://" + listener.Addr().String()
+	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "ALL_PROXY"} {
+		t.Setenv(name, proxy)
+	}
+
+	t.Setenv("NO_PROXY", "")
+
+	// A name that no computer has, and not this computer's own address, for which no
+	// client would ask a proxy.
+	authority := spiffetest.NewAuthority(t, workloadapitest.Domain)
+	access := workloadapitest.AccessTo(t, authority, "https://workload-api.invalid:8444")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	_, err = ask(ctx, t, access)
+	if !errors.Is(err, workloadapi.ErrAway) || reached.Load() {
+		t.Fatalf("got %v, and the proxy was reached: %t", err, reached.Load())
+	}
+}
+
+// refusingOnce answers the first request with status, and the next ones with the
+// credentials.
+func refusingOnce(status int) *counted {
+	return serving(func(writer http.ResponseWriter, _ *http.Request, number int32) {
+		if number > 1 {
+			answer(writer, http.StatusOK)
+
+			return
+		}
+
+		writer.Header().Set("Content-Type", "application/problem+json")
+		writer.WriteHeader(status)
+		_, _ = io.WriteString(writer, `{"code":"Refused","detail":"quoted-by-the-server"}`)
+	})
+}
+
+// Another try gets past a server that's away or not ready, and past nothing else.
+func TestCredentialsAsksAgain(t *testing.T) {
+	t.Parallel()
+
+	for status, again := range map[int]bool{
+		http.StatusServiceUnavailable:  true,
+		http.StatusBadGateway:          true,
+		http.StatusUnauthorized:        false,
+		http.StatusForbidden:           false,
+		http.StatusNotFound:            false,
+		http.StatusConflict:            false,
+		http.StatusInternalServerError: false,
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+
+			handler := refusingOnce(status)
+			server := workloadapitest.Serve(t, handler)
+
+			body, err := ask(t.Context(), t, server.Access)
+			if again {
+				if err != nil || body != answered || handler.requests.Load() != 2 {
+					t.Fatalf("got %q, %v after %d requests", body, err, handler.requests.Load())
+				}
+
+				return
+			}
+
+			if !errors.Is(err, workloadapi.ErrRefused) || handler.requests.Load() != 1 {
+				t.Fatalf("got %v after %d requests", err, handler.requests.Load())
+			}
+
+			saysNothingSecret(t, server.Access, err)
+		})
+	}
+}
+
+// Never: a workload that ends because the server was away for a moment. A server that
+// comes back at the same address, with a certificate of the same authority, answers.
+func TestCredentialsWaitsForAServerThatsAway(t *testing.T) {
+	t.Parallel()
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	address := listener.Addr().String()
+
+	err = listener.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	authority := spiffetest.NewAuthority(t, workloadapitest.Domain)
+	access := workloadapitest.AccessTo(t, authority, "https://"+address)
+	result := make(chan error, 1)
+	certificate := authority.Server(t)
+
+	go func() {
+		_, err := ask(t.Context(), t, access)
+		result <- err
+	}()
+
+	select {
+	case err := <-result:
+		t.Fatalf("gave up on a server that's away: %v", err)
+	case <-time.After(5 * time.Second):
+	}
+
+	workloadapitest.Listen(t, loopback(t, address), certificate, new(counted))
+
+	select {
+	case err = <-result:
+	case <-time.After(testLimit):
+		t.Fatal("no answer from the server that came back")
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The request ends with its context, with the error in our own words.
+func TestCredentialsEndsWithItsContext(t *testing.T) {
+	t.Parallel()
+
+	handler := serving(func(writer http.ResponseWriter, _ *http.Request, _ int32) {
+		answer(writer, http.StatusServiceUnavailable)
+	})
+	server := workloadapitest.Serve(t, handler)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 700*time.Millisecond)
+	defer cancel()
+
+	_, err := ask(ctx, t, server.Access)
+	if !errors.Is(err, workloadapi.ErrRefused) || !errors.Is(err, context.DeadlineExceeded) ||
+		handler.requests.Load() < 2 {
+		t.Fatalf("got %v after %d requests", err, handler.requests.Load())
+	}
+
+	saysNothingSecret(t, server.Access, err)
+}
+
+func TestNewRefusesWhatItCannotCheck(t *testing.T) {
+	t.Parallel()
+
+	authority := spiffetest.NewAuthority(t, workloadapitest.Domain)
+	right := workloadapitest.AccessTo(t, authority, "https://127.0.0.1:1")
+
+	for name, change := range map[string]func(*handover.Access){
+		"nothing": func(a *handover.Access) {
+			var none handover.Access
+
+			*a = none
+		},
+		"no trust domain": func(a *handover.Access) { a.TrustDomain = "" },
+		"no bundle":       func(a *handover.Access) { a.TrustBundle = nil },
+		"a broken bundle": func(a *handover.Access) { a.TrustBundle = []byte(`{"keys":1}`) },
+		"no encryption":   func(a *handover.Access) { a.Origin = "http://127.0.0.1:1" },
+		"no address":      func(a *handover.Access) { a.Origin = "" },
+	} {
+		access := right
+		change(&access)
+
+		_, err := workloadapi.New(access)
+		if err == nil {
+			t.Errorf("%s: took %v", name, access)
+		}
+	}
+}
+
 // loopback listens at address for a server, which closes it.
 func loopback(t *testing.T, address string) net.Listener {
 	t.Helper()
