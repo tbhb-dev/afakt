@@ -149,7 +149,7 @@ Limits for each network address come [later](changes-and-plan.md#later). On one 
 
 ## Worker API
 
-`main` has the routes below `/v1/starts/{id}/` and `/v1/worker-reports`, and each takes the worker's ID from the request. **From now on, the ID comes from the certificate,** the field goes, and the routes for one boot are below `/v1/workload-instances/{id}/`.
+Today's `afakt-server` has the routes below `/v1/starts/{id}/` and `/v1/worker-reports`, and each takes the worker's ID from the request. **On the worker API, the ID comes from the certificate,** the field goes, and the routes for one boot are below `/v1/workload-instances/{id}/`.
 
 | Route | Does |
 | --- | --- |
@@ -186,7 +186,7 @@ A worker whose computer somebody has taken over still has its certificate. For e
 
 Each start of the worker's program has a higher number, the run. It tells a new process from an old one of the same worker that hasn't ended yet. It isn't a proof.
 
-- **Reports, claims, and `reissue` have the run,** as the first two do on `main`.
+- **Reports, claims, and `reissue` have the run.**
 - **The server compares it with the run in the worker's row,** which the newest report has set. A lower one gets 409 with `RunSuperseded`. For a claim and `reissue`, that happens in the transaction that answers.
 - **The supervisor compares it too.** It takes orders only from the highest run that it has seen.
 

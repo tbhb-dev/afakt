@@ -160,7 +160,7 @@ The server finds the worker by `sub`, and checks the signature with the public k
 
 **The certificate request stops a replay.** Somebody who sends the statement again also has to send the same certificate request. The answer is then a certificate for a key that only the worker has, so the server doesn't have to remember statements.
 
-**The server also takes a statement whose end is up to an hour ahead,** which gives nothing more, because the statement belongs to its certificate request.
+**The server only checks that the end hasn't passed, and doesn't set an upper limit,** because the worker's clock may be ahead. A limit wouldn't add anything, because the statement belongs to one certificate request, and is useless without that request's key.
 
 **It isn't an SVID,** because the server's authority didn't sign it.
 

@@ -94,7 +94,7 @@ If the check fails, because [somebody replaced the authority](authority.md#a-gue
 
 **A program's request waits in the proxy for a new token only while the supervisor has a connection to the server,** and for 5 seconds at most (proposed). Then the program gets 503 with `Retry-After: 1`, or with `Retry-After: 5` for a model request.
 
-**The proxy's own request may get the 401 first.** Then it requests new tokens from its supervisor, which goes through the same steps. It doesn't send its request again, because it hasn't kept the body. The program gets 503 at once, and `af` or the harness tries again. That has `Retry-After: 1`, and for a model request `Retry-After: 5`, because a harness can otherwise [give up within 30 seconds](../../engineering/architecture/secrets/failures.md). No program sees the 401, which a harness could take for a failed sign-in. For models, the header `Afakt-Llm-Gateway-Error` tells the server's own 401 from [a provider's](../../engineering/architecture/workloads/network-credentials.md#errors), which goes on to the harness.
+**The proxy's own request may get the 401 first.** Then it requests new tokens from its supervisor, which goes through the same steps. It doesn't send its request again, because it hasn't kept the body. The program gets 503 at once, and `af` or the harness tries again. That has `Retry-After: 1`, and for a model request `Retry-After: 5`, because a harness can otherwise [give up after about half a minute](../../engineering/architecture/secrets/failures.md). No program sees the 401, which a harness could take for a failed sign-in. For models, the header `Afakt-Llm-Gateway-Error` tells the server's own 401 from [a provider's](../../engineering/architecture/workloads/network-credentials.md#errors), which goes on to the harness.
 
 If the worker is away too, a workload whose token has run out or is void has no models and no API until the worker is back. Its containers run on.
 
@@ -139,6 +139,8 @@ These are constants in one file of the module `identity`. They can become settin
 | Authority's certificate | 10 years |
 | Token key | Signs for 1 day, also over restarts, and checks tokens for 1 hour more. It signs for a second day if the server can't make the next one |
 | Lasting key | Until somebody removes the worker |
+
+**For now, `main` has 24 hours for the token of the workload API, and a replaced token key still counts for 25 hours.** These values hold until supervisors renew their tokens, because a workload lives for 24 hours at most, and so its token doesn't end before it.
 
 ## When something fails
 
