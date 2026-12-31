@@ -56,13 +56,20 @@ type remoteAPI struct {
 	addresses []string
 	portFlag  string
 	routes    []string // The patterns whose bodies have the limit of RFC 0023.
+	// streams are the patterns that read and answer without a time limit, and whose
+	// handlers limit their bodies themselves.
+	streams []string //exhaustruct:optional
 }
 
 // listener builds the server of the API, over TLS.
 func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
-	limits := make(map[string]int64, len(r.routes))
+	limits := make(map[string]int64, len(r.routes)+len(r.streams))
 	for _, pattern := range r.routes {
 		limits[pattern] = remoteAPIBody
+	}
+
+	for _, pattern := range r.streams {
+		limits[pattern] = httpserver.NoLimit
 	}
 
 	return httpserver.New(log, r.mux, httpserver.Options{
@@ -72,6 +79,7 @@ func (r *remoteAPI) listener(log *slog.Logger) *httpserver.Server {
 		Caller:      r.caller,
 		MaxUnproven: remoteAPIUnproven,
 		BodyLimits:  limits,
+		Streams:     r.streams,
 	})
 }
 
@@ -83,6 +91,7 @@ func registerWorkerAPI(
 	deps moduleDeps,
 	keys secrets.ServerKeys,
 	records *workloadsserver.Module,
+	gateway workloadapi.Models,
 	auditLog *auditserver.Module,
 	workers audit.Logger,
 	hooks *moduleHooks,
@@ -129,7 +138,7 @@ func registerWorkerAPI(
 		return err
 	}
 
-	hooks.workloadAPI, err = newWorkloadAPI(deps, records, trust)
+	hooks.workloadAPI, err = newWorkloadAPI(deps, records, gateway, trust)
 
 	return err
 }
@@ -235,7 +244,8 @@ func newWorkerAPI(
 // newWorkloadAPI builds the routes of the workload API, with their one check of a
 // caller. It never requests a certificate.
 func newWorkloadAPI(
-	deps moduleDeps, records *workloadsserver.Module, trust authority,
+	deps moduleDeps, records *workloadsserver.Module, gateway workloadapi.Models,
+	trust authority,
 ) (*remoteAPI, error) {
 	handler, err := workloadapi.New(workloadapi.Deps{
 		Claims: nil,
@@ -243,6 +253,8 @@ func newWorkloadAPI(
 		API: &workloadapi.API{
 			Proofs:     workloadProofs{authority: trust},
 			Instances:  records.Claims(),
+			Requests:   records,
+			Models:     gateway,
 			Authority:  trust,
 			VouchClock: deps.vouchClock,
 		},
@@ -254,6 +266,11 @@ func newWorkloadAPI(
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
+	// The route for models has the gateway's own limits, and every other route the
+	// ones of the RFC.
+	routes := slices.DeleteFunc(slices.Sorted(maps.Keys(workloadapi.Routes())),
+		func(pattern string) bool { return pattern == workloadapi.ModelRoute })
+
 	return &remoteAPI{
 		mux:       mux,
 		caller:    handler.Caller,
@@ -261,6 +278,7 @@ func newWorkloadAPI(
 		tls:       spiffe.WorkloadAPIConfig(trust.certificate),
 		addresses: listenAt(deps.server.WorkloadAPIAddresses, deps.server.WorkloadAPIPort),
 		portFlag:  workloadAPIPortFlag,
-		routes:    slices.Sorted(maps.Keys(workloadapi.Routes())),
+		routes:    routes,
+		streams:   []string{workloadapi.ModelRoute},
 	}, nil
 }

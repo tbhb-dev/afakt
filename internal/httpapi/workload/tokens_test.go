@@ -49,9 +49,18 @@ func (s *standIn) Token(
 }
 
 func (s *standIn) Current(context.Context, string, int64) (workloads.CurrentInstance, error) {
-	return workloads.CurrentInstance{ID: instanceID, ProjectID: "project_x", ModelAccount: true},
+	return workloads.CurrentInstance{ID: instanceID, ProjectID: "project_x", LLMProfile: "claude-code:x"},
 		s.current
 }
+
+func (*standIn) EnterRequest(ctx context.Context, _ string) (context.Context, func()) {
+	return ctx, func() {}
+}
+
+// The stand-in has no models, because these tests ask for none.
+func (*standIn) ServeModelRequest(http.ResponseWriter, *http.Request, string, string) {}
+
+func (*standIn) RefuseModelRequest(http.ResponseWriter, int, string, string) {}
 
 func (s *standIn) WorkloadToken(
 	context.Context, identity.WorkloadToken,
@@ -92,17 +101,23 @@ func (l *lines) String() string {
 }
 
 // serve runs the server of the programs with the routes of the workload API, over
-// plain HTTP, and returns its address.
+// plain HTTP, and returns the address of the route for tokens.
 func serve(t *testing.T, stand *standIn, log *lines) string {
 	t.Helper()
 
+	return listen(t, &workload.API{
+		Proofs: stand, Instances: stand, Requests: stand, Models: stand, Authority: stand,
+		VouchClock: func() time.Time { return stand.now },
+	}, log) + "/v1/token"
+}
+
+// listen is [serve] with the parts of the workload API, and returns the server's
+// address.
+func listen(t *testing.T, api *workload.API, log *lines) string {
+	t.Helper()
+
 	handler, err := workload.New(workload.Deps{
-		Claims: nil,
-		Log:    slog.New(slog.NewTextHandler(log, nil)),
-		API: &workload.API{
-			Proofs: stand, Instances: stand, Authority: stand,
-			VouchClock: func() time.Time { return stand.now },
-		},
+		Claims: nil, Log: slog.New(slog.NewTextHandler(log, nil)), API: api,
 	})
 	if err != nil || handler == nil {
 		t.Fatal(err)
@@ -137,7 +152,7 @@ func serve(t *testing.T, stand *standIn, log *lines) string {
 
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
 		if found := listening.FindStringSubmatch(log.String()); found != nil {
-			return "http://" + found[1] + "/v1/token"
+			return "http://" + found[1]
 		}
 
 		time.Sleep(10 * time.Millisecond)

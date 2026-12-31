@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/identity"
+	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
@@ -122,6 +123,8 @@ type testServer struct {
 	vouched *testClock
 	log     *serverLog
 	args    []string // Beside the data folder and the health address.
+	// models changes what the gateway for model requests gets, or is nil.
+	models func(*modelsserver.Deps)
 
 	// Set by the server's wiring before it listens.
 	keys    secrets.ServerKeys
@@ -132,6 +135,7 @@ type testServer struct {
 
 	address   string // Of the worker API, as https://host:port.
 	workloads string // Of the workload API, in the same form.
+	probe     sync.Mutex
 	operator  string // Of the stand-in for the API socket, on a system that needs one.
 	link      string // Of the stand-in for link.sock, on such a system.
 	cancel    context.CancelFunc
@@ -214,6 +218,7 @@ func (s *testServer) modules() moduleSet {
 	mods := defaultModules()
 	mods.register = func(deps moduleDeps) (moduleHooks, error) {
 		deps.now, deps.vouchClock = s.clock.Now, s.vouched.Now
+		deps.models = s.models
 
 		module, hooks, err := wireModules(deps)
 		if err != nil {
@@ -378,6 +383,10 @@ func newAnswer(status int, header http.Header, body []byte) answer {
 // socket. Windows can't yet, so the server there refuses every caller of its sockets.
 func (s *testServer) namesCallers() bool {
 	s.t.Helper()
+
+	// Each call listens at the same path.
+	s.probe.Lock()
+	defer s.probe.Unlock()
 
 	// Beside the server's own sockets, whose paths are short enough.
 	path := filepath.Join(s.dir, "probe.sock")

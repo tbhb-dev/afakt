@@ -328,6 +328,19 @@ func checkReserveAfterRetry(
 		t.Errorf("after retry the claim got %+v", receipt)
 	}
 
+	// The instance keeps the profile that it started with, whatever the workload's
+	// spec says by now.
+	_, err = fixture.database.ExecContext(ctx, "UPDATE workloads SET spec=$2 WHERE id=$1",
+		fixture.key("workload", one.WorkloadID), `{"llmProfile":"claude-code:secondary"}`)
+	must(t, err)
+
+	current, err := server.Current(ctx, one.WorkloadID, 1)
+	must(t, err)
+
+	if current.LLMProfile != "claude-code:primary" {
+		t.Errorf("after a change of the spec, the instance has %q", current.LLMProfile)
+	}
+
 	third := fixture.create(t, "another-start")
 	if got := fixture.read(ctx, t, third.InstanceID); got.State != workloads.InstanceWaiting {
 		t.Errorf("a claimed instance did not hold its slot: %+v", got)

@@ -76,8 +76,8 @@ type Options struct {
 
 	// Caller says who makes a request, and runs for each one, with Pattern set to the route
 	// that the mux would take. A nil error means a known caller. A refusal is a
-	// problemdetails.Error with its status and code, and any other error is a failure of the
-	// server. A refusal ends a connection of a server with TLS or MaxUnproven only if no
+	// problemdetails.Error with its status and code, or an error that is also an http.Handler,
+	// which writes its own answer. Any other error is a failure of the server. A refusal ends a connection of a server with TLS or MaxUnproven only if no
 	// request on it has passed yet. Nil means SocketUser.
 	Caller func(*http.Request) (Caller, error) //exhaustruct:optional
 	// Open has the routes that anybody can call. They don't count in Requests, so that
@@ -354,6 +354,16 @@ func (s *Server) route(response *answer, writer http.ResponseWriter, request *ht
 	caller, admitted := s.check(response, request, open)
 	if !admitted {
 		return
+	}
+
+	if caller != nil {
+		if caller.Release != nil {
+			defer caller.Release()
+		}
+
+		if caller.Bound != nil {
+			request = caller.Bound
+		}
 	}
 
 	if s.unmatched(response, request, handler, pattern) {

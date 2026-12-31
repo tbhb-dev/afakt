@@ -95,7 +95,8 @@ func drawHeader(run *rapid.T) http.Header {
 }
 
 // Whatever a provider sends, the harness gets the same status, headers and bytes,
-// each piece before the gateway asks for the next one. An answer that breaks off is
+// apart from the header that marks the gateway's own refusals. It gets each piece
+// before the gateway asks for the next one. An answer that breaks off is
 // cut for the harness too, after all that arrived.
 func TestRelay(t *testing.T) {
 	t.Parallel()
@@ -133,6 +134,9 @@ func TestRelay(t *testing.T) {
 		}()
 
 		header["Date"] = nil // Go's server then doesn't add one.
+
+		// No provider's answer may pass for one of the gateway's own refusals.
+		delete(header, "Afakt-Llm-Gateway-Error")
 
 		if harnessSide.Code != status || !reflect.DeepEqual(harnessSide.Header(), header) {
 			run.Errorf("status %d, header %v", harnessSide.Code, harnessSide.Header())
