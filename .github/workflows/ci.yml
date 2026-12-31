@@ -588,6 +588,13 @@ jobs:
           '' }}
           ${{ runner.os == 'macOS' &&
           '//internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos:macos_test' || '' }}
+          //internal/modules/secrets/internal/adapters/secretstore:secretstore_test
+          ${{ runner.os == 'Windows' &&
+          '//internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows:windows_test' || '' }}
+          ${{ runner.os == 'Windows' &&
+          '//internal/modules/secrets/internal/adapters/secretstore/osdrivers/windows/storetest:storetest_test' ||
+          '' }}
+          ${{ runner.os == 'macOS' && '//cmd/afakt-server-next:keychain_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/terminaltool:terminaltool_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider/local:local_test' || '' }}
@@ -622,6 +629,9 @@ jobs:
           //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
           //internal/modules/workloads/internal/store:store_test
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/app:app_test' || '' }}
+          //internal/modules/workloads/internal/adapters/workerkey/...
+          //internal/modules/workloads/internal/adapters/workerrecord:workerrecord_test
+          //internal/modules/secrets/afaktworker:afaktworker_test
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
