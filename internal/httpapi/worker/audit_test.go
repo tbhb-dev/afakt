@@ -31,7 +31,7 @@ func TestRecordOfEachUseOfTheLastingKey(t *testing.T) {
 	statement := "Bearer " + world.statement(oldWorker, old, csr)
 
 	got := world.send(bare, http.MethodPost, server.URL+"/v1/token", body, statement)
-	if got.String() != "503 AuditUnavailable" || strings.Contains(string(got.body), "CERTIFICATE") {
+	if got.String() != noAudit || strings.Contains(string(got.body), "CERTIFICATE") {
 		t.Fatalf("without its record: got %s: %s", got, got.body)
 	}
 
@@ -122,7 +122,7 @@ func TestRefusalWithoutItsRecord(t *testing.T) {
 
 	got := world.send(client(t, server, nil), http.MethodPost, server.URL+"/v1/join",
 		joinBody("studio", key, csr, world.statement(joinID, key, csr)), "Bearer a.b.c")
-	if got.String() != "503 AuditUnavailable" || world.created > 0 {
+	if got.String() != noAudit || world.created > 0 {
 		t.Errorf("got %s with %d workers", got, world.created)
 	}
 

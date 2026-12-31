@@ -18,6 +18,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: "In `TestWorkerAPIOrdinaryUse` of `cmd/afakt-server-next`, the certificate request has the server's name and the rights of an authority. It gets the ordinary certificate of a worker."
+  workload:
+    method: test
+    level: part
+    shows: "In `TestWorkloadAPICertificateNames` of `cmd/afakt-server-next`, a workload's certificate request names another workload, the server and a worker, and asks for an authority's rights. It gets the ordinary certificate of the workload in its token."
   proof-decides:
     method: test
     level: part

@@ -131,7 +131,7 @@ go_library(
 
 go_test(
     name = "afakt-server-next_test",
-    size = "medium",
+    size = "large",
     srcs = [
         "agents_test.go",
         "events_test.go",
@@ -149,6 +149,9 @@ go_test(
         "workerapi_test.go",
         "workers_test.go",
         "workload_list_test.go",
+        "workloadapi_harness_test.go",
+        "workloadapi_listener_test.go",
+        "workloadapi_test.go",
         "workloads_test.go",
     ],
     data = [
@@ -179,6 +182,7 @@ go_test(
         "//internal/platform/osdrivers/sockets",
         "//internal/platform/osdrivers/webapp/webapptest",
         "//internal/platform/spiffe",
+        "//internal/platform/spiffe/spiffetest",
         "//internal/platform/temporalserver",
         "//internal/platform/testutil",
         "//internal/platform/typeid",

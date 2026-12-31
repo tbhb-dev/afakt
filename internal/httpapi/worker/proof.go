@@ -9,7 +9,6 @@ import (
 	"crypto"
 	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -89,7 +88,7 @@ type Proofs interface {
 	) (string, error)
 }
 
-// Audit writes the audit records of the routes to join.
+// Audit writes the audit records of the routes that check a caller.
 type Audit interface {
 	// Issued records a certificate that a worker's lasting key got, before it
 	// leaves the server.
@@ -99,6 +98,8 @@ type Audit interface {
 	// Refused records a refused proof on a route, which is named by its pattern.
 	// The request is refused whatever happens to the record.
 	Refused(ctx context.Context, route, address string, refusal RefusalError) error
+	// Reissued records a token for a supervisor, before it leaves the server.
+	Reissued(ctx context.Context, token Reissued) error
 }
 
 // routeProof is what a route takes as its caller's proof.
@@ -118,6 +119,7 @@ func routeProofs() map[string]routeProof {
 		joinRoute:    tokenAndStatement,
 		renewalRoute: certificateOrStatement,
 		whoamiRoute:  certificateOnly,
+		reissueRoute: certificateOnly,
 	}
 }
 
@@ -361,8 +363,8 @@ func unrecorded() error {
 type proven struct {
 	// worker is the caller of a whoami.
 	worker workloads.WorkerRecord
-	// workerID is the caller of a renewal, and byKey says that its lasting key
-	// proved it.
+	// workerID is the caller of a renewal or of a reissue, and byKey says that its
+	// lasting key proved a renewal.
 	workerID string
 	byKey    bool
 	// joining is what a join asks the records for.
@@ -382,7 +384,8 @@ func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 		ctx context.Context, writer http.ResponseWriter, request *http.Request, body any,
 	) (any, error) {
 		switch body.(type) {
-		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject:
+		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject,
+			ReissueWorkloadInstanceTokenRequestObject:
 		default:
 			return next(ctx, writer, request, body)
 		}
@@ -412,6 +415,10 @@ func (h *Handler) gather(ctx context.Context, request *http.Request, body any) (
 		return gatherJoin(who, caller.ID, message)
 	case RenewWorkerCertificateRequestObject:
 		return gatherRenewal(who, caller.ID, request, message)
+	case ReissueWorkloadInstanceTokenRequestObject:
+		who.workerID = caller.ID
+
+		return who, nil
 	default:
 		record, err := h.join.Records.Worker(ctx, caller.ID)
 		if err != nil {
@@ -517,47 +524,6 @@ func bearer(request *http.Request) (string, bool) {
 // compactJWT says whether a token has three parts and isn't too long.
 func compactJWT(token string) bool {
 	return len(token) <= proofLimit && strings.Count(token, ".") == 2
-}
-
-// block reads text that is one PEM block of a type, without anything around it.
-func block(text, kind string) ([]byte, error) {
-	decoded, rest := pem.Decode([]byte(text))
-	if decoded == nil || decoded.Type != kind || len(rest) > 0 ||
-		!strings.HasPrefix(text, "-----BEGIN ") {
-		return nil, invalid()
-	}
-
-	return decoded.Bytes, nil
-}
-
-func certificateRequest(text string) (*x509.CertificateRequest, error) {
-	der, err := block(text, "CERTIFICATE REQUEST")
-	if err != nil {
-		return nil, err
-	}
-
-	request, err := x509.ParseCertificateRequest(der)
-	if err != nil {
-		return nil, invalid()
-	}
-
-	return request, nil
-}
-
-// publicKey reads a public key, and returns it also in the form that the records
-// keep.
-func publicKey(text string) (crypto.PublicKey, []byte, error) {
-	der, err := block(text, "PUBLIC KEY")
-	if err != nil {
-		return nil, nil, err
-	}
-
-	key, err := x509.ParsePKIXPublicKey(der)
-	if err != nil {
-		return nil, nil, invalid()
-	}
-
-	return key, der, nil
 }
 
 // refusal answers an error of a check: answer for a proof that isn't accepted,

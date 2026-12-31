@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: issueWorkloadTokens
+  summary: Get new tokens, a new certificate, or both.
+  description: >-
+    The proof is a token for the workload API, in the Authorization header as Bearer. The instance that it names has to
+    be the workload's newest, claimed by a worker that nobody has removed. A new token for the workload API keeps the
+    time when a worker last vouched for the supervisor. After 24 hours, the supervisor has to go to its worker. The
+    answer has Cache-Control set to no-store.
+  requestBody:
+    required: true
+    description: The audiences, a certificate request, or both.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/TokenRequest.yaml}
+  responses:
+    '200':
+      description: The new tokens and certificate, with the trust bundle.
+      headers:
+        Cache-Control:
+          description: Always no-store so caches never store a token.
+          required: true
+          schema: {type: string, enum: [no-store], maxLength: 8}
+      content:
+        application/json:
+          schema: {$ref: ../schemas/TokenAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        InvalidRequest: the request is malformed, asks for nothing, names an audience twice or one that doesn't exist,
+        or has a certificate request that the server refuses. A request over 64 KiB gets 413 RequestTooLarge.
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        InvalidToken: the token isn't accepted. VouchTooOld: no worker has vouched for the supervisor in the last
+        24 hours.
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        InstanceNotCurrent: the token's instance isn't the current one. AudienceNotAllowed: the workload's spec doesn't
+        allow a token for an audience, which the answer names.
+    '503':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'DatabaseUnavailable or SigningFailed: send the same request again.'
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: >-
+      An ordinary renewal has no record, as RFC 0023 has it. Whoever uses the token later is in the record of that
+      action.
