@@ -26,12 +26,34 @@ type saving struct {
 	err   error
 }
 
-func (s saving) LockOrRegisterWorker(
-	context.Context, workloads.Report,
-) (domain.WorkerRow, bool, error) {
+func (s saving) SaveWorker(ctx context.Context, report workloads.Report) error {
 	<-time.After(s.delay)
 
-	return domain.WorkerRow{}, true, s.err
+	if s.err != nil {
+		return s.err
+	}
+
+	return s.memory.SaveWorker(ctx, report)
+}
+
+// unanswered takes every save, and has no worker for the look at the answer that
+// follows it, so that no answer says that a report was replaced. A test saves one
+// report at a time.
+type unanswered struct {
+	*memory
+
+	looks int
+}
+
+func (u *unanswered) LockWorker(context.Context, string) (domain.WorkerRow, error) {
+	var row domain.WorkerRow
+
+	u.looks++
+	if u.looks%2 == 0 {
+		return row, workloads.ErrWorkerNotFound
+	}
+
+	return row, nil
 }
 
 func reportService(store app.Store) *app.ReportService {
@@ -48,7 +70,7 @@ func TestReportBudget(t *testing.T) {
 			{nil, 0, nil},
 			{nil, 4 * time.Second, nil},
 			{nil, 11 * time.Second, nil},
-			{nil, 0, workloads.ErrNameInUse},
+			{nil, 0, io.ErrNoProgress},
 			{nil, 0, io.ErrClosedPipe},
 		} {
 			start := time.Now()
@@ -58,6 +80,7 @@ func TestReportBudget(t *testing.T) {
 
 			report.Run, report.Sequence = 1, 1
 			test.memory = newMemory()
+			test.addWorker("", 0)
 			service := reportService(test)
 			wait, err := service.Report(ctx, report)
 			want := test.delay
@@ -187,8 +210,7 @@ func play(t *testing.T, events []event) int {
 
 	all := make([]*request, 0, len(events))
 
-	// The store has no row, so no answer says that a report was replaced.
-	service := reportService(saving{newMemory(), 0, nil})
+	service := reportService(&unanswered{memory: newMemory(), looks: 0})
 	latest := map[string]*request{}
 
 	for step, input := range events {

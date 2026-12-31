@@ -159,6 +159,7 @@ func plain() map[string]error {
 		"NameInUse":           workloads.ErrNameInUse,
 		"InvalidJoinString":   workloads.ErrInvalidJoinString,
 		"KeychainUnavailable": workloads.ErrWorkerKeychain,
+		"NoKeyStore":          workloads.ErrWorkerNoKeyStore,
 		"ServerUnavailable":   workloads.ErrWorkerServerAway,
 	}
 }

@@ -37,7 +37,7 @@ type Deps struct {
 	//exhaustruct:optional
 	Cache Cache
 
-	// A named worker.
+	// A worker.
 	//exhaustruct:optional
 	Open Open
 	//exhaustruct:optional

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The worker API: the authority, the routes to join and for worker tokens, and what
+// The worker API: the authority, its routes and the ones for worker tokens, and what
 // they call of the modules.
 
 package main
@@ -30,10 +30,8 @@ import (
 
 const (
 	workerAPIListener = "worker-api"
-	// The most connections that have proven nothing yet, and the most bytes of a
-	// body. RFC 0023, "Limits".
+	// The most connections that have proven nothing yet. RFC 0023, "Limits".
 	workerAPIUnproven = 64
-	workerAPIBody     = 64 << 10
 
 	pastedPrefix = "afakt_wt_"
 )
@@ -58,11 +56,10 @@ func (w *workerAPI) listener(log *slog.Logger) *httpserver.Server {
 		TLS:         spiffe.WorkerAPIConfig(w.trust.current, w.trust.certificate),
 		Caller:      w.caller,
 		MaxUnproven: workerAPIUnproven,
-		BodyLimits: map[string]int64{
-			"POST /v1/join":  workerAPIBody,
-			"POST /v1/token": workerAPIBody,
-			"GET /v1/whoami": workerAPIBody,
-		},
+		BodyLimits:  workerapi.Limits(),
+		// A report waits for news, so it has no time limit and doesn't delay the end.
+		Streams:   []string{workerapi.ReportRoute},
+		Uncounted: []string{workerapi.ReportRoute},
 	})
 }
 
@@ -161,7 +158,7 @@ func registerTokenRoutes(deps moduleDeps, joins workerJoins, trust authority) er
 	return nil
 }
 
-// newWorkerAPI builds the routes to join, with their proofs, and what TLS shows.
+// newWorkerAPI builds the routes of the worker API, with their proofs, and what TLS shows.
 func newWorkerAPI(
 	deps moduleDeps,
 	records *workloadsserver.Module,

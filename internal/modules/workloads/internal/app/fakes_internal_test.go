@@ -10,9 +10,6 @@ import (
 	"log/slog"
 )
 
-// removeStep is a word that the tests repeat.
-const removeStep = "remove"
-
 // The faults that faultNames gives.
 var (
 	errMainEnded = errors.New("main-process-ends-first")

@@ -18,8 +18,6 @@
     <dict>
         <key>AFAKT_NEXT_LINK_SOCKET</key>
         <string>__HOME__/afakt-next/server/link.sock</string>
-        <key>AFAKT_NEXT_WORKER_NAME</key>
-        <string>__WORKER_NAME__</string>
     </dict>
     <key>ProgramArguments</key>
     <array>
@@ -28,6 +26,7 @@
         <string>__HOME__/afakt-next/worker</string>
         <string>--health-address</string>
         <string>127.0.0.1:9451</string>
+        <string>--key-in-file</string>
     </array>
     <key>StandardOutPath</key>
     <string>__HOME__/afakt-next/worker.log</string>

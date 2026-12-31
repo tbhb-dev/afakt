@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // heed stores the stops of an answer, so that a worker that starts again still
@@ -86,9 +87,11 @@ func (d *delivery) limit(ctx context.Context, instance workloads.Folder) {
 	})
 }
 
-// halt has the machine of an instance with a stored reason stopped.
+// halt has the machine of an instance with a stored reason stopped. After another
+// last word of the server, the machine stays, unless the server removed the worker.
 func (d *delivery) halt(ctx context.Context, instance workloads.Folder) {
-	if instance.Cause == nil || !instance.Held || instance.Answer != "" {
+	if instance.Cause == nil || !instance.Held ||
+		instance.Answer != "" && instance.Answer != domain.RemovedAnswer {
 		return
 	}
 

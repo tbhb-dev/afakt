@@ -14,41 +14,51 @@ import (
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 	api "go.tbhb.dev/afakt/sdk/go/worker"
 )
 
+// workerOf returns the ID of the worker whose certificate makes the request.
+func workerOf(ctx context.Context) (string, error) {
+	caller, _ := httpserver.CallerFrom(ctx)
+	if caller.ID == "" {
+		return "", errNotProven
+	}
+
+	return caller.ID, nil
+}
+
 // ReportWorker saves a worker's report, and answers with its reservations and stops.
 func (h *Handler) ReportWorker(
 	ctx context.Context, request ReportWorkerRequestObject,
 ) (ReportWorkerResponseObject, error) {
+	workerID, err := workerOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	report, err := reportOf(*request.Body)
 	if err != nil {
 		return nil, invalid()
 	}
 
+	report.ID = workerID
+
 	answer, err := h.workloads.Report(ctx, report)
-	switch {
-	case errors.Is(err, workloads.ErrRemoved):
-		var removed ReportWorker200JSONResponse
-
-		removed.Removed = new(true)
-
-		return removed, nil
-	case err != nil:
+	if err != nil {
 		return nil, failure(err, "")
-	default:
-		return answerOf(answer), nil
 	}
+
+	return answerOf(answer), nil
 }
 
 // GetInstancePreparation says what a worker needs to prepare a reserved instance.
 func (h *Handler) GetInstancePreparation(
 	ctx context.Context, request GetInstancePreparationRequestObject,
 ) (GetInstancePreparationResponseObject, error) {
-	claim, err := claimOf(request.Id, request.Params.Id, request.Params.Run,
-		request.Params.Reservation)
+	claim, err := claimOf(ctx, request.Id, request.Params.Run, request.Params.Reservation)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +87,7 @@ func (h *Handler) ClaimInstance(
 ) (ClaimInstanceResponseObject, error) {
 	body := request.Body
 
-	claim, err := claimOf(request.Id, body.Id, body.Run, body.Reservation)
+	claim, err := claimOf(ctx, request.Id, body.Run, body.Reservation)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +134,7 @@ func (h *Handler) RefuseInstance(
 ) (RefuseInstanceResponseObject, error) {
 	body := request.Body
 
-	claim, err := claimOf(request.Id, body.Id, body.Run, body.Reservation)
+	claim, err := claimOf(ctx, request.Id, body.Run, body.Reservation)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +158,7 @@ func (h *Handler) ReportInstanceOutcome(
 ) (ReportInstanceOutcomeResponseObject, error) {
 	body := request.Body
 
-	claim, err := claimOf(request.Id, body.Id, body.Run, body.Reservation)
+	claim, err := claimOf(ctx, request.Id, body.Run, body.Reservation)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +182,7 @@ func (h *Handler) ConfirmInstanceEnd(
 ) (ConfirmInstanceEndResponseObject, error) {
 	body := request.Body
 
-	claim, err := claimOf(request.Id, body.Id, body.Run, body.Reservation)
+	claim, err := claimOf(ctx, request.Id, body.Run, body.Reservation)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +208,7 @@ func (h *Handler) AppendInstanceOutput(
 ) (AppendInstanceOutputResponseObject, error) {
 	params := request.Params
 
-	claim, err := claimOf(request.Id, params.Id, params.Run, params.Reservation)
+	claim, err := claimOf(ctx, request.Id, params.Run, params.Reservation)
 	if err != nil {
 		return nil, err
 	}
@@ -227,8 +237,7 @@ func (h *Handler) AppendInstanceOutput(
 func (h *Handler) ReadWorkloadInstanceInput(
 	ctx context.Context, request ReadWorkloadInstanceInputRequestObject,
 ) (ReadWorkloadInstanceInputResponseObject, error) {
-	claim, err := claimOf(request.Id, request.Params.Id, request.Params.Run,
-		request.Params.Reservation)
+	claim, err := claimOf(ctx, request.Id, request.Params.Run, request.Params.Reservation)
 	if err != nil {
 		return nil, err
 	}
@@ -248,18 +257,23 @@ func (h *Handler) ReadWorkloadInstanceInput(
 	}, nil
 }
 
-// claimOf reads the claim that a request names. Each ID needs its prefix.
-func claimOf(instance, sender string, run, reservation int) (workloads.Claim, error) {
-	instanceID, instanceErr := typeid.Parse("workload_instance", instance)
-	workerID, workerErr := typeid.Parse("worker", sender)
+// claimOf reads the claim that the worker of the certificate makes of the instance
+// that a request names. The instance's ID needs its prefix.
+func claimOf(
+	ctx context.Context, instance string, run, reservation int,
+) (workloads.Claim, error) {
+	workerID, err := workerOf(ctx)
+	if err != nil {
+		return workloads.Claim{}, err
+	}
 
+	instanceID, instanceErr := typeid.Parse("workload_instance", instance)
 	claim := workloads.Claim{
 		InstanceID: instanceID, WorkerID: workerID,
 		Run: int64(run), Reservation: int64(reservation),
 	}
 
-	if instanceErr != nil || workerErr != nil || instanceID != instance || workerID != sender ||
-		run < 1 || reservation < 1 {
+	if instanceErr != nil || instanceID != instance || run < 1 || reservation < 1 {
 		return claim, invalid()
 	}
 
@@ -280,6 +294,8 @@ func failure(err error, refused string) error {
 		status       int
 		code, detail string
 	}{
+		{workloads.ErrRunSuperseded, http.StatusConflict, "RunSuperseded", err.Error()},
+		{workloads.ErrRemoved, http.StatusForbidden, "WorkerRemoved", "somebody removed it"},
 		{workloads.ErrClaimRefused, http.StatusConflict, refused, err.Error()},
 		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such instance"},
 		{workloads.ErrImageNotResolved, http.StatusConflict, "ImageNotResolved", err.Error()},
@@ -311,7 +327,7 @@ func reportOf(message api.WorkerReport) (workloads.Report, error) {
 	)
 
 	ready, labels := message.Conditions[0], message.Labels
-	report.ID, report.Name, report.Version = message.Id, message.Name, message.Version
+	report.Version = message.Version
 	report.Run, report.Sequence = int64(message.Run), message.Sequence
 	report.OS, report.Architecture = labels.Os, labels.Architecture
 	report.Hypervisor, report.NotReadyReason = labels.Hypervisor, ready.Reason

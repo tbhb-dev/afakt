@@ -201,6 +201,9 @@ func TestRemoveEndsReports(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		rows := oneWorker()
+		rows.addWorker("a", 0)
+		rows.addWorker("b", 0)
+
 		service := reportService(rows)
 		directory := app.NewDirectory(removing(rows), "dev", service)
 		open, other := report(t, service, "a", 1), report(t, service, "b", 1)

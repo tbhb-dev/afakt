@@ -188,7 +188,7 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	}
 
 	_, err = fixture.records.Claim(ctx, claim)
-	wantError(t, err, workloads.ErrClaimRefused)
+	wantError(t, err, workloads.ErrRunSuperseded)
 
 	must(t, fixture.end(ctx, newer, exited(0)))
 
@@ -223,7 +223,7 @@ func refusedClaims() []refusedCase {
 		{"another number", change(func(c *workloads.Claim) { c.Reservation++ })},
 		{"an older run", change(func(c *workloads.Claim) { c.Run-- })},
 		{"a run without a report", change(func(c *workloads.Claim) { c.Run++ })},
-		{"another worker", func(t *testing.T, fixture reservations, _ string, c *workloads.Claim) {
+		{anotherWorker, func(t *testing.T, fixture reservations, _ string, c *workloads.Claim) {
 			t.Helper()
 
 			c.WorkerID = fixture.worker(t).id
@@ -253,7 +253,16 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 		row.before(t, fixture, instance, &claim)
 
 		answer, err := fixture.records.Claim(ctx, claim)
-		if !errors.Is(err, workloads.ErrClaimRefused) || !reflect.DeepEqual(answer, noAnswer) {
+		want := workloads.ErrClaimRefused
+
+		switch row.name {
+		case "an older run":
+			want = workloads.ErrRunSuperseded
+		case anotherWorker:
+			want = workloads.ErrWorkloadNotFound
+		}
+
+		if !errors.Is(err, want) || !reflect.DeepEqual(answer, noAnswer) {
 			t.Errorf("%s: got %+v, %v", row.name, answer, err)
 		}
 
@@ -266,9 +275,10 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 	_, err := fixture.records.Claim(ctx, mine.claim(instancePrefix+"z"))
 	wantError(t, err, workloads.ErrWorkloadNotFound)
 
+	// An instance without a worker isn't this worker's either.
 	instance := fixture.instance(ctx, t)
 	_, err = fixture.records.Claim(ctx, mine.claim(instance))
-	wantError(t, err, workloads.ErrClaimRefused)
+	wantError(t, err, workloads.ErrWorkloadNotFound)
 }
 
 // Two claims at once make one claim.

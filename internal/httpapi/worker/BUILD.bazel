@@ -23,6 +23,7 @@ go_library(
         "handler.go",
         "join.go",
         "proof.go",
+        "proof_read.go",
         "worker.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/worker",

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	workloadsapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
@@ -37,13 +36,6 @@ func registerWorkloads(
 		return nil, fmt.Errorf("build workloads module: %w", err)
 	}
 
-	worker, err := workerapi.NewHandler(workerapi.Deps{
-		Workloads: workerReports{Module: module}, Log: log,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("build worker routes: %w", err)
-	}
-
 	workload, err := workloadapi.New(workloadapi.Deps{Claims: module.Claims(), Log: log})
 	if err != nil {
 		return nil, fmt.Errorf("build workload credential routes: %w", err)
@@ -54,11 +46,9 @@ func registerWorkloads(
 		return nil, err
 	}
 
-	worker.RegisterHTTP(deps.linkMux)
 	// Per-supervisor authorization on the link socket is deferred.
 	workload.RegisterHTTP(deps.linkMux)
 
-	hooks.linkWatches = append(hooks.linkWatches, workerapi.ReportRoute)
 	hooks.apiLimits = map[string]int64{workloadsapi.InputRoute: workloadsapi.InputLimit}
 	hooks.runners = append(hooks.runners, module.Run)
 
@@ -96,7 +86,7 @@ func registerPeopleRoutes(
 	return nil
 }
 
-// workerReports ends the wait of a report when the link listener begins to stop.
+// workerReports ends the wait of a report when the worker API begins to stop.
 type workerReports struct {
 	*workloadsserver.Module
 }

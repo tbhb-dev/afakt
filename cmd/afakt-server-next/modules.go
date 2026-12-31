@@ -86,7 +86,6 @@ type moduleHooks struct {
 	starts      []moduleStarter
 	runners     []runnerFunc
 	linkStreams []string
-	linkWatches []string //exhaustruct:optional
 	// apiLimits has the API routes whose bodies can be over the usual limit.
 	apiLimits map[string]int64 //exhaustruct:optional
 	// workerAPI is what the address for workers serves. Nil without an origin.
@@ -357,8 +356,7 @@ func registerAgents(
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built
-// by modules.go. The link mux stays separate from its listener so a future TLS
-// listener for remote workers can serve the same mux.
+// by modules.go.
 type program struct {
 	bus         nats.Bus
 	apiMux      *http.ServeMux
@@ -367,7 +365,6 @@ type program struct {
 	starts      []moduleStarter
 	modules     []runnerFunc
 	linkStreams []string
-	linkWatches []string
 	apiLimits   map[string]int64
 	workerAPI   *workerAPI // Nil without an origin.
 }
@@ -425,7 +422,6 @@ func build(
 		starts:      hooks.starts,
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
-		linkWatches: hooks.linkWatches,
 		apiLimits:   hooks.apiLimits,
 		workerAPI:   hooks.workerAPI,
 	}, nil
