@@ -24,7 +24,7 @@ func checkRemoval(t *testing.T, fixture *lifecycle) {
 	checkWholeList(t, fixture)
 	checkRemovalBesideDisks(t, fixture)
 	checkForcedInEachState(t, fixture)
-	checkWaitingStarts(t, fixture)
+	checkWaitingInstances(t, fixture)
 	checkForceKeepsOutcome(t, fixture)
 }
 
@@ -115,12 +115,12 @@ func checkRefusedInEachState(t *testing.T, fixture *lifecycle) {
 		must(t, fixture.remove(ctx, mine))
 	}
 
-	// A claimed start keeps its worker, also before the workload names it.
+	// A claimed instance keeps its worker, also before the workload names it.
 	mine := fixture.worker(t)
 	fixture.claimed(ctx, t, mine)
 
 	if held := fixture.refused(ctx, t, mine); held.Total != 1 {
-		t.Errorf("a claimed start: got %+v", held)
+		t.Errorf("a claimed instance: got %+v", held)
 	}
 }
 
@@ -252,44 +252,44 @@ func checkForcedInEachState(t *testing.T, fixture *lifecycle) {
 		fixture.key("project", defaultProject), "again", "{}"))
 }
 
-// Any removal ends the starts that name the worker without a claim. Nothing of
+// Any removal ends the instances that name the worker without a claim. Nothing of
 // them ran, so their output is empty.
-func checkWaitingStarts(t *testing.T, fixture *lifecycle) {
+func checkWaitingInstances(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	ctx := t.Context()
 
 	for _, force := range []bool{false, true} {
-		for _, state := range []workloads.StartState{workloads.StartReserved, workloads.StartWithdrawn} {
+		for _, state := range []workloads.InstanceState{workloads.InstanceReserved, workloads.InstanceWithdrawn} {
 			mine := fixture.worker(t)
-			start := fixture.start(ctx, t)
-			fixture.move(ctx, t, start, state, mine)
+			instance := fixture.instance(ctx, t)
+			fixture.move(ctx, t, instance, state, mine)
 
 			_, err := fixture.records.RemoveWorker(ctx, mine.id, 1, force)
 			must(t, err)
 
-			got := fixture.read(ctx, t, start)
-			if got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeFailed ||
+			got := fixture.read(ctx, t, instance)
+			if got.State != workloads.InstanceEnded || got.Outcome != workloads.OutcomeFailed ||
 				got.Reason != domain.NoWorkerFits || got.OutputMissing ||
 				got.Stdout.State() != workloads.StreamEmpty {
-				t.Errorf("a %s start after a removal (force %t): %+v", state, force, got)
+				t.Errorf("a %s instance after a removal (force %t): %+v", state, force, got)
 			}
 		}
 	}
 
-	// A workload that goes with the worker takes its waiting start along.
+	// A workload that goes with the worker takes its waiting instance along.
 	mine := fixture.worker(t)
-	start := fixture.start(ctx, t)
-	fixture.disks(ctx, t, fixture.parents[start], mine, workloads.WorkloadExited)
+	instance := fixture.instance(ctx, t)
+	fixture.disks(ctx, t, fixture.parents[instance], mine, workloads.WorkloadExited)
 	fixture.force(ctx, t, mine)
 
-	if got := fixture.read(ctx, t, start); got.State != workloads.StartEnded ||
+	if got := fixture.read(ctx, t, instance); got.State != workloads.InstanceEnded ||
 		got.Reason != domain.NoWorkerFits {
-		t.Errorf("a waiting start of a lost workload: %+v", got)
+		t.Errorf("a waiting instance of a lost workload: %+v", got)
 	}
 }
 
-// A claimed start of a removed worker is lost and frees its room. An outcome
+// A claimed instance of a removed worker is lost and frees its room. An outcome
 // that it has stays. A late end of the removed worker changes nothing.
 func checkForceKeepsOutcome(t *testing.T, fixture *lifecycle) {
 	t.Helper()
@@ -301,9 +301,9 @@ func checkForceKeepsOutcome(t *testing.T, fixture *lifecycle) {
 	fixture.force(ctx, t, mine)
 
 	got := fixture.read(ctx, t, open)
-	if got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeLost ||
+	if got.State != workloads.InstanceEnded || got.Outcome != workloads.OutcomeLost ||
 		got.Reason != domain.Unconfirmed || !got.OutputMissing {
-		t.Errorf("a claimed start: %+v", got)
+		t.Errorf("a claimed instance: %+v", got)
 	}
 
 	if kept := fixture.read(
@@ -312,18 +312,18 @@ func checkForceKeepsOutcome(t *testing.T, fixture *lifecycle) {
 		known,
 	); kept.Outcome != workloads.OutcomeSucceeded ||
 		kept.Reason != "" ||
-		kept.State != workloads.StartEnded {
-		t.Errorf("a start with an outcome: %+v", kept)
+		kept.State != workloads.InstanceEnded {
+		t.Errorf("an instance with an outcome: %+v", kept)
 	}
 
 	must(t, fixture.end(ctx, mine.claim(open), exited(0)))
 	must(t, fixture.record(ctx, mine.claim(open), exited(0)))
 
 	if after := fixture.read(ctx, t, open); !reflect.DeepEqual(after, got) {
-		t.Errorf("a late end changed the start: %+v", after)
+		t.Errorf("a late end changed the instance: %+v", after)
 	}
 
 	if taken := fixture.room(ctx, t, mine); taken != 0 {
-		t.Errorf("a removed worker's starts take %d rooms", taken)
+		t.Errorf("a removed worker's instances take %d rooms", taken)
 	}
 }

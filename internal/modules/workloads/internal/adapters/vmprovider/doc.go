@@ -2,5 +2,5 @@
 // Copyright Tony Burns
 
 // Package vmprovider runs workloads from the server on a host hypervisor and
-// keeps the records that track each claimed start.
+// keeps the records that track each claimed instance.
 package vmprovider
