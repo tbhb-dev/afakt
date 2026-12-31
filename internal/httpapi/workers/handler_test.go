@@ -34,6 +34,7 @@ const (
 	fixtureRoute  = "/api/v1/workers/" + fixtureName
 	fixtureTag    = `"` + fixtureWorker + `:1"`
 	project       = "project_01kc000000e008000000000001"
+	version       = "dev"
 
 	// The codes of problems with a worker.
 	noTag, staleTag, noWorker = "PreconditionRequired", "RevisionMismatch", "WorkerNotFound"
@@ -105,7 +106,7 @@ func (f fixture) Cordon(
 func (f fixture) worker() workloads.Worker {
 	var one workloads.Worker
 
-	one.ID, one.Name, one.Version, one.Revision = fixtureWorker, fixtureName, "dev", 1
+	one.ID, one.Name, one.Version, one.Revision = fixtureWorker, fixtureName, version, 1
 	one.OS, one.Architecture, one.Hypervisor = "macos", "arm64", "vz"
 	one.Capacity = workloads.WorkerResources{CPUs: 12, MemoryBytes: 64 << 30, Workloads: 1}
 	one.Allocatable = workloads.WorkerResources{CPUs: 12, MemoryBytes: 56 << 30, Workloads: 1}
@@ -120,10 +121,6 @@ func (f fixture) worker() workloads.Worker {
 // untouched fails the test if a route calls it.
 type untouched struct{ t *testing.T }
 
-func (u untouched) reached() {
-	u.t.Error("a refused caller reached the table")
-}
-
 func (u untouched) List(context.Context) ([]workloads.Worker, error) {
 	u.reached()
 
@@ -133,7 +130,9 @@ func (u untouched) List(context.Context) ([]workloads.Worker, error) {
 func (u untouched) Get(context.Context, string) (workloads.Worker, error) {
 	u.reached()
 
-	return workloads.Worker{}, nil
+	var none workloads.Worker
+
+	return none, nil
 }
 
 func (u untouched) Remove(
@@ -141,7 +140,9 @@ func (u untouched) Remove(
 ) (workloads.Removal, error) {
 	u.reached()
 
-	return workloads.Removal{}, nil
+	var none workloads.Removal
+
+	return none, nil
 }
 
 func (u untouched) Label(
@@ -149,7 +150,9 @@ func (u untouched) Label(
 ) (workloads.Worker, error) {
 	u.reached()
 
-	return workloads.Worker{}, nil
+	var none workloads.Worker
+
+	return none, nil
 }
 
 func (u untouched) Cordon(
@@ -157,7 +160,13 @@ func (u untouched) Cordon(
 ) (workloads.Worker, error) {
 	u.reached()
 
-	return workloads.Worker{}, nil
+	var none workloads.Worker
+
+	return none, nil
+}
+
+func (u untouched) reached() {
+	u.t.Error("a refused caller reached the table")
 }
 
 func routes(t *testing.T, directory server.Directory) *http.ServeMux {
@@ -398,7 +407,7 @@ func stored(t *testing.T) (*sdk.Client, string) {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: noContent{nil}, Project: project, Version: "dev",
+		Content: noContent{nil}, Project: project, Version: version,
 		Log: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
@@ -407,7 +416,7 @@ func stored(t *testing.T) (*sdk.Client, string) {
 
 	var report workloads.Report
 
-	report.ID, report.Name, report.Version = fixtureWorker, fixtureName, "dev"
+	report.ID, report.Name, report.Version = fixtureWorker, fixtureName, version
 	report.OS, report.Architecture, report.Run, report.Sequence = "linux", "amd64", 1, 1
 
 	_, err = module.Reports().Report(t.Context(), report)
@@ -472,7 +481,8 @@ func TestWorkerLabelRefusals(t *testing.T) {
 
 	for body, says := range refusedPatches() {
 		got := send(t, through, http.MethodPatch, fixtureRoute, body, tag)
-		if got.status != http.StatusBadRequest || got.tag != "" || !strings.Contains(got.body, says) {
+		if got.status != http.StatusBadRequest || got.tag != "" ||
+			!strings.Contains(got.body, says) {
 			t.Errorf("%.80s: %d %q %s", body, got.status, got.tag, got.body)
 		}
 	}
@@ -494,8 +504,8 @@ func TestWorkerLabelChanges(t *testing.T) {
 
 	for body, says := range map[string]string{
 		addRoom: `"room":"study"`,
-		`[{"op":"remove","path":"/labels/network"}]`:              `"architecture"`,
-		`[{"op":"replace","path":"/labels/network","value":""}]`:  `"network":""`,
+		`[{"op":"remove","path":"/labels/network"}]`:             `"architecture"`,
+		`[{"op":"replace","path":"/labels/network","value":""}]`: `"network":""`,
 		operations(62): `"k61":""`, // The worker has two labels, so 62 more make 64.
 	} {
 		through, tag := stored(t)

@@ -4,6 +4,7 @@
 package workers
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -18,8 +19,8 @@ import (
 const patchPattern = "PATCH /api/v1/workers/{ref}"
 
 // patched is a change of labels with a worker's tag.
-func patched(raw string) *http.Request {
-	request := httptest.NewRequest(http.MethodPatch, "/api/v1/workers/studio",
+func patched(ctx context.Context, raw string) *http.Request {
+	request := httptest.NewRequestWithContext(ctx, http.MethodPatch, "/api/v1/workers/studio",
 		strings.NewReader(raw))
 	request.Header.Set(tagField, `"worker_01kc000000e008000000000001:1"`)
 	request.Pattern = patchPattern
@@ -56,7 +57,7 @@ func FuzzLabelPatch(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, raw string) {
-		err := checkPatch(httptest.NewRecorder(), patched(raw))
+		err := checkPatch(httptest.NewRecorder(), patched(t.Context(), raw))
 		if err != nil {
 			return
 		}
@@ -64,7 +65,7 @@ func FuzzLabelPatch(f *testing.F) {
 		taken := false
 		recorder := httptest.NewRecorder()
 		guard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { taken = true })).
-			ServeHTTP(recorder, patched(raw))
+			ServeHTTP(recorder, patched(t.Context(), raw))
 
 		if !taken || raw == "" {
 			t.Errorf("%q: taken against the schema: %s", raw, recorder.Body)

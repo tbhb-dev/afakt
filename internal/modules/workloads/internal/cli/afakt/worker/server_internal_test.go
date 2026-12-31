@@ -202,13 +202,13 @@ func TestDeleteWorkerWithWorkloads(t *testing.T) {
 
 	_, err := asks.DeleteWorker(t.Context(), workerID, workerTag, false)
 
-	held, is := errors.AsType[*workloads.HasWorkloadsError](err)
+	held, has := errors.AsType[*workloads.HasWorkloadsError](err)
 	want := []workloads.HeldWorkload{
 		{ID: "workload_1", Name: "build", State: "exited"},
 		{ID: "workload_2", Name: "", State: "running"},
 	}
 
-	if !is || held.Held.Total != 2 || !slices.Equal(held.Held.Workloads, want) {
+	if !has || held.Held.Total != 2 || !slices.Equal(held.Held.Workloads, want) {
 		t.Fatalf("got %v", err)
 	}
 

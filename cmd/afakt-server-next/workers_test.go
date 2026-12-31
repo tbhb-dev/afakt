@@ -19,7 +19,10 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
-const standInName = "stand-in"
+const (
+	standInName = "stand-in"
+	listVerb    = "list"
+)
 
 // TestProgramManagesWorkers runs the built afakt-next against the server's Unix socket.
 // A report over link.sock stands in for a worker, and needs no virtual machine.
@@ -53,11 +56,11 @@ func TestProgramManagesWorkers(t *testing.T) {
 		status       int
 		output, note []string
 	}{
-		{"list", 0, []string{"NAME", standInName, "true", "linux", "amd64"}, nil},
-		{"list --json", 0, []string{`"schema_version":"v1"`, `"name":"stand-in"`}, nil},
+		{listVerb, 0, []string{"NAME", standInName, "true", "linux", "amd64"}, nil},
+		{listVerb + " --json", 0, []string{`"schema_version":"v1"`, `"name":"stand-in"`}, nil},
 		{"label stand-in network=home", 0, []string{"network=home\n"}, nil},
 		{"cordon stand-in", 0, []string{"Cordoned the worker stand-in (" + fixtureWorker}, nil},
-		{"list", 0, []string{"cordoned", "network=home"}, nil},
+		{listVerb, 0, []string{"cordoned", "network=home"}, nil},
 		{"uncordon stand-in", 0, []string{"Uncordoned the worker stand-in ("}, nil},
 		{"remove stand-in --dry-run", 0, []string{
 			"Workloads on the worker (1):", workload.Id, "Would not remove",
@@ -70,7 +73,7 @@ func TestProgramManagesWorkers(t *testing.T) {
 		{"remove stand-in --force", 0, []string{
 			"Removed the worker stand-in (", "These workloads are now lost.",
 		}, nil},
-		{"list", 0, nil, []string{"No workers."}},
+		{listVerb, 0, nil, []string{"No workers."}},
 		{"cordon stand-in", 1, nil, []string{"error: worker-not-found: no such worker"}},
 	} {
 		status, output, note := runWorker(t, socket, strings.Fields(step.args)...)
@@ -144,7 +147,8 @@ func claimByStandIn(t *testing.T, socket, startID string) {
 	}
 
 	claimed, err := client.ClaimStartWithResponse(
-		t.Context(), startID, offerTestStart(t, client, startID))
+		t.Context(), startID, offerTestStart(t, client, startID),
+	)
 	if err != nil {
 		t.Fatal(workloadError(err))
 

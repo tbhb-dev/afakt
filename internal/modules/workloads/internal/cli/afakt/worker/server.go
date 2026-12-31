@@ -143,7 +143,8 @@ func (s server) LabelWorker(
 	}
 
 	answer, err := s.api.UpdateWorkerWithApplicationJSONPatchPlusJSONBodyWithResponse(
-		ctx, identifier, &workers.UpdateWorkerParams{IfMatch: tag}, patch)
+		ctx, identifier, &workers.UpdateWorkerParams{IfMatch: tag}, patch,
+	)
 	if err != nil {
 		return workers.Worker{}, serverfailure.ServerError(err)
 	}
@@ -158,7 +159,8 @@ func (s server) CordonWorker(
 ) (workers.Worker, error) {
 	if unschedulable {
 		answer, err := s.api.CordonWorkerWithResponse(
-			ctx, identifier, &workers.CordonWorkerParams{IfMatch: tag})
+			ctx, identifier, &workers.CordonWorkerParams{IfMatch: tag},
+		)
 		if err != nil {
 			return workers.Worker{}, serverfailure.ServerError(err)
 		}
@@ -167,7 +169,8 @@ func (s server) CordonWorker(
 	}
 
 	answer, err := s.api.UncordonWorkerWithResponse(
-		ctx, identifier, &workers.UncordonWorkerParams{IfMatch: tag})
+		ctx, identifier, &workers.UncordonWorkerParams{IfMatch: tag},
+	)
 	if err != nil {
 		return workers.Worker{}, serverfailure.ServerError(err)
 	}
