@@ -1,7 +1,7 @@
 ---
 type: Fault
-title: A worker can't prepare a start
-description: The worker refuses the reservation with a reason, and the start fails or waits for another try.
+title: A worker can't prepare an instance
+description: The worker refuses the reservation with a reason, and the instance fails or waits for another try.
 x-afakt-id: 01mb1yqwrhfn4t9ndzc1bsgkbz
 x-afakt-fault-status: draft
 generated:
@@ -29,17 +29,17 @@ x-afakt-code:
     names: [Permanent, RetryDelay, CleanText]
 ---
 
-# A worker can't prepare a start
+# A worker can't prepare an instance
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Recover | 2 | 2 | 4 | Reproduced | Stand in |
 
-A worker has a reservation and can't get the start ready, so it sends a reason in place of a claim. No route creates or reserves a start yet, and no worker sends such a reason.
+A worker has a reservation and can't get the instance ready, so it sends a reason in place of a claim. No route creates or reserves an instance yet, and no worker sends such a reason.
 
 ## Effect
 
-The command doesn't run. With a reason that another try can get past, the start waits. With `image-not-found` or `image-invalid`, it ends as `failed`. Severity is 2, because it costs no work or data.
+The command doesn't run. With a reason that another try can get past, the instance waits. With `image-not-found` or `image-invalid`, it ends as `failed`. Severity is 2, because it costs no work or data.
 
 ## Cause
 
@@ -55,7 +55,7 @@ Keep free space on the worker's disk, and check the image reference before you u
 
 ## Detection
 
-None from the server's log. `GET` on the start shows it as `waiting` or `ended`, with `refusal`. That object has the worker's name, the reason (such as `disk-full`), the worker's text, and a count of failed tries. `retryAfter` says when the next try is due.
+None from the server's log. Reading the instance, with `GET /api/v1/workloads/{id}/starts/{start}` on `main`, shows it as `waiting` or `ended`, with `refusal`. That object has the worker's name, the reason (such as `disk-full`), the worker's text, and a count of failed tries. `retryAfter` says when the next try is due.
 
 ## Handling
 
@@ -65,8 +65,8 @@ The server frees the room. For a reason that another try can get past, it withdr
 
 ### What to do
 
-Read the reason and the worker's name from the start, and fix that computer, for example by freeing disk space. For `image-not-found`, correct the image reference and start again.
+Read the reason and the worker's name from the instance, and fix that computer, for example by freeing disk space. For `image-not-found`, correct the image reference and start again.
 
 ### Not built yet
 
-No scheduler gives the start to another worker or tries it again, and no command shows a start.
+No scheduler places the waiting instance on another worker or tries it again, and no command shows an instance.
