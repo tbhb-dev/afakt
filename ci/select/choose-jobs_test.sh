@@ -275,6 +275,17 @@ GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md
 GITHUB_EVENT_NAME=merge_group change internal/app/app.go binary
 GITHUB_EVENT_NAME=merge_group change images/vm-base/build.sh "${checks[@]}"
 GITHUB_EVENT_NAME=merge_group change internal/byname/shared.go mac
+# The word list and Vale files pick nothing on their own, except .bzl files below .vale/.
+change .cspell-words.txt
+GITHUB_EVENT_NAME=merge_group chosen
+GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
+  chosen binary mac hostile boot agents
+change .vale/project/WordList.yml
+change .vale/packages.bzl "${checks[@]}"
+change .vale/sub/rule.bzl "${checks[@]}"
+# Together with a Go file for macOS, the word list picks what that file picks alone.
+echo changed >>.cspell-words.txt
+change internal/byname/disk_darwin.go mac
 
 # Without the job in the workflow, the script can't rule it out.
 sed -i 's/^  binary:$/  programs:/' .github/workflows/ci.yml
