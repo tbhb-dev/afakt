@@ -17,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 )
 
 // Vendor describes a program and the versions that afakt accepts.
@@ -30,27 +31,22 @@ type Vendor struct {
 
 // InstallFolders are where a person's computer has a vendor's program, in the order of the
 // search. Without an absolute personHome, they're only the system's folders.
-func InstallFolders(personHome string) []string {
-	folders := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}
-	if filepath.IsAbs(personHome) {
-		folders = append([]string{filepath.Join(personHome, ".local", "bin")}, folders...)
-	}
-
-	return folders
-}
+func InstallFolders(personHome string) []string { return programs.VendorFolders(personHome) }
 
 // Find locates the first installed program and checks it before use.
 func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
-	// Every folder, before the search: InstallFolders names folders that aren't absolute
-	// on Windows, where afakt doesn't run these programs yet.
+	// Every folder, before the search, so that none is relative to the working folder.
 	relative := func(folder string) bool { return !filepath.IsAbs(folder) }
 	if !process.Groups() || filepath.Base(v.Name) != v.Name ||
 		slices.ContainsFunc(v.Folders, relative) {
 		return Tool{path: ""}, v.untested(ctx)
 	}
 
+	// On Windows, only the .exe file: a .cmd or .ps1 file beside it isn't a candidate.
+	file := programs.New().Executable(v.Name)
+
 	for _, folder := range v.Folders {
-		path := filepath.Join(folder, v.Name)
+		path := filepath.Join(folder, file)
 		_, err := os.Lstat(path)
 
 		switch {
@@ -70,8 +66,8 @@ func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
 
 // check returns the tool at path, or why afakt doesn't use it.
 func (v Vendor) check(ctx context.Context, home, path string) (Tool, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil || !normalFile(resolved) {
+	resolved, err := programs.Real(path)
+	if err != nil || !programs.Direct(resolved) || !normalFile(resolved) {
 		return Tool{path: ""}, v.untested(ctx)
 	}
 

@@ -3,10 +3,15 @@
 
 direction: down
 
+server: afakt server
+internet: Internet
+
 host: Host {
+  worker: Worker
   supervisor: afakt-workload\n(workload supervisor)
   proxy: afakt-workload-proxy\n(workload proxy)
-  supervisor <-> proxy: pipe
+  worker -> supervisor: control socket
+  supervisor -> proxy: "values, and sockets of\nguest, server, and caller"
 }
 
 vm: Workload, one virtual machine {
@@ -34,3 +39,6 @@ vm: Workload, one virtual machine {
 
 host.supervisor -> vm: boots
 host.proxy <- vm.system.agent: guest-proxy connection
+server -> host.supervisor: "values, on the\nsupervisor-server connection"
+host.proxy -> server: "model requests, on the\nproxy-server connection"
+host.proxy -> internet: connections to sites

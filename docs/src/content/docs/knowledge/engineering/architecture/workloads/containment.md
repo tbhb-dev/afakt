@@ -56,7 +56,7 @@ Each time a block or a quarantine starts or ends, afakt writes an [audit record]
 | CPUs and memory of the guest | The size in the spec | Hypervisor |
 | Memory of the hypervisor process | The guest's memory and 256 MiB on Linux (proposed), without swap | cgroup |
 | Processes of the hypervisor | 64 on Linux (proposed) | cgroup |
-| Memory of the proxy | [A limit of the workload](../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload), 256 MiB by default | cgroup on Linux, a [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) on Windows, and a limit of the system on macOS |
+| Memory of the proxy | [A limit of the workload](../../../rfcs/0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload), 256 MiB by default | cgroup on Linux, a [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) on Windows, at whose limit the supervisor ends the proxy, and a limit of the system on macOS |
 | Threads of the proxy | A limit on Linux only | cgroup |
 | Disks | The size of each, from the spec | The virtual disk |
 | Free space on the host | `create` and `run` refuse below 10 GiB | The worker. On `main` today, the workload service that both local commands and the worker use |

@@ -35,7 +35,10 @@ func TestStopTemporal(t *testing.T) {
 
 			began := time.Now()
 
-			run.Stop()
+			err = run.Stop()
+			if err != nil {
+				t.Error(err)
+			}
 
 			// A few seconds at most, with room for a busy computer.
 			if took := time.Since(began); took > 10*time.Second {
@@ -93,7 +96,10 @@ func TestTemporalExternal(t *testing.T) {
 		t.Errorf("a workflow of the client: %v", err)
 	}
 
-	run.Stop()
+	err = run.Stop()
+	if err != nil {
+		t.Error(err)
+	}
 
 	_, err = service.Client.CheckHealth(t.Context(), nil)
 	if err != nil {

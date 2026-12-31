@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/capture"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 )
 
 const (
@@ -26,8 +28,6 @@ const (
 	// killDelay is for the rest of the output of a tool that afakt ended. A renewal has only 2
 	// seconds left then.
 	killDelay = 200 * time.Millisecond
-	pathEnv   = "PATH=/usr/bin:/bin:/usr/sbin:/sbin"
-	langEnv   = "LANG=en_US.UTF-8"
 )
 
 // The errortype analyzer needs this to know how exec.ExitError is used.
@@ -130,8 +130,15 @@ func (t Tool) command(ctx context.Context, home string, env, args []string) (*ex
 	}
 
 	work, tmp := filepath.Join(home, "work"), filepath.Join(home, "tmp")
-	for _, folder := range []string{work, tmp} {
-		err := os.MkdirAll(folder, privateDirPerm)
+
+	private, folders, err := programs.HomeEnvironment(home, tmp)
+	if err != nil {
+		return nil, failure(ctx, secrets.ToolFailed, "could not prepare tool home")
+	}
+
+	folders = append(folders, work, tmp)
+	for _, folder := range folders {
+		err = os.MkdirAll(folder, privateDirPerm)
 		if err != nil {
 			return nil, failure(ctx, secrets.ToolFailed, "could not prepare tool home")
 		}
@@ -141,7 +148,7 @@ func (t Tool) command(ctx context.Context, home string, env, args []string) (*ex
 	cmd := exec.CommandContext(ctx, t.path, args...)
 	cmd.Dir = work
 
-	cmd.Env = append([]string{"HOME=" + home, "TMPDIR=" + tmp, pathEnv, langEnv}, env...)
+	cmd.Env = slices.Concat(private, env)
 	cmd.WaitDelay = killDelay
 	process.Detach(cmd)
 	process.Group(cmd)
