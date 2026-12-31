@@ -191,13 +191,15 @@ sh_test(
     ],
 )
 
-# The image with the new guest programs and their limits test.
+# The image with the new guest programs and their limits test. Its kernel builds
+# only on Linux, so give the test a prepared next-arm64.tar:
+# --test_env=VZ_IMAGE=/path/next-arm64.tar, and VZ_INPUTS too without Docker.
 sh_test(
     name = "vz_next_test",
     srcs = ["boot.sh"],
     args = [
         "$(location vz.plist)",
-        "$(location :next-arm64)",
+        "''",
         "$(location boot.swift)",
         "$(location //internal/modules/workloads/internal/entrypoint/limits:limits_test)",
     ],
@@ -206,7 +208,6 @@ sh_test(
         "build.sh",
         "containerd-version.sh",
         "vz.plist",
-        ":next-arm64",
         "//:.bazelrc",
         "//:MODULE.bazel",
         "//:go.mod",

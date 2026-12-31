@@ -55,6 +55,8 @@ jobs:
             go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
           # The guest kernel loads only signed modules. Trust a throwaway key.
+          # Signing deletes a key, but a failure before it must not leave one.
+          trap 'rm -rf "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/next-test-key"' EXIT
           ci/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
           # The kernel embeds that key's certificate, so only the rest is in the
           # cache, from ci.yml's build before the merge. Upload nothing.
@@ -102,23 +104,24 @@ jobs:
           name: vz-inputs
           path: ${{ runner.temp }}/vz-inputs
       - name: Boot vm-base and run the limits test
+        timeout-minutes: 20
         env:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
-          limits=$(bash images/vm-base/built.sh //images/vm-base/limits:limits_test)
-          bash images/vm-base/boot.sh images/vm-base/vz.plist \
-            "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift "$limits"
-      - name: Boot next-arm64 and run its limits test
-        # A failed boot of the image above must not hide what this one finds.
-        if: ${{ !cancelled() }}
-        timeout-minutes: 10
-        env:
-          VZ_INPUTS: ${{ runner.temp }}/vz-inputs
-        run: |
-          limits=$(bash images/vm-base/built.sh \
-            //internal/modules/workloads/internal/entrypoint/limits:limits_test)
-          bash images/vm-base/boot.sh images/vm-base/vz.plist \
-            "$VZ_INPUTS/next-arm64.tar" images/vm-base/boot.swift "$limits"
+          # Each image boots with its own limits test. A failed boot of one must
+          # not hide what the other finds.
+          boot() {
+            local limits
+            limits=$(bash images/vm-base/built.sh "$2") &&
+              bash images/vm-base/boot.sh images/vm-base/vz.plist \
+                "$VZ_INPUTS/$1.tar" images/vm-base/boot.swift "$limits"
+          }
+          status=0
+          boot arm64 //images/vm-base/limits:limits_test ||
+            { echo "::error::The boot of arm64 failed."; status=1; }
+          boot next-arm64 //internal/modules/workloads/internal/entrypoint/limits:limits_test ||
+            { echo "::error::The boot of next-arm64 failed."; status=1; }
+          exit "$status"
       - name: Run the workload supervisor tests
         # A failed boot step must not hide what these tests find.
         if: ${{ !cancelled() }}

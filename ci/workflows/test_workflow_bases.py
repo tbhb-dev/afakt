@@ -832,6 +832,9 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         )
     )
     assert key < build < sign
+    # A failed signing keeps its key, so the trap comes before the first one.
+    trap = 'trap \'rm -rf "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/next-test-key"\' EXIT'
+    assert run.index(trap) < key
     # Signing deletes its key, so each image needs a key folder of its own.
     signed = re.findall(r'sign-test-vm-base\.sh sign \\\n *"([^"]+)" "([^"]+)"', run)
     assert [Path(tar).name for _, tar in signed] == ["arm64.tar", "next-arm64.tar"]
