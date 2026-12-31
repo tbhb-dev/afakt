@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "faults",
-    srcs = ["faults.go"],
+    srcs = [
+        "faults.go",
+        "identity.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/faults",
     visibility = ["//:__subpackages__"],
     deps = ["//internal/modules/faults"],
@@ -16,6 +19,9 @@ go_library(
 
 go_test(
     name = "faults_test",
-    srcs = ["faults_test.go"],
+    srcs = [
+        "faults_test.go",
+        "identity_test.go",
+    ],
     deps = [":faults"],
 )

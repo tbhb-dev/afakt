@@ -53,5 +53,7 @@ go_test(
     deps = [
         ":vz",
         "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/osdrivers/proxyproc",
+        "//vendor/github.com/Code-Hex/vz/v4:vz",
     ],
 )

@@ -385,7 +385,7 @@ func checkCreateOutcome(run *rapid.T, fix *repoCase, gotID string, err error) {
 			fix.shell.got.String() == bundleData
 
 		if err != nil || !ran || fix.killing.killed.Load() ||
-			gotID != fix.start.Spec.Labels[workloadLabel] {
+			gotID != fix.instance.Spec.Labels[workloadLabel] {
 			run.Fatalf("success: id=%q err=%v steps=%v", gotID, err, fix.steps)
 		}
 
@@ -424,7 +424,7 @@ func checkKillError(run *rapid.T, fix *repoCase, err error) {
 		run.Fatalf("%s: kill got canceled context", fix.fails)
 	}
 
-	workloadID := fix.start.Spec.Labels[workloadLabel]
+	workloadID := fix.instance.Spec.Labels[workloadLabel]
 	wantErr, hint := killErrFor(fix.killMode), "'afakt workload delete --local "+workloadID+"'"
 
 	if wantErr != nil && (!strings.Contains(err.Error(), hint) || !errors.Is(err, wantErr)) {

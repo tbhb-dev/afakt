@@ -185,7 +185,7 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 
 ## Status
 
-afakt's own processes write the status, and callers only read it. On `main`, no server writes this status yet, but `GET /api/v1/workloads/{id}/starts/{start}` shows a record of each start with its state, times, outcome, and output, and with why a worker didn't take it. As planned, a workload and each of its instances have a status with these parts:
+afakt's own processes write the status, and callers only read it. On `main`, no server writes this status yet, but `GET /api/v1/workloads/{id}/starts/{start}` shows a record of each instance with its state, times, outcome, and output, and with why a worker didn't take it. As planned, a workload and each of its instances have a status with these parts:
 
 - **`phase`** is the place in its life, with a `reason`. See [Phases](instances.md#phases).
 - **Conditions** say which parts are ready.

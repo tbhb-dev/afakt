@@ -94,7 +94,8 @@ func TestGatePlatform(t *testing.T) {
 	} {
 		slot := newSlot(oldSlot)
 
-		err := app.NewGate(slot, platform, slog.New(slog.DiscardHandler)).Open(t.Context())
+		err := app.NewGate(slot, newSlot(), platform, slog.New(slog.DiscardHandler)).
+			Open(t.Context())
 		if !errors.Is(err, want.err) || slot.looks != want.looks {
 			t.Errorf("%s: got %v after %d looks, want %v after %d",
 				platform, err, slot.looks, want.err, want.looks)
@@ -104,7 +105,7 @@ func TestGatePlatform(t *testing.T) {
 	slot := newSlot()
 	slot.err = errNoFolder
 
-	err := app.NewGate(slot, mac, slog.New(slog.DiscardHandler)).Open(t.Context())
+	err := app.NewGate(slot, newSlot(), mac, slog.New(slog.DiscardHandler)).Open(t.Context())
 	if !errors.Is(err, errNoFolder) {
 		t.Errorf("without a folder: %v", err)
 	}
@@ -117,7 +118,7 @@ func TestGateLongHold(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		slot := newSlot(oldSlot)
-		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
+		gate := app.NewGate(slot, newSlot(), mac, slog.New(slog.DiscardHandler))
 		granted := make(chan error, 1)
 
 		go func() { granted <- gate.Acquire(t.Context()) }()
@@ -147,7 +148,7 @@ func TestGateStop(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		slot := newSlot(oldSlot)
-		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
+		gate := app.NewGate(slot, newSlot(), mac, slog.New(slog.DiscardHandler))
 		ctx, cancel := context.WithCancel(t.Context())
 		ended := make(chan error, 2)
 
@@ -188,7 +189,7 @@ func TestGateLog(t *testing.T) {
 	var text bytes.Buffer
 
 	slot := newSlot()
-	gate := app.NewGate(slot, mac, slog.New(slog.NewTextHandler(&text, nil)))
+	gate := app.NewGate(slot, newSlot(), mac, slog.New(slog.NewTextHandler(&text, nil)))
 
 	for _, change := range []func(){
 		func() {},
@@ -353,7 +354,7 @@ func TestGateOrders(t *testing.T) {
 
 			slot := newSlot()
 			run := gateRun{
-				slot: slot, gate: app.NewGate(slot, mac, slog.New(slog.DiscardHandler)),
+				slot: slot, gate: app.NewGate(slot, newSlot(), mac, slog.New(slog.DiscardHandler)),
 				granted: make(chan bool, 2), waiting: 0, out: false, running: false,
 			}
 			failed = run.play(ctx, events)
@@ -389,5 +390,33 @@ func TestSlots(t *testing.T) {
 			!errors.Is(err, test.err) {
 			t.Errorf("%s: %+v, %v", name, locks, err)
 		}
+	}
+}
+
+// scanned is a disk with these instances.
+type scanned struct {
+	app.Folders
+
+	found workloads.Folders
+}
+
+func (s scanned) Scan(context.Context) workloads.Folders { return s.found }
+
+// Safety: the server's last word alone doesn't free the slot while the virtual
+// machine may still exist.
+func TestFolderSlotAnswered(t *testing.T) {
+	t.Parallel()
+
+	var instance workloads.Folder
+
+	instance.WorkloadID, instance.Answer = "one", "ended"
+
+	var disk scanned
+
+	disk.found.Instances = []workloads.Folder{instance}
+
+	locks, err := app.FolderSlot{Folders: disk}.Held(t.Context())
+	if err != nil || !slices.Equal(locks.Held, []string{"one"}) {
+		t.Errorf("held %+v, %v", locks, err)
 	}
 }

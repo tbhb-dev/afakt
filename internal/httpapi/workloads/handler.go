@@ -5,116 +5,116 @@ package workloads
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
+	"go.tbhb.dev/afakt/api"
+	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
-	sdk "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
-// Workloads is the part of the workloads module that the handler uses.
+var (
+	_ StrictServerInterface = (*Handler)(nil)
+
+	errIncomplete = errors.New("the workloads API needs the module of workloads, and a log")
+)
+
+// Workloads is what the module of workloads does for people and programs, in the
+// server's project.
 type Workloads interface {
+	CreateWorkload(ctx context.Context, request workloads.CreateWorkloadRequest) (
+		workloads.WorkloadRecord, error)
 	ListWorkloads(ctx context.Context, after string, limit int) (workloads.WorkloadPage, error)
+	GetWorkload(ctx context.Context, id string) (workloads.WorkloadRecord, error)
+	GetInstance(ctx context.Context, workloadID, instanceID string) (workloads.Instance, error)
+	StopInstance(ctx context.Context, workloadID, instanceID string, grace time.Duration) error
+	ReadOutput(ctx context.Context, query workloads.OutputQuery) (workloads.OutputSlice, error)
 }
 
-// Deps supplies the workloads and the request log.
+// Deps is what the handler calls.
 type Deps struct {
 	Workloads Workloads
 	Log       *slog.Logger
 }
 
-var errDeps = errors.New("the workloads handler needs workloads and a log")
-
-// Handler serves the workload collection read.
+// Handler serves the workloads API.
 type Handler struct {
-	list http.HandlerFunc
+	workloads Workloads
+	problems  problemdetails.Errors
+	guard     func(http.Handler) http.Handler
 }
 
-// New builds the list handler.
+// New returns the handler.
 func New(deps Deps) (*Handler, error) {
 	if deps.Workloads == nil || deps.Log == nil {
-		return nil, errDeps
+		return nil, errIncomplete
 	}
 
 	problems := problemdetails.Errors{Log: deps.Log}
-	server := NewStrictHandlerWithOptions(
-		listOperation{StrictServerInterface: nil, workloads: deps.Workloads},
-		nil,
-		StrictHTTPServerOptions{
-			RequestErrorHandlerFunc: problems.Request, ResponseErrorHandlerFunc: problems.Response,
+
+	const schemas = "workloads/v1/schemas/"
+
+	guard, err := apiwire.Guard(api.Schemas, map[string]apiwire.Route{
+		"POST /api/v1/workloads": {
+			Schema:  schemas + "WorkloadSpec.yaml",
+			Limit:   0,
+			Refusal: unpinned,
 		},
-	)
-	wrapper := ServerInterfaceWrapper{
-		Handler:            server,
-		HandlerMiddlewares: nil,
-		ErrorHandlerFunc:   problems.Request,
+		"POST /api/v1/workloads/{id}/instances/{instance}/stop": {
+			Schema: schemas + "WorkloadStopRequest.yaml", Limit: 0, Refusal: nil,
+		},
+	}, problems)
+	if err != nil {
+		return nil, fmt.Errorf("set up the workloads API: %w", err)
 	}
 
-	return &Handler{list: wrapper.ListWorkloads}, nil
+	return &Handler{workloads: deps.Workloads, problems: problems, guard: guard}, nil
 }
 
-// RegisterHTTP registers the implemented operation. The server authorizes the socket caller.
+// RegisterHTTP adds the routes to mux. No route checks who calls, so the server
+// of mux has to refuse every caller that may not have them.
 func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v1/workloads", h.list)
+	strict := NewStrictHandlerWithOptions(h, nil, StrictHTTPServerOptions{
+		RequestErrorHandlerFunc:  h.problems.Request,
+		ResponseErrorHandlerFunc: h.problems.Response,
+	})
+
+	_ = HandlerWithOptions(strict, StdHTTPServerOptions{
+		BaseURL: "", BaseRouter: mux, Middlewares: []MiddlewareFunc{h.guard},
+		ErrorHandlerFunc: h.problems.Request,
+	})
 }
 
-type listOperation struct {
-	// Only ListWorkloads is registered. The other operations have no handlers here.
-	StrictServerInterface
-
-	workloads Workloads
-}
-
-func (h listOperation) ListWorkloads(
-	ctx context.Context, request ListWorkloadsRequestObject,
-) (ListWorkloadsResponseObject, error) {
-	limit, after := workloads.WorkloadListLimit, ""
-	if request.Params.Limit != nil {
-		limit = *request.Params.Limit
+// unpinned names the image without a digest in a spec that fails its schema,
+// because a caller can correct that one.
+func unpinned(body []byte) error {
+	var spec struct {
+		Containers []struct {
+			Image string `json:"image"`
+		} `json:"containers"`
 	}
 
-	if request.Params.After != nil {
-		after = *request.Params.After
-		if after == "" {
-			return nil, invalidPage()
+	// Whatever doesn't decode leaves the list short, and gets the usual answer.
+	_ = json.Unmarshal(body, &spec)
+
+	for i, container := range spec.Containers {
+		_, pinned := workloads.ImageDigest(container.Image)
+		if container.Image != "" && !pinned {
+			return imageDigestRequired("containers[" + strconv.Itoa(i) + "].image")
 		}
 	}
 
-	page, err := h.workloads.ListWorkloads(ctx, after, limit)
-	if errors.Is(err, workloads.ErrInvalidWorkloadPage) {
-		return nil, invalidPage()
-	}
-
-	if err != nil {
-		return nil, err
-	}
-
-	items := make([]sdk.WorkloadSummary, 0, len(page.Workloads))
-	result := ListWorkloads200JSONResponse{Workloads: items, Total: page.Total, NextAfter: nil}
-
-	for _, item := range page.Workloads {
-		result.Workloads = append(result.Workloads, sdk.WorkloadSummary{
-			Id:        item.ID,
-			Image:     item.Image,
-			Phase:     sdk.WorkloadSummaryPhase(item.Phase),
-			CreatedAt: item.CreatedAt.Format(time.RFC3339Nano),
-		})
-	}
-
-	if page.NextAfter != "" {
-		result.NextAfter = &page.NextAfter
-	}
-
-	return result, nil
+	return nil
 }
 
-func invalidPage() error {
-	return problemdetails.New(
-		http.StatusBadRequest,
-		"InvalidRequest",
-		workloads.ErrInvalidWorkloadPage.Error(),
-	)
+func imageDigestRequired(field string) error {
+	return problemdetails.New(http.StatusBadRequest, "ImageDigestRequired",
+		"the image reference needs a digest, such as @sha256:...",
+		problemdetails.Field{Name: field, Detail: "has no digest"})
 }

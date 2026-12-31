@@ -79,9 +79,9 @@ func Open(
 	return proxy, authority.CertificatePEM(), nil
 }
 
-// New returns a proxy that sends requests for [egress.ModelName] over link and answers
-// requests for localTokenHosts itself. The requests for each name of extra go to its
-// handler. It takes connections while [Proxy.Run] runs.
+// New returns a proxy that sends requests for [egress.ModelName] over link when
+// link is set, and answers requests for localTokenHosts itself. The requests for
+// each name of extra go to its handler. It takes connections while [Proxy.Run] runs.
 func New(
 	authority *CA, link Link, extra map[string]http.Handler, localTokenHosts ...string,
 ) (*Proxy, error) {
@@ -95,7 +95,11 @@ func New(
 		}
 	}
 
-	names := append([]string{egress.ModelName}, localTokenHosts...)
+	names := slices.Clone(localTokenHosts)
+	if link != nil {
+		names = append(names, egress.ModelName)
+	}
+
 	names = append(names, slices.Sorted(maps.Keys(extra))...)
 	hosts := make(map[string]proxyHost, len(names))
 

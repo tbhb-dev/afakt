@@ -264,7 +264,7 @@ func (s Service) createWithRepository(
 		}
 	}()
 
-	workloadID, err := s.create(ctx, opts, command, func(boot Boot, start Start) error {
+	workloadID, err := s.create(ctx, opts, command, func(boot Boot, instance Instance) error {
 		var err error
 
 		info, bundle, err = s.Repository.Bundle(ctx, opts.Repository, "")
@@ -277,7 +277,7 @@ func (s Service) createWithRepository(
 			return err
 		}
 
-		guest, err = boot.Launch(ctx, start)
+		guest, err = boot.Launch(ctx, instance)
 
 		return errors.Join(err)
 	})

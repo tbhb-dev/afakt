@@ -12,18 +12,18 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
-// CreateWorkload writes the workload and first start together. An already
+// CreateWorkload writes the workload and first instance together. An already
 // committed request gets the same pair of IDs if its digest matches.
 func (s *Store) CreateWorkload(
 	ctx context.Context,
 	workload workloads.WorkloadRecord,
-	start workloads.Start,
+	instance workloads.Instance,
 	imageDigest string,
 ) (workloads.CreatedWorkload, error) {
 	var none workloads.CreatedWorkload
 
 	parent, parentErr := s.db.ID("workload", workload.ID)
-	key, keyErr := s.db.ID("workload_start", start.ID)
+	key, keyErr := s.db.ID("workload_instance", instance.ID)
 	project, projectErr := s.db.ID("project", workload.ProjectID)
 
 	err := errors.Join(parentErr, keyErr, projectErr)
@@ -41,29 +41,43 @@ func (s *Store) CreateWorkload(
 			return err
 		}
 
-		return s.writeOne(ctx, workloads.ErrWorkloadRequestConflict, `INSERT INTO workload_starts
+		return s.writeOne(
+			ctx,
+			workloads.ErrWorkloadRequestConflict,
+			`INSERT INTO workload_instances
 			(id, workload_id, project_id, request_namespace, request_key, request_digest,
 			 created_at, queued_at, command, image_digest, is_exclusive, state, revision)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,'waiting',1)
 			ON CONFLICT (project_id,request_namespace,request_key) DO NOTHING RETURNING id`,
-			key, parent, project, start.RequestNamespace, start.RequestKey, start.RequestDigest,
-			s.db.TimeValue(start.CreatedAt), s.db.TimeValue(start.Age), start.Command, imageDigest)
+			key,
+			parent,
+			project,
+			instance.RequestNamespace,
+			instance.RequestKey,
+			instance.RequestDigest,
+			s.db.TimeValue(
+				instance.CreatedAt,
+			),
+			s.db.TimeValue(instance.Age),
+			instance.Command,
+			imageDigest,
+		)
 	})
 
 	switch {
 	case err == nil:
-		return workloads.CreatedWorkload{WorkloadID: workload.ID, StartID: start.ID}, nil
+		return workloads.CreatedWorkload{WorkloadID: workload.ID, InstanceID: instance.ID}, nil
 	case errors.Is(err, workloads.ErrWorkloadNameInUse),
 		errors.Is(err, workloads.ErrWorkloadRequestConflict):
 		// Roll back the attempted pair before reading the request that won.
-		return s.createdWorkload(ctx, project, start, err)
+		return s.createdWorkload(ctx, project, instance, err)
 	default:
 		return none, err
 	}
 }
 
 func (s *Store) createdWorkload(
-	ctx context.Context, project string, start workloads.Start, conflict error,
+	ctx context.Context, project string, instance workloads.Instance, conflict error,
 ) (workloads.CreatedWorkload, error) {
 	var (
 		none                workloads.CreatedWorkload
@@ -71,25 +85,25 @@ func (s *Store) createdWorkload(
 	)
 
 	err := s.scan(ctx, []any{&parent, &key, &digest}, `SELECT workload_id, id, request_digest
-		FROM workload_starts WHERE project_id=$1 AND request_namespace=$2 AND request_key=$3`,
-		project, start.RequestNamespace, start.RequestKey)
+		FROM workload_instances WHERE project_id=$1 AND request_namespace=$2 AND request_key=$3`,
+		project, instance.RequestNamespace, instance.RequestKey)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return none, conflict
 	case err != nil:
 		return none, err
-	case digest != start.RequestDigest:
+	case digest != instance.RequestDigest:
 		return none, workloads.ErrWorkloadRequestConflict
 	}
 
 	workloadID, parentErr := s.db.PublicID("workload", parent)
-	startID, startErr := s.db.PublicID("workload_start", key)
+	instanceID, instanceErr := s.db.PublicID("workload_instance", key)
 
 	return workloads.CreatedWorkload{
 		WorkloadID: workloadID,
-		StartID:    startID,
+		InstanceID: instanceID,
 	}, errors.Join(
 		parentErr,
-		startErr,
+		instanceErr,
 	)
 }

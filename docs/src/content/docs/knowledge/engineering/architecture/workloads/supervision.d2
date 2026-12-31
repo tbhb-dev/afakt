@@ -11,7 +11,7 @@ workload: Host processes {
   supervisor: afakt-workload\n(workload supervisor)
   proxy: afakt-workload-proxy\n(workload proxy)
   vmm: Hypervisor process
-  supervisor -> proxy: starts, copies bytes
+  supervisor -> proxy: "starts, passes\nsockets and messages"
   supervisor -> vmm: starts, stops
 }
 
@@ -20,9 +20,13 @@ guest: Guest {
   agent: afakt-guest-agent
 }
 
+internet: Internet
+
 worker -> server: reports
 server -> worker: reservations and stops
 worker -> workload.supervisor: control socket
-server <-> workload.supervisor: supervisor-server connection
+workload.supervisor -> server: supervisor-server connection
+workload.proxy -> server: proxy-server connection
+workload.proxy -> internet: "requests,\nTCP and UDP"
 workload.vmm -> guest: runs
-workload.supervisor <- guest.agent: guest-proxy connection, as raw bytes
+guest.agent -> workload.proxy: guest-proxy connection

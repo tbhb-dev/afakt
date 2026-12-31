@@ -29,10 +29,8 @@ const (
 	// MaxOutputStreamParts and MaxOutputStreamSize limit one output stream.
 	MaxOutputStreamParts = 320
 	MaxOutputStreamSize  = 8 << 20
-	// MaxOutputStartSize limits both output streams of a start together.
-	MaxOutputStartSize = 12 << 20
-	// MaxOutputReadSize is the most output that one read returns.
-	MaxOutputReadSize = 1 << 20
+	// MaxOutputInstanceSize limits both output streams of an instance together.
+	MaxOutputInstanceSize = 12 << 20
 )
 
 const digestPrefix = "sha256:"

@@ -59,7 +59,7 @@ Nobody asks for an investigation, so it needs limits. The operator sets these li
 | What happens | What the problem workflow does |
 | --- | --- |
 | Somebody [pauses](../../work-management/waiting.md#pauses) the problem | It starts nothing new. What runs can finish, and then the turn goes to another problem. Cases, verdicts, and answers still arrive. The problem can't end before the pause does |
-| Somebody stops one of its agents | The problem gets a pause in the name of whoever did that. The stopped launch doesn't count as an investigation |
+| Somebody cancels the task, or interrupts the conversation, of one of its agents | The problem gets a pause in the name of whoever did that. The launch that ends with it doesn't count as an investigation |
 | The operator stops everything, or safe mode begins | In the first case, its agents stop. It starts nothing until the operator has ended safe mode |
 | Somebody drops the problem | It cancels its review and its agent, waits until both have stopped, and ends |
 | Somebody cancels the workflow itself | The next wake starts it again |
