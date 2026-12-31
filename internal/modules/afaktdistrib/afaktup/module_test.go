@@ -226,13 +226,13 @@ func prepareCLI(
 	}
 
 	root := newRootCommand(deps.Process)
-	mod.RegisterCLI(root)
+	output := mod.RegisterCLI(root)
 	root.SetArgs(deps.Process.Args)
 
 	return func(ctx context.Context) int {
 		ran, err := root.ExecuteContextC(ctx)
 		if _, usage := errors.AsType[*cli.FlagError](err); usage {
-			mode = cli.UsageMode(ran, err, deps.Process.Args, deps.Process.Getenv)
+			mode = output.UsageMode(ran, err, deps.Process.Args, deps.Process.Getenv)
 		}
 
 		if err != nil && mod.Expired() {
@@ -318,6 +318,7 @@ func TestUsage(t *testing.T) {
 		{[]string{"--version"}, "v1.2.3\n", "", 0},
 		{nil, "", "", 0},
 		{[]string{"unknown"}, "", "error: usage: unknown command \"unknown\" for \"afaktup\"\n", 1},
+		{strings.Fields("install --json"), "", "error: usage: unknown flag: --json\n", 1},
 		{strings.Fields("check --jsn"), "", "error: usage: unknown flag: --jsn\n", 1},
 		{strings.Fields("check --jsn --json"), "", usageObject("unknown flag: --jsn"), 1},
 		{

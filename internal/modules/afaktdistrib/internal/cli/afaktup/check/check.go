@@ -38,18 +38,18 @@ type output struct {
 
 const none = "not installed"
 
-// NewCmdCheck constructs the check command.
-func NewCmdCheck(opts Options) *cobra.Command {
+// NewCmdCheck constructs the check command and returns its output flags for usage errors.
+func NewCmdCheck(opts Options) (*cobra.Command, *cli.OutputFlags) {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "check", "Compare the installed version with the newest release"
 	cmd.Long = "Compare the installed afakt and afaktup with the newest release.\n\n" +
 		"Exit status: 0 when both are up to date, 100 for an update, 1 on failure."
 	cmd.Example = "  afaktup check --json"
 	cmd.Args = cli.WrapArgs(cobra.NoArgs)
-	flags := cli.RegisterOutputFlags(cmd)
+	flags := cli.RegisterOutputFlags(cmd, "AFAKT_")
 	cmd.RunE = runCheck(opts, flags)
 
-	return cmd
+	return cmd, flags
 }
 
 func runCheck(opts Options, flags *cli.OutputFlags) func(*cobra.Command, []string) error {

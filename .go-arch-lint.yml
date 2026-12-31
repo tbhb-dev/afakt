@@ -19,6 +19,7 @@ exclude:
   - test/integration/signin
   - test/perf/webhooks
   - cmd/af-next
+  - cmd/afakt-next
   - cmd/afakt-guest-next
   - cmd/afakt-guest-init-next
   - cmd/afakt-entrypoint

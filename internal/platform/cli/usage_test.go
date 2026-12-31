@@ -19,7 +19,7 @@ func TestUsageMode(t *testing.T) {
 	const asJSON = "--" + cli.ModeJSON
 
 	root := new(cobra.Command)
-	cli.RegisterOutputFlags(root)
+	output := cli.RegisterOutputFlags(root, prefix)
 
 	list := new(cobra.Command)
 	list.Use = "list"
@@ -41,7 +41,7 @@ func TestUsageMode(t *testing.T) {
 		{list, []string{"--", asJSON}, cli.ModePlain},
 		{new(cobra.Command), []string{asJSON}, ""},
 	} {
-		got := cli.UsageMode(test.ran, errFlag, test.args, environment(nil).Getenv)
+		got := output.UsageMode(test.ran, errFlag, test.args, environment(nil).Getenv)
 		if got.Format != test.format {
 			t.Errorf("%q: format %q, want %q", test.args, got.Format, test.format)
 		}

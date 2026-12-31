@@ -27,28 +27,36 @@ func TestCheck(t *testing.T) {
 		status   release.Status
 		err      error
 		args     []string
+		format   string
 		code     int
 		out, say string
 	}{
-		{first, nil, nil, 100, "afakt    not installed\nafaktup  not installed\nnewest   v2\n", ""},
+		{first, nil, nil, "", 100, "afakt    not installed\nafaktup  not installed\nnewest   v2\n", ""},
 		// An installed afaktup expects exactly this from a newer one.
-		{first, nil, inJSON, 100, `{"schema_version":"v1","current":"","updater":"",` +
+		{first, nil, inJSON, "", 100, `{"schema_version":"v1","current":"","updater":"",` +
 			`"newest":"v2","update":true}` + "\n", ""},
-		{latest, nil, nil, 0, "afakt    v2\nafaktup  v2\nnewest   v2\n", ""},
-		{latest, nil, inJSON, 0, `{"schema_version":"v1","current":"v2","updater":"v2",` +
+		{latest, nil, nil, "", 0, "afakt    v2\nafaktup  v2\nnewest   v2\n", ""},
+		{latest, nil, inJSON, "", 0, `{"schema_version":"v1","current":"v2","updater":"v2",` +
 			`"newest":"v2","update":false}` + "\n", ""},
-		{first, io.EOF, nil, 1, "", "error: failure: EOF\n"},
-		{first, io.EOF, inJSON, 1, "", `"message":"EOF"`},
-		{first, nil, []string{"--format=x"}, 1, "", "error: usage:"},
+		{first, io.EOF, nil, "", 1, "", "error: failure: EOF\n"},
+		{first, io.EOF, inJSON, "", 1, "", `"message":"EOF"`},
+		{first, io.EOF, nil, "json", 1, "", `"message":"EOF"`},
+		{first, nil, []string{"--format=x"}, "", 1, "", "error: usage:"},
 	} {
 		var (
 			stdout, stderr strings.Builder
 			plain          cli.OutputMode
 		)
 
-		cmd := check.NewCmdCheck(check.Options{
+		cmd, _ := check.NewCmdCheck(check.Options{
 			Stdout: &stdout,
-			Getenv: func(string) string { return "" },
+			Getenv: func(key string) string {
+				if key == "AFAKT_OUTPUT" {
+					return test.format
+				}
+
+				return ""
+			},
 			Run: func(context.Context) (release.Status, error) {
 				return test.status, errors.Join(test.err)
 			},

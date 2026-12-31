@@ -25,6 +25,7 @@ go_library(
         "worker.go",
         "workload.go",
         "workload_create.go",
+        "workload_list.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads",
     visibility = ["//:__subpackages__"],
