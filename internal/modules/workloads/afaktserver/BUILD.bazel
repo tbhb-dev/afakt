@@ -29,12 +29,16 @@ go_library(
 go_test(
     name = "afaktserver_test",
     size = "small",
-    srcs = ["module_test.go"],
+    srcs = [
+        "deletion_test.go",
+        "module_test.go",
+    ],
     deps = [
         ":afaktserver",
         "//internal/httpapi/worker",
         "//internal/httpapi/workloads",
         "//internal/modules/secrets",
+        "//internal/modules/workloads",
         "//internal/modules/workloads/internal/app",
         "//internal/platform/database/sqlite",
         "//internal/platform/httpserver",

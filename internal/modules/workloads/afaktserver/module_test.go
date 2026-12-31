@@ -75,6 +75,7 @@ type server struct {
 	worker *worker.ClientWithResponses
 	// raw sends a request on the API socket as it is.
 	raw *sdk.Client
+	module *afaktserver.Module
 	// stop ends the module's Run, and waits for it.
 	stop     func()
 	sequence int
@@ -105,7 +106,7 @@ func start(t *testing.T) *server {
 
 	link := serve(t, log, linkMux, "link.sock", workerhttp.ReportRoute)
 	srv := connect(t, link, serve(t, log, apiMux, "afakt.sock"))
-	srv.stop = stop
+	srv.module, srv.stop = module, stop
 
 	return srv
 }
@@ -171,7 +172,8 @@ func connect(t *testing.T, link, api sdk.Config) *server {
 	}
 
 	return &server{
-		people: people, worker: workerClient, raw: raw, stop: nil, sequence: 0, control: nil,
+		people: people, worker: workerClient, raw: raw, module: nil, stop: nil, sequence: 0,
+		control: nil,
 	}
 }
 

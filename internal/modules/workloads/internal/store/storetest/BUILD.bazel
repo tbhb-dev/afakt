@@ -15,6 +15,7 @@ go_library(
         "claims.go",
         "content.go",
         "contract.go",
+        "deletions.go",
         "doc.go",
         "ends.go",
         "helpers.go",
