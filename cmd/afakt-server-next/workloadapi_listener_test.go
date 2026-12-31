@@ -33,6 +33,7 @@ func TestWorkloadAPIListener(t *testing.T) {
 
 	// A body over 64 KiB of a caller that has proven itself.
 	mine := server.newHolder("holder").claims("")
+
 	got, err := server.call(
 		server.supervisor(member.token.bundle), http.MethodPost, tokenPath,
 		certificateRequest(strings.Repeat("a", remoteAPIBody)), "Bearer "+mine.token(),
@@ -126,50 +127,59 @@ func TestWorkloadAPIOrigins(t *testing.T) {
 	}
 }
 
-// The settings of the workload API's listener come from a flag and a variable, and get
-// the checks of those of the worker API.
+// The settings of the workload API's listener come from a flag and a variable, over
+// the defaults.
 func TestWorkloadAPISettings(t *testing.T) {
 	t.Parallel()
 
-	const (
-		worker     = "https://worker-api.example.test"
-		supervisor = "https://workload-api.example.test"
-	)
-
 	given := map[string]string{
-		workerAPIOriginEnv: worker, workloadAPIOriginEnv: supervisor,
+		workerAPIOriginEnv:      "https://worker-api.example.test",
+		workloadAPIOriginEnv:    "https://workload-api.example.test",
 		workloadAPIAddressesEnv: "192.0.2.1,192.0.2.2", workloadAPIPortEnv: "1234",
 	}
+	flags := []string{testDataDirFlag, "--workload-api-port=99", "--workload-api-address=::1"}
 
-	cfg, err := loadWithEnv([]string{testDataDirFlag}, given)
-	if err != nil || cfg.server.WorkloadAPIOrigin != supervisor || cfg.server.WorkloadAPIPort != 1234 ||
-		!slices.Equal(cfg.server.WorkloadAPIAddresses, []string{"192.0.2.1", "192.0.2.2"}) ||
-		cfg.server.WorkerAPIPort != defaultWorkerAPIPort {
-		t.Errorf("variables: %+v, %v", cfg.server, err)
+	for name, test := range map[string]struct {
+		args      []string
+		env       map[string]string
+		origin    string
+		addresses []string
+		port      uint16
+	}{
+		"variables": {
+			[]string{testDataDirFlag},
+			given, given[workloadAPIOriginEnv],
+			[]string{"192.0.2.1", "192.0.2.2"},
+			1234,
+		},
+		"flags": {flags, given, given[workloadAPIOriginEnv], []string{"::1"}, 99},
+		"defaults": {
+			[]string{testDataDirFlag}, nil, "", bothLoopbacks(), defaultWorkloadAPIPort,
+		},
+	} {
+		cfg, err := loadWithEnv(test.args, test.env)
+		got := cfg.server
+
+		if err != nil || got.WorkloadAPIOrigin != test.origin || got.WorkloadAPIPort != test.port ||
+			!slices.Equal(got.WorkloadAPIAddresses, test.addresses) ||
+			got.WorkerAPIPort != defaultWorkerAPIPort {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
 	}
+}
 
-	cfg, err = loadWithEnv([]string{
-		testDataDirFlag, "--workload-api-port=99", "--workload-api-address=::1",
-	}, given)
-	if err != nil || cfg.server.WorkloadAPIPort != 99 ||
-		!slices.Equal(cfg.server.WorkloadAPIAddresses, []string{"::1"}) {
-		t.Errorf("flags: %+v, %v", cfg.server, err)
-	}
+// A setting of a wrong form stops the start, with its key.
+func TestWorkloadAPIWrongSettings(t *testing.T) {
+	t.Parallel()
 
-	cfg, err = loadWithEnv([]string{testDataDirFlag}, nil)
-	if err != nil || cfg.server.WorkloadAPIPort != 9441 || cfg.server.WorkloadAPIOrigin != "" ||
-		!slices.Equal(cfg.server.WorkloadAPIAddresses, []string{"127.0.0.1", "::1"}) {
-		t.Errorf("defaults: %+v, %v", cfg.server, err)
-	}
-
-	for args, want := range map[string]string{
+	for flag, want := range map[string]string{
 		"--workload-api-origin=http://example.test":    "server.workload_api_origin",
 		"--workload-api-origin=https://example.test/a": "server.workload_api_origin",
 		"--workload-api-address=example.test":          "server.workload_api_addresses",
 	} {
-		_, err := loadWithEnv([]string{testDataDirFlag, args}, nil)
+		_, err := loadWithEnv([]string{testDataDirFlag, flag}, nil)
 		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", args, err)
+			t.Errorf("%s: %v", flag, err)
 		}
 	}
 }

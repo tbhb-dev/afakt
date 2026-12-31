@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -50,6 +51,7 @@ func TestWorkloadAPIOrdinaryUse(t *testing.T) {
 	}
 
 	csr := server.request(newKey(t))
+
 	got, err := client.IssueWorkloadTokensWithResponse(t.Context(), workload.TokenRequest{
 		Audiences: &[]workload.Audience{
 			workload.AudienceWorkloadApi, workload.AudienceLlm,
@@ -65,10 +67,18 @@ func TestWorkloadAPIOrdinaryUse(t *testing.T) {
 
 	server.keep(got.Body)
 	checkRenewedTokens(t, server, mine, first, *got.JSON200)
+	checkCertificateAlone(t, mine, string(got.JSON200.Tokens[0].Token), csr)
+	checkOneWayEach(t, server, mine, first)
+}
 
-	// The new token works, also for a certificate alone, and with no tokens then.
-	answered, err := server.call(server.supervisor(member.token.bundle), http.MethodPost,
-		tokenPath, certificateRequest(csr), "Bearer "+string(got.JSON200.Tokens[0].Token))
+// The new token works, also for a certificate alone, and with no tokens then.
+func checkCertificateAlone(t *testing.T, mine claimed, token, csr string) {
+	t.Helper()
+
+	server := mine.holder.server
+
+	answered, err := server.call(server.supervisor(mine.holder.token.bundle), http.MethodPost,
+		tokenPath, certificateRequest(csr), "Bearer "+token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,11 +86,9 @@ func TestWorkloadAPIOrdinaryUse(t *testing.T) {
 	alone := issued(t, answered)
 	if len(alone.Tokens) != 0 || alone.Certificate == nil ||
 		!strings.Contains(string(answered.body), `"tokens":[]`) ||
-		answered.header.Get("Cache-Control") != "no-store" {
+		answered.header.Get("Cache-Control") != noStore {
 		t.Errorf("a certificate alone: %s", answered.body)
 	}
-
-	checkOneWayEach(t, server, mine, first)
 }
 
 func bearerHeader(token string) workload.RequestEditorFn {
@@ -112,7 +120,7 @@ func reissuedWithSDK(t *testing.T, mine claimed) worker.ReissueAnswer {
 		t.Context(), mine.instance, worker.ReissueRequest{Run: 1},
 	)
 	if err != nil || got == nil || got.JSON200 == nil ||
-		got.HTTPResponse.Header.Get("Cache-Control") != "no-store" {
+		got.HTTPResponse.Header.Get("Cache-Control") != noStore {
 		t.Fatalf("reissue: %v %+v", err, got)
 
 		return none
@@ -171,28 +179,10 @@ func checkRenewedTokens(
 ) {
 	t.Helper()
 
-	domain := mine.holder.token.domain
 	old := claimsOf(t, first)
 
-	for i, want := range []struct {
-		audience string
-		seconds  int
-		vouched  any
-	}{
-		{"workload-api", 900, old[vouchedClaim]},
-		{"llm", 300, nil},
-	} {
-		token := given.Tokens[i]
-		claims := claimsOf(t, string(token.Token))
-		audience := "spiffe://" + domain.String() + "/service/" + want.audience
-
-		if string(token.Audience) != want.audience || token.ExpiresInSeconds != want.seconds ||
-			!oneAudience(claims, audience) || claims["sub"] != old["sub"] ||
-			claims[instanceClaim] != 1.0 || claims[vouchedClaim] != want.vouched ||
-			claims["jti"] == old["jti"] {
-			t.Errorf("token %d: %d s, %v", i, token.ExpiresInSeconds, claims)
-		}
-	}
+	checkRenewed(t, mine, old, given.Tokens[0], renewed{"workload-api", 900, old[vouchedClaim]})
+	checkRenewed(t, mine, old, given.Tokens[1], renewed{"llm", 300, nil})
 
 	leaf := leafOf(t, *given.Certificate)
 	if len(leaf.URIs) != 1 || leaf.URIs[0].String() != old["sub"] {
@@ -202,6 +192,32 @@ func checkRenewedTokens(
 	// Only the reissue has a record, and no renewal.
 	if records := server.reissueRecords(); len(records) != 1 {
 		t.Errorf("records: %v", records)
+	}
+}
+
+// renewed is what one token of a renewal has to be.
+type renewed struct {
+	audience string
+	seconds  int
+	vouched  any // Only the token for the workload API has a time.
+}
+
+func checkRenewed(
+	t *testing.T, mine claimed, old map[string]any, token workload.IssuedToken, want renewed,
+) {
+	t.Helper()
+
+	claims := claimsOf(t, string(token.Token))
+	audience := "spiffe://" + mine.holder.token.domain.String() + "/service/" + want.audience
+
+	if string(token.Audience) != want.audience || token.ExpiresInSeconds != want.seconds ||
+		!oneAudience(claims, audience) || claims["sub"] != old["sub"] {
+		t.Errorf("%s: %d s, %v", want.audience, token.ExpiresInSeconds, claims)
+	}
+
+	if claims[instanceClaim] != 1.0 || claims[vouchedClaim] != want.vouched ||
+		claims["jti"] == old["jti"] {
+		t.Errorf("%s: %v", want.audience, claims)
 	}
 }
 
@@ -329,7 +345,7 @@ func TestWorkloadAPIRightEnds(t *testing.T) {
 	t.Parallel()
 
 	for name, end := range map[string]func(*testing.T, claimed){
-		"the instance has ended": func(_ *testing.T, mine claimed) { mine.end() },
+		"the instance has ended":       func(_ *testing.T, mine claimed) { mine.end() },
 		"a newer instance has started": startNewer,
 		"somebody removes the worker": func(t *testing.T, mine claimed) {
 			t.Helper()
@@ -432,7 +448,12 @@ func TestWorkloadAPIRenewalEnds(t *testing.T) {
 
 		token = newToken(t, got)
 		if now := claimsOf(t, token)[vouchedClaim]; now != vouched {
-			t.Fatalf("renewal %d moved the time of the vouching: %v to %v", renewals+1, vouched, now)
+			t.Fatalf(
+				"renewal %d moved the time of the vouching: %v to %v",
+				renewals+1,
+				vouched,
+				now,
+			)
 		}
 	}
 
@@ -486,17 +507,46 @@ func TestWorkloadAPICertificateNames(t *testing.T) {
 	domain := member.token.domain.String()
 	key := newKey(t)
 
+	got, err := server.call(client, http.MethodPost, tokenPath,
+		certificateRequest(askingFor(t, key,
+			"spiffe://"+domain+"/workload/"+other.Id,
+			"spiffe://"+domain+"/server",
+			"spiffe://"+domain+"/worker/"+member.id,
+		)), "Bearer "+token)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	given := issued(t, got)
+	if given.Certificate == nil {
+		t.Fatalf("no certificate: %s", got.body)
+
+		return
+	}
+
+	leaf := leafOf(t, *given.Certificate)
+	checkWorkloadCertificate(t, leaf,
+		parseURL(t, "spiffe://"+domain+"/workload/"+mine.workload))
+
+	if !key.PublicKey.Equal(leaf.PublicKey) {
+		t.Error("the certificate has another key than the request's")
+	}
+
+	checkRefusedRequests(t, server, client, token, server.request(key))
+}
+
+// askingFor makes a certificate request that asks for these names, for others of
+// each other kind, and for an authority's rights.
+func askingFor(t *testing.T, key *ecdsa.PrivateKey, names ...string) string {
+	t.Helper()
+
 	template := new(x509.CertificateRequest)
-	template.Subject = pkix.Name{CommonName: "server", Organization: []string{"other"}}
+	template.Subject.CommonName, template.Subject.Organization = "server", []string{"other"}
 	template.DNSNames = []string{"workload-api.example.test"}
 	template.IPAddresses = []net.IP{net.IPv4(127, 0, 0, 1)}
 	template.EmailAddresses = []string{"root@example.test"}
 
-	for _, name := range []string{
-		"spiffe://" + domain + "/workload/" + other.Id,
-		"spiffe://" + domain + "/server",
-		"spiffe://" + domain + "/worker/" + member.id,
-	} {
+	for _, name := range names {
 		template.URIs = append(template.URIs, parseURL(t, name))
 	}
 
@@ -511,40 +561,43 @@ func TestWorkloadAPICertificateNames(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	csr := string(pem.EncodeToMemory(&pem.Block{Type: csrBlockType, Headers: nil, Bytes: der}))
+	return string(pem.EncodeToMemory(&pem.Block{Type: csrBlockType, Headers: nil, Bytes: der}))
+}
 
-	got, err := server.call(client, http.MethodPost, tokenPath, certificateRequest(csr),
-		"Bearer "+token)
-	if err != nil {
-		t.Fatal(err)
-	}
+// A request that the server refuses gives nothing, not even the tokens beside it.
+func checkRefusedRequests(
+	t *testing.T, server *testServer, client *http.Client, token, good string,
+) {
+	t.Helper()
 
-	given := issued(t, got)
-	if given.Certificate == nil {
-		t.Fatalf("no certificate: %s", got.body)
-
-		return
-	}
-
-	checkWorkloadCertificate(t, leafOf(t, *given.Certificate),
-		parseURL(t, "spiffe://"+domain+"/workload/"+mine.workload))
-
-	if !key.PublicKey.Equal(leafOf(t, *given.Certificate).PublicKey) {
-		t.Error("the certificate has another key than the request's")
-	}
-
-	// A request that the server refuses gives nothing, not even the tokens beside it.
 	for name, request := range map[string]string{
-		"none": "", "no PEM": "request", "a changed one": strings.Replace(csr, "MII", "MIJ", 1),
+		"none": "", "no PEM": "request", "a changed one": changed(t, good),
 	} {
 		body := asking(forWorkload)
-		body["certificateRequest"] = request
+		body[csrKey] = request
 
 		got, err := server.call(client, http.MethodPost, tokenPath, body, "Bearer "+token)
 		if err != nil || cell(got) != badRequest || strings.Contains(string(got.body), "eyJ") {
 			t.Errorf("%s: %s %s %v", name, got, got.body, err)
 		}
 	}
+}
+
+// changed is a certificate request whose signature doesn't fit anymore.
+func changed(t *testing.T, request string) string {
+	t.Helper()
+
+	block, _ := pem.Decode([]byte(request))
+	if block == nil {
+		t.Fatal("no certificate request")
+
+		return ""
+	}
+
+	// The last byte is one of the signature.
+	block.Bytes[len(block.Bytes)-1] ^= 1
+
+	return string(pem.EncodeToMemory(block))
 }
 
 // checkWorkloadCertificate has nothing but the workload's ID, and signs no certificate.
@@ -588,11 +641,12 @@ func TestWorkloadAPIRights(t *testing.T) {
 		"nothing":                   {with, badRequest, "", map[string]any{}},
 		"no audience":               {with, badRequest, "", asking()},
 		"a field of its own": {with, badRequest, "", map[string]any{
-			"audiences": []string{forWorkload}, "workload": "workload_x",
+			audiencesKey: []string{forWorkload}, "workload": "workload_x",
 		}},
 	} {
 		got, err := server.call(client, http.MethodPost, tokenPath, test.body, "Bearer "+test.token)
-		if err != nil || cell(got) != test.want || !strings.Contains(string(got.body), test.names) ||
+		if err != nil || cell(got) != test.want ||
+			!strings.Contains(string(got.body), test.names) ||
 			strings.Contains(string(got.body), "eyJ") {
 			t.Errorf("%s: got %s %s %v, want %s", name, got, got.body, err, test.want)
 		}
@@ -666,16 +720,26 @@ func TestWorkloadAPINoSecretInARecord(t *testing.T) {
 		}
 	}
 
-	ask(map[string]any{"audiences": []string{forWorkload}, "certificateRequest": csr},
+	ask(map[string]any{audiencesKey: []string{forWorkload}, csrKey: csr},
 		"Bearer "+token)
+	failEach(t, server, member, mine, token, csr, ask)
+	searchRecords(t, server)
+}
+
+// failEach lets a renewal and a reissue fail in each way.
+func failEach(
+	t *testing.T, server *testServer, member *holder, mine claimed, token, csr string,
+	ask func(body any, authorization ...string),
+) {
+	t.Helper()
 
 	// A failure of each.
 	ask(asking(forModels), "Bearer "+token)
 	ask(asking(forWorkload), "Bearer "+token+"x")
 	ask(asking(forWorkload), "Bearer "+token, "Bearer "+token)
 	ask(certificateRequest(csr[:len(csr)/2]+"x"), "Bearer "+token)
-	ask(map[string]string{"certificateRequest": csr, "more": token}, "Bearer "+token)
-	ask(map[string]any{"audiences": []string{token}}, "Bearer "+token)
+	ask(map[string]string{csrKey: csr, "more": token}, "Bearer "+token)
+	ask(map[string]any{audiencesKey: []string{token}}, "Bearer "+token)
 
 	old := claimsOf(t, token)
 	maps.Copy(old, map[string]any{vouchedClaim: 1})
@@ -689,15 +753,18 @@ func TestWorkloadAPINoSecretInARecord(t *testing.T) {
 	server.execute("workloads", "ALTER TABLE workload_instances RENAME TO workload_instances_gone")
 	ask(certificateRequest(csr), "Bearer "+token)
 	member.reissue(mine.instance, 1)
+}
+
+// searchRecords searches the log, the audit records and the refusals.
+func searchRecords(t *testing.T, server *testServer) {
+	t.Helper()
 
 	records, err := json.Marshal(server.records())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	all := []string{server.log.String(), string(records)}
-	all = append(all, server.answers...)
-
+	all := slices.Concat([]string{server.log.String(), string(records)}, server.answers)
 	for _, record := range server.reissueRecords() {
 		all = append(all, strings.Join(record[:], " "))
 	}

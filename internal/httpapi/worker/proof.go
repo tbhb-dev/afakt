@@ -9,7 +9,6 @@ import (
 	"crypto"
 	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -525,47 +524,6 @@ func bearer(request *http.Request) (string, bool) {
 // compactJWT says whether a token has three parts and isn't too long.
 func compactJWT(token string) bool {
 	return len(token) <= proofLimit && strings.Count(token, ".") == 2
-}
-
-// block reads text that is one PEM block of a type, without anything around it.
-func block(text, kind string) ([]byte, error) {
-	decoded, rest := pem.Decode([]byte(text))
-	if decoded == nil || decoded.Type != kind || len(rest) > 0 ||
-		!strings.HasPrefix(text, "-----BEGIN ") {
-		return nil, invalid()
-	}
-
-	return decoded.Bytes, nil
-}
-
-func certificateRequest(text string) (*x509.CertificateRequest, error) {
-	der, err := block(text, "CERTIFICATE REQUEST")
-	if err != nil {
-		return nil, err
-	}
-
-	request, err := x509.ParseCertificateRequest(der)
-	if err != nil {
-		return nil, invalid()
-	}
-
-	return request, nil
-}
-
-// publicKey reads a public key, and returns it also in the form that the records
-// keep.
-func publicKey(text string) (crypto.PublicKey, []byte, error) {
-	der, err := block(text, "PUBLIC KEY")
-	if err != nil {
-		return nil, nil, err
-	}
-
-	key, err := x509.ParsePKIXPublicKey(der)
-	if err != nil {
-		return nil, nil, invalid()
-	}
-
-	return key, der, nil
 }
 
 // refusal answers an error of a check: answer for a proof that isn't accepted,

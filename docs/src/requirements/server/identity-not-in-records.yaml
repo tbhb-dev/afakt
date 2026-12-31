@@ -17,6 +17,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: "`TestWorkerAPINoSecretInARecord` of `cmd/afakt-server-next` joins and renews, and lets each of the two fail. It then searches the debug log, the audit records, and the answers."
+  renewal-of-a-supervisor:
+    method: test
+    level: part
+    shows: "`TestWorkloadAPINoSecretInARecord` of `cmd/afakt-server-next` renews and reissues, and lets each of the two fail. It then searches the debug log, the audit records, and the refusals for each token and certificate request."
   launch:
     method: test
     level: part

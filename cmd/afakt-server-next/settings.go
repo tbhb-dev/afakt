@@ -74,13 +74,17 @@ func defaultServerSettings() serverSettings {
 	return serverSettings{
 		TrustDomain:          identity.DefaultConfig().TrustDomain,
 		WorkerAPIOrigin:      "",
-		WorkerAPIAddresses:   []string{"127.0.0.1", "::1"},
+		WorkerAPIAddresses:   bothLoopbacks(),
 		WorkerAPIPort:        defaultWorkerAPIPort,
 		WorkloadAPIOrigin:    "",
-		WorkloadAPIAddresses: []string{"127.0.0.1", "::1"},
+		WorkloadAPIAddresses: bothLoopbacks(),
 		WorkloadAPIPort:      defaultWorkloadAPIPort,
 	}
 }
+
+// bothLoopbacks are the addresses that an API with a proof of its own listens on by
+// default.
+func bothLoopbacks() []string { return []string{"127.0.0.1", "::1"} }
 
 // apiSettings are the three settings of the listener of one API, with their names.
 type apiSettings struct {

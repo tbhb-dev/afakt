@@ -47,14 +47,14 @@ const (
 	pastedOrigin = "https://worker-api.example.test:9440"
 	// The address that the server says supervisors use.
 	supervisorOrigin = "https://workload-api.example.test:9441"
-	testVersion  = "test"
-	joinPath     = "/v1/join"
-	renewPath    = "/v1/token"
-	whoamiPath   = "/v1/whoami"
-	grantsPath   = "/api/v1/worker-tokens"
-	workersPath  = "/api/v1/workers"
-	csrBlockType = "CERTIFICATE REQUEST"
-	startLimit   = 60 * time.Second
+	testVersion      = "test"
+	joinPath         = "/v1/join"
+	renewPath        = "/v1/token"
+	whoamiPath       = "/v1/whoami"
+	grantsPath       = "/api/v1/worker-tokens"
+	workersPath      = "/api/v1/workers"
+	csrBlockType     = "CERTIFICATE REQUEST"
+	startLimit       = 60 * time.Second
 )
 
 // testClock is the computer's clock, moved by as much as a test says.
@@ -121,7 +121,7 @@ type testServer struct {
 	// vouched is the clock of the 24 hours of a supervisor's renewals.
 	vouched *testClock
 	log     *serverLog
-	args  []string // Beside the data folder and the health address.
+	args    []string // Beside the data folder and the health address.
 
 	// Set by the server's wiring before it listens.
 	keys    secrets.ServerKeys
@@ -134,10 +134,10 @@ type testServer struct {
 	workloads string // Of the workload API, in the same form.
 	operator  string // Of the stand-in for the API socket, on a system that needs one.
 	link      string // Of the stand-in for link.sock, on such a system.
-	cancel   context.CancelFunc
-	done     chan int
-	code     int
-	ended    bool
+	cancel    context.CancelFunc
+	done      chan int
+	code      int
+	ended     bool
 
 	// Every answer of the server, apart from those that carry a pasted string.
 	answers []string

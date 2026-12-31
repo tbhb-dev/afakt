@@ -149,6 +149,7 @@ A person can edit the server's configuration file with any editor. afakt can't r
 | `worker-tokens.delete`, `workers.remove` | Somebody ends an unused token, or removes a worker | `after` | Token or worker |
 | `certificates.issue` | A worker proves its lasting key | `hand-over` | Worker, serial number, and address |
 | `certificates.check` | A certificate that the server didn't issue shows up | `after` | Worker, serial number, and address |
+| `workload-tokens.reissue` | A worker gets a token for the supervisor of an instance that it claimed | `hand-over` | Worker, instance, the token's `jti`, and address. A supervisor's own renewal has no record |
 
 ### GitHub
 

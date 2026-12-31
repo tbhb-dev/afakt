@@ -136,21 +136,30 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 `webhook_port`
 : The port of that address, 8084 by default. With 0, the system picks a free port.
 
-## The worker API of afakt-server-next
+## The worker API and the workload API of afakt-server-next
 
-`afakt-server-next` is the server of the new program tree. Its own `[server]` table has the settings of the address for workers, and each key has a flag and a variable that replace it. Today's `afakt server` doesn't read these keys.
+`afakt-server-next` is the server of the new program tree. Its own `[server]` table has the settings of the address for workers and of the address for supervisors and proxies, and each key has a flag and a variable that replace it. Today's `afakt server` doesn't read these keys.
 
 `trust_domain`
 : Which name each identity has, such as `prod.example.com`, in lowercase. A scheme or a path is an error. Without this key, the server makes a name from the database's ID. A database never changes its name, so with another one the server doesn't start. Flag: `--trust-domain`. Variable: `AFAKT_NEXT_SERVER_TRUST_DOMAIN`.
 
 `worker_api_origin`
-: Where workers reach the server, such as `https://worker-api.example.com:8443`. Write `https`, a host, and perhaps a port. A path, even only `/`, is an error. A person gets this address inside the string that they paste on a worker's computer. By default, the key is unset, so there's no worker API and no certificate authority. If you set it, a failing authority or listener stops the server's start. Flag: `--worker-api-origin`. Variable: `AFAKT_NEXT_SERVER_WORKER_API_ORIGIN`.
+: Where workers reach the server, such as `https://worker-api.example.com:8443`. Write `https`, a host, and perhaps a port. A path, even only `/`, is an error. A person gets this address inside the string that they paste on a worker's computer. By default, the key is unset, so there's no worker API and no certificate authority. Set it together with `workload_api_origin`, because with only one of the two, the server doesn't start. A failing authority or listener then stops the server's start too. Flag: `--worker-api-origin`. Variable: `AFAKT_NEXT_SERVER_WORKER_API_ORIGIN`.
 
 `worker_api_addresses`
 : Which IP addresses the worker API listens on, `["127.0.0.1", "::1"]` by default. You can use an address that others reach, because each request needs a proof. Flag: `--worker-api-address`, once for each. Variable: `AFAKT_NEXT_SERVER_WORKER_API_ADDRESSES`, with commas between them.
 
 `worker_api_port`
 : Which port those addresses use, 9440 by default. With 0, the system picks a free one. Flag: `--worker-api-port`. Variable: `AFAKT_NEXT_SERVER_WORKER_API_PORT`.
+
+`workload_api_origin`
+: Where supervisors and proxies reach the server, such as `https://workload-api.example.com:8444`, in the same form as `worker_api_origin`. A worker gets it from the server and passes it on. By default, the key is unset. Set it together with `worker_api_origin`: a worker without a workload API could join and never run anything. Flag: `--workload-api-origin`. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_ORIGIN`.
+
+`workload_api_addresses`
+: Which IP addresses the workload API listens on, `["127.0.0.1", "::1"]` by default. Each request needs a token there. Keep it on a private network. Flag: `--workload-api-address`, once for each. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_ADDRESSES`, with commas between them.
+
+`workload_api_port`
+: Which port those addresses use, 9441 by default. With 0, the system picks a free one. Flag: `--workload-api-port`. Variable: `AFAKT_NEXT_SERVER_WORKLOAD_API_PORT`.
 
 ## The web UI
 

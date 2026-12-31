@@ -132,6 +132,7 @@ go_test(
     },
     rundir = ".",
     deps = [
+        "//internal/httpapi/worker",
         "//internal/modules/github",
         "//internal/modules/identity",
         "//internal/modules/projects",

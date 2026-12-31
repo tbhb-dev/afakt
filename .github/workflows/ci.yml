@@ -612,6 +612,8 @@ jobs:
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           //internal/httpapi/worker:worker_test //internal/httpapi/workers:workers_test
+          //internal/httpapi/workload:workload_test //sdk/go/common:common_test
+          //sdk/go/worker:worker_test //sdk/go/workload:workload_test
           //internal/modules/audit:audit_test //internal/modules/audit/afaktserver:afaktserver_test
           //internal/modules/audit/audittest:audittest_test //internal/modules/audit/internal/store:store_test
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/afaktserver:afaktserver_test' || '' }}
@@ -638,11 +640,11 @@ jobs:
           bazel test --config=ci --test_output=all --test_arg=-test.v
           --test_filter=TestNewProgramsOfArchive //test/e2e/bundle:bundle_test
       # These tests alone: nobody has run the packages' other tests on Windows.
-      - name: Test the worker API of the new server
+      - name: Test the worker API and the workload API of the new server
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 20
         run: >-
-          bazel test --config=ci "--test_filter=TestWorkerAPI|TestRemove|TestRefusalLimit"
+          bazel test --config=ci "--test_filter=TestWorkerAPI|TestWorkloadAPI|TestRemove|TestRefusalLimit"
           //cmd/afakt-server-next:afakt-server-next_test
           //internal/modules/workloads/internal/app:app_test
       # This one test alone: nobody has run the package's other tests on Windows.

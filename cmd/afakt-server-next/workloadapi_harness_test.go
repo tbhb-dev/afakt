@@ -29,6 +29,13 @@ import (
 )
 
 const (
+	guestMemory   = "8GiB"
+	mainContainer = "main"
+	guestArch     = "amd64"
+	guestOS       = "linux"
+	noStore       = "no-store"
+	audiencesKey  = "audiences"
+	csrKey        = "certificateRequest"
 	tokenPath     = "/v1/token"
 	workloadsPath = "/api/v1/workloads"
 	forWorkload   = "workload-api"
@@ -106,7 +113,7 @@ func (h *holder) report() []worker.WorkerReservation {
 	report.Id, report.Name, report.Version = h.id, h.name, testVersion
 	report.Run, report.Sequence = h.run, h.sequence
 	report.Labels = worker.WorkerReportLabels{
-		Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
+		Os: guestOS, Architecture: guestArch, Hypervisor: "cloud-hypervisor",
 	}
 	report.Capacity, report.Allocatable = size, size
 	report.WorkloadOverhead = worker.WorkerOverhead{Memory: "512MiB"}
@@ -146,10 +153,10 @@ func (s *testServer) create(profile string) workloads.Workload {
 	var spec workloads.WorkloadSpec
 
 	spec.Type = workloads.WorkloadSpecTypeJob
-	spec.Resources = workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"}
+	spec.Resources = workloads.WorkloadResources{Vcpus: 2, Memory: guestMemory}
 	spec.Containers = []workloads.WorkloadContainer{{
-		Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
-		Command: []string{"true"}, StdinContent: nil,
+		Name: mainContainer, Image: "alpine@sha256:" + strings.Repeat("1", 64),
+		Command: []string{"sleep"}, StdinContent: nil,
 	}}
 
 	if profile != "" {
@@ -232,9 +239,12 @@ func (c claimed) end() {
 		t.Fatalf("end: %v", err)
 	}
 
-	c.holder.instances = slices.DeleteFunc(c.holder.instances, func(one worker.WorkerReportInstance) bool {
-		return one.Id == c.instance
-	})
+	c.holder.instances = slices.DeleteFunc(
+		c.holder.instances,
+		func(one worker.WorkerReportInstance) bool {
+			return one.Id == c.instance
+		},
+	)
 }
 
 // reissue asks the worker API for a token of the instance, as the worker.
@@ -337,7 +347,7 @@ func (s *testServer) renew(client *http.Client, token string, audiences ...strin
 
 // asking is the body of a request for these audiences.
 func asking(audiences ...string) map[string]any {
-	return map[string]any{"audiences": audiences}
+	return map[string]any{audiencesKey: audiences}
 }
 
 // issued reads the answer of a request for tokens.
@@ -403,7 +413,12 @@ func (s *testServer) signed(like string, claims map[string]any) string {
 
 	header := partOf(s.t, like, 0)
 
-	kept, err := s.keys.ReadServerKey(s.t.Context(), "token-"+header["kid"].(string))
+	keyID, ok := header["kid"].(string)
+	if !ok {
+		s.t.Fatal("the token has no key's ID")
+	}
+
+	kept, err := s.keys.ReadServerKey(s.t.Context(), "token-"+keyID)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -428,7 +443,7 @@ func (s *testServer) signed(like string, claims map[string]any) string {
 
 // certificateRequest is the body of a request for a certificate alone.
 func certificateRequest(csr string) map[string]any {
-	return map[string]any{"certificateRequest": csr}
+	return map[string]any{csrKey: csr}
 }
 
 // showing is a supervisor's client that also has a certificate to show.
@@ -496,17 +511,16 @@ func (s *testServer) reissueRecords() [][4]string {
 // ID of each request.
 func sameButForTheTrace(one, other answer) bool {
 	strip := func(body []byte) []byte {
-		var problem struct {
-			TraceID string `json:"traceID"`
-		}
+		problem := map[string]any{}
 
 		_ = json.Unmarshal(body, &problem)
 
-		if len(problem.TraceID) != 32 {
+		traceID, ok := problem["traceID"].(string)
+		if !ok || len(traceID) != 32 {
 			return body
 		}
 
-		return bytes.ReplaceAll(body, []byte(problem.TraceID), nil)
+		return bytes.ReplaceAll(body, []byte(traceID), nil)
 	}
 
 	return one.status == other.status && bytes.Equal(strip(one.body), strip(other.body))

@@ -327,7 +327,7 @@ func checkIdentityValues(t *testing.T, env world) {
 			return &r.WorkloadInstanceID
 		},
 		"jti":  func(r *audit.Record) *string { return &r.TokenJTI },
-		"rule":    func(r *audit.Record) *string { return &r.Rule },
+		"rule": func(r *audit.Record) *string { return &r.Rule },
 	} {
 		// A name can't hold anything with an uppercase letter, a dot, or an underscore,
 		// as a token, a key, a pasted string and a certificate request have.

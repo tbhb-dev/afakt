@@ -63,7 +63,7 @@ type listeners struct {
 	api    *httpserver.Server
 	link   *httpserver.Server
 	health *httpserver.Server
-	web    *webserver.Module  // It opens no listener without an origin.
+	web    *webserver.Module // It opens no listener without an origin.
 	// Those of the worker API and the workload API. Both are nil without the origins.
 	worker, workload *httpserver.Server
 }
@@ -263,6 +263,16 @@ func startListeners(
 		web: webUI, worker: nil, workload: nil,
 	}
 
+	openRemote(&srv, log, prog)
+
+	err = srv.start(ctx)
+
+	return srv, err
+}
+
+// openRemote adds the listeners of the worker API and the workload API, if the
+// server has them.
+func openRemote(srv *listeners, log *slog.Logger, prog *program) {
 	if prog.workerAPI != nil {
 		srv.worker = prog.workerAPI.listener(log.With("listener", workerAPIListener))
 	}
@@ -270,10 +280,6 @@ func startListeners(
 	if prog.workloadAPI != nil {
 		srv.workload = prog.workloadAPI.listener(log.With("listener", workloadAPIListener))
 	}
-
-	err = srv.start(ctx)
-
-	return srv, err
 }
 
 func registerSystemRoutes(

@@ -357,9 +357,9 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 
 	spec := workloads.WorkloadSpec{
 		Type:      workloads.WorkloadSpecTypeJob,
-		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
+		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: guestMemory},
 		Containers: []workloads.WorkloadContainer{{
-			Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
+			Name: mainContainer, Image: "alpine@sha256:" + strings.Repeat("1", 64),
 			Command:      []string{"printf", fixtureOutput},
 			StdinContent: &input,
 		}},
@@ -409,8 +409,8 @@ func offerTestInstance(
 		Sequence: 1,
 		Version:  "test",
 		Labels: worker.WorkerReportLabels{
-			Os:           "linux",
-			Architecture: "amd64",
+			Os:           guestOS,
+			Architecture: guestArch,
 			Hypervisor:   "cloud-hypervisor",
 		},
 		Capacity:         size,

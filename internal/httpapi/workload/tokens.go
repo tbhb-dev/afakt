@@ -46,16 +46,37 @@ func (h *Handler) IssueWorkloadTokens(
 		return nil, err
 	}
 
-	var answer sdk.TokenAnswer
+	var certificate *string
 
 	if csr := request.Body.CertificateRequest; csr != nil {
-		answer.Certificate, err = h.certificate(ctx, caller.ID, string(*csr))
+		certificate, err = h.certificate(ctx, caller.ID, string(*csr))
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	answer.Tokens = make([]sdk.IssuedToken, 0, len(audiences))
+	tokens, err := h.tokens(ctx, caller, who, audiences)
+	if err != nil {
+		return nil, err
+	}
+
+	bundle, err := h.api.Authority.TrustBundle(ctx)
+	if err != nil {
+		return nil, unsigned(err)
+	}
+
+	return IssueWorkloadTokens200JSONResponse{
+		Body:    sdk.TokenAnswer{Certificate: certificate, Tokens: tokens, TrustBundle: bundle},
+		Headers: IssueWorkloadTokens200ResponseHeaders{CacheControl: "no-store"},
+	}, nil
+}
+
+// tokens has the authority sign one token for each audience, of the instance that
+// the caller's token names.
+func (h *Handler) tokens(
+	ctx context.Context, caller httpserver.Caller, who instance, audiences []identity.Audience,
+) ([]sdk.IssuedToken, error) {
+	tokens := make([]sdk.IssuedToken, 0, len(audiences))
 
 	for _, audience := range audiences {
 		asked := identity.WorkloadToken{
@@ -74,36 +95,51 @@ func (h *Handler) IssueWorkloadTokens(
 			return nil, unsigned(err)
 		}
 
-		answer.Tokens = append(answer.Tokens, sdk.IssuedToken{
+		tokens = append(tokens, sdk.IssuedToken{
 			Audience:         sdk.Audience(audience),
 			Token:            sdk.SignedToken(token.Value.Reveal()),
 			ExpiresInSeconds: int(lifetime / time.Second),
 		})
 	}
 
-	answer.TrustBundle, err = h.api.Authority.TrustBundle(ctx)
-	if err != nil {
-		return nil, unsigned(err)
-	}
-
-	return IssueWorkloadTokens200JSONResponse{
-		Body:    answer,
-		Headers: IssueWorkloadTokens200ResponseHeaders{CacheControl: "no-store"},
-	}, nil
+	return tokens, nil
 }
 
 // wanted returns the audiences of a request, if it asks for something that the
 // workload of the instance may have.
 func wanted(body *sdk.TokenRequest, who instance) ([]identity.Audience, error) {
+	if body == nil {
+		return nil, nothingAsked()
+	}
+
 	var asked []sdk.Audience
-	if body != nil && body.Audiences != nil {
+	if body.Audiences != nil {
 		asked = *body.Audiences
 	}
 
-	if body == nil || len(asked) == 0 && body.CertificateRequest == nil {
-		return nil, invalid("ask for an audience, a certificate, or both")
+	if len(asked) == 0 && body.CertificateRequest == nil {
+		return nil, nothingAsked()
 	}
 
+	audiences, err := known(asked)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, audience := range audiences {
+		if !allowed(audience, who) {
+			return nil, problemdetails.New(http.StatusForbidden, "AudienceNotAllowed",
+				"the workload's spec doesn't allow a token for "+string(audience))
+		}
+	}
+
+	return audiences, nil
+}
+
+func nothingAsked() error { return invalid("ask for an audience, a certificate, or both") }
+
+// known refuses an audience that doesn't exist, and one that's there twice.
+func known(asked []sdk.Audience) ([]identity.Audience, error) {
 	audiences := make([]identity.Audience, 0, len(asked))
 
 	for _, name := range asked {
@@ -117,13 +153,6 @@ func wanted(body *sdk.TokenRequest, who instance) ([]identity.Audience, error) {
 		}
 
 		audiences = append(audiences, audience)
-	}
-
-	for _, audience := range audiences {
-		if !allowed(audience, who) {
-			return nil, problemdetails.New(http.StatusForbidden, "AudienceNotAllowed",
-				"the workload's spec doesn't allow a token for "+string(audience))
-		}
 	}
 
 	return audiences, nil

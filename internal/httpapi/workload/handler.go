@@ -58,15 +58,16 @@ type Handler struct {
 }
 
 // New returns the handler.
-func New(d Deps) (*Handler, error) {
-	if d.Log == nil || d.API == nil && d.Claims == nil || d.API != nil && !d.API.complete() {
+func New(deps Deps) (*Handler, error) {
+	if deps.Log == nil || deps.API == nil && deps.Claims == nil ||
+		deps.API != nil && !deps.API.complete() {
 		return nil, errIncomplete
 	}
 
-	problems := problemdetails.Errors{Log: d.Log}
+	problems := problemdetails.Errors{Log: deps.Log}
 
 	guard, err := apiwire.Guard(api.Schemas, map[string]apiwire.Route{
-		TokenRoute: {
+		renewRoute: {
 			Schema: "workload/v1/schemas/TokenRequest.yaml", Limit: bodyLimit, Refusal: nil,
 		},
 	}, problems)
@@ -75,7 +76,7 @@ func New(d Deps) (*Handler, error) {
 	}
 
 	return &Handler{
-		claims: d.Claims, api: d.API, log: d.Log, problems: problems, guard: guard,
+		claims: deps.Claims, api: deps.API, log: deps.Log, problems: problems, guard: guard,
 	}, nil
 }
 

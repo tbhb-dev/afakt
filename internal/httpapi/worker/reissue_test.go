@@ -5,11 +5,12 @@ package worker_test
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/httpapi/worker"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	api "go.tbhb.dev/afakt/sdk/go/worker"
 )
@@ -17,6 +18,7 @@ import (
 const (
 	supervisorsOrigin = "https://workload-api.example.test:9441"
 	heldInstance      = "workload_instance_01kc000000e008000000000001"
+	noAudit           = "503 AuditUnavailable"
 )
 
 func reissuePath(instanceID string) string {
@@ -33,33 +35,7 @@ func TestReissueAnswers(t *testing.T) {
 	world.known(oldWorker)
 	using := client(t, server, world.identity("/worker/"+oldWorker))
 
-	for name, test := range map[string]struct {
-		err  error
-		path string
-		body any
-		want string
-	}{
-		"an older run": {
-			err: workloads.ErrRunSuperseded, want: "409 RunSuperseded",
-		},
-		"an instance that has ended": {
-			err: workloads.ErrInstanceEnded, want: "403 InstanceEnded",
-		},
-		"an instance of another worker": {
-			err: workloads.ErrClaimRefused, want: "404 NotFound",
-		},
-		"a failure of the database": {
-			err: errBroken, want: "503 DatabaseUnavailable",
-		},
-		"an ID that's none": {path: reissuePath("workload_instance_x"), want: "404 NotFound"},
-		"an ID without its prefix": {
-			path: reissuePath("01kc000000e008000000000001"), want: "404 NotFound",
-		},
-		"no run": {body: map[string]int{}, want: "400 InvalidRequest"},
-		"a field of its own": {
-			body: map[string]int{"run": 1, "number": 1}, want: "400 InvalidRequest",
-		},
-	} {
+	for name, test := range reissueCases() {
 		world.mu.Lock()
 		world.unvouched = test.err
 		world.mu.Unlock()
@@ -80,7 +56,56 @@ func TestReissueAnswers(t *testing.T) {
 	}
 }
 
-// The token leaves only with its record, and the answer has where to take it.
+type reissueCase struct {
+	err  error  //exhaustruct:optional
+	path string //exhaustruct:optional
+	body any    //exhaustruct:optional
+	want string
+}
+
+func reissueCases() map[string]reissueCase {
+	const (
+		noInstance = "404 NotFound"
+		badRequest = "400 InvalidRequest"
+	)
+
+	return map[string]reissueCase{
+		"an older run": {err: workloads.ErrRunSuperseded, want: "409 RunSuperseded"},
+		"an instance that has ended": {
+			err: workloads.ErrInstanceEnded, want: "403 InstanceEnded",
+		},
+		"an instance of another worker": {err: workloads.ErrClaimRefused, want: noInstance},
+		"a failure of the database":     {err: errBroken, want: "503 DatabaseUnavailable"},
+		"an ID that's none": {
+			path: reissuePath("workload_instance_x"), want: noInstance,
+		},
+		"an ID without its prefix": {
+			path: reissuePath("01kc000000e008000000000001"), want: noInstance,
+		},
+		"no run":             {body: map[string]int{}, want: badRequest},
+		"a field of its own": {body: map[string]int{"run": 1, "number": 1}, want: badRequest},
+	}
+}
+
+// The token leaves only with its record.
+func TestReissueWithoutItsRecord(t *testing.T) {
+	t.Parallel()
+
+	world := newStand(t)
+	server := world.serve(world.deps())
+	world.known(oldWorker)
+	using := client(t, server, world.identity("/worker/"+oldWorker))
+
+	world.noRecords = errBroken
+
+	got := world.send(using, http.MethodPost, server.URL+reissuePath(heldInstance),
+		api.ReissueRequest{Run: 2})
+	if got.String() != noAudit || strings.Contains(string(got.body), "token.") {
+		t.Errorf("without a record: %s %s", got, got.body)
+	}
+}
+
+// The answer has where to take the token, and the record has what names it.
 func TestReissueRecordsTheToken(t *testing.T) {
 	t.Parallel()
 
@@ -88,17 +113,9 @@ func TestReissueRecordsTheToken(t *testing.T) {
 	server := world.serve(world.deps())
 	world.known(oldWorker)
 	using := client(t, server, world.identity("/worker/"+oldWorker))
-	address := server.URL + reissuePath(heldInstance)
 
-	world.noRecords = errors.New("the log is full")
-
-	got := world.send(using, http.MethodPost, address, api.ReissueRequest{Run: 2})
-	if got.String() != "503 AuditUnavailable" || strings.Contains(string(got.body), "token.") {
-		t.Errorf("without a record: %s %s", got, got.body)
-	}
-
-	world.noRecords = nil
-	got = world.send(using, http.MethodPost, address, api.ReissueRequest{Run: 2})
+	got := world.send(using, http.MethodPost, server.URL+reissuePath(heldInstance),
+		api.ReissueRequest{Run: 2})
 
 	var answered api.ReissueAnswer
 
@@ -110,9 +127,11 @@ func TestReissueRecordsTheToken(t *testing.T) {
 		t.Errorf("got %s %s", got, got.body)
 	}
 
-	if len(world.reissued) != 1 || world.reissued[0].WorkerID != oldWorker ||
-		world.reissued[0].InstanceID != heldInstance ||
-		world.reissued[0].TokenJTI != "jti-of-the-stand" || world.reissued[0].Address == "" {
+	want := worker.Reissued{
+		WorkerID: oldWorker, InstanceID: heldInstance, TokenJTI: "jti-of-the-stand",
+		Address: "127.0.0.1",
+	}
+	if !slices.Equal(world.reissued, []worker.Reissued{want}) {
 		t.Errorf("records: %+v", world.reissued)
 	}
 }

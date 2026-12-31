@@ -19,14 +19,14 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
-// TokenRoute is the pattern of the route that gives a supervisor new tokens.
-const TokenRoute = "POST /v1/token"
+// renewRoute is the pattern of the route that renews what a supervisor has.
+const renewRoute = "POST /v1/token"
 
 // Routes returns the audience of the token of each route of the workload API, by its
 // pattern. A route that isn't here can't be registered, and no caller gets past
 // [Handler.Caller] to one.
 func Routes() map[string]identity.Audience {
-	return map[string]identity.Audience{TokenRoute: identity.AudienceWorkloadAPI}
+	return map[string]identity.Audience{renewRoute: identity.AudienceWorkloadAPI}
 }
 
 // ErrProofRefused means that a token fails a check of its form, its signature, its

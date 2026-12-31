@@ -697,7 +697,7 @@ func TestWorkerAPINoSecretInARecord(t *testing.T) {
 	server.must(bare, http.MethodPost, renewPath,
 		worker.RenewalRequest{CertificateRequest: another}, "Bearer "+good)
 	server.must(bare, http.MethodPost, renewPath,
-		map[string]string{"certificateRequest": csr, "more": good}, "Bearer "+good)
+		map[string]string{csrKey: csr, "more": good}, "Bearer "+good)
 
 	stranger := server.newJoiner(member.token, "stranger")
 
