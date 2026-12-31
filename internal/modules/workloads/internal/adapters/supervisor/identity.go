@@ -7,9 +7,13 @@ package supervisor
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"errors"
 	"math/big"
+	"net"
+	"net/http"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
@@ -49,6 +53,13 @@ func (g Grant) check() error {
 	}
 
 	return nil
+}
+
+// IdentityConfig is what an [Identity] needs.
+type IdentityConfig struct {
+	// Dial connects to the server, and Connect starts HTTP/2 on the connection, with its pings.
+	Dial    func(ctx context.Context, network, address string) (net.Conn, error)
+	Connect func(ctx context.Context, conn *tls.Conn) (*http.ClientConn, error)
 }
 
 // waits is the time between tries, which each try for the server or the worker keeps to.

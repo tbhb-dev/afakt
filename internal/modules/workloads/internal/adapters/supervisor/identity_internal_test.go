@@ -7,13 +7,12 @@ package supervisor
 // must never happen to it.
 
 import (
-	"fmt"
+	"errors"
+	"net"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
-	"go.tbhb.dev/afakt/internal/platform/spiffe"
-	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 )
 
 const (
@@ -23,27 +22,43 @@ const (
 func TestIdentityGivesTheProxyOneTokenForModels(t *testing.T) {
 	t.Parallel()
 
-	bundle := spiffetest.NewAuthority(t, serverDomain).Bundle(t)
+	world := newIdentityWorld(t)
+	grant := world.grant()
+	config := IdentityConfig{Dial: new(net.Dialer).DialContext, Connect: serverlink.StartHTTP2}
 
-	trusted, err := bundle.Marshal()
-	if err != nil {
+	conn, err := config.open(t.Context(), grant.Origin, grant.Bundle, make(chan struct{}, 1))
+	if err != nil || conn == nil {
 		t.Fatal(err)
+
+		return
 	}
 
-	body := fmt.Appendf(
-		nil,
-		`{"tokens":[{"audience":"workload-api","token":"a.b.c","expiresInSeconds":300}],"trustBundle":%s}`,
-		trusted,
-	)
-	asked := Grant{
-		Token:  serverlink.Token{Value: spiffe.Secret{}, Left: 0},
-		Bundle: bundle,
-		Origin: "https://workload-api.example.com:8443",
-	}
+	t.Cleanup(conn.close)
 
-	got := readAnswer(200, body, asked, "workload-api")
-	if got.err != nil || got.token.Left != proxyLifetime || got.token.Value.Reveal() != "a.b.c" {
+	got := requestToken(t.Context(), doer{conn.client}, grant, "llm")
+	if got.err != nil || got.token.Left != proxyLifetime ||
+		world.server.token(got.token.Value.Reveal()).audience != "llm" {
 		t.Fatalf("got %+v", got)
+	}
+
+	for _, made := range world.server.requests() {
+		if known := world.server.token(made.token); known.audience != "workload-api" {
+			t.Errorf("a request showed a token for %s", known.audience)
+		}
+	}
+
+	conn.close()
+
+	if late := requestToken(
+		t.Context(),
+		doer{conn.client},
+		grant,
+		"llm",
+	); !errors.Is(
+		late.err,
+		errNoAnswer,
+	) {
+		t.Errorf("a request on a closed connection got %+v", late)
 	}
 }
 

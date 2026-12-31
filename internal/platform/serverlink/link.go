@@ -314,7 +314,7 @@ func (l *Link) connect(ctx context.Context, conn net.Conn, set *held) (*http.Cli
 		return nil, fmt.Errorf("check the server: %w", err)
 	}
 
-	return startHTTP2(ctx, secured)
+	return StartHTTP2(ctx, secured)
 }
 
 // lose drops the connection once it can't be used anymore, and asks for the next socket.
