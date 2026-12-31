@@ -195,12 +195,14 @@ func LocksHoldFolders(t *testing.T, driver programs.Driver, folder string) {
 	open, err := os.CreateTemp(folder, "in-use")
 	want(t, err, nil)
 
-	err = os.Rename(folder, folder+".away")
-	if refused := errors.Is(err, os.ErrPermission); refused != driver.LocksHoldFolders() {
-		t.Errorf("the rename gave %v, and LocksHoldFolders says %t", err, !refused)
+	var refusal error // Nothing may fail where a lock holds no folder.
+	if driver.LocksHoldFolders() {
+		refusal = os.ErrPermission
 	}
 
-	want(t, open.Close(), nil)
+	err = os.Rename(folder, folder+".away")
+	want(t, open.Close(), nil) // Before a failure, so that the folder can go.
+	want(t, err, refusal)
 }
 
 func want(t *testing.T, got, want error) {
