@@ -49,7 +49,7 @@ func readAttempted(dir string, instance ManagedInstance) (attempted, bool, error
 // countBoot stores that the boot with this number begins, under a new identity.
 func (p Provider) countBoot(dir string, instance ManagedInstance, number int) error {
 	data, err := json.Marshal(attempted{
-		marked: marked{ManagedInstance: instance, Boot: rand.Text()}, Number: number,
+		ManagedInstance: instance, Boot: rand.Text(), Number: number,
 	})
 	if err != nil {
 		return errors.Join(err)

@@ -239,7 +239,8 @@ func TestServerTakesTheEndOfAFailedBoot(t *testing.T) {
 	}
 
 	record := createTestWorkload(t, people)
-	endFailedBoot(t, work, record.FirstInstanceID, claimTestInstance(t, work, record.FirstInstanceID))
+	claim := claimTestInstance(t, work, record.FirstInstanceID)
+	endFailedBoot(t, work, record.FirstInstanceID, claim)
 	checkFailedBoot(t, people, record)
 	cancel()
 	checkWorkloadShutdown(t, done, logs, dir)

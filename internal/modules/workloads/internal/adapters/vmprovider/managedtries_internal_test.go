@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -74,6 +75,7 @@ func runsCommand(t *testing.T) launchFunc {
 			err = cfg.Created()
 			cfg.Ran()
 			cfg.Exited(0)
+
 			err = errors.Join(err, rec.recordExit(0))
 		}
 
@@ -131,40 +133,57 @@ func TestBootRetryWorks(t *testing.T) {
 
 	for _, good := range []int{2, maxBoots} {
 		provider, instance := claimedInstance(t, time.Time{})
-		identities := map[string]bool{}
-		boots := 0
-
-		for range maxBoots + 2 {
-			launch := endsAt(errFull)
-			if boots+1 == good {
-				launch = runsCommand(t)
-			}
-
-			_ = provider.bootOnce(t.Context(), instance, free,
-				func(ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due) error {
-					boots++
-					identities[latestBoot(t, instance.Dir).Boot] = true
-
-					return launch(ctx, instance, lock, ready)
-				})
-		}
-
+		identities := bootUntil(t, provider, instance, good)
 		got := onlyInstance(t, provider)
 		result, decided := got.Result()
 
-		if boots != good || len(identities) != good || latestBoot(t, got.Dir).Number != good ||
-			got.Cause != nil || !decided || result.Reason != "" || result.ExitCode == nil {
-			t.Errorf("boot %d works: %d boots with %d identities, %+v, result %+v",
-				good, boots, len(identities), got, result)
+		if len(identities) != good || latestBoot(t, got.Dir).Number != good || got.Cause != nil ||
+			!decided || result.Reason != "" || result.ExitCode == nil {
+			t.Errorf("boot %d works: identities %v, %+v, result %+v", good, identities, got, result)
 		}
 	}
 }
 
+// bootUntil calls for more boots than there can be, of which the one with the
+// number good works. It returns the identity of each boot.
+func bootUntil(t *testing.T, provider Provider, instance workloads.Folder, good int) []string {
+	t.Helper()
+
+	var identities []string
+
+	launch := func(
+		ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due,
+	) error {
+		identity := latestBoot(t, instance.Dir).Boot
+		if slices.Contains(identities, identity) {
+			t.Errorf("boot identity %s again", identity)
+		}
+
+		identities = append(identities, identity)
+
+		boot := endsAt(errFull)
+		if len(identities) == good {
+			boot = runsCommand(t)
+		}
+
+		return boot(ctx, instance, lock, ready)
+	}
+
+	for range maxBoots + 2 {
+		_ = provider.bootOnce(t.Context(), instance, free, launch)
+	}
+
+	return identities
+}
+
+type failedBoots struct {
+	boots    [maxBoots]launchFunc
+	shutdown bool
+	reason   string
+}
+
 func TestBootRetryStopsAtThree(t *testing.T) {
 	t.Parallel()
-
-	stopped, cancel := context.WithCancel(t.Context())
-	cancel()
 
 	var (
 		// An early failure is one that the launch returns. A late one comes
@@ -174,11 +193,7 @@ func TestBootRetryStopsAtThree(t *testing.T) {
 		late  = endsAt(nil)
 	)
 
-	for name, test := range map[string]struct {
-		boots    [maxBoots]launchFunc
-		shutdown bool
-		reason   string
-	}{
+	for name, test := range map[string]failedBoots{
 		"early": {[maxBoots]launchFunc{early, early, early}, false, workloads.BootFailedReason},
 		"late":  {[maxBoots]launchFunc{late, late, late}, false, workloads.BootFailedReason},
 		"an image at last": {
@@ -195,33 +210,48 @@ func TestBootRetryStopsAtThree(t *testing.T) {
 			t.Parallel()
 
 			provider, instance := claimedInstance(t, time.Time{})
-
-			ctx := t.Context()
-			if test.shutdown {
-				ctx = stopped
-			}
-
-			for number, launch := range test.boots {
-				// Each boot is by a worker that has started again, which knows
-				// only what's on the disk.
-				_ = startedAgain(provider).bootOnce(ctx, instance, free, launch)
-
-				if got := latestBoot(t, instance.Dir).Number; got != number+1 {
-					t.Fatalf("counted %d boots, want %d", got, number+1)
-				}
-
-				if number+1 < maxBoots {
-					wantBetweenBoots(t, onlyInstance(t, provider))
-
-					if cause := storedCause(t, instance.Dir); cause != "" {
-						t.Fatalf("cause %q after boot %d", cause, number+1)
-					}
-				}
-			}
-
-			assertNoBoot(t, startedAgain(provider), instance, free, nil, storedCause(t, instance.Dir))
+			failEachBoot(t, provider, instance, test)
+			assertNoBoot(
+				t,
+				startedAgain(provider),
+				instance,
+				free,
+				nil,
+				storedCause(t, instance.Dir),
+			)
 			wantEnded(t, onlyInstance(t, provider), test.reason)
 		})
+	}
+}
+
+// failEachBoot boots the instance three times. Each boot is by a worker that has
+// started again, which knows only what's on the disk.
+func failEachBoot(t *testing.T, provider Provider, instance workloads.Folder, test failedBoots) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	if test.shutdown {
+		cancel()
+	}
+
+	for number, launch := range test.boots {
+		_ = startedAgain(provider).bootOnce(ctx, instance, free, launch)
+
+		if got := latestBoot(t, instance.Dir).Number; got != number+1 {
+			t.Fatalf("counted %d boots, want %d", got, number+1)
+		}
+
+		if number+1 == maxBoots {
+			return
+		}
+
+		wantBetweenBoots(t, onlyInstance(t, provider))
+
+		if cause := storedCause(t, instance.Dir); cause != "" {
+			t.Fatalf("cause %q after boot %d", cause, number+1)
+		}
 	}
 }
 
@@ -339,15 +369,21 @@ func TestBootRetryNotAfterTheMarker(t *testing.T) {
 	cancel()
 
 	for name, test := range map[string]struct {
-		ctx    context.Context
-		result error
+		shutdown bool
+		result   error
 	}{
-		"an early failure": {t.Context(), errFull},
-		"a late failure":   {t.Context(), nil},
-		"the worker stops": {stopped, context.Canceled},
+		"an early failure": {false, errFull},
+		"a late failure":   {false, nil},
+		"the worker stops": {true, context.Canceled},
 	} {
 		provider, instance := claimedInstance(t, time.Time{})
-		_ = provider.bootOnce(test.ctx, instance, free, marks(t, test.result))
+
+		ctx := t.Context()
+		if test.shutdown {
+			ctx = stopped
+		}
+
+		_ = provider.bootOnce(ctx, instance, free, marks(t, test.result))
 		again := startedAgain(provider)
 
 		assertNoBoot(t, again, instance, free, nil, "")
@@ -397,7 +433,10 @@ func TestNoBootBeginsDuringALook(t *testing.T) {
 	provider, instance := claimedInstance(t, time.Time{})
 	pipe := filepath.Join(instance.Dir, answerRecord)
 
-	err := exec.CommandContext(t.Context(), "/usr/bin/mkfifo", pipe).Run()
+	mkfifo := exec.CommandContext(t.Context(), "/usr/bin/mkfifo", answerRecord)
+	mkfifo.Dir = instance.Dir
+
+	err := mkfifo.Run()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,11 +477,21 @@ func TestBootRetryOrders(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		events := rapid.SliceOfN(rapid.SampledFrom([]string{
-			"boot it", "boot it", "crashes", "fails", "marks", "stop it", "restart", "full", "space",
+			bootEvent,
+			bootEvent,
+			"crashes",
+			"fails",
+			"marks",
+			"stop it",
+			"restart",
+			"full",
+			"space",
 		}), 1, 12).Draw(run, "events")
 		step := rapid.SampledFrom(steps()).Draw(run, "step")
 
-		model := bootModel{t: t, ctx: t.Context()}
+		var model bootModel
+
+		model.t = t
 		model.provider, model.instance = claimedInstance(t, time.Time{})
 
 		for _, event := range events {
@@ -455,15 +504,16 @@ func TestBootRetryOrders(t *testing.T) {
 	})
 }
 
+// bootEvent is a call for a boot.
+const bootEvent = "boot it"
+
 type bootModel struct {
-	t                   *testing.T
-	ctx                 context.Context //nolint:containedctx // The test's own.
-	provider            Provider
-	instance            workloads.Folder
-	boots               int
-	failure             error
-	mark, hasMarker     bool
-	afterMarker, halted bool
+	t                            *testing.T
+	provider                     Provider
+	instance                     workloads.Folder
+	boots                        int
+	failure                      error
+	mark, hasMarker, afterMarker bool
 }
 
 func (m *bootModel) launch(
@@ -483,10 +533,10 @@ func (m *bootModel) launch(
 
 func (m *bootModel) apply(event string, step atomicfile.Step) {
 	switch event {
-	case "boot it":
-		_ = m.provider.bootOnce(m.ctx, m.instance, free, m.launch)
+	case bootEvent:
+		_ = m.provider.bootOnce(m.t.Context(), m.instance, free, m.launch)
 	case "crashes":
-		ended, cancel := context.WithCancel(m.ctx)
+		ended, cancel := context.WithCancel(m.t.Context())
 		cancel()
 
 		_ = m.provider.bootOnce(ended, m.instance, free, m.launch)

@@ -47,13 +47,18 @@ func readClaim(
 	// The file appears only once it's whole.
 	_, noInput := os.Lstat(filepath.Join(dir, inputFile))
 	folder.HasInput = noInput == nil
+	countedBoots(folder, boots)
+
+	return nil
+}
+
+// countedBoots adds what the count of boots leaves of the instance.
+func countedBoots(folder *workloads.Folder, boots int) {
 	folder.BootsSpent = boots == maxBoots
 	// A boot that's under way holds the lock. Once nobody does, a boot without a
 	// marker has failed, and the next one is due.
 	folder.Unbooted = folder.Claimed && !folder.Marker && !folder.BootsSpent &&
 		(boots == 0 || !folder.Held)
-
-	return nil
 }
 
 // bootsOf returns how many boots of the instance have begun. The record of the

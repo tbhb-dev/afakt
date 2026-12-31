@@ -55,7 +55,7 @@ func recorderOf(dir string) *recorder {
 	err := errors.Join(
 		writeRecord(writer, dir, claimRecord, claim),
 		writeRecord(writer, dir, attemptRecord, attempted{
-			marked: marked{ManagedInstance: record.ManagedInstance, Boot: "b"}, Number: 1,
+			ManagedInstance: record.ManagedInstance, Boot: "b", Number: 1,
 		}),
 	)
 	if err != nil {

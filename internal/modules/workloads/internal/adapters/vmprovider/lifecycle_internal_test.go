@@ -85,7 +85,8 @@ func TestClaimedSupervisorLifecycle(t *testing.T) {
 	provider.Sockets = "sockets"
 
 	plan := claimedBootPlan(t, instance, provider.controlSocket(instance.Dir))
-	supervisorInput(t, instance.Dir)
+	t.Chdir(instance.Dir)
+	supervisorInput(t)
 
 	machine := newEndingVM()
 	started, stopped, signaled := serveFixture(t, instance.Dir, machine, true)
@@ -194,9 +195,8 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 		os.MkdirAll(filepath.Join(plan.Assets, "oci", "blobs"), privateDir),
 		PrepareDisks(plan.Assets),
 		writeBoot(instance.Dir, plan),
-		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord, attempted{
-			marked: marked{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture"}, Number: 1,
-		}),
+		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord,
+			attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Number: 1}),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -463,6 +463,7 @@ func kill(ctx context.Context, t *testing.T, path string, number int) {
 // A supervisor whose guest never gets ready answers nothing and refuses a kill,
 // so it gets ended. Otherwise no further boot could follow.
 func TestSupervisorThatRefusesAKillIsEnded(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp") // A Unix socket's path has to be short.
 	t.Setenv("HOME", t.TempDir())
 
 	provider, instance := bootable(t)
@@ -470,6 +471,7 @@ func TestSupervisorThatRefusesAKillIsEnded(t *testing.T) {
 	provider.launch = 200 * time.Millisecond
 
 	// The test listens for the script, and closes each request without an answer.
+	provider.Sockets = t.TempDir()
 	socket := provider.controlSocket(instance.Dir)
 
 	err := os.MkdirAll(filepath.Dir(socket), privateDir)
@@ -501,7 +503,8 @@ func TestGuestFailsAfterTheFirstAnswer(t *testing.T) {
 	provider.Sockets = "sockets"
 
 	plan := claimedBootPlan(t, instance, provider.controlSocket(instance.Dir))
-	supervisorInput(t, instance.Dir)
+	t.Chdir(instance.Dir)
+	supervisorInput(t)
 
 	machine := newEndingVM()
 	_, stopped, _ := serveFixture(t, instance.Dir, machine, false)
@@ -544,11 +547,10 @@ func TestGuestFailsAfterTheFirstAnswer(t *testing.T) {
 	}
 }
 
-// supervisorInput gives this process what a supervisor starts with: the folder dir
-// and the boot record on its input.
-func supervisorInput(t *testing.T, dir string) {
+// supervisorInput gives this process the boot record on its input, as a supervisor
+// gets it. The caller is in the workload's folder.
+func supervisorInput(t *testing.T) {
 	t.Helper()
-	t.Chdir(dir)
 
 	input, err := os.Open("spec")
 	if err != nil {
