@@ -18,5 +18,13 @@ func CertificateChecked() audit.Action {
 	return audit.Action{Name: "certificates.check", Kind: audit.After}
 }
 
+// TokenReissued is the action of giving a worker a token for an instance that it has
+// claimed, for the instance's supervisor. An ordinary renewal has no record.
+func TokenReissued() audit.Action {
+	return audit.Action{Name: "workload-tokens.reissue", Kind: audit.HandOver}
+}
+
 // All returns every action of identities.
-func All() []audit.Action { return []audit.Action{CertificateIssued(), CertificateChecked()} }
+func All() []audit.Action {
+	return []audit.Action{CertificateIssued(), CertificateChecked(), TokenReissued()}
+}
