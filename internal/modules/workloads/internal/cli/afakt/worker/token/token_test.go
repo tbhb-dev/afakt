@@ -382,11 +382,15 @@ func TestPastedCommand(t *testing.T) {
 	want := "Run this on the worker's computer within 5 minutes. It works once.\n\n" +
 		"  echo " + pasted() + " | afakt worker join -\n"
 	if status != 0 || stdout != want || stderr != "" {
-		t.Fatalf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
+		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
 
-	lines := strings.Split(stdout, "\n")
-	echo, _, _ := strings.Cut(strings.TrimSpace(lines[2]), " | ")
+	_, line, _ := strings.Cut(stdout, "\n  ")
+	echo, _, found := strings.Cut(line, " | ")
+
+	if !found {
+		t.Fatalf("no command in %q", stdout)
+	}
 
 	end := "\n"
 	if runtime.GOOS == windows {
