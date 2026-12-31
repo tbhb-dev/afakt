@@ -26,6 +26,11 @@ type Slot interface {
 	Held(ctx context.Context) (workloads.Locks, error)
 }
 
+// IntentRecorder durably saves the intent while the gate holds the slot.
+type IntentRecorder interface {
+	Intend(ctx context.Context, intent workloads.Intent) error
+}
+
 // Slots is the slot of a worker whose room more than one kind of workload takes.
 type Slots []Slot
 
@@ -55,10 +60,14 @@ func (s Slots) Held(ctx context.Context) (workloads.Locks, error) {
 // other has one and no supervisor holds a lock.
 type Gate struct {
 	slot     Slot
+	launches Slot
 	platform string
 	log      *slog.Logger
 	permit   chan struct{} // Full while a launch's permit is out.
 	running  atomic.Bool   // The permit's holder runs a launch.
+
+	taking sync.Mutex // Serializes launch admission with writes of start intents.
+	taken  bool
 
 	mu   sync.Mutex
 	said string // What the log last said about the locks. Empty means that they're free.
@@ -66,9 +75,10 @@ type Gate struct {
 
 // NewGate returns the gate of a worker on platform, which a release names such as
 // darwin_arm64.
-func NewGate(slot Slot, platform string, log *slog.Logger) *Gate {
+func NewGate(launches, starts Slot, platform string, log *slog.Logger) *Gate {
 	gate := new(Gate)
-	gate.slot, gate.platform, gate.log = slot, platform, log
+	gate.slot, gate.launches = Slots{launches, starts}, launches
+	gate.platform, gate.log = platform, log
 	gate.permit = make(chan struct{}, 1)
 
 	return gate
@@ -143,8 +153,59 @@ func (g *Gate) Run() { g.running.Store(true) }
 
 // Release takes the permit back, after a launch or after a poll that got none.
 func (g *Gate) Release() {
+	g.taking.Lock()
+	g.taken = false
 	g.running.Store(false)
+	g.taking.Unlock()
+
 	<-g.permit
+}
+
+// Take gives the permit's holder the slot before its launch may start.
+func (g *Gate) Take(ctx context.Context) error {
+	for ctx.Err() == nil {
+		g.taking.Lock()
+		g.taken = g.free(ctx)
+		taken := g.taken
+		g.taking.Unlock()
+
+		if taken {
+			return nil
+		}
+
+		select {
+		case <-ctx.Done():
+		case <-time.After(recheck):
+		}
+	}
+
+	return errors.Join(ctx.Err())
+}
+
+// Reserve saves the intent if neither a launch nor another start holds the slot.
+func (g *Gate) Reserve(
+	ctx context.Context,
+	recorder IntentRecorder,
+	intent workloads.Intent,
+) error {
+	g.taking.Lock()
+	defer g.taking.Unlock()
+
+	if g.taken || !g.free(ctx) {
+		return nil
+	}
+
+	return recorder.Intend(ctx, intent)
+}
+
+// Free says whether launches leave the slot available for a start to boot.
+func (g *Gate) Free(ctx context.Context) bool {
+	g.taking.Lock()
+	defer g.taking.Unlock()
+
+	locks, err := g.launches.Held(ctx)
+
+	return ctx.Err() == nil && !g.taken && err == nil && locks.Unread == nil && len(locks.Held) == 0
 }
 
 // free looks at the locks once.
