@@ -14,6 +14,9 @@ import (
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ReplaceAccess Replace what the proxy needs to reach the server.
+	// (PUT /v1/access)
+	ReplaceAccess(w http.ResponseWriter, r *http.Request)
 	// CreateContainer Set the guest's clock, and create the main container.
 	// (POST /v1/container)
 	CreateContainer(w http.ResponseWriter, r *http.Request)
@@ -48,6 +51,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ReplaceAccess operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceAccess(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // CreateContainer operation middleware
 func (siw *ServerInterfaceWrapper) CreateContainer(w http.ResponseWriter, r *http.Request) {
@@ -284,6 +301,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/signal", wrapper.SignalContainer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/health", wrapper.GetHealth)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/save", wrapper.SaveWorkspace)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/access", wrapper.ReplaceAccess)
 
 	return m
 }

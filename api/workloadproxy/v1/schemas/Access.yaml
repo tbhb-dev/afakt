@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  What a proxy needs to reach the server. The token for the workload API isn't in it, because only the supervisor may
+  have that one.
+type: object
+additionalProperties: false
+required: [origin, trustDomain, trustBundle]
+properties:
+  origin:
+    description: The server's address, such as https://workload-api.example.com:8443.
+    type: string
+    maxLength: 2048
+  trustDomain: {description: The name of the deployment., type: string, maxLength: 255}
+  trustBundle:
+    description: The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+    type: string
+    maxLength: 65536
+  llm:
+    description: The token for model requests, unless the workload has no model account.
+    $ref: ./AccessToken.yaml
+  api:
+    description: The token for the REST API, if the workload may call it.
+    $ref: ./AccessToken.yaml

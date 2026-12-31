@@ -20,6 +20,7 @@ go_library(
     srcs = [
         "doc.go",
         "gen.go",
+        "secret.go",
     ],
     importpath = "go.tbhb.dev/afakt/sdk/go/workloadproxy",
     visibility = ["//visibility:public"],
