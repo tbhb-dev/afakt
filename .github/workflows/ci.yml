@@ -632,6 +632,14 @@ jobs:
           //internal/modules/workloads:workloads_test //internal/modules/workloads/internal/domain:domain_test
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/app:app_test' || '' }}
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
+          //internal/modules/workloads/internal/adapters/workloadapi:workloadapi_test
+          //internal/modules/workloads/internal/handover:handover_test
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test' || '' }}
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/vmprovider/local:local_test' || '' }}
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test
           //internal/modules/identity/internal/app:app_test //internal/modules/identity/internal/domain:domain_test
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test

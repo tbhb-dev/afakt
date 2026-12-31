@@ -332,6 +332,13 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 
 	server.secrets = append(server.secrets,
 		base64.StdEncoding.EncodeToString(key)[:64], hex.EncodeToString(key)[:64])
+	// The boot's token for the supervisor is in none of them either.
+	tokens := worker.machines.Tokens()
+	if len(tokens) == 0 {
+		t.Fatal("no boot asked for a token")
+	}
+
+	server.secrets = append(server.secrets, tokens...)
 	searchSecrets(t, server, worker.log.String(), kept(t, worker.dir))
 }
 
@@ -395,4 +402,48 @@ func searchSecrets(t *testing.T, server *testServer, workerLog, workerFolder str
 			}
 		}
 	}
+}
+
+// Never: work that nobody takes. A worker without link.sock refuses an instance with a
+// model account, the reason shows to a person, and a worker with link.sock takes it.
+func TestWorkerAPIModelAccountNeedsALink(t *testing.T) {
+	t.Parallel()
+
+	server := startReachable(t)
+	without := server.workerProgram()
+	without.join()
+	without.ready()
+
+	workload := server.create("claude-code:primary")
+	eventually(t, "the worker refuses the instance", func() bool {
+		return server.instance(workload).Refusal != nil
+	})
+
+	// This is what "afakt workload view" shows.
+	seen := server.instance(workload)
+	if seen.State != people.WorkloadInstanceStateWaiting || seen.Refusal.WorkerName != "studio" ||
+		seen.Refusal.Reason != "NoModelLink" || seen.Refusal.Message == nil ||
+		!strings.Contains(*seen.Refusal.Message, "--link-socket") {
+		t.Fatalf("the refusal: %+v %+v", seen.State, seen.Refusal)
+	}
+
+	if disks := without.machines.Disks(); len(disks) != 0 {
+		t.Errorf("the worker made a folder for %v", disks)
+	}
+
+	// Cordoned, the first worker takes nothing more, so the next try is the other's.
+	joined := without.joinedServer()
+	if joined == nil || joined.WorkerID == nil {
+		t.Fatal("the worker has no server")
+
+		return
+	}
+
+	server.cordon(*joined.WorkerID)
+
+	with := server.linkedWorkerProgram("desk")
+	// The next try is a minute away, so the test moves it to now.
+	server.execute("workloads", "UPDATE workload_instances SET retry_after=NULL WHERE id='"+
+		workload.FirstInstanceID+"'")
+	with.running(workload.FirstInstanceID)
 }

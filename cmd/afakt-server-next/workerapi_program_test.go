@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -28,26 +29,42 @@ import (
 // patience is how long a test waits for what a worker does within a few reports.
 const patience = 45 * time.Second
 
+// The ports that freePort picks from. No system gives these to a connection or to a
+// listener that asks for any port, and the built-in Temporal of another test's server
+// picks from 16384 on. So nothing else takes one while the server restarts.
+const firstPort, ports = 10000, 6000
+
+// freePort is a port of loopback that nothing listens on now.
+func freePort(t *testing.T) string {
+	t.Helper()
+
+	for range 100 {
+		port := strconv.Itoa(firstPort + rand.IntN(ports))
+
+		listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:"+port)
+		if err != nil || listener == nil {
+			continue
+		}
+
+		err = listener.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return port
+	}
+
+	t.Fatal("no free port")
+
+	return ""
+}
+
 // startReachable starts a server whose pasted string leads to its worker API, at a
 // port that stays the same when it starts again.
 func startReachable(t *testing.T) *testServer {
 	t.Helper()
 
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil || listener == nil {
-		t.Fatal(err)
-
-		return new(testServer) // For the nil analyzer.
-	}
-
-	address, ok := listener.Addr().(*net.TCPAddr)
-
-	err = listener.Close()
-	if !ok || err != nil {
-		t.Fatal("no free port", err)
-	}
-
-	port := strconv.Itoa(address.Port)
+	port := freePort(t)
 	server := newTestServer(t)
 	server.start(
 		"--secrets-key-file="+server.key,
@@ -92,6 +109,7 @@ type workerProgram struct {
 	machines *workloadstest.Machines
 	clock    *testClock
 	log      *serverLog
+	link     string // The server's link.sock, or empty for a worker without it.
 
 	worker    *workloadstest.Worker
 	stopAdmin func()
@@ -104,7 +122,7 @@ func (s *testServer) workerProgram() *workerProgram {
 	started := &workerProgram{
 		t: s.t, server: s, dir: workloadstest.Folder(s.t),
 		machines: workloadstest.NewMachines(), clock: new(testClock), log: new(serverLog),
-		worker: nil, stopAdmin: nil,
+		link: "", worker: nil, stopAdmin: nil,
 	}
 	started.start()
 
@@ -120,6 +138,7 @@ func (p *workerProgram) start() {
 	}))
 	p.worker = workloadstest.Start(p.t, workloadstest.Settings{
 		Dir: p.dir, Version: testVersion, Machines: p.machines, Now: p.clock.Now, Log: log,
+		LinkPath: p.link,
 	})
 
 	handler, err := adminapi.NewHandler(adminapi.Deps{Log: log, Worker: p.worker})
@@ -295,5 +314,34 @@ func (s *testServer) forceRemove(workerID string) {
 		"If-Match", seen.header.Get("ETag"))
 	if got.status != http.StatusOK && got.status != http.StatusNoContent {
 		s.t.Fatalf("remove %s: %s %s", workerID, got, got.body)
+	}
+}
+
+// linkedWorkerProgram starts a worker's program with link.sock, as on the server's
+// computer, and joins it under name.
+func (s *testServer) linkedWorkerProgram(name string) *workerProgram {
+	s.t.Helper()
+
+	started := &workerProgram{
+		t: s.t, server: s, dir: workloadstest.Folder(s.t),
+		machines: workloadstest.NewMachines(), clock: new(testClock), log: new(serverLog),
+		link: filepath.Join(s.dir, linkSocketFile), worker: nil, stopAdmin: nil,
+	}
+	started.start()
+	workloadstest.Join(s.t, s.apiSocket(), started.socket(), name)
+
+	return started
+}
+
+// cordon takes new work from a worker, as "afakt worker cordon" does.
+func (s *testServer) cordon(workerID string) {
+	s.t.Helper()
+
+	seen := s.admin(http.MethodGet, workersPath+"/"+workerID)
+
+	got := s.admin(http.MethodPost, workersPath+"/"+workerID+"/cordon",
+		"If-Match", seen.header.Get("ETag"))
+	if got.status != http.StatusOK {
+		s.t.Fatalf("cordon: %s %s", got, got.body)
 	}
 }

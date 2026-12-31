@@ -85,6 +85,7 @@ func needs(spec string) (workloads.Preparation, error) {
 
 	found.Image = parsed.Containers[0].Image
 	found.VCPUs, found.Memory = parsed.Resources.VCPUs, parsed.Resources.Memory
+	found.ModelAccount = parsed.LLMProfile != ""
 
 	return found, nil
 }
