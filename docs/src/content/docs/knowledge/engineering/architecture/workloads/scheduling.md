@@ -34,7 +34,7 @@ x-afakt-relations:
 
 Nobody names a worker. A workload's spec says what it needs, and one scheduler in the server chooses a worker for it, much as Kubernetes does for a pod. That goes for every workload, and nothing tells the scheduler whether an agent runs in one.
 
-On `main`, workers report to the server, and `afakt worker` can list, label, `cordon`, `uncordon`, and `remove` them. The server doesn't choose a worker yet. You still give one in each launch, and the launch waits for that worker even when another is free. `unschedulable` doesn't stop such a launch. The server keeps rows for starts, their states, and stored content, but no worker takes a start from it yet. `remove` doesn't look at a worker's workloads, and a worker that returns doesn't destroy its old virtual machines.
+On `main`, workers report to the server, and `afakt worker` can list, label, `cordon`, `uncordon`, and `remove` them. The server doesn't choose a worker yet. You still give one in each launch, and the launch waits for that worker even when another is free. `unschedulable` doesn't stop such a launch. The server keeps rows for instances, their states, and stored content, but no worker takes an instance from it yet. `remove` doesn't look at a worker's workloads, and a worker that returns doesn't destroy its old virtual machines.
 
 ## The parts
 
@@ -184,7 +184,7 @@ If somebody removes a worker later and a waiting workload then fits nowhere, its
 
 Each [instance](instances.md#workload-and-instance) has one row. A transaction checks that row before changing placement and checks the workload's other instances before creating a new one. Workflows read the same row.
 
-Along with the instance's ID and number, the row keeps a fixed copy of the spec and whether a launcher uses the workload alone. Callers use the instance ID to wait, stop, or read output for that instance.
+Along with the instance's ID and number, the row keeps a fixed copy of the spec and whether a launcher uses the workload alone. Launchers use the instance ID to wait, stop, or read output for that instance.
 
 ![An instance moves from held or waiting through reservation to claim before boot. After a refusal or missed claim, the scheduler can reserve the withdrawn instance again. Every state can end.](./start-states.d2)
 
@@ -362,7 +362,7 @@ Step 2 works on macOS and Linux from the start, and comes in this order:
 
 **A workload can start in one commit of a repository.** The spec has the folder and the commit, as the request on `main` has them. The worker gets the commit from the server with the ID of the instance, once it has claimed that instance. [The first part of workspaces](../workspaces/contents.md#the-first-part) also ends such an instance with a patch (proposed).
 
-Step 2 creates the first instance, with the hold, the standard input, the stored output, the deadline, the stop, and the waits. Other [operations for launchers](launchers.md#operations) come when somebody needs them. The first of them is `files`, for the [settings of a harness](../agents/spec/steps.md).
+Of the [operations for launchers](launchers.md#operations), step 2 has those that create the first instance, hold it, give it standard input, store its output, limit its time, stop it, and wait for it. The others come when somebody needs them. The first of them is `files`, for the [settings of a harness](../agents/spec/steps.md).
 
 ### More than one workload on a worker
 
