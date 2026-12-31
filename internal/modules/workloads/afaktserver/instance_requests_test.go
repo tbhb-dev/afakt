@@ -23,7 +23,9 @@ func TestInstanceRequestCutThroughModule(t *testing.T) {
 	record, err := module.CreateWorkload(t.Context(), workloads.CreateWorkloadRequest{
 		ProjectID: "", Name: "demo", RequestKey: "key", TTL: time.Hour,
 		Spec: workloads.JobSpec{
-			Type: "job", Resources: workloads.JobResources{VCPUs: 2, Memory: "8GiB"},
+			Type: "job", Resources: workloads.JobResources{
+				VCPUs: 2, Memory: "8GiB", Disks: workloads.JobDisks{Workspace: "", Scratch: ""},
+			},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: image, Command: []string{"true"}, StdinContent: nil,
 			}},
