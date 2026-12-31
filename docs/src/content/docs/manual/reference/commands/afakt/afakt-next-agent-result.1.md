@@ -54,7 +54,7 @@ The server keeps at most 256 KiB of the answer and 16 KiB of standard error. A l
 ## Arguments
 
 `LAUNCH`
-: The ID of the launch: `agent_launch_` and 26 characters.
+: The ID of the launch, which `agent run` prints: `agent_launch_` and 26 characters.
 
 ## Options
 
@@ -83,7 +83,7 @@ The server keeps at most 256 KiB of the answer and 16 KiB of standard error. A l
 
 ## Examples
 
-This example uses `AFAKT_NEXT_SOCKET` and the ID of the launch in `LAUNCH`:
+This example uses `AFAKT_NEXT_SOCKET` and the ID that `agent run` printed:
 
 ```sh
 afakt-next agent result "$LAUNCH" >answer.md
