@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
@@ -26,13 +26,13 @@ var (
 	errNoCommit      = errors.New("the guest cloned a repository and named no commit")
 )
 
-// hydrate has the guest clone the repository into the workspace, before the
-// first container, and records with the server what it started with. A failure
-// of the repository or of a full disk is a [workloads.WorkspaceError]. An empty
-// workspace is as the guest boots it, so it needs no call.
+// hydrate has the proxy have the guest clone the repository into the workspace,
+// before the first container, and records with the server what it started with.
+// A failure of the repository or of a full disk is a
+// [workloads.WorkspaceError]. An empty workspace is as the guest boots it, so it
+// needs no order.
 func hydrate(
-	ctx context.Context, guest *guestclient.Session, instance vmprovider.Boot,
-	create guestclient.ContainerCreate,
+	ctx context.Context, proxy *orders, instance vmprovider.Boot, create workloads.GuestContainer,
 ) error {
 	wanted := instance.Receipt.Workspace
 	if wanted == nil || wanted.Git == nil {
@@ -44,26 +44,15 @@ func hydrate(
 		return err
 	}
 
-	request := guestclient.Hydrate{
-		Uid: uid, Gid: gid, Names: create.Names, Git: hydrateGit(*wanted.Git),
-	}
-
-	answer, err := guest.HydrateWorkspaceWithResponse(ctx, request)
+	status, err := proxy.hydrate(ctx, workloads.GuestHydration{
+		UID: uid, GID: gid, Names: create.Names, Git: wanted.Git,
+	})
 	if err != nil {
 		return workspaceFailure(fmt.Errorf("hydrate the workspace: %w", err))
 	}
 
-	status := workloads.WorkspaceStatus{Commit: "", Branch: ""}
-	if answer.JSON200 != nil && answer.JSON200.Commit != nil {
-		status.Commit = *answer.JSON200.Commit
-	}
-
 	if status.Commit == "" {
 		return errNoCommit
-	}
-
-	if answer.JSON200.Branch != nil {
-		status.Branch = *answer.JSON200.Branch
 	}
 
 	return recordWorkspace(ctx, instance.ServerSocket, instance.Claim, status)
@@ -87,25 +76,10 @@ func owner(account string) (int, int, error) {
 	return int(uid), int(gid), nil
 }
 
-func hydrateGit(git workloads.JobGit) *guestclient.HydrateGit {
-	optional := func(text string) *string {
-		if text == "" {
-			return nil
-		}
-
-		return &text
-	}
-
-	return &guestclient.HydrateGit{
-		Repository: git.Repository, Ref: optional(git.Ref), Branch: optional(git.Branch),
-		CreateBranch: &git.CreateBranch,
-	}
-}
-
-// workspaceFailure gives an error of the guest about the repository or the disk
-// the reason that the instance ends with.
+// workspaceFailure gives a refusal about the repository or the disk the reason
+// that the instance ends with.
 func workspaceFailure(err error) error {
-	refused, found := errors.AsType[*guestclient.GuestError](err)
+	refused, found := errors.AsType[*control.GuestError](err)
 	if !found {
 		return err
 	}
@@ -116,7 +90,7 @@ func workspaceFailure(err error) error {
 		"branch_not_found":   workloads.BranchNotFoundReason,
 		"commit_not_found":   workloads.CommitNotFoundReason,
 		"workspace_full":     workloads.WorkspaceFullReason,
-	}[refused.Reason]
+	}[refused.Data.Reason]
 	if !known {
 		return err
 	}

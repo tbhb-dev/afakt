@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "keyplace",
+    srcs = [
+        "place_darwin.go",
+        "place_linux.go",
+        "place_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerkey/osdrivers/keyplace",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+)
+
+go_test(
+    name = "keyplace_test",
+    srcs = [
+        "place_darwin_test.go",
+        "place_linux_test.go",
+        "place_windows_test.go",
+    ],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            ":keyplace",
+        ],
+        "@rules_go//go/platform:darwin": [
+            ":keyplace",
+        ],
+        "@rules_go//go/platform:ios": [
+            ":keyplace",
+        ],
+        "@rules_go//go/platform:linux": [
+            ":keyplace",
+        ],
+        "@rules_go//go/platform:windows": [
+            ":keyplace",
+            "//internal/modules/secrets",
+            "//internal/modules/secrets/afaktworker",
+            "//internal/modules/workloads/internal/adapters/workerkey",
+            "//internal/modules/workloads/internal/adapters/workerrecord",
+            "//internal/platform/atomicfile",
+        ],
+        "//conditions:default": [],
+    }),
+)

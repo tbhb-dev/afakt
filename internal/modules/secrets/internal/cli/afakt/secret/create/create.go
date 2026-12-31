@@ -173,8 +173,14 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	return run(ctx, server, request)
 }
 
-// Run reads the value, stores it, and writes the new secret's name.
+// Run asks the server whether it can save the secret, and only then reads the value,
+// stores it, and writes the new secret's name.
 func Run(ctx context.Context, server Server, request Request) error {
+	err := prepare(ctx, server, request)
+	if err != nil {
+		return err
+	}
+
 	value, err := read(ctx, request)
 	if err != nil {
 		return err
@@ -218,6 +224,32 @@ func Run(ctx context.Context, server Server, request Request) error {
 	_, err = fmt.Fprintln(request.Out, cli.Escape(created.Name))
 
 	return errors.Join(err)
+}
+
+// prepare makes the dry run of a new secret, which has no value, so that nobody types
+// or pipes one that the server can't save.
+func prepare(ctx context.Context, server Server, request Request) error {
+	ctx, cancel := context.WithTimeout(ctx, createLimit)
+	defer cancel()
+
+	dryRun := true
+
+	response, err := server.CreateSecretWithResponse(
+		ctx, &secrets.CreateSecretParams{DryRun: &dryRun},
+		secrets.NewSecret{Name: request.Name, Type: request.Type, Data: nil, SkipCheck: nil},
+	)
+
+	switch {
+	case serverfailure.Unreadable(err):
+		return serverfailure.AnswerError()
+	case err != nil:
+		// No request had the value, whether or not one reached the server.
+		return unstored(request, err, false)
+	case response.JSON200 == nil:
+		return serverfailure.AnswerError()
+	}
+
+	return nil
 }
 
 // signInError says what became of a value that the server never answered for.

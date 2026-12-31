@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package supervisor starts the proxy and the main container of one boot.
+// Package supervisor starts the proxy of one boot, and has it start and watch the main container.
 package supervisor
 
 import (
@@ -11,11 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"os"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -26,9 +23,11 @@ var (
 	errStopped       = errors.New("the claimed instance has a stop")
 	errGuestIdentity = errors.New("the boot has an incomplete guest identity")
 	errGuestKey      = errors.New("encode the boot's private key")
+	errSignedIn      = errors.New("the workload proxy did not report the guest's sign-in")
+	errSilent        = errors.New("it said nothing in time")
 )
 
-// Supervisor starts the sibling proxy and manages its guest session.
+// Supervisor starts the sibling proxy and gives it its orders.
 type Supervisor struct {
 	Proxy  string
 	Stderr io.Writer
@@ -38,10 +37,14 @@ type Supervisor struct {
 	// DrainLimit bounds the wait for output after the exit. Zero uses 5 s.
 	//exhaustruct:optional
 	DrainLimit time.Duration
+	// SignInLimit bounds how long the guest has to sign in. Zero uses one minute.
+	//exhaustruct:optional
+	SignInLimit time.Duration
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
-// when the returned session ends or Supervise fails.
+// when the returned session ends or Supervise fails. The supervisor reads
+// nothing from the guest: the proxy does, and sends its own messages.
 //
 //nolint:ireturn // The VM provider owns the boot session contract.
 func (s Supervisor) Supervise(
@@ -52,42 +55,39 @@ func (s Supervisor) Supervise(
 
 	ctx, cancel := lifetime(ctx, instance.Receipt)
 
-	proxy, guest, environment, err := s.connect(ctx, instance)
+	booted, err := s.connect(ctx, instance)
+	if err == nil {
+		err = createAndStart(ctx, booted, instance)
+	}
+
 	if err != nil {
 		cancel()
 
-		if proxy != nil {
-			<-proxy.done
+		if booted.orders != nil {
+			booted.orders.close()
+		}
+
+		if booted.proxy != nil {
+			<-booted.proxy.done
 		}
 
 		return nil, err
 	}
 
-	mainTaskID := "main"
-
-	err = createAndStart(ctx, guest, instance, environment, mainTaskID)
-	if err != nil {
-		cancel()
-
-		_ = guest.Close()
-
-		<-proxy.done
-
-		return nil, err
-	}
-
-	drain, cutOutput := context.WithCancel(ctx)
 	session := &session{
-		guest: guest, proxy: proxy, container: instance.Create.Name, cancel: cancel,
-		ended: make(chan struct{}), outputDone: make(chan struct{}), cutOutput: cutOutput, err: nil,
+		orders: booted.orders, proxy: booted.proxy, container: instance.Create.Name, cancel: cancel,
+		ended: make(chan struct{}), outputDone: make(chan struct{}), err: nil,
 		exited: make(chan struct{}),
 	}
 
-	go session.drainOutput(drain, mainTaskID, cmp.Or(s.OutputDir, "."), s.Stderr)
-	go session.awaitExit(ctx, instance.Exited, cmp.Or(s.DrainLimit, drainLimit), s.Stderr)
+	go session.follow(ctx, booted.messages, cmp.Or(s.OutputDir, "."), follower{
+		session: session, exited: instance.Exited, log: s.Stderr,
+		limit: cmp.Or(s.DrainLimit, drainLimit), output: nil, closed: false, code: nil,
+		reported: false, drain: nil,
+	})
 
 	if instance.Receipt.StdinContent != nil {
-		go session.feed(ctx, mainTaskID, instance.Input, s.Stderr)
+		go session.feed(ctx, instance.Input, s.Stderr)
 	}
 
 	return session, nil
@@ -110,43 +110,123 @@ func lifetime(
 	return context.WithCancel(ctx)
 }
 
-func (s Supervisor) connect(
-	ctx context.Context, instance vmprovider.Boot,
-) (*proxyProcess, *guestclient.Session, containerEnvironment, error) {
-	var environment containerEnvironment
+// booted is a proxy whose guest has signed in. Each field is there as far as the boot got.
+type booted struct {
+	proxy    *proxyProcess
+	orders   *orders
+	messages *inbox
+	// environment is what the main container gets for its model and its credentials.
+	environment containerEnvironment
+}
+
+func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (booted, error) {
+	var made booted
 
 	document, placeholders, err := prepare(ctx, instance)
 	if err != nil {
-		return nil, nil, environment, err
+		return made, err
 	}
 
 	defer clear(document.Credentials)
 
-	environment.github = len(document.Credentials) != 0
-	environment.placeholders = placeholders
+	made.environment.github = len(document.Credentials) != 0
+	made.environment.placeholders = placeholders
 
-	conn, err := acceptFile(ctx, instance.Guest)
+	// The port stays open until the guest has signed in.
+	limit := cmp.Or(s.SignInLimit, signInLimit)
+
+	port := openPort(ctx, instance.Guest, limit)
+	defer port.close()
+
+	late := time.After(limit + lastTry)
+
+	first, err := port.accept()
 	if err != nil {
-		return nil, nil, environment, err
+		return made, noSignIn(port, err)
 	}
 
-	defer func() { _ = conn.Close() }()
+	defer func() { _ = first.Close() }()
 
-	proxy, certificate, err := startProxy(ctx, s.Proxy, s.Stderr, conn, document)
+	guests, child, err := proxyproc.SocketPair()
 	if err != nil {
-		return nil, nil, environment, err
+		return made, err
 	}
 
-	environment.certificate = certificate
-
-	guest, err := guestclient.ConnectPlain(ctx, proxy.control)
+	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, child, document)
 	if err != nil {
-		_ = proxy.control.Close()
+		_ = guests.Close()
+		_ = child.Close()
 
-		return proxy, nil, environment, fmt.Errorf("open the guest control session: %w", err)
+		return made, err
 	}
 
-	return proxy, guest, environment, nil
+	port.pass(first, guests)
+
+	made.orders, err = openOrders(ctx, made.proxy.control)
+	if err != nil {
+		_ = made.proxy.control.Close()
+
+		return made, err
+	}
+
+	made.messages, made.environment.certificate, err = signedIn(ctx, made.orders, late)
+	if err != nil {
+		// A proxy that says nothing anymore doesn't end with its socket.
+		_ = made.proxy.process.Kill()
+
+		return made, noSignIn(port, err)
+	}
+
+	return made, nil
+}
+
+// noSignIn says that the port's time is why no guest signed in, if it is.
+func noSignIn(port *guestPort, err error) error {
+	if errors.Is(port.why(), errNoSignIn) && !errors.Is(err, errNoSignIn) {
+		return fmt.Errorf("%w: %w", errNoSignIn, err)
+	}
+
+	return err
+}
+
+// signedIn waits for the proxy's first message, which says that the guest has signed in. late ends the wait for a
+// proxy that says nothing, also for one that never starts its answer.
+func signedIn(
+	ctx context.Context, proxy *orders, late <-chan time.Time,
+) (*inbox, string, error) {
+	received, err := proxy.messages(ctx, late)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: %w", errSignedIn, err)
+	}
+
+	var (
+		said workloads.ProxyMessage
+		open bool
+	)
+
+	select {
+	case said, open = <-received.messages:
+	case <-late:
+		return nil, "", fmt.Errorf("%w: %w", errSignedIn, errSilent)
+	}
+
+	switch {
+	case !open:
+		return nil, "", fmt.Errorf(
+			"%w: %w",
+			errSignedIn,
+			errors.Join(context.Cause(ctx), received.err),
+		)
+	case said.Kind == workloads.ProxyDisconnected:
+		return nil, "", fmt.Errorf(
+			"%w: %w: %q", errSignedIn, vmprovider.ErrDisconnected, said.Problem,
+		)
+	case said.Kind != workloads.ProxySignedIn ||
+		!x509.NewCertPool().AppendCertsFromPEM([]byte(said.Certificate)):
+		return nil, "", fmt.Errorf("%w: %w", errSignedIn, errUnknown)
+	}
+
+	return received, said.Certificate, nil
 }
 
 func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, []string, error) {
@@ -208,48 +288,18 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 	}, nil
 }
 
-func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
-	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
-	defer stop()
+func createAndStart(ctx context.Context, proxy booted, instance vmprovider.Boot) error {
+	create := container(instance, proxy.environment)
 
-	guest, err := listener.Accept()
-	_ = listener.Close()
-
-	if err != nil {
-		return nil, fmt.Errorf("accept the boot's guest: %w", errors.Join(context.Cause(ctx), err))
-	}
-
-	defer func() { _ = guest.Close() }()
-
-	descriptor, err := proxyproc.GuestFile(guest)
-	if err != nil {
-		return nil, fmt.Errorf("pass the guest's socket to the workload proxy: %w", err)
-	}
-
-	return descriptor, nil
-}
-
-func createAndStart(
-	ctx context.Context,
-	guest *guestclient.Session,
-	instance vmprovider.Boot,
-	environment containerEnvironment,
-	taskID string,
-) error {
-	clock := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
-
-	_, err := guest.SyncClockWithResponse(ctx, clock)
-	if err != nil {
-		return fmt.Errorf("set the guest's clock: %w", err)
-	}
-
-	create := instance.Create
-	create.Hold, create.Tty, create.Stdin = false, false, instance.Receipt.StdinContent != nil
-	environment.apply(&create, instance.Receipt.LLMProfile)
-
-	err = createContainer(ctx, guest, instance, create)
+	// The container mounts the workspace, so the workspace gets its files first.
+	err := hydrate(ctx, proxy.orders, instance, create)
 	if err != nil {
 		return err
+	}
+
+	err = proxy.orders.create(ctx, create)
+	if err != nil {
+		return fmt.Errorf("create the claimed instance's container: %w", err)
 	}
 
 	if instance.SignedIn != nil {
@@ -267,9 +317,7 @@ func createAndStart(
 		return errStopped
 	}
 
-	request := guestclient.ContainerStart{TaskId: &taskID, TtySize: nil}
-
-	_, err = guest.StartContainerWithResponse(ctx, create.Name, request)
+	err = proxy.orders.start(ctx)
 	if err != nil {
 		return fmt.Errorf("start the claimed instance's container: %w", err)
 	}
@@ -281,21 +329,12 @@ func createAndStart(
 	return nil
 }
 
-// createContainer creates the claimed instance's container, which mounts the
-// workspace, so the workspace gets its files first.
-func createContainer(
-	ctx context.Context, guest *guestclient.Session, instance vmprovider.Boot,
-	create guestclient.ContainerCreate,
-) error {
-	err := hydrate(ctx, guest, instance, create)
-	if err != nil {
-		return err
-	}
+func container(
+	instance vmprovider.Boot, environment containerEnvironment,
+) workloads.GuestContainer {
+	create := instance.Create
+	create.Hold, create.TTY, create.Stdin = false, false, instance.Receipt.StdinContent != nil
+	environment.apply(&create, instance.Receipt.LLMProfile)
 
-	_, err = guest.CreateContainerWithResponse(ctx, create)
-	if err != nil {
-		return fmt.Errorf("create the claimed instance's container: %w", err)
-	}
-
-	return nil
+	return create
 }
