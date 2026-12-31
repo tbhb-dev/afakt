@@ -237,7 +237,7 @@ The server watches its store for changes, a [key-value bucket in NATS JetStream]
 
 - **A revision is complete.** It has the rules together with their data, which means the workload with its groups and published ports, and the running launch. The proxy never mixes rules of one revision with data of another.
 - **A workload only gets the parts for itself.** The server picks them by what [proves who the supervisor is](identity.md#from-the-workload-to-the-server), and not by anything else in a request. Neither process on the host has an account at the store.
-- **Both ends check it.** Before sending, the server checks the rules against the types, and against the ban on `permit` rules about processes. The proxy repeats that before it uses them. If its check fails, it keeps the old revision and reports the error. A refused revision doesn't extend the [age limit](#age-limit-of-the-rules).
+- **Both ends check it.** Before sending, the server checks the rules against the types, and against the ban on `permit` rules about processes. The proxy repeats that before it uses them. If its check fails, it keeps the old revision and reports the error.
 - **A revision isn't signed.** It comes over the encrypted connection that the supervisor opens. A signature would only guard against a proxy under the guest's control, and such a proxy could skip the rules anyway. Each revision has the workload's ID and a number. The proxy refuses a lower number.
 - **The guest doesn't get the rules,** and has no connection to the store. It gets the answers to its requests. The answer to a name lookup includes the programs that may use the name, as [Process identity](process-identity.md) describes.
 
@@ -255,11 +255,11 @@ The end of a launch is such a change. Once the launch has disappeared from the d
 
 ### Age limit of the rules
 
-When an operator takes a right away, the news might not arrive over the supervisor-server connection. A connection that works but doesn't deliver revisions is as dangerous as a broken one. In neither case may the workload keep the right forever. For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed). Each revision restarts a timer in the supervisor, as does a heartbeat from the server every minute (proposed). When the timer runs out, the supervisor tells the proxy.
+When an operator takes a right away, the news can't arrive over a broken supervisor-server connection. The workload mustn't keep the right forever. For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed). The supervisor's timer starts when the connection ends or HTTP/2's own `PING` on it has no answer, and not at the last message from the server. When the timer runs out, the supervisor tells the proxy. While the connection is up, a change applies as it arrives. The [values of entries](../../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away) have the same timer.
 
 | Timer | External connections | Internal names |
 | --- | --- | --- |
-| Running | By the current rules | Work |
+| Not started, or running | By the last rules | Work |
 | Expired | New ones fail. Open ones close | Work, if the proxy-server connection does |
 
 The same limit applies to saved answers from name lookups, and to connections into the workload.
@@ -305,8 +305,8 @@ Each connection has two records: one from its start, and one from its end. Reque
 | Failure | Result |
 | --- | --- |
 | A rule has a mistake | The server refuses it when an operator saves it |
-| The proxy refuses a revision | It keeps the last one until that reaches the age limit. The server shows the error |
-| The supervisor-server connection breaks | The last rules apply for up to 5 minutes. After that, only internal names could work, over the proxy-server connection |
+| The proxy refuses a revision | It keeps the last one. The server shows the error |
+| The supervisor-server connection ends, or a `PING` on it has no answer | The last rules apply for up to 5 minutes. After that, only internal names could work, over the proxy-server connection |
 | A guest takes over the proxy | The guest can skip the rules, which the operator [accepts](../../../rfcs/0019-workload-trust-boundary/threat-model.md#accepted-risks) |
 | Evaluating a rule fails | The connection fails |
 
@@ -324,7 +324,7 @@ Each connection has two records: one from its start, and one from its end. Reque
 - A revision for another workload, and an older one.
 - A launch that ends while it has open connections. They have to close.
 - A request for the rules or the data of another workload. The server has to refuse it.
-- An open supervisor-server connection without any revision or heartbeat for 5 minutes. The external connections have to close.
+- A supervisor-server connection that stays open and no longer answers a `PING`. After 5 minutes, the external connections have to close.
 
 ## In the first iteration
 
@@ -332,7 +332,7 @@ On `main`, the first iteration has these differences:
 
 - **A local workload connects to every public address over TCP and on any port.** That doesn't depend on an LLM profile. It gets to its model only if a person chose a profile for it.
 - **The built-in deny list is the only rule.** There's nothing else to decide, and no setting turns the access off.
-- **The supervisor applies it,** because there's no workload proxy yet.
+- **In the released programs, the supervisor applies it,** because they have no workload proxy. In the new programs of [RFC-0018](../../../rfcs/0018-module-layout/index.md), `afakt-workload-proxy-next` applies it.
 - **Rows, Cedar, revisions, and audit records follow later.**
 
 ## Open questions
