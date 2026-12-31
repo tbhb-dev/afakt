@@ -32,7 +32,6 @@ exclude:
   - cmd/afakt-workload-proxy-next
   - cmd/afaktup-next
   - internal/httpapi/system
-  - test/e2e/af-next
   - test/e2e/afakt-release
   - test/e2e/afakt-watchdog-next
   - test/e2e/afaktup-next
@@ -70,6 +69,8 @@ components:
   af_version: {in: internal/cmd/af/version}
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
+  af_next_e2e: {in: test/e2e/af-next}  # it runs the built program
+  platform_testutil: {in: internal/platform/testutil}  # excluded, named for its importer
   afakt_e2e: {in: test/e2e/afakt}
   workload_e2e: {in: test/e2e/workload}
   workload_next_e2e: {in: test/e2e/afakt-workload-next}  # it runs the built program
@@ -459,6 +460,7 @@ deps:
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  af_next_e2e: {mayDependOn: [platform_testutil], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [driver_process, s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
