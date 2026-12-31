@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -16,11 +17,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
 var (
 	errOwner         = errors.New("the main process's user isn't a number")
+	errLinkPath      = errors.New("the claimed instance needs an absolute path to link.sock")
 	errWorkspaceLink = errors.New("record the workspace through link.sock")
 	errNotRecorded   = errors.New("the server didn't record the workspace")
 	errNoCommit      = errors.New("the guest cloned a repository and named no commit")
@@ -141,4 +144,44 @@ func recordWorkspace(
 	}
 
 	return nil
+}
+
+//nolint:forbidigo // One Unix socket request with explicit lifecycle limits.
+func linkTransport(socket string) *http.Transport {
+	transport := new(http.Transport)
+	transport.Protocols = new(http.Protocols)
+	transport.Protocols.SetUnencryptedHTTP2(true)
+	transport.DisableKeepAlives = true
+	transport.DisableCompression = true
+
+	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		conn, err := sockets.Dial(ctx, socket)
+		if err != nil {
+			return nil, fmt.Errorf("connect to link.sock: %w", err)
+		}
+
+		err = sockets.CheckPeer(conn)
+		if err != nil {
+			_ = conn.Close()
+
+			return nil, err
+		}
+
+		return conn, nil
+	}
+
+	return transport
+}
+
+// socketRequest uses the generated client's request without following redirects
+// or buffering another copy of the answer.
+type socketRequest struct{ http.RoundTripper }
+
+func (r socketRequest) Do(request *http.Request) (*http.Response, error) {
+	answer, err := r.RoundTrip(request)
+	if err != nil {
+		return nil, fmt.Errorf("send the request on link.sock: %w", err)
+	}
+
+	return answer, nil
 }

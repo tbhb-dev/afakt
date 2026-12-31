@@ -308,7 +308,7 @@ func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, 
 		return none, nil, err
 	}
 
-	answer, err := credentials(ctx, instance.ServerSocket, instance.Claim)
+	answer, err := credentials(ctx, instance.Access, instance.InstanceID)
 	if err != nil {
 		return none, nil, err
 	}

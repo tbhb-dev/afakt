@@ -40,6 +40,11 @@ type standIn struct {
 	now, vouched time.Time
 
 	proof, current, sign, certify, bundle error
+
+	// What the records say about credentials, and who was asked for.
+	credentials []workloads.Credential
+	refusal     error
+	asked       []string
 }
 
 func (s *standIn) Token(
@@ -49,8 +54,10 @@ func (s *standIn) Token(
 }
 
 func (s *standIn) Current(context.Context, string, int64) (workloads.CurrentInstance, error) {
-	return workloads.CurrentInstance{ID: instanceID, ProjectID: "project_x", ModelAccount: true},
-		s.current
+	return workloads.CurrentInstance{
+		ID: instanceID, ProjectID: "project_x", ModelAccount: true, Stopped: false,
+		Credentials: nil,
+	}, s.current
 }
 
 func (s *standIn) WorkloadToken(
@@ -97,8 +104,7 @@ func serve(t *testing.T, stand *standIn, log *lines) string {
 	t.Helper()
 
 	handler, err := workload.New(workload.Deps{
-		Claims: nil,
-		Log:    slog.New(slog.NewTextHandler(log, nil)),
+		Log: slog.New(slog.NewTextHandler(log, nil)),
 		API: &workload.API{
 			Proofs: stand, Instances: stand, Authority: stand,
 			VouchClock: func() time.Time { return stand.now },
@@ -137,7 +143,7 @@ func serve(t *testing.T, stand *standIn, log *lines) string {
 
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
 		if found := listening.FindStringSubmatch(log.String()); found != nil {
-			return "http://" + found[1] + "/v1/token"
+			return "http://" + found[1]
 		}
 
 		time.Sleep(10 * time.Millisecond)
@@ -250,7 +256,7 @@ func TestTokenFailures(t *testing.T) {
 		test.change(stand)
 
 		log := new(lines)
-		status, body := post(t, serve(t, stand, log))
+		status, body := post(t, serve(t, stand, log)+"/v1/token")
 
 		if status != test.status || !strings.Contains(body, test.code) {
 			t.Errorf("%s: got %d %s, want %d %s", name, status, body, test.status, test.code)
@@ -314,9 +320,7 @@ func TestNewNeedsWhatTheWorkloadAPINeeds(t *testing.T) {
 		}
 		without(api)
 
-		_, err := workload.New(workload.Deps{
-			Claims: nil, Log: slog.New(slog.DiscardHandler), API: api,
-		})
+		_, err := workload.New(workload.Deps{Log: slog.New(slog.DiscardHandler), API: api})
 		if err == nil {
 			t.Errorf("a handler without %s", name)
 		}

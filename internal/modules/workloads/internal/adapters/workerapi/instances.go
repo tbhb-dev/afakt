@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -54,6 +55,7 @@ func readPreparation(reply worker.InstancePreparation) (workloads.Preparation, e
 		ImageDigest:    reply.ImageDigest,
 		VCPUs:          reply.Resources.Vcpus,
 		Memory:         reply.Resources.Memory,
+		ModelAccount:   reply.ModelAccount,
 		WorkspaceBytes: 0,
 		ScratchBytes:   0,
 	}
@@ -75,6 +77,27 @@ func readPreparation(reply worker.InstancePreparation) (workloads.Preparation, e
 	}
 
 	return result, nil
+}
+
+// Reissue asks for what the supervisor of a claimed instance needs for the workload
+// API: a token, the server's trust bundle, and the address.
+func (c Client) Reissue(ctx context.Context, claim workloads.Claim) (handover.Access, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	body := worker.ReissueRequest{Run: int(claim.Run)}
+
+	reply, err := receive(c.wire.ReissueWorkloadInstanceTokenWithResponse(
+		ctx, claim.InstanceID, body,
+	))
+	if err != nil {
+		return handover.Access{}, fmt.Errorf("ask for the supervisor's token: %w", err)
+	}
+
+	return handover.Access{
+		Token: handover.NewToken(string(reply.Token)), TrustDomain: c.domain,
+		TrustBundle: []byte(reply.TrustBundle), Origin: reply.WorkloadAPIOrigin,
+	}, nil
 }
 
 // Claim returns the server's stored receipt or the disposition of an ended instance.

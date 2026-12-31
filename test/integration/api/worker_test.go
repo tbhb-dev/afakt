@@ -24,8 +24,7 @@ import (
 )
 
 const (
-	testWorkerID = "worker_01jzzzzzzzzzzzzzzzzzzzzzzz"
-	testProfile  = "claude-code:primary"
+	testProfile = "claude-code:primary"
 )
 
 type workerServer struct {
@@ -115,10 +114,11 @@ func (s *workerServer) getPreparation(
 	}
 
 	return workerhttp.GetInstancePreparation200JSONResponse{
-		WorkloadID:  workloadID,
-		Image:       "example.test/tools:1",
-		ImageDigest: digest,
-		Resources:   workloads.WorkloadResources{Vcpus: 2, Memory: "4GiB"},
+		WorkloadID:   workloadID,
+		Image:        "example.test/tools:1",
+		ImageDigest:  digest,
+		Resources:    workloads.WorkloadResources{Vcpus: 2, Memory: "4GiB"},
+		ModelAccount: false,
 		Disks: []worker.InstanceDisk{
 			{Name: worker.InstanceDiskNameWorkspace, Size: "32GiB"},
 			{Name: worker.InstanceDiskNameScratch, Size: "64GiB"},

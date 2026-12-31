@@ -38,7 +38,8 @@ const (
 )
 
 // storedTokens adds a route that stores the fixture token over the same Unix
-// listener, and skips no part of the real secrets module.
+// listener, and skips no part of the real secrets module. A name in the query stores
+// the token of the request under that name.
 func storedTokens(module *secretsserver.Module, deps moduleDeps) {
 	deps.apiMux.HandleFunc(
 		"POST /fixture/github-token",
@@ -53,6 +54,10 @@ func storedTokens(module *secretsserver.Module, deps moduleDeps) {
 			var record secrets.Secret
 
 			record.ProjectID, record.Name = projects.DefaultID, fixtureSecret
+			if name := request.URL.Query().Get("name"); name != "" {
+				record.Name = name
+			}
+
 			record.Type = secrets.GitHubToken
 			token := secrets.TextData(secrets.GitHubToken.Field(), string(value))
 
@@ -161,16 +166,9 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	member := server.joined("studio")
 	work := member.wire()
 
-	supervisor, err := workload.NewFromConfig(workloadSocket(linkSocket))
-	if err != nil {
-		t.Fatal(workloadError(err))
-
-		return
-	}
-
 	record := createTestWorkload(t, people)
 	claim := claimTestInstance(t, work, record.FirstInstanceID)
-	checkInstanceToken(t, supervisor, record.FirstInstanceID, member.id, claim)
+	checkInstanceToken(t, member, record.FirstInstanceID, claim)
 	finishTestInstance(t, work, record.FirstInstanceID, claim, fixtureOutput)
 	checkFinishedWorkload(t, people, record)
 	checkWorkloadShutdown(t, server)
@@ -463,53 +461,56 @@ func claimTestInstance(
 	return claim
 }
 
-func checkStaleReservation(
-	t *testing.T,
-	client *workload.ClientWithResponses,
-	instanceID, workerID string,
-	claim worker.InstanceClaimRequest,
+// reissued has the worker get a token for the instance.
+func reissued(
+	t *testing.T, member *joiner, instanceID string, claim worker.InstanceClaimRequest,
+) string {
+	t.Helper()
+
+	given, err := member.wire().ReissueWorkloadInstanceTokenWithResponse(t.Context(),
+		instanceID, worker.ReissueRequest{Run: claim.Run})
+	if err != nil || given == nil || given.JSON200 == nil {
+		t.Fatalf("reissue: %v", err)
+
+		return "" // For the nil analyzer.
+	}
+
+	return string(given.JSON200.Token)
+}
+
+// checkInstanceToken has the worker get a token for the instance, and a supervisor
+// get the workload's credential with it from the workload API.
+func checkInstanceToken(
+	t *testing.T, member *joiner, instanceID string, claim worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
-	params := workload.GetInstanceCredentialsParams{
-		Id:          workerID,
-		Run:         claim.Run,
-		Reservation: claim.Reservation + 1,
-	}
-	_, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, &params)
+	token := reissued(t, member, instanceID, claim)
 
-	refused, ok := errors.AsType[*sdk.Error](err)
-	if !ok || refused == nil || refused.Problem.Code != "CredentialsNotAccepted" {
-		t.Fatal("expected a credentials refusal for the stale reservation")
+	client, err := workload.NewClientWithResponses(member.server.workloads,
+		workload.WithHTTPClient(member.server.supervisor(member.token.bundle)),
+		workload.WithRequestEditorFn(bearerHeader(token)))
+	if err != nil || client == nil {
+		t.Fatal(err)
 
 		return
 	}
 
-	checkWorkloadResponse(t, refused.Body, refused.Status, http.StatusConflict)
-}
-
-func checkInstanceToken(
-	t *testing.T,
-	client *workload.ClientWithResponses,
-	instanceID, workerID string,
-	claim worker.InstanceClaimRequest,
-) {
-	t.Helper()
-
-	checkStaleReservation(t, client, instanceID, workerID, claim)
-
-	params := workload.GetInstanceCredentialsParams{
-		Id: workerID, Run: claim.Run, Reservation: claim.Reservation,
-	}
-
-	answer, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, &params)
+	answer, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
 		return
 	}
 
-	if answer.JSON200 == nil || len(answer.JSON200.Credentials) != 1 {
+	wantForgeCredential(t, answer)
+}
+
+// wantForgeCredential fails unless the answer has the workload's one credential.
+func wantForgeCredential(t *testing.T, answer *workload.GetInstanceCredentialsResponse) {
+	t.Helper()
+
+	if answer == nil || answer.JSON200 == nil || len(answer.JSON200.Credentials) != 1 {
 		t.Fatal("expected one credential for the claimed instance")
 
 		return

@@ -255,6 +255,9 @@ type InstancePreparation struct {
 	// ImageDigest The digest of the image that the server recorded for this instance.
 	ImageDigest string `json:"imageDigest"`
 
+	// ModelAccount Whether the workload's spec names a model account. A worker without the server's link.sock takes no such instance.
+	ModelAccount bool `json:"modelAccount"`
+
 	// Resources The size of the virtual machine.
 	Resources WorkloadResources `json:"resources"`
 
@@ -267,7 +270,7 @@ type InstanceRefusal struct {
 	// Message A short text for people. The server keeps no control characters of it.
 	Message *string `json:"message,omitempty"`
 
-	// Reason Why. ImageNotFound and ImageInvalid say that no worker could ever run the instance, which then fails. DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, and any other reason say that it doesn't work now, so the instance waits for another try.
+	// Reason Why. ImageNotFound and ImageInvalid say that no worker could ever run the instance, which then fails. DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, NoModelLink, and any other reason say that it doesn't work now, so the instance waits for another try.
 	Reason string `json:"reason"`
 
 	// Reservation The number of the reservation.

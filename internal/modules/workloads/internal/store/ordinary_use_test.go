@@ -225,8 +225,8 @@ func claimAndReadCredentials(
 		t.Fatalf("got preparation %+v", preparation)
 	}
 
-	_, err = claims.Credentials(ctx, claim)
-	if !errors.Is(err, workloads.ErrClaimRefused) {
+	_, err = claims.Credentials(ctx, created.WorkloadID, 1)
+	if !errors.Is(err, workloads.ErrInstanceNotCurrent) {
 		t.Fatalf("a reservation without a claim got %v", err)
 	}
 
@@ -240,7 +240,7 @@ func claimAndReadCredentials(
 
 	checkRepository(t, answer.Receipt)
 
-	credentials, err := claims.Credentials(ctx, claim)
+	credentials, err := claims.Credentials(ctx, created.WorkloadID, 1)
 	noError(t, err)
 
 	if len(credentials) != 1 || credentials[0].Kind != workloads.GitHubTokenKind ||

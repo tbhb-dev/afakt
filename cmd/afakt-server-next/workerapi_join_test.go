@@ -125,29 +125,3 @@ func TestWorkerAPIJoinRefusalsOfAProgram(t *testing.T) {
 	wantRefused(t, second, pasted, "laptop",
 		tokenUsed, server.usedToken(*joined.WorkerID), hasServer)
 }
-
-// A worker without the server's link.sock joins and reports, and gets no workload.
-func TestWorkerAPIWithoutALinkSocket(t *testing.T) {
-	t.Parallel()
-
-	server := startReachable(t)
-	member := server.unlinkedProgram()
-	workerID := member.join()
-	member.ready()
-
-	workload := server.createWorkload()
-	// A new start of the program sends a report, at which a ready worker would get
-	// the workload.
-	member.stop()
-	member.start()
-	member.ready()
-
-	if got := server.instance(workload); got.State != people.WorkloadInstanceStateWaiting {
-		t.Errorf("the instance is %s", got.State)
-	}
-
-	got := server.admin("GET", workersPath+"/"+workerID)
-	if !strings.Contains(string(got.body), `"reason":"TakesNoLaunchesYet"`) {
-		t.Errorf("the worker: %s %s", got, got.body)
-	}
-}

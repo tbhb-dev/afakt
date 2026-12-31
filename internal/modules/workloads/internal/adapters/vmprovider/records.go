@@ -47,7 +47,6 @@ const maxNumber = 1<<53 - 1
 type intent struct {
 	ManagedInstance
 
-	Worker      string `json:"worker,omitempty"`
 	Workload    string `json:"workload,omitempty"`
 	Image       string `json:"image,omitempty"`
 	ImageDigest string `json:"imageDigest,omitempty"`
@@ -69,20 +68,12 @@ func (s ManagedInstance) valid() bool {
 		s.Attempt > 0
 }
 
-// marked names one boot of an instance. A marker has this.
+// marked names one boot of an instance. A marker has this, and so has the record of a
+// boot attempt.
 type marked struct {
 	ManagedInstance
 
 	Boot string `json:"boot"`
-}
-
-// attempted is the record of a boot attempt: the boot that it begins, and the run
-// of the worker's program that began it. That run isn't the claim's if the worker
-// has started again since its claim.
-type attempted struct {
-	marked
-
-	Run int64 `json:"run"`
 }
 
 // startTime is the time of the start by the host's clock.

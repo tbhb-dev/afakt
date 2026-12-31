@@ -123,7 +123,7 @@ func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Resp
 	}
 
 	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
-		response, err := c.wire.GetInstanceCredentials(ctx, instanceID, nil)
+		response, err := c.wire.GetInstanceCredentials(ctx, instanceID)
 		if err != nil {
 			return reasonOf(err)
 		}

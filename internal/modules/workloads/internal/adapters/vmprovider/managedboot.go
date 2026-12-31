@@ -14,12 +14,17 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
-// errNotDue means that the instance mustn't boot now.
-var errNotDue = errors.New("the instance isn't due to boot")
+var (
+	// errNotDue means that the instance mustn't boot now.
+	errNotDue      = errors.New("the instance isn't due to boot")
+	errNoModelLink = errors.New("the workload has a model account, and the worker has no link.sock")
+)
 
 // due is what an instance that's due to boot has on the disk.
 type due struct {
@@ -29,12 +34,11 @@ type due struct {
 
 // bootOnce boots the instance with launch, unless it isn't due. It holds the
 // folder's lock from the checks on, and launch takes that over. Before launch,
-// it stores the attempt, with the run of the worker's program that boots, so that
-// the instance never boots again. A boot that fails
+// it stores the attempt, so that the instance never boots again. A boot that fails
 // before the marker ends the instance as failed, unless ctx has ended: then the
 // worker stops, and the instance ends without another boot.
 func (p Provider) bootOnce(
-	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
 	launch func(context.Context, workloads.Folder, *files.Lock, due) error,
 ) error {
 	lock, taken, err := takeFolder(instance.Dir)
@@ -60,7 +64,7 @@ func (p Provider) bootOnce(
 	}
 
 	err = writeRecord(p.records, instance.Dir, attemptRecord,
-		attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: rand.Text(), Run: run})
+		marked{ManagedInstance: ready.intent.ManagedInstance, Boot: rand.Text()})
 	if err != nil {
 		return err
 	}
@@ -241,6 +245,10 @@ func (p Provider) launchInstance(
 	ctx context.Context, instance workloads.Folder, lock *files.Lock, ready due,
 ) error {
 	spec, err := ready.spec()
+	if err == nil && ready.claim.LLMProfile != "" && p.Link == "" {
+		err = errNoModelLink
+	}
+
 	if err != nil {
 		return errors.Join(err, lock.Unlock())
 	}
@@ -260,9 +268,14 @@ func (p Provider) launchInstance(
 	// Only the supervisor may hold this end.
 	defer func() { _ = life.Close() }()
 
-	client := Client{Remove: false}
+	client := Client{Remove: false, Pipe: osdrivers.PipeNumber(life)}
 	p.client, p.life = &client, life
-	p.lastLook = func() error { return p.lastCheck(instance, ready.claim) }
+
+	if p.reissue != nil {
+		p.vouch = func(ctx context.Context) (handover.Access, error) {
+			return p.access(ctx, instance, ready.claim, p.reissue)
+		}
+	}
 
 	handle := new(guest)
 	handle.dir, handle.done = instance.Dir, make(chan struct{})
@@ -304,7 +317,7 @@ func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec, profile strin
 	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workloads.DefaultDiskSizes())
 	plan := boot{
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
-		Socket: handle.socket, Link: p.Link, Log: handle.logPath, Spec: spec, Key: nil,
+		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
 	}
 	plan.Client, plan.Managed = p.client, p.Managed
 

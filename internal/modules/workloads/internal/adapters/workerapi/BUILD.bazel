@@ -21,6 +21,7 @@ go_library(
         "//internal/modules/workloads/internal/adapters/workerkey",
         "//internal/modules/workloads/internal/adapters/workerrecord",
         "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/handover",
         "//internal/platform/bytesize",
         "//internal/platform/spiffe",
         "//sdk/go",

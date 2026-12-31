@@ -9,7 +9,6 @@ import (
 	"log/slog"
 
 	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
-	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	workloadsapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/projects"
@@ -36,18 +35,10 @@ func registerWorkloads(
 		return nil, fmt.Errorf("build workloads module: %w", err)
 	}
 
-	workload, err := workloadapi.New(workloadapi.Deps{Claims: module.Claims(), Log: log})
-	if err != nil {
-		return nil, fmt.Errorf("build workload credential routes: %w", err)
-	}
-
 	err = registerPeopleRoutes(deps, module, log)
 	if err != nil {
 		return nil, err
 	}
-
-	// Per-supervisor authorization on the link socket is deferred.
-	workload.RegisterHTTP(deps.linkMux)
 
 	hooks.apiLimits = map[string]int64{workloadsapi.InputRoute: workloadsapi.InputLimit}
 	hooks.runners = append(hooks.runners, module.Run)
