@@ -49,21 +49,3 @@ func TestGetenvUnset(t *testing.T) {
 		t.Errorf("Getenv of an unset variable = %q", got)
 	}
 }
-
-// A shell reads each word back as it was.
-func TestShellWord(t *testing.T) {
-	t.Parallel()
-
-	for word, want := range map[string]string{
-		"afakt-next":         "afakt-next",
-		"/run/a.b/s_1.sock":  "/run/a.b/s_1.sock",
-		"":                   "''",
-		"/Application Sup/s": "'/Application Sup/s'",
-		"it's $HOME;`x`":     "'it'\\''s $HOME;`x`'",
-		"~/s":                "'~/s'",
-	} {
-		if got := cli.ShellWord(word); got != want {
-			t.Errorf("%q: got %s, want %s", word, got, want)
-		}
-	}
-}

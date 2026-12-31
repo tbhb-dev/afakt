@@ -5,7 +5,6 @@ package config
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -88,9 +87,6 @@ func defaults(defaultPort uint16) Config {
 type Resolver interface {
 	Resolve(
 		lookup folders.Lookup, assets folders.Assets, includeLocal bool,
-	) (folders.Folders, error)
-	Local(
-		ctx context.Context, lookup folders.Lookup, assets folders.Assets,
 	) (folders.Folders, error)
 	HostConfigFiles(lookup folders.Lookup, family string) ([]string, error)
 	AllowRelativeAssets() bool
