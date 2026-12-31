@@ -103,7 +103,7 @@ The new programs use only part of the API so far:
 
 For each group of requests, this part says what it's for and who asks. It also gives the order, and what a repeat or a break does. Both ends refuse unknown fields.
 
-![The guest agent dials and does the TLS handshake, and checks the host's certificate. The workload proxy then sends the hello and the request for the report of connections. It then tells the supervisor that the guest has signed in. On the supervisor's order, the proxy sets the clock and creates a container. On the next order, it starts the container and asks for the output of its main process, which it passes to the supervisor with the exit. When a program connects, the guest reports it, and the proxy opens two streams. At the end, the supervisor orders the save and the proxy sends the shutdown request. Once the disks are saved, the guest answers. A second part, marked as planned, shows a break. The guest dials again, the proxy says hello and sets the clock, and then asks for the output from the next position.](./vm-control-api-session.d2)
+![The guest agent dials and does the TLS handshake, and checks the host's certificate. The workload proxy then sends the hello and the request for the report of connections. It then tells the supervisor that the guest has signed in. On the supervisor's order, the proxy sets the clock and creates a container. On the next order, it starts the container and reads the output of its main process, which it passes to the supervisor with the exit. When a program connects, the guest reports it, and the proxy opens two streams. At the end, the supervisor orders the save and the proxy sends the shutdown request. Once the disks are saved, the guest answers. A second part, marked as planned, shows a break. The guest dials again, the proxy says hello and sets the clock, and then asks for the output from the next position.](./vm-control-api-session.d2)
 
 ### Order
 
@@ -153,7 +153,7 @@ A failed request has a status and an [error](../../../../../../../../api/guest/v
 
 The guest cuts a message to 2,048 bytes. The host keeps 256 bytes of it, quoted and marked as the guest's words. If a handler panics, the guest logs the place and the kind of value, and never the value itself, which can have a secret.
 
-When an order of the supervisor fails, the proxy says why. It passes on the guest's reason and message if the guest answered with an error, and otherwise makes a reason itself: `too_many_requests`, `guest_slow`, `session_ended`, or `relay_failed`.
+For an order of the supervisor that fails, the proxy says why, with the guest's own reason and message after an error from the guest, and else with a reason that it makes itself: `too_many_requests`, `guest_slow`, `session_ended`, or `relay_failed`.
 
 ### Cancel and time limits
 
