@@ -100,10 +100,10 @@ func (workloadCreationServer) createWorkload(
 
 	return server.CreateWorkload201JSONResponse{
 		Body: workloads.Workload{
-			Id:              workloadID,
-			FirstInstanceID: instanceID,
-			Spec:            spec,
-			State:           workloads.WorkloadStateWaiting,
+			Id:                   workloadID,
+			FirstInstanceID:      instanceID,
+			Spec:                 spec,
+			State:                workloads.WorkloadStateWaiting,
 			Name:                 nil,
 			Reason:               nil,
 			Status:               nil,
