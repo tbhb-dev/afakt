@@ -12,7 +12,7 @@ import { StateChip } from '@afakt/ui/StateChip'
 import { StructuredList } from '@afakt/ui/StructuredList'
 import { Annotation, ConnectorSegment } from '@afakt/ui/line-overview/primitives.tsx'
 import '@afakt/ui/styles.css'
-import { useState } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import './run.mockup.css'
 
 type State = 'Completed' | 'Running' | 'Waiting' | 'Failed' | 'Skipped'
@@ -82,8 +82,12 @@ function Status({ step }: { step: Step }) {
 function Canvas({ edit, node, target }: { edit: boolean; node?: string | undefined; target: string }) {
   const preview = edit ? PREVIEWS[target] : undefined
   // Where the canvas is short, it starts at the selection, as a fit to it would. In editing, at the change.
+  // The callback stays the same, so a later render keeps the place that a reader scrolled to.
+  const start = useCallback((box: HTMLDivElement | null) => {
+    box?.scrollTo((box.scrollWidth - box.clientWidth) / 2, edit ? 280 : 112)
+  }, [edit])
   return (
-    <div className="scroll" role="region" aria-label="Run graph" tabIndex={0} ref={(box) => box?.scrollTo((box.scrollWidth - box.clientWidth) / 2, edit ? 280 : 112)}>
+    <div className="scroll" role="region" aria-label={edit ? 'Definition graph' : 'Run graph'} tabIndex={0} ref={start}>
       <div className="canvas">
         <svg width="632" height="636">
           <defs>
@@ -140,33 +144,35 @@ function Canvas({ edit, node, target }: { edit: boolean; node?: string | undefin
   )
 }
 
-const Line = ({ taken, selected }: { taken?: boolean; selected?: boolean }) => (
+const Line = ({ taken, selected, preview }: { taken?: boolean; selected?: boolean; preview?: boolean }) => (
   <svg width="40" height="16" aria-hidden>
     {selected && <Rails points="0,8 40,8" />}
-    <g className="route-connector" data-state={taken ? 'Traversed' : 'Possible'}>
+    <g className={preview ? 'preview' : 'route-connector'} data-state={taken ? 'Traversed' : 'Possible'}>
       <polyline points="0,8 40,8" />
     </g>
   </svg>
 )
 
-const Key = () => (
+// A definition has no taken routes, and it shows the preview of a change.
+const Key = ({ edit, node }: { edit: boolean; node?: string | undefined }) => (
   <ul className="key" aria-label="Key">
-    <li><Line taken /> Taken</li>
-    <li><Line /> Not taken or not evaluated</li>
-    <li><Line taken selected /> Selected, and taken</li>
+    {!edit && <li><Line taken /> Taken</li>}
+    <li><Line /> {edit ? 'Route' : 'Not taken or not evaluated'}</li>
+    {!node && <li><Line taken={!edit} selected /> {edit ? 'Selected route' : 'Selected, and taken'}</li>}
+    {edit && <li><Line preview /> Preview of the change</li>}
     <li>↩ Loop back</li>
   </ul>
 )
 
 // What a phone shows in place of the canvas. A definition has no state of a run.
 const StepList = ({ edit, node, target }: { edit: boolean; node?: string | undefined; target: string }) => (
-  <ol className="list" aria-label={edit ? 'Steps of the definition, in order' : 'Steps of the run, in order'} tabIndex={0}>
+  <ol className="list" aria-label={edit ? 'Steps of the definition, in order' : 'Steps of the run, in order'}>
     {STEPS.map((step) => (
       <li key={step.id}>
         <span className="pairing">
           <strong>{step.id}</strong>
           <span className="quiet">
-            {step.kind}{!edit && step.note && ` · ${step.note}`}{edit && step.id === 'fix' && ' · ↩ test'}{step.id === node && ' · ✓ Selected'}
+            {step.kind}{!edit && step.note && ` · ${step.note}`}{edit && step.id === 'fix' && ' · ↩ Loop back to test'}{step.id === node && ' · ✓ Selected'}
           </span>
         </span>
         {!edit && <Status step={step} />}
@@ -238,11 +244,30 @@ function Change({ target, setTarget }: { target: string; setTarget: (target: str
   )
 }
 
+// The width where `run.mockup.css` shows the list in place of the canvas.
+function useNarrow() {
+  const query = window.matchMedia('(max-width: 40rem)')
+  return useSyncExternalStore(
+    (changed) => {
+      query.addEventListener('change', changed)
+      return () => query.removeEventListener('change', changed)
+    },
+    () => query.matches,
+  )
+}
+
 export default function Run() {
   const state = new URLSearchParams(window.location.search).get('state')
   const [target, setTarget] = useState('draft')
   const edit = state === 'edit'
   const inspect = state === 'inspect'
+  const narrow = useNarrow()
+  // The panel comes first where the list shows, for the eye and the keyboard.
+  const panel = (edit || inspect) && (
+    <SidePanel>
+      {edit ? <Change target={target} setTarget={setTarget} /> : <Inspector />}
+    </SidePanel>
+  )
   return (
     <AppShell>
       <AppShellHeader>
@@ -253,16 +278,13 @@ export default function Run() {
           {edit ? 'Editing · 1 change to look at' : 'Running · approve waits for you · notes failed'}
         </PageHeader>
         <div className={`work${edit || inspect ? ' split' : ''}${edit ? ' edit' : ''}`}>
+          {narrow && panel}
           <div>
-            {!edit && <Key />}
+            <Key edit={edit} node={inspect ? 'route' : undefined} />
             <Canvas edit={edit} node={inspect ? 'route' : undefined} target={target} />
             <StepList edit={edit} node={inspect ? 'route' : undefined} target={target} />
           </div>
-          {(edit || inspect) && (
-            <SidePanel>
-              {edit ? <Change target={target} setTarget={setTarget} /> : <Inspector />}
-            </SidePanel>
-          )}
+          {!narrow && panel}
         </div>
       </AppShellContent>
     </AppShell>

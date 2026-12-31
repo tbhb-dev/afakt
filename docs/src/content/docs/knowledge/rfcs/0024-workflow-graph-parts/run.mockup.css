@@ -53,9 +53,8 @@
   .split { grid-template-columns: minmax(0, 1fr) var(--afakt-layout-width-lane); }
   .split .scroll { max-height: none; }
 }
-/* Narrower than the canvas, the steps show as a list, after the side panel. */
+/* Narrower than the canvas, the steps show as a list. */
 @media (max-width: 40rem) {
   .work :is(.scroll, .key) { display: none; }
   .work .list { display: block; }
-  .split > :last-child { order: -1; }
 }

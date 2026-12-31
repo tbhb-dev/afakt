@@ -19,7 +19,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-The design system gets the parts for a graph of a workflow: first those that show a run, then those that edit a definition. The canvas uses React Flow. A node and a route say their state in words and line weight, and selection never hides it. The [mockups](mockups.mdx) show the first parts.
+The design system gets the parts for a graph of a workflow: first those that show a run, then those that edit a definition. The canvas uses React Flow. A node and a route say their state in words and line weight, and selection never hides it. The [mockups](mockups.mdx) show some of these parts.
 
 ## Problem
 
@@ -35,7 +35,7 @@ The verdict in each table is one of three. _Exists_ is a part that's ready to us
 
 | Part | Verdict | What it does |
 | --- | --- | --- |
-| State words | extend `StateChip` | Running, Waiting, Failed, Canceled, and Skipped |
+| State words | extend `StateChip` | Adds Running, Skipped, and a wait for a timer or event. Failed uses `Watch`, Completed and Canceled use `Ended`, and a wait for a person uses `Decision`, each with its own word |
 | Connection state | extend `QualityMark` | Whether the view is live |
 | Node | new | Kind glyph and word, ID, state, visit, and one optional line about the step |
 | Rows of a node | extend `Disclosure` | A step's body opens inside its node |
@@ -54,6 +54,8 @@ The verdict in each table is one of three. _Exists_ is a part that's ready to us
 | Waiting for a timer or event | extend `Countdown` | What the step waits for, and its deadline |
 | Workspace | extend `AppShell` | Graph and inspector, with a row for each run in the left panel |
 
+No frame shows the connection state, a node's body that opens, the canvas controls, automatic layout, the run as a table, the switch between canvas and list, a wait for a timer or event, or the left panel of the workspace. Of the visits of a step, a frame shows only the list. The canvas in the frames scrolls, but doesn't zoom, fit, or follow.
+
 ### Second set: editing
 
 | Part | Verdict | What it does |
@@ -70,8 +72,15 @@ The verdict in each table is one of three. _Exists_ is a part that's ready to us
 | Undo, saving, and conflicts | new pattern | Undo and redo, saved, offline, and conflict |
 | Check, save, and run | exists: `Button` | |
 | Toolbar | extend `Toolbar` | Takes any controls |
+| Definition as an ordered list | new | The same steps and routes without the canvas. A phone edits from it |
+
+Of this set, the frames show only a new target for a route, with its preview, the buttons to apply or dismiss it, and the definition as a list.
 
 Later: code editor, child runs, playback, breakpoints, comparing paths, verdicts, expression results, event history, actions on a run, questions, reviews and votes, agent output, grouping, banners, and breadcrumbs.
+
+## On a phone
+
+A phone shows no canvas. For a run, it shows the steps as an ordered list, with each step's state and the routes of a decision. For editing, it shows the definition as the same kind of list, without the state of a run. A person picks a new target for a route from a list box, and the change previews in words. The inspector or the change comes before the list, for the eye and the keyboard.
 
 ## State of a node and a route
 
@@ -94,7 +103,7 @@ The base of these rules is the [route grammar of Line overview](../../design/com
 | Waiting for a person | Unchanged | The decision chip with the choice in it |
 | Failed | Unchanged | Strong outline, `! Failed`, and an alarm badge only if an alarm exists |
 | Unknown | Dashed | `? Unknown` |
-| Completed or canceled | By route | `✓ Ended` with the word |
+| Completed or canceled | By route | `✓` and the word |
 
 A dash never means skipped, because dashes already mark what's off, unconfirmed, or old.
 
@@ -112,6 +121,8 @@ New color tokens only alias semantic roles that exist, so the graph doesn't need
 | `graph.handle.bg` and `.border` | `color.surface.canvas` and `color.border.control` |
 | `graph.connection.preview` | `color.border.focus` |
 | `graph.breakpoint` | `color.fg.default` |
+
+`color.fg.muted` and `color.fg.default` resolve to the same color, and so do `color.border.selected` and `color.border.focus`. Weight, rails, and dashes tell those states apart, not color.
 
 Sizes need tokens too. They cover nodes, rows, gaps, handles, zoom limits, and panel minimums.
 
@@ -154,13 +165,13 @@ The mockups draw plain stand-ins for these, and the design system gets them befo
 - A canvas with wires, arrowheads, and a key. The line weights come from `LineOverview`.
 - A node, its kind glyph, and decision rows.
 - Selection rails, and the preview of a changed wire.
-- A run as an ordered list.
+- A run or a definition as an ordered list.
 - A list of visits, and a change preview with two actions.
-- A graph with its inspector beside it, or below it in a narrow window.
+- A graph with its inspector beside it, or below it in a narrow window. On a phone, the inspector comes before the list.
 
 The proposal for the [server screen](../0013-server-screen/index.md#parts-that-the-design-system-lacks) already lists a box for a fault and a group of old results, and this proposal uses those without a second version.
 
-These parts share a name with what a graph needs, but only play a fixed demo: `Toolbar`, `AlertDialog`, `ApprovalRequest`, `EvidenceCard`, `Form`, `Slider`, `Toast`, `Popover`, `DropdownMenu`, `ContextMenu`, and `Countdown`. `Tabs` doesn't take a value from its caller, `Combobox` is a plain input with suggestions, and `FileTree` takes only file paths. The command palette and the go or no-go poll are drafts that the package doesn't export.
+These parts share a name with what a graph needs, but only play a fixed demo: `Toolbar`, `AlertDialog`, `ApprovalRequest`, `EvidenceCard`, `Form`, and `Toast`. `Popover`, `DropdownMenu`, and `ContextMenu` take their content from the caller, but write the text of their own button. `Slider` takes its values from the caller, but names its thumbs itself. `Tabs` doesn't take a value from its caller, `Combobox` is a plain input with suggestions, and `FileTree` takes only file paths. The command palette and the go or no-go poll are drafts that the package doesn't export.
 
 `LineOverview` shows a selected stop as Selected in place of its state, and a segment takes one state. Its line grammar moves to the graph with selection as a second value.
 
