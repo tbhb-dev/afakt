@@ -18,7 +18,8 @@ import (
 )
 
 // Safety: a descriptor that the proxy sends over the control socket doesn't get into the supervisor, which reads that
-// socket without room for one. The second case takes it with room, which shows that the test would see it.
+// socket for its bytes alone. The second case takes it with room, which shows that the test would see it, and then
+// closes it.
 func TestNoDescriptorArrivesOnTheControlSocket(t *testing.T) {
 	t.Parallel()
 
@@ -34,12 +35,15 @@ func TestNoDescriptorArrivesOnTheControlSocket(t *testing.T) {
 
 			conn, file := sendDescriptor(t)
 
-			var err error
+			var (
+				own []int
+				err error
+			)
 
 			if run.room == 0 {
 				_, err = io.ReadFull(conn, make([]byte, 1))
 			} else {
-				err = receive(conn, run.room)
+				own, err = receive(conn, run.room)
 			}
 
 			if err != nil {
@@ -49,6 +53,8 @@ func TestNoDescriptorArrivesOnTheControlSocket(t *testing.T) {
 			if got := descriptorsOf(file); got != run.want {
 				t.Errorf("%d descriptors of the sent file are open, want %d", got, run.want)
 			}
+
+			closeAll(t, own)
 		})
 	}
 }
@@ -90,21 +96,44 @@ func sendDescriptor(t *testing.T) (net.Conn, unix.Stat_t) {
 	return conn, file
 }
 
-// receive reads one byte with room for what comes along.
-func receive(conn any, room int) error {
+func closeAll(t *testing.T, descriptors []int) {
+	t.Helper()
+
+	for _, descriptor := range descriptors {
+		err := unix.Close(descriptor)
+		if err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// receive reads one byte with room for what comes along, and returns the descriptors in it.
+func receive(conn any, room int) ([]int, error) {
 	source, ok := conn.(interface {
 		ReadMsgUnix(data, control []byte) (int, int, int, *net.UnixAddr, error)
 	})
 	if !ok {
-		return os.ErrInvalid
+		return nil, os.ErrInvalid
 	}
 
-	read, control, _, _, err := source.ReadMsgUnix(make([]byte, 1), make([]byte, room))
-	if err != nil || read != 1 || control == 0 {
-		return fmt.Errorf("read %d bytes and %d of control: %w", read, control, err)
+	control := make([]byte, room)
+
+	read, received, _, _, err := source.ReadMsgUnix(make([]byte, 1), control)
+	if err != nil || read != 1 || received == 0 {
+		return nil, fmt.Errorf("read %d bytes and %d of control: %w", read, received, err)
 	}
 
-	return nil
+	messages, err := unix.ParseSocketControlMessage(control[:received])
+	if err != nil || len(messages) != 1 {
+		return nil, fmt.Errorf("read %d control messages: %w", len(messages), err)
+	}
+
+	descriptors, err := unix.ParseUnixRights(&messages[0])
+	if err != nil {
+		return nil, fmt.Errorf("read the descriptors: %w", err)
+	}
+
+	return descriptors, nil
 }
 
 // descriptorsOf counts the open descriptors of file.
