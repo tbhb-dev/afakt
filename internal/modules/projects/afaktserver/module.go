@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package afaktserver is what afakt-server gets from the module of projects:
-// the table of projects and ensuring the implicit default project on startup.
+// the table of projects, project lookups, and ensuring the implicit default project on startup.
 package afaktserver
 
 import (
@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io/fs"
 
+	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/projects/internal/store"
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
@@ -36,4 +37,9 @@ func Migrations() fs.FS { return store.Migrations() }
 // EnsureDefault inserts the default project if it does not exist yet.
 func (m *Module) EnsureDefault(ctx context.Context) error {
 	return m.store.EnsureDefaultProject(ctx)
+}
+
+// Project reads a project by name or ID.
+func (m *Module) Project(ctx context.Context, ref string) (projects.Project, error) {
+	return m.store.ReadProject(ctx, ref)
 }

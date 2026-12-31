@@ -8,8 +8,6 @@ package storetest
 
 import (
 	"context"
-	"errors"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/forge"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/store"
+	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
@@ -32,8 +31,8 @@ func Run(t *testing.T, postgres bool, open Open) {
 	t.Helper()
 
 	for name, check := range map[string]func(*testing.T, world){
-		"saves a connection once":                     checkConnection,
-		"saves an installation and its changes":       checkInstallation,
+		"saves a provider once":                       checkProvider,
+		"saves a connection and its changes":          checkConnection,
 		"saves at once":                               checkSavesAtOnce,
 		"adds a repository with its history":          checkAdd,
 		"leaves nothing of a refused add":             checkRefusedAdds,
@@ -48,11 +47,14 @@ func Run(t *testing.T, postgres bool, open Open) {
 			t.Parallel()
 
 			first, second := open(t)
-			projects := &projectsFake{mutex: sync.Mutex{}, known: nil, failure: nil, meet: nil}
+			fake := &projectsFake{
+				mutex: sync.Mutex{}, known: make(map[string]projects.Project),
+				failure: nil, meet: nil,
+			}
 			check(t, world{
-				first:    newServer(first, projects),
-				second:   newServer(second, projects),
-				projects: projects,
+				first:    newServer(first, fake),
+				second:   newServer(second, fake),
+				projects: fake,
 				postgres: postgres,
 			})
 		})
@@ -61,10 +63,10 @@ func Run(t *testing.T, postgres bool, open Open) {
 
 // server has the use cases of one server over its pool.
 type server struct {
-	connections   *app.Connections
-	installations *app.Installations
-	repositories  *app.Repositories
-	handle        *database.Handle
+	providers    *app.Providers
+	connections  *app.Connections
+	repositories *app.Repositories
+	handle       *database.Handle
 }
 
 func newServer(db *database.DB, projects app.Projects) server {
@@ -72,10 +74,10 @@ func newServer(db *database.DB, projects app.Projects) server {
 	records := store.New(handle)
 
 	return server{
-		connections:   app.NewConnections(records, time.Now),
-		installations: app.NewInstallations(records, time.Now),
-		repositories:  app.NewRepositories(records, projects, time.Now),
-		handle:        handle,
+		providers:    app.NewProviders(records, time.Now),
+		connections:  app.NewConnections(records, time.Now),
+		repositories: app.NewRepositories(records, projects, time.Now),
+		handle:       handle,
 	}
 }
 
@@ -89,17 +91,18 @@ type world struct {
 // projectsFake stands for the module projects.
 type projectsFake struct {
 	mutex   sync.Mutex
-	known   []string
+	known   map[string]projects.Project
 	failure error
 	// meet holds each question until as many others have come, so that the adds
 	// after them run at once.
 	meet *sync.WaitGroup
 }
 
-// Exists implements app.Projects.
-func (p *projectsFake) Exists(_ context.Context, projectID string) (bool, error) {
+// Project implements app.Projects.
+func (p *projectsFake) Project(_ context.Context, ref string) (projects.Project, error) {
 	p.mutex.Lock()
-	found, failure, meet := slices.Contains(p.known, projectID), p.failure, p.meet
+	record, found := p.known[ref]
+	failure, meet := p.failure, p.meet
 	p.mutex.Unlock()
 
 	if meet != nil {
@@ -107,18 +110,29 @@ func (p *projectsFake) Exists(_ context.Context, projectID string) (bool, error)
 		meet.Wait()
 	}
 
-	return found, errors.Join(failure)
+	switch {
+	case failure != nil:
+		return projects.Project{}, failure
+	case !found:
+		return projects.Project{}, projects.ErrNotFound
+	default:
+		return record, nil
+	}
 }
 
 // add makes a project that exists.
-func (p *projectsFake) add() string {
+func (p *projectsFake) add() projects.Project {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 
 	identifier := typeid.New("project", time.Now(), idbytes.New())
-	p.known = append(p.known, identifier)
+	record := projects.Project{
+		ID: identifier, Name: "example-" + strings.TrimPrefix(identifier, "project_"),
+		Revision: 1, CreatedAt: time.Time{}, UpdatedAt: time.Time{},
+	}
+	p.known[record.ID], p.known[record.Name] = record, record
 
-	return identifier
+	return record
 }
 
 const (
@@ -128,32 +142,31 @@ const (
 	repoName     = "repo"
 )
 
-// installed saves a connection to the forge at an address, and an installation
-// of it.
-func (s server) installed(
-	test reporter, address, externalID string, state forge.InstallationState,
-) (forge.Connection, forge.Installation) {
+// saveConnection saves a provider at an address and a connection to it.
+func (s server) saveConnection(
+	test reporter, address, externalID string, state forge.ConnectionState,
+) (forge.Provider, forge.Connection) {
 	test.Helper()
 
-	connection, err := s.connections.Save(test.Context(),
-		forge.Connection{ID: "", Kind: forgeKind, Address: address})
+	provider, err := s.providers.Save(test.Context(),
+		forge.Provider{ID: "", Kind: forgeKind, Address: address})
 	must(test, err)
 
-	installation, err := s.installations.Save(test.Context(), forge.Installation{
-		ID: "", ConnectionID: connection.ID, ExternalID: externalID,
+	connection, err := s.connections.Save(test.Context(), forge.Connection{
+		ID: "", ProviderID: provider.ID, ExternalID: externalID,
 		Account: accountName, State: state,
 	})
 	must(test, err)
 
-	return connection, installation
+	return provider, connection
 }
 
-func newRepository(address, installation, external string) forge.NewRepository {
+func newRepository(address, connection, external string) forge.NewRepository {
 	return forge.NewRepository{
-		ForgeAddress:           address,
-		InstallationExternalID: installation,
-		ExternalID:             external,
-		Name:                   repoName,
-		Address:                strings.TrimSuffix(address, "/") + "/owner/repo",
+		ForgeAddress:         address,
+		ConnectionExternalID: connection,
+		ExternalID:           external,
+		Name:                 repoName,
+		Address:              strings.TrimSuffix(address, "/") + "/owner/repo",
 	}
 }

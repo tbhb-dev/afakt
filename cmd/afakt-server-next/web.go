@@ -19,7 +19,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/web"
 	webserver "go.tbhb.dev/afakt/internal/modules/web/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/config"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 )
 
 const (
@@ -33,20 +32,12 @@ const (
 	webOriginEnv    = "AFAKT_NEXT_WEB_ORIGIN"
 	webAddressesEnv = "AFAKT_NEXT_WEB_ADDRESSES"
 	webPortEnv      = "AFAKT_NEXT_WEB_PORT"
-
-	// The worker's table in the file that both programs read.
-	workerTable = "worker"
 )
 
 var (
 	errWebAddress = errors.New("must be an IP address")
 	errWebPort    = errors.New("must be a port in 0..65535")
 )
-
-// configFile is what the server takes from the configuration files.
-type configFile struct {
-	Web web.Config `toml:"web"`
-}
 
 func addWebFlags(cmd *cobra.Command) {
 	flags := cmd.Flags()
@@ -63,20 +54,12 @@ func addWebFlags(cmd *cobra.Command) {
 	flags.Uint16(webPortFlag, defaultWebPort, "Port of the web UI ("+webPortEnv+")")
 }
 
-// webSettings returns what the web UI's listener reads: the defaults, then the files, the
-// environment, and the changed flags, each over the one before.
-func webSettings(flags *pflag.FlagSet, lookup func(string) (string, bool)) (web.Config, error) {
-	file := configFile{Web: web.DefaultConfig()}
-	file.Web.Port = defaultWebPort
-
-	err := config.Loader{Folders: folders.Resolver{}}.LoadNext(&file, lookup, workerTable)
-	if err != nil {
-		return web.Config{}, fmt.Errorf("load configuration: %w", err)
-	}
-
-	cfg := file.Web
-
-	err = checkWebForms(cfg)
+// webSettings returns what the web UI's listener reads: the file's values (over the
+// defaults), then the environment, and the changed flags, each over the one before.
+func webSettings(
+	cfg web.Config, flags *pflag.FlagSet, lookup func(string) (string, bool),
+) (web.Config, error) {
+	err := checkWebForms(cfg)
 	if err != nil {
 		return web.Config{}, fmt.Errorf("config file: %w", err)
 	}

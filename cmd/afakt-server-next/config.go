@@ -15,10 +15,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/modules/web"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/service"
 	"go.tbhb.dev/afakt/internal/platform/config"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 )
 
 const (
@@ -31,11 +33,15 @@ const (
 	defaultLogLevel      = "info"
 	defaultLogFormat     = "json"
 
-	dataDirEnv       = "AFAKT_NEXT_STORAGE_ASSETS"
-	healthAddressEnv = "AFAKT_NEXT_HEALTH_ADDRESS"
-	secretKeyFileEnv = "AFAKT_NEXT_" + "SECRETS_KEY_FILE"
-	logLevelEnv      = "AFAKT_NEXT_LOG_LEVEL"
-	logFormatEnv     = "AFAKT_NEXT_LOG_FORMAT"
+	dataDirEnv           = "AFAKT_NEXT_STORAGE_ASSETS"
+	healthAddressEnv     = "AFAKT_NEXT_HEALTH_ADDRESS"
+	secretKeyFileEnv     = "AFAKT_NEXT_" + "SECRETS_KEY_FILE"
+	logLevelEnv          = "AFAKT_NEXT_LOG_LEVEL"
+	logFormatEnv         = "AFAKT_NEXT_LOG_FORMAT"
+	webhookSecretFileEnv = "AFAKT_NEXT_WEBHOOKS_GITHUB_" + "SECRET_FILE"
+
+	// The worker's table in the file that both programs read.
+	workerTable = "worker"
 )
 
 var (
@@ -55,12 +61,19 @@ type serverConfig struct {
 	secretKeyFile string
 	logLevel      slog.Level
 	logFormat     string
+	github        github.Config
 
 	// An outside Temporal. Without an address, the server runs its own.
 	temporalAddress   string
 	temporalNamespace string
 
 	web web.Config
+}
+
+// configFile is what the server takes from the configuration files.
+type configFile struct {
+	GitHub github.Config `toml:"github"`
+	Web    web.Config    `toml:"web"`
 }
 
 func (c serverConfig) apiSocket() string  { return filepath.Join(c.dataDir, apiSocketFile) }
@@ -195,7 +208,12 @@ func resolveConfig(
 		return serverConfig{}, err
 	}
 
-	webUI, err := webSettings(flags, lookup)
+	file, err := loadConfigFile(lookup)
+	if err != nil {
+		return serverConfig{}, err
+	}
+
+	webUI, err := webSettings(file.Web, flags, lookup)
 	if err != nil {
 		return serverConfig{}, err
 	}
@@ -208,6 +226,7 @@ func resolveConfig(
 		),
 		logLevel:  level,
 		logFormat: format,
+		github:    file.GitHub,
 
 		temporalAddress: "", temporalNamespace: "", web: webUI,
 	}
@@ -222,6 +241,25 @@ func resolveConfig(
 	}
 
 	return cfg, nil
+}
+
+func loadConfigFile(lookup folders.Lookup) (configFile, error) {
+	file := configFile{
+		GitHub: github.DefaultConfig(),
+		Web:    web.DefaultConfig(),
+	}
+	file.Web.Port = defaultWebPort
+
+	loader := config.Loader{Folders: folders.Resolver{}}
+
+	err := loader.LoadNext(&file, lookup, workerTable)
+	if err != nil {
+		return configFile{}, fmt.Errorf("load server configuration: %w", err)
+	}
+
+	file.GitHub.WebhookSecretFile, _ = lookup(webhookSecretFileEnv)
+
+	return file, nil
 }
 
 func resolveLogConfig(

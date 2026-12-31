@@ -54,7 +54,7 @@ func prepareRun(process cli.Process) func(context.Context) int {
 	help.Hidden = true
 	root.SetHelpCommand(help)
 
-	expired, err := registerModules(root, process)
+	output, expired, err := registerModules(root, process)
 	if err != nil {
 		return func(context.Context) int { return cli.Exit(err, process.Stderr, mode) }
 	}
@@ -65,7 +65,7 @@ func prepareRun(process cli.Process) func(context.Context) int {
 	return func(ctx context.Context) int {
 		ran, err := root.ExecuteContextC(ctx)
 		if _, usage := errors.AsType[*cli.FlagError](err); usage {
-			mode = cli.UsageMode(ran, err, process.Args, process.Getenv)
+			mode = output.UsageMode(ran, err, process.Args, process.Getenv)
 		}
 
 		// Only the limit ends a part this way. After an interruption, it says canceled.

@@ -7,7 +7,6 @@ internal/modules/workloads/claim.go Result.Verdict
 internal/modules/workloads/config.go Config.Validate
 internal/modules/workloads/config.go DefaultConfig
 internal/modules/workloads/disk.go DefaultDiskSizes
-internal/modules/workloads/errors.go Error.Error
 internal/modules/workloads/errors.go HasWorkloadsError.Error
 internal/modules/workloads/errors.go HasWorkloadsError.Unwrap
 internal/modules/workloads/errors.go ImageError.Error
@@ -66,7 +65,6 @@ internal/modules/workloads/internal/osdrivers/linux/vmsandbox/seccomp.go seccomp
 internal/modules/workloads/internal/osdrivers/linux/vmsandbox/seccomp.go statement
 internal/modules/workloads/internal/osdrivers/linux/vmsandbox/seccomp.go without
 internal/modules/workloads/internal/osdrivers/linux/vmsandbox/syscalls.go syscallsOf
-internal/modules/workloads/output.go Output.State
 internal/modules/workloads/start.go Answer.NewSince
 internal/modules/workloads/start.go Folder.Entry
 internal/modules/workloads/start.go Folder.Listed
@@ -76,10 +74,6 @@ internal/modules/workloads/worker.go LabelChange.Check
 internal/modules/workloads/worker.go Newer
 internal/modules/workloads/worker.go OwnLabel
 internal/modules/workloads/worker.go ValidWorkerName
-internal/modules/workloads/worker.go VersionMatches
-internal/modules/workloads/worker.go WorkerRecord.ConditionAt
-internal/modules/workloads/worker.go WorkerRecord.Labels
-internal/modules/workloads/worker.go WorkerResources.Less
 internal/modules/workloads/workload.go CommitFormat
 
 # RFC 0018's workloads module will call these image cache and image disk adapters at the
@@ -141,28 +135,8 @@ internal/modules/workloads/internal/adapters/cow/cow.go copyData
 internal/modules/workloads/internal/adapters/cow/cow.go duplicate
 internal/modules/workloads/internal/adapters/cow/cow.go finish
 
-# RFC 0018's new launcher, which comes with the guest's image, will call them:
-# tbhb-dev/afakt#3008. The DNS server's address is for its test, as in the present
-# guest.
+# The guest DNS server's address is only used by its test.
 internal/modules/workloads/internal/guest/dns/server.go Server.Addr
-internal/modules/workloads/internal/guest/launch/landlock_linux.go Landlock.allowFiles
-internal/modules/workloads/internal/guest/launch/landlock_linux.go Landlock.restrict
-internal/modules/workloads/internal/guest/launch/landlock_linux.go Landlock.valid
-internal/modules/workloads/internal/guest/launch/landlock_linux.go commonPorts
-internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.add
-internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowDevices
-internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowFile
-internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowPath
-internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowPorts
-internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowTop
-internal/modules/workloads/internal/guest/launch/launch_linux.go Run
-internal/modules/workloads/internal/guest/launch/launch_linux.go candidates
-internal/modules/workloads/internal/guest/launch/launch_linux.go execute
-internal/modules/workloads/internal/guest/launch/launch_linux.go missing
-internal/modules/workloads/internal/guest/launch/launch_linux.go parse
-internal/modules/workloads/internal/guest/launch/terminal_linux.go closeInherited
-internal/modules/workloads/internal/guest/launch/terminal_linux.go parent
-internal/modules/workloads/internal/guest/launch/terminal_linux.go wait
 
 # RFC 0018's workload supervisor and VM provider will call the moved control adapter
 # and controlwire packages after the switch: tbhb-dev/afakt#3008.
@@ -290,83 +264,6 @@ internal/modules/workloads/internal/adapters/vmimage/progress.go transfer.Close
 internal/modules/workloads/internal/adapters/vmimage/progress.go transfer.Read
 
 # The server program of the workloads module will call them, from the switch on: tbhb-dev/afakt#2758.
-internal/modules/workloads/internal/store/content_repo.go Store.BeginContent
-internal/modules/workloads/internal/store/content_repo.go Store.CompleteContent
-internal/modules/workloads/internal/store/content_repo.go Store.DeletingContent
-internal/modules/workloads/internal/store/content_repo.go Store.DeploymentID
-internal/modules/workloads/internal/store/content_repo.go Store.DiscardContent
-internal/modules/workloads/internal/store/content_repo.go Store.ExpiredContent
-internal/modules/workloads/internal/store/content_repo.go Store.HasContent
-internal/modules/workloads/internal/store/content_repo.go Store.MarkContent
-internal/modules/workloads/internal/store/content_repo.go Store.RemoveContent
-internal/modules/workloads/internal/store/content_repo.go Store.cursor
-internal/modules/workloads/internal/store/output_read_repo.go Store.OutputParts
-internal/modules/workloads/internal/store/output_repo.go Store.AppendPart
-internal/modules/workloads/internal/store/output_repo.go Store.DiscardStreamContent
-internal/modules/workloads/internal/store/output_repo.go Store.MarkOutputMissing
-internal/modules/workloads/internal/store/output_repo.go Store.OutputPart
-internal/modules/workloads/internal/store/output_repo.go Store.OutputUsage
-internal/modules/workloads/internal/store/output_status_repo.go streamStatus.output
-internal/modules/workloads/internal/store/output_status_repo.go streamStatus.targets
-internal/modules/workloads/internal/store/store.go Migrations
-internal/modules/workloads/internal/store/store.go New
-internal/modules/workloads/internal/store/store.go Store.InTx
-internal/modules/workloads/internal/store/store.go Store.each
-internal/modules/workloads/internal/store/store.go Store.exec
-internal/modules/workloads/internal/store/store.go Store.scan
-internal/modules/workloads/internal/store/store.go Store.writeOne
-internal/modules/workloads/internal/store/worker_answer_repo.go Store.OpenStarts
-internal/modules/workloads/internal/store/worker_change_repo.go Store.SetWorkerLabels
-internal/modules/workloads/internal/store/worker_change_repo.go Store.SetWorkerUnschedulable
-internal/modules/workloads/internal/store/worker_change_repo.go Store.changeWorker
-internal/modules/workloads/internal/store/worker_removal_repo.go Store.HeldWorkloads
-internal/modules/workloads/internal/store/worker_removal_repo.go Store.LockWorkerRevision
-internal/modules/workloads/internal/store/worker_removal_repo.go Store.MarkWorkerRemoved
-internal/modules/workloads/internal/store/worker_removal_repo.go Store.TouchedWorkloads
-internal/modules/workloads/internal/store/worker_removal_repo.go Store.near
-internal/modules/workloads/internal/store/worker_removal_repo.go Store.scanNear
-internal/modules/workloads/internal/store/worker_repo.go Store.ListWorkers
-internal/modules/workloads/internal/store/worker_repo.go Store.ReadWorker
-internal/modules/workloads/internal/store/worker_repo.go Store.oneWorker
-internal/modules/workloads/internal/store/worker_repo.go Store.workerRecord
-internal/modules/workloads/internal/store/worker_repo.go workerScan.targets
-internal/modules/workloads/internal/store/worker_report_repo.go Store.LockOrRegisterWorker
-internal/modules/workloads/internal/store/worker_report_repo.go Store.LockWorker
-internal/modules/workloads/internal/store/worker_report_repo.go Store.ReadWorkerRow
-internal/modules/workloads/internal/store/worker_report_repo.go Store.SaveWorker
-internal/modules/workloads/internal/store/worker_report_repo.go Store.reportArgs
-internal/modules/workloads/internal/store/worker_report_repo.go Store.workerRow
-internal/modules/workloads/internal/store/worker_report_repo.go noWorker
-internal/modules/workloads/internal/store/worker_report_repo.go workerRowScan.row
-internal/modules/workloads/internal/store/worker_report_repo.go workerRowScan.targets
-internal/modules/workloads/internal/store/workload_claim_repo.go Store.LockStart
-internal/modules/workloads/internal/store/workload_claim_repo.go Store.StartWorkload
-internal/modules/workloads/internal/store/workload_create_repo.go Store.CreateWorkload
-internal/modules/workloads/internal/store/workload_create_repo.go Store.createdWorkload
-internal/modules/workloads/internal/store/workload_credentials_repo.go Store.ReadCredentials
-internal/modules/workloads/internal/store/workload_end_repo.go Store.SaveStart
-internal/modules/workloads/internal/store/workload_end_repo.go Store.saveStream
-internal/modules/workloads/internal/store/workload_end_repo.go positive
-internal/modules/workloads/internal/store/workload_lost_repo.go Store.LockOpenStart
-internal/modules/workloads/internal/store/workload_preparation_repo.go Store.ReadPreparation
-internal/modules/workloads/internal/store/workload_preparation_repo.go needs
-internal/modules/workloads/internal/store/workload_repo.go Store.GetWorkloadsByIDs
-internal/modules/workloads/internal/store/workload_repo.go Store.SaveWorkload
-internal/modules/workloads/internal/store/workload_repo.go Store.workloadRecord
-internal/modules/workloads/internal/store/workload_repo.go workloadRow.targets
-internal/modules/workloads/internal/store/workload_report_repo.go Store.LockWorkload
-internal/modules/workloads/internal/store/workload_report_repo.go Store.SaveProgress
-internal/modules/workloads/internal/store/workload_reserve_repo.go Store.OldestWaitingStart
-internal/modules/workloads/internal/store/workload_stale_repo.go Store.ReservedStarts
-internal/modules/workloads/internal/store/workload_start_repo.go Store.ReadStart
-internal/modules/workloads/internal/store/workload_start_repo.go Store.listStarts
-internal/modules/workloads/internal/store/workload_start_repo.go Store.readStart
-internal/modules/workloads/internal/store/workload_start_repo.go Store.startRecord
-internal/modules/workloads/internal/store/workload_start_repo.go selectStart
-internal/modules/workloads/internal/store/workload_start_repo.go startRow.targets
-internal/modules/workloads/internal/store/workload_start_status_repo.go startStatus.apply
-internal/modules/workloads/internal/store/workload_start_status_repo.go startStatus.targets
-internal/modules/workloads/internal/store/workload_stop_repo.go Store.NextControl
 
 # The types and rules of the workloads module. Its store, its adapters and its
 # programs will call them: tbhb-dev/afakt#2758.
@@ -388,7 +285,6 @@ internal/modules/workloads/internal/domain/image_private.go PrivateReference
 internal/modules/workloads/internal/domain/output_missing.go MissingOutput
 internal/modules/workloads/internal/domain/output_place.go FitsOutput
 internal/modules/workloads/internal/domain/output_place.go PlacePart
-internal/modules/workloads/internal/domain/start.go StartRecord.Receipt
 internal/modules/workloads/internal/domain/start_end.go Confirmed
 internal/modules/workloads/internal/domain/start_end.go End
 internal/modules/workloads/internal/domain/start_end.go FailUnclaimed
@@ -425,7 +321,6 @@ internal/modules/workloads/internal/domain/start_reserve.go Reserve
 internal/modules/workloads/internal/domain/start_stop.go MarkStop
 internal/modules/workloads/internal/domain/start_stop.go StopOf
 internal/modules/workloads/internal/domain/worker_labels.go ChangeLabels
-internal/modules/workloads/internal/domain/worker_removal.go HeldOn
 internal/modules/workloads/internal/domain/worker_removal.go RemovalEnding
 internal/modules/workloads/internal/domain/workload_command.go CheckCommand
 internal/modules/workloads/internal/domain/workload_local.go ParsePrivateTarget

@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/modules/web"
 )
 
@@ -158,6 +159,55 @@ func TestWebSettingsRefuses(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%q with %v: got %v, want %q", test.flag, test.env, err, test.want)
 		}
+	}
+}
+
+// A single configuration file can set both [github] and [web] alongside [worker], while
+// an unknown table still stops the start.
+func TestConfigFileWithGitHubAndWeb(t *testing.T) {
+	t.Parallel()
+
+	both := writeConfig(t, `
+[github]
+webhook_address = '127.0.0.1'
+webhook_port = 9004
+[web]
+origin = 'https://file.example'
+addresses = ['::1']
+port = 9001
+[worker]
+of_another_program = true
+`)
+
+	cfg, err := loadWithEnv([]string{testDataDirFlag}, map[string]string{configEnv: both})
+	if err != nil {
+		t.Fatalf("load config with [github] and [web]: %v", err)
+	}
+
+	wantGitHub := github.Config{
+		WebhookAddress: loopbackV4, WebhookPort: 9004, WebhookSecretFile: "",
+	}
+	wantWeb := web.Config{
+		Origin: "https://file.example", Addresses: []string{loopbackV6}, Port: 9001,
+	}
+
+	if cfg.github != wantGitHub || !reflect.DeepEqual(cfg.web, wantWeb) {
+		t.Errorf("got github=%+v web=%+v, want github=%+v web=%+v",
+			cfg.github, cfg.web, wantGitHub, wantWeb)
+	}
+
+	withUnknown := writeConfig(t, `
+[github]
+webhook_address = '127.0.0.1'
+[web]
+origin = 'https://file.example'
+[unknown]
+key = 1
+`)
+
+	_, err = loadWithEnv([]string{testDataDirFlag}, map[string]string{configEnv: withUnknown})
+	if err == nil || !strings.Contains(err.Error(), `unknown key "unknown"`) {
+		t.Errorf("unknown table alongside [github] and [web]: got %v, want unknown key", err)
 	}
 }
 

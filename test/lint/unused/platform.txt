@@ -41,13 +41,10 @@ internal/platform/temporalworker/worker.go run
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
 internal/platform/bytesize/bytesize.go FormatBytes
-internal/platform/cli/exit.go NewCodeError
 internal/platform/cli/exit.go ChildExit
-internal/platform/cli/read.go Age
-internal/platform/cli/terminal.go Process.ReadOutput
-internal/platform/cli/terminal.go Interactive
 internal/platform/dropwriter/writer.go newWriter
 internal/platform/dropwriter/writer.go lines.Write
+internal/platform/health/health.go Server
 internal/platform/health/health.go Serve
 internal/platform/lintpackages/lintpackages.go Select
 internal/platform/lintpackages/lintpackages.go packages
@@ -77,54 +74,22 @@ internal/platform/cli/service/service.go NewCmdStart
 internal/platform/cli/service/service.go Redact
 internal/platform/cli/service/service.go SafeError.Error
 internal/platform/cli/service/service.go SafeError.Unwrap
-internal/platform/cliprompt/cliprompt.go New
-internal/platform/cliprompt/cliprompt.go Session.Close
-internal/platform/cliprompt/cliprompt.go Session.Confirm
-internal/platform/cliprompt/cliprompt.go Session.hide
-internal/platform/cliprompt/cliprompt.go Session.ignore
-internal/platform/cliprompt/cliprompt.go Session.open
-internal/platform/cliprompt/cliprompt.go Session.run
-internal/platform/cliprompt/cliprompt.go confirm
-internal/platform/cliprompt/decoder.go decoder.mark
-internal/platform/cliprompt/decoder.go decoder.next
-internal/platform/cliprompt/decoder.go decoder.sequence
-internal/platform/cliprompt/decoder.go decoder.unfinished
-internal/platform/cliprompt/decoder.go introduced
-internal/platform/cliprompt/decoder.go numbers.add
-internal/platform/cliprompt/decoder.go numbers.code
-internal/platform/cliprompt/decoder.go numbers.key
-internal/platform/cliprompt/reader.go newReader
-internal/platform/cliprompt/reader.go reader.answer
-internal/platform/cliprompt/reader.go reader.decode
-internal/platform/cliprompt/reader.go reader.discard
-internal/platform/cliprompt/secret.go SecretValue.Format
-internal/platform/cliprompt/secret.go SecretValue.GoString
-internal/platform/cliprompt/secret.go SecretValue.LogValue
-internal/platform/cliprompt/secret.go SecretValue.MarshalText
-internal/platform/cliprompt/secret.go SecretValue.String
-internal/platform/cliprompt/secret.go Session.Secret
-internal/platform/cliprompt/secret.go ends
-internal/platform/cliprompt/secret.go entry.add
-internal/platform/cliprompt/secret.go entry.check
-internal/platform/cliprompt/secret.go entry.erase
-internal/platform/cliprompt/secret.go entry.result
-internal/platform/cliprompt/secret.go entry.take
-internal/platform/cliprompt/secret.go newEntry
 internal/platform/config/binds.go Server.Validate
 internal/platform/config/binds.go Server.WebListen
 internal/platform/config/binds.go Server.WebhookListen
 internal/platform/config/binds.go Server.permits
 internal/platform/config/binds.go Server.validateWeb
 internal/platform/config/binds.go WithoutServerVariables
+internal/platform/config/binds.go assigned
 internal/platform/config/binds.go browserForm
 internal/platform/config/binds.go overrideServer
 internal/platform/config/config.go CheckAddressFlag
 internal/platform/config/config.go Config.addressSettings
 internal/platform/config/config.go Config.load
 internal/platform/config/config.go Config.loadWorkerName
+internal/platform/config/config.go Loader.decode
 internal/platform/config/config.go LoadFlags
 internal/platform/config/config.go Loader.LoadFlags
-internal/platform/config/config.go Loader.decode
 internal/platform/config/config.go Loader.files
 internal/platform/config/config.go Loader.loadFolders
 internal/platform/config/config.go Loader.read
@@ -187,19 +152,12 @@ internal/platform/osdrivers/signals/signals_unix.go hangup
 internal/platform/osdrivers/signals/signals_unix.go quit
 internal/platform/osdrivers/sockets/hangup.go HungUp
 internal/platform/osdrivers/sockets/hangup_unix.go hungUp
-internal/platform/osdrivers/sockets/sockets.go Peer
-internal/platform/osdrivers/terminal/terminal.go Check
 internal/platform/osdrivers/terminal/terminal.go CheckChild
 internal/platform/osdrivers/terminal/terminal.go ChildSignal
-internal/platform/osdrivers/terminal/terminal.go KeepLines
-internal/platform/osdrivers/terminal/terminal.go Read
 internal/platform/osdrivers/terminal/terminal.go ResizeSignal
 internal/platform/osdrivers/terminal/terminal_linux.go checkChild
 internal/platform/osdrivers/terminal/terminal_linux.go continueChild
-internal/platform/osdrivers/terminal/terminal_unix.go check
 internal/platform/osdrivers/terminal/terminal_unix.go childSignal
-internal/platform/osdrivers/terminal/terminal_unix.go keepLines
-internal/platform/osdrivers/terminal/terminal_unix.go read
 internal/platform/osdrivers/terminal/terminal_unix.go resizeSignal
 internal/platform/program/program.go Become
 internal/platform/program/program.go Find
@@ -207,35 +165,11 @@ internal/platform/stackdump/catch.go Catch
 internal/platform/stackdump/stackdump.go Open
 internal/platform/stackdump/stackdump.go Write
 
-# The new server of RFC 0018 and its modules will call them: tbhb-dev/afakt#3013.
-internal/platform/events/nats/bus.go Connect
-internal/platform/events/nats/streams.go Bus.JetStream
-internal/platform/events/nats/streams.go EnsureStream
-internal/platform/events/nats/streams.go SingleServer
-internal/platform/events/nats/streams.go StreamError
-internal/platform/events/nats/streams.go createStream
+# cmd/afakt-server-next passes Server.Permits into the web module.
+internal/platform/config/binds.go Server.Permits
 
-# The server frame of RFC 0018 will run the outbox relay: it calls New, SetUpStream,
-# Register, and Start, and hands New the outbox of NewOutbox.
-internal/platform/events/outbox.go NewOutbox
-internal/platform/events/outbox.go Outbox.DeletePublished
-internal/platform/events/outbox.go Outbox.MarkPublished
-internal/platform/events/outbox.go Outbox.Pending
-internal/platform/events/relay/pass.go Relay.hasStream
-internal/platform/events/relay/pass.go Relay.mark
-internal/platform/events/relay/pass.go Relay.pass
-internal/platform/events/relay/pass.go Relay.read
-internal/platform/events/relay/pass.go Relay.relayOutbox
-internal/platform/events/relay/pass.go Relay.report
-internal/platform/events/relay/pass.go Relay.turn
-internal/platform/events/relay/pass.go outcome.err
-internal/platform/events/relay/pass.go publish
-internal/platform/events/relay/pass.go publishPage
-internal/platform/events/relay/relay.go New
-internal/platform/events/relay/relay.go Relay.Register
-internal/platform/events/relay/relay.go Relay.SetUpStream
-internal/platform/events/relay/relay.go Start
-internal/platform/events/relay/relay.go outboxRelayWorkflow
+# The new server of RFC 0018 will connect to an external event bus: tbhb-dev/afakt#3013.
+internal/platform/events/nats/bus.go Connect
 
 # The image download of RFC 0018's new tree will call them, as
 # internal/adapter/outbound/vmimage calls the old copies: Unreachable to judge a

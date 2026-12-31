@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# The subscriber of the module forge to github's events will save connections and
-# installations: tbhb-dev/afakt#3008.
+# The subscriber of the module forge to github's events will save providers and
+# connections: tbhb-dev/afakt#3008.
+internal/modules/forge/internal/app/provider.go Providers.Save
+internal/modules/forge/internal/app/provider.go NewProviders
 internal/modules/forge/internal/app/connection.go Connections.Save
 internal/modules/forge/internal/app/connection.go NewConnections
-internal/modules/forge/internal/app/installation.go Installations.Save
-internal/modules/forge/internal/app/installation.go NewInstallations
-internal/modules/forge/internal/app/stamp.go saveSynced
+internal/modules/forge/internal/app/save_synced.go saveSynced
+internal/modules/forge/internal/domain/provider.go NormalizeProvider
 internal/modules/forge/internal/domain/connection.go NormalizeConnection
-internal/modules/forge/internal/domain/installation.go NormalizeInstallation
+internal/modules/forge/internal/store/provider_repo.go Store.SaveProvider
+internal/modules/forge/internal/store/provider_repo.go Store.saveProvider
 internal/modules/forge/internal/store/connection_repo.go Store.SaveConnection
+internal/modules/forge/internal/store/connection_repo.go Store.providerKey
+internal/modules/forge/internal/store/connection_repo.go Store.lockConnection
 internal/modules/forge/internal/store/connection_repo.go Store.saveConnection
-internal/modules/forge/internal/store/installation_repo.go Store.SaveInstallation
-internal/modules/forge/internal/store/installation_repo.go Store.connectionKey
-internal/modules/forge/internal/store/installation_repo.go Store.lockInstallation
-internal/modules/forge/internal/store/installation_repo.go Store.saveInstallation
-internal/modules/forge/internal/store/installation_repo.go Store.updateInstallation
+internal/modules/forge/internal/store/connection_repo.go Store.updateConnection
 
 # The server's route and command that add a repository to a project will call
 # them, and build the module's store: tbhb-dev/afakt#2876.
@@ -26,8 +26,7 @@ internal/modules/forge/internal/app/repository.go NewRepositories
 internal/modules/forge/internal/app/repository.go Repositories.Add
 internal/modules/forge/internal/app/repository.go Repositories.Find
 internal/modules/forge/internal/app/repository.go Repositories.add
-internal/modules/forge/internal/app/repository.go Repositories.project
-internal/modules/forge/internal/app/stamp.go stamp
+internal/modules/forge/internal/app/attribution.go newAttribution
 internal/modules/forge/internal/domain/address.go ParseAddress
 internal/modules/forge/internal/domain/address.go canonicalHost
 internal/modules/forge/internal/domain/address.go canonicalPort
@@ -36,11 +35,10 @@ internal/modules/forge/internal/domain/fields.go invalid
 internal/modules/forge/internal/domain/fields.go isExternalID
 internal/modules/forge/internal/domain/fields.go isName
 internal/modules/forge/internal/domain/fields.go isPrintable
-internal/modules/forge/internal/domain/installation.go CheckInstallation
+internal/modules/forge/internal/domain/connection.go CheckConnection
 internal/modules/forge/internal/domain/repository.go NormalizeRepository
-internal/modules/forge/internal/domain/repository.go ProjectID
 internal/modules/forge/internal/domain/repository.go rebase
-internal/modules/forge/internal/store/installation_repo.go Store.LockInstallation
+internal/modules/forge/internal/store/connection_repo.go Store.LockConnection
 internal/modules/forge/internal/store/integration_repo.go Store.AddIntegration
 internal/modules/forge/internal/store/repository_repo.go Store.AddRepository
 internal/modules/forge/internal/store/repository_repo.go Store.FindRepository

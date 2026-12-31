@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/platform/events/relay"
 	"go.tbhb.dev/afakt/internal/platform/privatefolder"
 	"go.tbhb.dev/afakt/internal/platform/temporalserver"
 )
@@ -94,8 +95,11 @@ func (w workflows) close() {
 	w.temporal.Stop()
 }
 
-// start starts the worker. Everything has to be registered.
-func (w workflows) start(ctx context.Context, log *slog.Logger) error {
+// start registers the relay, starts the worker, and starts the relay's workflow.
+func (w workflows) start(ctx context.Context, log *slog.Logger, outbox relay.Relay) error {
+	outbox.Prepare(ctx)
+	outbox.Register(w.worker)
+
 	err := w.worker.Start()
 	if err != nil {
 		return fmt.Errorf("start the server's worker: %w", err)
@@ -105,5 +109,5 @@ func (w workflows) start(ctx context.Context, log *slog.Logger) error {
 		"temporal", w.temporal.Address(), "namespace", w.temporal.Namespace(),
 		"task_queue", serverQueue)
 
-	return nil
+	return relay.Start(ctx, w.temporal.Client, serverQueue)
 }

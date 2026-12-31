@@ -37,7 +37,9 @@ Each step is one or more pull requests of at most 400 added lines of code. The f
 
 ## Trials
 
-Before afakt accepts a restriction, its trials must run in a workload. [Trials 1 and 2](allowed-commands.md#the-hooks-call) ran headless in containers on x86-64 Linux, and then in workloads on an `arm64` Mac. Claude Code 2.1.352 and Codex 0.180.0 refused commands outside the list even with hooks and settings in the repository. The same held for subagents and background commands. A restriction's trial stays as a test that runs for each new version. **It plants the files twice:** in the commit of the repository, and during the launch with the harness's own tool for edits.
+Trials in a workload show which restrictions afakt can accept for each harness and mode. [Trials 1 and 2](allowed-commands.md#the-hooks-call) ran headless in containers on x86-64 Linux, and then in workloads on an `arm64` Mac. Claude Code 2.1.352 and Codex 0.180.0 refused commands outside the list even with hooks and settings in the repository. The same held for subagents and background commands.
+
+afakt repeats the test when it updates the harness. **It plants the files twice:** in the commit of the repository, and during the launch with the harness's own tool for edits.
 
 | # | Trial | Decides |
 | --- | --- | --- |

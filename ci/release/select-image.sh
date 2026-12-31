@@ -14,10 +14,10 @@ vm-base-next-*)
   set -- images/vm-base/{BUILD.bazel,build.sh,package.sh,init,load-modules.sh,services.sh} images/kernel \
     images/vm-base/containerd{-version.sh,.toml} vendor.bzl third_party/vendor.sh \
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc third_party/rules_go_nogo.patch \
-    cmd/afakt-guest-init-next cmd/afakt-guest-next cmd/afakt-guest cmd/afakt-launch \
-    internal/guest/launch internal/guestclient internal/httpapi/guest \
-    ':(glob)internal/modules/workloads/*' internal/modules/workloads/afaktguest{,init} \
-    internal/modules/workloads/internal/guest internal/platform/{bytesize,capture,safego} \
+    cmd/afakt-guest-init-next cmd/afakt-guest-next cmd/afakt-guest cmd/afakt-entrypoint \
+    internal/guestclient internal/httpapi/guest \
+    ':(glob)internal/modules/workloads/*' internal/modules/workloads/afakt{entrypoint,guest,guestinit} \
+    internal/modules/workloads/internal/{entrypoint,guest} internal/platform/{bytesize,capture,safego} \
     api/guest ':(glob)api/*' \
     cmd/apigen internal/apigen internal/cmd/apigen third_party/oapi-codegen/go.{mod,sum} \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md' ':(exclude)images/kernel/erofstest' \

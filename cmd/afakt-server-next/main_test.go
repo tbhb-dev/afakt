@@ -26,6 +26,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
@@ -126,6 +127,7 @@ func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 	if cfg.dataDir != "/tmp/af" || cfg.healthAddress != defaultHealthAddress ||
 		cfg.secretKeyFile != "" ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
+		cfg.github != github.DefaultConfig() ||
 		cfg.temporalAddress != "" || cfg.temporalNamespace != "" ||
 		!reflect.DeepEqual(cfg.web, defaultWebConfig()) {
 		t.Fatalf("old env leaked into config: %+v", cfg)
@@ -141,24 +143,30 @@ func loadWithEnv(args []string, env map[string]string) (serverConfig, error) {
 	return cfg, err
 }
 
+func presentServerEnv() map[string]string {
+	oldKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "old-key")
+	oldKeyEnv := "AFAKT_SECRET_" + "KEY_FILE"
+	oldWebhookKeyEnv := "AFAKT_WEBHOOKS_GITHUB_" + "SECRET_FILE"
+
+	return map[string]string{
+		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
+		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
+		oldKeyEnv:                  oldKeyPath,
+		oldWebhookKeyEnv:           oldKeyPath,
+		"AFAKT_CONFIG":             oldKeyPath,
+		"AFAKT_LOG_LEVEL":          "debug",
+		"AFAKT_LOG_FORMAT":         "text",
+		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
+		"AFAKT_TEMPORAL_NAMESPACE": "afakt",
+	}
+}
+
 func TestIgnoresPresentServerEnv(t *testing.T) {
 	t.Parallel()
 
 	const textFormat = "text"
 
-	oldKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "old-key")
-	nextKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "next-key")
-	oldKeyEnv := "AFAKT_SECRET_" + "KEY_FILE"
-
-	oldEnv := map[string]string{
-		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
-		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
-		oldKeyEnv:                  oldKeyPath,
-		"AFAKT_LOG_LEVEL":          "debug",
-		"AFAKT_LOG_FORMAT":         textFormat,
-		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
-		"AFAKT_TEMPORAL_NAMESPACE": "afakt",
-	}
+	oldEnv := presentServerEnv()
 
 	_, err := loadWithEnv(nil, oldEnv)
 	if !errors.Is(err, errMissingDataDir) {
@@ -173,6 +181,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 
 	assertDefaultConfig(t, cfg)
 
+	nextKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "next-key")
 	both := map[string]string{
 		dataDirEnv:           "/tmp/next-af",
 		healthAddressEnv:     "127.0.0.1:8081",
@@ -195,6 +204,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 		secretKeyFile:     nextKeyPath,
 		logLevel:          slog.LevelWarn,
 		logFormat:         textFormat,
+		github:            github.DefaultConfig(),
 		temporalAddress:   "127.0.0.1:17233",
 		temporalNamespace: "custom-next",
 		web:               defaultWebConfig(),
@@ -368,6 +378,14 @@ func startServer(
 ) (string, <-chan int) {
 	t.Helper()
 
+	reader, done := launchTestServer(ctx, dataDir, mods, emptyEnv)
+
+	return awaitHealthAddress(t, reader), done
+}
+
+func launchTestServer(
+	ctx context.Context, dataDir string, mods moduleSet, lookup func(string) (string, bool),
+) (*io.PipeReader, <-chan int) {
 	reader, writer := io.Pipe()
 	done := make(chan int, 1)
 
@@ -375,13 +393,22 @@ func startServer(
 		defer func() { _ = writer.Close() }()
 
 		args := []string{"--data-dir=" + dataDir, testHealthFlag}
-		done <- run(ctx, newTestProcess(args, io.Discard, writer, "test"), mods)
+		proc := newTestProcess(args, io.Discard, writer, "test")
+		proc.LookupEnv = lookup
+
+		done <- run(ctx, proc, mods)
 	}()
 
-	return awaitHealthAddress(t, reader), done
+	return reader, done
 }
 
 func awaitHealthAddress(t *testing.T, reader io.Reader) string {
+	t.Helper()
+
+	return awaitAddress(t, reader, healthListener, "listening")
+}
+
+func awaitAddress(t *testing.T, reader io.Reader, listener, message string) string {
 	t.Helper()
 
 	scanner := bufio.NewScanner(reader)
@@ -397,7 +424,7 @@ func awaitHealthAddress(t *testing.T, reader io.Reader) string {
 			continue
 		}
 
-		if entry.Listener == healthListener && entry.Msg == "listening" && entry.Address != "" {
+		if entry.Listener == listener && entry.Msg == message && entry.Address != "" {
 			// Drain remaining logs so the pipe writer never blocks.
 			go func() { _, _ = io.Copy(io.Discard, reader) }()
 
@@ -405,7 +432,7 @@ func awaitHealthAddress(t *testing.T, reader io.Reader) string {
 		}
 	}
 
-	t.Fatalf("health listener did not start: %v", scanner.Err())
+	t.Fatalf("listener did not log %q: %v", message, scanner.Err())
 
 	return ""
 }

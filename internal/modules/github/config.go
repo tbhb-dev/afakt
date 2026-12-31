@@ -12,14 +12,14 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/config"
 )
 
-const defaultWebhookPort = 8084 // 8083 is for artifacts.localhost.
+const defaultWebhookPort = 8085 // The present server has 8084.
 
 // Config is what the module reads at start.
 type Config struct {
 	WebhookAddress string `toml:"webhook_address"` // Without it, no webhook arrives.
 	WebhookPort    uint16 `toml:"webhook_port"`
 	// WebhookSecretFile has the key that signs the webhooks. A program takes it from
-	// AFAKT_WEBHOOKS_GITHUB_SECRET_FILE, and no file of configuration has it.
+	// AFAKT_NEXT_WEBHOOKS_GITHUB_SECRET_FILE, and no file of configuration has it.
 	WebhookSecretFile string `toml:"-"`
 }
 

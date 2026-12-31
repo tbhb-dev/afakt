@@ -89,7 +89,8 @@ func TestInteractive(t *testing.T) {
 		{"errors to a file", screen, file, nil, false},
 		{"errors to a writer", screen, io.Discard, nil, false},
 	} {
-		got := cli.Interactive(test.stdin, test.stderr, environment(test.variables).Getenv)
+		got := cli.RegisterOutputFlags(new(cobra.Command), prefix).
+			Interactive(test.stdin, test.stderr, environment(test.variables).Getenv)
 		if got != test.want {
 			t.Errorf("%s: Interactive = %t", test.name, got)
 		}
@@ -117,7 +118,9 @@ func TestReadOutput(t *testing.T) {
 	} {
 		root := new(cobra.Command)
 
-		got, err := environment(test.variables).ReadOutput(cli.RegisterOutputFlags(root), test.out)
+		got, err := environment(
+			test.variables,
+		).ReadOutput(cli.RegisterOutputFlags(root, prefix), test.out)
 		if err != nil || got.Format != test.format || got.Agent != test.agent ||
 			got.Width != test.width {
 			t.Errorf("%s: got %+v, %v", test.name, got, err)
@@ -130,7 +133,7 @@ func TestReadOutputInvalid(t *testing.T) {
 
 	p := environment(map[string]string{outputKey: "yaml"})
 
-	_, err := p.ReadOutput(cli.RegisterOutputFlags(new(cobra.Command)), io.Discard)
+	_, err := p.ReadOutput(cli.RegisterOutputFlags(new(cobra.Command), prefix), io.Discard)
 	if _, ok := errors.AsType[*cli.FlagError](err); !ok {
 		t.Errorf("got %v, want a usage error", err)
 	}

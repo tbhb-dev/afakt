@@ -43,7 +43,7 @@ func run(ctx context.Context, process cli.Process) int {
 	help.Hidden = true
 	root.SetHelpCommand(help)
 
-	flags := cli.RegisterOutputFlags(root)
+	flags := cli.RegisterOutputFlags(root, "AFAKT_")
 	mode := sync.OnceValues(func() (cli.OutputMode, error) {
 		return flags.Mode(process.Getenv, false)
 	})
@@ -60,7 +60,7 @@ func run(ctx context.Context, process cli.Process) int {
 
 	ran, err := root.ExecuteContextC(ctx)
 	if _, usage := errors.AsType[*cli.FlagError](err); usage {
-		output = cli.UsageMode(ran, err, process.Args, process.Getenv)
+		output = flags.UsageMode(ran, err, process.Args, process.Getenv)
 	} else {
 		output, _ = mode()
 	}
