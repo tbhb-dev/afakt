@@ -152,16 +152,16 @@ func within(wait time.Duration) time.Duration {
 
 // await looks at the workload until waiting ends. ctx is the caller's own, whose
 // end ends waiting too, and is an interrupt rather than a slow removal.
-func await(ctx, waiting context.Context, server Reader, id string) error {
+func await(ctx, waiting context.Context, server Reader, workloadID string) error {
 	for {
 		// A server that restarts doesn't answer for a while, so a failed look is no news.
-		response, err := server.GetWorkloadWithResponse(waiting, id)
+		response, err := server.GetWorkloadWithResponse(waiting, workloadID)
 		if err == nil && response.JSON200 != nil {
 			switch found := response.JSON200; {
 			case found.State == workloads.WorkloadStateTerminated:
 				return nil
 			case found.FilesLeft != nil:
-				return &filesError{id: id, left: *found.FilesLeft}
+				return &filesError{id: workloadID, left: *found.FilesLeft}
 			}
 		}
 
@@ -171,7 +171,7 @@ func await(ctx, waiting context.Context, server Reader, id string) error {
 				return errors.Join(context.Cause(ctx))
 			}
 
-			return &ongoingError{id: id}
+			return &ongoingError{id: workloadID}
 		case <-time.After(pollInterval):
 		}
 	}

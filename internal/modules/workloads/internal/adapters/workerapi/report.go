@@ -107,21 +107,7 @@ func readReport(reply worker.WorkerReportAnswer) (workloads.Answer, error) {
 		answer.Control = int64(*reply.Control)
 	}
 
-	if reply.Reservations != nil {
-		for _, offer := range *reply.Reservations {
-			answer.Reserved = append(answer.Reserved, workloads.Offer{
-				InstanceID: offer.Instance, Reservation: int64(offer.Reservation), Number: 0,
-			})
-		}
-	}
-
-	if reply.Deletions != nil {
-		for _, deletion := range *reply.Deletions {
-			answer.Deletions = append(answer.Deletions, workloads.Deletion{
-				WorkloadID: deletion.Workload, Number: int64(deletion.Number),
-			})
-		}
-	}
+	answer.Reserved, answer.Deletions = readOffers(reply), readDeletions(reply)
 
 	if reply.Stops != nil {
 		var err error
@@ -133,6 +119,38 @@ func readReport(reply worker.WorkerReportAnswer) (workloads.Answer, error) {
 	}
 
 	return answer, nil
+}
+
+func readOffers(reply worker.WorkerReportAnswer) []workloads.Offer {
+	if reply.Reservations == nil {
+		return nil
+	}
+
+	var offers []workloads.Offer
+
+	for _, offer := range *reply.Reservations {
+		offers = append(offers, workloads.Offer{
+			InstanceID: offer.Instance, Reservation: int64(offer.Reservation), Number: 0,
+		})
+	}
+
+	return offers
+}
+
+func readDeletions(reply worker.WorkerReportAnswer) []workloads.Deletion {
+	if reply.Deletions == nil {
+		return nil
+	}
+
+	var deletions []workloads.Deletion
+
+	for _, deletion := range *reply.Deletions {
+		deletions = append(deletions, workloads.Deletion{
+			WorkloadID: deletion.Workload, Number: int64(deletion.Number),
+		})
+	}
+
+	return deletions
 }
 
 func readStops(stops []worker.WorkerStop) ([]workloads.Stop, error) {

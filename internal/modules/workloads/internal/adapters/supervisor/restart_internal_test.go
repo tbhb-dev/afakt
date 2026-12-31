@@ -343,6 +343,7 @@ func (world *restart) create(ctx context.Context, token bool) {
 				Command: []string{"agent"}, StdinContent: &input,
 			}},
 			LLMProfile: "", Credentials: nil,
+			DeleteWhenEnded: false,
 		},
 	}
 	if token {

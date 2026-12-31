@@ -15,17 +15,17 @@ import (
 func (h *Handler) TerminateWorkload(
 	ctx context.Context, request TerminateWorkloadRequestObject,
 ) (TerminateWorkloadResponseObject, error) {
-	id, err := typeid.Parse("workload", request.Id)
+	workloadID, err := typeid.Parse("workload", request.Id)
 	if err != nil {
 		return nil, invalid()
 	}
 
-	err = h.workloads.DeleteWorkload(ctx, id)
+	err = h.workloads.DeleteWorkload(ctx, workloadID)
 	if err != nil {
 		return nil, failure(err)
 	}
 
-	record, err := h.workloads.GetWorkload(ctx, id)
+	record, err := h.workloads.GetWorkload(ctx, workloadID)
 	if err != nil {
 		return nil, failure(err)
 	}

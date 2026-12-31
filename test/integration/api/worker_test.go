@@ -104,6 +104,7 @@ func (s *workerServer) reportWorker(
 		Removed:      nil,
 		Reservations: &reservations,
 		Stops:        &stops,
+		Deletions:    nil,
 	}, nil
 }
 

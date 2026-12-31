@@ -33,7 +33,7 @@ go_library(
 go_test(
     name = "afaktworker_test",
     size = "medium",
-    srcs = ["deletion_test.go"],
+    srcs = ["deletion_internal_test.go"],
     data = ["//cmd/afakt-next"],
     embed = [":afaktworker"],
     env = {"AFAKT_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-next)"},

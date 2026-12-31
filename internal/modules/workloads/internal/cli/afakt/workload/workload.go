@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/create"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/delete"
+	deletecmd "go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/delete"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/list"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/logs"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run"
@@ -57,9 +57,9 @@ func NewCmdWorkload(opts Options) *cobra.Command {
 		stop.NewCmdStop(stop.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 		}, stop.Run),
-		delete.NewCmdDelete(delete.Options{
+		deletecmd.NewCmdDelete(deletecmd.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
-		}, delete.Run),
+		}, deletecmd.Run),
 	)
 
 	return cmd
@@ -86,7 +86,7 @@ func runOps() run.Operations {
 			})
 		},
 		AwaitDeleted: func(ctx context.Context, server run.Server, workloadID string) error {
-			return delete.Await(ctx, server, workloadID, 0)
+			return deletecmd.Await(ctx, server, workloadID, 0)
 		},
 		Screen: logs.Screen,
 		Follow: func(
@@ -127,13 +127,13 @@ func bindRunFlags(cmd *cobra.Command) func(*cobra.Command, []string) (run.Spec, 
 		}
 
 		return run.Spec{
-			Image:       req.Image,
-			VCPUs:       req.VCPUs,
-			Memory:      req.Memory,
-			LLMProfile:  req.LLMProfile,
-			GitHubToken: req.GitHubToken,
-			Command:     append([]string{}, args...),
-			Remove:      false,
+			Image:        req.Image,
+			VCPUs:        req.VCPUs,
+			Memory:       req.Memory,
+			LLMProfile:   req.LLMProfile,
+			GitHubToken:  req.GitHubToken,
+			Command:      append([]string{}, args...),
+			Remove:       false,
 			StdinContent: nil,
 		}, nil
 	}

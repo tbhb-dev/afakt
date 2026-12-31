@@ -50,6 +50,7 @@ func createRequest(name string) workloads.CreateWorkloadRequest {
 				Command: []string{"claude", "--print", "hello"}, StdinContent: nil,
 			}},
 			LLMProfile: "claude-code:primary", Credentials: nil,
+			DeleteWhenEnded: false,
 		},
 	}
 }

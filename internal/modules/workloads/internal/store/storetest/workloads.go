@@ -224,6 +224,9 @@ func finishWorkload(t *testing.T, store *Server, database *sql.DB, first string)
 		TerminatedAt:           start.Add(ended),
 		EndedAt:                start.Add(ended),
 		Revision:               revision,
+		DeletionWorkerID:       "",
+		DeletionControl:        0,
+		FilesLeft:              workloads.FilesLeft{Path: "", Reason: ""},
 	}
 	got, err := store.Record(ctx, defaultProject, want.ID)
 	must(t, err)

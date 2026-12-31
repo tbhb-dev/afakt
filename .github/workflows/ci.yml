@@ -565,6 +565,8 @@ jobs:
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
+          //internal/modules/workloads/internal/cli/afakt/workload/delete:delete_test
+          //internal/modules/workloads/internal/cli/afakt/workload/run:run_test
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           //internal/adapter/outbound/installation:installation_test

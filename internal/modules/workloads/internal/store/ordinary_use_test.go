@@ -94,6 +94,7 @@ func createOn(
 					},
 				},
 			},
+			DeleteWhenEnded: false,
 		},
 	}
 	created, err := reports.CreateWorkload(ctx, request)

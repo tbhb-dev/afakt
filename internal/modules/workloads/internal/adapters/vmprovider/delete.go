@@ -65,7 +65,9 @@ func (p Provider) Delete(ctx context.Context, workloadID string) (*workloads.Fil
 		return filesLeft(log, err), nil
 	}
 
-	return nil, nil
+	var none *workloads.FilesLeft
+
+	return none, nil
 }
 
 // moveAside renames the folder dir of a workload to moved, once nothing can use it
@@ -80,6 +82,32 @@ func (p Provider) moveAside(ctx context.Context, dir, moved string) error {
 		return errors.Join(err)
 	}
 
+	err = proveGone(ctx, dir)
+	if err != nil {
+		return err
+	}
+
+	// It empties the file with the guest's key first.
+	err = discardBoot(dir)
+	if err == nil {
+		// What an earlier try moved there is of the same workload.
+		err = os.RemoveAll(moved)
+	}
+
+	if err == nil {
+		err = os.Rename(dir, moved)
+	}
+
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return errors.Join(files.SyncFolder(p.State))
+}
+
+// proveGone returns errStillRuns unless nothing runs the virtual machine of the
+// workload in the folder dir.
+func proveGone(ctx context.Context, dir string) error {
 	lock, taken, err := takeFolder(dir)
 	if err != nil {
 		return err
@@ -102,22 +130,7 @@ func (p Provider) moveAside(ctx context.Context, dir, moved string) error {
 		return errStillRuns
 	}
 
-	// It empties the file with the guest's key first.
-	err = discardBoot(dir)
-	if err == nil {
-		// What an earlier try moved there is of the same workload.
-		err = os.RemoveAll(moved)
-	}
-
-	if err == nil {
-		err = os.Rename(dir, moved)
-	}
-
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	return errors.Join(files.SyncFolder(p.State))
+	return nil
 }
 
 // filesLeft says where files are left, and why, within what a message may have.

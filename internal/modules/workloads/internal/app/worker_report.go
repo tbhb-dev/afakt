@@ -149,6 +149,14 @@ func (s *ReportService) Answer(
 	return answer, nil
 }
 
+// Notify ends the wait of a worker's open report for an instruction that another
+// use case has stored.
+func (s *ReportService) Notify(notice workloads.Notice) {
+	if notice.Number > 0 {
+		s.notify(notice)
+	}
+}
+
 // save keeps the newest report of a live worker, including its name, and what it
 // says about the worker's instances, in one transaction. It fails with
 // [workloads.ErrRemoved] for a removed worker.
@@ -300,14 +308,6 @@ func (s *ReportService) remove(identifier string) {
 	}
 
 	s.latest[identifier] = saved{last.run, last.sequence, last.control, nil, true}
-}
-
-// Notify ends the wait of a worker's open report for an instruction that another
-// use case has stored.
-func (s *ReportService) Notify(notice workloads.Notice) {
-	if notice.Number > 0 {
-		s.notify(notice)
-	}
 }
 
 // notify ends the wait of a worker's open report, unless the worker knows of the

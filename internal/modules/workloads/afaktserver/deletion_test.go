@@ -14,10 +14,10 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
-func (srv *server) terminate(t *testing.T, id string) workloads.Workload {
+func (srv *server) terminate(t *testing.T, workloadID string) workloads.Workload {
 	t.Helper()
 
-	answer, err := srv.people.TerminateWorkloadWithResponse(t.Context(), id)
+	answer, err := srv.people.TerminateWorkloadWithResponse(t.Context(), workloadID)
 	if err != nil || answer.JSON200 == nil {
 		panic(err)
 	}
@@ -25,10 +25,10 @@ func (srv *server) terminate(t *testing.T, id string) workloads.Workload {
 	return *answer.JSON200
 }
 
-func (srv *server) workload(t *testing.T, id string) workloads.Workload {
+func (srv *server) workload(t *testing.T, workloadID string) workloads.Workload {
 	t.Helper()
 
-	answer, err := srv.people.GetWorkloadWithResponse(t.Context(), id)
+	answer, err := srv.people.GetWorkloadWithResponse(t.Context(), workloadID)
 	if err != nil || answer.JSON200 == nil {
 		panic(err)
 	}
@@ -135,39 +135,59 @@ func TestDeleteClaimed(t *testing.T) {
 	}
 
 	srv.finish(t, workload.FirstInstanceID, claim)
+	srv.confirmed(t, workload.Id)
+}
 
-	first := srv.only(t, workload.Id)
-	if err := srv.confirm(ctx, first, 2, nil); code(err) != "DeletionNotAccepted" {
+// refusedWords takes the words about the first deletion that don't count.
+func (srv *server) refusedWords(t *testing.T, workloadID string) worker.WorkerDeletion {
+	t.Helper()
+
+	ctx := t.Context()
+	first := srv.only(t, workloadID)
+	err := srv.confirm(ctx, first, 2, nil)
+
+	if code(err) != "DeletionNotAccepted" {
 		t.Errorf("confirmation of another run: %v", err)
 	}
 
 	other := first
 	other.Number++
 
-	if err := srv.confirm(ctx, other, 1, nil); err != nil {
+	err = srv.confirm(ctx, other, 1, nil)
+	if err != nil {
 		t.Errorf("confirmation of another deletion: %v", err)
 	}
 
-	if got := srv.workload(t, workload.Id); got.State != workloads.WorkloadStateTerminating {
+	if got := srv.workload(t, workloadID); got.State != workloads.WorkloadStateTerminating {
 		t.Fatalf("without its worker's word, the workload is %s", got.State)
 	}
 
-	srv.filesLeft(t, workload.Id, first)
+	return first
+}
+
+// confirmed takes an ended workload that was asked about to Terminated.
+func (srv *server) confirmed(t *testing.T, workloadID string) {
+	t.Helper()
+
+	first := srv.refusedWords(t, workloadID)
+	srv.filesLeft(t, workloadID, first)
+	srv.asksAgain(t, workloadID, first)
 }
 
 // filesLeft takes the workload through a deletion that leaves files, and one
 // that doesn't.
-func (srv *server) filesLeft(t *testing.T, id string, first worker.WorkerDeletion) {
+func (srv *server) filesLeft(t *testing.T, workloadID string, first worker.WorkerDeletion) {
 	t.Helper()
 
 	ctx := t.Context()
 	left := &worker.WorkloadFilesLeft{Path: "/w/disk", Reason: "permission denied"}
 
-	if err := srv.confirm(ctx, first, 1, left); err != nil {
+	err := srv.confirm(ctx, first, 1, left)
+	if err != nil {
 		panic(err)
 	}
 
-	got := srv.workload(t, id)
+	got := srv.workload(t, workloadID)
 	if got.State != workloads.WorkloadStateTerminating || got.FilesLeft == nil ||
 		got.FilesLeft.Path != left.Path || got.FilesLeft.Reason != left.Reason {
 		t.Fatalf("with files left, %+v", got)
@@ -176,30 +196,39 @@ func (srv *server) filesLeft(t *testing.T, id string, first worker.WorkerDeletio
 	if again := srv.deletions(t); len(again) != 0 {
 		t.Fatalf("a confirmed deletion is still in the answer: %+v", again)
 	}
+}
 
-	if asked := srv.terminate(t, id); asked.FilesLeft != nil {
+// asksAgain deletes a workload whose first try left files, which then goes.
+func (srv *server) asksAgain(t *testing.T, workloadID string, first worker.WorkerDeletion) {
+	t.Helper()
+
+	ctx := t.Context()
+
+	if asked := srv.terminate(t, workloadID); asked.FilesLeft != nil {
 		t.Errorf("asked again, the files of the last try are still there: %+v", asked)
 	}
 
-	second := srv.only(t, id)
+	second := srv.only(t, workloadID)
 	if second.Number <= first.Number {
 		t.Fatalf("the second try has number %d, the first %d", second.Number, first.Number)
 	}
 
 	// A late word about the first try says nothing about the second.
-	if err := srv.confirm(ctx, first, 1, nil); err != nil {
+	err := srv.confirm(ctx, first, 1, nil)
+	if err != nil {
 		panic(err)
 	}
 
-	if got := srv.workload(t, id); got.State != workloads.WorkloadStateTerminating {
+	if got := srv.workload(t, workloadID); got.State != workloads.WorkloadStateTerminating {
 		t.Fatalf("an old confirmation made the workload %s", got.State)
 	}
 
-	if err := srv.confirm(ctx, second, 1, nil); err != nil {
+	err = srv.confirm(ctx, second, 1, nil)
+	if err != nil {
 		panic(err)
 	}
 
-	if got := srv.workload(t, id); got.State != workloads.WorkloadStateTerminated {
+	if got := srv.workload(t, workloadID); got.State != workloads.WorkloadStateTerminated {
 		t.Fatalf("with no file left, the workload is %s", got.State)
 	}
 
@@ -207,7 +236,7 @@ func (srv *server) filesLeft(t *testing.T, id string, first worker.WorkerDeletio
 		t.Errorf("the list has deleted workloads: %v", ids)
 	}
 
-	if got := srv.terminate(t, id); got.State != workloads.WorkloadStateTerminated ||
+	if got := srv.terminate(t, workloadID); got.State != workloads.WorkloadStateTerminated ||
 		len(srv.deletions(t)) != 0 {
 		t.Errorf("a second delete of a deleted workload changed it: %+v", got)
 	}
@@ -242,7 +271,9 @@ func TestDeleteUnclaimed(t *testing.T) {
 	}
 
 	deletion := srv.only(t, reserved.Id)
-	if err := srv.confirm(t.Context(), deletion, 1, nil); err != nil {
+
+	err = srv.confirm(t.Context(), deletion, 1, nil)
+	if err != nil {
 		panic(err)
 	}
 
@@ -292,7 +323,8 @@ func TestDeleteWhenEnded(t *testing.T) {
 		t.Fatalf("ended, the workload is %s", got.State)
 	}
 
-	if err := srv.confirm(t.Context(), srv.only(t, workload.Id), 1, nil); err != nil {
+	err = srv.confirm(t.Context(), srv.only(t, workload.Id), 1, nil)
+	if err != nil {
 		panic(err)
 	}
 
@@ -309,37 +341,48 @@ func TestDeleteRemovedWorker(t *testing.T) {
 	for name, askFirst := range map[string]bool{"asked before": true, "asked after": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-
-			srv := start(t)
-			workload, _ := srv.claimed(t)
-
-			if askFirst {
-				srv.terminate(t, workload.Id)
-			}
-
-			current, err := srv.module.Directory().Get(t.Context(), workerID)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			_, err = srv.module.Directory().Remove(
-				t.Context(), current.Name, workerID, current.Revision, true)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if !askFirst {
-				if got := srv.workload(t, workload.Id); got.State != workloads.WorkloadStateLost {
-					t.Fatalf("with its worker removed, the workload is %s", got.State)
-				}
-
-				srv.terminate(t, workload.Id)
-			}
-
-			if got := srv.workload(t, workload.Id); got.State != workloads.WorkloadStateTerminated {
-				t.Errorf("the workload is %s", got.State)
-			}
+			deleteOfRemoved(t, askFirst)
 		})
+	}
+}
+
+func deleteOfRemoved(t *testing.T, askFirst bool) {
+	t.Helper()
+
+	srv := start(t)
+	workload, _ := srv.claimed(t)
+
+	if askFirst {
+		srv.terminate(t, workload.Id)
+	}
+
+	srv.removeWorker(t)
+
+	if !askFirst {
+		if got := srv.workload(t, workload.Id); got.State != workloads.WorkloadStateLost {
+			t.Fatalf("with its worker removed, the workload is %s", got.State)
+		}
+
+		srv.terminate(t, workload.Id)
+	}
+
+	if got := srv.workload(t, workload.Id); got.State != workloads.WorkloadStateTerminated {
+		t.Errorf("the workload is %s", got.State)
+	}
+}
+
+func (srv *server) removeWorker(t *testing.T) {
+	t.Helper()
+
+	current, err := srv.module.Directory().Get(t.Context(), workerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = srv.module.Directory().
+		Remove(t.Context(), current.Name, workerID, current.Revision, true)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

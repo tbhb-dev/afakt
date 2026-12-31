@@ -5,6 +5,7 @@ package vmprovider
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,6 +44,12 @@ func deletingProvider(t *testing.T) Provider {
 
 	return provider
 }
+
+// modes are those of a folder that keeps its files, and of one that lets them go,
+// in that order.
+func modes() (fs.FileMode, fs.FileMode) { return 0o500, 0o700 }
+
+var errLongReason = errors.New(strings.Repeat("é", workloads.MaxLeftPath) + "\xff")
 
 func there(path string) bool {
 	_, err := os.Lstat(path)
@@ -102,15 +109,41 @@ func TestDeleteWhileItRuns(t *testing.T) {
 
 			left, err := provider.Delete(t.Context(), profileOwner)
 			if left != nil || !errors.Is(err, errStillRuns) || !there(filepath.Join(dir, "disk")) {
-				t.Errorf("left %+v, %v, disk there: %v", left, err, there(filepath.Join(dir, "disk")))
+				t.Errorf(
+					"left %+v, %v, disk there: %v",
+					left,
+					err,
+					there(filepath.Join(dir, "disk")),
+				)
 			}
 		})
+	}
+}
+
+// lockFolder makes a folder with a file that can't be removed.
+func lockFolder(t *testing.T, dir string) {
+	t.Helper()
+
+	closed, _ := modes()
+
+	err := os.Mkdir(dir, privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, dir, "file", "")
+
+	err = os.Chmod(dir, closed)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
 // A file that can't be removed is named, no listing reads what's left, and the
 // next try removes it.
 func TestDeleteLeavesFiles(t *testing.T) {
+	_, opened := modes()
+
 	t.Parallel()
 
 	if os.Geteuid() <= 0 {
@@ -122,19 +155,8 @@ func TestDeleteLeavesFiles(t *testing.T) {
 	moved := filepath.Join(provider.State, deletedFolder+filepath.Base(dir))
 	locked := filepath.Join(moved, "locked")
 
-	err := os.Mkdir(filepath.Join(dir, "locked"), privateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	write(t, filepath.Join(dir, "locked"), "file", "")
-
-	err = os.Chmod(filepath.Join(dir, "locked"), 0o500)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.Chmod(locked, privateDir) })
+	lockFolder(t, filepath.Join(dir, "locked"))
+	t.Cleanup(func() { _ = os.Chmod(locked, opened) })
 
 	left, err := provider.Delete(t.Context(), profileOwner)
 	if err != nil || left == nil || left.Path != moved ||
@@ -142,11 +164,9 @@ func TestDeleteLeavesFiles(t *testing.T) {
 		t.Fatalf("left %+v, %v", left, err)
 	}
 
-	if found := provider.Instances(t.Context()); len(found.Instances) != 0 || len(found.Unread) != 0 {
-		t.Errorf("a half removed folder is listed: %+v", found)
-	}
+	checkUnlisted(t, provider)
 
-	err = os.Chmod(locked, privateDir)
+	err = os.Chmod(locked, opened)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,12 +177,21 @@ func TestDeleteLeavesFiles(t *testing.T) {
 	}
 }
 
+func checkUnlisted(t *testing.T, provider Provider) {
+	t.Helper()
+
+	found := provider.Instances(t.Context())
+	if len(found.Instances) != 0 || len(found.Unread) != 0 {
+		t.Errorf("a half removed folder is listed: %+v", found)
+	}
+}
+
 // What a message has of files left stays within its limits, and whole.
 func TestFilesLeftFits(t *testing.T) {
 	t.Parallel()
 
 	long := strings.Repeat("é", workloads.MaxLeftPath)
-	got := filesLeft(long, errors.New(long+"\xff"))
+	got := filesLeft(long, errLongReason)
 
 	if len(got.Path) > workloads.MaxLeftPath || len(got.Reason) > workloads.MaxLeftReason ||
 		!strings.HasSuffix(got.Path, "é") || !strings.HasSuffix(got.Reason, "é") {

@@ -12,6 +12,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
+// shownDeletions is how many of them a failure shows.
+const shownDeletions = 3
+
 // A worker hears of its oldest deletions, at most as many as one answer has. What
 // a deletion writes comes back as it was, and a terminated workload is in no list.
 func checkDeletions(t *testing.T, fixture *lifecycle) {
@@ -42,7 +45,7 @@ func checkDeletions(t *testing.T, fixture *lifecycle) {
 	}
 
 	if !slices.Equal(got, want) {
-		t.Errorf("got %d deletions, from %+v", len(got), got[:min(len(got), 3)])
+		t.Errorf("got %d deletions, from %+v", len(got), got[:min(len(got), shownDeletions)])
 	}
 
 	theirs, err := fixture.records.Deletions(ctx, other.id)
@@ -57,21 +60,24 @@ func checkDeletions(t *testing.T, fixture *lifecycle) {
 
 // checkDeletionRecord writes files left and then the end of the workload with this
 // ID, and reads each back.
-func (l *lifecycle) checkDeletionRecord(ctx context.Context, t *testing.T, id string) {
+func (l *lifecycle) checkDeletionRecord(ctx context.Context, t *testing.T, workloadID string) {
 	t.Helper()
 
 	// A reason can be empty.
 	for _, left := range []workloads.FilesLeft{
-		{Path: "/w/disk", Reason: "permission denied"}, {Path: "/w/disk", Reason: ""}, {},
+		{Path: "/w/disk", Reason: "permission denied"},
+		{Path: "/w/disk", Reason: ""},
+		{Path: "", Reason: ""},
 	} {
-		l.saveDeletion(ctx, t, id, func(record *workloads.WorkloadRecord) {
+		l.saveDeletion(ctx, t, workloadID, func(record *workloads.WorkloadRecord) {
 			record.DeletionWorkerID, record.DeletionControl, record.FilesLeft = "", 0, left
 		})
 
-		record, err := l.records.Record(ctx, defaultProject, id)
+		record, err := l.records.Record(ctx, defaultProject, workloadID)
 		must(t, err)
 
-		if record.FilesLeft != left || record.DeletionWorkerID != "" || record.DeletionControl != 0 {
+		if record.FilesLeft != left || record.DeletionWorkerID != "" ||
+			record.DeletionControl != 0 {
 			t.Errorf("saved %+v, read %+v", left, record)
 		}
 	}
@@ -79,7 +85,7 @@ func (l *lifecycle) checkDeletionRecord(ctx context.Context, t *testing.T, id st
 	_, before, err := l.records.ListWorkloadRecords(ctx, defaultProject, "", 1)
 	must(t, err)
 
-	l.saveDeletion(ctx, t, id, func(record *workloads.WorkloadRecord) {
+	l.saveDeletion(ctx, t, workloadID, func(record *workloads.WorkloadRecord) {
 		record.State, record.TerminatedAt = workloads.WorkloadTerminated, time.Now()
 		record.EndedAt = record.TerminatedAt
 	})
@@ -88,7 +94,7 @@ func (l *lifecycle) checkDeletionRecord(ctx context.Context, t *testing.T, id st
 	must(t, err)
 
 	listed := slices.ContainsFunc(page, func(record workloads.WorkloadRecord) bool {
-		return record.ID == id
+		return record.ID == workloadID
 	})
 	if after != before-1 || listed {
 		t.Errorf("a terminated workload: %d in the list before, %d after", before, after)
@@ -99,12 +105,12 @@ func (l *lifecycle) checkDeletionRecord(ctx context.Context, t *testing.T, id st
 func count(total int) int { return max(total, 1) }
 
 func (l *lifecycle) saveDeletion(
-	ctx context.Context, t *testing.T, id string, change func(*workloads.WorkloadRecord),
+	ctx context.Context, t *testing.T, workloadID string, change func(*workloads.WorkloadRecord),
 ) {
 	t.Helper()
 
 	must(t, l.records.InTx(ctx, func(ctx context.Context) error {
-		record, err := l.records.LockWorkload(ctx, id)
+		record, err := l.records.LockWorkload(ctx, workloadID)
 		if err != nil {
 			return err
 		}

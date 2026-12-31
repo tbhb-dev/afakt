@@ -158,6 +158,7 @@ func TestRun(t *testing.T) {
 			Image: testImage, VCPUs: 2, Memory: "4GiB", StdinContent: nil,
 			LLMProfile: testProfile, GitHubToken: testSecretName,
 			Command: []string{"/bin/agent", "--flag"}, Format: format, Out: &out,
+			DeleteWhenEnded: false,
 		})
 		if err != nil {
 			t.Fatalf("%s: %v", format, err)

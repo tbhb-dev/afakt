@@ -89,21 +89,11 @@ func lockDeletable(
 ) (deletable, error) {
 	var found deletable
 
-	records, err := store.GetWorkloadsByIDs(ctx, projectID, []string{workloadID})
+	seen, firstID, err := unlocked(ctx, store, projectID, workloadID)
 	if err != nil {
-		return found, errors.Join(err)
+		return found, err
 	}
 
-	if len(records) == 0 {
-		return found, workloads.ErrWorkloadNotFound
-	}
-
-	first, err := store.ReadInstance(ctx, projectID, workloadID, records[0].FirstInstanceID)
-	if err != nil {
-		return found, errors.Join(err)
-	}
-
-	seen := workerOf(records[0], first.WorkerID)
 	if seen != "" {
 		found.worker, err = store.LockWorker(ctx, seen)
 	}
@@ -117,8 +107,7 @@ func lockDeletable(
 	}
 
 	if err == nil && !found.open {
-		first, err = store.ReadInstance(ctx, projectID, workloadID, records[0].FirstInstanceID)
-		found.instance.Instance = first
+		found.instance.Instance, err = store.ReadInstance(ctx, projectID, workloadID, firstID)
 	}
 
 	if err != nil {
@@ -130,6 +119,28 @@ func lockDeletable(
 	}
 
 	return found, nil
+}
+
+// unlocked reads which worker can have files of a workload, and the ID of its
+// first instance.
+func unlocked(
+	ctx context.Context, store DeletionStore, projectID, workloadID string,
+) (string, string, error) {
+	records, err := store.GetWorkloadsByIDs(ctx, projectID, []string{workloadID})
+	if err != nil {
+		return "", "", errors.Join(err)
+	}
+
+	if len(records) == 0 {
+		return "", "", workloads.ErrWorkloadNotFound
+	}
+
+	first, err := store.ReadInstance(ctx, projectID, workloadID, records[0].FirstInstanceID)
+	if err != nil {
+		return "", "", errors.Join(err)
+	}
+
+	return workerOf(records[0], first.WorkerID), records[0].FirstInstanceID, nil
 }
 
 func deleteLocked(

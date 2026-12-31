@@ -27,7 +27,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartReportsLeftovers"
     shows: stand-in
-  - test: "internal/modules/workloads/afaktworker/deletion_test.go#TestDeleteFilesLeft"
+  - test: "internal/modules/workloads/afaktworker/deletion_internal_test.go#TestDeleteFilesLeft"
     shows: stand-in
   - test: "internal/modules/workloads/internal/adapters/vmprovider/delete_internal_test.go#TestDeleteLeavesFiles"
     shows: stand-in

@@ -14,7 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/delete"
+	deletecmd "go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/delete"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
@@ -26,14 +26,22 @@ var errDown = errors.New("connection refused")
 
 // fakeServer answers each look with the next of looks, and then the last one again.
 type fakeServer struct {
-	terminateErr   error
+	//exhaustruct:optional
+	terminateErr error
+	//exhaustruct:optional
 	terminateEmpty bool
-	looks          []*workloads.Workload // Nil stands for a failed look.
-	looked         int
-	terminated     []string
+	//exhaustruct:optional
+	looks []*workloads.Workload // Nil stands for a failed look.
+	//exhaustruct:optional
+	looked int
+	//exhaustruct:optional
+	terminated []string
 }
 
-func workloadIn(state workloads.WorkloadState, left *workloads.WorkloadFilesLeft) *workloads.Workload {
+func workloadIn(
+	state workloads.WorkloadState,
+	left *workloads.WorkloadFilesLeft,
+) *workloads.Workload {
 	found := new(workloads.Workload)
 	found.Id, found.State, found.FilesLeft = testID, state, left
 
@@ -84,8 +92,11 @@ func TestRun(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		fake fakeServer
-		out  string
+		//exhaustruct:optional
+		out string
+		//exhaustruct:optional
 		want string
+		//exhaustruct:optional
 		hint string
 	}{
 		{
@@ -115,7 +126,7 @@ func TestRun(t *testing.T) {
 
 			fake := test.fake
 
-			err := delete.Run(t.Context(), &fake, delete.Request{
+			err := deletecmd.Run(t.Context(), &fake, deletecmd.Request{
 				ID: testID, Out: &out, Limit: time.Second,
 			})
 
@@ -147,7 +158,7 @@ func TestAwaitInterrupted(t *testing.T) {
 		workloadIn(workloads.WorkloadStateTerminating, nil),
 	}}
 
-	err := delete.Await(ctx, fake, testID, 0)
+	err := deletecmd.Await(ctx, fake, testID, 0)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err %v", err)
 	}
@@ -166,14 +177,14 @@ func execute(t *testing.T, address string, args ...string) (int, string) {
 
 	process.LookupEnv = func(string) (string, bool) { return "", false }
 
-	root.AddCommand(delete.NewCmdDelete(delete.Options{
+	root.AddCommand(deletecmd.NewCmdDelete(deletecmd.Options{
 		Client: func() (*sdk.Client, error) {
 			return sdk.New(sdk.Config{
 				Address: address, Socket: "", CheckPeer: nil, Timeout: 0, MaxAnswer: 0,
 			})
 		},
 		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
-	}, delete.Run))
+	}, deletecmd.Run))
 	root.SetArgs(append([]string{"delete"}, args...))
 	root.SetOut(&out)
 	root.SetErr(&out)

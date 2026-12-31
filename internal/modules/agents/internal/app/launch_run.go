@@ -102,6 +102,7 @@ func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
 				StdinContent: nil,
 			}},
 			LLMProfile: launch.LLMProfile, Credentials: nil,
+			DeleteWhenEnded: false,
 		},
 	}
 }

@@ -27,13 +27,6 @@ func NewClaims(d Deps) Claims {
 	return Claims{store: d.Store, tokens: d.CredentialTokens, notify: d.Notify}
 }
 
-// wake tells an open report of the notice's worker, after the commit.
-func (c Claims) wake(notice workloads.Notice) {
-	if c.notify != nil && notice.Number > 0 {
-		c.notify(notice)
-	}
-}
-
 // Claim gives a reserved instance to the worker that asks with its current run,
 // which alone lets that worker boot it. A claim that the worker has already made
 // gets the same receipt again, together with a stop that has come since. An instance
@@ -77,6 +70,13 @@ func (c Claims) Claim(ctx context.Context, claim workloads.Claim) (workloads.Cla
 	}
 
 	return answer, nil
+}
+
+// wake tells an open report of the notice's worker, after the commit.
+func (c Claims) wake(notice workloads.Notice) {
+	if c.notify != nil && notice.Number > 0 {
+		c.notify(notice)
+	}
 }
 
 // standingAnswer is what a repeated claim gets: the end of the instance, or its receipt.

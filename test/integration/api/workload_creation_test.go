@@ -106,6 +106,7 @@ func (workloadCreationServer) createWorkload(
 			State:           workloads.WorkloadStateWaiting,
 			Name:            nil,
 			Reason:          nil,
+			FilesLeft:       nil,
 		},
 		Headers: server.CreateWorkload201ResponseHeaders{Location: workloadLocation},
 	}, nil
@@ -286,8 +287,9 @@ func creationSpec() workloads.WorkloadSpec {
 				StdinContent: nil,
 			},
 		},
-		LlmProfile:  nil,
-		Credentials: nil,
+		LlmProfile:      nil,
+		Credentials:     nil,
+		DeleteWhenEnded: nil,
 	}
 }
 

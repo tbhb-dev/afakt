@@ -278,7 +278,10 @@ func (m *memory) Deletions(ctx context.Context, key string) ([]workloads.Deletio
 
 	for id, record := range m.workloads {
 		if record.DeletionWorkerID == key {
-			found = append(found, workloads.Deletion{WorkloadID: id, Number: record.DeletionControl})
+			found = append(
+				found,
+				workloads.Deletion{WorkloadID: id, Number: record.DeletionControl},
+			)
 		}
 	}
 

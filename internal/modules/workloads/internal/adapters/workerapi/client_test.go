@@ -11,8 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strings"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,7 +67,7 @@ func TestReport(t *testing.T) {
 	want := workloads.Answer{
 		Replaced: false, Control: 11,
 		Deletions: []workloads.Deletion{{WorkloadID: "four", Number: 9}},
-		Reserved: []workloads.Offer{{InstanceID: "two", Reservation: 8, Number: 0}},
+		Reserved:  []workloads.Offer{{InstanceID: "two", Reservation: 8, Number: 0}},
 		Stops: []workloads.Stop{
 			{
 				InstanceID:  "three",
@@ -435,6 +435,7 @@ func TestConfirmDeletion(t *testing.T) {
 		}
 
 		bodies = append(bodies, req.Method+" "+req.URL.Path+" "+string(body))
+
 		reply(t, writer, "{}")
 	})
 
@@ -443,6 +444,7 @@ func TestConfirmDeletion(t *testing.T) {
 	}
 
 	gone := client.ConfirmDeletion(t.Context(), report)
+
 	report.Left = &workloads.FilesLeft{Path: "/disk", Reason: "locked"}
 	kept := client.ConfirmDeletion(t.Context(), report)
 

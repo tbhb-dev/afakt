@@ -74,7 +74,7 @@ type server struct {
 	people *workloads.ClientWithResponses
 	worker *worker.ClientWithResponses
 	// raw sends a request on the API socket as it is.
-	raw *sdk.Client
+	raw    *sdk.Client
 	module *afaktserver.Module
 	// stop ends the module's Run, and waits for it.
 	stop     func()
@@ -272,6 +272,7 @@ func spec() workloads.WorkloadSpec {
 			Name:                      "forge",
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "demo"},
 		}}),
+		DeleteWhenEnded: nil,
 	}
 }
 

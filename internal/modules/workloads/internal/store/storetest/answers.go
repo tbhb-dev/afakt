@@ -72,10 +72,11 @@ func checkPendingStops(t *testing.T, fixture *lifecycle) {
 	must(t, err)
 
 	want := workloads.Answer{
-		Replaced: false,
-		Control:  fixture.control(ctx, t, mine),
-		Stops:    nil,
-		Reserved: nil,
+		Replaced:  false,
+		Control:   fixture.control(ctx, t, mine),
+		Stops:     nil,
+		Reserved:  nil,
+		Deletions: nil,
 	}
 	for _, stopped := range []struct {
 		instance string
@@ -122,7 +123,7 @@ func checkReplaced(t *testing.T, fixture *lifecycle, mine *testWorker) {
 
 	if !reflect.DeepEqual(
 		got,
-		workloads.Answer{Replaced: true, Control: 0, Stops: nil, Reserved: nil},
+		workloads.Answer{Replaced: true, Control: 0, Stops: nil, Reserved: nil, Deletions: nil},
 	) {
 		t.Errorf("a replaced report got %+v", got)
 	}

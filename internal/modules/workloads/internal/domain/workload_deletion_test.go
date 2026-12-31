@@ -13,6 +13,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
+// holdingWorker is the worker that claims the model's workload.
+const holdingWorker = "worker"
+
 // deletionModel is one workload, and what its worker has been told and has said.
 type deletionModel struct {
 	workload workloads.WorkloadRecord
@@ -35,7 +38,7 @@ func (m *deletionModel) release(run *rapid.T) {
 
 	holder, reserver := "", ""
 	if m.claimed {
-		holder = "worker"
+		holder = holdingWorker
 	} else if rapid.Bool().Draw(run, "a reservation") {
 		reserver = "reserver"
 	}
@@ -56,7 +59,7 @@ func (m *deletionModel) claim(*rapid.T) {
 		return
 	}
 
-	m.claimed, m.workload.WorkerID = true, "worker"
+	m.claimed, m.workload.WorkerID = true, holdingWorker
 	m.workload.State = workloads.WorkloadRunning
 }
 
@@ -70,8 +73,9 @@ func (m *deletionModel) exit(*rapid.T) {
 // confirm is a worker's word about some deletion, current, late or another's.
 func (m *deletionModel) confirm(run *rapid.T) {
 	report := workloads.DeletionReport{
-		WorkerID: rapid.SampledFrom([]string{"worker", "reserver"}).Draw(run, "from"),
+		WorkerID: rapid.SampledFrom([]string{holdingWorker, "reserver"}).Draw(run, "from"),
 		Number:   rapid.Int64Range(0, m.number+1).Draw(run, "number"),
+		Run:      1, WorkloadID: "workload", Left: nil,
 	}
 	if rapid.Bool().Draw(run, "files left") {
 		report.Left = &workloads.FilesLeft{Path: "/disk", Reason: "locked"}
@@ -124,6 +128,7 @@ func TestDeletionProperties(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		model := new(deletionModel)
 		model.workload.State = workloads.WorkloadWaiting
+
 		if rapid.Bool().Draw(run, "created to be deleted") {
 			model.workload.Spec = `{"deleteWhenEnded":true}`
 		}
@@ -134,13 +139,14 @@ func TestDeletionProperties(t *testing.T) {
 
 		for range rapid.IntRange(1, 25).Draw(run, "steps") {
 			before := model.workload
+
 			steps[rapid.IntRange(0, len(steps)-1).Draw(run, "step")](run)
 			model.check(run, before)
 
 			// Only the holder's word terminates what it holds.
 			if model.claimed && before.State != workloads.WorkloadTerminated &&
 				model.workload.State == workloads.WorkloadTerminated &&
-				before.DeletionWorkerID != "worker" {
+				before.DeletionWorkerID != holdingWorker {
 				run.Fatalf("terminated without the word of its worker: %+v", before)
 			}
 		}

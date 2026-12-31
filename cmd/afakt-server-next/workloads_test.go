@@ -372,6 +372,7 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 				},
 			},
 		}),
+		DeleteWhenEnded: nil,
 	}
 
 	created, err := client.CreateWorkloadWithResponse(t.Context(), spec)

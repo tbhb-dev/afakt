@@ -23,10 +23,14 @@ const doomedWorkload = "workload-0"
 type deleting struct {
 	*disks
 
-	mu      sync.Mutex
+	//exhaustruct:optional
+	mu sync.Mutex
+	//exhaustruct:optional
 	removed []string
-	left    *workloads.FilesLeft // What the next deletions leave.
-	fails   error
+	//exhaustruct:optional
+	left *workloads.FilesLeft // What the next deletions leave.
+	//exhaustruct:optional
+	fails error
 }
 
 func (d *deleting) Delete(_ context.Context, id string) (*workloads.FilesLeft, error) {
@@ -49,8 +53,11 @@ func (d *deleting) deletes() []string {
 type dooming struct {
 	*standInServer
 
-	mu        sync.Mutex
-	out       []workloads.Deletion
+	//exhaustruct:optional
+	mu sync.Mutex
+	//exhaustruct:optional
+	out []workloads.Deletion
+	//exhaustruct:optional
 	confirmed []workloads.DeletionReport
 }
 
@@ -157,14 +164,18 @@ func TestDeletionWaitsForTheEnd(t *testing.T) {
 
 		takes.Store(true)
 		time.Sleep(time.Minute)
-
-		got := server.confirmations()
-		if len(folders.deletes()) == 0 || len(got) != 1 || got[0].Number != 4 ||
-			got[0].Run != 1 || got[0].WorkerID != workerID || got[0].Left == nil ||
-			got[0].Left.Path != "/state/0" {
-			t.Fatalf("deleted %v, confirmed %+v", folders.deletes(), got)
-		}
+		checkConfirmed(t, folders, server)
 	})
+}
+
+func checkConfirmed(t *testing.T, folders *deleting, server *dooming) {
+	t.Helper()
+
+	got := server.confirmations()
+	if len(folders.deletes()) == 0 || len(got) != 1 || got[0].Number != 4 || got[0].Run != 1 ||
+		got[0].WorkerID != workerID || got[0].Left == nil || got[0].Left.Path != "/state/0" {
+		t.Fatalf("deleted %v, confirmed %+v", folders.deletes(), got)
+	}
 }
 
 // Safety: while a deletion can't tell that the virtual machine is gone, the
@@ -198,17 +209,17 @@ func TestFailedStartIsDiscarded(t *testing.T) {
 		want   bool
 	}{
 		"the boot failed": {func(f *workloads.Folder) {
-			f.Cause = &workloads.Cause{Reason: workloads.BootFailedReason, At: time.Unix(1, 0)}
+			f.Cause = &workloads.Cause{Reason: workloads.BootFailedReason, At: time.Unix(1, 0), Grace: 0}
 		}, true},
 		"the image failed": {func(f *workloads.Folder) {
-			f.Cause = &workloads.Cause{Reason: workloads.ImageReason, At: time.Unix(1, 0)}
+			f.Cause = &workloads.Cause{Reason: workloads.ImageReason, At: time.Unix(1, 0), Grace: 0}
 		}, true},
 		"somebody stopped it": {func(f *workloads.Folder) {
-			f.Cause = &workloads.Cause{Reason: workloads.StoppedReason, At: time.Unix(1, 0)}
+			f.Cause = &workloads.Cause{Reason: workloads.StoppedReason, At: time.Unix(1, 0), Grace: 0}
 		}, false},
 		"the command may have run": {func(f *workloads.Folder) {
 			f.Marker = true
-			f.Cause = &workloads.Cause{Reason: workloads.BootFailedReason, At: time.Unix(1, 0)}
+			f.Cause = &workloads.Cause{Reason: workloads.BootFailedReason, At: time.Unix(1, 0), Grace: 0}
 		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {

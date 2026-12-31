@@ -54,9 +54,9 @@ type fakeServer struct {
 	stoppedID   string
 	stoppedRun  string
 
-	awaited    []string
-	awaitLive  bool
-	awaitErr   error
+	awaited     []string
+	awaitLive   bool
+	awaitErr    error
 	inputErr    error
 	inputEmpty  bool
 	input       string
@@ -249,8 +249,9 @@ func fakeCreate(
 				StdinContent: spec.StdinContent,
 			},
 		},
-		LlmProfile:  nil,
-		Credentials: nil,
+		LlmProfile:      nil,
+		Credentials:     nil,
+		DeleteWhenEnded: nil,
 	})
 	if err != nil {
 		return nil, serverfailure.ServerError(err)
@@ -348,6 +349,7 @@ func baseRequest(fake *fakeServer, out, errOut, errs io.Writer) run.Request {
 			Command:     []string{"/bin/agent"},
 
 			StdinContent: nil,
+			Remove:       false,
 		},
 		Input:        nil,
 		Ops:          fakeOps(fake),
@@ -646,20 +648,20 @@ func TestRunStopOnReadInstanceError(t *testing.T) {
 	}
 }
 
-// With --rm, every end waits for the deletion, and keeps the command's status.
-func TestRunAwaitsDeletion(t *testing.T) {
-	t.Parallel()
+// removeCase is one end of a run, with what has to follow.
+type removeCase struct {
+	name    string
+	remove  bool
+	set     func(*fakeServer, context.CancelFunc)
+	code    int
+	awaited int
+	warns   bool
+}
 
-	const left = "files are left"
+const filesStay = "files are left"
 
-	for _, test := range []struct {
-		name    string
-		remove  bool
-		set     func(*fakeServer, context.CancelFunc)
-		code    int
-		awaited int
-		warns   bool
-	}{
+func removeCases() []removeCase {
+	return []removeCase{
 		{name: "kept", remove: false, set: nil, code: 0, awaited: 0, warns: false},
 		{name: "succeeded", remove: true, set: nil, code: 0, awaited: 1, warns: false},
 		{
@@ -668,7 +670,7 @@ func TestRunAwaitsDeletion(t *testing.T) {
 				fake.instances = []*workloads.WorkloadInstance{
 					endedInstance(workloads.WorkloadInstanceOutcomeFailed, 7, ""),
 				}
-				fake.awaitErr = cli.NewCodeError("failure", left)
+				fake.awaitErr = cli.NewCodeError("failure", filesStay)
 			},
 			code: 7, awaited: 1, warns: true,
 		},
@@ -686,35 +688,47 @@ func TestRunAwaitsDeletion(t *testing.T) {
 			},
 			code: 125, awaited: 0, warns: false,
 		},
-	} {
+	}
+}
+
+// With --rm, every end waits for the deletion, and keeps the command's status.
+func TestRunAwaitsDeletion(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range removeCases() {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-
-			var stdout, stderr, errs strings.Builder
-
-			fake := newFakeServer()
-			if test.set != nil {
-				test.set(fake, cancel)
-			}
-
-			request := baseRequest(fake, &stdout, &stderr, &errs)
-			request.Spec.Remove = test.remove
-
-			err := run.Run(ctx, fake, request)
-			code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
-
-			if code != test.code || len(fake.awaited) != test.awaited ||
-				test.awaited > 0 && !fake.awaitLive {
-				t.Errorf("code %d, awaited %v, live %t, errs %q",
-					code, fake.awaited, fake.awaitLive, errs.String())
-			}
-
-			if test.warns != strings.Contains(errs.String(), "warning: "+left) {
-				t.Errorf("errs %q", errs.String())
-			}
+			checkRemoveCase(t, test)
 		})
+	}
+}
+
+func checkRemoveCase(t *testing.T, test removeCase) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var stdout, stderr, errs strings.Builder
+
+	fake := newFakeServer()
+	if test.set != nil {
+		test.set(fake, cancel)
+	}
+
+	request := baseRequest(fake, &stdout, &stderr, &errs)
+	request.Spec.Remove = test.remove
+
+	err := run.Run(ctx, fake, request)
+	code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+	if code != test.code || len(fake.awaited) != test.awaited ||
+		test.awaited > 0 && !fake.awaitLive {
+		t.Errorf("code %d, awaited %v, live %t, errs %q",
+			code, fake.awaited, fake.awaitLive, errs.String())
+	}
+
+	if test.warns != strings.Contains(errs.String(), "warning: "+filesStay) {
+		t.Errorf("errs %q", errs.String())
 	}
 }

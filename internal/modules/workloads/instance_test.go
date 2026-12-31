@@ -277,10 +277,11 @@ func TestNewSince(t *testing.T) {
 
 	known.Number = 2
 	answer := workloads.Answer{
-		Replaced: false,
-		Control:  2,
-		Stops:    []workloads.Stop{unknown, known},
-		Reserved: nil,
+		Replaced:  false,
+		Control:   2,
+		Stops:     []workloads.Stop{unknown, known},
+		Reserved:  nil,
+		Deletions: nil,
 	}
 
 	if !answer.NewSince(0) || !answer.NewSince(1) || answer.NewSince(2) {
@@ -288,10 +289,11 @@ func TestNewSince(t *testing.T) {
 	}
 
 	offered := workloads.Answer{
-		Replaced: false,
-		Control:  2,
-		Stops:    nil,
-		Reserved: []workloads.Offer{{InstanceID: "s", Reservation: 1, Number: 2}},
+		Replaced:  false,
+		Control:   2,
+		Stops:     nil,
+		Reserved:  []workloads.Offer{{InstanceID: "s", Reservation: 1, Number: 2}},
+		Deletions: nil,
 	}
 	if !offered.NewSince(1) || offered.NewSince(2) {
 		t.Error("wrong answer about new reserved offers")
@@ -516,13 +518,13 @@ func TestFailedToStart(t *testing.T) {
 		change func(*workloads.Folder)
 		want   bool
 	}{
-		"nothing to say":   {func(*workloads.Folder) {}, true},
-		"the boot failed":  {func(f *workloads.Folder) { f.Cause = cause(workloads.BootFailedReason) }, true},
-		"the image failed": {func(f *workloads.Folder) { f.Cause = cause(workloads.ImageReason) }, true},
-		"stopped":          {func(f *workloads.Folder) { f.Cause = cause(workloads.StoppedReason) }, false},
-		"a marker":         {func(f *workloads.Folder) { f.Marker = true }, false},
-		"a recorded end":   {func(f *workloads.Folder) { f.ExitCode = new(1); f.FinishedAt = time.Unix(2, 0) }, false},
-		"waits":            {func(f *workloads.Folder) { f.Unclaimed = true }, false},
+		"nothing to say":      {func(*workloads.Folder) {}, true},
+		"the boot failed":     {func(f *workloads.Folder) { f.Cause = cause(workloads.BootFailedReason) }, true},
+		"the image failed":    {func(f *workloads.Folder) { f.Cause = cause(workloads.ImageReason) }, true},
+		"somebody stopped it": {func(f *workloads.Folder) { f.Cause = cause(workloads.StoppedReason) }, false},
+		"a marker":            {func(f *workloads.Folder) { f.Marker = true }, false},
+		"a recorded end":      {func(f *workloads.Folder) { f.ExitCode = new(1); f.FinishedAt = time.Unix(2, 0) }, false},
+		"waits":               {func(f *workloads.Folder) { f.Unclaimed = true }, false},
 	} {
 		var folder workloads.Folder
 
