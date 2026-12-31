@@ -71,6 +71,9 @@ type TaskCalls interface {
 // MachineCalls are the calls on the guest as a whole, and the closing of a program's connection.
 type MachineCalls interface {
 	HealthWithResponse(ctx context.Context, editors ...RequestEditorFn) (*HealthResponse, error)
+	HydrateWorkspaceWithResponse(
+		ctx context.Context, body Hydrate, editors ...RequestEditorFn,
+	) (*HydrateWorkspaceResponse, error)
 	SyncClockWithResponse(
 		ctx context.Context,
 		body Clock,

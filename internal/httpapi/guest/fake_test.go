@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -413,6 +414,27 @@ func (f *fakeGuest) Cancel(id string) {
 	defer f.mu.Unlock()
 
 	f.canceled = append(f.canceled, id)
+}
+
+func (f *fakeGuest) Hydrate(
+	ctx context.Context, request workloads.GuestHydration,
+) (workloads.WorkspaceStatus, error) {
+	repository := ""
+	if request.Git != nil {
+		repository = " " + request.Git.Repository
+	}
+
+	err := f.note("hydrate" + repository)
+	if err == nil {
+		err = f.wait(ctx)
+	}
+
+	var status workloads.WorkspaceStatus
+	if request.Git != nil {
+		status.Commit, status.Branch = strings.Repeat("a", 40), request.Git.Branch
+	}
+
+	return status, err
 }
 
 func (f *fakeGuest) Diff(

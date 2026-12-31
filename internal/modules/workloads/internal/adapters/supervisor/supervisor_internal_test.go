@@ -160,6 +160,12 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, instance.Receipt)
+
+	// An empty workspace takes no call, so an image without it boots too.
+	if len(fixture.guest.hydrated) != 0 {
+		t.Error("the guest was asked to hydrate an empty workspace")
+	}
+
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -263,6 +269,105 @@ func TestSuperviseRefusesStart(t *testing.T) {
 	}
 }
 
+// The guest hydrates the workspace before the container, and the server hears
+// what it started with.
+func TestSuperviseWithRepository(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Receipt.Workspace = &workloads.JobWorkspace{Git: &workloads.JobGit{
+		Repository: "https://example.test/widgets.git", Ref: "v1", Branch: "agent/fix",
+		CreateBranch: true,
+	}}
+	fixture.guest.workspace = workloads.WorkspaceStatus{
+		Commit: strings.Repeat("a", 40), Branch: "agent/fix",
+	}
+
+	booted, err := fixture.supervisor.Supervise(ctx, instance)
+	if err != nil || booted == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(booted.Close)
+
+	verifyHydration(t, receive(ctx, t, fixture.guest.hydrated), *instance.Receipt.Workspace.Git)
+	verifyRecord(t, receive(ctx, t, fixture.recorded), fixture.guest.workspace.Commit)
+}
+
+// verifyHydration checks what the guest was asked to put into the workspace.
+func verifyHydration(t *testing.T, asked *workloads.GuestHydration, wanted workloads.JobGit) {
+	t.Helper()
+
+	if asked == nil || asked.Git == nil || *asked.Git != wanted || asked.UID != 1000 ||
+		asked.GID != 1000 || !slices.Contains(asked.Names, egress.ModelName) {
+		t.Fatalf("the guest was asked for %+v", asked)
+	}
+}
+
+// verifyRecord checks what the server heard of the workspace.
+func verifyRecord(t *testing.T, recorded *string, commit string) {
+	t.Helper()
+
+	if recorded == nil {
+		t.Fatal("the server heard of no workspace")
+
+		return
+	}
+
+	for _, want := range []string{
+		`"commit":"` + commit + `"`, `"branch":"agent/fix"`, `"id":"worker-1"`, `"run":13`,
+		`"reservation":31`,
+	} {
+		if !strings.Contains(*recorded, want) {
+			t.Errorf("the record %s lacks %s", *recorded, want)
+		}
+	}
+}
+
+// Safety: a workspace that didn't get its files starts no container.
+func TestSuperviseRefusedRepository(t *testing.T) {
+	t.Parallel()
+
+	for reason, want := range map[string]string{
+		"repository_refused": workloads.RepositoryRefusedReason,
+		"ref_not_found":      workloads.RefNotFoundReason,
+		"branch_not_found":   workloads.BranchNotFoundReason,
+		"commit_not_found":   workloads.CommitNotFoundReason,
+		"workspace_full":     workloads.WorkspaceFullReason,
+	} {
+		t.Run(reason, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, fixture := newWorld(t, realProxy)
+			instance := fixture.instance(ctx, http.StatusOK)
+			instance.Receipt.Workspace = &workloads.JobWorkspace{Git: &workloads.JobGit{
+				Repository: "https://example.test/widgets.git", Ref: "", Branch: "",
+				CreateBranch: false,
+			}}
+			fixture.guest.refusal = &workloads.GuestError{
+				Kind: workloads.GuestFailedPrecondition, Reason: reason, Err: errFixtureSite,
+			}
+
+			booted, err := fixture.supervisor.Supervise(ctx, instance)
+			if booted != nil {
+				t.Cleanup(booted.Close)
+			}
+
+			refused, found := errors.AsType[*workloads.WorkspaceError](err)
+			if booted != nil || !found || refused.Reason != want {
+				t.Fatalf("Supervise = %v, want the reason %s", err, want)
+			}
+
+			if len(fixture.guest.created) != 0 || len(fixture.recorded) != 0 {
+				t.Error("a refused workspace got a container or a record")
+			}
+		})
+	}
+}
+
 func TestReceiptDeadlineWithoutServer(t *testing.T) {
 	t.Parallel()
 
@@ -307,6 +412,7 @@ type world struct {
 	guest      *testGuest
 	host       guestclient.Identity
 	peer       guestapi.Identity
+	recorded   chan string // the bodies of the records of a workspace
 }
 
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
@@ -344,9 +450,13 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			input:       new(testInput),
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
+			workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
+			refusal:     nil,
+			hydrated:    make(chan workloads.GuestHydration, 1),
 		},
-		host: guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		peer: guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
+		recorded: make(chan string, 1),
+		host:     guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
+		peer:     guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
 	}
 }
 
@@ -397,6 +507,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			LLMProfile: testProfile,
 
 			StdinContent: nil,
+			Workspace:    nil,
 		},
 		ServerSocket: server.Addr().String(),
 	}
@@ -441,6 +552,17 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 		switch request.URL.Path {
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
+		case "/v1/workload-instances/instance-1/workspace":
+			body, err := io.ReadAll(request.Body)
+			if err != nil || request.Method != http.MethodPost {
+				writer.WriteHeader(http.StatusBadRequest)
+
+				return
+			}
+
+			fixture.recorded <- string(body)
+
+			writer.WriteHeader(http.StatusNoContent)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
@@ -585,6 +707,19 @@ type testGuest struct {
 	input       *testInput
 	connections chan *testConnection
 	accepted    chan *testConnection
+
+	// What the guest answers to workspace.hydrate, and what it was asked.
+	workspace workloads.WorkspaceStatus
+	refusal   error
+	hydrated  chan workloads.GuestHydration
+}
+
+func (g *testGuest) Hydrate(
+	_ context.Context, request workloads.GuestHydration,
+) (workloads.WorkspaceStatus, error) {
+	g.hydrated <- request
+
+	return g.workspace, g.refusal
 }
 
 func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {

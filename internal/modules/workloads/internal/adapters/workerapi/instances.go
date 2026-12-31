@@ -132,6 +132,7 @@ func readReceipt(wire worker.InstanceClaimReceipt) (workloads.Receipt, error) {
 		Deadline: deadline, ExpiresAt: expires, Stopped: wire.Stopped,
 		Command: wire.Command, LLMProfile: value(wire.LlmProfile),
 		StdinContent: readContent(wire.StdinContent),
+		Workspace: readWorkspace(wire.Workspace),
 	}, nil
 }
 
@@ -141,6 +142,17 @@ func readContent(ref *worker.WorkloadContentRef) *workloads.ContentRef {
 	}
 
 	return &workloads.ContentRef{ID: ref.Id, Size: int64(ref.Size), Digest: ref.Digest}
+}
+
+func readWorkspace(wire *worker.WorkloadWorkspace) *workloads.JobWorkspace {
+	if wire == nil {
+		return nil
+	}
+
+	return &workloads.JobWorkspace{Git: &workloads.JobGit{
+		Repository: wire.Git.Repository, Ref: value(wire.Git.Ref), Branch: value(wire.Git.Branch),
+		CreateBranch: wire.Git.CreateBranch != nil && *wire.Git.CreateBranch,
+	}}
 }
 
 func value(text *string) string {
