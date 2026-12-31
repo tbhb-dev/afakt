@@ -58,6 +58,7 @@ go_test(
         "identityworld_internal_test.go",
         "input_internal_test.go",
         "lifetime_internal_test.go",
+        "live_server_internal_test.go",
         "messages_internal_test.go",
         "output_internal_test.go",
         "port_internal_test.go",
