@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+put:
+  operationId: replaceContainerInput
+  summary: Give the main container its whole standard input.
+  description: >-
+    The proxy writes the body to the main process's input, and then ends that input. A process that doesn't get all of
+    it never sees the end. The answer comes once the guest has taken everything.
+  requestBody:
+    required: true
+    description: The whole input, of at most 8 MiB.
+    content:
+      application/octet-stream:
+        schema: {type: string, format: binary}
+  responses:
+    '204':
+      description: The process has its whole input, and its end.
+    default:
+      description: The guest didn't take all of it.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Refusal.yaml}
+  x-afakt-audit:
+    records: []
+    why: The input is a part of the workload that the worker's record already has.

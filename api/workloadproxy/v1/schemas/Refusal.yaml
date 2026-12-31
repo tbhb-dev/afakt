@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Why an order didn't get done. The reason and the message can be the guest's words.
+type: object
+additionalProperties: false
+required: [kind, reason, message]
+properties:
+  kind:
+    description: What the supervisor can act on.
+    type: string
+    enum:
+      - internal
+      - invalid
+      - notFound
+      - alreadyExists
+      - failedPrecondition
+      - resourceExhausted
+      - deadlineExceeded
+      - unavailable
+      - canceled
+  reason: {description: A stable name for the cause., type: string, maxLength: 256}
+  message: {description: Text for people., type: string, maxLength: 1024}

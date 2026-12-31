@@ -19,10 +19,13 @@ import (
 	"testing"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/httpapi/guest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -64,6 +67,20 @@ func TestKilledProxyEndsSession(t *testing.T) {
 
 	if sessionState.Err() == nil {
 		t.Fatal("the supervisor treated proxy death as a successful command")
+	}
+
+	// An order after the proxy's end says that the guest is lost, and one that its caller gave up says so.
+	_, err = sessionState.Health(ctx, guestv1.HealthParams{UnderscoreMeta: nil})
+	if !errors.Is(err, control.ErrGuestLost) {
+		t.Errorf("an order without a proxy got %v", err)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+
+	_, err = sessionState.Health(canceled, guestv1.HealthParams{UnderscoreMeta: nil})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("a canceled order got %v", err)
 	}
 }
 
@@ -228,11 +245,30 @@ func fixtureParent(t *testing.T, dir, proxy string) {
 	}
 }
 
+// signInThrough passes the guest's socket to the fixture proxy, and waits for the proxy to report the sign-in.
+func signInThrough(
+	ctx context.Context, guests net.Conn, socket *os.File, control net.Conn,
+) error {
+	err := sockets.Pass(guests, socket)
+	if err != nil {
+		return err
+	}
+
+	orders, err := openOrders(ctx, control)
+	if err != nil {
+		return err
+	}
+
+	_, _, err = signedIn(ctx, orders, time.After(testLimit))
+
+	return err
+}
+
 func runFixtureParent() error {
 	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
 	defer cancel()
 
-	socket := os.NewFile(handover.GuestDescriptor, "guest")
+	socket := os.NewFile(handover.GuestsDescriptor, "guest")
 	if socket == nil {
 		return errFixtureSocket
 	}
@@ -250,14 +286,26 @@ func runFixtureParent() error {
 	defer func() { _ = control.Close() }()
 	defer func() { _ = child.Close() }()
 
+	guests, passed, err := proxyproc.SocketPair()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = guests.Close() }()
+	defer func() { _ = passed.Close() }()
+
 	cmd := exec.CommandContext(ctx, "./"+proxyFixtureName)
 
-	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{socket, child}
+	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{passed, child}
 	if os.Getenv(proxyLifetimeMode) == "with parent-death enabled" {
 		proxyproc.KillWithParent(cmd)
 	}
 
-	proxy, _, err := launchProxy(cmd, control, document)
+	proxy, err := launchProxy(cmd, control, document)
+	if err != nil {
+		return err
+	}
+
+	err = signInThrough(ctx, guests, socket, control)
 	if err != nil {
 		return err
 	}
@@ -278,7 +326,7 @@ func TestSuperviseImageCommand(t *testing.T) {
 	ctx, fixture := newWorld(t, realProxy)
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Receipt.Command = []string{}
-	instance.Create.Args = new([]string{"/usr/bin/image-default"})
+	instance.Create.Args = []string{"/usr/bin/image-default"}
 
 	booted, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || booted == nil {

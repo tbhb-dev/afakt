@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  The main container of a workload. It has no terminal, and it ends with its command.
+type: object
+additionalProperties: false
+required: [name, disk, digest, user, execLandlock, stdin]
+properties:
+  name: {description: The container's name., type: string, maxLength: 63}
+  disk: {description: The name of the attached disk that holds the image., type: string, maxLength: 14}
+  digest: {description: The content digest of the image., type: string, maxLength: 71}
+  names:
+    description: Names to give synthetic addresses before the container starts.
+    type: array
+    maxItems: 64
+    items: {description: A host name., type: string, maxLength: 253}
+  args:
+    description: The main process's whole argument list.
+    type: array
+    maxItems: 4096
+    items: {description: One argument., type: string, maxLength: 65536}
+  workingDir: {description: The folder that the process starts in., type: string, maxLength: 4096}
+  imageEnv:
+    description: The image's variables.
+    type: array
+    maxItems: 256
+    items: {description: NAME=value., type: string, maxLength: 32768}
+  env:
+    description: The workload's variables.
+    type: array
+    maxItems: 256
+    items: {description: NAME=value., type: string, maxLength: 32768}
+  stdin: {description: Whether the main process has an input., type: boolean}
+  user: {description: USER or USER:GROUP for the main process., type: string, maxLength: 128}
+  mainLandlock: {description: The file rules of the main process., type: string, enum: [none, launch, wide]}
+  execLandlock: {description: The file rules of each command., type: string, enum: [none, launch, wide]}
+  caCertificate:
+    description: The certificate of the workload's own authority in PEM.
+    type: string
+    maxLength: 8192

@@ -3,6 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
 
 repo_files()
 
@@ -31,6 +32,16 @@ go_binary(
     }),
     visibility = ["//visibility:public"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# The supervisor reads nothing from a guest (RFC 0019), so it links no code that does.
+linked_test(
+    name = "deps_test",
+    binary = ":afakt-workload-next",
+    forbidden_prefixes = [
+        "go.tbhb.dev/afakt/internal/guestclient",
+        "go.tbhb.dev/afakt/internal/httpapi/guest",
+    ],
 )
 
 genrule(

@@ -547,7 +547,7 @@ func TestStopStaleProcessRecord(t *testing.T) {
 	requireUnixFixture(t)
 
 	provider, instance := claimedInstance(t, time.Time{})
-	provider.Sockets = t.TempDir()
+	provider.Sockets = shortDir(t)
 
 	hold(t, instance.Dir)
 
@@ -618,6 +618,20 @@ func TestSignalKeyMismatch(t *testing.T) {
 	assertCatAlive(t, cmd, stdin, out)
 }
 
+// shortDir is a new folder whose sockets fit a path on macOS. Those of t.TempDir are too long there.
+func shortDir(t *testing.T) string {
+	t.Helper()
+
+	dir, err := os.MkdirTemp("/tmp", "afakt-")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
+}
+
 func TestStopControlReplies(t *testing.T) {
 	t.Parallel()
 	requireUnixFixture(t)
@@ -631,7 +645,7 @@ func checkRefusedKill(t *testing.T) {
 	t.Parallel()
 
 	cmd, stdin, out := spawnCat(t)
-	dir := t.TempDir()
+	dir := shortDir(t)
 
 	var plan boot
 
@@ -660,7 +674,7 @@ func checkRefusedKill(t *testing.T) {
 func checkUnconfirmedShutdown(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := shortDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 
@@ -679,7 +693,7 @@ func checkUnconfirmedShutdown(t *testing.T) {
 func checkAcknowledgedKill(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := shortDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 
