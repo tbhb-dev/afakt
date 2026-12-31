@@ -46,7 +46,7 @@ func (s *Store) AddJoinedWorker(
 	// Without a target, it takes a repeated name and a repeated key alike.
 	const insert = "INSERT INTO workers (id,name,revision,is_unschedulable,user_labels," +
 		reportFields + ",lasting_public_key) VALUES ($1,$2,1,false,'{}'," + reportValues +
-		",$18) ON CONFLICT DO NOTHING RETURNING id"
+		",$19) ON CONFLICT DO NOTHING RETURNING id"
 
 	err = s.writeOne(ctx, sql.ErrNoRows, insert, append(args, key)...)
 

@@ -19,6 +19,10 @@ const (
 	ReadyUnknown = "unknown"
 )
 
+// HyperVGroup is the isolation level of a worker whose account controls every virtual
+// machine on its computer. A worker with the isolation that afakt gives by default has none.
+const HyperVGroup = "Hyper-V group"
+
 // The reasons that the server gives. A worker's own reason comes from its report.
 const (
 	NoReports       = "NoReports"
@@ -96,11 +100,13 @@ type Worker struct {
 type Report struct {
 	ID, Name, Version            string
 	OS, Architecture, Hypervisor string
-	Run                          int64
-	Sequence                     int
-	Capacity, Allocatable        WorkerResources
-	OverheadMemoryBytes          int64
-	NotReadyReason               string
+	// IsolationLevel is empty unless the isolation is weaker than afakt gives by default.
+	IsolationLevel        string
+	Run                   int64
+	Sequence              int
+	Capacity, Allocatable WorkerResources
+	OverheadMemoryBytes   int64
+	NotReadyReason        string
 	// Instances has the instances on the worker, and Complete says that it has all of them.
 	Instances []InstanceReport
 	Complete  bool
