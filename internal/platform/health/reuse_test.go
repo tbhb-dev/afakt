@@ -274,9 +274,14 @@ func replay(t *testing.T, gaps, takes []time.Duration) []string {
 
 	group.Wait()
 	time.Sleep(time.Minute) // Every check returns.
+	synctest.Wait()
 
-	if runs != want.runs {
-		differs("%d runs, want %d", runs, want.runs)
+	mutex.Lock()
+	gotRuns := runs
+	mutex.Unlock()
+
+	if gotRuns != want.runs {
+		differs("%d runs, want %d", gotRuns, want.runs)
 	}
 
 	return wrong

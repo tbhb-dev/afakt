@@ -44,6 +44,8 @@ const (
 	markUTF8   = "\xef\xbb\xbf"
 	markLittle = "\xff\xfe" // UTF-16.
 	markBig    = "\xfe\xff" // UTF-16.
+
+	unitSize = 2 // The bytes of a unit of UTF-16.
 )
 
 var (
@@ -74,11 +76,11 @@ type Options struct {
 	// Connect finds the worker of dataDir, or of the environment if it's empty.
 	Connect func(dataDir string) (Worker, error)
 	// Ask shows text at the person's terminal and asks the question there.
-	Ask            func(ctx context.Context, text, question string) (bool, error)
+	Ask            func(ctx context.Context, mode cli.OutputMode, text, question string) (bool, error)
 	Stdin          io.Reader
 	Hostname       func() (string, error)
 	FolderVariable string
-	// Process and Output say in which format an error is written.
+	// Process and Output say in which format an error is written, and whether to ask.
 	Process cli.Process
 	Output  *cli.OutputFlags
 }
@@ -91,8 +93,8 @@ type Request struct {
 	Name      string // The worker's name, or empty for the computer's.
 	DataDir   string
 	Yes       bool
+	Mode      cli.OutputMode
 	Out       io.Writer
-	Err       io.Writer
 }
 
 // Runner joins a server.
@@ -116,47 +118,6 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 		"Exit status: 0 on success or help, 1 on failure or without a yes, 2 on an interrupt."
 	cmd.Example = "  afakt worker join - < token.txt\n" +
 		"  afakt worker join --token-file token.txt --name studio"
-	addInput(cmd, &request, opts.FolderVariable)
-
-	cmd.RunE = func(command *cobra.Command, args []string) error {
-		// Before anything is read or sent, so that wrong output flags stop the command.
-		mode, err := opts.Process.ReadOutput(opts.Output, command.OutOrStdout())
-		if err != nil {
-			return cli.FlagErrorFunc(command, err)
-		}
-
-		request.FromStdin = len(args) == 1
-		ways := 0
-
-		for _, given := range []bool{
-			request.FromStdin, command.Flags().Changed("token"),
-			command.Flags().Changed("token-file"),
-		} {
-			if given {
-				ways++
-			}
-		}
-
-		if ways != 1 {
-			return cli.FlagErrorFunc(command, errOneSource)
-		}
-
-		request.Out, request.Err = command.OutOrStdout(), command.ErrOrStderr()
-
-		err = run(command.Context(), opts, request)
-		if err != nil {
-			return &cli.ModeError{Err: err, Mode: mode.OutputMode}
-		}
-
-		return nil
-	}
-
-	return cmd
-}
-
-// addInput registers what a person can say on the command line, and how a mistake
-// in it is refused.
-func addInput(cmd *cobra.Command, request *Request, folderVariable string) {
 	cmd.Args = func(command *cobra.Command, args []string) error {
 		// Never the argument itself, which can be the string.
 		if len(args) > 1 || len(args) == 1 && args[0] != "-" {
@@ -175,7 +136,50 @@ func addInput(cmd *cobra.Command, request *Request, folderVariable string) {
 	flags.StringVar(&request.Name, "name", "", "The worker's name (default the computer's)")
 	flags.BoolVar(&request.Yes, "yes", false, "Join without asking")
 	flags.StringVar(&request.DataDir, "data-dir", "",
-		"Absolute folder of the running worker ("+folderVariable+")")
+		"Absolute folder of the running worker ("+opts.FolderVariable+")")
+
+	cmd.RunE = runE(opts, run, &request)
+
+	return cmd
+}
+
+// runE finds where the string is, settles the output mode, and then runs run.
+func runE(opts Options, run Runner, request *Request) func(*cobra.Command, []string) error {
+	return func(command *cobra.Command, args []string) error {
+		request.FromStdin = len(args) == 1
+		ways := 0
+
+		for _, given := range []bool{
+			request.FromStdin, command.Flags().Changed("token"),
+			command.Flags().Changed("token-file"),
+		} {
+			if given {
+				ways++
+			}
+		}
+
+		// Before the mode gets settled, because the program settles it for a usage error.
+		if ways != 1 {
+			return cli.FlagErrorFunc(command, errOneSource)
+		}
+
+		// Before anything is read or sent, so that wrong output flags stop the command.
+		// As for a terminal, so that only a format that somebody asked for isn't human:
+		// the question also comes while standard output goes to a file.
+		mode, err := opts.Output.Mode(opts.Process.Getenv, true)
+		if err != nil {
+			return cli.FlagErrorFunc(command, err)
+		}
+
+		request.Mode, request.Out = mode, command.OutOrStdout()
+
+		err = run(command.Context(), opts, *request)
+		if err != nil {
+			return &cli.ModeError{Err: err, Mode: mode}
+		}
+
+		return nil
+	}
 }
 
 var joinString = regexp.MustCompile(`afakt_wt_[A-Za-z0-9_-]+`)
@@ -223,10 +227,7 @@ func Run(ctx context.Context, opts Options, request Request) error {
 
 	_, err = worker.Join(ctx, text, name)
 	if cli.Interrupted(err) {
-		_, _ = fmt.Fprintln(request.Err, "The worker goes on with the join. Run the command "+
-			"again later to see if it has joined.")
-
-		return err
+		return &goingOnError{cause: err}
 	}
 
 	if err != nil {
@@ -269,9 +270,6 @@ func read(opts Options, request Request) (string, error) {
 }
 
 // unmarked returns the text of data, without the white space around it. Windows
-// unitBytes is the size of one unit of UTF-16.
-const unitBytes = 2
-
 // PowerShell 5.1 writes files with a byte order mark, and with > in UTF-16. The mark goes,
 // and UTF-16 becomes UTF-8. Text without a mark stays as it is.
 func unmarked(data []byte) (string, error) {
@@ -287,15 +285,15 @@ func unmarked(data []byte) (string, error) {
 	}
 
 	data = data[len(markLittle):]
-	units := make([]uint16, len(data)/unitBytes)
+	units := make([]uint16, len(data)/unitSize)
 
 	for i := range units {
-		units[i] = order.Uint16(data[unitBytes*i:])
+		units[i] = order.Uint16(data[unitSize*i:])
 	}
 
 	// Decode puts [utf8.RuneError] for half of a pair, and no string has that.
 	chars := utf16.Decode(units)
-	if len(data)%2 != 0 || slices.Contains(chars, utf8.RuneError) {
+	if len(data)%unitSize != 0 || slices.Contains(chars, utf8.RuneError) {
 		return "", cli.NewCodeError("invalid-join-string", "The string starts as UTF-16 "+
 			"and isn't. Copy the whole command that the server printed.")
 	}
@@ -358,8 +356,8 @@ func agree(
 		return errors.Join(err)
 	}
 
-	yes, err := opts.Ask(ctx, server+"\nThis server can then run virtual machines on this "+
-		"computer and use its network.\n", "Join it?")
+	yes, err := opts.Ask(ctx, request.Mode, server+"\nThis server can then run virtual "+
+		"machines on this computer and use its network.\n", "Join it?")
 
 	switch {
 	case errors.Is(err, cliprompt.ErrInteractiveRequired):
@@ -375,6 +373,17 @@ func agree(
 
 	return nil
 }
+
+// goingOnError is an interrupt while the worker joins. Its message says that the worker
+// goes on, so that the one diagnostic has it, also as JSON.
+type goingOnError struct{ cause error }
+
+func (*goingOnError) Error() string {
+	return "The worker goes on with the join. Run the command again later to see if it " +
+		"has joined."
+}
+
+func (e *goingOnError) Unwrap() error { return e.cause }
 
 // failed says why the worker didn't join, and what to do about it.
 func failed(err error, name string) error {

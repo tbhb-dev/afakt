@@ -16,13 +16,10 @@ import (
 // ask shows text at the person's terminal, and asks the question there. Standard input
 // can have something else, such as the string of a join. Only y answers yes. Without a
 // person who can answer, it fails with [cliprompt.ErrInteractiveRequired] and shows
-// nothing.
-func (o Options) ask(ctx context.Context, text, question string) (bool, error) {
-	mode, err := o.Output.Mode(o.Process.Getenv, true)
-	if err != nil {
-		return false, errors.Join(err)
-	}
-
+// nothing. The mode is the command's, resolved as for a terminal.
+func (o Options) ask(
+	ctx context.Context, mode cli.OutputMode, text, question string,
+) (bool, error) {
 	if mode.Agent || mode.Format != cli.ModeHuman || o.Process.Getenv("CI") != "" {
 		return false, cliprompt.ErrInteractiveRequired
 	}

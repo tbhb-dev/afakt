@@ -80,7 +80,7 @@ go_test(
     ],
 )
 
-# Apart from the others, which can't run on Windows.
+# One test of afakt-next_test, also on its own.
 go_test(
     name = "ownworker_test",
     srcs = ["ownworker_test.go"],

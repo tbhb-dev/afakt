@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,14 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 )
+
+// useGit is the repository of the workload's workspace.
+func useGit() workloads.JobGit {
+	return workloads.JobGit{
+		Repository: "https://example.test/widgets.git", Ref: "v1", Branch: "agent/fix",
+		CreateBranch: true,
+	}
+}
 
 const (
 	useProject = "project_01kc000000e008000000000001"
@@ -81,6 +90,7 @@ func createOn(
 	wait, err := reports.Report(ctx, report)
 	noError(t, err)
 
+	git := useGit()
 	request := workloads.CreateWorkloadRequest{
 		ProjectID: useProject, Name: "demo", RequestKey: "key", TTL: time.Hour,
 		Spec: workloads.JobSpec{
@@ -90,6 +100,7 @@ func createOn(
 				Command: []string{"claude", "--print", "hello"}, StdinContent: nil,
 			}},
 			LLMProfile: "claude-code:primary",
+			Workspace:  &workloads.JobWorkspace{Git: &git},
 			Credentials: []workloads.CredentialReference{
 				{
 					Name: "forge",
@@ -156,9 +167,11 @@ func TestOrdinaryUse(t *testing.T) {
 		Reservation: 1,
 	}
 	claimAndReadCredentials(t, claims, claim, created)
+	recordWorkspace(t, claims, claim)
 
 	record, err := server.Record(ctx, useProject, created.WorkloadID)
 	noError(t, err)
+	checkStatus(t, record)
 	t.Logf("claimed: workload %s is %s", record.Name, record.State)
 
 	size := writeAndRead(t, server, created)
@@ -225,6 +238,8 @@ func claimAndReadCredentials(
 		t.Fatalf("unexpected claim receipt: %+v", answer.Receipt)
 	}
 
+	checkRepository(t, answer.Receipt)
+
 	credentials, err := claims.Credentials(ctx, claim)
 	noError(t, err)
 
@@ -264,4 +279,45 @@ func writeAndRead(t *testing.T, server *storetest.Server, created workloads.Crea
 	t.Logf("output: %q", read.Data)
 
 	return int64(len(data))
+}
+
+func firstStatus() workloads.WorkspaceStatus {
+	return workloads.WorkspaceStatus{Commit: strings.Repeat("a", 40), Branch: "agent/fix"}
+}
+
+// recordWorkspace says twice what the workspace started with, as a later instance
+// would, and only the first answer stays. Another run of the worker is refused.
+func recordWorkspace(t *testing.T, claims app.Claims, claim workloads.Claim) {
+	t.Helper()
+
+	noError(t, claims.RecordWorkspace(t.Context(), claim, firstStatus()))
+	noError(t, claims.RecordWorkspace(t.Context(), claim, workloads.WorkspaceStatus{
+		Commit: strings.Repeat("b", 40), Branch: "",
+	}))
+
+	claim.Run++
+
+	err := claims.RecordWorkspace(t.Context(), claim, firstStatus())
+	if !errors.Is(err, workloads.ErrClaimRefused) {
+		t.Errorf("another run recorded a workspace: %v", err)
+	}
+}
+
+// checkRepository checks that a receipt has the repository of the workspace.
+func checkRepository(t *testing.T, receipt workloads.Receipt) {
+	t.Helper()
+
+	workspace := receipt.Workspace
+	if workspace == nil || workspace.Git == nil || *workspace.Git != useGit() {
+		t.Fatalf("the receipt has the workspace %+v", workspace)
+	}
+}
+
+// checkStatus checks that the workload has the first answer about its workspace.
+func checkStatus(t *testing.T, record workloads.WorkloadRecord) {
+	t.Helper()
+
+	if record.Workspace != firstStatus() {
+		t.Errorf("the workload's workspace = %+v", record.Workspace)
+	}
 }

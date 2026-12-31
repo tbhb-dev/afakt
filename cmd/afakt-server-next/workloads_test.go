@@ -171,7 +171,7 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	record := createTestWorkload(t, people)
 	claim := claimTestInstance(t, work, record.FirstInstanceID)
 	checkInstanceToken(t, supervisor, record.FirstInstanceID, member.id, claim)
-	finishTestInstance(t, work, record.FirstInstanceID, claim)
+	finishTestInstance(t, work, record.FirstInstanceID, claim, fixtureOutput)
 	checkFinishedWorkload(t, people, record)
 	checkWorkloadShutdown(t, server)
 
@@ -345,6 +345,7 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 				Placeholder: nil,
 			},
 		}),
+		Workspace: nil,
 	}
 
 	created, err := client.CreateWorkloadWithResponse(t.Context(), spec)
@@ -528,11 +529,12 @@ func sendTestOutput(
 	client *worker.ClientWithResponses,
 	instanceID string,
 	claim worker.InstanceClaimRequest,
+	output string,
 ) int {
 	t.Helper()
 
 	offset := 0
-	for _, part := range []string{"hello ", "world\n"} {
+	for _, part := range []string{output[:len(output)/2], output[len(output)/2:]} {
 		uploaded, err := client.AppendInstanceOutputWithBodyWithResponse(t.Context(), instanceID,
 			&worker.AppendInstanceOutputParams{
 				Run: claim.Run, Reservation: claim.Reservation,
@@ -562,10 +564,11 @@ func finishTestInstance(
 	client *worker.ClientWithResponses,
 	instanceID string,
 	claim worker.InstanceClaimRequest,
+	output string,
 ) {
 	t.Helper()
 
-	offset := sendTestOutput(t, client, instanceID, claim)
+	offset := sendTestOutput(t, client, instanceID, claim, output)
 	at := time.Now().UTC().Format(time.RFC3339)
 	result := worker.InstanceResult{
 		ExitCode: new(0), StartedAt: &at, FinishedAt: &at,

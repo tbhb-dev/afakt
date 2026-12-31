@@ -35,6 +35,7 @@ go_test(
     args = ["-rapid.nofailfile"],
     deps = [
         ":agents",
+        "//internal/modules/workloads",
         "//vendor/pgregory.net/rapid",
     ],
 )

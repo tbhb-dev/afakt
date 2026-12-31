@@ -30,14 +30,17 @@ import (
 )
 
 const (
-	jsonFlag = "--json"
-	yesFlag  = "--yes"
 	variable = "AFAKT_TEST_WORKER_FOLDER"
 	address  = "https://worker-api.example.com:8443"
 	domain   = "prod.example.com"
 	planted  = "not-a-real-join-token"
 	noun     = "worker"
 	joining  = "join"
+	asJSON   = "--json"
+	ahead    = "--yes"
+	asPlain  = "--plain"
+	byFormat = "--format"
+	release  = "dev"
 	// The codes of the failures at the question. An interrupt has no code of its own.
 	refused     = "not-confirmed"
 	interrupted = "interrupted"
@@ -67,6 +70,8 @@ func pasted(t *testing.T) string {
 // standIn answers for a worker on its socket, and notes every request.
 type standIn struct {
 	folder string
+	// joins, if it isn't nil, closes once a join arrives, which then gets no answer.
+	joins chan struct{}
 
 	mu       sync.Mutex
 	requests []string // Each as "METHOD path body".
@@ -83,6 +88,13 @@ func (s *standIn) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	server := `{"address":"` + address + `","trustDomain":"` + domain + `"}`
 
 	writer.Header().Set("Content-Type", "application/json")
+
+	if s.joins != nil {
+		close(s.joins)
+		<-request.Context().Done() // The command went away.
+
+		return
+	}
 
 	_, _ = io.WriteString(writer, server)
 }
@@ -251,6 +263,7 @@ func (p *person) open() (*os.File, *os.File, error) {
 type ran struct {
 	out, stderr strings.Builder
 	done        chan error
+	interrupt   context.CancelFunc
 }
 
 func run(
@@ -272,11 +285,12 @@ func run(
 
 			return value, set
 		},
-		Version: "dev",
+		Version: release,
 	}
 
 	cmd := command(process, trusted, terminal)
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	result.interrupt = cancel
 
 	go func() {
 		defer cancel()
@@ -403,8 +417,11 @@ func TestNobodyToAsk(t *testing.T) {
 		"an agent's format": {
 			map[string]string{"CLAUDECODE": "1", "AFAKT_TEST_OUTPUT": "human"}, unwanted, nil,
 		},
-		"CI":     {map[string]string{"CI": "true"}, unwanted, nil},
-		jsonFlag: {nil, unwanted, []string{jsonFlag}},
+		"CI":              {map[string]string{"CI": "true"}, unwanted, nil},
+		asJSON:            {nil, unwanted, []string{asJSON}},
+		asPlain:           {nil, unwanted, []string{asPlain}},
+		"--format plain":  {nil, unwanted, []string{byFormat, "plain"}},
+		"plain by a name": {map[string]string{"AFAKT_TEST_OUTPUT": "plain"}, unwanted, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -437,22 +454,161 @@ func TestErrorsAsJSON(t *testing.T) {
 	t.Parallel()
 
 	none := func() (*os.File, *os.File, error) { return nil, nil, errNoTerminal }
-	command := run(t, start(t), nil, pasted(t), none, noun, joining, "-", jsonFlag)
-	err := <-command.done
+	command := run(t, start(t), nil, pasted(t), none, noun, joining, "-", asJSON)
 
-	var (
-		written strings.Builder
-		problem struct {
-			Code string `json:"code"`
+	status, problem := diagnosed(t, command, <-command.done)
+	if status != 1 || problem.Code != "interactive-required" {
+		t.Errorf("got %d, %+v", status, problem)
+	}
+}
+
+// exited ends the run as the program does, and returns its status with the whole of
+// standard error: what the command wrote, and what [cli.Exit] writes after it.
+func exited(command *ran, err error) (int, string) {
+	// Without the command's say, this would write text.
+	status := cli.Exit(err, &command.stderr, cli.OutputMode{Format: "", Agent: false})
+
+	return status, command.stderr.String()
+}
+
+// problem is a diagnostic of --json.
+type problem struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// diagnosed is [exited] for --json, where the whole stream has to be one JSON object.
+func diagnosed(t *testing.T, command *ran, err error) (int, problem) {
+	t.Helper()
+
+	var found problem
+
+	status, written := exited(command, err)
+
+	unreadable := json.Unmarshal([]byte(written), &found)
+	if unreadable != nil {
+		t.Fatalf("standard error isn't one JSON object: %v: %q", unreadable, written)
+	}
+
+	return status, found
+}
+
+// goesOn is what the command says when somebody interrupts it while the worker joins.
+const goesOn = "The worker goes on with the join. Run the command again later to see if " +
+	"it has joined."
+
+// interruptJoin interrupts a join of args once the worker has the string.
+func interruptJoin(t *testing.T, args ...string) (*ran, error) {
+	t.Helper()
+
+	stand := start(t)
+	stand.joins = make(chan struct{})
+	command := run(t, stand, nil, pasted(t), nil,
+		append([]string{noun, joining, "-", ahead}, args...)...)
+
+	select {
+	case <-stand.joins:
+	case err := <-command.done:
+		t.Fatalf("ended before the worker got the string: %v", err)
+	}
+
+	command.interrupt()
+
+	return command, <-command.done
+}
+
+// An interrupt while the worker joins is one diagnostic, which says that the worker goes
+// on.
+func TestInterruptedJoin(t *testing.T) {
+	t.Parallel()
+
+	t.Run(asJSON, func(t *testing.T) {
+		t.Parallel()
+
+		command, err := interruptJoin(t, asJSON)
+
+		status, found := diagnosed(t, command, err)
+		if status != 2 || found != (problem{Code: interrupted, Message: goesOn}) {
+			t.Errorf("got %d, %+v", status, found)
 		}
-	)
+	})
 
-	// As the program does, which would write text without the command's say.
-	status := cli.Exit(err, &written, cli.OutputMode{Format: "", Agent: false})
+	t.Run("for a person", func(t *testing.T) {
+		t.Parallel()
 
-	unreadable := json.Unmarshal([]byte(written.String()), &problem)
-	if status != 1 || unreadable != nil || problem.Code != "interactive-required" {
-		t.Errorf("got %d, %q", status, written.String())
+		command, err := interruptJoin(t)
+
+		status, written := exited(command, err)
+		if status != 2 || written != "error: interrupted: "+goesOn+"\n" {
+			t.Errorf("got %d, %q", status, written)
+		}
+	})
+}
+
+// The question comes at the terminal while standard output goes to a file, as in
+// afakt worker join - > joined.txt, also for somebody who asks for the human format.
+func TestQuestionWithOutputInAFile(t *testing.T) {
+	t.Parallel()
+
+	for name, flags := range map[string][]string{
+		"no format":      nil,
+		"--format human": {byFormat, "human"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			joinsIntoAFile(t, flags)
+		})
+	}
+}
+
+// joinsIntoAFile says yes to a join with flags, whose standard output is a file.
+func joinsIntoAFile(t *testing.T, flags []string) {
+	t.Helper()
+
+	stand, someone := start(t), sit(t)
+
+	file, err := os.Create(filepath.Join(t.TempDir(), "joined.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = file.Close() })
+
+	var stderr strings.Builder
+
+	process := cli.Process{
+		Args:  append([]string{noun, joining, "-", "--name", "studio"}, flags...),
+		Stdin: strings.NewReader(pasted(t)), Stdout: file, Stderr: &stderr, Version: release,
+		LookupEnv: func(name string) (string, bool) {
+			if name == variable {
+				return stand.folder, true
+			}
+
+			return "", false
+		},
+	}
+	cmd := command(process, trusted, someone.open)
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	done := make(chan error, 1)
+
+	go func() {
+		defer cancel()
+
+		done <- cmd.ExecuteContext(ctx)
+	}()
+
+	someone.waitFor(t, question)
+	someone.types(t, "y")
+
+	err = <-done
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	written, err := os.ReadFile(file.Name())
+	if err != nil || string(written) != "Joined "+domain+" as studio.\n" {
+		t.Errorf("the file has %q, %v", written, err)
 	}
 }
 
@@ -461,15 +617,15 @@ func TestWrongOutputFlags(t *testing.T) {
 	t.Parallel()
 
 	for name, flags := range map[string][]string{
-		"--json --plain":    {jsonFlag, "--plain"},
-		"an unknown format": {"--format", "yaml"},
+		"--json --plain":    {asJSON, asPlain},
+		"an unknown format": {byFormat, "yaml"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			stand := start(t)
 			command := run(t, stand, nil, pasted(t), nil,
-				append([]string{noun, joining, "-", yesFlag}, flags...)...)
+				append([]string{noun, joining, "-", ahead}, flags...)...)
 			err := <-command.done
 
 			_, usage := errors.AsType[*cli.FlagError](err)
@@ -523,9 +679,9 @@ func reachesNothing(t *testing.T, test unreached, text string) {
 	var out strings.Builder
 
 	process := cli.Process{
-		Args:   []string{noun, joining, yesFlag, "--token", text, "--data-dir", test.folder},
+		Args:   []string{noun, joining, ahead, "--token", text, "--data-dir", test.folder},
 		Stdin:  strings.NewReader(""),
-		Stdout: &out, Stderr: &out, Version: "dev",
+		Stdout: &out, Stderr: &out, Version: release,
 		LookupEnv: func(string) (string, bool) { return "", false },
 	}
 

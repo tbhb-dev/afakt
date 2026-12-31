@@ -35,6 +35,8 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 		t.Fatal(err)
 	}
 
+	checkInputStoredAgain(t, fixture, created)
+
 	member := life.worker(t)
 	life.reserve(ctx, t, created.InstanceID, member, claimNumber)
 
@@ -45,6 +47,34 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 
 	checkInputReaders(t, life, created.InstanceID, member)
 	checkInputStays(t, fixture, created.WorkloadID, ref)
+}
+
+// A retry that stores the same input again recovers the workload of the first request,
+// and one with another input conflicts with it.
+func checkInputStoredAgain(
+	t *testing.T, fixture *contentFixture, first workloads.CreatedWorkload,
+) {
+	t.Helper()
+
+	ctx := t.Context()
+
+	for input, want := range map[string]error{
+		fixtureInput:     nil,
+		"another prompt": workloads.ErrWorkloadRequestConflict,
+	} {
+		ref := fixture.input(ctx, t, input)
+		request := createRequest("with-input")
+		request.Spec.Containers[0].StdinContent = &ref
+
+		again, err := fixture.records.reports.CreateWorkload(ctx, request)
+
+		switch {
+		case want != nil:
+			wantError(t, err, want)
+		case again != first:
+			t.Fatalf("the same input again made %+v, want %+v: %v", again, first, err)
+		}
+	}
 }
 
 // input stores an input, as an upload does.

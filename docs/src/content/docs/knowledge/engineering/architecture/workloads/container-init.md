@@ -317,7 +317,7 @@ If a program escapes, it ends up in the guest, and the virtual machine is still 
 - **A held container that stops.** A command with a handler for `TERM` has the whole grace period. When it ends earlier, or when no command runs, the container stops at once.
 - **Commands that start while the container stops.** Each one either fails to start or ends with 137 (in 120 of 120 stops), with no leftover process.
 - **1,000 commands in a row.** The number of open files in the guest agent and in the shim doesn't grow.
-- **Crashes.** containerd dies while a task writes output. The task goes on, and its input is still open. The client gets each entry once. The same has to work for the guest agent once it can keep its [key](identity.md#open-questions).
+- **Crashes.** containerd dies while a task writes output. The task goes on, and its input is still open. The client gets each entry once. The same has to work for the guest agent once it can [connect again](identity.md#from-the-guest-to-the-host) after a crash.
 - **Attacks from inside.** Root in the container tries to move `/.afakt`, write there, replace a writable folder with a link, leave its cgroup, or trace another command. Each try fails.
 - **Capabilities.** The bounding set of a launch, of a command, and of `catatonit` is empty.
 - **Repeats.** The same request twice starts one task. A changed request with the same ID fails.

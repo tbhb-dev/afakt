@@ -36,6 +36,7 @@ If the machine is to run workloads, an `afakt-worker` runs beside the server, wi
 - **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream. On creation, afakt requests three copies of `AFAKT_CONTENT`. An existing bucket keeps its number of copies.
 - **Ingress gateway.** The front door for the web UI, the command-line tool, session attach, previews and sign-in, with no stickiness.
 - **Connection balancer.** TCP passthrough for worker-server, supervisor-server, and proxy-server connections, so Transport Layer Security (TLS) ends at a server. A worker shows a certificate. Later, a supervisor and its proxy each show a [token for one service](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#services-and-addresses). Each connection's hello raises a counter, and the server holding the older count closes its copy (proposed).
+- **Addresses.** In the design, each service of the server, such as the worker API and the workload API, has [a listener and an address of its own](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#services-and-addresses).
 - **Telemetry.** Servers export OpenTelemetry data to the operator's own stack.
 - **Identity.** afakt's own certificate authority and one trust domain per deployment. Each server needs its own intermediate before a second server runs.
 

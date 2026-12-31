@@ -35,10 +35,10 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
-	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
@@ -148,14 +148,20 @@ type testServer struct {
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
 
-	// The server makes it, private as on a person's computer.
-	dir := workloadstest.Folder(t)
+	folder, err := testutil.ShortFolder("wa")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(folder) })
 
 	key := filepath.Join(t.TempDir(), "key")
 	writeKey(t, key, "k")
 
 	server := new(testServer)
-	server.t, server.dir, server.key = t, dir, key
+	// The server has to make its folder itself: on Windows, it takes only one that afakt
+	// has made.
+	server.t, server.dir, server.key = t, filepath.Join(folder, "d"), key
 	server.clock, server.log = new(testClock), new(serverLog)
 
 	return server

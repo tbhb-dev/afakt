@@ -33,6 +33,7 @@ const (
 	byValue  = "--token"
 	byFile   = "--token-file"
 	shown    = "Server:        " + address + "\nTrust domain:  " + domain + "\n"
+	badText  = "invalid-join-string"
 )
 
 // worker stands in for the one on this computer, and notes what it gets.
@@ -72,7 +73,7 @@ func (attempt *trial) run(t *testing.T, args ...string) error {
 	output := cli.RegisterOutputFlags(root, "AFAKT_TEST_")
 	root.AddCommand(join.NewCmdJoin(join.Options{
 		Connect: func(string) (join.Worker, error) { return &attempt.worker, nil },
-		Ask: func(_ context.Context, text, question string) (bool, error) {
+		Ask: func(_ context.Context, _ cli.OutputMode, text, question string) (bool, error) {
 			attempt.asked = append(attempt.asked, text, question)
 
 			return attempt.answer, attempt.noAnswer
@@ -80,7 +81,10 @@ func (attempt *trial) run(t *testing.T, args ...string) error {
 		Stdin:          strings.NewReader(attempt.stdin),
 		Hostname:       func() (string, error) { return attempt.hostname, nil },
 		FolderVariable: "AFAKT_TEST_FOLDER", Output: output,
-		Process: unset(),
+		Process: cli.Process{
+			Args: nil, Stdin: nil, Stdout: nil, Stderr: nil, Version: "dev",
+			LookupEnv: func(string) (string, bool) { return "", false },
+		},
 	}, join.Run))
 	root.SilenceErrors, root.SilenceUsage = true, true
 	root.SetArgs(append([]string{"join"}, args...))
@@ -89,9 +93,6 @@ func (attempt *trial) run(t *testing.T, args ...string) error {
 
 	return errors.Join(root.ExecuteContext(t.Context()))
 }
-
-// invalidString is the code for a string that the command can't use.
-const invalidString = "invalid-join-string"
 
 // newTrial is a run with stdin on standard input, on a computer whose name is studio, by a
 // person who says yes.
@@ -271,7 +272,7 @@ func refusesHidden(t *testing.T, text string) {
 		attempt.stdin = text
 		err := attempt.run(t, args...)
 
-		if code(err) != invalidString || attempt.asked != nil || attempt.worker.got != nil {
+		if code(err) != badText || attempt.asked != nil || attempt.worker.got != nil {
 			t.Fatalf("asked %q, sent %d, %v", attempt.asked, len(attempt.worker.got), err)
 		}
 
@@ -365,7 +366,7 @@ func TestJoinFailures(t *testing.T) {
 		"keychain-unavailable": {workloads.ErrWorkerKeychain, []string{"Unlock it"}},
 		"no-key-store":         {workloads.ErrWorkerNoKeyStore, []string{"--key-in-file"}},
 		"server-unavailable":   {workloads.ErrWorkerServerAway, []string{"can reach it"}},
-		invalidString:          {workloads.ErrInvalidJoinString, []string{"Copy the whole"}},
+		badText:                {workloads.ErrInvalidJoinString, []string{"Copy the whole"}},
 		"worker-failed":        {cli.NewCodeError("worker-failed", "boom"), []string{"boom"}},
 	} {
 		t.Run(want, func(t *testing.T) {
@@ -413,6 +414,12 @@ func wide(order binary.AppendByteOrder, text string) string {
 	return string(data)
 }
 
+// marked is what a file or standard input holds, and whether it joins.
+type marked struct {
+	content string
+	joins   bool
+}
+
 // A byte order mark says how a file or standard input is encoded. Text without one stays
 // as it is, and UTF-16 that's broken is refused without a part of it.
 func TestJoinByteOrderMarks(t *testing.T) {
@@ -422,10 +429,7 @@ func TestJoinByteOrderMarks(t *testing.T) {
 	line := text + "\r\n"
 	little, big := wide(binary.LittleEndian, line), wide(binary.BigEndian, line)
 
-	for name, test := range map[string]struct {
-		content string
-		joins   bool
-	}{
+	for name, test := range map[string]marked{
 		"no mark":                       {line, true},
 		"a mark of UTF-8":               {"\xef\xbb\xbf" + line, true},
 		"UTF-16, little end first":      {little, true},
@@ -439,43 +443,23 @@ func TestJoinByteOrderMarks(t *testing.T) {
 			t.Run(name+" "+way, func(t *testing.T) {
 				t.Parallel()
 
-				args, stdin := []string{way}, test.content
-				if way == byFile {
-					args, stdin = []string{way, stringFile(t, test.content)}, ""
+				attempt, err := joinMarked(t, way, test.content)
+
+				switch {
+				case test.joins:
+					gotString(t, attempt, err, text)
+				case strings.HasPrefix(name, "half"):
+					refusedAs(t, attempt, err, text, true)
+				default:
+					refusedAs(t, attempt, err, text, false)
 				}
-
-				attempt := newTrial(stdin)
-				err := attempt.run(t, args...)
-
-				if test.joins {
-					sent(t, attempt, err, text)
-
-					return
-				}
-
-				// Half of a unit or of a pair is said to be broken UTF-16.
-				notSent(t, attempt, err, text, strings.HasPrefix(name, "half"))
 			})
 		}
 	}
 }
 
-// stringFile writes content to a file of the test, and returns its path.
-func stringFile(t *testing.T, content string) string {
-	t.Helper()
-
-	file := filepath.Join(t.TempDir(), "string")
-
-	err := os.WriteFile(file, []byte(content), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return file
-}
-
-// sent wants the worker to have got the string and a name.
-func sent(t *testing.T, attempt *trial, err error, text string) {
+// gotString fails unless the worker got text.
+func gotString(t *testing.T, attempt *trial, err error, text string) {
 	t.Helper()
 
 	if err != nil || len(attempt.worker.got) != 2 || attempt.worker.got[0] != text {
@@ -483,11 +467,12 @@ func sent(t *testing.T, attempt *trial, err error, text string) {
 	}
 }
 
-// notSent wants a refusal that shows no part of the string.
-func notSent(t *testing.T, attempt *trial, err error, text string, broken bool) {
+// refusedAs fails unless the run sent the worker nothing and showed nothing of text. The
+// error names UTF-16 exactly if broken says that the string is UTF-16 that isn't.
+func refusedAs(t *testing.T, attempt *trial, err error, text string, broken bool) {
 	t.Helper()
 
-	if code(err) != invalidString || attempt.worker.got != nil {
+	if code(err) != badText || attempt.worker.got != nil {
 		t.Fatalf("sent %d, %q: %v", len(attempt.worker.got), code(err), err)
 	}
 
@@ -498,6 +483,28 @@ func notSent(t *testing.T, attempt *trial, err error, text string, broken bool) 
 	noSecret(t, attempt.said(err), text)
 }
 
+// joinMarked runs a join with content on standard input, or in a file.
+func joinMarked(t *testing.T, way, content string) (*trial, error) {
+	t.Helper()
+
+	if way != byFile {
+		attempt := newTrial(content)
+
+		return attempt, attempt.run(t, way)
+	}
+
+	file := filepath.Join(t.TempDir(), "string")
+
+	err := os.WriteFile(file, []byte(content), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	attempt := newTrial("")
+
+	return attempt, attempt.run(t, way, file)
+}
+
 // An interrupt while the worker joins says that the worker goes on.
 func TestJoinInterrupted(t *testing.T) {
 	t.Parallel()
@@ -506,7 +513,9 @@ func TestJoinInterrupted(t *testing.T) {
 	attempt.worker.ends = true
 	err := attempt.run(t, "-")
 
-	if !errors.Is(err, context.Canceled) || !strings.Contains(attempt.stderr.String(), "goes on") {
+	// Only the error says it, so that the program writes one diagnostic.
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "goes on") ||
+		attempt.stderr.String() != "" {
 		t.Errorf("said %q, %v", attempt.stderr.String(), err)
 	}
 }
@@ -543,11 +552,52 @@ func TestJoinUsage(t *testing.T) {
 	}
 }
 
-// unset is a process without any variable.
-func unset() cli.Process {
-	var process cli.Process
+// A run without one source settles the output mode once, for its error.
+func TestJoinSourceErrorSettlesModeOnce(t *testing.T) {
+	t.Parallel()
 
-	process.LookupEnv = func(string) (string, bool) { return "", false }
+	for name, args := range map[string][]string{
+		"no source":   nil,
+		"two sources": {"-", byValue, "x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	return process
+			// Each time that the mode gets settled, the variable for it is read once.
+			settled := 0
+
+			args = append([]string{"join"}, args...)
+			process := cli.Process{
+				Args: args, Stdin: nil, Stdout: nil, Stderr: nil, Version: "dev",
+				LookupEnv: func(variable string) (string, bool) {
+					if variable == "AFAKT_TEST_OUTPUT" {
+						settled++
+					}
+
+					return "", false
+				},
+			}
+			root := new(cobra.Command)
+			root.Use, root.SilenceErrors, root.SilenceUsage = "afakt", true, true
+			output := cli.RegisterOutputFlags(root, "AFAKT_TEST_")
+
+			var opts join.Options
+
+			opts.Process, opts.Output = process, output
+			root.AddCommand(join.NewCmdJoin(opts, join.Run))
+			root.SetArgs(args)
+
+			ran, err := root.ExecuteContextC(t.Context())
+			if _, usage := errors.AsType[*cli.FlagError](err); !usage {
+				t.Fatalf("got %v", err)
+			}
+
+			// As the program does for a usage error, to know how to write it.
+			output.UsageMode(ran, err, args, process.Getenv)
+
+			if settled != 1 {
+				t.Errorf("settled the mode %d times", settled)
+			}
+		})
+	}
 }

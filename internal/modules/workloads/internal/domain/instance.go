@@ -51,6 +51,7 @@ func (s InstanceRecord) Receipt() workloads.Receipt {
 		Command:      nil,
 		LLMProfile:   "",
 		StdinContent: nil,
+		Workspace:    nil,
 	}
 }
 

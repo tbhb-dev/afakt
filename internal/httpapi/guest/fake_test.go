@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -301,6 +302,8 @@ type fakeGuest struct {
 	links     map[string]*fakeLink
 	reports   chan workloads.GuestConnection
 	closed    []string // the ids of the connections that the guest was told to close
+	lookups   chan []byte
+	answers   chan []byte
 	patch     string
 	fails     error                           // of every operation that returns an error
 	block     func(ctx context.Context) error // runs inside exec, diff, create and health
@@ -313,6 +316,7 @@ func newFake() *fakeGuest {
 	fake := new(fakeGuest)
 	fake.process, fake.output, fake.patch = newProcess(), output, "the patch"
 	fake.links, fake.reports = map[string]*fakeLink{}, make(chan workloads.GuestConnection, 16)
+	fake.lookups, fake.answers = make(chan []byte, 16), make(chan []byte, 16)
 
 	return fake
 }
@@ -415,6 +419,27 @@ func (f *fakeGuest) Cancel(id string) {
 	f.canceled = append(f.canceled, id)
 }
 
+func (f *fakeGuest) Hydrate(
+	ctx context.Context, request workloads.GuestHydration,
+) (workloads.WorkspaceStatus, error) {
+	repository := ""
+	if request.Git != nil {
+		repository = " " + request.Git.Repository
+	}
+
+	err := f.note("hydrate" + repository)
+	if err == nil {
+		err = f.wait(ctx)
+	}
+
+	var status workloads.WorkspaceStatus
+	if request.Git != nil {
+		status.Commit, status.Branch = strings.Repeat("a", 40), request.Git.Branch
+	}
+
+	return status, err
+}
+
 func (f *fakeGuest) Diff(
 	ctx context.Context,
 	_ string,
@@ -455,6 +480,17 @@ func (l *fakeLink) reset() {
 		close(l.done)
 	})
 }
+
+func (f *fakeGuest) NextLookup(ctx context.Context) ([]byte, error) {
+	select {
+	case query := <-f.lookups:
+		return query, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (f *fakeGuest) AnswerLookup(answer []byte) { f.answers <- answer }
 
 func (f *fakeGuest) NextConnection(ctx context.Context) (workloads.GuestConnection, error) {
 	select {

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+post:
+  operationId: "lookups"
+  summary: >-
+    Carries the name lookups of the guest's programs. The answer has the queries, and the request's body the host's
+    answers, each as DNS over TCP frames a message: two bytes of its length, and then the message. An answer has the
+    ID of its query. The host answers each query, also one that it gets late, and keeps the call open for as long as the
+    session lasts.
+  requestBody:
+    required: true
+    content:
+      "application/octet-stream":
+        schema:
+          type: "string"
+          format: "binary"
+  responses:
+    "200":
+      description: "The queries."
+      content:
+        "application/octet-stream":
+          schema:
+            type: "string"
+            format: "binary"
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"
