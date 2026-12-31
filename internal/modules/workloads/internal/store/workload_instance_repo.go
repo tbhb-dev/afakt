@@ -18,7 +18,7 @@ import (
 // instanceColumns are an instance with both of its streams, in the order of targets.
 const instanceColumns = `s.id, s.workload_id, s.project_id, s.request_namespace, s.request_key,
 	s.request_digest, s.created_at, s.queued_at, s.command, s.active_deadline, s.is_exclusive,
-	s.exclusive_text, s.state, s.revision, ` + instanceStatusColumns + `, ` + instanceOutputColumns
+	s.exclusive_text, s.state, s.revision, s.number, ` + instanceStatusColumns + `, ` + instanceOutputColumns
 
 // selectInstance is a statement that reads instances, so that one statement reads each
 // instance and its streams at one moment. columns follow those of the instance, and
@@ -45,6 +45,7 @@ func (r *instanceRow) targets(more ...any) []any {
 		&r.key, &r.parent, &r.project, &instance.RequestNamespace, &instance.RequestKey,
 		&instance.RequestDigest, &r.created, &r.age, &instance.Command, &r.activeDeadline,
 		&instance.Exclusive, &instance.ExclusiveText, &instance.State, &instance.Revision,
+		&instance.Number,
 	}, r.status.targets()...)
 	targets = append(targets, &instance.OutputMissing)
 	targets = append(targets, r.stdout.targets()...)
