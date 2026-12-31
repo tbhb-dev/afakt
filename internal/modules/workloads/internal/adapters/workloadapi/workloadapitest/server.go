@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -54,8 +55,8 @@ func AccessTo(tb testing.TB, authority *spiffetest.Authority, origin string) han
 	}
 
 	return handover.Access{
-		Token: handover.NewToken(Token), TrustDomain: Domain, TrustBundle: bundle,
-		Origin: origin,
+		Token: handover.NewToken(Token), ExpiresIn: 15 * time.Minute,
+		TrustDomain: Domain, TrustBundle: bundle, Origin: origin,
 	}
 }
 

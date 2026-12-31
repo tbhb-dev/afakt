@@ -95,8 +95,11 @@ func (c Client) Reissue(ctx context.Context, claim workloads.Claim) (handover.Ac
 	}
 
 	return handover.Access{
-		Token: handover.NewToken(string(reply.Token)), TrustDomain: c.domain,
-		TrustBundle: []byte(reply.TrustBundle), Origin: reply.WorkloadAPIOrigin,
+		Token:       handover.NewToken(string(reply.Token)),
+		ExpiresIn:   time.Duration(reply.ExpiresInSeconds) * time.Second,
+		TrustDomain: c.domain,
+		TrustBundle: []byte(reply.TrustBundle),
+		Origin:      reply.WorkloadAPIOrigin,
 	}, nil
 }
 

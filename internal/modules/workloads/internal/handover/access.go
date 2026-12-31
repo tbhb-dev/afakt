@@ -15,7 +15,10 @@ import (
 
 // MaxAccess is the most bytes of an [Access] as JSON. A token has at most 4 KiB, and
 // a trust bundle a few certificates.
-const MaxAccess = 32 << 10
+const (
+	MaxAccess         = 32 << 10
+	maxAccessLifetime = 24 * time.Hour
+)
 
 // The errors have no part of the document, which holds a token.
 var (
@@ -28,6 +31,8 @@ var (
 type Access struct {
 	// Token is the supervisor's token for the workload API.
 	Token Token
+	// ExpiresIn is how long Token lasts, counted from the arrival of the answer.
+	ExpiresIn time.Duration
 	// TrustDomain is the deployment of the server, and TrustBundle the certificates
 	// of its authority as JSON in the SPIFFE format.
 	TrustDomain string
@@ -39,6 +44,7 @@ type Access struct {
 // wireAccess is an Access as JSON, with its token as it is.
 type wireAccess struct {
 	Token       string         `json:"token"`
+	ExpiresInMs int64          `json:"expiresInMs"`
 	TrustDomain string         `json:"trustDomain"`
 	TrustBundle jsontext.Value `json:"trustBundle"`
 	Origin      string         `json:"origin"`
@@ -47,13 +53,17 @@ type wireAccess struct {
 // Encode writes the document at once, token included, to the supervisor's pipe. The
 // pipe then stays open, and nothing else goes over it.
 func (a Access) Encode(writer io.Writer) error {
+	if a.ExpiresIn <= 0 || a.ExpiresIn > maxAccessLifetime {
+		return errAccess
+	}
+
 	var document bytes.Buffer
 
 	defer func() { clear(document.Bytes()) }()
 
 	err := json.MarshalWrite(&document, wireAccess{
-		Token: a.Token.Reveal(), TrustDomain: a.TrustDomain,
-		TrustBundle: a.TrustBundle, Origin: a.Origin,
+		Token: a.Token.Reveal(), ExpiresInMs: a.ExpiresIn.Milliseconds(),
+		TrustDomain: a.TrustDomain, TrustBundle: a.TrustBundle, Origin: a.Origin,
 	})
 	if err != nil || document.Len() > MaxAccess {
 		return errAccess // The encoder's own error can quote a secret.
@@ -97,13 +107,14 @@ func decodeAccess(from io.Reader) (Access, error) {
 	// A longer document ends in the middle for the decoder.
 	err := json.UnmarshalDecode(jsontext.NewDecoder(io.LimitReader(from, MaxAccess)), &got,
 		json.RejectUnknownMembers(true))
-	if err != nil || got.Token == "" || got.TrustDomain == "" || len(got.TrustBundle) == 0 ||
-		got.Origin == "" {
+	expiresIn := time.Duration(got.ExpiresInMs) * time.Millisecond
+	if err != nil || got.Token == "" || got.ExpiresInMs <= 0 || expiresIn > maxAccessLifetime ||
+		got.TrustDomain == "" || len(got.TrustBundle) == 0 || got.Origin == "" {
 		return Access{}, errAccess
 	}
 
 	return Access{
-		Token: NewToken(got.Token), TrustDomain: got.TrustDomain,
+		Token: NewToken(got.Token), ExpiresIn: expiresIn, TrustDomain: got.TrustDomain,
 		TrustBundle: got.TrustBundle, Origin: got.Origin,
 	}, nil
 }

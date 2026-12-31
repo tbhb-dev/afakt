@@ -446,8 +446,9 @@ func TestReissue(t *testing.T) {
 	})
 
 	got, err := client.Reissue(t.Context(), testClaim())
-	if err != nil || got.Token.Reveal() != given || got.TrustDomain != trustDomain ||
-		string(got.TrustBundle) != `{"keys":[]}` || got.Origin != origin {
+	if err != nil || got.Token.Reveal() != given || got.ExpiresIn != 15*time.Minute ||
+		got.TrustDomain != trustDomain || string(got.TrustBundle) != `{"keys":[]}` ||
+		got.Origin != origin {
 		t.Fatalf("reissue = %v, %v", got, err)
 	}
 
