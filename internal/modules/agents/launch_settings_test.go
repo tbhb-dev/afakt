@@ -18,6 +18,8 @@ import (
 // The name of a profile, and a command of one word.
 const primary, oneWord = "primary", "cat"
 
+const modelField = "model"
+
 // refusedAt says whether err names field and nothing else, so it repeats no input.
 func refusedAt(err error, field string) bool {
 	if field == "" {
@@ -89,7 +91,7 @@ func drawModel(trial *rapid.T) drawn[string] {
 			Draw(trial, "rest")
 
 	switch rapid.SampledFrom([]string{"as it is", "left out", "bad start", "bad byte"}).
-		Draw(trial, "model") {
+		Draw(trial, modelField) {
 	case "left out":
 		return drawn[string]{"", true}
 	case "bad start":
@@ -161,7 +163,7 @@ func TestHarnessSettings(t *testing.T) {
 
 		switch {
 		case !model.valid:
-			want = "model"
+			want = modelField
 		case !effort.valid:
 			want = "effort"
 		case commands.value != nil && (!commands.valid || harness == agents.Agy):

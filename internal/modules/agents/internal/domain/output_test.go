@@ -13,8 +13,8 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/modules/agents/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/agents"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/domain"
 )
 
 // readOutput gives a new reader of harness both streams, standard output in pieces that

@@ -88,9 +88,15 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 		return "", err
 	}
 
-	err = s.Store.InsertLaunch(ctx, agents.LaunchRecord{
-		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now,
-	})
+	record := agents.LaunchRecord{
+		ProjectID: s.ProjectID, Launch: launch, CreatedAt: now, WorkloadID: "", StartID: "",
+		Result: agents.Result{
+			LaunchID: launch.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
+			Stdout: "", Stderr: "", Reason: "",
+		},
+	}
+
+	err = s.Store.InsertLaunch(ctx, record)
 	if err != nil {
 		return "", fmt.Errorf("record the launch: %w", err)
 	}
@@ -105,24 +111,6 @@ func (s Service) Submit(ctx context.Context, launch agents.Launch) (string, erro
 	}
 
 	return launch.LaunchID, nil
-}
-
-func (s Service) checkProfile(ctx context.Context, launch agents.Launch) error {
-	ctx, cancel := context.WithTimeout(ctx, models.LoadLimit)
-	defer cancel()
-
-	ref, _ := models.ParseRef(launch.LLMProfile) // Already validated.
-
-	view, err := s.Profiles.Get(ctx, s.ProjectID, models.Lookup{ID: "", Ref: ref})
-	if err != nil {
-		return fmt.Errorf("read launch profile: %w", err)
-	}
-
-	if !view.State.Ready() {
-		return models.ErrNotReady
-	}
-
-	return nil
 }
 
 // Result says how a launch ended, and changes nothing. It waits at most two seconds, and
@@ -150,11 +138,21 @@ func (s Service) Result(ctx context.Context, launchID string) (agents.Result, er
 
 		select {
 		case <-wait.Done():
-			// The caller's own context tells a caller who left from a launch that runs.
-			return none, cmp.Or(ctx.Err(), error(agents.ErrLaunchPending))
+			return none, stillWaiting(ctx)
 		case <-time.After(readPause):
 		}
 	}
+}
+
+// stillWaiting is why a wait ended without a result: the caller left, or the launch
+// still runs.
+func stillWaiting(ctx context.Context) error {
+	err := ctx.Err()
+	if err != nil {
+		return fmt.Errorf("wait for the result: %w", err)
+	}
+
+	return agents.ErrLaunchPending
 }
 
 // Sweep starts a workflow for each launch that has no result and no workflow that runs,
@@ -181,4 +179,22 @@ func (s Service) Sweep(ctx context.Context) {
 		s.Log.WarnContext(ctx, "couldn't start the workflows of agent launches",
 			"error", failed)
 	}
+}
+
+func (s Service) checkProfile(ctx context.Context, launch agents.Launch) error {
+	ctx, cancel := context.WithTimeout(ctx, models.LoadLimit)
+	defer cancel()
+
+	ref, _ := models.ParseRef(launch.LLMProfile) // Already validated.
+
+	view, err := s.Profiles.Get(ctx, s.ProjectID, models.Lookup{ID: "", Ref: ref})
+	if err != nil {
+		return fmt.Errorf("read launch profile: %w", err)
+	}
+
+	if !view.State.Ready() {
+		return models.ErrNotReady
+	}
+
+	return nil
 }

@@ -29,12 +29,12 @@ func Command(launch agents.Launch) []string {
 }
 
 // Input returns the standard input of [Command], which has the launch's prompt.
-func Input(launch agents.Launch) []byte {
+func Input(launch agents.Launch) ([]byte, error) {
 	if launch.Harness == agents.Agy {
 		return agyInput(launch.Prompt)
 	}
 
-	return []byte(launch.Prompt)
+	return []byte(launch.Prompt), nil
 }
 
 // chosen adds the options for the model and effort that a launch names. All harnesses
@@ -62,7 +62,7 @@ func claudeCommand(model, effort, commands string) []string {
 		`,"PreSkillShellCommand":` + hook + `}}`
 
 	// Without a limit, it waits for its background tasks before it ends.
-	argv := []string{"env", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0"}
+	argv := []string{env, "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0"}
 	if commands != "" {
 		argv = append(argv, commands)
 	}
@@ -86,7 +86,7 @@ func codexCommand(model, effort, commands string) []string {
 	}, "-m", model, effort)
 
 	if commands != "" {
-		argv = append([]string{"env", commands}, argv...)
+		argv = append([]string{env, commands}, argv...)
 		argv = append(argv,
 			"-c", `hooks.PreToolUse=[{matcher="Bash",hooks=[{type="command",`+
 				`command="/usr/local/bin/af agent check-command || exit 2",timeout=10,onFailure="block"}]}]`,
@@ -109,7 +109,7 @@ func agyCommand(model, effort string) []string {
 
 // agyInput is the one line that gives agy its prompt. It escapes no more than JSON has
 // to, so that the line isn't much longer than the prompt.
-func agyInput(prompt string) []byte {
+func agyInput(prompt string) ([]byte, error) {
 	var event struct {
 		Event   string `json:"event"`
 		Message struct {
@@ -119,7 +119,8 @@ func agyInput(prompt string) []byte {
 
 	event.Event, event.Message.Content = "user", prompt
 
-	line, _ := json.Marshal(event, jsontext.AllowInvalidUTF8(true)) // Two strings encode.
+	// Two strings always encode.
+	line, err := json.Marshal(event, jsontext.AllowInvalidUTF8(true))
 
-	return append(line, '\n')
+	return append(line, '\n'), err
 }

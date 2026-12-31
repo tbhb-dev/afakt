@@ -30,7 +30,6 @@ const (
 // that the server keeps.
 type Launch struct {
 	// LaunchID is an agent_launch TypeID. It isn't part of the request.
-	//exhaustruct:optional
 	LaunchID    string `json:"-"`
 	Harness     string `json:"harness"`
 	LLMProfile  string `json:"llmProfile"` // As PROVIDER:NAME.
@@ -83,10 +82,8 @@ type LaunchRecord struct {
 	Launch    Launch
 	CreatedAt time.Time
 	// WorkloadID and StartID are empty until the launch has a workload.
-	//exhaustruct:optional
 	WorkloadID, StartID string
 	// Result has an empty outcome until the launch ends.
-	//exhaustruct:optional
 	Result Result
 }
 

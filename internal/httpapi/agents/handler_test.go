@@ -30,7 +30,10 @@ const (
 	requests = "/api/v1/agent-launch-requests"
 	result   = "/api/v1/agent-launches/" + launchID + "/result"
 	private  = "MADEUPforthistest0123456789"
+	invalid  = "InvalidRequest"
 )
+
+var errPrivate = errors.New(private)
 
 // launches stands in for the module of agents.
 type launches struct {
@@ -48,6 +51,30 @@ func (l *launches) Submit(_ context.Context, launch agents.Launch) (string, erro
 
 func (l *launches) Result(context.Context, string) (agents.Result, error) {
 	return l.result, l.err
+}
+
+// accepts stands in for a module that takes each launch.
+func accepts() *launches {
+	module := new(launches)
+	module.id = launchID
+
+	return module
+}
+
+// fails stands in for a module whose calls fail with err, after the ID that it gave.
+func fails(id string, err error) *launches {
+	module := new(launches)
+	module.id, module.err = id, err
+
+	return module
+}
+
+// ends stands in for a module whose launch ended with result.
+func ends(result agents.Result) *launches {
+	module := new(launches)
+	module.result = result
+
+	return module
 }
 
 // api serves the routes on a Unix socket, as the server does.
@@ -69,8 +96,7 @@ func serve(t *testing.T, module *launches) api {
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	// A socket's path has a short limit, which a test's own folder can pass.
-	folder, err := os.MkdirTemp("/tmp", "agents")
+	folder, err := shortFolder()
 	if err != nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
@@ -117,6 +143,10 @@ func serve(t *testing.T, module *launches) api {
 
 	return api{client: &client, log: log}
 }
+
+// shortFolder is a folder for a socket, whose path has a short limit that a test's own
+// folder is over.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "agents") }
 
 type answer struct {
 	status         int
@@ -181,7 +211,7 @@ func (got answer) is(status int, code, field string) bool {
 func TestSubmit(t *testing.T) {
 	t.Parallel()
 
-	module := &launches{id: launchID}
+	module := accepts()
 	served := serve(t, module)
 
 	got := served.call(t, http.MethodPost, requests, body(`,"model":"big","effort":"max",`+
@@ -193,7 +223,7 @@ func TestSubmit(t *testing.T) {
 	}
 
 	want := agents.Launch{
-		Harness: "claude", LLMProfile: "claude-code:primary", ImageDigest: "sha256:x",
+		LaunchID: "", Harness: "claude", LLMProfile: "claude-code:primary", ImageDigest: "sha256:x",
 		Prompt: "go", TimeLimitSeconds: 90, RepositoryCommit: strings.Repeat("a", 40),
 		Model: "big", Effort: "max",
 		HarnessSettings: agents.HarnessSettings{AllowedCommands: []agents.AllowedCommand{
@@ -223,22 +253,22 @@ func TestSubmit(t *testing.T) {
 func TestSubmitRefusesRequests(t *testing.T) {
 	t.Parallel()
 
-	module := &launches{id: launchID}
+	module := accepts()
 	served := serve(t, module)
 
 	for name, test := range map[string]struct {
 		path, body, code, field string
 		status                  int
 	}{
-		"a worker":     {requests, body(`,"worker":"alpha"`), "InvalidRequest", "worker", 400},
-		"empty model":  {requests, body(`,"model":""`), "InvalidRequest", "model", 400},
-		"empty effort": {requests, body(`,"effort":""`), "InvalidRequest", "effort", 400},
+		"a worker":     {requests, body(`,"worker":"alpha"`), invalid, "worker", 400},
+		"empty model":  {requests, body(`,"model":""`), invalid, "model", 400},
+		"empty effort": {requests, body(`,"effort":""`), invalid, "effort", 400},
 		"a null list": {
-			requests, body(`,"harnessSettings":{"allowedCommands":null}`), "InvalidRequest", "", 400,
+			requests, body(`,"harnessSettings":{"allowedCommands":null}`), invalid, "", 400,
 		},
-		"no prompt": {requests, `{"harness":"claude"}`, "InvalidRequest", "", 400},
-		"no body":   {requests, "", "InvalidRequest", "", 400},
-		"a query":   {requests + "?dryRun=true", body(""), "InvalidRequest", "", 400},
+		"no prompt": {requests, `{"harness":"claude"}`, invalid, "", 400},
+		"no body":   {requests, "", invalid, "", 400},
+		"a query":   {requests + "?dryRun=true", body(""), invalid, "", 400},
 		"too large": {
 			requests, strings.Repeat(" ", server.MaxLaunch) + body(""), "RequestTooLarge", "", 413,
 		},
@@ -262,15 +292,15 @@ func TestSubmitErrors(t *testing.T) {
 		status      int
 		code, field string
 	}{
-		{&agents.FieldError{Field: "harness"}, 400, "InvalidRequest", "harness"},
+		{&agents.FieldError{Field: "harness"}, 400, invalid, "harness"},
 		{agents.ErrPromptTooLarge, 413, "PromptTooLarge", ""},
 		{agents.ErrUnsupportedRepository, 422, "UnsupportedRepository", ""},
 		{fmt.Errorf("read: %w", models.ErrNotFound), 404, "ProfileNotFound", ""},
 		{models.ErrNotReady, 422, "ProfileNotReady", ""},
 		{context.DeadlineExceeded, 504, "Timeout", ""},
-		{errors.New(private), 500, "InternalError", ""},
+		{errPrivate, 500, "InternalError", ""},
 	} {
-		served := serve(t, &launches{err: test.err})
+		served := serve(t, fails("", test.err))
 
 		got := served.call(t, http.MethodPost, requests, body(""))
 		if !got.is(test.status, test.code, test.field) || got.location != "" ||
@@ -284,9 +314,7 @@ func TestSubmitErrors(t *testing.T) {
 func TestSubmitUnacknowledged(t *testing.T) {
 	t.Parallel()
 
-	served := serve(t, &launches{
-		id: launchID, err: fmt.Errorf("start: %w", agents.ErrLaunchUnacknowledged),
-	})
+	served := serve(t, fails(launchID, fmt.Errorf("start: %w", agents.ErrLaunchUnacknowledged)))
 
 	got := served.call(t, http.MethodPost, requests, body(""))
 	if !got.is(http.StatusServiceUnavailable, "TemporalUnavailable", "") || got.location != result {
@@ -302,7 +330,7 @@ func TestResult(t *testing.T) {
 		ExitCode: nil, Stdout: "out", Stderr: "err", Reason: "time-limit-workload-may-still-run",
 	}
 
-	got := serve(t, &launches{result: ended}).call(t, http.MethodGet, result, "")
+	got := serve(t, ends(ended)).call(t, http.MethodGet, result, "")
 	if want := `{"exitCode":null,"launchID":"` + launchID + `","outcome":"TimedOut",` +
 		`"reason":"TimeLimitWorkloadMayStillRun","stderr":"err","stdout":"out",` +
 		`"worker":"worker_x","workloadID":"workload_x"}`; got.status != http.StatusOK ||
@@ -310,13 +338,13 @@ func TestResult(t *testing.T) {
 		t.Errorf("an ended launch: %+v", got)
 	}
 
-	got = serve(t, &launches{err: agents.ErrLaunchPending}).call(t, http.MethodGet, result, "")
+	got = serve(t, fails("", agents.ErrLaunchPending)).call(t, http.MethodGet, result, "")
 	if got.status != http.StatusAccepted ||
 		!sameJSON(got.body, `{"launchID":"`+launchID+`","outcome":"Running"}`) {
 		t.Errorf("a running launch: %+v", got)
 	}
 
-	got = serve(t, &launches{err: agents.ErrLaunchNotFound}).call(t, http.MethodGet, result, "")
+	got = serve(t, fails("", agents.ErrLaunchNotFound)).call(t, http.MethodGet, result, "")
 	if !got.is(http.StatusNotFound, "LaunchNotFound", "") {
 		t.Errorf("no launch: %+v", got)
 	}
@@ -333,7 +361,7 @@ func sameJSON(got, want string) bool {
 func TestUnknownCaller(t *testing.T) {
 	t.Parallel()
 
-	module := &launches{id: launchID}
+	module := accepts()
 
 	handler, err := server.New(server.Deps{Log: new(apitest.Log).Logger(), Launches: module})
 	if err != nil {

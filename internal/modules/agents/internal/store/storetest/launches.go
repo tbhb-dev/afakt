@@ -26,6 +26,8 @@ const (
 	workloadID   = "workload_01kc000000e008000000000003"
 	startID      = "workload_start_01kc000000e008000000000004"
 	workerID     = "worker_01kc000000e008000000000005"
+	digestDigits = 64
+	exitCode     = 3
 )
 
 // Launches checks the store of launches. store and writer are on one empty database.
@@ -61,9 +63,8 @@ func Launches(t *testing.T, store, writer app.Store) {
 	unended(t, writer, project, second)
 
 	// A launch can end without a workload, a worker, or an exit status.
-	var lost agents.Result
-
-	lost.LaunchID, lost.Outcome, lost.Reason = second, agents.Lost, "exit-unknown"
+	lost := result(second)
+	lost.Outcome, lost.Reason = agents.Lost, "exit-unknown"
 
 	must(t, store.EndLaunch(t.Context(), lost))
 
@@ -75,12 +76,22 @@ func Launches(t *testing.T, store, writer app.Store) {
 func record(launchID string) agents.LaunchRecord {
 	launch := agents.Launch{
 		LaunchID: launchID, Harness: agents.Claude, LLMProfile: "claude-code:primary",
-		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "go", TimeLimitSeconds: 60,
+		ImageDigest: "sha256:" + strings.Repeat("a", digestDigits), Prompt: "go",
+		TimeLimitSeconds: agents.MinTimeLimit,
 	}
 
 	return agents.LaunchRecord{
 		ProjectID: project, Launch: launch,
-		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC),
+		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC), WorkloadID: "", StartID: "",
+		Result: result(""),
+	}
+}
+
+// result is one without an outcome or anything else of an end.
+func result(launchID string) agents.Result {
+	return agents.Result{
+		LaunchID: launchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
+		Stdout: "", Stderr: "", Reason: "",
 	}
 }
 
@@ -93,7 +104,7 @@ func end(
 
 	result := agents.Result{
 		LaunchID: ended.Launch.LaunchID, Worker: workerID, WorkloadID: ended.WorkloadID,
-		Outcome: agents.Failed, ExitCode: new(3), Stdout: "a\x00b\xff", Stderr: "warned",
+		Outcome: agents.Failed, ExitCode: new(exitCode), Stdout: "a\x00b\xff", Stderr: "warned",
 		Reason: "harness-failed",
 	}
 	must(t, store.EndLaunch(t.Context(), result))
@@ -118,6 +129,10 @@ func check(t *testing.T, store app.Store, want agents.LaunchRecord) {
 	}
 
 	got.CreatedAt = want.CreatedAt
+	if !want.Ended() {
+		want.Result = result("") // A running launch has nothing of an end.
+	}
+
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("read %+v, want %+v", got, want)
 	}

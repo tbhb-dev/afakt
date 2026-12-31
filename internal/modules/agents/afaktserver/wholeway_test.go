@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -143,7 +144,7 @@ func (f *fakeWorkloads) seen() ([]workloads.CreateWorkloadRequest, []byte, bool)
 // server is the module on a database of its own, with an embedded Temporal.
 type server struct {
 	module   *afaktserver.Module
-	db       *database.DB
+	saved    *database.DB
 	temporal temporalserver.Running
 }
 
@@ -151,7 +152,7 @@ func open(t *testing.T, work *fakeWorkloads) server {
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
-	db := sqlitetest.Open(t, afaktserver.Migrations())
+	saved := sqlitetest.Open(t, afaktserver.Migrations())
 
 	temporal, err := temporalserver.Open(t.Context(), "", "", "test", t.TempDir(), log)
 	if err != nil {
@@ -161,14 +162,14 @@ func open(t *testing.T, work *fakeWorkloads) server {
 	t.Cleanup(temporal.Stop)
 
 	module, err := afaktserver.New(afaktserver.Deps{
-		DB: db.For("agents"), Temporal: temporal.Client, TaskQueue: queue, Profiles: ready{},
+		DB: saved.For("agents"), Temporal: temporal.Client, TaskQueue: queue, Profiles: ready{},
 		Workloads: work, ProjectID: project, Log: log,
 	})
 	if err != nil {
 		panic(err)
 	}
 
-	return server{module: module, db: db, temporal: temporal}
+	return server{module: module, saved: saved, temporal: temporal}
 }
 
 // startWorker runs the module's workflow until the returned function, which cancels
@@ -202,7 +203,7 @@ func (srv server) startWorker(t *testing.T) func() {
 
 func launch() agents.Launch {
 	return agents.Launch{
-		Harness: agents.Claude, LLMProfile: "claude-code:primary",
+		LaunchID: "", Harness: agents.Claude, LLMProfile: "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: prompt, TimeLimitSeconds: 0,
 	}
 }
@@ -248,32 +249,40 @@ func TestWholeLaunch(t *testing.T) {
 	launchID := srv.submit(t)
 	result := srv.await(t, launchID)
 
-	code := 0
-	if result.ExitCode == nil || *result.ExitCode != code || result.Outcome != agents.Succeeded ||
-		result.Stdout != answer || result.Reason != "" || result.Worker != workerID ||
-		result.WorkloadID != workloadID || result.LaunchID != launchID {
+	want := agents.Result{
+		LaunchID: launchID, Worker: workerID, WorkloadID: workloadID,
+		Outcome: agents.Succeeded, ExitCode: new(0), Stdout: answer, Stderr: "", Reason: "",
+	}
+	if !reflect.DeepEqual(result, want) {
 		t.Errorf("result %+v", result)
 	}
 
+	checkAsked(t, work, launchID)
+}
+
+// checkAsked checks what the module asked of workloads for one launch.
+func checkAsked(t *testing.T, work *fakeWorkloads, launchID string) {
+	t.Helper()
+
 	requests, input, stopped := work.seen()
-	if len(requests) != 1 || requests[0].RequestKey != launchID || string(input) != prompt ||
-		stopped {
+	if len(requests) != 1 || string(input) != prompt || stopped {
 		t.Fatalf("workloads got %+v, input %q, stopped %t", requests, input, stopped)
 
 		return // nilaway doesn't see that t.Fatalf ends the test.
 	}
 
 	spec := requests[0].Spec
-	if len(spec.Containers) != 1 {
-		t.Fatalf("spec %+v", spec)
+	if requests[0].RequestKey != launchID || spec.LLMProfile != "claude-code:primary" ||
+		spec.Resources.VCPUs != 4 || len(spec.Containers) != 1 {
+		t.Fatalf("request %+v", requests[0])
 
 		return
 	}
 
-	if spec.LLMProfile != "claude-code:primary" || spec.Resources.VCPUs != 4 ||
-		spec.Containers[0].Image != workloads.PrivateImage+"@"+launch().ImageDigest ||
-		strings.Contains(strings.Join(spec.Containers[0].Command, " "), prompt) {
-		t.Errorf("spec %+v", spec)
+	main := spec.Containers[0]
+	if main.Image != workloads.PrivateImage+"@"+launch().ImageDigest ||
+		strings.Contains(strings.Join(main.Command, " "), prompt) {
+		t.Errorf("container %+v", main)
 	}
 }
 
@@ -288,7 +297,9 @@ func TestRefusedLaunch(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			t.Parallel()
 
-			srv := open(t, &fakeWorkloads{refusal: refusal})
+			work := new(fakeWorkloads)
+			work.refusal = refusal
+			srv := open(t, work)
 			srv.startWorker(t)
 
 			result := srv.await(t, srv.submit(t))
@@ -304,7 +315,8 @@ func TestRefusedLaunch(t *testing.T) {
 func TestOvertimeLaunch(t *testing.T) {
 	t.Parallel()
 
-	work := &fakeWorkloads{claimedAgo: time.Hour, running: true}
+	work := new(fakeWorkloads)
+	work.claimedAgo, work.running = time.Hour, true
 	srv := open(t, work)
 	srv.startWorker(t)
 
@@ -329,8 +341,12 @@ func TestSweptLaunch(t *testing.T) {
 	left := launch()
 	left.LaunchID, left.TimeLimitSeconds = "agent_launch_01kc000000e008000000000005", 60
 
-	err := store.New(srv.db.For("agents")).InsertLaunch(t.Context(), agents.LaunchRecord{
-		ProjectID: project, Launch: left, CreatedAt: time.Now(),
+	err := store.New(srv.saved.For("agents")).InsertLaunch(t.Context(), agents.LaunchRecord{
+		ProjectID: project, Launch: left, CreatedAt: time.Now(), WorkloadID: "", StartID: "",
+		Result: agents.Result{
+			LaunchID: left.LaunchID, Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
+			Stdout: "", Stderr: "", Reason: "",
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -359,7 +375,8 @@ func TestSweptLaunch(t *testing.T) {
 func TestLaunchAfterRestart(t *testing.T) {
 	t.Parallel()
 
-	work := &fakeWorkloads{running: true}
+	work := new(fakeWorkloads)
+	work.running = true
 	srv := open(t, work)
 	stop := srv.startWorker(t)
 

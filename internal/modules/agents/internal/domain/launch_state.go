@@ -123,15 +123,27 @@ func withoutStatus(record agents.LaunchRecord, start workloads.Start) (agents.Ou
 	unanswered := start.State != workloads.StartEnded && start.Outcome == ""
 
 	switch {
-	case !claimed && (overtime || unanswered):
-		return agents.TimedOut, NotTaken
 	case overtime || unanswered:
-		return agents.TimedOut, TimeLimitReached
+		return timedOut(claimed)
 	case !claimed:
 		return agents.Failed, WorkloadNotStarted
 	}
 
-	switch start.Reason {
+	return claimedWithoutStatus(start.Reason)
+}
+
+// timedOut is for a launch whose time was over, before or after a claim.
+func timedOut(claimed bool) (agents.Outcome, string) {
+	if claimed {
+		return agents.TimedOut, TimeLimitReached
+	}
+
+	return agents.TimedOut, NotTaken
+}
+
+// claimedWithoutStatus is for a claimed start that ended for reason.
+func claimedWithoutStatus(reason string) (agents.Outcome, string) {
+	switch reason {
 	case workloads.NotStartedReason, workloads.BootFailedReason, workloads.ImageReason,
 		workloads.InputReason:
 		return agents.Failed, WorkloadNotStarted

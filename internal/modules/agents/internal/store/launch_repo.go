@@ -66,11 +66,11 @@ func (s Store) exec(ctx context.Context, what, statement string, args ...any) er
 
 // launchRow is a row of the table as the database has it.
 type launchRow struct {
-	request, state                           string
-	workload, start, worker, reason          sql.NullString
-	created                                  database.Time
-	exitCode                                 sql.NullInt64
-	stdout, stderr                           []byte
+	request, state                  string
+	workload, start, worker, reason sql.NullString
+	created                         database.Time
+	exitCode                        sql.NullInt64
+	stdout, stderr                  []byte
 }
 
 // GetLaunch returns a launch of the project.

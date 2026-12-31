@@ -78,7 +78,7 @@ func TestLaunchValidate(t *testing.T) {
 		value *string // The field of changed.
 		bad   []string
 	}{
-		"launchID":    {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
+		"launchID":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
 		"harness":    {&changed.Harness, []string{"", "gemini"}},
 		"llmProfile": {&changed.LLMProfile, []string{primary, codexProfile}},
 		"imageDigest": {
@@ -89,8 +89,8 @@ func TestLaunchValidate(t *testing.T) {
 			&changed.RepositoryCommit,
 			[]string{"main", "--output=FILE", strings.Repeat("A", 40), strings.Repeat("a", 41)},
 		},
-		"model":  {&changed.Model, []string{"-p", ".a", "a b", "a\n", "é", strings.Repeat("a", 65)}},
-		"effort": {&changed.Effort, []string{"ultra", "High", "low ", "--model"}},
+		modelField: {&changed.Model, []string{"-p", ".a", "a b", "a\n", "é", strings.Repeat("a", 65)}},
+		"effort":   {&changed.Effort, []string{"ultra", "High", "low ", "--model"}},
 		"prompt": {
 			&changed.Prompt,
 			[]string{"", " \n\t", "a\x00b", "\xff"},
@@ -177,7 +177,7 @@ func TestLaunchValidateProvider(t *testing.T) {
 		for _, asked := range []string{agents.Claude, agents.Codex, agents.Agy} {
 			err := agents.Launch{
 				LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
-				Harness: asked, LLMProfile: profile, TimeLimitSeconds: 60,
+				Harness:  asked, LLMProfile: profile, TimeLimitSeconds: 60,
 				ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "go",
 			}.Validate()
 
@@ -231,7 +231,13 @@ func TestLaunchRecord(t *testing.T) {
 		t.Errorf("work %v", launch.Work())
 	}
 
-	record := agents.LaunchRecord{ProjectID: "", Launch: launch, CreatedAt: time.Time{}}
+	record := agents.LaunchRecord{
+		ProjectID: "", Launch: launch, CreatedAt: time.Time{}, WorkloadID: "", StartID: "",
+		Result: agents.Result{
+			LaunchID: "", Worker: "", WorkloadID: "", Outcome: "", ExitCode: nil,
+			Stdout: "", Stderr: "", Reason: "",
+		},
+	}
 	if record.Ended() {
 		t.Error("a new launch has ended")
 	}
@@ -246,7 +252,7 @@ func TestLaunchRecord(t *testing.T) {
 func TestErrors(t *testing.T) {
 	t.Parallel()
 
-	err := error(&agents.FieldError{Field: "model"})
+	err := error(&agents.FieldError{Field: modelField})
 	if !errors.Is(err, agents.ErrInvalidLaunch) || err.Error() != "invalid agent launch: model" {
 		t.Errorf("got %v", err)
 	}

@@ -51,22 +51,17 @@ type Runner struct {
 
 // Create gives a launch its workload. A refusal of the workload ends the launch.
 func (r Runner) Create(ctx context.Context, launchID string) error {
-	record, err := r.Store.GetLaunch(ctx, r.ProjectID, launchID)
-	if errors.Is(err, agents.ErrLaunchNotFound) {
-		return nil
+	record, open, err := r.unended(ctx, launchID)
+	if !open || record.StartID != "" {
+		return err
 	}
 
+	input, err := domain.Input(record.Launch)
 	if err != nil {
-		return fmt.Errorf("read the launch: %w", err)
+		return fmt.Errorf("write the launch's input: %w", err)
 	}
 
-	if record.Ended() || record.StartID != "" {
-		return nil
-	}
-
-	created, err := r.Workloads.CreateWorkload(
-		ctx, workloadOf(record.Launch), domain.Input(record.Launch),
-	)
+	created, err := r.Workloads.CreateWorkload(ctx, workloadOf(record.Launch), input)
 	reason := domain.Refusal(err)
 
 	switch {
@@ -117,15 +112,6 @@ func unstarted(launchID string, outcome agents.Outcome, reason string) agents.Re
 	}
 }
 
-func (r Runner) end(ctx context.Context, result agents.Result) error {
-	err := r.Store.EndLaunch(ctx, result)
-	if err != nil {
-		return fmt.Errorf("record the launch's result: %w", err)
-	}
-
-	return nil
-}
-
 // Follow watches the start of a launch's workload until the launch has its result, and
 // stops the workload when the launch's time is over. It calls beat while it works.
 func (r Runner) Follow(ctx context.Context, launchID string, beat func()) error {
@@ -147,21 +133,30 @@ func (r Runner) Follow(ctx context.Context, launchID string, beat func()) error 
 	}
 }
 
+// unended reads a launch, and says whether it has yet to get its result. A launch that
+// isn't there needs nothing more.
+func (r Runner) unended(
+	ctx context.Context, launchID string,
+) (agents.LaunchRecord, bool, error) {
+	record, err := r.Store.GetLaunch(ctx, r.ProjectID, launchID)
+
+	switch {
+	case errors.Is(err, agents.ErrLaunchNotFound):
+		return record, false, nil
+	case err != nil:
+		return record, false, fmt.Errorf("read the launch: %w", err)
+	default:
+		return record, !record.Ended(), nil
+	}
+}
+
 // look does what's due for a launch now, and says whether the launch has ended.
 func (r Runner) look(
 	ctx context.Context, launchID string, outcomeSeen *time.Time, beat func(),
 ) (bool, error) {
-	record, err := r.Store.GetLaunch(ctx, r.ProjectID, launchID)
-	if errors.Is(err, agents.ErrLaunchNotFound) {
-		return true, nil
-	}
-
-	if err != nil {
-		return false, fmt.Errorf("read the launch: %w", err)
-	}
-
-	if record.Ended() {
-		return true, nil
+	record, open, err := r.unended(ctx, launchID)
+	if !open {
+		return err == nil, err
 	}
 
 	if record.StartID == "" {
@@ -170,10 +165,7 @@ func (r Runner) look(
 
 	start, err := r.Workloads.GetStart(ctx, record.WorkloadID, record.StartID)
 	if errors.Is(err, workloads.ErrWorkloadNotFound) {
-		lost := unstarted(launchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun)
-		lost.WorkloadID = record.WorkloadID
-
-		return true, r.end(ctx, lost)
+		return r.lose(ctx, record)
 	}
 
 	if err != nil {
@@ -187,18 +179,44 @@ func (r Runner) look(
 
 	switch domain.Next(record, start, *outcomeSeen, now) {
 	case domain.Stop:
-		err = r.Workloads.StopStart(
-			ctx, record.WorkloadID, record.StartID, workloads.DefaultTerminationGrace,
-		)
-		if err != nil {
-			return false, fmt.Errorf("stop the launch's workload: %w", err)
-		}
+		return false, r.stop(ctx, record)
 	case domain.Finish:
 		return r.finish(ctx, record, start, beat)
 	case domain.Wait:
 	}
 
 	return false, nil
+}
+
+// lose ends a launch whose workload the server no longer has.
+func (r Runner) lose(ctx context.Context, record agents.LaunchRecord) (bool, error) {
+	lost := unstarted(
+		record.Launch.LaunchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun,
+	)
+	lost.WorkloadID = record.WorkloadID
+	err := r.end(ctx, lost)
+
+	return err == nil, err
+}
+
+func (r Runner) stop(ctx context.Context, record agents.LaunchRecord) error {
+	err := r.Workloads.StopStart(
+		ctx, record.WorkloadID, record.StartID, workloads.DefaultTerminationGrace,
+	)
+	if err != nil {
+		return fmt.Errorf("stop the launch's workload: %w", err)
+	}
+
+	return nil
+}
+
+func (r Runner) end(ctx context.Context, result agents.Result) error {
+	err := r.Store.EndLaunch(ctx, result)
+	if err != nil {
+		return fmt.Errorf("record the launch's result: %w", err)
+	}
+
+	return nil
 }
 
 // finish reads the output of a launch's start, and records the launch's result.

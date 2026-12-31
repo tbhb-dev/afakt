@@ -17,8 +17,14 @@ const prompt = "- fix it\n"
 
 func asked(harness, model, effort string) agents.Launch {
 	return agents.Launch{
-		Harness: harness, LLMProfile: "claude-code:primary", ImageDigest: "", Prompt: prompt,
-		TimeLimitSeconds: 60, Model: model, Effort: effort,
+		LaunchID:         "",
+		Harness:          harness,
+		LLMProfile:       "claude-code:primary",
+		ImageDigest:      "",
+		Prompt:           prompt,
+		TimeLimitSeconds: 60,
+		Model:            model,
+		Effort:           effort,
 	}
 }
 
@@ -67,7 +73,8 @@ func TestCommandList(t *testing.T) {
 		}
 
 		if plain := strings.Join(domain.Command(asked(harness, "", "")), " "); strings.Contains(
-			plain, "AFAKT_ALLOWED_COMMANDS") {
+			plain, "AFAKT_ALLOWED_COMMANDS",
+		) {
 			t.Errorf("%s without a list: %s", harness, plain)
 		}
 	}
@@ -78,8 +85,9 @@ func TestInput(t *testing.T) {
 	t.Parallel()
 
 	for _, harness := range []string{agents.Claude, agents.Codex} {
-		if got := string(domain.Input(asked(harness, "", ""))); got != prompt {
-			t.Errorf("%s: %q", harness, got)
+		got, err := domain.Input(asked(harness, "", ""))
+		if err != nil || string(got) != prompt {
+			t.Errorf("%s: %q, %v", harness, got, err)
 		}
 	}
 
@@ -90,9 +98,14 @@ func TestInput(t *testing.T) {
 		} `json:"message"`
 	}
 
-	line, ended := strings.CutSuffix(string(domain.Input(asked(agents.Agy, "", ""))), "\n")
+	input, err := domain.Input(asked(agents.Agy, "", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	err := json.Unmarshal([]byte(line), &event)
+	line, ended := strings.CutSuffix(string(input), "\n")
+
+	err = json.Unmarshal([]byte(line), &event)
 	if err != nil || !ended || strings.Contains(line, "\n") || event.Event != "user" ||
 		event.Message.Content != prompt {
 		t.Errorf("%q: %v", line, err)
