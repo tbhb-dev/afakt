@@ -12,7 +12,6 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"time"
 	"unicode/utf8"
@@ -118,7 +117,7 @@ func credentialsTransport(socket string) *http.Transport {
 			return nil, fmt.Errorf("connect to link.sock: %w", err)
 		}
 
-		err = sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
+		err = sockets.CheckPeer(conn)
 		if err != nil {
 			_ = conn.Close()
 

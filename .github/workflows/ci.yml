@@ -597,6 +597,7 @@ jobs:
           //internal/modules/workloads/internal/adapters/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/driver/... //internal/platform/osdrivers/...
+          ${{ runner.os == 'Windows' && '//internal/platform/httpserver:httpserver_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
