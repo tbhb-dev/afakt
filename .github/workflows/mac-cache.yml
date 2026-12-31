@@ -167,7 +167,9 @@ jobs:
           //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test
           //test/e2e/af-next:af-next_test
           //cmd/af-next:af-next_test
+          //cmd/afakt-server-next:afakt-server-next_test
           //cmd/afakt-watchdog-next:afakt-watchdog-next_test
+          //cmd/afakt-worker-next:afakt-worker-next_test
           //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
           //internal/modules/afaktdistrib/internal/adapters/installation:installation_test
           //internal/modules/web:web_test

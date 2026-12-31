@@ -496,7 +496,7 @@ func TestProgramServesTheWebApp(t *testing.T) {
 	config := writeConfig(t,
 		"[web]\norigin = '"+testOrigin+"'\naddresses = ['127.0.0.1']\nport = 0\n")
 	stop := startProcess(t, dir, binary, "web.log", config)
-	address := awaitWebLog(t, filepath.Join(dir, "web.log"))
+	address := awaitLogAddress(t, filepath.Join(dir, "web.log"), webLogAddress)
 
 	page := browse(t, http.MethodGet, address, "/")
 
@@ -518,8 +518,9 @@ func TestProgramServesTheWebApp(t *testing.T) {
 	stop()
 }
 
-// awaitWebLog waits until the log file has where the web UI listens.
-func awaitWebLog(t *testing.T, logFile string) string {
+// awaitLogAddress waits until the log file has a line in which addressOf finds where a
+// listener listens.
+func awaitLogAddress(t *testing.T, logFile string, addressOf func([]byte) string) string {
 	t.Helper()
 
 	ticker := time.NewTicker(25 * time.Millisecond)
@@ -534,7 +535,7 @@ func awaitWebLog(t *testing.T, logFile string) string {
 		}
 
 		for line := range bytes.Lines(data) {
-			if address := webLogAddress(line); address != "" {
+			if address := addressOf(line); address != "" {
 				return address
 			}
 		}
@@ -542,7 +543,7 @@ func awaitWebLog(t *testing.T, logFile string) string {
 		select {
 		case <-ticker.C:
 		case <-limit:
-			t.Fatalf("the web UI didn't start: %s", data)
+			t.Fatalf("the listener didn't start: %s", data)
 		}
 	}
 }

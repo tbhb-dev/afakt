@@ -26,9 +26,20 @@ import (
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
+// The made-up folder and socket of the tests that only read their settings.
+var (
+	testDataDir     = absolute("/tmp/afw")
+	testDataDirFlag = "--data-dir=" + testDataDir
+	testLinkFlag    = "--link-socket=" + filepath.Join(testDataDir, "link.sock")
+)
+
+// absolute makes a path with slashes absolute on each system. On Windows, that takes a
+// volume.
+func absolute(path string) string {
+	return filepath.VolumeName(os.TempDir()) + filepath.FromSlash(path)
+}
+
 const (
-	testDataDirFlag = "--data-dir=/tmp/afw"
-	testLinkFlag    = "--link-socket=/tmp/afw/link.sock"
 	testNameFlag    = "--name=worker-1"
 	testWorker2Flag = "--name=worker-2"
 	testHealthFlag  = "--health-address=127.0.0.1:0"
@@ -36,12 +47,15 @@ const (
 
 const testWorkerName = "worker-1"
 
-// The made-up settings that the tests put into the environment.
-const (
-	envDir   = "/tmp/env-dir"
-	envLink  = "/tmp/env-dir/link.sock"
-	envImage = "/tmp/env-vm.tar"
+// The made-up paths that the tests put into the environment.
+var (
+	envDir   = absolute("/tmp/env-dir")
+	envLink  = absolute("/tmp/env-dir/link.sock")
+	envImage = absolute("/tmp/env-vm.tar")
+)
 
+// The other made-up settings that the tests put into the environment.
+const (
 	envHealth = "127.0.0.1:9001"
 	envFormat = "text"
 )
@@ -66,7 +80,7 @@ func cliCases() []cliCase {
 	badLvl := "--log-level=verbose"
 	badFmt := "--log-format=yaml"
 	badHealth := "--health-address=nope"
-	tooLongLink := "--link-socket=/tmp/" + strings.Repeat("a", 120) + "/link.sock"
+	tooLongLink := "--link-socket=" + absolute("/tmp/"+strings.Repeat("a", 120)+"/link.sock")
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, nil, 0, "v1.2.3\n", ""},
@@ -240,7 +254,7 @@ func TestVMImageFlag(t *testing.T) {
 	}
 
 	for _, test := range []struct{ flag, want string }{
-		{"--vm-image=/tmp/flag-vm.tar", "/tmp/flag-vm.tar"},
+		{"--vm-image=" + absolute("/tmp/flag-vm.tar"), absolute("/tmp/flag-vm.tar")},
 		{"--vm-image=", ""},
 	} {
 		if cfg := loadNamed(t, env, test.flag); cfg.vmImage != test.want {
@@ -331,7 +345,21 @@ func startWorker(
 func awaitHealthAddress(t *testing.T, reader io.Reader) string {
 	t.Helper()
 
-	scanner := bufio.NewScanner(reader)
+	address := healthAddressIn(reader)
+	if address == "" {
+		t.Fatal("health listener did not start")
+	}
+
+	// Drain remaining logs so the pipe writer never blocks.
+	go func() { _, _ = io.Copy(io.Discard, reader) }()
+
+	return address
+}
+
+// healthAddressIn reads a log up to the line that says where the health listener listens,
+// and returns that address. It returns "" at the end of a log without the line.
+func healthAddressIn(log io.Reader) string {
+	scanner := bufio.NewScanner(log)
 	for scanner.Scan() {
 		var entry struct {
 			Listener string `json:"listener"`
@@ -345,14 +373,9 @@ func awaitHealthAddress(t *testing.T, reader io.Reader) string {
 		}
 
 		if entry.Listener == "health" && entry.Msg == "listening" && entry.Address != "" {
-			// Drain remaining logs so the pipe writer never blocks.
-			go func() { _, _ = io.Copy(io.Discard, reader) }()
-
 			return entry.Address
 		}
 	}
-
-	t.Fatalf("health listener did not start: %v", scanner.Err())
 
 	return ""
 }

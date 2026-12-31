@@ -56,8 +56,14 @@ go_library(
 go_test(
     name = "afakt-worker-next_test",
     size = "small",
-    srcs = ["main_test.go"],
+    srcs = [
+        "main_test.go",
+        "process_test.go",
+    ],
+    data = [":afakt-worker-next"],
     embed = [":afakt-worker-next_lib"],
+    env = {"AFAKT_WORKER_NEXT_TEST_BIN": "$(rootpath :afakt-worker-next)"},
+    rundir = ".",
     deps = [
         "//internal/platform/cli",
         "//sdk/go",
