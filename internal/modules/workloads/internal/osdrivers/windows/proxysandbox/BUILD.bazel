@@ -13,6 +13,7 @@ go_library(
         "sandbox_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/windows/proxysandbox",
+    target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
@@ -29,6 +30,9 @@ go_test(
         "refusals_windows_test.go",
         "sandbox_windows_test.go",
     ],
+    tags = ["windows"],
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:windows": [
             ":proxysandbox",
