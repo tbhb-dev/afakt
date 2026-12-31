@@ -655,6 +655,13 @@ jobs:
           //internal/modules/workloads/afaktserver:afaktserver_test
           //internal/modules/workloads/internal/app:app_test
           //internal/modules/workloads/internal/store:store_test
+      # The package's other tests were never tried on Windows.
+      - name: Test the supervisor's identity
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        run: >-
+          bazel test --config=ci --test_filter=Identity
+          //internal/modules/workloads/internal/adapters/supervisor:supervisor_test
       # Verbose, so that the log names each test of installing and updating that
       # ran or skipped.
       - name: Test installing and updating
