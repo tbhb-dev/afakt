@@ -30,7 +30,9 @@ sidebar: {order: 6}
 
 Each piece of content has two parts: an object in the NATS object store, and a record of it in the database. To store one, the server writes the record with the state `writing`, then puts the object and reads it back. After that it sets the state to `available`, and only then does it answer.
 
-Owners upload an input through `POST /api/v1/workload-inputs`, together with its size and SHA-256 digest, and receive a reference. Reading an input comes later, with a route that creates a workload on the server.
+Owners upload an input through `POST /api/v1/workload-inputs`, together with its size and SHA-256 digest, and receive a reference. Reading one comes with the new server. `afakt-server-next` takes the upload at `POST /api/v1/workloads/inputs`. The `stdinContent` field of a container holds the reference.
+
+After its claim, the worker reads the input from `GET /v1/workload-instances/{id}/input`. The main process gets every byte, then the end of its input. While a workload that hasn't ended refers to it, the input stays.
 
 Every instance has two output streams, `stdout` and `stderr`, and each is in one of these states:
 

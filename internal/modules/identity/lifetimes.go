@@ -30,7 +30,8 @@ const (
 	AuthorityBackdate = 24 * time.Hour
 	// AuthorityYears is how long the authority's certificate lasts.
 	AuthorityYears = 10
-	// TokenKeyLifetime is how long a token key signs. A restart ends it at once.
+	// TokenKeyLifetime is how long a token key signs, also over restarts. If the server
+	// can't make another, the key signs for a second such time.
 	TokenKeyLifetime = 24 * time.Hour
 	// TokenKeyGrace is how much longer the tokens of the key before still count.
 	TokenKeyGrace = time.Hour

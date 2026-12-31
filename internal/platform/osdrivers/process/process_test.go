@@ -21,11 +21,14 @@ import (
 )
 
 const (
-	roleKey = "AFAKT_TEST_CHILD"
-	sleeper = "sleep"    // Waits until something ends it.
-	parent  = "parent"   // Starts a sleeper, and prints its ID.
-	detach  = "detacher" // Starts a detached sleeper, and prints its ID or why it can't.
-	denied  = "denied"   // A job on Windows forbids a detached start.
+	roleKey     = "AFAKT_TEST_CHILD"
+	sleeper     = "sleep"       // Waits until something ends it.
+	parent      = "parent"      // Starts a sleeper, and prints its ID.
+	grandparent = "grandparent" // Starts a parent, so the sleeper is its child's child.
+	leaver      = "leaver"      // Starts a sleeper, prints its ID, and ends.
+	starter     = "starter"     // Starts a grandparent's group, and ends when its input does.
+	detach      = "detacher"    // Starts a detached sleeper, and prints its ID or why it can't.
+	denied      = "denied"      // A job on Windows forbids a detached start.
 )
 
 // TestMain is also the child.
@@ -38,6 +41,14 @@ func TestMain(m *testing.M) {
 	switch role {
 	case parent:
 		startSleeper()
+	case grandparent:
+		startParent()
+	case leaver:
+		startSleeper()
+		os.Exit(0)
+	case starter:
+		startGroup()
+		os.Exit(0)
 	case detach:
 		startDetached()
 	}
@@ -54,6 +65,30 @@ func startSleeper() {
 	}
 }
 
+func startParent() {
+	child := itself(context.Background(), parent)
+	child.Stdout = os.Stdout // The test reads what the parent prints.
+
+	if child.Start() != nil {
+		os.Exit(1)
+	}
+}
+
+func startGroup() {
+	child := itself(context.Background(), grandparent)
+	process.Group(child)
+
+	output, err := child.StdoutPipe()
+	if err != nil || process.Start(child) != nil {
+		os.Exit(1)
+	}
+
+	answer, _ := bufio.NewReader(output).ReadString('\n')
+	fmt.Print(answer)
+
+	_, _ = io.ReadAll(os.Stdin)
+}
+
 func startDetached() {
 	// Wait for the input to close: the test may have to put this process in a job.
 	_, _ = io.ReadAll(os.Stdin)
@@ -62,7 +97,7 @@ func startDetached() {
 
 	process.Detach(child)
 
-	if errors.Is(child.Start(), os.ErrPermission) {
+	if errors.Is(process.Start(child), os.ErrPermission) {
 		fmt.Println(denied)
 	} else if child.Process != nil {
 		fmt.Println(child.Process.Pid)
@@ -124,6 +159,86 @@ func waitGone(t *testing.T, pid int) {
 	}
 }
 
+// readPID reads the ID that a child prints, and ends that process after the test if
+// it's still the same one.
+func readPID(ctx context.Context, t *testing.T, output io.Reader) int {
+	t.Helper()
+
+	answer, _ := bufio.NewReader(output).ReadString('\n')
+
+	pid, err := strconv.Atoi(strings.TrimSpace(answer))
+	check(t, err)
+
+	identity, err := process.Identity(ctx, pid)
+	check(t, err)
+
+	t.Cleanup(func() {
+		now, _ := process.Identity(ctx, pid)
+
+		left, err := os.FindProcess(pid)
+		if now == identity && err == nil {
+			_ = left.Kill()
+		}
+	})
+
+	return pid
+}
+
+// startGrouped starts the child with a group, and returns it with the ID that it prints.
+func startGrouped(ctx context.Context, t *testing.T, role string) (*exec.Cmd, int) {
+	t.Helper()
+
+	child := itself(ctx, role)
+	process.Group(child)
+
+	output, err := child.StdoutPipe()
+	check(t, err)
+	check(t, process.Start(child))
+
+	// The test's context ends first, which kills the process.
+	t.Cleanup(func() { _ = child.Wait() })
+
+	return child, readPID(ctx, t, output)
+}
+
+// A cancel and KillGroup end what a command's child started, too.
+func TestGroupEndsGrandchild(t *testing.T) {
+	t.Parallel()
+
+	for _, cancels := range []bool{true, false} {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		child, grandchild := startGrouped(ctx, t, grandparent)
+
+		if cancels {
+			cancel()
+		} else {
+			check(t, process.KillGroup(ended(t), child.Process.Pid))
+		}
+
+		waitGone(t, grandchild)
+		waitGone(t, child.Process.Pid)
+
+		_ = child.Wait()
+
+		check(t, process.KillGroup(ended(t), child.Process.Pid))
+	}
+}
+
+// What a command started runs on after it, until KillGroup.
+func TestKillGroupAfterCommand(t *testing.T) {
+	t.Parallel()
+
+	child, left := startGrouped(t.Context(), t, leaver)
+	check(t, child.Wait())
+
+	_, err := process.Identity(t.Context(), left)
+	check(t, err)
+	check(t, process.KillGroup(t.Context(), child.Process.Pid))
+	waitGone(t, left)
+}
+
 func TestIdentityAndTerminate(t *testing.T) {
 	t.Parallel()
 
@@ -173,46 +288,8 @@ func TestKillGroupInvalidPID(t *testing.T) {
 	}
 }
 
-// The group's leader has ended, and nobody has collected it yet. In the second case, a child of it
-// still runs.
-func TestKillGroupEnded(t *testing.T) {
-	t.Parallel()
-
-	if !process.Groups() {
-		t.Skip("this system can't end a process group")
-	}
-
-	for _, script := range []string{"echo 0", "sleep 60 >&- & echo $!"} {
-		leader := exec.CommandContext(t.Context(), "/bin/sh")
-		leader.Stdin = strings.NewReader(script)
-		process.Group(leader)
-
-		output, err := leader.StdoutPipe()
-		check(t, err)
-		check(t, leader.Start())
-
-		answer, err := io.ReadAll(output)
-		check(t, err)
-
-		child, err := strconv.Atoi(strings.TrimSpace(string(answer)))
-		check(t, err)
-		waitGone(t, leader.Process.Pid)
-		check(t, process.KillGroup(t.Context(), leader.Process.Pid))
-
-		if child != 0 {
-			waitGone(t, child)
-		}
-
-		_ = leader.Wait()
-	}
-}
-
 func TestDetach(t *testing.T) {
 	t.Parallel()
-
-	if !process.Groups() {
-		t.Skip("this system has no process groups")
-	}
 
 	for _, prepare := range [][]func(*exec.Cmd){
 		{process.Detach},
@@ -224,39 +301,15 @@ func TestDetach(t *testing.T) {
 			apply(child)
 		}
 
-		check(t, child.Start())
+		err := process.Start(child)
+		// A job around this test on Windows can forbid a detached start.
+		if len(prepare) == 1 && errors.Is(err, os.ErrPermission) {
+			continue
+		}
+
+		check(t, err)
 		// This ends the child only if it leads its own group.
 		check(t, process.KillGroup(ended(t), child.Process.Pid))
 		waitGone(t, child.Process.Pid)
 	}
-}
-
-func TestGroup(t *testing.T) {
-	t.Parallel()
-
-	if !process.Groups() {
-		child := command(t, sleeper)
-		process.Group(child)
-		check(t, child.Start())
-		check(t, child.Cancel()) // Still Go's own, which ends the child alone.
-		waitGone(t, child.Process.Pid)
-
-		return
-	}
-
-	child := command(t, parent)
-	process.Group(child)
-
-	output, err := child.StdoutPipe()
-	check(t, err)
-	check(t, child.Start())
-
-	answer, _ := bufio.NewReader(output).ReadString('\n')
-	grandchild, err := strconv.Atoi(strings.TrimSpace(answer))
-	check(t, err)
-	check(t, child.Cancel())
-	waitGone(t, grandchild)
-
-	_ = child.Wait()
-	check(t, process.KillGroup(ended(t), child.Process.Pid))
 }

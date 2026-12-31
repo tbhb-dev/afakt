@@ -32,7 +32,7 @@ func verified(
 	)
 	parsed = must(t, parsed, err)
 
-	keys, err := issuer.TokenKeys()
+	keys, err := issuer.TokenKeys(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestTokens(t *testing.T) {
 	issued := func(audience identity.Audience, when int64) identity.Token {
 		t.Helper()
 
-		token, err := issuer.WorkloadToken(wanted(workload, 7, audience, when))
+		token, err := issuer.WorkloadToken(t.Context(), wanted(workload, 7, audience, when))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,7 +160,7 @@ func TestTokens(t *testing.T) {
 		return token
 	}
 
-	join, err := issuer.JoinToken("token-1")
+	join, err := issuer.JoinToken(t.Context(), "token-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,74 +193,89 @@ func TestRefusedTokens(t *testing.T) {
 		"nobody vouched":      wanted(workload, 1, identity.AudienceWorkloadAPI, noZeroTime),
 		"vouched for the API": wanted(workload, 1, identity.AudienceAPI, when),
 	} {
-		_, err := issuer.WorkloadToken(refused)
+		_, err := issuer.WorkloadToken(t.Context(), refused)
 		if !errors.Is(err, identity.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
 
-// A token from before a restart fails, and one of yesterday's key works for an hour more.
+// A token from before a restart works until its own end. The restart keeps the key and
+// writes none of the authority's.
 func TestTokenOfAnotherStart(t *testing.T) {
 	t.Parallel()
 
 	server := newServer(t)
 	issuer := server.start(t)
+	before := server.join(t, issuer)
+	first := onlyKey(t, issuer)
 
-	before, err := issuer.JoinToken("t")
-	if err != nil {
-		t.Fatal(err)
-	}
+	server.advance(identity.JoinTokenLifetime - time.Second)
 
 	again := server.start(t)
-
-	// Not only its key ID is gone: no key of this start fits its signature.
-	if signedByOneOf(t, tokenKeys(t, again), before) {
-		t.Error("a token from before the restart passes")
+	if !signedByOneOf(t, tokenKeys(t, again), before) {
+		t.Error("a token from before the restart fails")
 	}
+
+	if onlyKey(t, again) != first || server.keys.writes != 1 {
+		t.Error("the restart changed the key")
+	}
+}
+
+// The tokens of yesterday's key work for an hour after the next key replaced it, also over
+// restarts, and no longer.
+func TestOldKeyKeepsItsHour(t *testing.T) {
+	t.Parallel()
+
+	server := newServer(t)
+	issuer := server.start(t)
+	first := onlyKey(t, issuer)
 
 	server.advance(24*time.Hour - time.Second)
+	old := server.join(t, issuer)
 
-	old, err := again.JoinToken("t")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	first := onlyKey(t, again)
-
-	// A day after the start, the next token has a new key.
+	// A day after the key was made, the next token has a new one.
 	server.advance(time.Second)
 
-	fresh, err := again.JoinToken("t")
-	if err != nil {
-		t.Fatal(err)
-	}
+	fresh := server.join(t, issuer)
+	replaced := *server.now
 
-	server.advance(time.Hour - time.Second)
+	for range 2 {
+		server.advance(29 * time.Minute)
+		keys := tokenKeys(t, server.start(t))
 
-	for _, token := range []identity.Token{old, fresh} {
-		_, _, err = verified(t, again, token)
-		if err != nil {
-			t.Error("within the hour:", err)
+		if !signedByOneOf(t, keys, old) || !signedByOneOf(t, keys, fresh) {
+			t.Error("within the hour, a token's key is gone")
 		}
 	}
 
-	server.advance(time.Second)
+	*server.now = replaced.Add(time.Hour)
 
-	if signedByOneOf(t, tokenKeys(t, again), old) {
-		t.Error("yesterday's key works after its hour")
-	}
-
-	if _, found := tokenKeys(t, again)[first]; found {
-		t.Error("yesterday's key is still there")
+	for _, asked := range []*app.Issuer{issuer, server.start(t)} {
+		keys := tokenKeys(t, asked)
+		if _, found := keys[first]; found || signedByOneOf(t, keys, old) {
+			t.Error("yesterday's key works after its hour")
+		}
 	}
 
 	// A server that signed nothing for days keeps no old key.
 	server.advance(72 * time.Hour)
 
-	if keys := tokenKeys(t, again); len(keys) != 1 {
+	if keys := tokenKeys(t, issuer); len(keys) != 1 {
 		t.Errorf("%d keys after three quiet days", len(keys))
 	}
+}
+
+// join signs a join token.
+func (s *server) join(t *testing.T, issuer *app.Issuer) identity.Token {
+	t.Helper()
+
+	token, err := issuer.JoinToken(t.Context(), "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return token
 }
 
 // signedByOneOf tries each key, whatever key ID the token names.
@@ -285,7 +300,7 @@ func signedByOneOf(t *testing.T, keys map[string]crypto.PublicKey, token identit
 func tokenKeys(t *testing.T, issuer *app.Issuer) map[string]crypto.PublicKey {
 	t.Helper()
 
-	keys, err := issuer.TokenKeys()
+	keys, err := issuer.TokenKeys(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
