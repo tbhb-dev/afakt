@@ -357,7 +357,7 @@ ended() {
 # initramfs have keys.
 report() {
   local phase=$1 folder=$2 pid=$3 began=$4
-  local workload log first lines supervisors supervisor list now load boots
+  local workload log first lines supervisors supervisor list now load boots targets
 
   workload=$(find "$folder/local" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)
   log=$workload/supervisor.log
@@ -384,9 +384,9 @@ report() {
   sed 's/^/  /' "$folder/list"
   load=$(uptime)
   echo "$load, and these programs of the test and of macOS's VMs:"
-  # shellcheck disable=SC2009 # pgrep can't print these columns.
   ps -axww -o pid=,ppid=,etime=,%cpu=,stat=,command= |
-    grep -F -e "$dir/" -e com.apple.Virtualization.VirtualMachine | grep -v -F grep | cut -c1-200
+    awk -v dir="$dir/" 'index($6, dir) == 1 || index($6, "Virtualization.VirtualMachine")' |
+    cut -c1-200
   echo "the busiest programs:"
   ps -axr -o %cpu=,comm= | head -n 5 | sed 's|/.*/||'
 
@@ -415,8 +415,9 @@ report() {
   # folder and its log, so this can't take them one after the other.
   cp "$dir/err" "$folder/errors"
   supervisors=$(running console/afakt-workload)
-  # shellcheck disable=SC2086 # One PID a line, or none.
-  kill -QUIT "$pid" $supervisors
+  targets=("$pid")
+  for supervisor in $supervisors; do targets+=("$supervisor"); done
+  kill -QUIT "${targets[@]}"
   ended "$pid"
   echo "stacks of the command-line tool, PID $pid:"
   stacks "$dir/err"
