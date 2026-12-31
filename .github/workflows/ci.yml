@@ -697,7 +697,13 @@ jobs:
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 10
         run: >-
-          bazel test --config=ci "--test_filter=TestRemove|TestReportOpensAgain"
+          bazel test --config=ci --test_filter=TestRemove
+          //internal/modules/workloads/internal/app:app_test
+      - name: Test a report after a renewal
+        if: runner.os == 'macOS' || runner.os == 'Windows'
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci --test_filter=TestReportOpensAgain
           //internal/modules/workloads/internal/app:app_test
       # The log shows that TestLaunchd and TestSchtasks ran against the real service managers.
       - name: Test the service driver with its log
