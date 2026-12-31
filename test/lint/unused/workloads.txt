@@ -263,8 +263,6 @@ internal/modules/workloads/internal/adapters/vmimage/progress.go meter.move
 internal/modules/workloads/internal/adapters/vmimage/progress.go transfer.Close
 internal/modules/workloads/internal/adapters/vmimage/progress.go transfer.Read
 
-# The server program of the workloads module will call them, from the switch on: tbhb-dev/afakt#2758.
-
 # The types and rules of the workloads module. Its store, its adapters and its
 # programs will call them: tbhb-dev/afakt#2758.
 internal/modules/workloads/credential.go CredentialToken.Format
@@ -322,7 +320,6 @@ internal/modules/workloads/internal/domain/instance_stop.go MarkStop
 internal/modules/workloads/internal/domain/instance_stop.go StopOf
 internal/modules/workloads/internal/domain/worker_labels.go ChangeLabels
 internal/modules/workloads/internal/domain/worker_removal.go RemovalEnding
-internal/modules/workloads/internal/domain/workload_command.go CheckCommand
 internal/modules/workloads/internal/domain/workload_local.go ParsePrivateTarget
 internal/modules/workloads/internal/domain/workload_refusal.go CleanText
 internal/modules/workloads/internal/domain/workload_refusal.go Permanent
@@ -463,15 +460,7 @@ internal/modules/workloads/internal/app/workload_slot.go Slots.Held
 
 # Use cases of local workloads that the module's afakt package will call:
 # tbhb-dev/afakt#2758.
-internal/modules/workloads/internal/app/disk_space.go Service.checkDisk
 internal/modules/workloads/internal/app/disk_space.go checkSpace
-internal/modules/workloads/internal/app/workload.go NewService
-internal/modules/workloads/internal/app/workload.go Service.Delete
-internal/modules/workloads/internal/app/workload.go Service.Exec
-internal/modules/workloads/internal/app/workload.go Service.List
-internal/modules/workloads/internal/app/workload.go Service.Shell
-internal/modules/workloads/internal/app/workload.go Service.View
-internal/modules/workloads/internal/app/workload_attend.go AttendHeadless
 internal/modules/workloads/internal/app/workload_exec.go Exec
 internal/modules/workloads/internal/app/workload_exec.go begin
 internal/modules/workloads/internal/app/workload_exec.go enter
@@ -487,36 +476,16 @@ internal/modules/workloads/internal/app/workload_exec.go interruption.Is
 internal/modules/workloads/internal/app/workload_exec.go passInput
 internal/modules/workloads/internal/app/workload_killed.go whyKilled
 internal/modules/workloads/internal/app/workload_leave.go keyWatch.left
-internal/modules/workloads/internal/app/workload_prepare.go Service.prepare
 internal/modules/workloads/internal/app/workload_repository.go DeletionAdvice
-internal/modules/workloads/internal/app/workload_repository.go Service.createWithRepository
 internal/modules/workloads/internal/app/workload_repository.go async
-internal/modules/workloads/internal/app/workload_repository.go bundleSize
 internal/modules/workloads/internal/app/workload_repository.go checkout.Write
 internal/modules/workloads/internal/app/workload_repository.go checkout.result
-internal/modules/workloads/internal/app/workload_repository.go killFailedCopy
-internal/modules/workloads/internal/app/workload_repository.go repositoryFailure
-internal/modules/workloads/internal/app/workload_repository.go repositoryResult
-internal/modules/workloads/internal/app/workload_repository.go repositoryTail.Write
-internal/modules/workloads/internal/app/workload_repository.go repositoryTail.quoted
 internal/modules/workloads/internal/app/workload_repository.go runInRepository
-internal/modules/workloads/internal/app/workload_repository.go sendRepository
-internal/modules/workloads/internal/app/workload_repository.go shellInput.Write
-internal/modules/workloads/internal/app/workload_repository.go writeRepositoryMessage
-internal/modules/workloads/internal/app/workload_shell.go Shell
 internal/modules/workloads/internal/app/workload_shell.go console
 internal/modules/workloads/internal/app/workload_shell.go copyInput
 internal/modules/workloads/internal/app/workload_shell.go followSize
-internal/modules/workloads/internal/app/workload_shell.go interact
-internal/modules/workloads/internal/app/workload_shell.go killUnreachable
-internal/modules/workloads/internal/app/workload_shell.go shellCommand
 internal/modules/workloads/internal/app/workload_shell.go usableSize
 internal/modules/workloads/internal/app/workload_shell.go writeInput
-internal/modules/workloads/internal/app/workload_start.go Service.Create
-internal/modules/workloads/internal/app/workload_start.go Service.Run
-internal/modules/workloads/internal/app/workload_start.go Service.RunMain
-internal/modules/workloads/internal/app/workload_start.go Service.create
-internal/modules/workloads/internal/app/workload_start.go Service.runMain
 internal/modules/workloads/internal/app/workload_wait.go Attend
 internal/modules/workloads/internal/app/workload_wait.go attend
 internal/modules/workloads/internal/app/workload_wait.go finished
@@ -529,16 +498,3 @@ internal/modules/workloads/internal/app/workload_wait.go mainWait.run
 internal/modules/workloads/internal/app/workload_wait.go mainWait.signal
 internal/modules/workloads/internal/app/workload_wait.go runResult
 internal/modules/workloads/internal/app/workload_wait.go wait
-
-# Which connections a guest gets. The module's afaktworkload package will call
-# them: tbhb-dev/afakt#2758.
-internal/modules/workloads/internal/app/workload_dial.go ModelDialer.Dial
-internal/modules/workloads/internal/app/workload_dial.go ModelDialer.record
-internal/modules/workloads/internal/app/workload_dial.go ModelDialer.start
-internal/modules/workloads/internal/app/workload_dial.go NewModelDialer
-internal/modules/workloads/internal/app/workload_dial.go NewPublicDialer
-internal/modules/workloads/internal/app/workload_dial.go PublicDialer.Dial
-internal/modules/workloads/internal/app/workload_dial.go window.pass
-internal/modules/workloads/internal/app/workload_model.go Model
-internal/modules/workloads/internal/app/workload_refusals.go newRefusals
-internal/modules/workloads/internal/app/workload_refusals.go refusals.record

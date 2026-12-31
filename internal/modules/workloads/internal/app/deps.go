@@ -32,24 +32,6 @@ type Deps struct {
 	Computer Computer
 	//exhaustruct:optional
 	Cache Cache
-	//exhaustruct:optional
-	Models Models
-	//exhaustruct:optional
-	Faults Faults
-
-	// Local workloads.
-	//exhaustruct:optional
-	Host Host
-	//exhaustruct:optional
-	ModelSocket ModelSocket
-	//exhaustruct:optional
-	DiskSpace DiskSpace
-	//exhaustruct:optional
-	Signals Signals
-	//exhaustruct:optional
-	Terminal Terminal
-	//exhaustruct:optional
-	Repository Repository
 
 	// A named worker.
 	//exhaustruct:optional
