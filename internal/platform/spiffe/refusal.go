@@ -33,6 +33,8 @@ const (
 	CheckCertificateRequest Check = "certificate request hash"
 	// CheckCertificate is a certificate and its authority.
 	CheckCertificate Check = "certificate"
+	// CheckKey is that a certificate is for the key that asked for it.
+	CheckKey Check = "public key"
 	// CheckNoCertificate is that a connection has a certificate at all.
 	CheckNoCertificate Check = "missing certificate"
 	// CheckProtocol is that a connection is for HTTP/2.

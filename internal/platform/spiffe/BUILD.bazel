@@ -15,6 +15,7 @@ go_library(
         "names.go",
         "proof.go",
         "refusal.go",
+        "request.go",
         "secret.go",
         "statement.go",
         "tls.go",
@@ -24,6 +25,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//vendor/github.com/go-jose/go-jose/v4:go-jose",
+        "//vendor/github.com/go-jose/go-jose/v4/jose-util/generator",
         "//vendor/github.com/go-jose/go-jose/v4/jwt",
         "//vendor/github.com/spiffe/go-spiffe/v2/bundle/jwtbundle",
         "//vendor/github.com/spiffe/go-spiffe/v2/bundle/spiffebundle",
@@ -43,6 +45,7 @@ go_test(
         "fixtures_test.go",
         "ids_test.go",
         "pairs_test.go",
+        "request_test.go",
         "secret_test.go",
         "statement_test.go",
         "tls_test.go",
