@@ -32,7 +32,7 @@ func TestWorkerSendsOutputInParts(t *testing.T) {
 
 		synctest.Test(t, func(t *testing.T) {
 			data := append(bytes.Repeat([]byte{'a'}, maxBytes), bytes.Repeat([]byte{'b'}, tail)...)
-			disk, start := outputFolder(t, data)
+			disk, instance := outputFolder(t, data)
 			server := new(workerServer)
 			receiver := new(lostOutputReply)
 			server.output = receiver.append
@@ -40,10 +40,10 @@ func TestWorkerSendsOutputInParts(t *testing.T) {
 			sender := loopClaim()
 			loop := workerLoop(disk, server)
 
-			loop.send(t.Context(), sender, start)
+			loop.send(t.Context(), sender, instance)
 			loop.work.wait()
 
-			if server.ended.StartID != "" {
+			if server.ended.InstanceID != "" {
 				t.Fatal("the end went out before the server acknowledged the output")
 			}
 
@@ -51,7 +51,7 @@ func TestWorkerSendsOutputInParts(t *testing.T) {
 			first := sender
 			sender.Run++
 			loop = workerLoop(disk, server)
-			loop.send(t.Context(), sender, start)
+			loop.send(t.Context(), sender, instance)
 			loop.work.wait()
 
 			want := []workloads.OutputPart{
@@ -105,7 +105,7 @@ func TestWorkerOutputStops(t *testing.T) {
 	data := bytes.Repeat([]byte{'a'}, 3*domain.MaxOutputPartSize)
 
 	for _, failure := range []error{nil, workloads.ErrOutputRefused} {
-		disk, start := outputFolder(t, data)
+		disk, instance := outputFolder(t, data)
 		server := new(workerServer)
 
 		var sends int
@@ -120,7 +120,7 @@ func TestWorkerOutputStops(t *testing.T) {
 		}
 
 		loop := workerLoop(disk, server)
-		loop.send(t.Context(), loopClaim(), start)
+		loop.send(t.Context(), loopClaim(), instance)
 		loop.work.wait()
 
 		if sends != 2 || !server.ended.Result.Stdout.Missing {
@@ -130,13 +130,13 @@ func TestWorkerOutputStops(t *testing.T) {
 }
 
 // Safety: even if the server would accept more, an upload stays within the
-// per-part, per-stream and per-start limits and reports any omitted tail.
+// per-part, per-stream and per-instance limits and reports any omitted tail.
 func TestWorkerOutputLimits(t *testing.T) {
 	t.Parallel()
 
 	const (
-		maxStream = 8 << 20
-		maxStart  = 12 << 20
+		maxStream   = 8 << 20
+		maxInstance = 12 << 20
 	)
 
 	for _, test := range []struct {
@@ -146,8 +146,8 @@ func TestWorkerOutputLimits(t *testing.T) {
 	}{
 		{"stdout limit", maxStream + 1, 1, maxStream, 1},
 		{"stderr limit", 0, maxStream + 1, 0, maxStream},
-		{"combined limit", maxStream - 1, maxStream, maxStream - 1, maxStart - maxStream + 1},
-		{"exact limits", maxStream, maxStart - maxStream, maxStream, maxStart - maxStream},
+		{"combined limit", maxStream - 1, maxStream, maxStream - 1, maxInstance - maxStream + 1},
+		{"exact limits", maxStream, maxInstance - maxStream, maxStream, maxInstance - maxStream},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -172,7 +172,7 @@ func checkOutputLimits(
 
 	const maxPart = 131072
 
-	disk, start := outputFolder(t, nil)
+	disk, instance := outputFolder(t, nil)
 
 	err := errors.Join(
 		os.Truncate(filepath.Join(disk.outputDir, string(workloads.Stdout)), stdout),
@@ -203,9 +203,9 @@ func checkOutputLimits(
 
 	var result workloads.Result
 
-	result.ExitCode = start.ExitCode
+	result.ExitCode = instance.ExitCode
 
-	err = workerLoop(disk, server).sendOutput(t.Context(), loopClaim(), start, &result)
+	err = workerLoop(disk, server).sendOutput(t.Context(), loopClaim(), instance, &result)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,11 +229,11 @@ func outputFolder(t *testing.T, data []byte) (*workerDisk, workloads.Folder) {
 	disk := new(workerDisk)
 	disk.dir, disk.outputDir = t.TempDir(), t.TempDir()
 	record := new(workerRecords)
-	start := &record.Folder
-	start.Dir, start.StartID = filepath.Join(disk.dir, loopStartID), loopStartID
-	start.WorkloadID, start.Reservation = "workload-one", 7
-	start.Gone, start.Marker, start.Claimed = true, true, true
-	start.ExitCode, start.FinishedAt = new(0), time.Now()
+	instance := &record.Folder
+	instance.Dir, instance.InstanceID = filepath.Join(disk.dir, loopInstanceID), loopInstanceID
+	instance.WorkloadID, instance.Reservation = "workload-one", 7
+	instance.Gone, instance.Marker, instance.Claimed = true, true, true
+	instance.ExitCode, instance.FinishedAt = new(0), time.Now()
 
 	err := errors.Join(
 		writeWorkerRecords(*record),
@@ -244,12 +244,12 @@ func outputFolder(t *testing.T, data []byte) (*workerDisk, workloads.Folder) {
 		t.Fatal(err)
 	}
 
-	return disk, *start
+	return disk, *instance
 }
 
 func outputPart(claim workloads.Claim, offset int64, data []byte) workloads.OutputPart {
 	return workloads.OutputPart{
-		StartID:     claim.StartID,
+		InstanceID:  claim.InstanceID,
 		WorkerID:    claim.WorkerID,
 		Run:         claim.Run,
 		Reservation: claim.Reservation,

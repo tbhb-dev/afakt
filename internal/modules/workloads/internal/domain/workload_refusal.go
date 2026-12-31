@@ -9,10 +9,10 @@ import (
 	"unicode"
 )
 
-// The reasons for which a worker refuses a start. A reason that's in neither
+// The reasons for which a worker refuses an instance. A reason that's in neither
 // group counts as one that another try can get past.
 const (
-	// ImageNotFound and ImageInvalid say that no worker could ever run a start.
+	// ImageNotFound and ImageInvalid say that no worker could ever run an instance.
 	ImageNotFound = "image-not-found"
 	ImageInvalid  = "image-invalid"
 	// DiskFull and the three after it only hold now, on this worker.
@@ -27,12 +27,12 @@ const (
 // MaxRefusalText is how many characters of a worker's text the server keeps.
 const MaxRefusalText = 200
 
-// Permanent says whether no worker could ever run a start that got this reason.
+// Permanent says whether no worker could ever run an instance that got this reason.
 func Permanent(reason string) bool {
 	return reason == ImageNotFound || reason == ImageInvalid
 }
 
-// The delays before a start gets another try.
+// The delays before an instance gets another try.
 const (
 	firstRetry = time.Minute
 	maxRetry   = 10 * time.Minute

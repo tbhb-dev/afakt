@@ -37,7 +37,7 @@ type starter struct {
 	fails    string
 	err      error
 	free     uint64
-	start    Start
+	instance Instance
 	attached Attached
 	guest    Guest  // What a launch returns.
 	booting  func() // Called in the middle of the boot of a run, and of a copy.
@@ -71,15 +71,15 @@ func (s *starter) Resolve(_ context.Context, image string) (string, error) {
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Launch(_ context.Context, start Start) (Guest, error) {
-	s.start = start
+func (s *starter) Launch(_ context.Context, instance Instance) (Guest, error) {
+	s.instance = instance
 
 	return s.guest, s.pass("launch")
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Run(_ context.Context, start Start) (Attached, error) {
-	s.start = start
+func (s *starter) Run(_ context.Context, instance Instance) (Attached, error) {
+	s.instance = instance
 	s.booting()
 
 	return s.attached, s.pass("run")
@@ -228,9 +228,9 @@ func TestNothingStarted(t *testing.T) {
 	}
 }
 
-// startOf returns what the options of the tests below have to become.
-func startOf(workloadID string) Start {
-	var want Start
+// instanceOf returns what the options of the tests below have to become.
+func instanceOf(workloadID string) Instance {
+	var want Instance
 
 	want.Profile, want.Spec.ImageRef = tryProfile, "resolved alpine"
 	want.Spec.Command, want.Spec.Resources.Disks = []string{startCommand}, startOptions().Disks
@@ -248,7 +248,7 @@ func startOptions() workloads.LocalOptions {
 	return opts
 }
 
-// A start gets what its options say. The addresses are a copy.
+// An instance gets what its options say. The addresses are a copy.
 func TestStart(t *testing.T) {
 	t.Parallel()
 
@@ -263,11 +263,11 @@ func TestStart(t *testing.T) {
 
 		clear(opts.AllowPrivate)
 
-		want := startOf(workloadID)
+		want := instanceOf(workloadID)
 		want.Spec.AllowPrivate = allowed
 
-		if err != nil || workloadID == "" || !reflect.DeepEqual(host.start, want) {
-			t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
+		if err != nil || workloadID == "" || !reflect.DeepEqual(host.instance, want) {
+			t.Errorf("%q started %+v, want %+v: %v", workloadID, host.instance, want, err)
 		}
 	}
 }
@@ -287,17 +287,17 @@ func TestRunStart(t *testing.T) {
 		host := newStarter("run")
 
 		_, err := host.service().Run(t.Context(), opts, nil, io.Discard, &stderr)
-		workloadID := host.start.Spec.Labels[workloadLabel]
-		want, said := startOf(workloadID), workloadID+"\n"
+		workloadID := host.instance.Spec.Labels[workloadLabel]
+		want, said := instanceOf(workloadID), workloadID+"\n"
 		want.Spec.Streams, want.Remove = opts.Streams, remove
 
 		if remove {
 			said = ""
 		}
 
-		if !errors.Is(err, errStep) || !reflect.DeepEqual(host.start, want) ||
+		if !errors.Is(err, errStep) || !reflect.DeepEqual(host.instance, want) ||
 			stderr.String() != said {
-			t.Errorf("started %+v, want %+v, and said %q: %v", host.start, want, &stderr, err)
+			t.Errorf("started %+v, want %+v, and said %q: %v", host.instance, want, &stderr, err)
 		}
 	}
 }
@@ -323,14 +323,14 @@ func TestRunMainStart(t *testing.T) {
 
 		workloadID, _, err := host.service().
 			RunMain(t.Context(), startOptions(), test.bundle, allThree(), command, nil, io.Discard, io.Discard)
-		want := startOf(workloadID)
+		want := instanceOf(workloadID)
 		want.Spec.Streams.Input, want.Remove, want.Worker = true, true, namedWorker
 		want.Spec.Command = test.args
 
 		if !errors.Is(err, errStep) || !errors.Is(err, workloads.ErrNotStarted) ||
 			workloadID == "" ||
-			!reflect.DeepEqual(host.start, want) {
-			t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
+			!reflect.DeepEqual(host.instance, want) {
+			t.Errorf("%q started %+v, want %+v: %v", workloadID, host.instance, want, err)
 		}
 	}
 }
@@ -483,7 +483,7 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 	host.err = errors.Join(workloads.ErrStopped, workloads.ErrFilesLeft)
 
 	_, err := host.service().Create(t.Context(), opts, nil, io.Discard)
-	remedy := "'afakt workload delete --local " + host.start.Spec.Labels[workloadLabel] + "'"
+	remedy := "'afakt workload delete --local " + host.instance.Spec.Labels[workloadLabel] + "'"
 
 	if said := fmt.Sprint(err); !errors.Is(err, workloads.ErrStopped) ||
 		!strings.Contains(said, "or check /assets/workspace.ext4: ") ||
