@@ -72,7 +72,7 @@ of_another_program = true
 		webPortEnv:      "9002",
 	}
 	flags := []string{
-		testDataDirFlag, "--web-origin=https://flag.example", testWebAddress,
+		testDataDirFlag(), "--web-origin=https://flag.example", testWebAddress,
 		"--web-address=::1", "--web-port=9003",
 	}
 	empty := map[string]string{configEnv: file, webOriginEnv: "", webPortEnv: ""}
@@ -86,10 +86,10 @@ of_another_program = true
 		env  map[string]string
 		want web.Config
 	}{
-		{"defaults", []string{testDataDirFlag}, nil, defaultWebConfig()},
-		{"the file", []string{testDataDirFlag}, map[string]string{configEnv: file}, fromFile},
-		{"empty variables", []string{testDataDirFlag}, empty, fromFile},
-		{"the environment", []string{testDataDirFlag}, env, web.Config{
+		{"defaults", []string{testDataDirFlag()}, nil, defaultWebConfig()},
+		{"the file", []string{testDataDirFlag()}, map[string]string{configEnv: file}, fromFile},
+		{"empty variables", []string{testDataDirFlag()}, empty, fromFile},
+		{"the environment", []string{testDataDirFlag()}, env, web.Config{
 			Origin: "https://env.example", Addresses: []string{"127.0.0.2", "127.0.0.3"},
 			Port: 9002,
 		}},
@@ -98,7 +98,7 @@ of_another_program = true
 		}},
 		{
 			"a flag takes the web UI away",
-			[]string{testDataDirFlag, "--web-origin="},
+			[]string{testDataDirFlag(), "--web-origin="},
 			map[string]string{configEnv: file},
 			web.Config{Origin: "", Addresses: []string{loopbackV6}, Port: 9001},
 		},
@@ -150,7 +150,7 @@ func TestWebSettingsRefuses(t *testing.T) {
 		{"--web-port=1", variable(webPortEnv, "x"), webPortEnv},
 		{"--web-origin=https://a", variable(webOriginEnv, "a"), `web.origin "a"`},
 	} {
-		args := []string{testDataDirFlag}
+		args := []string{testDataDirFlag()}
 		if test.flag != "" {
 			args = append(args, test.flag)
 		}
@@ -179,7 +179,7 @@ port = 9001
 of_another_program = true
 `)
 
-	cfg, err := loadWithEnv([]string{testDataDirFlag}, map[string]string{configEnv: both})
+	cfg, err := loadWithEnv([]string{testDataDirFlag()}, map[string]string{configEnv: both})
 	if err != nil {
 		t.Fatalf("load config with [github] and [web]: %v", err)
 	}
@@ -205,7 +205,7 @@ origin = 'https://file.example'
 key = 1
 `)
 
-	_, err = loadWithEnv([]string{testDataDirFlag}, map[string]string{configEnv: withUnknown})
+	_, err = loadWithEnv([]string{testDataDirFlag()}, map[string]string{configEnv: withUnknown})
 	if err == nil || !strings.Contains(err.Error(), `unknown key "unknown"`) {
 		t.Errorf("unknown table alongside [github] and [web]: got %v, want unknown key", err)
 	}

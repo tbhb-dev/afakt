@@ -36,11 +36,10 @@ const (
 	healthListener = "health"
 )
 
-// The made-up data folder of the tests that only read their settings.
-var (
-	testDataDir     = absolute("/tmp/af")
-	testDataDirFlag = "--data-dir=" + testDataDir
-)
+// testDataDir is the made-up data folder of the tests that only read their settings.
+func testDataDir() string { return absolute("/tmp/af") }
+
+func testDataDirFlag() string { return "--data-dir=" + testDataDir() }
 
 // absolute makes a path with slashes absolute on each system. On Windows, that takes a
 // volume.
@@ -60,7 +59,7 @@ type cliCase struct {
 }
 
 func cliCases() []cliCase {
-	dir := testDataDirFlag
+	dir := testDataDirFlag()
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, 0, "v1.2.3\n", ""},
@@ -135,7 +134,7 @@ func envLookup(env map[string]string) func(string) (string, bool) {
 func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 	t.Helper()
 
-	if cfg.dataDir != testDataDir || cfg.healthAddress != defaultHealthAddress ||
+	if cfg.dataDir != testDataDir() || cfg.healthAddress != defaultHealthAddress ||
 		cfg.secretKeyFile != "" ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
 		cfg.github != github.DefaultConfig() ||
@@ -186,7 +185,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 			err, errMissingDataDir)
 	}
 
-	cfg, err := loadWithEnv([]string{testDataDirFlag}, oldEnv)
+	cfg, err := loadWithEnv([]string{testDataDirFlag()}, oldEnv)
 	if err != nil {
 		t.Fatalf("load with old env: %v", err)
 	}

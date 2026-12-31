@@ -27,11 +27,18 @@ import (
 )
 
 // The made-up folder and socket of the tests that only read their settings.
-var (
-	testDataDir     = absolute("/tmp/afw")
-	testDataDirFlag = "--data-dir=" + testDataDir
-	testLinkFlag    = "--link-socket=" + filepath.Join(testDataDir, "link.sock")
-)
+func testDataDir() string { return absolute("/tmp/afw") }
+
+func testDataDirFlag() string { return "--data-dir=" + testDataDir() }
+
+func testLinkFlag() string { return "--link-socket=" + filepath.Join(testDataDir(), "link.sock") }
+
+// The made-up paths that the tests put into the environment.
+func envDir() string { return absolute("/tmp/env-dir") }
+
+func envLink() string { return absolute("/tmp/env-dir/link.sock") }
+
+func envImage() string { return absolute("/tmp/env-vm.tar") }
 
 // absolute makes a path with slashes absolute on each system. On Windows, that takes a
 // volume.
@@ -46,13 +53,6 @@ const (
 )
 
 const testWorkerName = "worker-1"
-
-// The made-up paths that the tests put into the environment.
-var (
-	envDir   = absolute("/tmp/env-dir")
-	envLink  = absolute("/tmp/env-dir/link.sock")
-	envImage = absolute("/tmp/env-vm.tar")
-)
 
 // The other made-up settings that the tests put into the environment.
 const (
@@ -73,8 +73,8 @@ type cliCase struct {
 }
 
 func cliCases() []cliCase {
-	dir := testDataDirFlag
-	link := testLinkFlag
+	dir := testDataDirFlag()
+	link := testLinkFlag()
 	name := testNameFlag
 	relLink := "--link-socket=link.sock"
 	badLvl := "--log-level=verbose"
@@ -181,10 +181,10 @@ func TestConfigPrecedence(t *testing.T) {
 	t.Parallel()
 
 	env := map[string]string{
-		dataDirEnv:       envDir,
-		linkSocketEnv:    envLink,
+		dataDirEnv:       envDir(),
+		linkSocketEnv:    envLink(),
 		workerNameEnv:    "env-worker",
-		vmImageEnv:       envImage,
+		vmImageEnv:       envImage(),
 		healthAddressEnv: envHealth,
 		logLevelEnv:      "debug",
 		logFormatEnv:     envFormat,
@@ -192,7 +192,7 @@ func TestConfigPrecedence(t *testing.T) {
 
 	cfg := loadNamed(t, env)
 
-	if cfg.dataDir != envDir || cfg.linkSocket != envLink {
+	if cfg.dataDir != envDir() || cfg.linkSocket != envLink() {
 		t.Errorf("paths = (%q, %q)", cfg.dataDir, cfg.linkSocket)
 	}
 
@@ -200,7 +200,7 @@ func TestConfigPrecedence(t *testing.T) {
 		t.Errorf("name = %q, want flag-worker", cfg.name)
 	}
 
-	if cfg.vmImage != envImage {
+	if cfg.vmImage != envImage() {
 		t.Errorf("vmImage = %q, want /tmp/env-vm.tar", cfg.vmImage)
 	}
 
@@ -214,23 +214,23 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 	t.Parallel()
 
 	old := map[string]string{
-		"AFAKT_STORAGE_ASSETS": envDir,
-		"AFAKT_LINK_SOCKET":    envLink,
+		"AFAKT_STORAGE_ASSETS": envDir(),
+		"AFAKT_LINK_SOCKET":    envLink(),
 		"AFAKT_WORKER_NAME":    "env-worker",
-		"AFAKT_VM_IMAGE":       envImage,
+		"AFAKT_VM_IMAGE":       envImage(),
 		"AFAKT_HEALTH_ADDRESS": envHealth,
 		"AFAKT_LOG_LEVEL":      "debug",
 		"AFAKT_LOG_FORMAT":     envFormat,
 	}
 
-	cfg := loadNamed(t, old, testDataDirFlag, testLinkFlag)
+	cfg := loadNamed(t, old, testDataDirFlag(), testLinkFlag())
 	if cfg.vmImage != "" || cfg.healthAddress != defaultHealthAddress ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat {
 		t.Errorf("an old name changed an optional setting: %+v", cfg)
 	}
 
 	// Each of the three required settings, with the other two as flags.
-	required := []string{testDataDirFlag, testLinkFlag, testNameFlag}
+	required := []string{testDataDirFlag(), testLinkFlag(), testNameFlag}
 	for i, flag := range required {
 		var stdout, stderr bytes.Buffer
 
@@ -248,9 +248,9 @@ func TestVMImageFlag(t *testing.T) {
 	t.Parallel()
 
 	env := map[string]string{
-		dataDirEnv:    envDir,
-		linkSocketEnv: envLink,
-		vmImageEnv:    envImage,
+		dataDirEnv:    envDir(),
+		linkSocketEnv: envLink(),
+		vmImageEnv:    envImage(),
 	}
 
 	for _, test := range []struct{ flag, want string }{

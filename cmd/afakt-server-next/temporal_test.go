@@ -215,7 +215,7 @@ func TestTemporalSettings(t *testing.T) {
 		},
 	} {
 		proc := newTestProcess(
-			append([]string{testDataDirFlag}, test.args...), io.Discard, io.Discard, "test",
+			append([]string{testDataDirFlag()}, test.args...), io.Discard, io.Discard, "test",
 		)
 
 		proc.LookupEnv = envLookup(test.env)

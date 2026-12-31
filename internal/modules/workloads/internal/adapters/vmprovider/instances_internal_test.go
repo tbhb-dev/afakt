@@ -290,8 +290,8 @@ func TestAnswered(t *testing.T) {
 	err := provider.Answered(instance, domain.EndedAnswer)
 	after := provider.Instances(t.Context()).Instances[0].Answer
 
-	if !errors.Is(wrong, errOtherInstance) || !errors.Is(missing, errOtherInstance) || before != "" ||
-		err != nil || after != domain.EndedAnswer {
+	if !errors.Is(wrong, errOtherInstance) || !errors.Is(missing, errOtherInstance) ||
+		before != "" || err != nil || after != domain.EndedAnswer {
 		t.Errorf("%v, %v, %q, then %v, %q", wrong, missing, before, err, after)
 	}
 }

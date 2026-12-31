@@ -65,7 +65,9 @@ func TestProgramAnswersHealth(t *testing.T) {
 	}
 
 	_, body, err := doGet(t.Context(), client, "http://"+address+"/healthz")
-	if want := fmt.Sprintf(`"pid":%d`, cmd.Process.Pid); err != nil || !strings.Contains(body, want) {
+
+	want := fmt.Sprintf(`"pid":%d`, cmd.Process.Pid)
+	if err != nil || !strings.Contains(body, want) {
 		t.Errorf("GET /healthz = %q, %v, want %s", body, err, want)
 	}
 }
