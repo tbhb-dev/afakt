@@ -33,7 +33,12 @@ func temporal(t *testing.T) *temporalserver.Server {
 		panic(err) // The analyzer needs a terminating path.
 	}
 
-	t.Cleanup(started.Stop)
+	t.Cleanup(func() {
+		err := started.Stop()
+		if err != nil {
+			t.Error(err)
+		}
+	})
 
 	return started
 }

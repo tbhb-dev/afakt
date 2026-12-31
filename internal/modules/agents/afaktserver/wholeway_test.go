@@ -38,7 +38,7 @@ const (
 	deadline = 90 * time.Second
 )
 
-// ready is a profile that a launch can instance with.
+// ready is a profile that a launch can start with.
 type ready struct{}
 
 func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
@@ -159,7 +159,12 @@ func open(t *testing.T, work *fakeWorkloads) server {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(temporal.Stop)
+	t.Cleanup(func() {
+		err := temporal.Stop()
+		if err != nil {
+			t.Error(err)
+		}
+	})
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: saved.For("agents"), Temporal: temporal.Client, TaskQueue: queue, Profiles: ready{},

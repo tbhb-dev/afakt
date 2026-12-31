@@ -217,7 +217,7 @@ func TestFolderResultAfterMarker(t *testing.T) {
 	}
 }
 
-// A held instance is preparing, then starting at its marker, running once its instance
+// A held instance is preparing, then starting at its marker, running once its start
 // time is known, and ending once it has an exit code.
 func TestFolderEntryPhases(t *testing.T) {
 	t.Parallel()

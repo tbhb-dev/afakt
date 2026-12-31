@@ -44,6 +44,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/platform/httpserver",
         "//internal/platform/osdrivers/folders/folderstest",
+        "//internal/platform/problemdetails",
         "//sdk/go",
         "//sdk/go/admin",
     ],

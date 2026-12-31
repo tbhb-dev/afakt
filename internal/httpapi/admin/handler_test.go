@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/admin"
 )
@@ -166,7 +167,7 @@ type served struct {
 }
 
 func serve(
-	t *testing.T, worker server.Worker, caller func(*http.Request) (httpserver.Caller, bool),
+	t *testing.T, worker server.Worker, caller func(*http.Request) (httpserver.Caller, error),
 ) *served {
 	t.Helper()
 
@@ -225,8 +226,8 @@ func must(t *testing.T, err error) {
 }
 
 // anybody stands for the server's own user, on systems that can't say who connects.
-func anybody(*http.Request) (httpserver.Caller, bool) {
-	return httpserver.Caller{Actor: "uid:0"}, true
+func anybody(*http.Request) (httpserver.Caller, error) {
+	return httpserver.Caller{Actor: "uid:0"}, nil
 }
 
 func pasted(t *testing.T) string {
@@ -445,8 +446,8 @@ func TestOtherUser(t *testing.T) {
 
 	worker := new(fake)
 	worker.has = true
-	api := serve(t, worker, func(*http.Request) (httpserver.Caller, bool) {
-		return httpserver.Caller{Actor: ""}, false
+	api := serve(t, worker, func(*http.Request) (httpserver.Caller, error) {
+		return httpserver.Caller{}, problemdetails.New(http.StatusForbidden, "NotAllowed", "no")
 	})
 
 	for _, step := range []struct{ method, path, body string }{

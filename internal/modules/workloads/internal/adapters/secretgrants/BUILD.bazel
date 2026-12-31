@@ -25,5 +25,6 @@ go_test(
         ":secretgrants",
         "//internal/modules/secrets",
         "//internal/modules/secrets/secretstest",
+        "//internal/modules/workloads",
     ],
 )
