@@ -71,14 +71,7 @@ func (p *pull) image(ctx context.Context, arch, layout string) (string, error) {
 		return "", errors.Join(err)
 	}
 
-	if p.Parts != nil {
-		err = p.root(ctx, blobs)
-		if err != nil {
-			return "", err
-		}
-	}
-
-	desc, err := p.find(ctx)
+	desc, err := p.find(ctx, blobs)
 	if err != nil {
 		return "", err
 	}
@@ -102,8 +95,16 @@ func (p *pull) image(ctx context.Context, arch, layout string) (string, error) {
 	return desc.Digest.String(), writeIndex(layout, desc)
 }
 
-// find returns what the reference names, after the check of who signed it.
-func (p *pull) find(ctx context.Context) (ocispec.Descriptor, error) {
+// find returns what the reference names, after the check of who signed it. With Parts, it
+// first puts that file into the folder blobs.
+func (p *pull) find(ctx context.Context, blobs string) (ocispec.Descriptor, error) {
+	if p.Parts != nil {
+		err := p.root(ctx, blobs)
+		if err != nil {
+			return ocispec.Descriptor{}, err
+		}
+	}
+
 	desc, err := p.describe(ctx)
 	if err != nil {
 		return desc, err

@@ -63,14 +63,16 @@ func (objects) RemoveLeftovers(context.Context, string, time.Time, app.Recorded)
 	return nil
 }
 
+var (
+	errNoSignature = errors.New("no signature")
+	errNoRoot      = errors.New("no root")
+)
 
 // noSignatures is a check that no test here reaches.
 func noSignatures() afaktserver.ImageCheck {
-	refused := errors.New("no signature")
-
 	return afaktserver.ImageCheck{
-		Verify:    func(context.Context, string, [][]byte, string) error { return refused },
-		Signature: refused, Root: errors.New("no root"), Transport: nil,
+		Verify:    func(context.Context, string, [][]byte, string) error { return errNoSignature },
+		Signature: errNoSignature, Root: errNoRoot, Transport: nil,
 	}
 }
 
@@ -254,7 +256,7 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 	return srv.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
 		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: "test",
 		Labels: worker.WorkerReportLabels{
-			Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
+			Os: linux, Architecture: "amd64", Hypervisor: "cloud-hypervisor",
 		},
 		Capacity: size, Allocatable: size,
 		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},

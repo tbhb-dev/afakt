@@ -8,6 +8,7 @@ package afaktserver
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -88,10 +89,10 @@ func (m *Module) Image(
 // as an instance that the sender doesn't hold.
 func (m *Module) ImageFile(
 	ctx context.Context, claim workloads.Claim, part string,
-) (workloads.ImagePart, error) {
+) (io.ReadSeekCloser, error) {
 	digest, err := m.privateDigest(ctx, claim)
 	if err != nil {
-		return workloads.ImagePart{}, err
+		return nil, err
 	}
 
 	return m.images.Open(digest, part)

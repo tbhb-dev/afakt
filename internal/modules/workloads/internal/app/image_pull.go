@@ -81,7 +81,7 @@ type Images interface {
 		watch func(done func() int64),
 	) (workloads.SignedImage, error)
 	// Open opens a file of an image in the folder cache. part is a checked digest.
-	Open(cache, part string) (workloads.ImagePart, error)
+	Open(cache, part string) (io.ReadSeekCloser, error)
 }
 
 // Pull downloads afakt's private image with a project's packages token.
@@ -187,43 +187,11 @@ func (s *SignedImages) Poll(
 		return workloads.ImagePull{}, current.err
 	}
 
-	return workloads.ImagePull{Done: true, Progress: current.there(), Files: current.image.Parts}, nil
-}
-
-// join returns the pull of key, and starts one if there's none to join.
-func (s *SignedImages) join(key pullKey) (*pulling, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	// Under the lock, so that nothing starts after Close has begun to wait.
-	if s.life.Err() != nil {
-		return nil, errors.Join(context.Canceled)
-	}
-
-	if current := s.pulls[key]; current != nil && !current.stale() {
-		return current, nil
-	}
-
-	current := new(pulling)
-	current.done = make(chan struct{})
-	s.pulls[key] = current
-
-	s.work.Go(func() {
-		defer close(current.done)
-
-		current.image, current.err = s.Fetch(s.life, key.digest, key.arch, func(count func() int64) {
-			current.progress.Store(&count)
-		})
-		current.finished = time.Now()
-
-		if current.err != nil {
-			// The error has only fixed words.
-			s.log.WarnContext(s.life, "private image not pulled", "image", key.digest,
-				"reason", current.err)
-		}
-	})
-
-	return current, nil
+	return workloads.ImagePull{
+		Done:     true,
+		Progress: current.there(),
+		Files:    current.image.Parts,
+	}, nil
 }
 
 func (p *pulling) stale() bool {
@@ -300,11 +268,9 @@ func (s *SignedImages) Fetch(
 
 // Open opens a file of the image with the digest image, if a pull has listed it. Any other
 // file is as unknown as one that the cache doesn't have.
-func (s *SignedImages) Open(image, part string) (workloads.ImagePart, error) {
+func (s *SignedImages) Open(image, part string) (io.ReadSeekCloser, error) {
 	if !s.listed(image, part) {
-		var none workloads.ImagePart
-
-		return none, &workloads.ImageError{Kind: workloads.ErrImageNotFound, Reason: ""}
+		return nil, &workloads.ImageError{Kind: workloads.ErrImageNotFound, Reason: ""}
 	}
 
 	file, err := s.pull.Images.Open(s.cache, part)
@@ -317,6 +283,47 @@ func (s *SignedImages) listed(image, part string) bool {
 	defer s.mu.Unlock()
 
 	return s.parts[image][part]
+}
+
+// join returns the pull of key, and starts one if there's none to join.
+func (s *SignedImages) join(key pullKey) (*pulling, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Under the lock, so that nothing starts after Close has begun to wait.
+	if s.life.Err() != nil {
+		return nil, errors.Join(context.Canceled)
+	}
+
+	if current := s.pulls[key]; current != nil && !current.stale() {
+		return current, nil
+	}
+
+	current := new(pulling)
+	current.done = make(chan struct{})
+	s.pulls[key] = current
+
+	s.work.Go(func() {
+		defer close(current.done)
+
+		current.image, current.err = s.Fetch(
+			s.life,
+			key.digest,
+			key.arch,
+			func(count func() int64) {
+				current.progress.Store(&count)
+			},
+		)
+		current.finished = time.Now()
+
+		if current.err != nil {
+			// The error has only fixed words.
+			s.log.WarnContext(s.life, "private image not pulled", "image", key.digest,
+				"reason", current.err)
+		}
+	})
+
+	return current, nil
 }
 
 // download fetches the image while the cache's cleanup stays away.

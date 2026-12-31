@@ -12,8 +12,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -23,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
@@ -35,6 +39,8 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/worker"
 	peoplesdk "go.tbhb.dev/afakt/sdk/go/workloads"
 )
+
+const linux = "linux"
 
 // secretWords are what no answer, error or log of the image routes may have: the packages
 // token, how it travels, the registry's session, and the signed address of a download.
@@ -55,7 +61,9 @@ func (b *buffer) Write(data []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	return b.text.Write(data)
+	count, err := b.text.Write(data)
+
+	return count, errors.Join(err)
 }
 
 func (b *buffer) String() string {
@@ -65,11 +73,11 @@ func (b *buffer) String() string {
 	return b.text.String()
 }
 
-// fileRoute counts the requests for files, and breaks them off if cut says so.
+// fileRoute counts the requests for files, and breaks off the one that cut names.
 type fileRoute struct {
 	mu    sync.Mutex
 	asked []string
-	cut   bool
+	cut   string
 }
 
 func (f *fileRoute) wrap(next http.Handler) http.Handler {
@@ -77,7 +85,7 @@ func (f *fileRoute) wrap(next http.Handler) http.Handler {
 		_, digest, file := strings.Cut(request.URL.Path, "/image/files/")
 
 		f.mu.Lock()
-		cut := f.cut
+		cut := file && digest == f.cut
 
 		if file {
 			f.asked = append(f.asked, digest)
@@ -85,18 +93,18 @@ func (f *fileRoute) wrap(next http.Handler) http.Handler {
 
 		f.mu.Unlock()
 
-		if !file || !cut {
+		if !cut {
 			next.ServeHTTP(writer, request)
 
 			return
 		}
 
 		// Half of the file, and then the connection ends.
-		next.ServeHTTP(&half{ResponseWriter: writer}, request)
+		next.ServeHTTP(&half{ResponseWriter: writer, size: 0, sent: 0}, request)
 	})
 }
 
-func (f *fileRoute) reset(cut bool) []string {
+func (f *fileRoute) reset(cut string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -142,10 +150,42 @@ type images struct {
 	files   *fileRoute
 	cache   string // The server's.
 	image   string // The private image by the digest of its index.
-	parts   []string
+	layer   string // The digest of the image's layer.
 	client  workerapi.Client
 	claim   workloads.Claim
 	created *peoplesdk.Workload
+}
+
+// publishLarge puts an image into the registry whose layer is larger than what the worker's
+// client buffers, so that only a transfer that streams can bring it over.
+func publishLarge(t *testing.T, registry *vmimagetest.Registry) (ocispec.Descriptor, string) {
+	t.Helper()
+
+	var built ocispec.Image
+
+	built.OS, built.Architecture = linux, runtime.GOARCH
+
+	config, err := json.Marshal(built)
+	check(t, err)
+
+	content := append([]byte("the layer of "), bytes.Repeat([]byte("a"), 17<<20)...)
+	layer := registry.Put(ocispec.MediaTypeImageLayer, content)
+	entry := registry.Manifest(t, registry.Put(ocispec.MediaTypeImageConfig, config), layer)
+
+	var platform ocispec.Platform
+
+	platform.OS, platform.Architecture = linux, runtime.GOARCH
+	entry.Platform = &platform
+
+	var index ocispec.Index
+
+	index.SchemaVersion, index.MediaType = 2, ocispec.MediaTypeImageIndex
+	index.Manifests = []ocispec.Descriptor{entry}
+
+	data, err := json.Marshal(index)
+	check(t, err)
+
+	return registry.Put(ocispec.MediaTypeImageIndex, data), layer.Digest.String()
 }
 
 // startImages starts the server and reserves an instance for the stand-in worker.
@@ -153,7 +193,7 @@ func startImages(t *testing.T, withToken bool) *images {
 	t.Helper()
 
 	site := vmimagetest.PrivateSite(t, runtime.GOARCH)
-	index := site.Registry.Tagged(vmimagetest.PrivateRepo, "latest")
+	index, layer := publishLarge(t, site.Registry)
 	site.Registry.Sign(t, index, []byte("a signature"))
 
 	grants := secretstest.NewWorkloadGrants()
@@ -165,7 +205,7 @@ func startImages(t *testing.T, withToken bool) *images {
 	log := slog.New(slog.NewTextHandler(logged, nil))
 	module, stop := run(t, log, grants, cache, afaktserver.ImageCheck{
 		Verify:    func(context.Context, string, [][]byte, string) error { return nil },
-		Signature: errors.New("no signature"), Root: errors.New("no root"), Transport: site,
+		Signature: errNoSignature, Root: errNoRoot, Transport: site,
 	})
 
 	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
@@ -191,12 +231,19 @@ func startImages(t *testing.T, withToken bool) *images {
 	fixture := &images{
 		server: srv, site: site, grants: grants, log: logged, files: files, cache: cache,
 		image:  workloads.PrivateImage + "@" + index.Digest.String(),
-		parts:  nil,
-		client: workerapi.New(srv.worker), claim: workloads.Claim{}, created: nil,
+		layer:  "",
+		client: workerapi.New(srv.worker), claim: noClaim(), created: nil,
 	}
+	fixture.layer = layer
 	fixture.reserve(t)
 
 	return fixture
+}
+
+func noClaim() workloads.Claim {
+	var claim workloads.Claim
+
+	return claim
 }
 
 // reserve creates a workload of the private image and takes its reservation.
@@ -247,13 +294,13 @@ func (f *images) prepare(t *testing.T, cache string, pulled func()) error {
 	needs, err := f.client.Preparation(t.Context(), f.claim)
 	check(t, err)
 
-	vm := filepath.Join(t.TempDir(), "vm-"+runtime.GOARCH+".tar")
-	check(t, os.WriteFile(vm, vmimagetest.Tar(t, vmimagetest.VMFiles(runtime.GOARCH)), 0o600))
+	archive := filepath.Join(t.TempDir(), "vm-"+runtime.GOARCH+".tar")
+	check(t, os.WriteFile(archive, vmimagetest.Tar(t, vmimagetest.VMFiles(runtime.GOARCH)), 0o600))
 
 	var provider vmprovider.Provider
 
 	provider.Assets, provider.State, provider.Cache = t.TempDir(), t.TempDir(), cache
-	provider.VMImage, provider.Managed = vm, true
+	provider.VMImage, provider.Managed = archive, true
 
 	return provider.Prepare(t.Context(), needs,
 		instanceImage{client: f.client, claim: f.claim, pulled: pulled}, func(int64) {})
@@ -273,8 +320,7 @@ func cached(t *testing.T, cache string) []string {
 	var digests []string
 
 	for _, entry := range entries {
-		data, err := os.ReadFile(filepath.Join(cache, "blobs", entry.Name()))
-		check(t, err)
+		data := blob(t, cache, entry.Name())
 
 		if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != entry.Name() {
 			t.Errorf("%s has other content", entry.Name())
@@ -284,6 +330,16 @@ func cached(t *testing.T, cache string) []string {
 	}
 
 	return digests
+}
+
+// blob reads a file of a cache.
+func blob(t *testing.T, cache, name string) []byte {
+	t.Helper()
+
+	data, err := fs.ReadFile(os.DirFS(cache), "blobs/"+name)
+	check(t, err)
+
+	return data
 }
 
 func clean(t *testing.T, name, text string) {
@@ -307,9 +363,7 @@ func TestImageReachesWorker(t *testing.T) {
 
 	err := fixture.prepare(t, cache, nil)
 
-	var failed *workloads.ImageError
-
-	if errors.As(err, &failed) {
+	if _, failed := errors.AsType[*workloads.ImageError](err); failed {
 		t.Fatalf("preparation: %v", err)
 	}
 
@@ -318,19 +372,19 @@ func TestImageReachesWorker(t *testing.T) {
 		t.Fatalf("the worker has %v, and the server %v: %v", got, want, err)
 	}
 
-	asked := fixture.files.reset(false)
+	asked := fixture.files.reset("")
 	if len(asked) != len(want) {
 		t.Errorf("asked for %v", asked)
 	}
 
 	err = fixture.prepare(t, cache, nil)
-	if again := fixture.files.reset(false); len(again) != 0 {
+	if again := fixture.files.reset(""); len(again) != 0 {
 		t.Errorf("a second preparation asked for %v: %v", again, err)
 	}
 
 	// A worker with the server's cache fetches nothing.
 	err = fixture.prepare(t, fixture.cache, nil)
-	if shared := fixture.files.reset(false); len(shared) != 0 {
+	if shared := fixture.files.reset(""); len(shared) != 0 {
 		t.Errorf("a worker with the server's cache asked for %v: %v", shared, err)
 	}
 
@@ -342,12 +396,9 @@ func TestImageReachesWorker(t *testing.T) {
 func (f *images) refuse(t *testing.T, cause error) peoplesdk.WorkloadInstance {
 	t.Helper()
 
-	var failed *workloads.ImageError
-
-	if !errors.As(cause, &failed) {
-		t.Fatalf("no image error: %v", cause)
-
-		return peoplesdk.WorkloadInstance{}
+	failed, ok := errors.AsType[*workloads.ImageError](cause)
+	if !ok {
+		panic(cause)
 	}
 
 	reason := vmprovider.PreparationReason(cause)
@@ -382,7 +433,7 @@ func TestImageFailureShows(t *testing.T) {
 	}{
 		"no token": {false, nil, "ImageTokenMissing", "secret create github-packages-token"},
 		// The stand-in's answer to a refusal quotes the credentials and the address.
-		"refused":       {true, atSignIn(http.StatusForbidden), "ImageTokenRefused", "refuses"},
+		"refused": {true, atSignIn(http.StatusForbidden), "ImageTokenRefused", "refuses"},
 		"registry down": {
 			true, atSignIn(http.StatusNotImplemented),
 			"ImagePullFailed", "download of the image failed",
@@ -416,57 +467,86 @@ func TestImageFailureShows(t *testing.T) {
 }
 
 // Safety: a damaged file and a transfer that breaks off leave nothing under a final name in
-// the worker's cache. A later try gets the whole image.
+// the worker's cache.
 func TestImageDamaged(t *testing.T) {
 	t.Parallel()
 
-	for _, fault := range []string{"wrong file", "cut transfer"} {
-		t.Run(fault, func(t *testing.T) {
-			t.Parallel()
+	t.Run("wrong file", func(t *testing.T) {
+		t.Parallel()
 
-			fixture := startImages(t, true)
-			cache := t.TempDir()
-
-			var damaged string
-
-			damage := func() {
-				if damaged != "" {
-					return
-				}
-
-				damaged = layerOf(t, fixture.cache)
-				data, err := os.ReadFile(damaged)
-				check(t, err)
-				check(t, os.Chmod(damaged, 0o600))
-				check(t, os.WriteFile(damaged, bytes.Repeat([]byte("x"), len(data)), 0o600))
+		fixture := startImages(t, true)
+		damaged := ""
+		cache := fixture.damagedPrepare(t, func() {
+			if damaged == "" {
+				damaged = overwriteLayer(t, fixture.cache)
 			}
-
-			if fault == "cut transfer" {
-				fixture.files.reset(true)
-
-				damage = nil
-			}
-
-			err := fixture.prepare(t, cache, damage)
-
-			var failed *workloads.ImageError
-
-			if !errors.As(err, &failed) || !errors.Is(err, workloads.ErrImagePull) ||
-				failed.Reason != "the transfer from the server was interrupted or damaged" {
-				t.Fatalf("%s: %v", fault, err)
-			}
-
-			got := cached(t, cache) // Fails for a file with other content.
-			if damaged != "" && slices.Contains(got, "sha256:"+filepath.Base(damaged)) {
-				t.Errorf("the damaged file is in the worker's cache: %v", got)
-			}
-
-			clean(t, "the log", fixture.log.String())
 		})
-	}
+
+		if got := cached(t, cache); slices.Contains(got, "sha256:"+damaged) {
+			t.Errorf("the damaged file is in the worker's cache: %v", got)
+		}
+	})
+
+	t.Run("cut transfer", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := startImages(t, true)
+		fixture.files.reset(fixture.layer)
+
+		cache := fixture.damagedPrepare(t, nil)
+
+		got := cached(t, cache) // Fails for a file with other content.
+		if len(got) != 3 || slices.Contains(got, fixture.layer) {
+			t.Errorf("the worker's cache has %v", got)
+		}
+
+		// A later try gets the file that's missing, and no other.
+		fixture.files.reset("")
+
+		err := fixture.prepare(t, cache, nil)
+		if again := fixture.files.reset(""); !slices.Equal(again, []string{fixture.layer}) {
+			t.Errorf("the next try asked for %v: %v", again, err)
+		}
+	})
 }
 
-// layerOf is the layer's file in a cache.
+// damagedPrepare prepares an instance whose image doesn't arrive as it is, and returns the
+// worker's cache.
+func (f *images) damagedPrepare(t *testing.T, pulled func()) string {
+	t.Helper()
+
+	cache := t.TempDir()
+	err := f.prepare(t, cache, pulled)
+
+	failed, ok := errors.AsType[*workloads.ImageError](err)
+	if !ok || !errors.Is(err, workloads.ErrImagePull) ||
+		failed.Reason != "the transfer from the server was interrupted or damaged" {
+		t.Fatalf("preparation: %v", err)
+	}
+
+	clean(t, "the log", f.log.String())
+
+	return cache
+}
+
+// overwriteLayer puts other content into the layer's file of a cache, and returns its name.
+func overwriteLayer(t *testing.T, cache string) string {
+	t.Helper()
+
+	name := layerOf(t, cache)
+	root, err := os.OpenRoot(filepath.Join(cache, "blobs"))
+	check(t, err)
+
+	defer func() { _ = root.Close() }()
+
+	data := blob(t, cache, name)
+	check(t, root.Chmod(name, 0o600))
+	check(t, root.WriteFile(name, bytes.Repeat([]byte("x"), len(data)), 0o600))
+
+	return name
+}
+
+// layerOf is the name of the layer's file in a cache.
 func layerOf(t *testing.T, cache string) string {
 	t.Helper()
 
@@ -474,12 +554,8 @@ func layerOf(t *testing.T, cache string) string {
 	check(t, err)
 
 	for _, entry := range entries {
-		name := filepath.Join(cache, "blobs", entry.Name())
-		data, err := os.ReadFile(name)
-		check(t, err)
-
-		if bytes.HasPrefix(data, []byte("the layer of ")) {
-			return name
+		if bytes.HasPrefix(blob(t, cache, entry.Name()), []byte("the layer of ")) {
+			return entry.Name()
 		}
 	}
 
@@ -505,7 +581,17 @@ func (f *images) answer(t *testing.T, claim workloads.Claim, digest string) stri
 				Architecture: worker.InstanceImageRequestArchitecture(runtime.GOARCH),
 			})
 	} else {
-		_, err = f.worker.GetInstanceImageFile(t.Context(), claim.InstanceID, digest, &params)
+		var response *http.Response
+
+		response, err = f.worker.GetInstanceImageFile(
+			t.Context(),
+			claim.InstanceID,
+			digest,
+			&params,
+		)
+		if err == nil {
+			_ = response.Body.Close()
+		}
 	}
 
 	refused := code(err)
@@ -566,19 +652,31 @@ func TestImageRefusesOthers(t *testing.T) {
 		t.Errorf("a file of another image: %s", got)
 	}
 
-	fixture.stopInstances(t, fixture.created)
+	fixture.refusesLater(t, own, want)
+}
 
-	if got := fixture.answer(t, fixture.claim, own); got != want {
+// refusesLater expects the answer want for the file once the instance has ended, and for an
+// instance of another image.
+func (f *images) refusesLater(t *testing.T, file, want string) {
+	t.Helper()
+
+	f.stopInstances(t, f.created)
+
+	if got := f.answer(t, f.claim, file); got != want {
 		t.Errorf("a file for an ended instance: %s", got)
 	}
 
 	// An instance of another image has no private image, also with its reservation.
-	fixture.image = image
-	fixture.reserve(t)
+	f.image = image
+	f.reserve(t)
 
-	if got := fixture.answer(t, fixture.claim, own); got != want {
+	if got := f.answer(t, f.claim, file); got != want {
 		t.Errorf("a file for an instance of another image: %s", got)
 	}
 
-	clean(t, "the log", fixture.log.String())
+	if got := f.answer(t, f.claim, ""); !strings.HasPrefix(got, "NotFound ") {
+		t.Errorf("a pull for an instance of another image: %s", got)
+	}
+
+	clean(t, "the log", f.log.String())
 }

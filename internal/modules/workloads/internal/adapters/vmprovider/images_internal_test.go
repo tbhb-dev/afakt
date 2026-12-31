@@ -6,11 +6,14 @@ package vmprovider
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -238,4 +241,50 @@ func preparePrivateImage(t *testing.T, provider Provider, reference string) erro
 	prep.ImageDigest = strings.TrimPrefix(reference, workloads.PrivateImage+"@")
 
 	return provider.Prepare(t.Context(), prep, nil, func(int64) {})
+}
+
+// pullingImage is an image that the server is still pulling, and then refuses.
+type pullingImage struct {
+	polls *atomic.Int32
+}
+
+func (i pullingImage) Pull(context.Context, string) (workloads.ImagePull, error) {
+	if i.polls.Add(1) < 3 {
+		return workloads.ImagePull{Done: false, Progress: 1000, Files: nil}, nil
+	}
+
+	return workloads.ImagePull{}, &workloads.ImageError{Kind: workloads.ErrImageRefused, Reason: ""}
+}
+
+func (pullingImage) Open(context.Context, string) (io.ReadCloser, error) {
+	return nil, errors.ErrUnsupported
+}
+
+// Liveness: while the server pulls, its bytes count as the preparation's progress, so that
+// the server doesn't take the reservation back.
+func TestManagedPrepareReportsServerProgress(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	provider.Assets, provider.Cache = t.TempDir(), t.TempDir()
+	provider.VMImage = writeLocalVMArchive(t, vmimagetest.VMFiles(runtime.GOARCH))
+
+	var (
+		needs workloads.Preparation
+		most  atomic.Int64
+	)
+
+	needs.Image = workloads.PrivateImage
+	needs.ImageDigest = "sha256:" + strings.Repeat("0", 64)
+
+	err := provider.Prepare(t.Context(), needs, pullingImage{new(atomic.Int32)},
+		func(done int64) { most.Store(max(most.Load(), done)) })
+	if !errors.Is(err, workloads.ErrImageRefused) ||
+		PreparationReason(err) != "image-token-refused" {
+		t.Errorf("prepare: %v", err)
+	}
+
+	if most.Load() < 1000 {
+		t.Errorf("progress %d", most.Load())
+	}
 }

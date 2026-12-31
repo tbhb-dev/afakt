@@ -242,25 +242,7 @@ func (p *pull) place(
 
 	blob.Digest, blob.Size = desc.Digest.String(), desc.Size
 
-	source := func(ctx context.Context, offset int64) (io.ReadCloser, int64, error) {
-		if p.Parts != nil {
-			return p.part(ctx, blob.Digest, before)
-		}
-
-		body, start, err := p.body(ctx, desc, manifest, offset)
-		if err != nil {
-			failure := classify(ctx, err)
-			if errors.Is(failure, retry.ErrSilent) {
-				failure = faults.Wrap(workloadfaults.ImageDownloadSlow(), registry, failure)
-			}
-
-			return nil, 0, p.unanswered(ctx, err, failure)
-		}
-
-		p.move(before+start, false)
-
-		return &transfer{ctx, body, registry, &p.meter}, start, nil
-	}
+	source := p.source(desc, manifest, before)
 
 	cache := Cache{Dir: p.Cache}
 	download := func() error {
@@ -300,8 +282,38 @@ func (p *pull) place(
 	return nil
 }
 
+// source opens the content of desc, from Parts or from the registry. before is how much of
+// the image is there.
+func (p *pull) source(desc ocispec.Descriptor, manifest bool, before int64) Source {
+	registry := p.repo.Reference.Registry
+
+	return func(ctx context.Context, offset int64) (io.ReadCloser, int64, error) {
+		if p.Parts != nil {
+			return p.part(ctx, desc.Digest.String(), before)
+		}
+
+		body, start, err := p.body(ctx, desc, manifest, offset)
+		if err != nil {
+			failure := classify(ctx, err)
+			if errors.Is(failure, retry.ErrSilent) {
+				failure = faults.Wrap(workloadfaults.ImageDownloadSlow(), registry, failure)
+			}
+
+			return nil, 0, p.unanswered(ctx, err, failure)
+		}
+
+		p.move(before+start, false)
+
+		return &transfer{ctx, body, registry, &p.meter}, start, nil
+	}
+}
+
 // part opens a file from Parts, from its start. before is how much of the image is there.
-func (p *pull) part(ctx context.Context, digest string, before int64) (io.ReadCloser, int64, error) {
+func (p *pull) part(
+	ctx context.Context,
+	digest string,
+	before int64,
+) (io.ReadCloser, int64, error) {
 	body, err := p.Parts.Open(ctx, digest)
 	if err != nil {
 		return nil, 0, errors.Join(err)

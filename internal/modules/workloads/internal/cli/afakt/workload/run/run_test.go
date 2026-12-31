@@ -623,7 +623,10 @@ func TestRunSaysRefusals(t *testing.T) {
 	})
 
 	said := errorsOut.String()
-	if strings.Count(said, "worker alpha didn't take the workload: ImageTokenMissing: no token") != 2 ||
+	if strings.Count(
+		said,
+		"worker alpha didn't take the workload: ImageTokenMissing: no token",
+	) != 2 ||
 		strings.Contains(said, "\x1b") {
 		t.Errorf("standard error: %q", said)
 	}

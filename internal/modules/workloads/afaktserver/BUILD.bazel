@@ -55,5 +55,6 @@ go_test(
         "//sdk/go/common",
         "//sdk/go/worker",
         "//sdk/go/workloads",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
     ],
 )

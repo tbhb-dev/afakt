@@ -119,8 +119,8 @@ func TestPrivate(t *testing.T) {
 	}
 }
 
-// Fetch lists the files of the image that it checked. Open gives a file of the cache with its
-// media type if it's a manifest, and one that's gone is as unknown as one that never was there.
+// Fetch lists the files of the image that it checked. Open gives a file of the cache, and one
+// that's gone is as unknown as one that never was there.
 func TestPrivateOpen(t *testing.T) {
 	t.Parallel()
 
@@ -147,7 +147,7 @@ func TestPrivateOpen(t *testing.T) {
 		t.Helper()
 
 		file, err := images.Open(cache, part)
-		got := "open " + file.MediaType
+		got := "open"
 
 		if err != nil {
 			got = err.Error()
@@ -163,8 +163,8 @@ func TestPrivateOpen(t *testing.T) {
 		}
 	}
 
-	expect(manifest.Digest.String(), "open "+manifest.MediaType)
-	expect(layer.Digest.String(), "open ")
+	expect(manifest.Digest.String(), "open")
+	expect(layer.Digest.String(), "open")
 
 	err = os.Remove(filepath.Join(cache, "blobs", layer.Digest.Encoded()))
 	if err != nil {

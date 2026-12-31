@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -86,10 +87,15 @@ func (p *pulls) Fetch(
 	return image, nil
 }
 
-// Open gives no file, only the folder and the part that it was asked for.
-func (p *pulls) Open(cache, part string) (workloads.ImagePart, error) {
-	return workloads.ImagePart{ReadSeekCloser: nil, MediaType: cache + " " + part}, nil
+// Open gives a file with the folder and the part that it was asked for.
+func (p *pulls) Open(cache, part string) (io.ReadSeekCloser, error) {
+	return named{strings.NewReader(cache + " " + part)}, nil
 }
+
+// named is a file in memory.
+type named struct{ *strings.Reader }
+
+func (named) Close() error { return nil }
 
 func (p *pulls) signed() *app.SignedImages { return p.signedFor(p) }
 

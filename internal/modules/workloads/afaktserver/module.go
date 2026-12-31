@@ -75,13 +75,21 @@ type deployments func(context.Context) (string, error)
 
 func (d deployments) DeploymentID(ctx context.Context) (string, error) { return d(ctx) }
 
+// complete says whether the server has given everything that the module needs.
+func (d Deps) complete() bool {
+	return d.DB != nil && d.DeploymentID != nil && d.Secrets != nil && d.Content != nil &&
+		d.Images.complete() && d.CacheDir != "" &&
+		d.Project != "" && d.Version != "" && d.Log != nil
+}
+
+func (c ImageCheck) complete() bool {
+	return c.Verify != nil && c.Signature != nil && c.Root != nil
+}
+
 // New returns the module. The server makes the tables of [Migrations] before it calls
 // the module.
 func New(server Deps) (*Module, error) {
-	if server.DB == nil || server.DeploymentID == nil || server.Secrets == nil ||
-		server.Content == nil || server.Images.Verify == nil || server.Images.Signature == nil ||
-		server.Images.Root == nil || server.CacheDir == "" ||
-		server.Project == "" || server.Version == "" || server.Log == nil {
+	if !server.complete() {
 		return nil, errIncomplete
 	}
 

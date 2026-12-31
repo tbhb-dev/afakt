@@ -44,7 +44,7 @@ type Workloads interface {
 	StoreOutput(ctx context.Context, part workloads.OutputPart, body io.Reader) (
 		workloads.OutputAnswer, error)
 	Image(ctx context.Context, claim workloads.Claim, arch string) (workloads.ImagePull, error)
-	ImageFile(ctx context.Context, claim workloads.Claim, part string) (workloads.ImagePart, error)
+	ImageFile(ctx context.Context, claim workloads.Claim, part string) (io.ReadSeekCloser, error)
 }
 
 // Deps is what the handler calls.

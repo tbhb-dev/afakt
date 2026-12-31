@@ -246,7 +246,7 @@ func failure(err error, refused string) error {
 		code, detail string
 	}{
 		{workloads.ErrClaimRefused, http.StatusConflict, refused, err.Error()},
-		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such instance"},
+		{workloads.ErrWorkloadNotFound, http.StatusNotFound, notFound, noInstance},
 		{workloads.ErrImageNotResolved, http.StatusConflict, "ImageNotResolved", err.Error()},
 		{workloads.ErrNameInUse, http.StatusConflict, "NameInUse", "another worker has this name"},
 		{workloads.ErrOutputRefused, http.StatusConflict, "OutputNotAccepted", "not this instance's output"},

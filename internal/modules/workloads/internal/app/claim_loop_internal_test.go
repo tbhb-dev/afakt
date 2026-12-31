@@ -461,7 +461,8 @@ func TestWorkerSaysWhyAnImageIsMissing(t *testing.T) {
 	workerReport(t, loop, claim)
 	workerPass(t, loop, &claim)
 
-	if server.refusal.Reason != domain.ImageTokenMissing || server.refusal.Message != "no token here" {
+	if server.refusal.Reason != domain.ImageTokenMissing ||
+		server.refusal.Message != "no token here" {
 		t.Fatalf("refusal %+v", server.refusal)
 	}
 

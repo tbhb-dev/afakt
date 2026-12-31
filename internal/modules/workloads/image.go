@@ -41,13 +41,6 @@ type InstanceImage interface {
 	Open(ctx context.Context, digest string) (io.ReadCloser, error)
 }
 
-// ImagePart is an open file of an image. Its reader closes it.
-type ImagePart struct {
-	io.ReadSeekCloser
-
-	MediaType string // Of an index or a manifest, and else empty.
-}
-
 // PrivateImage is afakt's image with the agents. Only the server can sign in for it.
 const PrivateImage = "ghcr.io/tbhb-dev/afakt-workload-agents"
 

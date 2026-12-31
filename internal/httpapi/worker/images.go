@@ -20,7 +20,11 @@ import (
 // can be large, so the server of the mux has to give it no time limit.
 const ImageFileRoute = "GET /v1/workload-instances/{id}/image/files/{digest}"
 
-const noImageFile = "no such file"
+const (
+	noImageFile = "no such file"
+	notFound    = "NotFound" // The code of each answer about what the sender can't see.
+	noInstance  = "no such instance"
+)
 
 var errStops = errors.New("the server stops, or the caller has left")
 
@@ -66,8 +70,8 @@ func pullFailure(err error) error {
 		code   string
 		detail string
 	}{
-		{workloads.ErrClaimRefused, http.StatusNotFound, "NotFound", "no such instance"},
-		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such instance"},
+		{workloads.ErrClaimRefused, http.StatusNotFound, notFound, noInstance},
+		{workloads.ErrWorkloadNotFound, http.StatusNotFound, notFound, noInstance},
 		{workloads.ErrImageNotResolved, http.StatusConflict, "ImageNotResolved", err.Error()},
 		{
 			workloads.ErrNoImageToken, http.StatusBadGateway, "ImageTokenMissing",
@@ -143,7 +147,7 @@ func fileFailure(err error) error {
 		workloads.ErrImageNotResolved,
 	} {
 		if errors.Is(err, unknown) {
-			return problemdetails.New(http.StatusNotFound, "NotFound", noImageFile)
+			return problemdetails.New(http.StatusNotFound, notFound, noImageFile)
 		}
 	}
 
@@ -157,7 +161,7 @@ func fileFailure(err error) error {
 
 // imageFile is the answer with a file, which goes out as it's read.
 type imageFile struct {
-	part           workloads.ImagePart
+	part           io.ReadSeekCloser
 	size           int64
 	stopping, left <-chan struct{}
 }

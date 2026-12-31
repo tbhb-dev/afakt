@@ -76,26 +76,11 @@ func TestPollShares(t *testing.T) {
 		held, images := slow()
 		defer images.Close()
 
-		left, cancel := context.WithCancel(t.Context())
-		go func() { time.Sleep(time.Second); cancel() }()
-
-		_, err := images.Poll(left, polled, amd64, hold)
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("the caller that left got %v", err)
-		}
-
-		got, err := images.Poll(t.Context(), polled, amd64, hold)
-		if err != nil || got.Done || got.Progress != 42 || got.Files != nil {
-			t.Fatalf("while the pull runs: %+v, %v", got, err)
-		}
-
-		if held.started != 1 || held.ended != 0 {
-			t.Fatalf("%d pulls, %d ended", held.started, held.ended)
-		}
+		checkRunning(t, held, images)
 
 		go func() { held.end <- nil }()
 
-		got, err = images.Poll(t.Context(), polled, amd64, hold)
+		got, err := images.Poll(t.Context(), polled, amd64, hold)
 		if err != nil || !got.Done || len(got.Files) != 1 || got.Files[0].Size != 7 {
 			t.Fatalf("after the pull: %+v, %v", got, err)
 		}
@@ -107,6 +92,32 @@ func TestPollShares(t *testing.T) {
 			t.Fatalf("the next poll: %d pulls, %v", held.started, err)
 		}
 	})
+}
+
+// checkRunning has one caller leave a pull and another one ask how far it is.
+func checkRunning(t *testing.T, held *slowImages, images *app.SignedImages) {
+	t.Helper()
+
+	left, cancel := context.WithCancel(t.Context())
+
+	go func() {
+		time.Sleep(time.Second)
+		cancel()
+	}()
+
+	_, err := images.Poll(left, polled, amd64, hold)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("the caller that left got %v", err)
+	}
+
+	got, err := images.Poll(t.Context(), polled, amd64, hold)
+	if err != nil || got.Done || got.Progress != 42 || got.Files != nil {
+		t.Fatalf("while the pull runs: %+v, %v", got, err)
+	}
+
+	if held.started != 1 || held.ended != 0 {
+		t.Fatalf("%d pulls, %d ended", held.started, held.ended)
+	}
 }
 
 // Safety: a failed pull answers one caller, and the next one pulls again. A result that
@@ -134,6 +145,7 @@ func TestPollForgets(t *testing.T) {
 		}
 
 		held.end <- refused
+
 		time.Sleep(time.Minute)
 
 		go func() { held.end <- nil }()

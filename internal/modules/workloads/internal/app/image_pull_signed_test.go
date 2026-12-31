@@ -6,6 +6,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"testing"
 
@@ -93,12 +94,17 @@ func opens(test rapid.TB, images *app.SignedImages, image, part string) bool {
 	test.Helper()
 
 	file, err := images.Open(image, part)
-	if err == nil && file.MediaType == "CACHE "+part {
-		return true
+	if err == nil {
+		got, readErr := io.ReadAll(file)
+		if readErr == nil && string(got) == "CACHE "+part {
+			return true
+		}
+
+		test.Fatalf("open %s: %q, %v", part, got, readErr)
 	}
 
 	if !errors.Is(err, workloads.ErrImageNotFound) || err.Error() != "image-not-found" {
-		test.Fatalf("open %s: %q, %v", part, file.MediaType, err)
+		test.Fatalf("open %s: %v", part, err)
 	}
 
 	return false

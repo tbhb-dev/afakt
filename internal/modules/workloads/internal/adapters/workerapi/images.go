@@ -98,8 +98,10 @@ func imageFailure(ctx context.Context, err error) error {
 		Kind: workloads.ErrImagePull, Reason: "the worker couldn't get the image from the server",
 	}
 
-	if problem, ok := errors.AsType[*sdk.Error](err); ok && problem.Status == http.StatusBadGateway {
-		if kind, known := imageKinds()[problem.Problem.Code]; known {
+	problem, ok := errors.AsType[*sdk.Error](err)
+	if ok && problem.Status == http.StatusBadGateway {
+		kind, known := imageKinds()[problem.Problem.Code]
+		if known {
 			failed.Kind, failed.Reason = kind, problem.Problem.Detail
 		}
 	}
