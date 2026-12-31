@@ -326,7 +326,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	provider := managedProvider(t)
-	provider.Logs, provider.Cache, provider.Sockets = t.TempDir(), t.TempDir(), t.TempDir()
+	provider.Logs, provider.Cache, provider.Sockets = t.TempDir(), t.TempDir(), shortDir(t)
 	provider.VMImage = writeLocalVMArchive(t, vmimagetest.VMFiles(runtime.GOARCH))
 	provider.Assets = t.TempDir()
 
@@ -501,6 +501,21 @@ func assertCatAlive(t *testing.T, cmd *exec.Cmd, stdin io.WriteCloser, out <-cha
 	}
 }
 
+// shortDir is a new folder for a Unix socket. The system limits the length of its path, which a test's own folder
+// can pass.
+func shortDir(t *testing.T) string {
+	t.Helper()
+
+	dir, err := os.MkdirTemp("/tmp", "afakt-")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
+}
+
 func silentControlSocket(t *testing.T, path string, reply []byte, closeDone func()) {
 	t.Helper()
 
@@ -547,7 +562,7 @@ func TestStopStaleProcessRecord(t *testing.T) {
 	requireUnixFixture(t)
 
 	provider, instance := claimedInstance(t, time.Time{})
-	provider.Sockets = t.TempDir()
+	provider.Sockets = shortDir(t)
 
 	hold(t, instance.Dir)
 
@@ -631,7 +646,7 @@ func checkRefusedKill(t *testing.T) {
 	t.Parallel()
 
 	cmd, stdin, out := spawnCat(t)
-	dir := t.TempDir()
+	dir := shortDir(t)
 
 	var plan boot
 
@@ -660,7 +675,7 @@ func checkRefusedKill(t *testing.T) {
 func checkUnconfirmedShutdown(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := shortDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 
@@ -679,7 +694,7 @@ func checkUnconfirmedShutdown(t *testing.T) {
 func checkAcknowledgedKill(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := shortDir(t)
 	socket := filepath.Join(dir, "control")
 	done := make(chan struct{})
 

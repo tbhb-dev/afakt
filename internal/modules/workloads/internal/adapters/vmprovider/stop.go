@@ -89,7 +89,7 @@ func removeBoot(dir string) {
 	}
 }
 
-// discardBoot empties the file with the guest's key, and deletes the boot files.
+// discardBoot deletes the boot files, and empties the initramfs of the boot first.
 func discardBoot(dir string) error {
 	bootPath := filepath.Join(dir, bootDir)
 

@@ -90,7 +90,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 
 The design lets a conversation that waits [suspend its instance](../../architecture/workloads/instances.md#idle-conversations). `main` doesn't have this yet. It adds one asset at rest and one path:
 
-- **An encrypted file on the worker** has the memory of the guest, the key of the workload's certificate authority, and the key of the boot. Until the resume, afakt doesn't keep these keys anywhere else.
+- **An encrypted file on the worker** has the memory of the guest and the key of the workload's certificate authority. Until the resume, afakt doesn't keep that key anywhere else.
 - **The file works once.** The new supervisor reads the keys. The worker restores the memory and then deletes the file.
 - **The server makes the key of the file** and keeps it. The worker forgets its copy once the file is complete, and gets it again only for a resume. [Saved memory](../../architecture/workloads/kept-files.md#saved-memory) has the rest.
 

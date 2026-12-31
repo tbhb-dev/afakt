@@ -114,7 +114,7 @@ The first command came 4 to 29 ms later. The limit is 20 MiB of resident memory 
 | 2 | Write the workload configuration, prepare the disks, and write the boot configuration last | The same |
 | 3 | Start the supervisor so that it doesn't end with its parent | The same |
 | 4 | Take over the lock, and open the control socket | Supervisor |
-| 5 | Make the certificates and keys for the guest-proxy connection, and write the guest's part into the files that it boots from | Supervisor |
+| 5 | Make the certificate and key for the host's end of the guest-proxy connection, and write the two files that the guest checks it with into the files that it boots from | Supervisor |
 | 6 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
 | 7 | Lock itself in its sandbox, and tell the supervisor. On macOS and Windows, the proxy tests the result first | Proxy |
 | 8 | Open its connection to the server and the one for the proxy, and pass that socket on | Supervisor |
@@ -125,7 +125,7 @@ The first command came 4 to 29 ms later. The limit is 20 MiB of resident memory 
 
 - **This is the order with the proxy's sandbox.** The first version has none, and [starts the machine first](../../../rfcs/0019-workload-trust-boundary/steps.md#order-of-the-start). The supervisor requests the values, accepts the guest's connection, and only then starts the proxy.
 - **With the sandbox, code from the guest can't run before step 11.** If the proxy can't lock itself in, the virtual machine doesn't start. A weaker mode doesn't exist.
-- **With [RFC-0023](../../../rfcs/0023-spiffe-identities/lifecycle.md#the-start-of-a-workload),** the server signs the workload's certificate, and the files that the guest boots from have no secret.
+- **With [RFC-0023](../../../rfcs/0023-spiffe-identities/lifecycle.md#the-start-of-a-workload),** the server signs the workload's certificate. The files that the guest boots from have no secret for this connection.
 - **Keys and values go through the pipe,** never through arguments or the environment, because other processes can read those.
 - **The control socket opens before the boot,** so that a destroy works during the boot too.
 - **Step 9 can't come earlier on macOS.** There, a child of a supervisor that's already in its sandbox crashes.
@@ -212,7 +212,7 @@ The worker talks to the supervisor through the control socket. A request starts 
 
 **A [suspension](instances.md#idle-conversations) saves the memory.** The guest writes everything to its disks and freezes their file systems, and the worker pauses the virtual machine and saves its memory. Its process then ends. The worker stores the disks once the memory goes.
 
-**A resume starts a new supervisor,** which requests each value of a credential again. Programs in the saved guest still accept the certificate authority of the boot. For that reason, the key of that authority goes into the encrypted file with the saved memory, and nowhere else. The new supervisor reads it once, and the worker deletes the file. Until [step 5 of RFC-0023](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps), the key of the boot goes there too. A value of a credential never does. A reader gets nothing from these keys that the memory itself doesn't give.
+**A resume starts a new supervisor,** which requests each value of a credential again. Programs in the saved guest still accept the certificate authority of the boot. For that reason, the key of that authority goes into the encrypted file with the saved memory, and nowhere else. The new supervisor reads it once, and the worker deletes the file. The guest-proxy connection needs no key there, because [the guest has none](identity.md#from-the-guest-to-the-host). A value of a credential never goes into the file. A reader gets nothing from the key that the memory itself doesn't give.
 
 **A destroy doesn't wait for anyone.** The supervisor kills the hypervisor process and the proxy, and then answers. A guest, a proxy, or a boot in progress can't delay it.
 
@@ -281,7 +281,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | The guest agent started three times in 10 minutes | The instance is `Lost` (proposed). In the first version, the first crash already ends it |
 | The guest broke the protocol, or sent too much | The proxy closes the session. After three times in 10 minutes, the workload goes into quarantine |
 
-**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can keep its [key](identity.md#open-questions). Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
+**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can connect again, and the host takes one connection for each boot today. Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
 
 - **Calls that are safe to repeat** go out again as new ones. Reading is one of them. Starting a container is another, because the guest agent finds the one that already runs.
 - **A command** goes out again with its task ID. If the task exists, the guest agent connects to it and doesn't start a second one.

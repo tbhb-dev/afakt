@@ -36,7 +36,9 @@ import (
 	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 const (
@@ -163,38 +165,34 @@ func (a *authority) pool() *x509.CertPool {
 }
 
 // linkKeys are the keys of one boot's link to the guest, as each end gets them.
-func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
+func linkKeys(t *testing.T) (handover.Document, guestcheck.Host) {
 	t.Helper()
 
-	var host, client x509.Certificate
+	identity, boot, errBoot := bootfiles.New(workloadID)
 
-	host.DNSNames, host.KeyUsage = []string{"host.test"}, x509.KeyUsageDigitalSignature
-	host.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-	client.KeyUsage, client.ExtKeyUsage = x509.KeyUsageDigitalSignature, []x509.ExtKeyUsage{
-		x509.ExtKeyUsageClientAuth,
+	host, errHost := guestcheck.Parse(boot.Authorities, boot.WorkloadID)
+
+	err := errors.Join(errBoot, errHost)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	hostCertificate, _ := signed(t, &host, nil)
-	guestCertificate, _ := signed(t, &client, nil)
-
-	key, err := x509.MarshalPKCS8PrivateKey(hostCertificate.PrivateKey)
+	key, err := x509.MarshalPKCS8PrivateKey(identity.Certificate.PrivateKey)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return handover.Document{
-			WorkloadID:       workloadID,
-			LLMProfile:       "claude-code:main",
-			ServerSocket:     "set by the world",
-			HostCertificate:  hostCertificate.Certificate[0],
-			HostKey:          handover.NewKey(key),
-			GuestCertificate: guestCertificate.Certificate[0],
-			Credentials: []handover.Credential{
-				{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
-			},
-			AllowPrivate: nil,
+		WorkloadID:      workloadID,
+		LLMProfile:      "claude-code:main",
+		ServerSocket:    "set by the world",
+		HostCertificate: identity.Certificate.Certificate[0],
+		HostKey:         handover.NewKey(key),
+		Credentials: []handover.Credential{
+			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 		},
-		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
+		AllowPrivate: nil,
+	}, host
 }
 
 // fakeGuest is a guest with one task that has printed "hello" and ended.
@@ -570,20 +568,20 @@ func start(t *testing.T, change func(*handover.Document)) *world {
 			t,
 		)
 
-	document, guestIdentity := linkKeys(t)
+	document, host := linkKeys(t)
 	document.ServerSocket = server(t, around.server)
 
 	if change != nil {
 		change(&document)
 	}
 
-	around.run(document, guestIdentity, roots)
+	around.run(document, host, roots)
 
 	return around
 }
 
 // run starts the guest and the proxy, and waits for the proxy's ready line.
-func (w *world) run(document handover.Document, guestIdentity guest.Identity, roots *authority) {
+func (w *world) run(document handover.Document, host guestcheck.Host, roots *authority) {
 	t := w.t
 	t.Helper()
 
@@ -631,7 +629,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	module.RegisterModels(model)
 	module.programs = func(*guestclient.Session) connections.Programs { return w.programs }
 
-	w.serve(module, guestEnd, guestIdentity, readyWriter)
+	w.serve(module, guestEnd, host, readyWriter)
 
 	line, err := bufio.NewReader(ready).ReadBytes('\n')
 	if err != nil {
@@ -648,7 +646,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 func (w *world) serve(
 	module *Module,
 	guestEnd net.Conn,
-	identity guest.Identity,
+	host guestcheck.Host,
 	ready *io.PipeWriter,
 ) {
 	t := w.t
@@ -667,7 +665,7 @@ func (w *world) serve(
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 
-	go func() { served <- handler.Serve(ctx, guestEnd, identity, mux) }()
+	go func() { served <- handler.Serve(ctx, guestEnd, host, mux) }()
 
 	go func() {
 		failed := module.Run(ctx)

@@ -111,6 +111,8 @@ On a Mac, afakt attaches each disk with the caching mode `cached`. The trials fo
 | `the workload ended: the VM failed: the guest's kernel may have crashed` | macOS reported an error, as it does when something kills the virtual machine's process, or when the guest's kernel [panics after the sign-in](guest-connection-breaks.md). On Linux, the hypervisor failed or something killed it, and the supervisor's log has `the hypervisor failed` |
 | Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
 
+`afakt-next` doesn't have these texts. In a trial on a Mac, a VM image with guest programs from before the [check of the host by its ID](../security/controls/one-connection-per-boot.md) made `run` fail with `workload ended with outcome Failed (reason: BootFailed)`.
+
 After 90 seconds without a ready supervisor, the error is `context deadline exceeded: its log is` and the path, without a reason.
 
 Nobody can write a reason if something kills the supervisor. In that case, the error says `stopped while booting`, and names the workspace disk or a tool that the image lacks as possible causes. A missing program isn't the cause, because the workload starts anyway and its command ends with status 127.

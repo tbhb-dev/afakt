@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb5g7rrjfxnay8mda9m4xajn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: it boots a workload
+  system: supervisor
+  shall: give the guest no private key of the connection between them
+x-afakt-reason: Nothing in a workload is trusted, and whoever had such a key could pass for one end of the connection.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  not-in-boot-files:
+    method: test
+    level: part
+    shows: What the guest boots from has no private key.
+  not-in-guest-folder:
+    method: test
+    level: part
+    shows: After the sign-in, the guest's folder of boot files has no private key.

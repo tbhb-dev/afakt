@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb5g7km2fm9s1apprgt9hsjj
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "the other end of its host connection doesn't show the workload's own ID, signed by an authority of its boot files"
+  system: workload
+  shall: "close the connection before it takes a request"
+x-afakt-reason: "The host of a workload decides what runs in it. A guest that took another party for its host would run that party's commands."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-certificate:
+    method: test
+    level: part
+    shows: "The guest refuses the certificate of another workload, of another authority, of the server, and of a worker."
+  other-boot:
+    method: test
+    level: part
+    shows: "The host of another boot gets no request answered."

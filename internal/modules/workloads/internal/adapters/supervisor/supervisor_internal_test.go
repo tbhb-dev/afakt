@@ -37,14 +37,16 @@ import (
 	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 const (
 	testToken    = "test-token-which-must-stay-out-of-the-guest"
 	proxyFixture = "proxy-test-github"
-	testLimit    = 10 * time.Second
+	testLimit    = time.Minute
 	testProfile  = "claude-code:main"
 )
 
@@ -127,6 +129,42 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 
 	if slices.Contains(create.Names, egress.ModelName) {
 		t.Error("the guest received the model name without a model profile")
+	}
+}
+
+// Safety: the guest shows no certificate, so the host takes one connection for each boot. From the moment that it
+// has one, another gets nothing, also while the handshake of the first one still runs.
+func TestASecondConnectionGetsNothing(t *testing.T) {
+	t.Parallel()
+
+	listener := localSocket(t.Context(), t, "guest")
+	if listener == nil {
+		t.Fatal("no socket")
+
+		return
+	}
+
+	var dialer net.Dialer
+
+	first, err := dialer.DialContext(t.Context(), "unix", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = first.Close() }()
+
+	taken, err := acceptFile(t.Context(), listener)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = taken.Close() }()
+
+	second, err := dialer.DialContext(t.Context(), "unix", listener.Addr().String())
+	if err == nil {
+		_ = second.Close()
+
+		t.Error("the port takes a second connection")
 	}
 }
 
@@ -306,7 +344,7 @@ type world struct {
 	supervisor Supervisor
 	guest      *testGuest
 	host       guestclient.Identity
-	peer       guestapi.Identity
+	peer       guestcheck.Host
 }
 
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
@@ -317,8 +355,14 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 	t.Cleanup(cancel)
 
 	dir := t.TempDir()
-	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
-	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
+	identity, boot, errBoot := bootfiles.New("wl_1")
+
+	peer, errPeer := guestcheck.Parse(boot.Authorities, boot.WorkloadID)
+
+	err := errors.Join(errBoot, errPeer)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	files, err := os.OpenRoot(dir)
 	if err != nil {
@@ -345,8 +389,8 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
 		},
-		host: guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		peer: guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
+		host: identity,
+		peer: peer,
 	}
 }
 

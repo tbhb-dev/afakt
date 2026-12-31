@@ -40,8 +40,10 @@ go_test(
         "//internal/httpapi/guest",
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/bootfiles",
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
+        "//internal/platform/spiffe/guestcheck",
     ],
 )
