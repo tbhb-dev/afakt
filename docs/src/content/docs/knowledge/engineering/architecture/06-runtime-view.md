@@ -205,7 +205,7 @@ The design goes further:
 3. The first responder in the alarm's chain takes a turn. An agent responder starts with the alarm's procedure as its skill and acts within its authority levels.
 4. A responder that declines, fails verification, runs out of time or needs more authority passes the alarm to the next responder. The chain ends with the operator. The detector clears an occurrence. A responder can't.
 
-Quarantine is the strongest automatic response. It records a latch outside the guest and pauses the VM. Next, it kills the proxy, which ends every connection and the session in one step. After that, the server revokes the launch's authority. Last, it snapshots the VM and destroys it or holds it.
+Quarantine is the strongest automatic response. It records a latch outside the guest and pauses the VM. Next, it kills the proxy, which ends every connection and the session in one step. Meanwhile, the server revokes the launch's authority. Last, it snapshots the VM and destroys it or holds it.
 
 ## Upgrade
 
