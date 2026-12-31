@@ -22,7 +22,7 @@ func check(path string) error {
 
 	info, err := os.Stat(path)
 	if err != nil {
-		return err //nolint:wrapcheck // It names the file.
+		return fmt.Errorf("check a file for the VM: %w", err)
 	}
 
 	data, ok := info.Sys().(*syscall.Win32FileAttributeData)

@@ -79,9 +79,7 @@ func checkFooter(t *testing.T, data []byte) {
 	order := binary.BigEndian
 	sector := data[len(data)-512:]
 
-	//nolint:gosec // A footed disk is longer than its footer.
-	size := uint64(len(data) - 512)
-	if string(sector[:8]) != "conectix" || order.Uint64(sector[48:]) != size ||
+	if string(sector[:8]) != "conectix" || order.Uint64(sector[48:]) != diskSize ||
 		order.Uint32(sector[60:]) != 2 {
 		t.Errorf("footer = %x", sector[:84])
 	}
