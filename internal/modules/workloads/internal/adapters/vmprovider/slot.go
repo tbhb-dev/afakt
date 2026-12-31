@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
@@ -103,12 +104,12 @@ func lockPastReaders(path string) (*files.Lock, error) {
 }
 
 // startSupervisor keeps the named worker's slot locked across a worker crash.
-// The supervisor inherits the slot after the owner lock and attachment pipe.
+// The supervisor inherits the owner lock, the attachment pipe, and the slot, in that order.
 func (p Provider) startSupervisor(cmd *exec.Cmd, lock *files.Lock, workloadID string) error {
 	lock.ShareWith(cmd)
 
 	if p.client != nil {
-		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
+		osdrivers.ShareLife(cmd, p.life)
 	}
 
 	if p.client != nil && p.client.Worker != "" {
@@ -121,7 +122,7 @@ func (p Provider) startSupervisor(cmd *exec.Cmd, lock *files.Lock, workloadID st
 
 		defer func() { _ = slot.Close() }()
 
-		err = os.WriteFile(path, []byte(workloadID), privateFile)
+		err = slot.Replace([]byte(workloadID))
 		if err != nil {
 			return fmt.Errorf("record worker workload: %w", err)
 		}
@@ -129,5 +130,5 @@ func (p Provider) startSupervisor(cmd *exec.Cmd, lock *files.Lock, workloadID st
 		slot.ShareWith(cmd)
 	}
 
-	return errors.Join(cmd.Start())
+	return errors.Join(osdrivers.StartError(cmd.Start()))
 }

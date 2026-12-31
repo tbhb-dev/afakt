@@ -86,7 +86,9 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 ### Proxy
 
-Windows gets the two processes and the proxy's sandbox together, in [a later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) than Linux and macOS. The proxy then runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
+Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets the guest's socket with `WSADuplicateSocket`, and a pipe without a name to the supervisor, so it inherits neither. No workload starts there yet, because the supervisor can't check who listens on the server's socket.
+
+[A later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) adds the proxy's sandbox. The proxy then runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
 
 | Part | Setting |
 | --- | --- |
@@ -301,7 +303,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 | Failure | Result |
 | --- | --- |
 | The proxy's sandbox doesn't start | No virtual machine starts. There's no weaker mode |
-| The proxy goes over its memory limit | Its allocations fail, so it crashes. The supervisor destroys the virtual machine |
+| The proxy goes over its memory limit | Its allocations fail, and it may hang. The supervisor ends it and destroys the virtual machine |
 | The hypervisor process crashes | HCS reports the exit. The supervisor records the reason and exits |
 | The supervisor crashes | HCS ends the virtual machine, and the job object ends the proxy |
 | The proxy crashes during a pause | A lock in the supervisor puts the two in order. [Supervision](supervision.md) has the rule |
@@ -322,9 +324,9 @@ With the service, the isolation level is `full`, because the system confines eac
 - a service that's only in the group and doesn't run as LocalSystem
 - a crash of the supervisor under the service. In a prototype without the tie, the virtual machine ran on
 - a person who signs in at the desktop, and an administrator's shell that isn't elevated. The tests ran over SSH
-- the handover of the guest's connection to the proxy, and ordinary sockets and name lookups in the proxy's sandbox
+- the handover of the guest's connection to the proxy in a sandbox, and ordinary sockets and name lookups there
 - any edition other than Windows 11 Pro
-- the proxy's own test, and the end of the proxy after a crash of the supervisor
+- the proxy's own test of its sandbox
 
 ## In the first iteration
 

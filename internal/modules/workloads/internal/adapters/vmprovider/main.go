@@ -24,9 +24,11 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
 
+// ErrProxyMemory is the error of a session whose workload proxy was ended for its memory.
+var ErrProxyMemory = errors.New("the workload proxy took more memory than it may, so it was ended")
+
 const (
-	mainName     = "main"
-	clientLifeFD = 4 // The first file after the owner lock.
+	mainName = "main"
 	// disconnectGrace is what a main process has to end after TERM once the
 	// worker that waits for it is gone.
 	disconnectGrace = 10 * time.Second

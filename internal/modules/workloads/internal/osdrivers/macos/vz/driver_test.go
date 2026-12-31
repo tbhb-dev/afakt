@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"reflect"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,7 +19,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/vz"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
 // The answer depends on the Mac, but a refusal names what's missing.
@@ -55,12 +55,22 @@ func TestStartRefusesSize(t *testing.T) {
 func TestGuestFileUsesVZRawConn(t *testing.T) {
 	t.Parallel()
 
-	parent, peer, err := proxyproc.SocketPair()
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = parent.Close() }()
+	end := os.NewFile(uintptr(fds[0]), "socket")
+	peer := os.NewFile(uintptr(fds[1]), "peer")
 	defer func() { _ = peer.Close() }()
+
+	parent, err := net.FileConn(end)
+	_ = end.Close()
+	if err != nil || parent == nil {
+		t.Fatal(err)
+
+		return
+	}
+	defer func() { _ = parent.Close() }()
 
 	socket := new(binding.VirtioSocketConnection)
 	raw := reflect.ValueOf(socket).Elem().FieldByName("rawConn")

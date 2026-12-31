@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"runtime"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
@@ -28,24 +29,73 @@ type proxyProcess struct {
 	control net.Conn
 	done    chan struct{}
 	process *os.Process
+	// overMemory says that the proxy ended for taking more memory than it may. It's set before done closes.
+	overMemory bool
+}
+
+// why waits for the proxy's end, and returns the reason of a session that ended with err: the proxy's memory if it
+// went over its limit, and err otherwise.
+func (p *proxyProcess) why(err error) error {
+	<-p.done
+
+	if p.overMemory {
+		return errors.Join(vmprovider.ErrProxyMemory, err)
+	}
+
+	return err
+}
+
+// run starts the proxy, limits it, and waits for its end.
+func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
+	// Linux ties the parent-death signal to this thread.
+	runtime.LockOSThread()
+
+	defer runtime.UnlockOSThread()
+	defer close(p.done)
+
+	err := cmd.Start()
+	if err != nil {
+		started <- fmt.Errorf("start the workload proxy: %w", err)
+
+		return
+	}
+
+	p.process = cmd.Process
+
+	limit, err := proxyproc.LimitMemory(cmd.Process)
+	//coverage:ignore Only Windows limits memory, so this never fails on Linux.
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+
+		started <- fmt.Errorf("limit the workload proxy: %w", err)
+
+		return
+	}
+
+	started <- nil
+
+	_ = cmd.Wait()
+	p.overMemory, _ = limit.Close()
 }
 
 func startProxy(
-	ctx context.Context, path string, log io.Writer, socket *os.File, document handover.Document,
+	ctx context.Context, path string, log io.Writer, guest net.Conn, document handover.Document,
 ) (*proxyProcess, string, error) {
-	control, child, err := proxyproc.SocketPair()
+	links, control, err := proxyproc.NewLinks(guest)
 	if err != nil {
-		return nil, "", err
+		return nil, "", fmt.Errorf("pass the guest's socket to the workload proxy: %w", err)
 	}
 
-	defer func() { _ = child.Close() }()
+	defer func() { _ = links.Close() }()
 
 	cmd := exec.CommandContext(ctx, path)
 	cmd.Env = []string{} // In particular, inherit no server or harness credentials.
-	cmd.ExtraFiles, cmd.Stderr = []*os.File{socket, child}, log
+	cmd.Stderr = log
+	links.Attach(cmd)
 	proxyproc.KillWithParent(cmd)
 
-	proxy, certificate, err := launchProxy(cmd, control, document)
+	proxy, certificate, err := launchProxy(cmd, links, control, document)
 	if err != nil {
 		_ = control.Close()
 
@@ -57,6 +107,7 @@ func startProxy(
 
 func launchProxy(
 	cmd *exec.Cmd,
+	links *proxyproc.Links,
 	control net.Conn,
 	document handover.Document,
 ) (*proxyProcess, string, error) {
@@ -77,44 +128,32 @@ func launchProxy(
 
 	cmd.Stdout = writeReady
 
-	proxy := &proxyProcess{control: control, done: make(chan struct{}), process: nil}
+	proxy := &proxyProcess{
+		control: control, done: make(chan struct{}), process: nil, overMemory: false,
+	}
 	started := make(chan error, 1)
 
-	go func() {
-		// Linux ties the parent-death signal to this thread.
-		runtime.LockOSThread()
-
-		defer runtime.UnlockOSThread()
-		defer close(proxy.done)
-
-		err := cmd.Start()
-		proxy.process = cmd.Process
-
-		started <- err
-
-		if err == nil {
-			_ = cmd.Wait()
-		}
-	}()
+	go proxy.run(cmd, started)
 
 	err = <-started
 	if err != nil {
-		return nil, "", fmt.Errorf("start the workload proxy: %w", err)
+		return nil, "", err
 	}
 
-	// Close the supervisor's copies immediately. The guest socket belongs to the
-	// proxy, and the peer of the control connection must indicate proxy death.
+	// Close the supervisor's copy, so that the line's end shows the proxy's death.
 	_ = writeReady.Close()
-	for _, file := range cmd.ExtraFiles {
-		_ = file.Close()
+
+	certificate := ""
+
+	document.Inherited, err = links.Describe(proxy.process)
+	if err == nil {
+		certificate, err = handOver(toChild, fromChild, document)
 	}
 
-	certificate, err := handOver(toChild, fromChild, document)
 	if err != nil {
 		_ = proxy.process.Kill()
-		<-proxy.done
 
-		return nil, "", err
+		return nil, "", proxy.why(err)
 	}
 
 	return proxy, certificate, nil
