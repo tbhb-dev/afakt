@@ -162,6 +162,7 @@ func TestOtherServerVersion(t *testing.T) {
 	view := []string{workloadWord, "view", e2eWorkloadID}
 	create := []string{workloadWord, createWord, "--image", e2eImage}
 	profile := []string{"llm", "profile", createWord, "claude-code", "primary", "--secret", "work"}
+	secret := []string{"secret", createWord, "github-token", "work"}
 	old := otherServer{oldVersion, unknownRoute}
 	updated := otherServer{newVersion, unreadable}
 	notRead := "error: version-mismatch: " + cannotRead + " " + newerAdvice
@@ -174,6 +175,7 @@ func TestOtherServerVersion(t *testing.T) {
 		{old, view, unknown},
 		{old, create, unknown},
 		{old, profile, unknown},
+		{old, secret, unknown},
 		{
 			otherServer{oldVersion, http.NotFound},
 			view,
@@ -183,6 +185,7 @@ func TestOtherServerVersion(t *testing.T) {
 		{updated, view, notRead},
 		{updated, create, notRead},
 		{updated, profile, notRead},
+		{updated, secret, notRead},
 		{otherServer{e2eVersion, unknownRoute}, view, "error: not-found: no such route"},
 		{otherServer{e2eVersion, unreadable}, view, "error: server-answer: " + cannotRead},
 	} {
@@ -193,11 +196,24 @@ func TestOtherServerVersion(t *testing.T) {
 	}
 }
 
+// accepted answers a dry run, and leaves every other request to then.
+func accepted(then http.HandlerFunc) http.HandlerFunc {
+	return func(writer http.ResponseWriter, req *http.Request) {
+		if req.URL.Query().Has("dryRun") {
+			writeJSONResp(writer, http.StatusOK, map[string]any{"tool": ""})
+
+			return
+		}
+
+		then(writer, req)
+	}
+}
+
 // The command that goes on from an unread answer stays at the end.
 func TestOtherVersionOfSecretCreate(t *testing.T) {
 	t.Parallel()
 
-	stderr := failsWith(t, otherServer{newVersion, unreadable}, "value",
+	stderr := failsWith(t, otherServer{newVersion, accepted(unreadable)}, "value",
 		"secret", createWord, "github-token", "work")
 
 	want := "error: unknown-result: " + newerAdvice + " The server's answer can't be read, " +

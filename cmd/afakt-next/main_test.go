@@ -311,7 +311,7 @@ func (s *standInServer) handleMeta(
 	writer http.ResponseWriter, req *http.Request, body []byte,
 ) bool {
 	if req.URL.Path == e2eStorePath {
-		s.handleSecretRoute(writer, req.Method, body)
+		s.handleSecretRoute(writer, req, body)
 
 		return true
 	}
@@ -325,9 +325,11 @@ func (s *standInServer) handleMeta(
 	return false
 }
 
-func (s *standInServer) handleSecretRoute(writer http.ResponseWriter, method string, body []byte) {
-	if method == http.MethodPost {
-		s.createSecret(writer, body)
+func (s *standInServer) handleSecretRoute(
+	writer http.ResponseWriter, req *http.Request, body []byte,
+) {
+	if req.Method == http.MethodPost {
+		s.createSecret(writer, body, req.URL.Query().Has("dryRun"))
 
 		return
 	}
@@ -348,7 +350,7 @@ func (s *standInServer) handleProfileRoute(
 	}
 }
 
-func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte) {
+func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte, dryRun bool) {
 	var payload map[string]any
 
 	_ = json.Unmarshal(body, &payload)
@@ -359,6 +361,12 @@ func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte) {
 
 			return
 		}
+	}
+
+	if dryRun {
+		writeJSONResp(writer, http.StatusOK, map[string]any{"tool": ""})
+
+		return
 	}
 
 	id := "secret_01j000000000000000000000" + strconv.Itoa(len(s.secrets)+1)
