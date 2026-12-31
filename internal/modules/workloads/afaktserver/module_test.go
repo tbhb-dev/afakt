@@ -1,0 +1,876 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package afaktserver_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
+	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	sdk "go.tbhb.dev/afakt/sdk/go"
+	"go.tbhb.dev/afakt/sdk/go/common"
+	"go.tbhb.dev/afakt/sdk/go/worker"
+	"go.tbhb.dev/afakt/sdk/go/workloads"
+)
+
+const (
+	invalidRequest = "InvalidRequest"
+	project        = "project_01kc000000e008000000000001"
+	workerID       = "worker_01kc000000e008000000000004"
+	image          = "example.test/tools@sha256:" +
+		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	// answerNow is less than a report's hold, so only a report that something
+	// woke answers within it.
+	answerNow = 8 * time.Second
+)
+
+// objects is an object store in memory.
+type objects map[string][]byte
+
+func (o objects) Put(_ context.Context, name string, data []byte) (string, error) {
+	o[name] = bytes.Clone(data)
+
+	return "1", nil
+}
+
+func (o objects) Get(_ context.Context, name, _ string, _ int64) ([]byte, error) {
+	return o[name], nil
+}
+
+func (objects) Remove(context.Context, string, string) error { return nil }
+
+func (objects) RemoveLeftovers(context.Context, string, time.Time, app.Recorded) error {
+	return nil
+}
+
+// noGrants stands in for the secrets module, which no route here calls.
+type noGrants struct{}
+
+func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]secrets.Data, error) {
+	return nil, secrets.ErrNotFound
+}
+
+// server is the module behind its two sockets, with a client of each.
+type server struct {
+	people *workloads.ClientWithResponses
+	worker *worker.ClientWithResponses
+	// raw sends a request on the API socket as it is.
+	raw *sdk.Client
+	// stop ends the module's Run, and waits for it.
+	stop     func()
+	sequence int
+	// control is what the next report repeats, or nil.
+	control *int
+}
+
+func start(t *testing.T) *server {
+	t.Helper()
+
+	log := slog.New(slog.DiscardHandler)
+	module, stop := run(t, log)
+
+	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
+	if err != nil {
+		panic(err)
+	}
+
+	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
+	if err != nil {
+		panic(err)
+	}
+
+	// The worker's calls are on link.sock, and the others on the API socket.
+	linkMux, apiMux := http.NewServeMux(), http.NewServeMux()
+	forWorkers.RegisterHTTP(linkMux)
+	forPeople.RegisterHTTP(apiMux)
+
+	link := serve(t, log, linkMux, "link.sock", workerhttp.ReportRoute)
+	srv := connect(t, link, serve(t, log, apiMux, "afakt.sock"))
+	srv.stop = stop
+
+	return srv
+}
+
+// run starts the module on a database of its own, and returns how to stop it.
+func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
+	t.Helper()
+
+	opened, err := sqlite.Open(
+		t.Context(), filepath.Join(t.TempDir(), "server.db"), afaktserver.Migrations(),
+	)
+	if err != nil {
+		panic(err)
+	}
+
+	t.Cleanup(func() { _ = opened.Close() })
+
+	module, err := afaktserver.New(afaktserver.Deps{
+		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
+		Content: objects{}, Project: project, Version: "test", Log: log,
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	running, cancel := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+
+	go func() { ended <- module.Run(running) }()
+
+	stop := func() {
+		cancel()
+
+		err := <-ended
+		ended <- err
+
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(stop)
+
+	return module, stop
+}
+
+// connect returns a client of each socket.
+func connect(t *testing.T, link, api sdk.Config) *server {
+	t.Helper()
+
+	workerClient, err := worker.New(link)
+	if err != nil {
+		panic(err)
+	}
+
+	raw, err := sdk.New(api)
+	if err != nil {
+		panic(err)
+	}
+
+	people, err := workloads.NewClientWithResponses(raw.URL(), workloads.WithHTTPClient(raw))
+	if err != nil {
+		panic(err)
+	}
+
+	return &server{
+		people: people, worker: workerClient, raw: raw, stop: nil, sequence: 0, control: nil,
+	}
+}
+
+// shortFolder is a folder for a socket, whose path has a short limit that a
+// test's own folder is over.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "wl") }
+
+// serve serves mux on a Unix socket to this user, and returns how to reach it.
+func serve(
+	t *testing.T, log *slog.Logger, mux *http.ServeMux, name string, streams ...string,
+) sdk.Config {
+	t.Helper()
+
+	folder, err := shortFolder()
+	if err != nil {
+		panic(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+
+	socket := filepath.Join(folder, name)
+	served := httpserver.New(log, mux, httpserver.Options{
+		Socket: socket, Runtime: folder, Streams: streams, Uncounted: streams,
+	})
+	check(t, served.Start(t.Context()))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+
+	go func() { ended <- served.Run(ctx) }()
+
+	t.Cleanup(func() {
+		cancel()
+		check(t, <-ended)
+	})
+
+	return sdk.Config{
+		Address: "", Socket: socket, CheckPeer: func(*net.UnixConn) error { return nil },
+		Timeout: 30 * time.Second, MaxAnswer: 0,
+	}
+}
+
+func check(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		panic(err)
+	}
+}
+
+// code is the code of the server's problem, or "" for another error.
+func code(err error) string {
+	refused, ok := errors.AsType[*sdk.Error](err)
+	if !ok {
+		return ""
+	}
+
+	return refused.Problem.Code
+}
+
+// report is one report of the stand-in worker, with room for a workload.
+func (srv *server) report(ctx context.Context, starts ...worker.WorkerReportStart) (
+	*worker.ReportWorkerResponse, error,
+) {
+	srv.sequence++
+
+	starts = append([]worker.WorkerReportStart{}, starts...) // An array, never null.
+	size := worker.WorkerResources{Cpus: 4, Memory: "16GiB", Workloads: 1}
+	complete := true
+
+	return srv.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
+		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: "test",
+		Labels: worker.WorkerReportLabels{
+			Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
+		},
+		Capacity: size, Allocatable: size,
+		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
+		Conditions: []worker.WorkerReportCondition{{
+			Type:   worker.WorkerReportConditionTypeReady,
+			Status: worker.WorkerReportConditionStatusTrue, Reason: "",
+		}},
+		Starts: &starts, Complete: &complete, Control: srv.control,
+	})
+}
+
+func spec() workloads.WorkloadSpec {
+	return workloads.WorkloadSpec{
+		Type:      workloads.WorkloadSpecTypeJob,
+		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
+		Containers: []workloads.WorkloadContainer{{
+			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
+		}},
+		LlmProfile: new("claude-code:primary"),
+		Credentials: new([]workloads.WorkloadCredential{{
+			Name:                      "forge",
+			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "demo"},
+		}}),
+	}
+}
+
+func (srv *server) create(t *testing.T) *workloads.Workload {
+	t.Helper()
+
+	created, err := srv.people.CreateWorkloadWithResponse(t.Context(), spec())
+	if err != nil {
+		panic(err)
+	}
+
+	workload := created.JSON201
+	if workload == nil || created.Headers201 == nil || created.Headers201.Location !=
+		"/api/v1/workloads/"+strings.TrimPrefix(workload.Id, "workload_") {
+		t.Fatalf("created %+v, %+v", created.JSON201, created.Headers201)
+	}
+
+	return workload
+}
+
+func (srv *server) viewStart(t *testing.T, workload *workloads.Workload) workloads.WorkloadStart {
+	t.Helper()
+
+	got, err := srv.people.GetWorkloadStartWithResponse(
+		t.Context(),
+		workload.Id,
+		workload.FirstStartID,
+	)
+	if err != nil {
+		panic(err)
+	}
+
+	return *got.JSON200
+}
+
+// claimed creates a workload, takes its reservation and claims it.
+func (srv *server) claimed(t *testing.T) (*workloads.Workload, worker.StartClaimRequest) {
+	t.Helper()
+
+	workload := srv.create(t)
+	claim := srv.offered(t, workload)
+	srv.claim(t, workload.FirstStartID, claim)
+
+	return workload, claim
+}
+
+func result() worker.StartResult {
+	at := "2026-12-30T12:00:00Z"
+
+	return worker.StartResult{
+		ExitCode: new(0), Reason: nil, StartedAt: &at, FinishedAt: &at,
+		Stdout: worker.StartStreamResult{Size: 6, Missing: false},
+		Stderr: worker.StartStreamResult{Size: 0, Missing: false},
+	}
+}
+
+func (srv *server) output(
+	ctx context.Context, startID string, claim worker.StartClaimRequest, text string,
+) (*worker.AppendStartOutputResponse, error) {
+	sum := sha256.Sum256([]byte(text))
+
+	return srv.worker.AppendStartOutputWithBodyWithResponse(
+		ctx,
+		startID,
+		&worker.AppendStartOutputParams{
+			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+			Stream: worker.AppendStartOutputParamsStreamStdout, Offset: 0,
+			Digest: "sha256:" + hex.EncodeToString(sum[:]),
+		},
+		"application/octet-stream",
+		strings.NewReader(text),
+	)
+}
+
+// TestWholeStart takes one start over HTTP from its creation to its view, with a
+// stand-in worker and a real store.
+func TestWholeStart(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+
+	workload := srv.create(t)
+	if workload.State != workloads.WorkloadStateWaiting || workload.Spec.LlmProfile == nil ||
+		workload.Spec.Credentials == nil || len(*workload.Spec.Credentials) != 1 {
+		t.Fatalf("created %+v", workload)
+	}
+
+	claim := srv.offered(t, workload)
+	srv.prepare(t, workload, claim)
+	srv.refuseOthers(t, workload, claim)
+
+	startID := workload.FirstStartID
+	receipt := srv.claim(t, startID, claim)
+
+	again := srv.claim(t, startID, claim)
+	if again.Control != receipt.Control || again.ClaimedAt != receipt.ClaimedAt {
+		t.Errorf("a repeated claim got %+v, not %+v", again, receipt)
+	}
+
+	checkExpiry(t, receipt, again)
+
+	srv.finish(t, startID, claim)
+	srv.viewEnd(t, workload)
+}
+
+// Safety: a claimed workload ends a day after its first claim, and a repeated
+// claim doesn't move that.
+func checkExpiry(t *testing.T, first, again *worker.StartClaimReceipt) {
+	t.Helper()
+
+	if first.ExpiresAt == nil || again.ExpiresAt == nil || *again.ExpiresAt != *first.ExpiresAt {
+		t.Fatalf("expiry of %+v, then of %+v", first, again)
+	}
+
+	claimed, claimedErr := time.Parse(time.RFC3339Nano, first.ClaimedAt)
+	expires, expiresErr := time.Parse(time.RFC3339Nano, *first.ExpiresAt)
+
+	if errors.Join(claimedErr, expiresErr) != nil || expires.Sub(claimed) != 24*time.Hour {
+		t.Errorf("claimed at %s, expires at %s", first.ClaimedAt, *first.ExpiresAt)
+	}
+}
+
+// offered reports, and returns the claim of the reservation of workload's start.
+func (srv *server) offered(t *testing.T, workload *workloads.Workload) worker.StartClaimRequest {
+	t.Helper()
+
+	answer, err := srv.report(t.Context())
+	if err != nil {
+		panic(err)
+	}
+
+	offers := answer.JSON200.Reservations
+	if offers == nil || len(*offers) != 1 || (*offers)[0].Start != workload.FirstStartID {
+		t.Fatalf("reservations %+v for %s", offers, workload.FirstStartID)
+
+		return worker.StartClaimRequest{Id: "", Run: 0, Reservation: 0} // For the nil analyzer.
+	}
+
+	return worker.StartClaimRequest{Id: workerID, Run: 1, Reservation: (*offers)[0].Reservation}
+}
+
+func (srv *server) prepare(
+	t *testing.T, workload *workloads.Workload, claim worker.StartClaimRequest,
+) {
+	t.Helper()
+
+	prepared, err := srv.worker.GetStartPreparationWithResponse(t.Context(), workload.FirstStartID,
+		&worker.GetStartPreparationParams{Id: workerID, Run: 1, Reservation: claim.Reservation})
+	if err != nil {
+		panic(err)
+	}
+
+	if needs := prepared.JSON200; needs.Image != image || needs.WorkloadID != workload.Id ||
+		needs.Resources.Vcpus != 2 || len(needs.Disks) != 2 || needs.Disks[0].Size != "32GiB" {
+		t.Fatalf("preparation %+v", needs)
+	}
+}
+
+// Safety: only the run and the reservation of the offer can claim.
+func (srv *server) refuseOthers(
+	t *testing.T, workload *workloads.Workload, claim worker.StartClaimRequest,
+) {
+	t.Helper()
+
+	for name, other := range map[string]worker.StartClaimRequest{
+		"another run":         {Id: workerID, Run: 2, Reservation: claim.Reservation},
+		"another reservation": {Id: workerID, Run: 1, Reservation: claim.Reservation + 1},
+	} {
+		_, err := srv.worker.ClaimStartWithResponse(t.Context(), workload.FirstStartID, other)
+		if code(err) != "ClaimNotAccepted" {
+			t.Errorf("claim of %s: %v", name, err)
+		}
+	}
+
+	if got := srv.viewStart(t, workload); got.State != workloads.WorkloadStartStateReserved {
+		t.Errorf("after refused claims, the start is %s", got.State)
+	}
+}
+
+func (srv *server) claim(
+	t *testing.T, startID string, claim worker.StartClaimRequest,
+) *worker.StartClaimReceipt {
+	t.Helper()
+
+	got, err := srv.worker.ClaimStartWithResponse(t.Context(), startID, claim)
+	if err != nil {
+		panic(err)
+	}
+
+	receipt := got.JSON200.Receipt
+	if receipt == nil || receipt.Command[0] != "claude" || receipt.LlmProfile == nil {
+		t.Fatalf("claim %+v", got.JSON200)
+	}
+
+	return receipt
+}
+
+// finish sends the output, the outcome and the end of a claimed start, and each
+// also from another run, which is refused.
+func (srv *server) finish(t *testing.T, startID string, claim worker.StartClaimRequest) {
+	t.Helper()
+
+	ctx := t.Context()
+	stale := claim
+	stale.Run++
+
+	_, err := srv.output(ctx, startID, stale, "stale\n")
+	if code(err) != "OutputNotAccepted" {
+		t.Errorf("output of another run: %v", err)
+	}
+
+	sent, err := srv.output(ctx, startID, claim, "hello\n")
+	if err != nil {
+		panic(err)
+	}
+
+	if sent.JSON200.NextOffset != 6 || sent.JSON200.Stop {
+		t.Fatalf("output %+v", sent.JSON200)
+	}
+
+	outcome := worker.StartOutcomeReport{
+		Id: workerID, Run: stale.Run, Reservation: claim.Reservation, Result: result(),
+	}
+
+	_, err = srv.worker.ReportStartOutcomeWithResponse(ctx, startID, outcome)
+	if code(err) != "OutcomeNotAccepted" {
+		t.Errorf("outcome of another run: %v", err)
+	}
+
+	outcome.Run = claim.Run
+
+	_, err = srv.worker.ReportStartOutcomeWithResponse(ctx, startID, outcome)
+	if err != nil {
+		panic(err)
+	}
+
+	end := worker.StartEndReport{
+		Id: workerID, Run: claim.Run, Reservation: claim.Reservation + 1, Result: result(),
+		CreationMarker: true,
+	}
+
+	_, err = srv.worker.ConfirmStartEndWithResponse(ctx, startID, end)
+	if code(err) != "EndNotAccepted" {
+		t.Errorf("end of another reservation: %v", err)
+	}
+
+	end.Reservation = claim.Reservation
+
+	_, err = srv.worker.ConfirmStartEndWithResponse(ctx, startID, end)
+	if err != nil {
+		panic(err)
+	}
+}
+
+func (srv *server) viewEnd(t *testing.T, workload *workloads.Workload) {
+	t.Helper()
+
+	got := srv.viewStart(t, workload)
+	if got.State != workloads.WorkloadStartStateEnded || got.ExitCode == nil ||
+		*got.ExitCode != 0 ||
+		got.Outcome == nil ||
+		*got.Outcome != workloads.WorkloadStartOutcomeSucceeded ||
+		got.Stdout != workloads.WorkloadOutputStateComplete ||
+		got.Stderr != workloads.WorkloadOutputStateEmpty {
+		t.Fatalf("ended start %+v", got)
+	}
+
+	t.Logf("view: %s is %s, %s, exit %d, stdout %s",
+		got.Id, got.State, *got.Outcome, *got.ExitCode, got.Stdout)
+
+	srv.readOutput(t, workload)
+
+	read, err := srv.people.GetWorkloadWithResponse(t.Context(), workload.Id)
+	if err != nil {
+		panic(err)
+	}
+
+	if read.JSON200.FirstStartID != workload.FirstStartID {
+		t.Errorf("workload %+v", read.JSON200)
+	}
+}
+
+func (srv *server) readOutput(t *testing.T, workload *workloads.Workload) {
+	t.Helper()
+
+	output, err := srv.people.ReadWorkloadOutputWithResponse(t.Context(), workload.Id,
+		workload.FirstStartID, workloads.ReadWorkloadOutputParamsStreamStdout,
+		&workloads.ReadWorkloadOutputParams{Offset: "0", Size: "1024"})
+	if err != nil {
+		panic(err)
+	}
+
+	if string(output.Body) != "hello\n" {
+		t.Fatalf("output %q", output.Body)
+	}
+
+	t.Logf("output: %q, to offset %s", output.Body,
+		output.HTTPResponse.Header.Get("Afakt-Output-End"))
+
+	_, err = srv.people.ReadWorkloadOutputWithResponse(t.Context(), workload.Id,
+		workload.FirstStartID, workloads.ReadWorkloadOutputParamsStreamStdout,
+		&workloads.ReadWorkloadOutputParams{Offset: "7", Size: "1"})
+	if code(err) != "OutputOffsetPastEnd" {
+		t.Errorf("read past the end: %v", err)
+	}
+}
+
+// Liveness: a create wakes the open report of a worker with room, and a stop of
+// a claimed start reaches the worker.
+func TestReportsWake(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
+
+	defer cancel()
+
+	answers := make(chan *worker.ReportWorkerResponse, 1)
+
+	go func() {
+		answer, err := srv.report(ctx)
+		if err != nil {
+			t.Error(err)
+		}
+
+		answers <- answer
+	}()
+
+	srv.create(t)
+
+	answer := <-answers
+	if answer == nil || answer.JSON200 == nil || answer.JSON200.Reservations == nil {
+		t.Fatalf("the open report got %+v", answer)
+	}
+}
+
+func TestStops(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+	workload, claim := srv.claimed(t)
+	waiting := srv.create(t)
+
+	srv.stopStarts(t, workload, waiting)
+
+	if got := srv.viewStart(t, waiting); got.Outcome == nil ||
+		*got.Outcome != workloads.WorkloadStartOutcomeStopped {
+		t.Errorf("a stopped start without a claim: %+v", got)
+	}
+
+	answer, err := srv.report(t.Context(), worker.WorkerReportStart{
+		Id: workload.FirstStartID, Reservation: claim.Reservation,
+		Phase: worker.WorkerReportStartPhaseRunning, Progress: new(1),
+		StartedAt: new("2026-12-30T12:00:00Z"),
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	stops := answer.JSON200.Stops
+	if stops == nil || len(*stops) != 1 || (*stops)[0].Reason != "UserRequest" ||
+		(*stops)[0].TerminationGrace != "3s" {
+		t.Fatalf("stops %+v", stops)
+	}
+
+	if got := srv.viewStart(t, workload); got.StartedAt == nil || got.StopReason == nil {
+		t.Errorf("a claimed start with a stop: %+v", got)
+	}
+}
+
+func (srv *server) stopStarts(t *testing.T, stopped ...*workloads.Workload) {
+	t.Helper()
+
+	for _, one := range stopped {
+		_, err := srv.people.StopWorkloadStartWithResponse(t.Context(), one.Id, one.FirstStartID,
+			workloads.WorkloadStopRequest{TerminationGrace: new("3s")})
+		if err != nil {
+			panic(err)
+		}
+	}
+}
+
+// A refused start waits for another try, and shows the reason as the worker
+// wrote it.
+func TestRefusal(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+	ctx := t.Context()
+	workload := srv.create(t)
+
+	answer, err := srv.report(ctx)
+	if err != nil {
+		panic(err)
+	}
+
+	reservation := (*answer.JSON200.Reservations)[0].Reservation
+
+	_, err = srv.worker.RefuseStartWithResponse(ctx, workload.FirstStartID, worker.StartRefusal{
+		Id: workerID, Run: 1, Reservation: reservation, Reason: "ImageInAnotherCache",
+		Message: new("elsewhere"),
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	got := srv.viewStart(t, workload)
+	if got.State != workloads.WorkloadStartStateWaiting || got.Refusal == nil ||
+		got.Refusal.Reason != "ImageInAnotherCache" || got.RetryAfter == nil || got.WorkerID != nil {
+		t.Fatalf("refused start %+v", got)
+	}
+}
+
+// Liveness: the module's end answers an open report.
+func TestStopEndsReports(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
+
+	defer cancel()
+
+	// The report has nothing to hear, so it's open when the module stops.
+	go srv.stopAfter(ctx, time.Second)
+
+	answer, err := srv.report(ctx)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	if answer.JSON200.Reservations != nil {
+		t.Fatalf("an empty server answered %+v", answer.JSON200)
+	}
+}
+
+// A worker reads an answer without a control number and without lists as one to
+// a replaced report. So only such a report gets it: a taken report with nothing
+// to give gets the control number 0, and a report that repeats it is held.
+func TestAnswerWithNothing(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*answerNow)
+
+	defer cancel()
+
+	first, err := srv.report(ctx)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	nothing := first.JSON200
+	if nothing.Control == nil || *nothing.Control != 0 ||
+		nothing.Reservations != nil || nothing.Stops != nil {
+		t.Fatalf("a taken report with nothing to give got %s", first.Body)
+	}
+
+	t.Logf("taken, nothing to give: %s", bytes.TrimSpace(first.Body))
+	srv.heldUntilCreate(t, nothing.Control)
+
+	srv.sequence = 0 // The next report is older than the saved one.
+
+	replaced, err := srv.report(ctx)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Logf("replaced: %s", bytes.TrimSpace(replaced.Body))
+
+	if body := strings.TrimSpace(string(replaced.Body)); body != "{}" {
+		t.Errorf("a replaced report got %s", body)
+	}
+}
+
+// heldUntilCreate reports with control, and sees that the report stays open
+// until a create gives it a reservation.
+func (srv *server) heldUntilCreate(t *testing.T, control *int) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
+	defer cancel()
+
+	srv.control = control
+	answers := make(chan *worker.ReportWorkerResponse, 1)
+
+	go func() {
+		answer, err := srv.report(ctx)
+		if err != nil {
+			t.Error(err)
+		}
+
+		answers <- answer
+	}()
+
+	select {
+	case answer := <-answers:
+		t.Fatalf("a report with nothing new wasn't held: %+v", answer)
+	case <-time.After(time.Second):
+	}
+
+	srv.create(t)
+
+	answer := <-answers
+	if answer == nil || answer.JSON200 == nil || answer.JSON200.Reservations == nil ||
+		answer.JSON200.Control == nil || *answer.JSON200.Control <= *control {
+		t.Fatalf("the held report got %+v", answer)
+	}
+}
+
+// post sends a body as it is to the API socket.
+func (srv *server) post(t *testing.T, path, body string) (common.Error, string) {
+	t.Helper()
+
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodPost, srv.raw.URL()+path, strings.NewReader(body),
+	)
+	if err != nil {
+		panic(err)
+	}
+
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := srv.raw.Do(request)
+	if refused, ok := errors.AsType[*sdk.Error](err); ok {
+		return refused.Problem, string(refused.Body)
+	}
+
+	if err != nil {
+		panic(err)
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	raw, err := io.ReadAll(response.Body)
+	if err != nil {
+		panic(err)
+	}
+
+	var none common.Error
+
+	return none, string(raw)
+}
+
+// Safety: a body that doesn't fit the closed schema records nothing, and no
+// answer quotes it.
+func TestCreateRefusals(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+
+	const (
+		head      = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},`
+		container = `"containers":[{"name":"main","command":[],"image":"` + image + `"`
+		reference = `{"name":"git","githubPersonalAccessToken":{"secretName":"private"}}`
+	)
+
+	for name, test := range map[string]struct{ body, code string }{
+		"unknown field":        {head + container + `}],"private":1}`, invalidRequest},
+		"unknown nested field": {head + container + `,"private":1}]}`, invalidRequest},
+		"standard input":       {head + container + `,"stdin":"private"}]}`, invalidRequest},
+		"retries":              {head + container + `}],"backoffLimit":2}`, invalidRequest},
+		"a name twice":         {head + container + `}],"type":"Job"}`, invalidRequest},
+		"another case":         {head + container + `}],"Credentials":[]}`, invalidRequest},
+		"no resources":         {`{"type":"Job",` + container + `}]}`, invalidRequest},
+		"not JSON":             {`private`, invalidRequest},
+		"no digest": {
+			head + `"containers":[{"name":"main","command":[],"image":"private"}]}`,
+			"ImageDigestRequired",
+		},
+		"one credential name twice": {
+			head + container + `}],"credentials":[` + reference + `,` + reference + `]}`,
+			invalidRequest,
+		},
+	} {
+		problem, answer := srv.post(t, "/api/v1/workloads", test.body)
+		if problem.Code != test.code || strings.Contains(answer, "private") {
+			t.Errorf("%s: %s", name, answer)
+		}
+	}
+
+	// Nothing waits, so a worker with room gets nothing.
+	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
+	defer cancel()
+
+	go srv.stopAfter(ctx, time.Second)
+
+	answer, err := srv.report(ctx)
+	if err == nil && answer.JSON200.Reservations != nil {
+		t.Errorf("a refused create left a start: %+v", answer.JSON200.Reservations)
+	}
+}
+
+func (srv *server) stopAfter(ctx context.Context, delay time.Duration) {
+	select {
+	case <-time.After(delay):
+		srv.stop()
+	case <-ctx.Done():
+	}
+}

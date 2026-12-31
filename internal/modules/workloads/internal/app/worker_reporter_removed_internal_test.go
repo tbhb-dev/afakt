@@ -102,7 +102,7 @@ func run(t *testing.T, server *registry, length time.Duration) string {
 		Hypervisor: hypervisorOf(onLinux),
 		Faults:     faultNames{},
 		Sender:     server,
-		Folders:    noFolders{},
+		Folders:    noFolders{Taking: nil},
 		Ends:       newStandIn(),
 		Reserve:    workloads.WorkerResources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 		Open:       server.disk.open,
