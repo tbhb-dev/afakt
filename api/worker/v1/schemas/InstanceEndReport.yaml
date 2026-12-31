@@ -5,13 +5,8 @@
 description: The end of a claimed instance. It says that the virtual machine is gone, and gives the room back.
 type: object
 additionalProperties: false
-required: [id, run, reservation, result, creationMarker]
+required: [run, reservation, result, creationMarker]
 properties:
-  id:
-    description: The worker's ID.
-    type: string
-    maxLength: 33
-    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'
   run:
     description: The current run of the worker's program.
     type: integer

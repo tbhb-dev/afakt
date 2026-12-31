@@ -45,9 +45,9 @@ Every instance has two output streams, `stdout` and `stderr`, and each is in one
 
 `GET /api/v1/workloads/{id}/starts/{start}` (the route name on `main`) returns the state of both, and `outputMissing` for the whole instance.
 
-To send output, a worker posts one part at a time to `/v1/starts/{id}/output` (the route name on `main`) on `link.sock`. It names itself, its run, and the reservation number, and it gives the stream, offset, and digest of the part. Only the worker that has claimed the instance gets through, and each part has to follow directly on the last one. Sending the same part again gets the same answer.
+To send output, a worker posts one part at a time to `/v1/workload-instances/{id}/output` on the worker API. It gives its run and the reservation number, with the stream, offset, and digest of the part. The server knows the worker by its certificate, so no message of the new programs names it. Only the worker that has claimed the instance gets through, and each part has to follow directly on the last one. Sending the same part again gets the same answer.
 
-A part has at most 128 KiB. Streams take 320 parts and 8 MiB, and both of them together at most 12 MiB. Going beyond one of these marks the stream as `missing`, and the answer tells the worker to stop. Today's workers don't send output yet, and agent launches return their results another way.
+A part has at most 128 KiB. Streams take 320 parts and 8 MiB, and both of them together at most 12 MiB. Going beyond one of these marks the stream as `missing`, and the answer tells the worker to stop. Today's `afakt worker` doesn't send output yet, and agent launches return their results another way.
 
 For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{stream}` with an offset and a size, also after the worker is gone. Each answer has at most 1 MiB of raw bytes and two headers. `Afakt-Output-End` says where it stops, and `Afakt-Output-State` names the state of the stream. Before the first byte leaves, the server checks the size and digest of every part. For a damaged or lost part, it returns `content-damaged` instead of a shorter answer. These bytes come from a guest. Their type is `application/octet-stream` with `nosniff`. Logs never contain them.
 
@@ -55,13 +55,13 @@ For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{
 
 ### Entries in a report
 
-In each report on `link.sock`, a named worker can list the instances that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete and which `control` number the worker stored last. In the design, the server keeps each report open for up to 10 seconds and answers when that number changes. Its answer includes the full `reservations` and `stops` lists.
+In each report, a worker can list the instances that it has. The new programs send reports over the worker API, and today's `afakt worker` sends them on `link.sock`. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete and which `control` number the worker stored last. In the design, the server keeps each report open for up to 10 seconds and answers when that number changes. Its answer includes the full `reservations` and `stops` lists.
 
 The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with an instance that it doesn't know, or that belongs to another worker. The database keeps the progress of a preparation, and has no column for the phase yet.
 
 ### Preparation
 
-Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare, with its ID, its run, and the reservation number. On `main`, the answer lists:
+Before the claim, the worker asks `/v1/workload-instances/{id}/preparation` on the worker API what to prepare. The request has the worker's run and the reservation number. On `main`, the answer lists:
 
 - The image reference, as the workload's caller wrote it.
 - The digest that the instance records for that image.
@@ -74,15 +74,15 @@ In the design, the preparation answer also includes `workloadID`, and the claim 
 
 ### Claim
 
-Before a worker boots anything, it claims the instance on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In the design, it writes its intent to disk first and asks again every 10 seconds without an answer. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
+Before a worker boots anything, it claims the instance on the worker API, at `/v1/workload-instances/{id}/claim`. The claim has the worker's run and the reservation number. In the design, it writes its intent to disk first and asks again every 10 seconds without an answer. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
 
-A stored claim counts before any other check. If the answer got lost, the worker asks again and gets the same receipt, even from a server that restarted meanwhile. After a restart of the worker, its new run gets the receipt once it has registered with a report. The receipt also says whether somebody has stopped the instance since. An ended instance gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
+A stored claim counts before any other check. If the answer got lost, the worker asks again and gets the same receipt, even from a server that restarted meanwhile. After a restart of the worker, its new run gets the receipt once the server has a report of that run. From then on, a claim of an older run gets `RunSuperseded`. The receipt also says whether somebody has stopped the instance since. An ended instance gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
 
-Workers don't send claims yet.
+Today's `afakt worker` doesn't send claims.
 
 ### Refusal
 
-A worker that can't prepare a reserved instance posts the reason and a short text to `/v1/starts/{id}/refusal`. What happens next depends on the reason:
+A worker that can't prepare a reserved instance posts the reason and a short text to `/v1/workload-instances/{id}/refusal`. What happens next depends on the reason:
 
 - **The instance can't run anywhere,** as with `image-not-found` or `image-invalid`. It ends as `failed` with that reason, and gives its room back.
 - **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. On `main`, the store records `retry_after` on the instance row, starting at a minute and doubling with each failure up to ten minutes. In the design, the scheduler can try another worker in its next pass. It leaves out the worker that refused until its retry time. The instance keeps its age.
@@ -91,13 +91,13 @@ A worker that can't prepare a reserved instance posts the reason and a short tex
 
 ### Input of a claimed instance
 
-`GET /v1/starts/{id}/input` sends a worker the input of an instance that it has claimed, after the same three values as above. Before the first byte leaves, the server reads the whole object from the content store and compares its size and digest with the record. Both travel in front of the content, as `Content-Length` and `Afakt-Content-Digest`.
+`GET /v1/workload-instances/{id}/input` sends a worker the input of an instance that it has claimed. It asks for the same run and reservation number as above. Before the first byte leaves, the server reads the whole object from the content store and compares its size and digest with the record. Both travel in front of the content, as `Content-Length` and `Afakt-Content-Digest`.
 
 - An instance without an input gets 204.
 - Before the claim, for another worker or an old run, and after a stop or the end, the code is `input-not-accepted`.
 - A lost or damaged object is `input-damaged`.
 
-At most four transfers run at once, and each one ends after five minutes. No worker fetches an input yet.
+At most four transfers run at once, and each one ends after five minutes. Today's `afakt worker` doesn't fetch an input.
 
 ### A reservation without progress
 
@@ -109,9 +109,9 @@ A claim reserves room during silence. After a minute without a report, `GET` sho
 
 ### Outcome and end
 
-Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the instance shows the outcome at once. Because the virtual machine may still exist, the instance stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
+Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/workload-instances/{id}/outcome`. The request has the worker's run and the reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the instance shows the outcome at once. Because the virtual machine may still exist, the instance stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
 
-Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/end`. Beside what an outcome message has, it says whether a marker for the container existed. In one transaction, the server closes both output streams and ends the instance, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `missing`, whatever the worker says.
+Once the virtual machine is gone, the worker posts the end to `/v1/workload-instances/{id}/end`. Beside what an outcome message has, it says whether a marker for the container existed. In one transaction, the server closes both output streams and ends the instance, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `missing`, whatever the worker says.
 
 A late or repeated end doesn't change anything, so a newer instance of the same workload keeps its room.
 

@@ -183,7 +183,7 @@ On `main`, the first iteration has these differences:
 - **A supervisor ends with its worker's program,** also in the new programs, whose names end in `-next`. It stops its workload then. The design lets it run on and take the next worker.
 - **Both ends of the guest's connection show a certificate.** For each boot, the supervisor makes two that sign themselves, and puts the guest's files, with its key, into its initrd. They're valid from 1970 to the year 9999, because a guest's clock can be wrong at boot. Each end trusts one exact certificate. The guest sends `hello`, within 2 seconds after its certificate passed. The guest keeps the key only in memory, so a crash of its agent ends the instance. See [one connection for each boot](../../security/controls/one-connection-per-boot.md).
 - **The supervisor of a local workload has no certificate and no token.** On macOS and Linux, the server takes model requests on a Unix socket (`link.sock`) that only its own user can open. It treats every program of that user as a supervisor.
-- **A worker registers itself.** It makes its own ID, registers with its first report on `link.sock`, and after a removal registers again by itself with a new ID.
+- **Only today's `afakt worker` registers itself.** It makes its own ID, registers with its first report on `link.sock`, and after a removal registers again by itself with a new ID. `afakt-worker-next` doesn't. It joins with a worker token, and then shows its certificate on each request.
 
 ## Open questions
 

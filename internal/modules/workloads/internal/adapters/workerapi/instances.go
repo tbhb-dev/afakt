@@ -36,7 +36,7 @@ func (c Client) Preparation(
 	defer cancel()
 
 	params := worker.GetInstancePreparationParams{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Run: int(claim.Run), Reservation: int(claim.Reservation),
 	}
 
 	reply, err := receive(c.wire.GetInstancePreparationWithResponse(ctx, claim.InstanceID, &params))
@@ -83,7 +83,7 @@ func (c Client) Claim(ctx context.Context, claim workloads.Claim) (workloads.Cla
 	defer cancel()
 
 	body := worker.InstanceClaimRequest{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Run: int(claim.Run), Reservation: int(claim.Reservation),
 	}
 
 	reply, err := receive(c.wire.ClaimInstanceWithResponse(ctx, claim.InstanceID, body))
@@ -179,7 +179,7 @@ func (c Client) Input(ctx context.Context, claim workloads.Claim) ([]byte, error
 	defer cancel()
 
 	params := worker.ReadWorkloadInstanceInputParams{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Run: int(claim.Run), Reservation: int(claim.Reservation),
 	}
 
 	reply, err := c.wire.ReadWorkloadInstanceInputWithResponse(ctx, claim.InstanceID, &params)
@@ -223,7 +223,7 @@ func (c Client) Refuse(ctx context.Context, refusal workloads.Refusal) error {
 	defer cancel()
 
 	body := worker.InstanceRefusal{
-		Id: refusal.WorkerID, Run: int(refusal.Run), Reservation: int(refusal.Reservation),
+		Run: int(refusal.Run), Reservation: int(refusal.Reservation),
 		Reason: wireReason(refusal.Reason), Message: optionalText(refusal.Message),
 	}
 
@@ -238,7 +238,7 @@ func (c Client) Outcome(ctx context.Context, report workloads.OutcomeReport) err
 	defer cancel()
 
 	body := worker.InstanceOutcomeReport{
-		Id: report.WorkerID, Run: int(report.Run), Reservation: int(report.Reservation),
+		Run: int(report.Run), Reservation: int(report.Reservation),
 		Result: wireResult(report.Result),
 	}
 
@@ -253,7 +253,7 @@ func (c Client) End(ctx context.Context, report workloads.EndReport) error {
 	defer cancel()
 
 	body := worker.InstanceEndReport{
-		Id: report.WorkerID, Run: int(report.Run), Reservation: int(report.Reservation),
+		Run: int(report.Run), Reservation: int(report.Reservation),
 		CreationMarker: report.CreationMarker, Result: wireResult(report.Result),
 	}
 
@@ -280,7 +280,7 @@ func (c Client) AppendOutput(
 	}
 
 	params := worker.AppendInstanceOutputParams{
-		Id: part.WorkerID, Run: int(part.Run), Reservation: int(part.Reservation),
+		Run: int(part.Run), Reservation: int(part.Reservation),
 		Offset: int(part.Offset), Stream: stream, Digest: part.Digest,
 	}
 

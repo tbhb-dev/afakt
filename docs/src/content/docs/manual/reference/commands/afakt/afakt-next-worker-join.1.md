@@ -14,6 +14,7 @@ generated:
     at: "2026-12-31T06:40:00Z"
 x-afakt-paths:
   - internal/modules/workloads/internal/cli/afakt/worker/
+  - cmd/afakt-worker-next/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -93,7 +94,31 @@ Give the string in one way only: `-`, `--token`, or `--token-file`.
 : The worker has joined, or you asked for help.
 
 `1`
-: The worker didn't join, and the error says why. `no-worker` means that no worker runs with that folder. `worker-has-server` means that it has a server. `worker-token-used` means that another worker used the token first, so check the server's list of tokens. `name-in-use`, `worker-token-ended`, `keychain-unavailable`, `server-unavailable`, and `wrong-server` say what they name.
+: The worker didn't join, and the error says why. `no-worker` means that no worker runs with that folder. `worker-has-server` means that it has a server. `worker-token-used` means that another worker used the token first, so check the server's list of tokens. `name-in-use`, `worker-token-ended`, `keychain-unavailable`, `server-unavailable`, and `wrong-server` say what they name. `no-key-store` means that the worker's computer doesn't have a store for the lasting key. Start the worker with `--key-in-file` then.
 
 `2`
 : You interrupted the command.
+
+## The worker's program
+
+`afakt-worker-next` is the worker of the new programs. It starts without a server. It opens `worker.sock` in its data folder and waits for this command, and its log says so once. You don't set a server's address anywhere. After a join, it goes on without a restart.
+
+```text
+afakt-worker-next --data-dir DIR [--link-socket PATH] [--key-in-file]
+```
+
+`--data-dir DIR` or `AFAKT_NEXT_STORAGE_ASSETS`
+: The absolute data folder of the worker, which the worker makes private.
+
+`--link-socket PATH` or `AFAKT_NEXT_LINK_SOCKET`
+: The server's `link.sock`, which supervisors and proxies use until they have tokens. Leave it out on another computer. Without it, the worker joins and reports, and it isn't ready, with the reason `TakesNoLaunchesYet`. The server doesn't give it a workload.
+
+`--key-in-file` or `AFAKT_NEXT_WORKER_KEY_IN_FILE=true`
+: Keep the lasting key that proves the worker in `lasting.key` in the data folder. That's what Linux always does. It's off by default. Without it, a worker on macOS and Windows keeps the key in the keychain, and never looks in another place. A logon over SSH on Windows has no Credential Manager, so start such a worker with it. If the store is missing, the error of a join and of a start mentions this setting. Keep the setting for as long as the worker lives, because it doesn't move a key from one place to the other.
+
+`--vm-image`, `--health-address`, `--log-level`, and `--log-format`
+: As their names say.
+
+`/healthz` answers as long as the program runs. `/readyz` fails until the server has taken a report from this program.
+
+When the server removes the worker, it stops its virtual machines and keeps their disks. It forgets its server but keeps its lasting key, and waits for a join with a new token.

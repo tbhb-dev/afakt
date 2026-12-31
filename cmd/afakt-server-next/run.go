@@ -259,8 +259,7 @@ func startListeners(
 			Runtime:          cfg.dataDir,
 			UnencryptedHTTP2: true,
 			BodyLimits:       linkLimits,
-			Streams:          slices.Concat(prog.linkStreams, prog.linkWatches),
-			Uncounted:        prog.linkWatches,
+			Streams:          prog.linkStreams,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses:  []string{cfg.healthAddress},

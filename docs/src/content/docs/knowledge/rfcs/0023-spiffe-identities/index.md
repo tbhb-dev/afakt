@@ -60,7 +60,7 @@ The operator decided these points on 2026-12-30:
 
 **The operator approved the rest of the design on 2026-12-30.** [Only step 1](changes-and-plan.md#steps) can start beside [RFC-0019's first version](../0019-workload-trust-boundary/steps.md#the-first-version).
 
-Only `afakt-server-next` has the join. No worker dials it yet.
+The new programs have the join: `afakt-worker-next` joins `afakt-server-next` with it.
 
 ## The join
 

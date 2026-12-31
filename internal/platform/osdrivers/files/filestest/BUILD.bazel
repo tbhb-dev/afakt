@@ -16,4 +16,10 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/files/filestest",
     visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )
