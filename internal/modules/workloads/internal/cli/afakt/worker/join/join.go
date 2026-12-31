@@ -44,6 +44,8 @@ const (
 	markUTF8   = "\xef\xbb\xbf"
 	markLittle = "\xff\xfe" // UTF-16.
 	markBig    = "\xfe\xff" // UTF-16.
+
+	unitSize = 2 // The bytes of a unit of UTF-16.
 )
 
 var (
@@ -136,7 +138,14 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 	flags.StringVar(&request.DataDir, "data-dir", "",
 		"Absolute folder of the running worker ("+opts.FolderVariable+")")
 
-	cmd.RunE = func(command *cobra.Command, args []string) error {
+	cmd.RunE = runE(opts, run, &request)
+
+	return cmd
+}
+
+// runE settles the format of errors and where the string is, and then runs run.
+func runE(opts Options, run Runner, request *Request) func(*cobra.Command, []string) error {
+	return func(command *cobra.Command, args []string) error {
 		// Before anything is read or sent, so that wrong output flags stop the command.
 		mode, err := opts.Process.ReadOutput(opts.Output, command.OutOrStdout())
 		if err != nil {
@@ -147,7 +156,8 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 		ways := 0
 
 		for _, given := range []bool{
-			request.FromStdin, flags.Changed("token"), flags.Changed("token-file"),
+			request.FromStdin, command.Flags().Changed("token"),
+			command.Flags().Changed("token-file"),
 		} {
 			if given {
 				ways++
@@ -160,15 +170,13 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 
 		request.Out, request.Err = command.OutOrStdout(), command.ErrOrStderr()
 
-		err = run(command.Context(), opts, request)
+		err = run(command.Context(), opts, *request)
 		if err != nil {
 			return &cli.ModeError{Err: err, Mode: mode.OutputMode}
 		}
 
 		return nil
 	}
-
-	return cmd
 }
 
 var joinString = regexp.MustCompile(`afakt_wt_[A-Za-z0-9_-]+`)
@@ -277,15 +285,15 @@ func unmarked(data []byte) (string, error) {
 	}
 
 	data = data[len(markLittle):]
-	units := make([]uint16, len(data)/2)
+	units := make([]uint16, len(data)/unitSize)
 
 	for i := range units {
-		units[i] = order.Uint16(data[2*i:])
+		units[i] = order.Uint16(data[unitSize*i:])
 	}
 
 	// Decode puts [utf8.RuneError] for half of a pair, and no string has that.
 	chars := utf16.Decode(units)
-	if len(data)%2 != 0 || slices.Contains(chars, utf8.RuneError) {
+	if len(data)%unitSize != 0 || slices.Contains(chars, utf8.RuneError) {
 		return "", cli.NewCodeError("invalid-join-string", "The string starts as UTF-16 "+
 			"and isn't. Copy the whole command that the server printed.")
 	}

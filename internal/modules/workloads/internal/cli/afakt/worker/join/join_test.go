@@ -33,6 +33,7 @@ const (
 	byValue  = "--token"
 	byFile   = "--token-file"
 	shown    = "Server:        " + address + "\nTrust domain:  " + domain + "\n"
+	badText  = "invalid-join-string"
 )
 
 // worker stands in for the one on this computer, and notes what it gets.
@@ -80,7 +81,10 @@ func (attempt *trial) run(t *testing.T, args ...string) error {
 		Stdin:          strings.NewReader(attempt.stdin),
 		Hostname:       func() (string, error) { return attempt.hostname, nil },
 		FolderVariable: "AFAKT_TEST_FOLDER", Output: output,
-		Process: cli.Process{LookupEnv: func(string) (string, bool) { return "", false }},
+		Process: cli.Process{
+			Args: nil, Stdin: nil, Stdout: nil, Stderr: nil, Version: "dev",
+			LookupEnv: func(string) (string, bool) { return "", false },
+		},
 	}, join.Run))
 	root.SilenceErrors, root.SilenceUsage = true, true
 	root.SetArgs(append([]string{"join"}, args...))
@@ -268,7 +272,7 @@ func refusesHidden(t *testing.T, text string) {
 		attempt.stdin = text
 		err := attempt.run(t, args...)
 
-		if code(err) != "invalid-join-string" || attempt.asked != nil || attempt.worker.got != nil {
+		if code(err) != badText || attempt.asked != nil || attempt.worker.got != nil {
 			t.Fatalf("asked %q, sent %d, %v", attempt.asked, len(attempt.worker.got), err)
 		}
 
@@ -361,7 +365,7 @@ func TestJoinFailures(t *testing.T) {
 		"worker-token-ended":   {workloads.ErrWorkerTokenEnded, []string{"afakt worker token create"}},
 		"keychain-unavailable": {workloads.ErrWorkerKeychain, []string{"Unlock it"}},
 		"server-unavailable":   {workloads.ErrWorkerServerAway, []string{"can reach it"}},
-		"invalid-join-string":  {workloads.ErrInvalidJoinString, []string{"Copy the whole"}},
+		badText:                {workloads.ErrInvalidJoinString, []string{"Copy the whole"}},
 		"worker-failed":        {cli.NewCodeError("worker-failed", "boom"), []string{"boom"}},
 	} {
 		t.Run(want, func(t *testing.T) {
@@ -409,6 +413,12 @@ func wide(order binary.AppendByteOrder, text string) string {
 	return string(data)
 }
 
+// marked is what a file or standard input holds, and whether it joins.
+type marked struct {
+	content string
+	joins   bool
+}
+
 // A byte order mark says how a file or standard input is encoded. Text without one stays
 // as it is, and UTF-16 that's broken is refused without a part of it.
 func TestJoinByteOrderMarks(t *testing.T) {
@@ -418,10 +428,7 @@ func TestJoinByteOrderMarks(t *testing.T) {
 	line := text + "\r\n"
 	little, big := wide(binary.LittleEndian, line), wide(binary.BigEndian, line)
 
-	for name, test := range map[string]struct {
-		content string
-		joins   bool
-	}{
+	for name, test := range map[string]marked{
 		"no mark":                       {line, true},
 		"a mark of UTF-8":               {"\xef\xbb\xbf" + line, true},
 		"UTF-16, little end first":      {little, true},
@@ -435,42 +442,66 @@ func TestJoinByteOrderMarks(t *testing.T) {
 			t.Run(name+" "+way, func(t *testing.T) {
 				t.Parallel()
 
-				args, stdin := []string{way}, test.content
-				if way == byFile {
-					file := filepath.Join(t.TempDir(), "string")
+				attempt, err := joinMarked(t, way, test.content)
 
-					err := os.WriteFile(file, []byte(test.content), 0o600)
-					if err != nil {
-						t.Fatal(err)
-					}
-
-					args, stdin = []string{way, file}, ""
-				}
-
-				attempt := newTrial(stdin)
-				err := attempt.run(t, args...)
-
-				if !test.joins {
-					if code(err) != "invalid-join-string" || attempt.worker.got != nil {
-						t.Fatalf("sent %d, %q: %v", len(attempt.worker.got), code(err), err)
-					}
-
-					if broken := strings.HasPrefix(name, "half"); broken !=
-						strings.Contains(err.Error(), "UTF-16") {
-						t.Errorf("said %v", err)
-					}
-
-					noSecret(t, attempt.said(err), text)
-
-					return
-				}
-
-				if err != nil || len(attempt.worker.got) != 2 || attempt.worker.got[0] != text {
-					t.Fatalf("the worker got %d values: %v", len(attempt.worker.got), err)
+				switch {
+				case test.joins:
+					gotString(t, attempt, err, text)
+				case strings.HasPrefix(name, "half"):
+					refusedAs(t, attempt, err, text, true)
+				default:
+					refusedAs(t, attempt, err, text, false)
 				}
 			})
 		}
 	}
+}
+
+// gotString fails unless the worker got text.
+func gotString(t *testing.T, attempt *trial, err error, text string) {
+	t.Helper()
+
+	if err != nil || len(attempt.worker.got) != 2 || attempt.worker.got[0] != text {
+		t.Fatalf("the worker got %d values: %v", len(attempt.worker.got), err)
+	}
+}
+
+// refusedAs fails unless the run sent the worker nothing and showed nothing of text. The
+// error names UTF-16 exactly if broken says that the string is UTF-16 that isn't.
+func refusedAs(t *testing.T, attempt *trial, err error, text string, broken bool) {
+	t.Helper()
+
+	if code(err) != badText || attempt.worker.got != nil {
+		t.Fatalf("sent %d, %q: %v", len(attempt.worker.got), code(err), err)
+	}
+
+	if broken != strings.Contains(err.Error(), "UTF-16") {
+		t.Errorf("said %v", err)
+	}
+
+	noSecret(t, attempt.said(err), text)
+}
+
+// joinMarked runs a join with content on standard input, or in a file.
+func joinMarked(t *testing.T, way, content string) (*trial, error) {
+	t.Helper()
+
+	if way != byFile {
+		attempt := newTrial(content)
+
+		return attempt, attempt.run(t, way)
+	}
+
+	file := filepath.Join(t.TempDir(), "string")
+
+	err := os.WriteFile(file, []byte(content), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	attempt := newTrial("")
+
+	return attempt, attempt.run(t, way, file)
 }
 
 // An interrupt while the worker joins says that the worker goes on.

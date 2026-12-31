@@ -73,7 +73,10 @@ func run(
 			return answer, noAnswer
 		},
 		FolderVariable: "AFAKT_TEST_FOLDER", Output: output,
-		Process: cli.Process{LookupEnv: func(string) (string, bool) { return "", false }},
+		Process: cli.Process{
+			Args: nil, Stdin: nil, Stdout: nil, Stderr: nil, Version: "dev",
+			LookupEnv: func(string) (string, bool) { return "", false },
+		},
 	}, leave.Run))
 	root.SilenceErrors, root.SilenceUsage = true, true
 	root.SetArgs(append([]string{"leave"}, args...))
