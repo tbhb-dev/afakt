@@ -499,13 +499,15 @@ func checkClaimPlan(
 func TestImageCommandOfClaim(t *testing.T) {
 	t.Parallel()
 
+	const entry = "/entry"
+
 	var image imagedisk.Image
 
-	image.Entrypoint, image.Cmd = []string{"/entry"}, []string{"default"}
+	image.Entrypoint, image.Cmd = []string{entry}, []string{"default"}
 
 	for name, test := range map[string]struct{ claimed, want []string }{
-		"none":      {[]string{}, []string{"/entry", "default"}},
-		"the own":   {[]string{"mine"}, []string{"/entry", "mine"}},
+		"none":    {[]string{}, []string{entry, "default"}},
+		"its own": {[]string{"mine"}, []string{entry, "mine"}},
 	} {
 		var ready due
 
@@ -517,7 +519,8 @@ func TestImageCommandOfClaim(t *testing.T) {
 		}
 
 		create, err := containerCreate(image, spec)
-		if err != nil || create.Hold || create.Args == nil || !slices.Equal(*create.Args, test.want) {
+		if err != nil || create.Hold || create.Args == nil ||
+			!slices.Equal(*create.Args, test.want) {
 			t.Errorf("%s: %+v, %v", name, create, err)
 		}
 	}
