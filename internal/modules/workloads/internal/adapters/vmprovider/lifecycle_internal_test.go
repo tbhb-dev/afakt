@@ -27,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
@@ -36,17 +37,6 @@ const (
 	fixtureProfile   = "claude-code:main"
 	fixtureBootError = "fixture supervisor ends before sign-in"
 )
-
-type fixtureDriver struct {
-	hypervisor.None
-
-	machine *endingVM
-}
-
-//nolint:ireturn // The fixture implements the VM provider's driver contract.
-func (f fixtureDriver) Start(context.Context, workloads.Machine) (hypervisor.VM, error) {
-	return f.machine, nil
-}
 
 type fixtureSession struct {
 	standIn
@@ -204,7 +194,7 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 		PrepareDisks(plan.Assets),
 		writeBoot(instance.Dir, plan),
 		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord,
-			marked{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture"}),
+			attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Run: 1}),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +247,7 @@ func serveFixture(
 		defer func() { _ = lock.Unlock() }()
 
 		stopped <- serve(stopping, supervise, func(string) hypervisor.Driver {
-			return fixtureDriver{None: hypervisor.None{}, machine: machine}
+			return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
 		})
 	}()
 
@@ -368,7 +358,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err = provider.RunInstance(ctx, instance, free)
+	err = provider.RunInstance(ctx, instance, 1, free)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("start = %v, want %v", err, workloads.ErrStopped)
 	}

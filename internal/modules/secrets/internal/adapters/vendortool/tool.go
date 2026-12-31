@@ -150,7 +150,7 @@ func (t Tool) command(ctx context.Context, home string, env, args []string) (*ex
 }
 
 func start(ctx context.Context, cmd *exec.Cmd, home string) error {
-	err := cmd.Start()
+	err := process.Start(cmd)
 	if err != nil {
 		return failure(ctx, secrets.ToolFailed, "could not start tool")
 	}

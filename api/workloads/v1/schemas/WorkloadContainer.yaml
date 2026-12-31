@@ -14,3 +14,8 @@ properties:
     maxLength: 512
     pattern: ^[^@\s]+@sha256:[0-9a-f]{64}$
   command: {$ref: ./WorkloadCommand.yaml, description: The main process and its arguments.}
+  stdinContent:
+    $ref: ./WorkloadContentRef.yaml
+    description: >-
+      A stored input that the main process gets as its whole standard input, complete before it starts. Without
+      it, the main process has no standard input.
