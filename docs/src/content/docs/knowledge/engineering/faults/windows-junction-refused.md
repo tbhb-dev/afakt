@@ -41,13 +41,13 @@ On Windows, `afaktup-next` points a junction at the current version. A junction 
 
 ## Effect
 
-It happens with a junction from an account without administrator's rights. In a session of Windows' own SSH server, which lets someone set up a computer from far away, nobody can start a program through it. Try it, and you get an error. Neither `afakt` nor `afaktup` starts there by its name. At the screen and in a scheduled task, junctions of both kinds work. Severity is 2, because work in that session stops until a person acts, and nobody loses any.
+It happens with a junction from an account without administrator's rights. In a session of Windows' own SSH server, which lets someone set up a computer from far away, nobody can start a program through it. Try it, and you get an error. Neither `afakt` nor `afaktup` starts there by its name. At the screen and in a scheduled task, junctions of both kinds work. An account without administrator's rights can't make the scheduled task that runs with nobody signed in. Windows answers `Access is denied` when such an account tries. Severity is 2, because work in that session stops until a person acts, and nobody loses any.
 
 ## Cause
 
-Windows guards the session against redirection: it follows only junctions that an administrator made. A trial on 2026-12-25 on a real Windows computer showed this with plain junctions, without `afaktup`. An administrator's junction worked over SSH.
+Windows guards the session against redirection: it follows only junctions that an administrator made. A trial on 2026-12-25 on a real Windows computer showed this with plain junctions, without `afaktup-next`. An administrator's junction worked over SSH.
 
-The report that `afaktup` gives comes from reading the code. No test has a session that refuses, and the tests pass in the system's error number instead. Probability is 2, a guess.
+On 2026-12-31, `afaktup-next install` of a release ended with this error on a Windows computer, over SSH, from an account without administrator's rights. No test has a session that refuses, and the tests pass in the system's error number instead. Probability is 2, a guess.
 
 ## Prevention
 
@@ -55,19 +55,21 @@ None.
 
 ## Detection
 
-`afaktup install` fails with `start afakt through its link`, and the system's text `untrusted mount point`, followed by `this session follows no junction that was made without administrator's rights`. A later `afaktup install` or `afaktup update` in such a session fails with the same text when it looks where the link leads. Typing `afakt` gives Windows' own message about an untrusted mount point.
+`afaktup-next install` fails with `start afakt through its link`, and the system's text `untrusted mount point`, followed by `this session follows no junction that was made without administrator's rights`. A later `afaktup-next install` or `afaktup-next update` in such a session fails with the same text when it looks where the link leads. Typing `afakt` gives Windows' own message about an untrusted mount point.
 
 ## Handling
 
 ### What afakt does
 
-After the trial of a new version, `afaktup install` starts `afakt` through the link, and reports a session that refuses it. The versions that it installed stay.
+After the trial of a new version, `afaktup-next install` starts `afakt` through the link, and reports a session that refuses it. The versions that it installed stay.
 
 ### What to do
 
 At the screen, `afakt` works. Do nothing.
 
-For SSH, your account needs administrator's rights. Each account has its own installation. Another account's install doesn't help you.
+Over SSH, you can start a program from its version's own folder, `%LOCALAPPDATA%\Programs\afakt-next\versions\VERSION\`, where `VERSION` is the installed version. On 2026-12-31, `afakt.exe --version` printed its version from there. Nobody has tried another command that way.
+
+To start `afakt` by its name over SSH, your account needs administrator's rights. Each account has its own installation. Another account's install doesn't help you.
 
 An install makes two junctions, `current` and `updater`. Delete both, or the next install fails at the one that stays. These steps leave the versions alone:
 
@@ -76,9 +78,9 @@ cmd /c rmdir "%LOCALAPPDATA%\Programs\afakt-next\current"
 cmd /c rmdir "%LOCALAPPDATA%\Programs\afakt-next\updater"
 ```
 
-Then download `afaktup` again, and run it with `install` in an administrator's session.
+Then run `afaktup-next install` in an administrator's session. The error message names `afaktup install`, but until the switch only `afaktup-next` can do this.
 
-Nobody has tried these steps with `afaktup`. Without administrator's rights, you can't use `afakt` over SSH.
+Nobody has tried these steps with `afaktup-next`.
 
 ### Not built yet
 
