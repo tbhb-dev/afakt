@@ -117,7 +117,6 @@ internal/platform/osdrivers/files/files.go CloneFile
 internal/platform/osdrivers/files/files.go MarkSparse
 internal/platform/osdrivers/files/files.go NextData
 internal/platform/osdrivers/files/files.go OwnedDir
-internal/platform/osdrivers/files/files.go SocketOwner
 internal/platform/osdrivers/files/files.go Used
 internal/platform/osdrivers/files/files.go wrap
 internal/platform/osdrivers/files/private_unix.go checkOwnedDir
