@@ -192,7 +192,7 @@ The packets have worked with the standard's `CONNECT`, for HTTP/3, echo, and nam
 
 Some workloads need `ping` or raw IP. For them, `afakt0` becomes a [virtual device for IP packets](https://docs.kernel.org/networking/tuntap.html), and the guest agent sends whole packets. The proxy unpacks them with the [network stack of gVisor](https://gvisor.dev/docs/user_guide/networking/). For each connection in them, it sends the supervisor a request.
 
-- **It's off by default.** The request that creates the agent has to ask for it, and the rules have to allow it. The proxy refuses the request otherwise.
+- **It's off by default.** The request that creates the task or conversation has to ask for it, and the rules have to allow it. The proxy refuses the request otherwise. Neither the agent's profile nor the workload template has a field for this yet.
 - **The capsules** are those of [RFC 9484](https://www.rfc-editor.org/rfc/rfc9484#section-4.7). The host sends `ADDRESS_ASSIGN` (`0x01`) and `ROUTE_ADVERTISEMENT` (`0x03`). The guest sends `ADDRESS_REQUEST` (`0x02`). A packet is a capsule of type `0x00` with the context ID `0` and one whole IP packet.
 - **Name lookups still go to the stub.** Rules only see addresses, unless the program looked up a name before.
 - **The host drops overlapping or ambiguous fragments,** because two readers could understand them differently. It also drops protocols that it doesn't support.
