@@ -531,3 +531,29 @@ func TestDeleteWhenEnded(t *testing.T) {
 		}
 	}
 }
+
+// Only a terminated workload whose claiming worker never said that the files are
+// gone names that worker.
+func TestAbandonedBy(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		state           workloads.State
+		claimed, silent string
+		want            string
+	}{
+		"not deleted yet":   {workloads.WorkloadTerminating, "w", "w", ""},
+		"abandoned":         {workloads.WorkloadTerminated, "w", "w", "w"},
+		"confirmed":         {workloads.WorkloadTerminated, "w", "", ""},
+		"only reserved":     {workloads.WorkloadTerminated, "", "w", ""},
+		"never on a worker": {workloads.WorkloadTerminated, "", "", ""},
+	} {
+		var record workloads.WorkloadRecord
+
+		record.State, record.WorkerID, record.DeletionWorkerID = test.state, test.claimed, test.silent
+
+		if got := record.AbandonedBy(); got != test.want {
+			t.Errorf("%s: abandoned by %q", name, got)
+		}
+	}
+}

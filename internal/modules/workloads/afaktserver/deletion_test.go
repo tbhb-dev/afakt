@@ -334,7 +334,8 @@ func TestDeleteWhenEnded(t *testing.T) {
 }
 
 // The removal of a worker leaves nobody to say what became of its files, so a
-// workload that's to be deleted is terminated with it, also one that was lost.
+// workload that's to be deleted is terminated with it, also one that was lost. It
+// names that worker, whose computer may still have them.
 func TestDeleteRemovedWorker(t *testing.T) {
 	t.Parallel()
 
@@ -366,8 +367,40 @@ func deleteOfRemoved(t *testing.T, askFirst bool) {
 		srv.terminate(t, workload.Id)
 	}
 
-	if got := srv.workload(t, workload.Id); got.State != workloads.WorkloadStateTerminated {
-		t.Errorf("the workload is %s", got.State)
+	for _, got := range []workloads.Workload{
+		srv.workload(t, workload.Id), srv.terminate(t, workload.Id),
+	} {
+		if got.State != workloads.WorkloadStateTerminated || got.UnconfirmedWorkerID == nil ||
+			*got.UnconfirmedWorkerID != workerID {
+			t.Errorf("without its worker's word, the workload is %+v", got)
+		}
+	}
+}
+
+// A workload whose worker said that its files are gone names nobody, also after
+// the removal of that worker. Neither does one that no worker had claimed.
+func TestDeleteBeforeRemoval(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+	confirmed, claim := srv.claimed(t)
+	srv.terminate(t, confirmed.Id)
+	srv.finish(t, confirmed.FirstInstanceID, claim)
+
+	err := srv.confirm(t.Context(), srv.only(t, confirmed.Id), 1, nil)
+	if err != nil {
+		panic(err)
+	}
+
+	reserved := srv.create(t)
+	srv.offered(t, reserved)
+	srv.removeWorker(t)
+
+	for _, id := range []string{confirmed.Id, reserved.Id} {
+		got := srv.terminate(t, id)
+		if got.State != workloads.WorkloadStateTerminated || got.UnconfirmedWorkerID != nil {
+			t.Errorf("deleted with nothing to confirm: %+v", got)
+		}
 	}
 }
 

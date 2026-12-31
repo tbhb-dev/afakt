@@ -67,9 +67,11 @@ func Release(
 }
 
 // Abandon terminates an unwanted workload whose worker is removed, so that nobody
-// can say anymore what became of its files.
+// can say anymore what became of its files. A worker that has claimed it stays in
+// DeletionWorkerID, as the one that never said so: see
+// [workloads.WorkloadRecord.AbandonedBy].
 func Abandon(workload workloads.WorkloadRecord, now time.Time) workloads.WorkloadRecord {
-	workload.DeletionWorkerID, workload.DeletionControl = "", 0
+	workload.DeletionWorkerID, workload.DeletionControl = workload.WorkerID, 0
 
 	return terminate(workload, now)
 }

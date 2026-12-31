@@ -26,6 +26,9 @@ type deletionModel struct {
 	number   int64
 	// claimed says that a worker has claimed it, so it may have files there.
 	claimed bool
+	// removed says that somebody has removed the holding worker, and confirmed
+	// that the worker has said that the files are gone.
+	removed, confirmed bool
 }
 
 func (m *deletionModel) now() time.Time { return time.Unix(100+m.number, 0) }
@@ -37,6 +40,13 @@ func (m *deletionModel) request(*rapid.T) {
 // release is what the server does once a wanted workload has no open instance.
 func (m *deletionModel) release(run *rapid.T) {
 	if !domain.Unwanted(m.workload) {
+		return
+	}
+
+	// The server takes no word from a removed worker anymore, so it asks for none.
+	if m.removed && m.claimed {
+		m.abandon()
+
 		return
 	}
 
@@ -58,8 +68,23 @@ func (m *deletionModel) release(run *rapid.T) {
 	m.workload = released
 }
 
+func (m *deletionModel) abandon() {
+	m.workload, _ = domain.RequestDeletion(m.workload, m.now())
+	m.workload = domain.Abandon(m.workload, m.now())
+}
+
+// remove is the removal of the holding worker, which abandons the wanted workload
+// that it has claimed.
+func (m *deletionModel) remove(*rapid.T) {
+	m.removed = true
+
+	if m.claimed && domain.Unwanted(m.workload) {
+		m.abandon()
+	}
+}
+
 func (m *deletionModel) claim(*rapid.T) {
-	if !domain.Claimable(m.workload) {
+	if m.removed || !domain.Claimable(m.workload) {
 		return
 	}
 
@@ -85,6 +110,10 @@ func (m *deletionModel) confirm(run *rapid.T) {
 		report.Left = &workloads.FilesLeft{Path: "/disk", Reason: "locked"}
 	}
 
+	if m.removed && report.WorkerID == holdingWorker {
+		return // The server refuses it.
+	}
+
 	before := m.workload
 	after, counts := domain.ConfirmDeletion(before, report, m.now())
 
@@ -97,6 +126,10 @@ func (m *deletionModel) confirm(run *rapid.T) {
 	if report.Left != nil && before.State != workloads.WorkloadTerminated &&
 		after.State == workloads.WorkloadTerminated {
 		run.Fatalf("terminated with files left")
+	}
+
+	if counts && report.WorkerID == holdingWorker && report.Left == nil {
+		m.confirmed = true
 	}
 
 	m.workload = after
@@ -124,6 +157,17 @@ func (m *deletionModel) check(run *rapid.T, before workloads.WorkloadRecord) {
 	if terminated != !after.TerminatedAt.IsZero() || terminated && after.EndedAt.IsZero() {
 		run.Fatalf("terminated at %v, ended at %v", after.TerminatedAt, after.EndedAt)
 	}
+
+	// A terminated workload names its holder exactly if nobody said that its
+	// files are gone.
+	want := ""
+	if terminated && m.claimed && !m.confirmed {
+		want = holdingWorker
+	}
+
+	if got := after.AbandonedBy(); got != want {
+		run.Fatalf("abandoned by %q, want %q: %+v", got, want, after)
+	}
 }
 
 func TestDeletionProperties(t *testing.T) {
@@ -138,7 +182,7 @@ func TestDeletionProperties(t *testing.T) {
 		}
 
 		steps := []func(*rapid.T){
-			model.request, model.release, model.claim, model.exit, model.confirm,
+			model.request, model.release, model.claim, model.exit, model.confirm, model.remove,
 		}
 
 		for range rapid.IntRange(1, 25).Draw(run, "steps") {
@@ -147,8 +191,8 @@ func TestDeletionProperties(t *testing.T) {
 			steps[rapid.IntRange(0, len(steps)-1).Draw(run, "step")](run)
 			model.check(run, before)
 
-			// Only the holder's word terminates what it holds.
-			if model.claimed && before.State != workloads.WorkloadTerminated &&
+			// Only the holder's word terminates what it holds, while it's there.
+			if model.claimed && !model.removed && before.State != workloads.WorkloadTerminated &&
 				model.workload.State == workloads.WorkloadTerminated &&
 				before.DeletionWorkerID != holdingWorker {
 				run.Fatalf("terminated without the word of its worker: %+v", before)
@@ -255,8 +299,8 @@ func TestUnwanted(t *testing.T) {
 	}
 }
 
-// A lost workload keeps its state until it's released, and one that's abandoned
-// with its worker has no deletion out.
+// A lost workload keeps its state until it's released. One that's abandoned with
+// its worker has no deletion out, and names a worker that had claimed it.
 func TestLostAndAbandoned(t *testing.T) {
 	t.Parallel()
 
@@ -284,5 +328,12 @@ func TestLostAndAbandoned(t *testing.T) {
 
 	if _, changed := domain.Release(gone, "w", "", time.Unix(4, 0)); changed {
 		t.Error("a deleted workload got another deletion")
+	}
+
+	asked.WorkerID = "w"
+
+	held := domain.Abandon(asked, time.Unix(3, 0))
+	if held.DeletionWorkerID != "w" || held.DeletionControl != 0 || held.AbandonedBy() != "w" {
+		t.Errorf("abandoned by its holder: %+v", held)
 	}
 }

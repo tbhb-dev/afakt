@@ -48,6 +48,14 @@ func workloadIn(
 	return found
 }
 
+// unconfirmed is a workload whose worker was removed before it confirmed.
+func unconfirmed() *workloads.Workload {
+	found := workloadIn(workloads.WorkloadStateTerminated, nil)
+	found.UnconfirmedWorkerID = new("worker_1")
+
+	return found
+}
+
 func (f *fakeServer) TerminateWorkloadWithResponse(
 	_ context.Context, id workloads.WorkloadID, _ ...workloads.RequestEditorFn,
 ) (*workloads.TerminateWorkloadResponse, error) {
@@ -109,6 +117,11 @@ func TestRun(t *testing.T) {
 			want: `delete workload "workload_1": workload stopped, but not all its files were ` +
 				"deleted: /w/.deleted-1 is still there: permission denied: fix that, and run " +
 				"'afakt-next workload delete workload_1'",
+		},
+		{
+			name: "worker removed", fake: fakeServer{looks: []*workloads.Workload{unconfirmed()}},
+			want: `delete workload "workload_1": worker worker_1 was removed before it said ` +
+				"that the files are gone, so they may still be on its computer",
 		},
 		{
 			name: "still going", fake: fakeServer{looks: []*workloads.Workload{going}},

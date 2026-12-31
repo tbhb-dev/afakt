@@ -37,3 +37,10 @@ properties:
       What the last try to delete the workload couldn't remove. It's only on a Terminating workload, until somebody
       asks again.
     $ref: ./WorkloadFilesLeft.yaml
+  unconfirmedWorkerID:
+    description: >-
+      The worker that was removed before it said that the files are gone, so they may still be on its computer. It's
+      only on a Terminated workload.
+    type: string
+    maxLength: 33
+    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'

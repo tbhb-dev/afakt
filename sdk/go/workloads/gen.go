@@ -234,6 +234,9 @@ type Workload struct {
 
 	// State The current state. Terminated is final, and says that the workload is deleted. A Lost one can only be terminated.
 	State WorkloadState `json:"state"`
+
+	// UnconfirmedWorkerID The worker that was removed before it said that the files are gone, so they may still be on its computer. It's only on a Terminated workload.
+	UnconfirmedWorkerID *string `json:"unconfirmedWorkerID,omitempty"`
 }
 
 // WorkloadState The current state. Terminated is final, and says that the workload is deleted. A Lost one can only be terminated.
@@ -651,7 +654,7 @@ type ClientInterface interface {
 
 	// TerminateWorkload Delete a workload and every file that its worker holds for it.
 	//
-	// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
+	// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. So is one whose worker is removed, and it names that worker in unconfirmedWorkerID, because its files may still be there. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
 	//
 	// Corresponds with POST /api/v1/workloads/{id}/terminate (the `TerminateWorkload` operationId).
 	TerminateWorkload(ctx context.Context, id WorkloadID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -812,7 +815,7 @@ func (c *Client) StopWorkloadInstance(ctx context.Context, id WorkloadID, instan
 
 // TerminateWorkload Delete a workload and every file that its worker holds for it.
 //
-// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
+// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. So is one whose worker is removed, and it names that worker in unconfirmedWorkerID, because its files may still be there. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
 //
 // Corresponds with POST /api/v1/workloads/{id}/terminate (the `TerminateWorkload` operationId).
 func (c *Client) TerminateWorkload(ctx context.Context, id WorkloadID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1352,7 +1355,7 @@ type ClientWithResponsesInterface interface {
 
 	// TerminateWorkloadWithResponse Delete a workload and every file that its worker holds for it.
 	//
-	// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
+	// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. So is one whose worker is removed, and it names that worker in unconfirmedWorkerID, because its files may still be there. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2216,7 +2219,7 @@ func (c *ClientWithResponses) StopWorkloadInstanceWithResponse(ctx context.Conte
 
 // TerminateWorkloadWithResponse Delete a workload and every file that its worker holds for it.
 //
-// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
+// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. So is one whose worker is removed, and it names that worker in unconfirmedWorkerID, because its files may still be there. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
 //
 // Returns a wrapper object for the known response body format(s).
 //

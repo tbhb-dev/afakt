@@ -32,8 +32,9 @@ type DeletionStore interface {
 // DeleteWorkload stores that a workload of a project is to be deleted. From then on,
 // no instance of it can be claimed and it gets no credential. A claimed instance is
 // marked to stop without a grace period. A workload that no worker has claimed, or
-// whose worker is removed, is terminated at once. It's safe to repeat, and asks
-// again after a deletion that left files. It fails with
+// whose worker is removed, is terminated at once. The record of the latter keeps
+// that its files may still be there. It's safe to repeat, and asks again after a
+// deletion that left files. It fails with
 // [workloads.ErrWorkloadNotFound].
 func (s *ReportService) DeleteWorkload(ctx context.Context, projectID, workloadID string) error {
 	for {
@@ -170,12 +171,12 @@ func deleteLocked(
 		return stopHeld(ctx, store, requested, found.instance, 0)
 	}
 
-	holder, reserver := requested.WorkerID, found.instance.WorkerID
 	if found.worker.Removed {
-		holder, reserver = "", ""
+		return none, errors.Join(store.SaveWorkload(ctx, domain.Abandon(requested, now)))
 	}
 
-	released, notice, err := release(ctx, store, requested, holder, reserver, now)
+	released, notice, err := release(
+		ctx, store, requested, requested.WorkerID, found.instance.WorkerID, now)
 	if err != nil {
 		return none, err
 	}

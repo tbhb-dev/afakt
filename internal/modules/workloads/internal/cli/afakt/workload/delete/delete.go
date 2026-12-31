@@ -68,7 +68,8 @@ func NewCmdDelete(opts Options, run Runner) *cobra.Command {
 		"workload, and you can't undo it. The server keeps the workload's record and its " +
 		"copy of the output.\n\n" +
 		"The command waits until the files are gone. After 15 seconds, it says that the " +
-		"removal goes on, and fails.\n\n" +
+		"removal goes on, and fails. It also fails if the workload's worker was removed " +
+		"before it said that the files are gone.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure."
 	cmd.Example = "  afakt workload delete ID"
 	cmd.Args = cli.WrapArgs(cobra.ExactArgs(1))
@@ -133,8 +134,8 @@ func Run(ctx context.Context, server Server, request Request) error {
 }
 
 // Await waits until the server has deleted the workload with this ID, for at most
-// wait, or for the usual time if wait is zero. It fails if files are left, and if
-// the removal still goes on by then. The end of ctx ends the wait.
+// wait, or for the usual time if wait is zero. It fails if files are left or may
+// be, and if the removal still goes on by then. The end of ctx ends the wait.
 func Await(ctx context.Context, server Reader, id string, wait time.Duration) error {
 	waiting, cancel := context.WithTimeout(ctx, within(wait))
 	defer cancel()
@@ -159,6 +160,8 @@ func await(ctx, waiting context.Context, server Reader, workloadID string) error
 		response, err := server.GetWorkloadWithResponse(waiting, workloadID)
 		if err == nil && response.JSON200 != nil {
 			switch found := response.JSON200; {
+			case found.UnconfirmedWorkerID != nil:
+				return &unconfirmedError{id: workloadID, worker: *found.UnconfirmedWorkerID}
 			case found.State == workloads.WorkloadStateTerminated:
 				return nil
 			case found.FilesLeft != nil:
@@ -188,6 +191,17 @@ func (e *filesError) Error() string {
 	return fmt.Sprintf("delete workload %q: workload stopped, but not all its files were "+
 		"deleted: %s is still there: %s: fix that, and run 'afakt-next workload delete %s'",
 		e.id, cli.Escape(e.left.Path), cli.Escape(e.left.Reason), cli.Escape(e.id))
+}
+
+// unconfirmedError is a workload whose worker was removed before it said that the
+// files are gone. No later try can tell, because the server takes nothing from a
+// removed worker.
+type unconfirmedError struct{ id, worker string }
+
+func (e *unconfirmedError) Error() string {
+	return fmt.Sprintf("delete workload %q: worker %s was removed before it said that "+
+		"the files are gone, so they may still be on its computer",
+		e.id, cli.Escape(e.worker))
 }
 
 // ongoingError is a deletion that the server hasn't finished yet.

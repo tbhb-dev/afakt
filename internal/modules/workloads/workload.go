@@ -32,11 +32,23 @@ type WorkloadRecord struct {
 	Revision               uint64
 	// DeletionWorkerID is the worker that has yet to say that it has removed the
 	// workload's files, and DeletionControl the number of that deletion among the
-	// worker's instructions. Both are empty without one.
+	// worker's instructions. Both are empty without one. A terminated workload
+	// keeps a removed worker here that never said so, without a number.
 	DeletionWorkerID string
 	DeletionControl  int64
 	// FilesLeft is what the last deletion couldn't remove. Its zero value is none.
 	FilesLeft FilesLeft
+}
+
+// AbandonedBy is the worker that claimed a terminated workload and was removed
+// before it said that the files are gone, so they may still be on its computer.
+// Empty is none.
+func (w WorkloadRecord) AbandonedBy() string {
+	if w.State != WorkloadTerminated || w.DeletionWorkerID != w.WorkerID {
+		return ""
+	}
+
+	return w.WorkerID
 }
 
 // StoredSpec is the complete JSON document for one job. It includes private

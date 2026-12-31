@@ -41,6 +41,10 @@ func showDeletion(view *api.Workload, job workloads.JobSpec, record workloads.Wo
 		view.Spec.DeleteWhenEnded = new(true)
 	}
 
+	if worker := record.AbandonedBy(); worker != "" {
+		view.UnconfirmedWorkerID = &worker
+	}
+
 	if record.State == workloads.WorkloadTerminating && record.FilesLeft.Path != "" {
 		view.FilesLeft = &api.WorkloadFilesLeft{
 			Path: record.FilesLeft.Path, Reason: record.FilesLeft.Reason,

@@ -9,8 +9,9 @@ post:
     The server stores the request before anything happens, and from then on no instance of the workload can be
     claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is
     Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds
-    is Terminated at once. The record and the server's copy of the output stay. A repeated request changes nothing,
-    except that it asks again after a try that left files.
+    is Terminated at once. So is one whose worker is removed, and it names that worker in unconfirmedWorkerID,
+    because its files may still be there. The record and the server's copy of the output stay. A repeated request
+    changes nothing, except that it asks again after a try that left files.
   parameters:
     - {$ref: ../parameters/WorkloadID.yaml}
   responses:
