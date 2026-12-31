@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -25,6 +24,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -118,22 +118,28 @@ func newTestProcess(
 	return proc
 }
 
-const (
-	unixPaths = "the test's data folders and sockets are Unix paths"
-	noPeer    = "a worker on Windows can't check who's behind the link socket yet"
-)
-
-func skipOnWindows(t *testing.T, why string) {
+// needsUnixPaths skips a test whose data folders and sockets are Unix paths.
+func needsUnixPaths(t *testing.T) {
 	t.Helper()
 
-	if runtime.GOOS == "windows" {
-		t.Skip(why)
+	if !filepath.IsAbs("/tmp") {
+		t.Skip("the test's data folders and sockets are Unix paths")
+	}
+}
+
+// needsPeer skips a test that needs the worker to connect to a link socket.
+func needsPeer(t *testing.T) {
+	t.Helper()
+
+	_, err := sockets.Peer(0)
+	if errors.Is(err, errors.ErrUnsupported) {
+		t.Skip("a worker here can't check who's behind the link socket yet")
 	}
 }
 
 func TestCLI(t *testing.T) {
 	t.Parallel()
-	skipOnWindows(t, unixPaths)
+	needsUnixPaths(t)
 
 	for _, test := range cliCases() {
 		t.Run(test.name, func(t *testing.T) {
@@ -181,7 +187,7 @@ func loadNamed(t *testing.T, env map[string]string, more ...string) workerConfig
 
 func TestConfigPrecedence(t *testing.T) {
 	t.Parallel()
-	skipOnWindows(t, unixPaths)
+	needsUnixPaths(t)
 
 	env := map[string]string{
 		dataDirEnv:       envDir,
@@ -215,7 +221,7 @@ func TestConfigPrecedence(t *testing.T) {
 // Safety: a variable of the other afakt-worker, without NEXT, changes no setting.
 func TestIgnoresNamesWithoutNext(t *testing.T) {
 	t.Parallel()
-	skipOnWindows(t, unixPaths)
+	needsUnixPaths(t)
 
 	old := map[string]string{
 		"AFAKT_STORAGE_ASSETS": envDir,
@@ -250,7 +256,7 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 // Safety: the flag for the VM image wins over the environment, also when it's empty.
 func TestVMImageFlag(t *testing.T) {
 	t.Parallel()
-	skipOnWindows(t, unixPaths)
+	needsUnixPaths(t)
 
 	env := map[string]string{
 		dataDirEnv:    envDir,
@@ -567,7 +573,7 @@ func assertServerTransitions(
 }
 
 func TestWorkerLifecycle(t *testing.T) {
-	skipOnWindows(t, noPeer)
+	needsPeer(t)
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
 
@@ -665,7 +671,7 @@ func newShutdownModule(
 }
 
 func TestShutdownOrder(t *testing.T) {
-	skipOnWindows(t, noPeer)
+	needsPeer(t)
 	t.Setenv("TMPDIR", "/tmp")
 
 	dataDir := t.TempDir()
@@ -917,7 +923,7 @@ func TestBuildPassesVMImage(t *testing.T) {
 func emptyEnv(string) (string, bool) { return "", false }
 
 func TestLinkClientRefusesNonSocketAndSymlink(t *testing.T) {
-	skipOnWindows(t, noPeer)
+	needsPeer(t)
 	t.Setenv("TMPDIR", "/tmp")
 
 	dir := t.TempDir()

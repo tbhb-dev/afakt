@@ -87,7 +87,7 @@ On a Mac, afakt has no such check. There, it would look like [a workload that fa
 
 On Linux, it checks these requirements before each start. The first problem ends the start before the hypervisor gets its disks and sockets.
 
-On Windows, a new worker asks the driver whether the computer has the functions of HCS, and takes no launches without them. It can't tell there whether the account is in the group. A start fails with that error when it creates the virtual machine.
+On Windows, `afakt-worker-next` checks at its start whether the computer has the functions of the Host Compute Service (HCS), and takes no launches without them. Membership of the group only shows later, when a start creates the virtual machine and fails with that error.
 
 ### What to do
 

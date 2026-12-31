@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
+	"os/exec"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -23,8 +23,9 @@ import (
 func needsShell(t *testing.T) {
 	t.Helper()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in guest runs /bin/sh, which Windows doesn't have")
+	_, err := exec.LookPath("/bin/sh")
+	if err != nil {
+		t.Skip("the stand-in guest runs /bin/sh:", err)
 	}
 }
 

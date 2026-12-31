@@ -58,6 +58,7 @@ go_test(
     deps = [
         "//internal/platform/cli",
         "//internal/platform/osdrivers/process",
+        "//internal/platform/osdrivers/sockets",
         "//sdk/go",
     ],
 )

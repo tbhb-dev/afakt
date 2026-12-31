@@ -4,12 +4,12 @@
 package workload_test
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -156,16 +156,16 @@ func executeWithStreams(t *testing.T, serverURL string, stdout, stderr io.Writer
 func TestRunTerminalEscaping(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows has no pty to open here")
-	}
-
 	const (
 		hostile = "\x1b]52;c;aGk=\a\x1b[31mred\x1b[0m\n"
 		visible = `\x1b]52;c;aGk=\a` + "\x1b[31mred\x1b[0m\r\n"
 	)
 
 	terminal, user, err := pty.Open()
+	if errors.Is(err, pty.ErrUnsupported) {
+		t.Skip("no pty here:", err)
+	}
+
 	if err != nil {
 		t.Fatal(err)
 	}

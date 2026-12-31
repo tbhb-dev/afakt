@@ -137,7 +137,7 @@ The worker reports the isolation level `Hyper-V group` to the server, which keep
 warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer
 ```
 
-A worker on Linux or macOS reports no level, so nothing is printed. The server doesn't record the level for each workload instance yet. So with several workers, the warning appears as soon as one of them reports the level, also for a workload that another one takes. Before the first report of such a worker, the server can't warn.
+Workers on Linux or macOS don't report a level, and the commands print nothing for them. Because the server keeps the level with the worker and not yet with each workload instance, a setup with more than one worker shows the warning as soon as any of them reports the level, even for a workload that another one takes. A warning only becomes possible after the first report of such a worker.
 
 ### The service
 
@@ -165,7 +165,7 @@ A worker refuses to run with an administrator's rights, because its supervisors 
 error: afakt-worker doesn't run as an administrator, because the processes that it starts for workloads would inherit the rights. Start it from a shell that isn't elevated: this process has an administrator's rights
 ```
 
-`afakt-next` starts no worker of its own, so no new program reads the variable.
+`afakt-next` doesn't start a worker of its own, and none of the new programs reads the variable.
 
 ## Boot
 
@@ -324,13 +324,13 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. The present `afakt` runs no workload on Windows. In the new programs, `afakt-worker-next` and `afakt-workload-next`, the driver is wired in: the worker asks it whether the computer can run virtual machines, and a supervisor would start them with it. Its console goes to the file `console` in the folder of the virtual machine, which keeps the first 1 MiB.
+On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. Windows can't run a workload with the present `afakt`. This driver is loaded by the new programs `afakt-worker-next` and `afakt-workload-next`: at its start, the worker checks through it whether the computer can run virtual machines, and a supervisor would start them with it. Each console goes to the file `console` in the folder of its virtual machine, up to 1 MiB.
 
 No workload boots on Windows yet:
 
-- **The programs can't talk to each other.** `afakt-next` and the worker check which account is at the other end of the server's Unix socket, and Windows doesn't say it through these calls. So `afakt-next` fails with `server-unreachable`, and the worker logs `server link unreachable`.
+- **The programs can't talk to each other.** `afakt-next` and the worker check which account is at the other end of the server's Unix socket, and Windows doesn't say it through these calls. That's why `afakt-next` fails with `server-unreachable`, and the worker logs `server link unreachable`.
 - **The supervisor uses functions that Windows lacks,** such as the socket pair for the proxy.
-- **The disks and the boot files aren't in the shape that HCS takes.** Disks need their footer. Each virtual machine needs copies of its own, of the kernel too, and the new programs name one shared kernel for all.
+- **The disks and the boot files aren't ready for HCS.** Disks need their footer. Each virtual machine needs copies of its own, of the kernel too, and the new programs still pass the same shared kernel to each.
 - **The image for Hyper-V** is part of the boot work that's still open.
 
 The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.

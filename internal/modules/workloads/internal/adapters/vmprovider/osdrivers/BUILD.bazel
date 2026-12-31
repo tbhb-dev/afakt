@@ -65,7 +65,7 @@ go_test(
         ],
         "@rules_go//go/platform:windows": [
             ":osdrivers",
-            "//internal/modules/workloads/internal/osdrivers/windows/hcs",
+            "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
         ],
         "//conditions:default": [],
     }),

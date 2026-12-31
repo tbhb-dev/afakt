@@ -49,6 +49,7 @@ go_test(
         "//internal/platform/database/sqlite",
         "//internal/platform/httpserver",
         "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/sockets",
         "//sdk/go",
         "//sdk/go/common",
         "//sdk/go/worker",

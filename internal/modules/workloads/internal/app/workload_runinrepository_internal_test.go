@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -48,8 +47,9 @@ func runScript(t *testing.T, argv []string, stdin io.Reader, stdout io.Writer) i
 func needsExactHead(t *testing.T) {
 	t.Helper()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("the test runs /bin/sh, which Windows doesn't have")
+	_, err := exec.LookPath(shellPath)
+	if err != nil {
+		t.Skip("the test runs a shell:", err)
 	}
 
 	var rest strings.Builder

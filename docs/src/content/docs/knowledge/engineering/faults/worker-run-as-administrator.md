@@ -36,7 +36,7 @@ x-afakt-code:
 
 ## Effect
 
-The worker doesn't run. It makes no folder and sends no report. Severity is 2, because a person has to start it another way.
+The worker doesn't run. It stops before it makes its data folder or sends a report. Severity is 2, because a person has to start it another way.
 
 ## Cause
 
@@ -58,7 +58,7 @@ The worker exits with status 1. No variable or option turns the check off, also 
 
 ### What to do
 
-Start the worker from a shell that isn't elevated. Its account still has to be in the group Hyper-V Administrators.
+Start the worker from a shell that isn't elevated, with an account in the group Hyper-V Administrators.
 
 ### Not built yet
 

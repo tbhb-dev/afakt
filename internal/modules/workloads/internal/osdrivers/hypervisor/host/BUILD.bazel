@@ -39,7 +39,6 @@ go_library(
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads",
             "//internal/modules/workloads/internal/osdrivers/windows/hcs",
-            "//internal/platform/capture",
         ],
         "//conditions:default": [],
     }),
