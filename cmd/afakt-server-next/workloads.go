@@ -6,8 +6,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
+	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	workloadsapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	"go.tbhb.dev/afakt/internal/modules/projects"
@@ -46,21 +48,47 @@ func registerWorkloads(
 		return nil, fmt.Errorf("build workload credential routes: %w", err)
 	}
 
-	people, err := workloadsapi.New(workloadsapi.Deps{Workloads: module, Log: log})
+	err = registerPeopleRoutes(deps, module, log)
 	if err != nil {
-		return nil, fmt.Errorf("build user workload routes: %w", err)
+		return nil, err
 	}
 
 	worker.RegisterHTTP(deps.linkMux)
 	// Per-supervisor authorization on the link socket is deferred.
 	workload.RegisterHTTP(deps.linkMux)
-	people.RegisterHTTP(deps.apiMux)
 
 	hooks.linkWatches = append(hooks.linkWatches, workerapi.ReportRoute)
 	hooks.apiLimits = map[string]int64{workloadsapi.InputRoute: workloadsapi.InputLimit}
 	hooks.runners = append(hooks.runners, module.Run)
 
 	return module, nil
+}
+
+// registerPeopleRoutes adds the routes of workloads and of workers for people and
+// programs to the API socket.
+func registerPeopleRoutes(
+	deps moduleDeps, module *workloadsserver.Module, log *slog.Logger,
+) error {
+	people, err := workloadsapi.New(workloadsapi.Deps{Workloads: module, Log: log})
+	if err != nil {
+		return fmt.Errorf("build user workload routes: %w", err)
+	}
+
+	// Without the lock on its database, a server has no workers.
+	var directory workersapi.Directory
+	if deps.hold.Sole {
+		directory = module.Directory()
+	}
+
+	workers, err := workersapi.New(workersapi.Deps{Workers: directory, Log: log})
+	if err != nil {
+		return fmt.Errorf("build worker directory routes: %w", err)
+	}
+
+	people.RegisterHTTP(deps.apiMux)
+	workers.RegisterHTTP(deps.apiMux)
+
+	return nil
 }
 
 // workerReports ends the wait of a report when the link listener begins to stop.
