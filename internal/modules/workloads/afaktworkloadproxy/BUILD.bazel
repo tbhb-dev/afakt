@@ -33,6 +33,7 @@ go_test(
     name = "afaktworkloadproxy_test",
     srcs = [
         "module_internal_test.go",
+        "module_windows_test.go",
         "world_internal_test.go",
     ],
     embed = [":afaktworkloadproxy"],
@@ -45,5 +46,10 @@ go_test(
         "//internal/modules/workloads/internal/handover",
         "//internal/platform/egress",
         "//internal/platform/osdrivers/sockets",
-    ],
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )

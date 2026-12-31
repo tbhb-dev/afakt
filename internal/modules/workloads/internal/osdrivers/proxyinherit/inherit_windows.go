@@ -56,14 +56,8 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// Inherit opens the guest's connection and the supervisor's pipe in the proxy, from what the handover says. It also
-// keeps the proxy's heap out of error reports, which the supervisor can't do for it.
+// Inherit opens the guest's connection and the supervisor's pipe in the proxy, from what the handover says.
 func Inherit(described []byte) (net.Conn, net.Conn, error) {
-	err := DisableCoreDumps()
-	if err != nil {
-		return nil, nil, err
-	}
-
 	var said Handed
 
 	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Control == 0 {
@@ -74,7 +68,7 @@ func Inherit(described []byte) (net.Conn, net.Conn, error) {
 
 	var data windows.WSAData
 
-	err = windows.WSAStartup(winsockVersion, &data)
+	err := windows.WSAStartup(winsockVersion, &data)
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("the guest's connection: %w", err), control.Close())
 	}

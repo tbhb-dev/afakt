@@ -19,6 +19,9 @@ const (
 	controlDescriptor = 4
 )
 
+// DisableCoreDumps does nothing here: the proxy inherits its supervisor's limit, which allows no core dump.
+func DisableCoreDumps() error { return nil }
+
 // Inherit opens the guest's connection and the supervisor's socket, which the proxy got on its first two
 // descriptors after standard error. The handover says nothing about them here.
 func Inherit([]byte) (net.Conn, net.Conn, error) {

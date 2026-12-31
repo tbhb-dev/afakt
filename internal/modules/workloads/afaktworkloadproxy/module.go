@@ -59,6 +59,8 @@ type Deps struct {
 	Outside connections.Dialer
 	// Roots are the authorities of api.github.com. Nil means the system's.
 	Roots *x509.CertPool
+	// Shield keeps this process's memory out of crash reports. Nil means the system's way.
+	Shield func() error
 }
 
 // Module is the workload proxy of one boot of one workload.
@@ -77,8 +79,19 @@ type Module struct {
 	programs func(*guestclient.Session) connections.Programs
 }
 
-// New reads the supervisor's handover, and builds the proxy of that workload.
+// New reads the supervisor's handover, and builds the proxy of that workload. The handover has the credentials, so
+// New keeps the process's memory out of crash reports first, and reads nothing if that fails.
 func New(deps Deps) (*Module, error) {
+	shield := deps.Shield
+	if shield == nil {
+		shield = proxyinherit.DisableCoreDumps
+	}
+
+	err := shield()
+	if err != nil {
+		return nil, fmt.Errorf("keep the handover out of crash reports: %w", err)
+	}
+
 	document, err := handover.Decode(deps.Handover)
 	if err != nil {
 		return nil, err
