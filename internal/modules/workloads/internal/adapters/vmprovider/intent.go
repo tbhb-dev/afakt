@@ -252,10 +252,7 @@ func (p Provider) Received(instance workloads.Folder, answer workloads.ClaimAnsw
 		return err
 	}
 
-	if !stored.Deadline.Equal(record.Deadline) || !stored.ExpiresAt.Equal(record.ExpiresAt) ||
-		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) ||
-		!slices.Equal(stored.AllowPrivate, record.AllowPrivate) ||
-		!sameContent(stored.StdinContent, record.StdinContent) {
+	if !sameLaunch(stored, record) {
 		return fmt.Errorf("folder %s: %w", instance.Dir, errOtherReceipt)
 	}
 
@@ -266,6 +263,14 @@ func (p Provider) Received(instance workloads.Folder, answer workloads.ClaimAnsw
 	return p.Cause(instance, workloads.Cause{
 		Reason: reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace,
 	})
+}
+
+// sameLaunch says whether two receipts have the same launch fields.
+func sameLaunch(a, b claimed) bool {
+	return a.Deadline.Equal(b.Deadline) && a.ExpiresAt.Equal(b.ExpiresAt) &&
+		a.LLMProfile == b.LLMProfile && slices.Equal(a.Command, b.Command) &&
+		slices.Equal(a.AllowPrivate, b.AllowPrivate) &&
+		sameContent(a.StdinContent, b.StdinContent)
 }
 
 // sameContent says whether two receipts name the same input, or none.

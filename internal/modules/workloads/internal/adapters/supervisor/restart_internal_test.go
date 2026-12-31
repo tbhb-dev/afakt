@@ -167,6 +167,7 @@ func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 	deps.Store = storetest.NewServer(opened).Store
 	deps.Content = &inputObjects{mu: sync.Mutex{}, stored: map[string][]byte{}}
 	deps.CredentialTokens = fixtureTokens{}
+	deps.Digests = storetest.Digests{}
 
 	// The folder of link.sock leaves room for the names of the other sockets.
 	listener := localSocket(ctx, t, "link")
@@ -339,10 +340,10 @@ func (world *restart) create(ctx context.Context, token bool) {
 		Spec: workloads.JobSpec{
 			Type: "job", Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
 			Containers: []workloads.JobContainer{{
-				Name: containerCreate().Name, Image: "alpine@" + world.image(),
+				Name: containerCreate().Name, Image: "fixtures.invalid/alpine@" + world.image(),
 				Command: []string{"agent"}, StdinContent: &input,
 			}},
-			LLMProfile: "", Credentials: nil,
+			LLMProfile: "", Credentials: nil, AllowPrivate: nil,
 		},
 	}
 	if token {

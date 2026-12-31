@@ -41,7 +41,10 @@ func jobRequest(key, written string) workloads.CreateWorkloadRequest {
 		Spec: workloads.JobSpec{
 			Type: "job", Resources: workloads.JobResources{VCPUs: 2, Memory: "8GiB"},
 			Containers: []workloads.JobContainer{
-				{Name: mainContainer, Image: written, Command: []string{"true"}},
+				{
+					Name: mainContainer, Image: written, Command: []string{"true"},
+					StdinContent: nil,
+				},
 			},
 			LLMProfile: "", Credentials: nil, AllowPrivate: nil,
 		},

@@ -263,7 +263,7 @@ const (
 func named(name string) create.Request {
 	return create.Request{
 		Image: "", VCPUs: 1, Memory: "1GiB", LLMProfile: name, GitHubToken: "",
-		AllowPrivate: nil, Command: nil, Format: "", Out: nil,
+		AllowPrivate: nil, Command: nil, Format: "", Out: nil, StdinContent: nil,
 	}
 }
 

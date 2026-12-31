@@ -265,9 +265,8 @@ func invalid() error {
 		"the request isn't valid")
 }
 
-// failure answers an error of the module. An error without an answer here is a
-// failure of the server.
-func failure(err error) error {
+// badField answers an error that one field of a create is to blame for, or nil.
+func badField(err error) error {
 	if unresolved, ok := errors.AsType[*workloads.ImageUnresolvedError](err); ok {
 		return problemdetails.New(http.StatusUnprocessableEntity, "ImageNotResolved",
 			unresolved.Error(), problemdetails.Field{Name: imageField, Detail: unresolved.Reason})
@@ -282,6 +281,17 @@ func failure(err error) error {
 		return problemdetails.New(http.StatusBadRequest, "InvalidRequest",
 			allowPrivateField+" "+err.Error(),
 			problemdetails.Field{Name: allowPrivateField, Detail: "isn't such a target"})
+	}
+
+	return nil
+}
+
+// failure answers an error of the module. An error without an answer here is a
+// failure of the server.
+func failure(err error) error {
+	problem := badField(err)
+	if problem != nil {
+		return problem
 	}
 
 	for _, known := range []struct {

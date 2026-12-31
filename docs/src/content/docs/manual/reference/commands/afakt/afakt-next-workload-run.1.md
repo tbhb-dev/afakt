@@ -106,16 +106,16 @@ When the server reports a command exit status, `run` returns it. The command can
 
 ## Examples
 
-Give a command a file as its input:
-
-```sh
-afakt-next workload run --image "$IMAGE" -i -- sha256sum <prompt.txt
-```
-
 These examples use `AFAKT_NEXT_SOCKET`. The first runs in the default image.
 
 ```sh
 afakt-next workload run -- sh -c 'echo hello; exit 7'
+```
+
+Give a command a file as its input:
+
+```sh
+afakt-next workload run -i -- sha256sum <prompt.txt
 ```
 
 The next one runs Claude Code with the stored profile `claude-code:work`.
