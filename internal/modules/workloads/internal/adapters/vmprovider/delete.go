@@ -46,9 +46,9 @@ func (p Provider) Delete(ctx context.Context, workloadID string) (*workloads.Fil
 		return filesLeft(dir, err), nil
 	}
 
-	if socket := p.controlSocket(dir); socket != "" {
-		_ = os.Remove(socket)
-		_ = os.Remove(filepath.Dir(socket))
+	path, err := p.removeSocket(dir)
+	if err != nil {
+		return filesLeft(path, err), nil
 	}
 
 	err = os.RemoveAll(moved)
@@ -68,6 +68,24 @@ func (p Provider) Delete(ctx context.Context, workloadID string) (*workloads.Fil
 	var none *workloads.FilesLeft
 
 	return none, nil
+}
+
+// removeSocket removes the control socket of the folder dir and the socket's own
+// folder. On a failure, it also returns which of them is still there.
+func (p Provider) removeSocket(dir string) (string, error) {
+	socket := p.controlSocket(dir)
+	if socket == "" {
+		return "", nil
+	}
+
+	for _, path := range []string{socket, filepath.Dir(socket)} {
+		err := os.Remove(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return path, errors.Join(err)
+		}
+	}
+
+	return "", nil
 }
 
 // moveAside renames the folder dir of a workload to moved, once nothing can use it

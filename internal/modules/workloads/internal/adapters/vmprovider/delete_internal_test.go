@@ -186,6 +186,41 @@ func checkUnlisted(t *testing.T, provider Provider) {
 	}
 }
 
+// A control socket that can't be removed is named, and the files aren't taken
+// for gone. The next try removes them.
+func TestDeleteLeavesSocket(t *testing.T) {
+	t.Parallel()
+
+	provider := deletingProvider(t)
+	dir := filledFolder(t, provider)
+	socket := provider.controlSocket(dir)
+
+	// A folder that isn't empty stays, also for root.
+	err := errors.Join(os.Remove(socket), os.Mkdir(socket, privateDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, socket, "kept", "")
+
+	left, err := provider.Delete(t.Context(), profileOwner)
+	if err != nil || left == nil || left.Path != socket || left.Reason == "" {
+		t.Fatalf("left %+v, %v", left, err)
+	}
+
+	err = os.Remove(filepath.Join(socket, "kept"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	left, err = provider.Delete(t.Context(), profileOwner)
+	moved := filepath.Join(provider.State, deletedFolder+filepath.Base(dir))
+
+	if left != nil || err != nil || there(moved) || there(filepath.Dir(socket)) {
+		t.Errorf("the next try left %+v, %v", left, err)
+	}
+}
+
 // What a message has of files left stays within its limits, and whole.
 func TestFilesLeftFits(t *testing.T) {
 	t.Parallel()
