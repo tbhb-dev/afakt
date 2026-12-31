@@ -329,7 +329,7 @@ func TestRefusalsAreNoStorm(t *testing.T) {
 	}
 }
 
-// Point 4: a proxy that asks again and again causes one dial at a time, after 100 ms at first and then after up to 5 s.
+// Point 4: a proxy that asks again and again causes one dial at a time, after 100 ms at first and then after up to 2 s.
 func TestDialsStayWithinTheirWaits(t *testing.T) {
 	t.Parallel()
 
@@ -388,7 +388,7 @@ func verifyDialWaits(t *testing.T, serverless bool) {
 	}
 }
 
-// verifyBackoff checks that the supervisor waits twice as long before each dial, up to 5 s, and that no dial comes
+// verifyBackoff checks that the supervisor waits twice as long before each dial, up to 2 s, and that no dial comes
 // before its wait is over. A dial can come later, after a handshake that fails.
 func verifyBackoff(t *testing.T, waits, times []time.Duration) {
 	t.Helper()
@@ -411,7 +411,7 @@ func verifyBackoff(t *testing.T, waits, times []time.Duration) {
 			)
 		}
 
-		want = min(2*want, 5*time.Second)
+		want = min(2*want, 2*time.Second)
 	}
 }
 

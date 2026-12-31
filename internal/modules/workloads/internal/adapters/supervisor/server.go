@@ -51,12 +51,12 @@ const (
 	// The first try to connect waits for firstDial, and each further one dialGrowth times as long, up to maxDial.
 	firstDial  = 100 * time.Millisecond
 	dialGrowth = 2
-	maxDial    = 5 * time.Second
+	maxDial    = 2 * time.Second
 	// steady is how long a connection has to last for the next one to start with the first wait again. A server that
 	// fails the proxy's check doesn't get that far.
 	steady = 10 * time.Second
 	// dialLimit and orderLimit end a try to connect, and an order that the proxy doesn't answer. With the wait before
-	// it, a try to connect ends within 7 s of a network that's back.
+	// it, a try to connect ends within 4 s of a network that's back.
 	dialLimit  = 2 * time.Second
 	orderLimit = 5 * time.Second
 	noSet      = "no tokens for the workload proxy:"
