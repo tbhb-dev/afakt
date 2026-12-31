@@ -746,3 +746,26 @@ func TestDefaultDialerUsesEgressPolicy(t *testing.T) {
 		t.Errorf("allowed private target: got %v, want non-policy dial error", err)
 	}
 }
+
+// Safety: the default dialer refuses the networks that the handover names as the host's, public addresses too.
+func TestDefaultDialerKeepsTheHostsNetworksOut(t *testing.T) {
+	t.Parallel()
+
+	module := buildWithPrivateTargets(t, nil)
+	module.document.Networks = []netip.Prefix{netip.MustParsePrefix("93.184.216.34/24")}
+
+	outside, err := sites(module.document)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	for _, host := range []string{"93.184.216.34", "93.184.216.99"} {
+		_, err := outside.Dial(canceled, host, 443)
+		if !errors.Is(err, egress.ErrDenied) {
+			t.Errorf("dialing %s: got %v, want egress.ErrDenied", host, err)
+		}
+	}
+}

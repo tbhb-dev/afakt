@@ -194,7 +194,11 @@ needs() {
     ;;
   # What goes into one guest image.
   amd64_image) feeds //images/vm-base:amd64 ;;
-  arm_image) feeds //images/vm-base:arm64 ;;
+  # The same job tries the workload proxy's sandbox on arm64.
+  arm_image)
+    feeds '//images/vm-base:arm64 +
+      //internal/modules/workloads/internal/osdrivers/linux/proxysandbox:proxysandbox_test'
+    ;;
   hostile)
     feeds '//internal/driver/linux/vmsandbox/hostile:hostile_test +
       //internal/modules/workloads/internal/osdrivers/linux/vmsandbox/hostile:hostile_test'
@@ -232,7 +236,10 @@ own() {
     own mac || touches 'internal/driver/windows/*' '*/osdrivers/windows/*' \
       '*_windows.*' '*_windows_*'
     ;;
-  arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
+  arm_image)
+    touches 'images/kernel/*' 'images/vm-base/*' \
+      'internal/modules/workloads/internal/osdrivers/linux/proxysandbox/*'
+    ;;
   agents) touches 'images/workload-agents/*' 'images/base-*' ;;
   *)
     echo "choose-jobs: $1 has no files of its own" >&2

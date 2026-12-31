@@ -47,6 +47,13 @@ type Document struct {
 	Credentials []Credential
 	// AllowPrivate lists private IPv4 targets that the workload may connect to.
 	AllowPrivate []netip.AddrPort
+
+	// The proxy can't ask its system for these once it's shut in, so the supervisor reads them at the boot.
+	// NameServers are the addresses that the host's resolver asks.
+	NameServers []netip.Addr
+	// Networks are those of the host's interfaces, each with the host's own address in it. The workload reaches
+	// none of them.
+	Networks []netip.Prefix
 }
 
 // wire is a Document as JSON, with its secrets as they are.
@@ -59,6 +66,8 @@ type wire struct {
 	GuestCertificate []byte           `json:"guestCertificate"`
 	Credentials      []wireCredential `json:"credentials,omitempty"`
 	AllowPrivate     []netip.AddrPort `json:"allowPrivate,omitempty"`
+	NameServers      []netip.Addr     `json:"nameServers,omitempty"`
+	Networks         []netip.Prefix   `json:"networks"`
 }
 
 type wireCredential struct {
@@ -78,6 +87,8 @@ func (d Document) Encode(writer io.Writer) error {
 		GuestCertificate: d.GuestCertificate,
 		Credentials:      nil,
 		AllowPrivate:     d.AllowPrivate,
+		NameServers:      d.NameServers,
+		Networks:         d.Networks,
 	}
 	for _, credential := range d.Credentials {
 		out.Credentials = append(out.Credentials,
@@ -115,6 +126,8 @@ func Decode(from io.Reader) (Document, error) {
 		GuestCertificate: got.GuestCertificate,
 		Credentials:      nil,
 		AllowPrivate:     got.AllowPrivate,
+		NameServers:      got.NameServers,
+		Networks:         got.Networks,
 	}
 	for _, credential := range got.Credentials {
 		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {
@@ -131,7 +144,7 @@ func Decode(from io.Reader) (Document, error) {
 
 	if !got.complete() {
 		return Document{}, fmt.Errorf(
-			"%w: the workload, the server's socket or a key",
+			"%w: the workload, the server's socket, a key or the host's networks",
 			errIncomplete,
 		)
 	}
@@ -141,5 +154,6 @@ func Decode(from io.Reader) (Document, error) {
 
 func (w wire) complete() bool {
 	return w.WorkloadID != "" && w.ServerSocket != "" &&
-		len(w.HostCertificate) != 0 && len(w.HostKey) != 0 && len(w.GuestCertificate) != 0
+		len(w.HostCertificate) != 0 && len(w.HostKey) != 0 && len(w.GuestCertificate) != 0 &&
+		len(w.Networks) != 0
 }

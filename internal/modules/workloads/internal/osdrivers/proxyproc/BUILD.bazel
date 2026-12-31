@@ -9,6 +9,8 @@ repo_files()
 go_library(
     name = "proxyproc",
     srcs = [
+        "nameservers_unix.go",
+        "nameservers_windows.go",
         "process_darwin.go",
         "process_linux.go",
         "process_windows.go",
@@ -56,14 +58,9 @@ go_library(
 
 go_test(
     name = "proxyproc_test",
-    srcs = ["process_linux_test.go"],
-    deps = select({
-        "@rules_go//go/platform:android": [
-            ":proxyproc",
-        ],
-        "@rules_go//go/platform:linux": [
-            ":proxyproc",
-        ],
-        "//conditions:default": [],
-    }),
+    srcs = [
+        "nameservers_internal_unix_test.go",
+        "process_linux_test.go",
+    ],
+    embed = [":proxyproc"],
 )

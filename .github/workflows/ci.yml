@@ -603,6 +603,8 @@ jobs:
           //internal/modules/identity/internal/store:store_test //test/integration/identity:identity_test
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
       # A passing test shows no log, so this one asks for it: the log has each new
       # program's answer and the archive's sizes. No shell is named, so Windows keeps
       # the one of the other steps.
@@ -685,6 +687,13 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      # No other job runs Go tests on arm64, where the workload proxy's sandbox has other
+      # call numbers. The second test starts the built proxy in it.
+      - name: Try the workload proxy's sandbox on arm64
+        run: >-
+          timeout -k 30s 15m bazel test --config=ci --test_output=errors
+          //internal/modules/workloads/internal/osdrivers/linux/proxysandbox:proxysandbox_test
+          //internal/modules/workloads/internal/adapters/supervisor:supervisor_test
       - name: Build the Arm VM image
         run: >-
           timeout -k 30s 28m bazel build --config=ci --remote_download_outputs=toplevel //images/vm-base:arm64

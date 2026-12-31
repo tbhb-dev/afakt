@@ -2767,6 +2767,10 @@ golang.org/x/crypto/ssh
 golang.org/x/crypto/ssh/agent
 golang.org/x/crypto/ssh/internal/bcrypt_pbkdf
 golang.org/x/crypto/ssh/knownhosts
+# golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f
+## explicit; go 1.26.0
+golang.org/x/crypto/x509roots/fallback
+golang.org/x/crypto/x509roots/fallback/bundle
 # golang.org/x/exp v0.0.0-20261120130654-b6de8d37927a
 ## explicit; go 1.26.0
 golang.org/x/exp/maps

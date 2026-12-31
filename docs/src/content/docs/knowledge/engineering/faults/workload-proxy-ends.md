@@ -43,7 +43,7 @@ Every connection of the workload ends at once, and so does the workload. Severit
 
 ## Cause
 
-A bug in the code that reads hostile data, or too much of that data for the memory limit. A bug can also make the proxy send the supervisor a message outside [its fixed set](../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor), or one that breaks a size limit.
+A bug in the code that reads hostile data, or too much of that data for the memory limit. The proxy's sandbox on Linux also ends it on any system call that isn't in its list, such as one that a new Go release makes. A bug can also make the proxy send the supervisor a message outside [its fixed set](../../rfcs/0019-workload-trust-boundary/processes.md#information-from-the-supervisor), or one that breaks a size limit.
 
 The probability is a guess.
 

@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -196,6 +197,8 @@ func linkKeys(t *testing.T) (handover.Document, guest.Identity) {
 				{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 			},
 			AllowPrivate: nil,
+			NameServers:  nil,
+			Networks:     []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
 		},
 		guest.Identity{Certificate: guestCertificate, Host: hostCertificate.Certificate[0]}
 }

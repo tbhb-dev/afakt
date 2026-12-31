@@ -12,6 +12,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	// The authorities that the proxy trusts, built in: its sandbox keeps it from the system's verifier. BUILD.bazel
+	// forces them.
+	_ "golang.org/x/crypto/x509roots/fallback"
+
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 

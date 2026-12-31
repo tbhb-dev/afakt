@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 var (
@@ -218,6 +219,17 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 
 	defer clear(key)
 
+	// The proxy is shut in before it could ask the system for these two.
+	nameServers, err := proxyproc.NameServers()
+	if err != nil {
+		return none, err
+	}
+
+	networks, err := egress.HostNetworks()
+	if err != nil {
+		return none, err
+	}
+
 	return handover.Document{
 		WorkloadID:       instance.ID,
 		LLMProfile:       instance.Receipt.LLMProfile,
@@ -227,6 +239,8 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		GuestCertificate: instance.Identity.Guest,
 		AllowPrivate:     nil,
 		Credentials:      nil,
+		NameServers:      nameServers,
+		Networks:         networks,
 	}, nil
 }
 

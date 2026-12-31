@@ -7,7 +7,8 @@
 // The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, and
 // reads everything that the guest sends. It starts and watches the containers on the supervisor's orders, and gives
 // each connection that a program of the workload makes its way. A request to api.github.com gets the workload's token.
-// The proxy ends when the guest's connection or the supervisor's socket ends.
+// The proxy ends when the guest's connection or the supervisor's socket ends. On Linux and macOS it shuts itself in
+// first, with the sandbox of its system.
 package afaktworkloadproxy
 
 import (
@@ -20,6 +21,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -28,6 +30,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxysandbox/host"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -35,6 +38,8 @@ import (
 const (
 	// maxCalls is the most orders of the supervisor at once, with the stream of the messages.
 	maxCalls = 144
+	// dnsPort is where a name server listens.
+	dnsPort = 53
 	// lastLimit is how long the answers that are on their way to the supervisor may still take once the proxy ends.
 	lastLimit = 2 * time.Second
 )
@@ -111,11 +116,10 @@ func New(deps Deps) (*Module, error) {
 	}
 
 	if module.outside == nil {
-		module.outside = egress.New(egress.Config{
-			Policy:   egress.NewPolicy(nil, document.AllowPrivate...),
-			Resolver: nil,
-			Timeout:  0,
-		})
+		module.outside, err = sites(document)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// The first github-token entry counts.
@@ -135,8 +139,36 @@ func New(deps Deps) (*Module, error) {
 	return module, nil
 }
 
+// sites connects to sites with what the supervisor read on the host, so that the proxy needs nothing of the system
+// once it's shut in.
+func sites(document handover.Document) (*egress.Dialer, error) {
+	own := func() ([]netip.Prefix, error) { return document.Networks, nil }
+	config := egress.Config{
+		Policy:   egress.NewPolicy(own, document.AllowPrivate...),
+		Resolver: nil,
+		Timeout:  0,
+	}
+
+	listed, err := host.NameServers(document.NameServers, document.Networks)
+	if err != nil {
+		return nil, err
+	}
+
+	if host.Sandboxed {
+		servers := make([]netip.AddrPort, 0, len(listed))
+		for _, server := range listed {
+			servers = append(servers, netip.AddrPortFrom(server, dnsPort))
+		}
+
+		config.Resolver = egress.NewResolver(servers)
+	}
+
+	return egress.New(config), nil
+}
+
 // Run serves the supervisor's orders, signs the guest in, and then carries the connections of the workload's programs.
-// It returns once the guest's connection or the supervisor's socket has ended, or ctx has.
+// It returns once the guest's connection or the supervisor's socket has ended, or ctx has. A proxy that takes its
+// connections from the descriptors that the supervisor left shuts itself in before it reads from either one.
 func (m *Module) Run(ctx context.Context) error {
 	if m.models == nil {
 		return errModels
@@ -146,12 +178,22 @@ func (m *Module) Run(ctx context.Context) error {
 		return errSupervisor
 	}
 
+	// Only a caller in the same process can give the connections, and its own process can't be shut in.
+	inherited := m.guest == nil || m.control == nil
+
 	err := m.inherit()
 	if err != nil {
 		return err
 	}
 
 	defer func() { _ = m.control.Close() }()
+
+	if inherited {
+		err = host.Apply(m.document.ServerSocket)
+		if err != nil {
+			return fmt.Errorf("shut the workload proxy in: %w", err)
+		}
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

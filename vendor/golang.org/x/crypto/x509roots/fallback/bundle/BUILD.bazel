@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bundle",
+    srcs = [
+        "bundle.go",
+        "roots.go",
+    ],
+    embedsrcs = ["bundle.der"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/x509roots/fallback/bundle",
+    importpath = "golang.org/x/crypto/x509roots/fallback/bundle",
+    visibility = ["//visibility:public"],
+)

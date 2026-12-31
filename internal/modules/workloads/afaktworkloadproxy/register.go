@@ -32,7 +32,8 @@ func (m *Module) Hosts() map[string]http.Handler { return maps.Clone(m.brokered)
 // Workload returns what the module models needs from the handover: the workload's ID, its model profile, and what
 // opens a connection to the server's socket. That refuses a socket that another user listens on.
 func (m *Module) Workload() (string, string, func(context.Context) (net.Conn, error)) {
-	socket := m.document.ServerSocket
+	// Read the user now: the sandbox refuses the call later.
+	socket, user := m.document.ServerSocket, os.Geteuid()
 
 	return m.document.WorkloadID, m.document.LLMProfile, func(ctx context.Context) (net.Conn, error) {
 		conn, err := sockets.Dial(ctx, socket)
@@ -40,7 +41,7 @@ func (m *Module) Workload() (string, string, func(context.Context) (net.Conn, er
 			return nil, fmt.Errorf("connect to the model link: %w", err)
 		}
 
-		err = sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
+		err = sockets.CheckPeer(conn, user, sockets.Peer)
 		if err != nil {
 			_ = conn.Close()
 

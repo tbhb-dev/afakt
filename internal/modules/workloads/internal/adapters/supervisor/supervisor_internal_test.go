@@ -39,7 +39,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -839,9 +841,17 @@ func githubProxy() error {
 		return errFixtureCA
 	}
 
+	// The connections are given to the module, so this stand-in isn't shut in: it dials a site on loopback.
+	guest, guestErr := sockets.Inherited(handover.GuestDescriptor, "guest")
+	control, controlErr := sockets.Inherited(handover.ControlDescriptor, "supervisor")
+
+	if err := errors.Join(guestErr, controlErr); err != nil {
+		return err
+	}
+
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: os.Stdin, Log: slog.Default(),
-		Guest: nil, Control: nil, Outside: fixtureDialer{address: string(address)}, Roots: roots,
+		Guest: guest, Control: control, Outside: fixtureDialer{address: string(address)}, Roots: roots,
 	})
 	if err != nil {
 		return err
