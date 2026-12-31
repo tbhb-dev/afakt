@@ -274,6 +274,7 @@ components:
   out_hostresources: {in: internal/adapter/outbound/hostresources}
   out_vmprovider_boot: {in: internal/adapter/outbound/vmprovider/boottest}
   out_vmprovider_dial: {in: internal/adapter/outbound/vmprovider/boottest/testdata/dial}
+  out_vmprovider_console: {in: internal/adapter/outbound/vmprovider/boottest/testdata/console}
   out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
@@ -709,6 +710,8 @@ deps:
                   drv_files, drv_folders, driver_programs_host, s_faults, s_program]
   out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, app_workload, domain_workload]}
   out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
+  out_vmprovider_console:
+    mayDependOn: [out_vmprovider, supervisor, drv_hypervisor, driver_macos_vz, domain_workload]
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_workload]}
   drv_hypervisor_host:
     mayDependOn: [drv_hypervisor, driver_linux_cloudhypervisor, driver_macos_vz]

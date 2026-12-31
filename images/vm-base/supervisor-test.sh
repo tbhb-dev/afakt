@@ -8,6 +8,7 @@ supervisor=${2:?signed supervisor}
 tests=${3:?provider test binary}
 local_tests=${4:?local workload test binary}
 cli=${5:?afakt command-line tool}
+console=${6:?supervisor that keeps the console}
 # Go runs a test from its package directory. TestRepeatedDial builds its guest
 # helper from a path below that one, with the `go` on PATH.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -53,8 +54,8 @@ cleanup() {
   # supervisor running across its exit. Stop both before deleting the assets.
   # Match the executable paths in this private directory only.
   local name pids pid attempt status=$?
-  for name in provider_test afakt afakt-workload bin/localworkload_test bin/afakt-workload \
-    built/afakt-workload; do
+  for name in provider_test afakt afakt-workload console/afakt console/afakt-workload \
+    bin/localworkload_test bin/afakt-workload built/afakt-workload; do
     for ((attempt = 0; attempt < 50; attempt++)); do
       pids=$(running "$name")
       [[ -n $pids ]] || break
@@ -104,6 +105,13 @@ cp "$tests" "$dir/provider_test"
 mkdir "$dir/bin"
 cp "$local_tests" "$dir/bin/localworkload_test"
 cp "$cli" "$dir/afakt"
+# The guests that panic run under a supervisor that keeps their console, so that
+# a case that runs too long can show it. The tool finds it beside itself.
+mkdir "$dir/console"
+cp "$cli" "$dir/console/afakt"
+cp "$console" "$dir/console/afakt-workload"
+chmod u+w "$dir/console/afakt-workload"
+codesign -f -s - --entitlements "$root/images/vm-base/vz.plist" "$dir/console/afakt-workload"
 
 status=0
 assets=$dir
@@ -134,6 +142,7 @@ cleaned() {
   for ((attempt = 0; attempt < 50; attempt++)); do
     left=$(find "$folder" -mindepth 1 -maxdepth 1 \! -name '*.failed.log' || true)
     left+=$(running afakt-workload)
+    left+=$(running console/afakt-workload)
     [[ -n $left ]] || return 0
     sleep 0.1
   done
@@ -303,12 +312,130 @@ change_init() (
   rm -r overlay
 )
 
+# Print when a file came to be, as a stage of a boot.
+born() {
+  local at=never
+  [[ ! -e $2 ]] || at=$(/usr/bin/stat -f %SB -t %T "$2")
+  printf '  %s  %s\n' "$at" "$1"
+}
+
+# Print the goroutines of a Go stack dump that run afakt's code, one line for each
+# of its frames. Leave out arguments and registers, which can hold parts of a key.
+stacks() {
+  awk 'BEGIN { RS = ""; FS = "\n" }
+    $1 ~ /^goroutine / && /\n(go\.tbhb\.dev|main\.)/ {
+      header = $1
+      sub(/ gp=.*\[/, " [", header)
+      print header
+      for (i = 2; i < NF; i += 2) {
+        name = $i
+        place = $(i + 1)
+        # The top frame says where it waits. Then only afakt'"'"'s own count.
+        if (i > 2 && (name !~ /^(go\.tbhb\.dev|main\.)/ || name ~ /\/vendor\//)) continue
+        sub(/\([^()]*\)$/, "", name)
+        sub(/^go\.tbhb\.dev\/afakt\/(internal\/)?/, "", name)
+        sub(/ \+0x.*/, "", place)
+        sub(/.*\//, "", place)
+        print "  " name "  " place
+      }
+    }' "$1" | head -n 60
+}
+
+# Wait up to 10 seconds for a process to end.
+ended() {
+  local attempt
+  for ((attempt = 0; attempt < 100; attempt++)); do
+    kill -0 "$1" 2>/dev/null || return 0
+    sleep 0.1
+  done
+  echo "PID $1 didn't end" >&2
+}
+
+# Say what a case that's still running has done, and then take the stacks of its
+# programs, which ends them. This job's log is public. So print the names and
+# sizes of the workload's files, and never their contents: the boot record and the
+# initramfs have keys.
+report() {
+  local phase=$1 folder=$2 pid=$3 began=$4
+  local workload log first lines supervisors supervisor list now load boots
+
+  workload=$(find "$folder/local" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)
+  log=$workload/supervisor.log
+  now=$(date +%T)
+  echo "--- what panicked $phase did until $now, by this Mac's clock"
+  echo "stages:"
+  echo "  $began  the command started"
+  born 'the image is in place' "$workload/image.json"
+  born 'the supervisor runs' "$workload/pid"
+  first=$(head -n 1 "$workload/console.log" 2>/dev/null | cut -c1-12)
+  echo "  ${first:-never}  the first console line"
+  echo '  The sign-in limit ends a boot a minute after the VM has started.'
+  grep -E '^[0-9:.]+ (starting the VM|the VM |ending the VM|the workload ended)' "$log" |
+    cut -c1-300 | sed 's/^/  /'
+
+  echo "the workload's files, with their sizes:"
+  (cd "$workload" && find . -type f -exec /usr/bin/stat -f '  %z %N' {} +)
+  echo "afakt workload list:"
+  AFAKT_STORAGE_ASSETS=$folder "$dir/console/afakt" workload list --local \
+    </dev/null >"$folder/list" 2>&1 &
+  list=$!
+  ended "$list"
+  kill -KILL "$list" 2>/dev/null
+  sed 's/^/  /' "$folder/list"
+  load=$(uptime)
+  echo "$load, and these programs of the test and of macOS's VMs:"
+  # shellcheck disable=SC2009 # pgrep can't print these columns.
+  ps -axww -o pid=,ppid=,etime=,%cpu=,stat=,command= |
+    grep -F -e "$dir/" -e com.apple.Virtualization.VirtualMachine | grep -v -F grep | cut -c1-200
+  echo "the busiest programs:"
+  ps -axr -o %cpu=,comm= | head -n 5 | sed 's|/.*/||'
+
+  if [[ -f $workload/console.log ]]; then
+    tr -d '\r' <"$workload/console.log" | cut -c1-200 >"$folder/console.txt"
+    lines=$(wc -l <"$folder/console.txt")
+    # Each boot starts the init once. A vz console starts too late for more.
+    boots=$(grep -c 'Run /init' "$folder/console.txt")
+    echo "guest console: $boots boots, $((lines)) lines"
+    if ((lines > 70)); then
+      head -n 30 "$folder/console.txt"
+      echo '[...]'
+      tail -n 40 "$folder/console.txt"
+    else
+      cat "$folder/console.txt"
+    fi
+  else
+    echo 'guest console: none'
+  fi
+
+  echo "supervisor's log:"
+  tail -n 30 "$log" | cut -c1-300
+
+  # One signal for both at once, so that neither reacts to the other's end
+  # before it has its stacks. A supervisor that sees its tool end removes the
+  # folder and its log, so this can't take them one after the other.
+  cp "$dir/err" "$folder/errors"
+  supervisors=$(running console/afakt-workload)
+  # shellcheck disable=SC2086 # One PID a line, or none.
+  kill -QUIT "$pid" $supervisors
+  ended "$pid"
+  echo "stacks of the command-line tool, PID $pid:"
+  stacks "$dir/err"
+  cp "$folder/errors" "$dir/err"
+  for supervisor in $supervisors; do
+    ended "$supervisor"
+    echo "stacks of the supervisor, PID $supervisor:"
+    stacks "$log"
+  done
+  [[ -n $supervisors ]] || echo 'no supervisor runs'
+  echo "--- end of panicked $phase"
+}
+
 # Run a command in a workload whose guest's kernel panics, and expect its output,
 # status 125 and an error. The limit starts anew at the first output, which a
 # command prints before it brings the panic about.
 panicked() {
   local phase=$1 limit=$2 output=$3 pattern=$4 command=$5 step=$6
-  local folder=$dir/$phase got=0 out err pid began since printed=
+  local folder=$dir/$phase got=0 out err pid began since clock printed=
   mkdir "$folder"
   prepare "$folder" pinned.tar
   change_init "$folder" "$step"
@@ -316,7 +443,8 @@ panicked() {
   : >"$dir/out"
   began=$SECONDS
   since=$began
-  AFAKT_STORAGE_ASSETS=$folder "$dir/afakt" workload run --local --rm -- sh -c "$command" \
+  clock=$(date +%T)
+  AFAKT_STORAGE_ASSETS=$folder "$dir/console/afakt" workload run --local --rm -- sh -c "$command" \
     </dev/null >"$dir/out" 2>"$dir/err" &
   pid=$!
   # A connection that stays open mustn't hold up the tests after this one.
@@ -327,6 +455,7 @@ panicked() {
     fi
     if ((SECONDS - since >= limit)); then
       echo "panicked $phase: still running after ${limit}s" >&2
+      report "$phase" "$folder" "$pid" "$clock" || true
       kill -KILL "$pid" 2>/dev/null || true
       break
     fi

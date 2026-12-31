@@ -131,10 +131,14 @@ jobs:
         run: |
           outputs=$(bash images/vm-base/built.sh --jobs=2 \
             //cmd/afakt-workload:signed //internal/adapter/outbound/vmprovider/boottest:boottest_test \
-            //internal/bootstrap/localworkload:localworkload_test //cmd/afakt:afakt)
-          { read -r supervisor && read -r tests && read -r local_tests && read -r cli; } <<<"$outputs"
+            //internal/bootstrap/localworkload:localworkload_test //cmd/afakt:afakt \
+            //internal/adapter/outbound/vmprovider/boottest/testdata/console:console)
+          {
+            read -r supervisor && read -r tests && read -r local_tests && read -r cli &&
+              read -r console
+          } <<<"$outputs"
           bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
-            "$local_tests" "$cli"
+            "$local_tests" "$cli" "$console"
       - name: Boot vm-base through the Mac VM driver alone
         if: ${{ !cancelled() }}
         timeout-minutes: 10
