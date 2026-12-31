@@ -50,6 +50,15 @@ func connection(t *testing.T, file *os.File) net.Conn {
 	return conn
 }
 
+// passing sends file over to, and returns what Pass says once it returns.
+func passing(to net.Conn, file *os.File) <-chan error {
+	sent := make(chan error, 1)
+
+	go func() { sent <- sockets.Pass(to, file) }()
+
+	return sent
+}
+
 // A socket that one end passes on arrives as a connection to the same peer, and no more come once the sender closed.
 func TestPass(t *testing.T) {
 	t.Parallel()
@@ -67,10 +76,7 @@ func TestPass(t *testing.T) {
 
 	near, far := socketPair(t)
 
-	err = sockets.Pass(out, near)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sent := passing(out, near)
 
 	got, err := passed.Accept()
 	if err != nil || got == nil {
@@ -78,6 +84,12 @@ func TestPass(t *testing.T) {
 	}
 
 	defer func() { _ = got.Close() }()
+
+	// Pass returns only now, when the descriptor has arrived.
+	err = <-sent
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	_, err = far.WriteString("hello")
 	if err != nil {
@@ -128,14 +140,16 @@ func TestPassRefuses(t *testing.T) {
 
 	defer func() { _ = file.Close() }()
 
-	err = sockets.Pass(out, file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sent := passing(out, file)
 
 	got, err = passed.Accept()
 	if err == nil {
 		t.Errorf("took a file for a connection: %v", got)
+	}
+
+	err = <-sent
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

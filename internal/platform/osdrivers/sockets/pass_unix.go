@@ -18,8 +18,9 @@ import (
 // descriptorBytes is the size of one descriptor in a control message.
 const descriptorBytes = 4
 
-// Pass passes the descriptor of a socket to the program at the other end of to, a Unix socket. A caller that never
-// reads to can't get a descriptor back on it.
+// Pass passes the descriptor of a socket to the program at the other end of to, a Unix socket. It returns once that
+// program has the descriptor, which [Passed] says with a byte, so the caller may close file. macOS drops a socket
+// that's still on its way when the sender's last descriptor of it closes.
 func Pass(to net.Conn, file *os.File) error {
 	socket, ok := to.(*net.UnixConn)
 	if !ok {
@@ -28,6 +29,11 @@ func Pass(to net.Conn, file *os.File) error {
 
 	// A stream carries a descriptor only along with a byte.
 	_, _, err := socket.WriteMsgUnix([]byte{0}, unix.UnixRights(int(file.Fd())), nil)
+	if err != nil {
+		return fmt.Errorf("pass a socket: %w", err)
+	}
+
+	_, err = io.ReadFull(socket, make([]byte, 1))
 	if err != nil {
 		return fmt.Errorf("pass a socket: %w", err)
 	}
@@ -75,6 +81,9 @@ func (p passed) Accept() (net.Conn, error) {
 	}
 
 	unix.CloseOnExec(descriptors[0])
+
+	// Tell [Pass] that the descriptor has arrived. A sender that's gone needs no telling.
+	_, _ = p.socket.Write([]byte{0})
 
 	file := os.NewFile(uintptr(descriptors[0]), "passed")
 	defer func() { _ = file.Close() }() // The connection has a copy.
