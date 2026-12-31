@@ -8,7 +8,6 @@ import (
 	"embed"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -85,8 +84,7 @@ func Runfile(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 
-	// A file of another repository has a path that starts with "../".
-	key := path.Join(os.Getenv("TEST_WORKSPACE"), filepath.ToSlash(name)) + " "
+	key := os.Getenv("TEST_WORKSPACE") + "/" + filepath.ToSlash(name) + " "
 	for line := range strings.Lines(string(data)) {
 		if target, ok := strings.CutPrefix(strings.TrimSpace(line), key); ok {
 			return filepath.FromSlash(target)

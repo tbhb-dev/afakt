@@ -94,7 +94,6 @@ go_test(
         "//internal/driver/files",
         "//internal/driver/programs",
         "//internal/driver/programs/host",
-        "//internal/platform/testutil",
         "//internal/support/program",
         "//internal/support/testkit",
     ],

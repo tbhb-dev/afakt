@@ -25,7 +25,7 @@ func TestActivationOfLinuxArchive(t *testing.T) {
 		t.Skip("the linux_amd64 release needs a Linux x86-64 host")
 	}
 
-	version := strings.TrimSpace(run(t, built(t, "afakt"), "--version"))
+	version := strings.TrimSpace(run(t, built(t, afakt), "--version"))
 	root := t.TempDir()
 	folders := driverprograms.Folders{Root: root, Commands: filepath.Join(root, "bin")}
 	inst := installation.New(folders, programshost.Driver{})
@@ -78,12 +78,12 @@ func checkCommands(t *testing.T, inst installation.Installation, commands, versi
 		t.Fatal(err)
 	}
 
-	var names []string
+	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		names = append(names, entry.Name())
 	}
 
-	if want := []string{"afakt", "afaktup"}; !slices.Equal(names, want) {
+	if want := []string{afakt, updater}; !slices.Equal(names, want) {
 		t.Errorf("commands %q, want %q", names, want)
 	}
 }

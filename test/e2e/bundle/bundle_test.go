@@ -11,9 +11,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -21,17 +23,20 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/platform/testutil"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 // macOS is the platform whose programs carry a code signature.
 const macOS = "darwin_arm64"
 
+// The two names that a person types.
+const afakt, updater = "afakt", "afaktup"
+
 const host = runtime.GOOS + "_" + runtime.GOARCH
 
 // present are the programs that people use today.
 func present() []string {
-	return []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload", "afaktup"}
+	return []string{afakt, "afakt-server", "afakt-worker", "afakt-workload", updater}
 }
 
 // next are the new programs, which ship beside the present ones until they replace
@@ -52,7 +57,7 @@ func platforms() []string {
 // virtualizes tells whether the build gives program the entitlement for virtual
 // machines.
 func virtualizes(program string) bool {
-	return slices.Contains([]string{"afakt", "afakt-workload", "afakt-workload-next"}, program)
+	return slices.Contains([]string{afakt, "afakt-workload", "afakt-workload-next"}, program)
 }
 
 // executable is the file of program in the release for platform.
@@ -173,8 +178,8 @@ func pack(t *testing.T, source, license string) string {
 
 	// Windows has no launcher for the packer, so there its interpreter runs it.
 	if file := os.Getenv("BUNDLE_PYTHON_PATH"); file != "" {
-		python := strings.TrimSpace(string(read(t, testutil.Runfile(t, file))))
-		run(t, testutil.Runfile(t, python), "-I", testutil.Runfile(t, os.Getenv("BUNDLE_SCRIPT")),
+		python := strings.TrimSpace(string(read(t, runfile(t, file))))
+		run(t, runfile(t, python), "-I", runfile(t, os.Getenv("BUNDLE_SCRIPT")),
 			source, license, out)
 	} else {
 		run(t, os.Getenv("BUNDLE_PACKER"), source, license, out)
@@ -198,10 +203,14 @@ func packHost(t *testing.T, source string) string {
 	}
 
 	for input := range strings.FieldsSeq(os.Getenv("RELEASE_CLOUD_HYPERVISOR")) {
-		write(t, filepath.Join(source, "cloud-hypervisor", filepath.Base(input)), string(read(t, input)))
+		write(
+			t,
+			filepath.Join(source, "cloud-hypervisor", filepath.Base(input)),
+			string(read(t, input)),
+		)
 	}
 
-	license := testutil.Runfile(t, os.Getenv("BUNDLE_LICENSE"))
+	license := runfile(t, os.Getenv("BUNDLE_LICENSE"))
 
 	return filepath.Join(pack(t, source, license), "afakt-"+host+".tar.gz")
 }
@@ -276,7 +285,7 @@ func run(t *testing.T, name string, args ...string) string {
 func read(t *testing.T, path string) []byte {
 	t.Helper()
 
-	content, err := os.ReadFile(filepath.Clean(path))
+	content, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,4 +304,29 @@ func write(t *testing.T, path, content string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// runfile is the path of a file that Bazel supplies to this test. name comes from
+// $(rootpath), so it starts with "./" for a file at the repository's root, and with
+// "../" for one of another repository, which testkit.Runfile doesn't find.
+func runfile(t *testing.T, name string) string {
+	t.Helper()
+
+	name = path.Clean(name)
+	other, outside := strings.CutPrefix(name, "../")
+
+	manifest := os.Getenv("RUNFILES_MANIFEST_FILE")
+	if !outside || manifest == "" {
+		return testkit.Runfile(t, name)
+	}
+
+	for line := range strings.Lines(string(read(t, manifest))) {
+		if target, ok := strings.CutPrefix(strings.TrimSpace(line), other+" "); ok {
+			return filepath.FromSlash(target)
+		}
+	}
+
+	t.Fatalf("missing %s in %s", other, manifest)
+
+	return ""
 }

@@ -6,7 +6,6 @@ package bundle_test
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -41,7 +40,7 @@ func TestNewProgramsOfArchive(t *testing.T) {
 	logSizes(t, path, folder)
 
 	// The installer requires this answer of afakt to be the release's version.
-	version := answer(t, filepath.Join(folder, executable("afakt", host)))
+	version := answer(t, filepath.Join(folder, executable(afakt, host)))
 	if strings.TrimSpace(version) == "" {
 		t.Fatal("afakt gives no version")
 	}
@@ -67,8 +66,7 @@ func answer(t *testing.T, program string) string {
 
 	var stderr strings.Builder
 
-	//nolint:gosec // A program of the archive.
-	command := exec.CommandContext(ctx, program, "--version")
+	command := archived(ctx, program, "--version")
 	command.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot")}
 	command.Dir, command.Stderr = t.TempDir(), &stderr
 

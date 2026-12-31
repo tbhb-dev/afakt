@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -170,7 +169,7 @@ func (c startCase) check(t *testing.T) {
 func built(t *testing.T, name string) string {
 	t.Helper()
 
-	return testutil.Runfile(t, os.Getenv("PROGRAM_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))))
+	return runfile(t, os.Getenv("PROGRAM_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))))
 }
 
 // afaktup asks each program of a release for its version. So each present one prints
