@@ -41,7 +41,7 @@ func (s *Store) near(ctx context.Context, workerID string) ([]nearWorker, error)
 		found = append(found, one)
 
 		return err
-	}, `SELECT w.id, w.name, w.phase, w.reason, w.worker_id, o.state, o.worker_id
+	}, `SELECT w.id, w.name, w.phase, w.worker_id, o.state, o.worker_id
 		FROM workloads w
 		LEFT JOIN workload_instances o ON o.workload_id=w.id AND o.state<>'ended'
 		WHERE (w.worker_id=$1 AND w.ended_at IS NULL) OR o.worker_id=$1
@@ -57,20 +57,18 @@ func (s *Store) scanNear(rows *sql.Rows, worker string) (nearWorker, error) {
 	var (
 		one                           nearWorker
 		record                        workloads.WorkloadRecord
-		key                                   string
-		name, reason, holder, state, starting sql.NullString
+		key                           string
+		name, holder, state, starting sql.NullString
 	)
 
-	err := rows.Scan(&key, &name, &record.Phase, &reason, &holder, &state, &starting)
+	err := rows.Scan(&key, &name, &record.Phase, &holder, &state, &starting)
 	if err != nil {
 		return one, fmt.Errorf("read a workload of the worker: %w", err)
 	}
 
 	var keyErr, holderErr, instanceErr error
 
-	one.held = workloads.HeldWorkload{
-		ID: "", Name: name.String, Phase: record.Phase, Reason: reason.String,
-	}
+	one.held = workloads.HeldWorkload{ID: "", Name: name.String, Phase: record.Phase}
 	one.held.ID, keyErr = s.db.PublicID("workload", key)
 
 	if holder.Valid {

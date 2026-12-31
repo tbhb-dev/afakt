@@ -17,7 +17,7 @@ type Deps struct {
 	Output  *cli.OutputFlags
 }
 
-// Module is the commands for workloads.
+// Module is the commands for workloads and workers.
 type Module struct{ deps Deps }
 
 // New returns the module.

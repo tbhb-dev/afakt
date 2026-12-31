@@ -407,7 +407,7 @@ func (m *memory) held(worker string) workloads.Held {
 	for _, id := range slices.Sorted(maps.Keys(m.workloads)) {
 		if domain.HeldOn(m.workloads[id], m.openInstance(id), worker) {
 			held.Workloads = append(held.Workloads, workloads.HeldWorkload{
-				ID: id, Name: "", Phase: m.workloads[id].Phase, Reason: m.workloads[id].Reason,
+				ID: id, Name: "", Phase: m.workloads[id].Phase,
 			})
 			held.Total++
 		}

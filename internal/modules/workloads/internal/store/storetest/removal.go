@@ -94,7 +94,7 @@ func checkRefusedInEachState(t *testing.T, fixture *lifecycle) {
 	} {
 		mine := fixture.worker(t)
 		parent := fixture.held(ctx, t, mine, phase)
-		want := workloads.HeldWorkload{ID: parent, Name: "", Phase: phase, Reason: ""}
+		want := workloads.HeldWorkload{ID: parent, Name: "", Phase: phase}
 
 		held := fixture.refused(ctx, t, mine)
 		if held.Total != 1 || len(held.Workloads) != 1 || held.Workloads[0] != want {

@@ -215,7 +215,7 @@ func workloadList(t *testing.T, socket string, args ...string) (string, string) 
 
 	cmd := new(exec.Cmd)
 	cmd.Path = path
-	cmd.Args = append([]string{path, "--socket", socket, "workload", "list"}, args...)
+	cmd.Args = append([]string{path, "--socket", socket, "workload", listVerb}, args...)
 
 	var stdout, stderr bytes.Buffer
 

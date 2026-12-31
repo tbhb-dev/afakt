@@ -83,6 +83,15 @@ func (r WorkerRecord) ConditionAt(now time.Time, serverVersion string) Condition
 	}
 }
 
+// Worker is a record and whether the worker is ready now.
+type Worker struct {
+	WorkerRecord
+
+	Ready Condition // No column has it. Each read works it out.
+	// Held is what the server has on the worker. Only a view of one worker has it.
+	Held Held
+}
+
 // Report contains the worker's part of its record. An empty reason means ready.
 type Report struct {
 	ID, Name, Version            string
@@ -161,7 +170,6 @@ func (c LabelChange) Check() error {
 type HeldWorkload struct {
 	ID, Name string
 	Phase    WorkloadPhase
-	Reason   string
 }
 
 // Held is what the server still has on a worker. Total counts the workloads.
