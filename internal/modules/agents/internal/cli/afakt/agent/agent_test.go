@@ -6,6 +6,7 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -35,6 +37,8 @@ const (
 	succeeded = `"outcome":"Succeeded","reason":"","exitCode":0`
 	// The words of the commands.
 	group, runWord, resultWord = "agent", "run", "result"
+	// limit is how long a test waits for something that has to happen.
+	limit = 30 * time.Second
 )
 
 // standIn is the two routes of the server.
@@ -246,7 +250,7 @@ func asks(more ...string) []string {
 	return append([]string{group, resultWord}, more...)
 }
 
-// Run prints only the ID, and succeeds while the agent still runs.
+// Without --wait, run prints only the ID, and succeeds while the agent still runs.
 func TestRunPrintsTheID(t *testing.T) {
 	t.Parallel()
 
@@ -470,6 +474,48 @@ func TestRunLongestPrompt(t *testing.T) {
 	}
 }
 
+// With --wait, the ID goes to standard error first, and then each stream of the agent
+// goes to its own stream, as result prints them.
+func TestWaitAndResult(t *testing.T) {
+	t.Parallel()
+
+	const stdout, stderr = "the answer\x1b]52;c;aGk=\a", "a warning\n"
+
+	server := new(standIn)
+	server.read = func(writer http.ResponseWriter, nth int) {
+		switch nth {
+		case 1:
+			running(writer)
+		case 2: // The server can't read the launch once.
+			problem(writer, http.StatusInternalServerError, "Internal")
+		default:
+			ended(writer, succeeded, stdout, stderr)
+		}
+	}
+	address := serve(t, server)
+
+	status, out, errOut := invoke(t, address, "", launch("--wait", "-p", "x")...)
+
+	want := "Launch " + launchID + " was accepted. Waiting for its result.\n" + stderr
+	if status != 0 || out != stdout || errOut != want {
+		t.Errorf("run: status %d, out %q, err %q", status, out, errOut)
+	}
+
+	printedAgain(t, address, stdout, stderr)
+}
+
+// printedAgain checks that result prints the same output, each time.
+func printedAgain(t *testing.T, address, stdout, stderr string) {
+	t.Helper()
+
+	for range 2 {
+		status, out, errOut := invoke(t, address, "", asks(launchID)...)
+		if status != 0 || out != stdout || errOut != stderr {
+			t.Errorf("result: status %d, out %q, err %q", status, out, errOut)
+		}
+	}
+}
+
 // With --json, result prints one object with the whole result.
 func TestResultJSON(t *testing.T) {
 	t.Parallel()
@@ -495,7 +541,7 @@ func TestResultJSON(t *testing.T) {
 	}
 }
 
-// Only a success ends with status 0.
+// Only a success ends with status 0, the same for both commands.
 func TestStatus(t *testing.T) {
 	t.Parallel()
 
@@ -514,7 +560,9 @@ func TestStatus(t *testing.T) {
 			want = 1
 		}
 
-		for _, args := range [][]string{asks(launchID)} {
+		for _, args := range [][]string{
+			launch("--wait", "-p", "x"), asks(launchID),
+		} {
 			status, out, errOut := invoke(t, address, "", args...)
 			said := strings.Contains(errOut, "err\nerror: "+code+": ")
 
@@ -667,7 +715,7 @@ func TestRunUnsure(t *testing.T) {
 		server := new(standIn)
 		server.submit = test.submit
 
-		status, out, errOut := invoke(t, serve(t, server), "", launch("-p", "x")...)
+		status, out, errOut := invoke(t, serve(t, server), "", launch("-p", "x", "--wait")...)
 		submitted, reads := server.counts()
 		commanded := strings.HasSuffix(errOut, "Read its result: "+readIt+"\n")
 
@@ -710,6 +758,104 @@ func TestNoServer(t *testing.T) {
 	}
 }
 
+// shared is a stream that a test reads while a command writes it.
+type shared struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (s *shared) Write(data []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	count, err := s.text.Write(data)
+
+	return count, errors.Join(err)
+}
+
+func (s *shared) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.text.String()
+}
+
+// waiting starts run --wait against a launch that goes on running, and returns once
+// the command has read it.
+func waiting(
+	ctx context.Context, t *testing.T, reading <-chan struct{}, command *cobra.Command,
+) <-chan int {
+	t.Helper()
+
+	done := make(chan int, 1)
+
+	go func() { done <- status(ctx, command) }()
+
+	select {
+	case <-reading:
+	case <-time.After(limit):
+		t.Fatal("no read")
+	}
+
+	return done
+}
+
+// stillRunning is a server whose launch never ends, and says each time that it's read.
+func stillRunning() (*standIn, <-chan struct{}) {
+	reading := make(chan struct{}, 1)
+	server := new(standIn)
+	server.read = func(writer http.ResponseWriter, _ int) {
+		running(writer)
+
+		select {
+		case reading <- struct{}{}:
+		default:
+		}
+	}
+
+	return server, reading
+}
+
+// An interrupt ends only the wait, with status 2, and shows the ID and the command that
+// reads the result. The ID shows while the agent still runs.
+func TestWaitInterrupted(t *testing.T) {
+	t.Parallel()
+
+	ctx, interrupt := context.WithCancelCause(t.Context())
+	defer interrupt(nil)
+
+	var out, errOut shared
+
+	server, reading := stillRunning()
+	command := line{
+		address: serve(t, server), stdin: strings.NewReader(""), out: &out, errOut: &errOut,
+		env: nil,
+	}.root(launch("--wait", "-p", "x"))
+	done := waiting(ctx, t, reading, command)
+
+	if !strings.Contains(errOut.String(), launchID) {
+		t.Errorf("no ID while the agent runs: %q", errOut.String())
+	}
+
+	interrupt(new(cli.CancelError))
+
+	want := "error: interrupted: Stopped waiting. The agent of the launch " + launchID +
+		" may still run. Read its result: " + readIt + "\n"
+
+	select {
+	case status := <-done:
+		if status != 2 || out.String() != "" || !strings.HasSuffix(errOut.String(), want) {
+			t.Errorf("status %d, out %q, err %q", status, out.String(), errOut.String())
+		}
+	case <-time.After(limit):
+		t.Fatal("the command didn't end")
+	}
+
+	if submitted, _ := server.counts(); submitted != 1 {
+		t.Errorf("%d submissions", submitted)
+	}
+}
+
 // An interrupt before the server's answer says that the agent may be running.
 func TestSubmitInterrupted(t *testing.T) {
 	t.Parallel()
@@ -740,5 +886,37 @@ func TestSubmitInterrupted(t *testing.T) {
 		) ||
 		!strings.Contains(errOut.String(), invocation+" workload list") {
 		t.Errorf("out %q, err %q", out.String(), errOut.String())
+	}
+}
+
+// A wait that can't go on fails with the ID, and says that the agent may still run.
+func TestWaitEndsEarly(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		read  func(http.ResponseWriter, int)
+		says  string
+		reads int
+	}{
+		"the server lost the launch": {
+			func(w http.ResponseWriter, _ int) { problem(w, 404, "LaunchNotFound") },
+			"error: launch-not-found: ", 1,
+		},
+		"the server ends": {
+			func(http.ResponseWriter, int) { panic(http.ErrAbortHandler) }, "may still run", 0,
+		},
+	} {
+		server := new(standIn)
+		server.read = test.read
+
+		status, out, errOut := invoke(t, serve(t, server), "", launch("--wait", "-p", "x")...)
+		submitted, reads := server.counts()
+
+		if status != 1 || out != "" || submitted != 1 || test.reads != 0 && reads != test.reads ||
+			!strings.Contains(errOut, test.says) ||
+			!strings.HasSuffix(errOut, "The agent of the launch "+launchID+
+				" may still run. Read its result: "+readIt+"\n") {
+			t.Errorf("%s: status %d, err %q, %d reads", name, status, errOut, reads)
+		}
 	}
 }

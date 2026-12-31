@@ -14,7 +14,8 @@ import (
 	"github.com/creack/pty"
 )
 
-// A terminal shows what it would obey as text, from both streams of the agent.
+// A terminal shows what it would obey as text, from both streams of the agent and with
+// both commands.
 func TestTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -29,7 +30,9 @@ func TestTerminal(t *testing.T) {
 	}
 	address := serve(t, server)
 
-	for _, args := range [][]string{asks(launchID, "--plain")} {
+	for _, args := range [][]string{
+		launch("--wait", "--plain", "-p", "x"), asks(launchID, "--plain"),
+	} {
 		terminal, user, err := pty.Open()
 		if err != nil {
 			t.Fatal(err)

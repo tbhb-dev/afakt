@@ -82,8 +82,8 @@ func NewCmdResult(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "result LAUNCH", "Show how an agent launch ended"
 	cmd.Long = "Read one agent launch from the server. After it has ended, print the agent's " +
-		"standard output on standard output and its standard error on standard error. " +
-		"A terminal shows control characters, control sequences and " +
+		"standard output on standard output and its standard error on standard error, as " +
+		"agent run --wait does. A terminal shows control characters, control sequences and " +
 		"characters that turn the direction of text as text, other than line breaks, tabs " +
 		"and colors. A file or a pipe gets the bytes as they are. With --json, print one " +
 		"object with the whole result.\n\n" +

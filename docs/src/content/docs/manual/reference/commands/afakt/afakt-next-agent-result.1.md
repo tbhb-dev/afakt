@@ -33,7 +33,7 @@ afakt-next --socket PATH agent result LAUNCH
 
 ## Description
 
-The command reads one launch from the server through its Unix socket. Reading doesn't change the launch, so you can do it as often as you like.
+The command reads one launch from the server through its Unix socket, and shows what [`agent run --wait`](afakt-next-agent-run.1.md) shows. Reading doesn't change the launch, so you can do it as often as you like.
 
 Until the launch ends, standard output gets nothing. An error says that the agent hasn't finished, with status 1. The message is the same while the launch still waits for a worker, because the server's answer doesn't distinguish the two.
 
