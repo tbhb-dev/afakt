@@ -19,6 +19,9 @@ properties:
     minItems: 1
     maxItems: 1
     items: {$ref: ./WorkloadContainer.yaml}
+  workspace:
+    description: Where the files at /workspace come from. Without it, the workspace starts empty.
+    $ref: ./WorkloadWorkspace.yaml
   llmProfile:
     description: 'The name of an existing LLM profile, in the form PROVIDER:NAME.'
     type: string

@@ -25,6 +25,8 @@ type Receipt struct {
 	// Command is the argument vector of the start's main process.
 	Command    []string
 	LLMProfile string
+	// Workspace is where the workspace's files come from. Nil starts empty.
+	Workspace *JobWorkspace
 }
 
 // Disposition is what stands for a start that has ended.

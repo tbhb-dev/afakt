@@ -25,6 +25,11 @@ var (
 type Claims interface {
 	// Credentials returns the credentials of the claimed start's workload.
 	Credentials(ctx context.Context, claim workloads.Claim) ([]workloads.Credential, error)
+	// RecordWorkspace keeps what the workspace of the claimed start's workload
+	// started with. The first answer stays.
+	RecordWorkspace(
+		ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
+	) error
 }
 
 // Deps is what the handler calls.
@@ -63,7 +68,8 @@ func (h *Handler) RegisterHTTP(mux *http.ServeMux) {
 	})
 }
 
-// undecoded answers a request whose parameters or body don't decode.
+// undecoded answers a request whose parameters or body don't decode. The answer
+// of each route has the same form.
 func (h *Handler) undecoded(writer http.ResponseWriter, request *http.Request, _ error) {
 	var none workloads.Claim
 
@@ -113,7 +119,7 @@ func (h *Handler) refuse(
 		attrs = append(attrs, "error", why.cause)
 	}
 
-	h.log.WarnContext(ctx, "refused a supervisor's request for credentials", attrs...)
+	h.log.WarnContext(ctx, "refused a supervisor's request about a start", attrs...)
 
 	return GetStartCredentialsdefaultApplicationProblemPlusJSONResponse{
 		StatusCode: why.status,

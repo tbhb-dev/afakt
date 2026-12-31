@@ -6,6 +6,7 @@
 package workload
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -24,6 +25,24 @@ type FieldError = common.FieldError
 
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
+
+// StartWorkspace What the workspace of a claimed start's workload started with, and who holds the claim.
+type StartWorkspace struct {
+	// Branch The branch that the workspace is on. It's missing with a detached HEAD.
+	Branch *string `json:"branch,omitempty"`
+
+	// Commit The whole ID of the commit in the workspace.
+	Commit string `json:"commit"`
+
+	// Id The worker's permanent ID.
+	Id string `json:"id"`
+
+	// Reservation The number of the claimed reservation.
+	Reservation int `json:"reservation"`
+
+	// Run The run of the worker's program that claimed.
+	Run int `json:"run"`
+}
 
 // Reservation defines model for Reservation.
 type Reservation = int
@@ -51,6 +70,9 @@ type GetStartCredentialsParams struct {
 	// Reservation The number of the reservation.
 	Reservation Reservation `form:"reservation" json:"reservation"`
 }
+
+// RecordStartWorkspaceJSONRequestBody defines body for RecordStartWorkspace for application/json ContentType.
+type RecordStartWorkspaceJSONRequestBody = StartWorkspace
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -132,6 +154,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/starts/{id}/credentials (the `GetStartCredentials` operationId).
 	GetStartCredentials(ctx context.Context, id StartID, params *GetStartCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecordStartWorkspaceWithBody Record what the workspace of a claimed start's workload started with.
+	//
+	// The supervisor of a claimed start says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later start changes nothing. The values are the guest's claim.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/starts/{id}/workspace (the `RecordStartWorkspace` operationId).
+	RecordStartWorkspaceWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecordStartWorkspace Record what the workspace of a claimed start's workload started with.
+	//
+	// The supervisor of a claimed start says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later start changes nothing. The values are the guest's claim.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/starts/{id}/workspace (the `RecordStartWorkspace` operationId).
+	RecordStartWorkspace(ctx context.Context, id StartID, body RecordStartWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetStartCredentials Get the credentials for a claimed start's workload.
@@ -141,6 +181,44 @@ type ClientInterface interface {
 // Corresponds with GET /v1/starts/{id}/credentials (the `GetStartCredentials` operationId).
 func (c *Client) GetStartCredentials(ctx context.Context, id StartID, params *GetStartCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetStartCredentialsRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecordStartWorkspaceWithBody Record what the workspace of a claimed start's workload started with.
+//
+// The supervisor of a claimed start says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later start changes nothing. The values are the guest's claim.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/starts/{id}/workspace (the `RecordStartWorkspace` operationId).
+func (c *Client) RecordStartWorkspaceWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecordStartWorkspaceRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecordStartWorkspace Record what the workspace of a claimed start's workload started with.
+//
+// The supervisor of a claimed start says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later start changes nothing. The values are the guest's claim.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/starts/{id}/workspace (the `RecordStartWorkspace` operationId).
+func (c *Client) RecordStartWorkspace(ctx context.Context, id StartID, body RecordStartWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecordStartWorkspaceRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +302,53 @@ func NewGetStartCredentialsRequest(server string, id StartID, params *GetStartCr
 	return req, nil
 }
 
+// NewRecordStartWorkspaceRequest calls the generic RecordStartWorkspace builder with application/json body
+func NewRecordStartWorkspaceRequest(server string, id StartID, body RecordStartWorkspaceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRecordStartWorkspaceRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewRecordStartWorkspaceRequestWithBody constructs an http.Request for the RecordStartWorkspace method, with any body, and a specified content type
+func NewRecordStartWorkspaceRequestWithBody(server string, id StartID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/starts/" + pathParam0 + "/workspace"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -276,6 +401,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/starts/{id}/credentials (the `GetStartCredentials` operationId).
 	GetStartCredentialsWithResponse(ctx context.Context, id StartID, params *GetStartCredentialsParams, reqEditors ...RequestEditorFn) (*GetStartCredentialsResponse, error)
+
+	// RecordStartWorkspaceWithBodyWithResponse Record what the workspace of a claimed start's workload started with.
+	//
+	// The supervisor of a claimed start says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later start changes nothing. The values are the guest's claim.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/starts/{id}/workspace (the `RecordStartWorkspace` operationId).
+	RecordStartWorkspaceWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecordStartWorkspaceResponse, error)
+
+	// RecordStartWorkspaceWithResponse Record what the workspace of a claimed start's workload started with.
+	//
+	// The supervisor of a claimed start says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later start changes nothing. The values are the guest's claim.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/starts/{id}/workspace (the `RecordStartWorkspace` operationId).
+	RecordStartWorkspaceWithResponse(ctx context.Context, id StartID, body RecordStartWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*RecordStartWorkspaceResponse, error)
 }
 
 // GetStartCredentialsResponse200Headers the declared response headers of an HTTP 200 response for GetStartCredentials
@@ -368,6 +511,75 @@ func (r GetStartCredentialsResponse) ContentType() string {
 	return ""
 }
 
+type RecordStartWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RecordStartWorkspaceResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RecordStartWorkspaceResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RecordStartWorkspaceResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RecordStartWorkspaceResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RecordStartWorkspaceResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RecordStartWorkspaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RecordStartWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RecordStartWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RecordStartWorkspaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetStartCredentialsWithResponse Get the credentials for a claimed start's workload.
 //
 // Returns the credentials for the workload of a claimed start to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
@@ -381,6 +593,36 @@ func (c *ClientWithResponses) GetStartCredentialsWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseGetStartCredentialsResponse(rsp)
+}
+
+// RecordStartWorkspaceWithBodyWithResponse Record what the workspace of a claimed start's workload started with.
+//
+// The supervisor of a claimed start says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later start changes nothing. The values are the guest's claim.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/starts/{id}/workspace (the `RecordStartWorkspace` operationId).
+func (c *ClientWithResponses) RecordStartWorkspaceWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecordStartWorkspaceResponse, error) {
+	rsp, err := c.RecordStartWorkspaceWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecordStartWorkspaceResponse(rsp)
+}
+
+// RecordStartWorkspaceWithResponse Record what the workspace of a claimed start's workload started with.
+//
+// The supervisor of a claimed start says which commit its guest checked out in the workspace, and the branch if there is one. The server keeps the first answer for the workload, so a later start changes nothing. The values are the guest's claim.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/starts/{id}/workspace (the `RecordStartWorkspace` operationId).
+func (c *ClientWithResponses) RecordStartWorkspaceWithResponse(ctx context.Context, id StartID, body RecordStartWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*RecordStartWorkspaceResponse, error) {
+	rsp, err := c.RecordStartWorkspace(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecordStartWorkspaceResponse(rsp)
 }
 
 // ParseGetStartCredentialsResponse parses an HTTP response from a GetStartCredentialsWithResponse call
@@ -462,6 +704,66 @@ func ParseGetStartCredentialsResponse(rsp *http.Response) (*GetStartCredentialsR
 			headers.CacheControl = value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRecordStartWorkspaceResponse parses an HTTP response from a RecordStartWorkspaceWithResponse call
+func ParseRecordStartWorkspaceResponse(rsp *http.Response) (*RecordStartWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RecordStartWorkspaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 503:
+		// Content-type (text/plain) unsupported
+
 	}
 
 	return response, nil

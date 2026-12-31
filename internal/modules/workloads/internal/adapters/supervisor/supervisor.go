@@ -232,9 +232,9 @@ func createAndStart(
 
 	create := container(start, certificate, github)
 
-	_, err = guest.CreateContainerWithResponse(ctx, create)
+	err = createContainer(ctx, guest, start, create)
 	if err != nil {
-		return fmt.Errorf("create the claimed start's container: %w", err)
+		return err
 	}
 
 	if start.SignedIn != nil {
@@ -261,6 +261,25 @@ func createAndStart(
 
 	if start.Ran != nil {
 		start.Ran()
+	}
+
+	return nil
+}
+
+// createContainer creates the claimed start's container, which mounts the
+// workspace, so the workspace gets its files first.
+func createContainer(
+	ctx context.Context, guest *guestclient.Session, start vmprovider.Boot,
+	create guestclient.ContainerCreate,
+) error {
+	err := hydrate(ctx, guest, start, create)
+	if err != nil {
+		return err
+	}
+
+	_, err = guest.CreateContainerWithResponse(ctx, create)
+	if err != nil {
+		return fmt.Errorf("create the claimed start's container: %w", err)
 	}
 
 	return nil

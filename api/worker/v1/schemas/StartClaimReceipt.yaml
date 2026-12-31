@@ -40,6 +40,9 @@ properties:
   command:
     $ref: ../../../workloads/v1/schemas/WorkloadCommand.yaml
     description: The program and its arguments, without a shell or PID 1 wrapper. Empty runs the image's own command.
+  workspace:
+    $ref: ../../../workloads/v1/schemas/WorkloadWorkspace.yaml
+    description: Where the workspace's files come from. Missing if it starts empty.
   llmProfile:
     description: The LLM profile for this start, as PROVIDER:NAME. Missing if the start has none.
     type: string

@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: recordStartWorkspace
+  summary: Record what the workspace of a claimed start's workload started with.
+  description: >-
+    The supervisor of a claimed start says which commit its guest checked out in the workspace, and the branch if there
+    is one. The server keeps the first answer for the workload, so a later start changes nothing. The values are the
+    guest's claim.
+  parameters:
+    - {$ref: ../parameters/StartID.yaml}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: ../schemas/StartWorkspace.yaml}
+  responses:
+    '204':
+      description: The server has the record.
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        InvalidRequest: the start ID, worker ID, run, reservation, commit, or branch is missing or malformed.
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such start.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        WorkspaceNotAccepted: this worker and run don't hold this start's claim with this reservation, or the start has
+        ended or has a stop.
+    '503':
+      description: 'DatabaseUnavailable or Cancelled.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}

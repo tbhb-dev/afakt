@@ -179,6 +179,9 @@ type StartClaimReceipt struct {
 
 	// Stopped Whether somebody has stopped the start. The answer to a report says how.
 	Stopped bool `json:"stopped"`
+
+	// Workspace Where the workspace's files come from. Missing if it starts empty.
+	Workspace *WorkloadWorkspace `json:"workspace,omitempty"`
 }
 
 // StartClaimRequest A worker claims a reserved start. Only the receipt lets it boot.
@@ -477,6 +480,12 @@ type WorkloadOutputAnswer struct {
 
 // WorkloadResources The size of the virtual machine.
 type WorkloadResources = workloads.WorkloadResources
+
+// WorkloadWorkspace Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+type WorkloadWorkspace = workloads.WorkloadWorkspace
+
+// WorkloadWorkspaceGit A repository that the guest clones into the empty workspace, before the first container of the first start. A later start leaves the files alone.
+type WorkloadWorkspaceGit = workloads.WorkloadWorkspaceGit
 
 // Reservation defines model for Reservation.
 type Reservation = int

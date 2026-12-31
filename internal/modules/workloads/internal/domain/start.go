@@ -47,6 +47,7 @@ func (s StartRecord) Receipt() workloads.Receipt {
 		Stopped:    !s.StopRequestedAt.IsZero(),
 		Command:    nil,
 		LLMProfile: "",
+		Workspace:  nil,
 	}
 }
 

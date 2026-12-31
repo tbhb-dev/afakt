@@ -14,6 +14,7 @@ go_library(
         "proxy.go",
         "session.go",
         "supervisor.go",
+        "workspace.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/supervisor",
     visibility = ["//internal/modules/workloads:__subpackages__"],

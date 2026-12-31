@@ -163,6 +163,7 @@ func (s *workerServer) claimStart(req workerhttp.ClaimStartRequestObject) (any, 
 			Stopped:    false,
 			Command:    workloads.WorkloadCommand{"make", "test"},
 			LlmProfile: profile,
+			Workspace:  nil,
 		},
 	}, nil
 }

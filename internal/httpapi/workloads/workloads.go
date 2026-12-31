@@ -244,6 +244,11 @@ func invalid() error {
 // failure answers an error of the module. An error without an answer here is a
 // failure of the server.
 func failure(err error) error {
+	answer := badField(err)
+	if answer != nil {
+		return answer
+	}
+
 	for _, known := range []struct {
 		err          error
 		status       int
@@ -284,6 +289,7 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 			VCPUs: spec.Resources.Vcpus, Memory: spec.Resources.Memory,
 		},
 		Containers: nil, LLMProfile: "", Credentials: nil,
+		Workspace: workspaceOf(spec.Workspace),
 	}
 	if spec.LlmProfile != nil {
 		job.LLMProfile = *spec.LlmProfile
@@ -323,6 +329,7 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	view.Id, view.FirstStartID = record.ID, record.FirstStartID
 	view.Name, view.Reason = optional(record.Name), optional(apiwire.Code(record.Reason))
 	view.State = api.WorkloadState(apiwire.Code(string(record.State)))
+	view.Status, view.Spec.Workspace = statusView(record), workspaceView(job.Workspace)
 	view.Spec.Type = api.WorkloadSpecType(apiwire.Code(job.Type))
 	view.Spec.Resources = api.WorkloadResources{
 		Vcpus: job.Resources.VCPUs, Memory: job.Resources.Memory,

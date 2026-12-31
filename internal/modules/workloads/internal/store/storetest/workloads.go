@@ -219,6 +219,7 @@ func finishWorkload(t *testing.T, store *Server, database *sql.DB, first string)
 		WorkerID:               workerPrefix + "7",
 		State:                  workloads.WorkloadTerminated,
 		Reason:                 "",
+		Workspace:              workloads.WorkspaceStatus{Commit: "", Branch: ""},
 		TerminationRequestedAt: start.Add(requested),
 		TerminatedAt:           start.Add(ended),
 		EndedAt:                start.Add(ended),

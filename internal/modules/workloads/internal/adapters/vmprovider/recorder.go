@@ -130,9 +130,34 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		Stopped:    received.Stopped,
 		Command:    received.Command,
 		LLMProfile: received.LLMProfile,
+		Workspace:  received.Workspace,
 	}
 
 	return claim, receipt, nil
+}
+
+// fail stores why the start can't run, before any command may have run. A
+// reason that's there already stays.
+func (r *recorder) fail(reason string) error {
+	if r == nil {
+		return nil
+	}
+
+	return writeFirst(r.writer, r.dir, causeRecord, caused{
+		ManagedStart: r.boot.ManagedStart, Reason: reason, At: r.now().UTC().Round(0),
+		Grace: workloads.DefaultTerminationGrace,
+	})
+}
+
+// startFailed stores the reason of a start whose workspace didn't get its files,
+// so that it ends with that reason.
+func (r *recorder) startFailed(failure error) error {
+	refused, found := errors.AsType[*workloads.WorkspaceError](failure)
+	if !found {
+		return nil
+	}
+
+	return r.fail(refused.Reason)
 }
 
 // ending is when the main process ended, and whether its worker had gone by then.

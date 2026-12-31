@@ -129,7 +129,19 @@ func readReceipt(wire worker.StartClaimReceipt) (workloads.Receipt, error) {
 		Control: int64(wire.Control), Run: int64(wire.Run), ClaimedAt: claimed,
 		Deadline: deadline, ExpiresAt: expires, Stopped: wire.Stopped,
 		Command: wire.Command, LLMProfile: value(wire.LlmProfile),
+		Workspace: readWorkspace(wire.Workspace),
 	}, nil
+}
+
+func readWorkspace(wire *worker.WorkloadWorkspace) *workloads.JobWorkspace {
+	if wire == nil {
+		return nil
+	}
+
+	return &workloads.JobWorkspace{Git: &workloads.JobGit{
+		Repository: wire.Git.Repository, Ref: value(wire.Git.Ref), Branch: value(wire.Git.Branch),
+		CreateBranch: wire.Git.CreateBranch != nil && *wire.Git.CreateBranch,
+	}}
 }
 
 func value(text *string) string {

@@ -299,6 +299,7 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 				},
 			},
 		}),
+		Workspace: nil,
 	}
 
 	created, err := client.CreateWorkloadWithResponse(t.Context(), spec)

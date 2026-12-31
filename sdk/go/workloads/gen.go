@@ -219,6 +219,9 @@ type Workload struct {
 
 	// State The current state. Only Terminated and Lost are final.
 	State WorkloadState `json:"state"`
+
+	// Status What the server has learned since it created the workload.
+	Status *WorkloadStatus `json:"status,omitempty"`
 }
 
 // WorkloadState The current state. Only Terminated and Lost are final.
@@ -303,6 +306,9 @@ type WorkloadSpec struct {
 
 	// Type The purpose of the workload.
 	Type WorkloadSpecType `json:"type"`
+
+	// Workspace Where the files at /workspace come from. Without it, the workspace starts empty.
+	Workspace *WorkloadWorkspace `json:"workspace,omitempty"`
 }
 
 // WorkloadSpecType The purpose of the workload.
@@ -410,6 +416,12 @@ type WorkloadStartRefusal struct {
 	WorkerName string `json:"workerName"`
 }
 
+// WorkloadStatus What the server has learned about the workload since it created it.
+type WorkloadStatus struct {
+	// Workspace What the workspace started with.
+	Workspace *WorkloadWorkspaceStatus `json:"workspace,omitempty"`
+}
+
 // WorkloadStopRequest How a start stops.
 type WorkloadStopRequest struct {
 	// TerminationGrace The time between TERM and KILL, in whole seconds from 0s to 60s. Without it, 10s.
@@ -433,6 +445,36 @@ type WorkloadSummary struct {
 
 // WorkloadSummaryPhase Whether the workload is waiting for its main process, active, or finished.
 type WorkloadSummaryPhase string
+
+// WorkloadWorkspace Where the files of the workspace at /workspace come from. Without it, the workspace starts empty.
+type WorkloadWorkspace struct {
+	// Git A clone of a repository over HTTPS.
+	Git WorkloadWorkspaceGit `json:"git"`
+}
+
+// WorkloadWorkspaceGit A repository that the guest clones into the empty workspace, before the first container of the first start. A later start leaves the files alone.
+type WorkloadWorkspaceGit struct {
+	// Branch The branch to work on. If the repository has it, ref doesn't matter.
+	Branch *string `json:"branch,omitempty"`
+
+	// CreateBranch Create branch at ref, if the repository doesn't have it. It needs branch.
+	CreateBranch *bool `json:"createBranch,omitempty"`
+
+	// Ref A branch, a tag, or the whole ID of a commit. Without it, the default branch of the repository.
+	Ref *string `json:"ref,omitempty"`
+
+	// Repository The address, with https. It has no user name, password, query, or fragment.
+	Repository string `json:"repository"`
+}
+
+// WorkloadWorkspaceStatus The start of a workspace from a repository: the commit, and the branch if there is one.
+type WorkloadWorkspaceStatus struct {
+	// Branch The branch that the workspace started on. It's missing with a detached HEAD.
+	Branch *string `json:"branch,omitempty"`
+
+	// Commit The whole ID of the commit that the workspace started with.
+	Commit string `json:"commit"`
+}
 
 // StartID defines model for StartID.
 type StartID = string

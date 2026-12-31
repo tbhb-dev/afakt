@@ -49,7 +49,7 @@ func createRequest(name string) workloads.CreateWorkloadRequest {
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
 				Command: []string{"claude", "--print", "hello"},
 			}},
-			LLMProfile: "claude-code:primary", Credentials: nil,
+			LLMProfile: "claude-code:primary", Credentials: nil, Workspace: nil,
 		},
 	}
 }

@@ -82,17 +82,18 @@ func standingAnswer(
 		return answer, nil
 	}
 
-	var profile struct {
-		LLMProfile string `json:"llmProfile"`
+	var spec struct {
+		LLMProfile string                  `json:"llmProfile"`
+		Workspace  *workloads.JobWorkspace `json:"workspace"`
 	}
 
 	receipt := start.Receipt()
 	if json.Unmarshal([]byte(start.Command), &receipt.Command) != nil ||
-		json.Unmarshal([]byte(workload.Spec), &profile) != nil {
+		json.Unmarshal([]byte(workload.Spec), &spec) != nil {
 		return answer, errClaimSpec
 	}
 
-	receipt.LLMProfile = profile.LLMProfile
+	receipt.LLMProfile, receipt.Workspace = spec.LLMProfile, spec.Workspace
 	if workload.TTL > 0 {
 		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL).UTC()
 	}
@@ -102,7 +103,24 @@ func standingAnswer(
 	return answer, nil
 }
 
-var errClaimSpec = errors.New("the stored workload command or LLM profile is invalid")
+var errClaimSpec = errors.New("the stored workload command or spec is invalid")
+
+// RecordWorkspace keeps what the workspace of a claimed start's workload started
+// with. The first answer stays, so a later start changes nothing.
+func (c Claims) RecordWorkspace(
+	ctx context.Context, claim workloads.Claim, status workloads.WorkspaceStatus,
+) error {
+	return c.held(ctx, domain.CredentialsMessage, claim, func(
+		ctx context.Context, _ domain.WorkerRow, workload workloads.WorkloadRecord,
+		_ domain.StartRecord,
+	) error {
+		if workload.Workspace.Commit != "" {
+			return nil
+		}
+
+		return errors.Join(c.store.SaveWorkspace(ctx, workload.ID, status))
+	})
+}
 
 // newClaim stores a claim: the run, the control number, the time, the deadline
 // and the workload's first claim.

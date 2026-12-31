@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -258,7 +259,8 @@ func (p Provider) Received(start workloads.Folder, answer workloads.ClaimAnswer)
 	}
 
 	if !stored.Deadline.Equal(record.Deadline) || !stored.ExpiresAt.Equal(record.ExpiresAt) ||
-		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) {
+		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) ||
+		!reflect.DeepEqual(stored.Workspace, record.Workspace) {
 		return fmt.Errorf("folder %s: %w", start.Dir, errOtherReceipt)
 	}
 
@@ -291,6 +293,7 @@ func claimedOf(start ManagedStart, answer workloads.ClaimAnswer) (claimed, strin
 	record.Deadline = receipt.Deadline.UTC().Round(0)
 	record.ExpiresAt = receipt.ExpiresAt.UTC().Round(0)
 	record.Command, record.LLMProfile = receipt.Command, receipt.LLMProfile
+	record.Workspace = receipt.Workspace
 
 	if receipt.Stopped {
 		return record, workloads.StoppedReason

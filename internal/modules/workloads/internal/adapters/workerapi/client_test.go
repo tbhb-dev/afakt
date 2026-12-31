@@ -189,7 +189,8 @@ func TestClaim(t *testing.T) {
 			writer,
 			`{"receipt":{"control":6,"run":1,"claimedAt":"`+stamp+`","deadline":"`+stamp+`",
 			"expiresAt":"`+stamp+`","command":["printf","worker ready"],"llmProfile":"claude-code:primary",
-			"stopped":true}}`,
+			"workspace":{"git":{"repository":"https://example.test/widgets.git","ref":"v1",
+			"branch":"agent/fix","createBranch":true}},"stopped":true}}`,
 		)
 	})
 
@@ -198,6 +199,10 @@ func TestClaim(t *testing.T) {
 		Receipt: workloads.Receipt{
 			Control: 6, Run: 1, ClaimedAt: at, Deadline: at, ExpiresAt: at, Stopped: true,
 			Command: []string{"printf", "worker ready"}, LLMProfile: "claude-code:primary",
+			Workspace: &workloads.JobWorkspace{Git: &workloads.JobGit{
+				Repository: "https://example.test/widgets.git", Ref: "v1", Branch: "agent/fix",
+				CreateBranch: true,
+			}},
 		},
 		Ended: nil,
 	}
