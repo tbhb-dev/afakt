@@ -223,21 +223,21 @@ func containerCreate(
 		args = *params.Args
 	}
 
-	for _, entry := range value(params.ImageEnv) {
-		imageEnv = append(imageEnv, string(entry))
+	if params.ImageEnv != nil {
+		imageEnv = *params.ImageEnv
 	}
 
-	for _, entry := range value(params.Env) {
-		env = append(env, string(entry))
+	if params.Env != nil {
+		env = *params.Env
 	}
 
 	var workingDir string
 	if params.WorkingDir != nil {
-		workingDir = string(*params.WorkingDir)
+		workingDir = *params.WorkingDir
 	}
 
 	return workloads.GuestContainer{
-		Name: string(params.Name), Disk: params.Disk, Digest: string(params.Digest), Names: names,
+		Name: params.Name, Disk: params.Disk, Digest: params.Digest, Names: names,
 		Hold: false, Args: args, WorkingDir: workingDir, ImageEnv: imageEnv, Env: env,
 		User: params.User, TTY: false, Stdin: false,
 		Security: workloads.GuestSecurity{
@@ -245,14 +245,6 @@ func containerCreate(
 		},
 		CACertificate: "",
 	}, nil
-}
-
-func value[T any](list *[]T) []T {
-	if list == nil {
-		return nil
-	}
-
-	return *list
 }
 
 // checkImageConfig refuses an image whose user the current guest can't apply, so

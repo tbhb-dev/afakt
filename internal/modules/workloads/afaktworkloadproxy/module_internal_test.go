@@ -581,7 +581,8 @@ func TestOrdersEndWithoutAGuest(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 
-	if _, open := <-containers.Messages(); open {
+	_, open := <-containers.Messages()
+	if open {
 		t.Error("the messages are still open")
 	}
 

@@ -274,11 +274,14 @@ func cut(text string, limit int) string {
 	return strings.ToValidUTF8(text[:min(len(text), limit)], "")
 }
 
-func answer[T api.Health | api.Saved | api.Refusal](
-	writer http.ResponseWriter, status int, body T,
-) {
+func answer(writer http.ResponseWriter, status int, body any) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		data = nil // The supervisor refuses an answer without its body.
+	}
+
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
 
-	_ = json.MarshalWrite(writer, body) // The supervisor is gone, and there's nobody to tell.
+	_, _ = writer.Write(data) // The supervisor is gone, and there's nobody to tell.
 }

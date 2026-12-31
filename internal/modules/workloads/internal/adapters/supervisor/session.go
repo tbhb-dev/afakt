@@ -274,6 +274,10 @@ func (s *session) follow(
 	}
 
 	s.err = state.run(ctx, received)
+	if !state.closed && ctx.Err() == nil {
+		logLine(state.log, "main output is incomplete: it broke off before its end")
+	}
+
 	state.closeOutput()
 	// An exit that's known counts, however the proxy ended.
 	state.report()
@@ -319,14 +323,8 @@ func (f *follower) run(ctx context.Context, received *inbox) error {
 // take acts on one message.
 func (f *follower) take(said workloads.ProxyMessage) error {
 	switch said.Kind {
-	case workloads.ProxyOutput:
-		if !f.closed {
-			f.output.write(said.Stream, said.Data)
-		}
-	case workloads.ProxyOutputGap:
-		if !f.closed {
-			f.output.missed = true
-		}
+	case workloads.ProxyOutput, workloads.ProxyOutputGap:
+		f.keep(said)
 	case workloads.ProxyOutputEnd:
 		if said.Problem != "" && !f.closed {
 			// The text can have the guest's words.
@@ -344,6 +342,17 @@ func (f *follower) take(said workloads.ProxyMessage) error {
 	}
 
 	return nil
+}
+
+// keep writes a piece of output, or notes that some is missing, while the files are open.
+func (f *follower) keep(said workloads.ProxyMessage) {
+	switch {
+	case f.closed:
+	case said.Kind == workloads.ProxyOutputGap:
+		f.output.missed = true
+	default:
+		f.output.write(said.Stream, said.Data)
+	}
 }
 
 func (f *follower) end(said workloads.ProxyMessage) error {
@@ -375,7 +384,7 @@ func (f *follower) lost(ctx context.Context, why error) error {
 	case f.code != nil:
 		return nil
 	case ctx.Err() != nil:
-		return context.Cause(ctx)
+		return fmt.Errorf("%w", context.Cause(ctx))
 	default:
 		return fmt.Errorf("%w: %w", errExit, why)
 	}

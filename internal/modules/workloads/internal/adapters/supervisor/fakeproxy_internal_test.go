@@ -103,7 +103,13 @@ func (b broken) start(writer http.ResponseWriter, _ *http.Request) {
 	close(b.started)
 }
 
-func (b broken) health(writer http.ResponseWriter, _ *http.Request) {
+func (b broken) health(writer http.ResponseWriter, request *http.Request) {
+	if b.how == "health-hangs" {
+		<-request.Context().Done()
+
+		return
+	}
+
 	answer := brokenAnswers()[b.how]
 	writer.WriteHeader(answer.status)
 	_, _ = io.WriteString(writer, answer.body)
@@ -309,6 +315,27 @@ func TestABadAnswerEndsTheInstance(t *testing.T) {
 				t.Fatalf("the session ended with %v", session.Err())
 			}
 		})
+	}
+}
+
+// Liveness: an order that the proxy never answers ends at the supervisor's own limit, and the session goes on.
+func TestAnOrderWithoutAnAnswerEnds(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newBrokenWorld(t, "health-hangs")
+
+	session, err := fixture.supervisor.Supervise(ctx, fixture.start(ctx, http.StatusOK))
+	if err != nil || session == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(session.Close)
+
+	_, err = session.Health(ctx, guestv1.HealthParams{UnderscoreMeta: nil})
+	if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil || session.Err() != nil {
+		t.Errorf("the order got %v", err)
 	}
 }
 

@@ -159,6 +159,7 @@ func run(sent []workloads.ProxyMessage, why error) followed {
 			got.exits = append(got.exits, code)
 		},
 	}
+
 	received := &inbox{messages: make(chan workloads.ProxyMessage, len(sent)), err: why}
 	for _, message := range sent {
 		received.messages <- message
@@ -209,29 +210,7 @@ func TestTheExitIsReportedOnceAfterTheOutput(t *testing.T) {
 
 // judge says which property what a follower did with sent breaks, or nothing.
 func judge(sent []workloads.ProxyMessage, got followed) string {
-	ends, signIns := 0, 0
-	first := -1
-
-	var want []int
-
-	for at, message := range sent {
-		switch message.Kind {
-		case workloads.ProxyExited:
-			ends++
-		case workloads.ProxySignedIn:
-			signIns++
-		default:
-			continue
-		}
-
-		if first < 0 {
-			first = at
-
-			if message.Code != nil {
-				want = []int{*message.Code}
-			}
-		}
-	}
+	want, mustFail := expected(sent)
 
 	printed := got.log
 	if got.failed != nil {
@@ -243,13 +222,26 @@ func judge(sent []workloads.ProxyMessage, got followed) string {
 		return fmt.Sprintf("reported %v, want %v", got.exits, want)
 	case got.reportedTooEarly:
 		return "reported the exit before the output's end"
-	case (signIns > 0 || ends > 1 || len(want) == 0) && got.failed == nil:
+	case mustFail && got.failed == nil:
 		return "the session didn't fail"
 	case strings.Contains(printed, "\x1b") || strings.Contains(printed, "forged\nline"):
 		return "the guest's words are as they are: " + printed
 	default:
 		return ""
 	}
+}
+
+// expected is the exit that sent has to lead to, and whether the session has to fail.
+func expected(sent []workloads.ProxyMessage) ([]int, bool) {
+	ends := slices.DeleteFunc(slices.Clone(sent), func(message workloads.ProxyMessage) bool {
+		return message.Kind != workloads.ProxyExited && message.Kind != workloads.ProxySignedIn
+	})
+
+	if len(ends) == 0 || ends[0].Code == nil {
+		return nil, true
+	}
+
+	return []int{*ends[0].Code}, len(ends) > 1
 }
 
 // Safety: messages that stop for a broken rule fail the session, also after the exit, which stays reported.

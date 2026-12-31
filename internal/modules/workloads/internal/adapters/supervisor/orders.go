@@ -21,6 +21,16 @@ import (
 // maxAnswer is the most bytes of the proxy's answer to an order: a refusal with each byte of its text escaped.
 const maxAnswer = 16 << 10
 
+// The most time that the supervisor gives each order. Each is a little over the proxy's own limit on the guest, so
+// that the proxy's answer comes first.
+const (
+	createLimit = time.Hour + time.Minute // The call waits for a paused guest.
+	startLimit  = 2 * time.Minute
+	signalLimit = 8 * time.Second
+	healthLimit = 4 * time.Second
+	saveLimit   = 75 * time.Second // A save of 10 s, and the longest grace period of 60 s.
+)
+
 var errDialed = errors.New("the workload proxy has one connection")
 
 // orders gives the workload proxy the supervisor's orders, on the socket pair that only the two have.
@@ -40,9 +50,7 @@ func openOrders(ctx context.Context, conn net.Conn) (*orders, error) {
 	accepted := make(chan net.Conn, 1)
 	accepted <- conn
 
-	dialer := new(
-		http.Transport,
-	) //nolint:forbidigo // Faults can't start HTTP/2 on an inherited socket.
+	dialer := new(http.Transport) //nolint:forbidigo // It dials nothing, so no fault can apply.
 	dialer.Protocols, dialer.DisableCompression = &protocols, true
 	dialer.DialContext = func(context.Context, string, string) (net.Conn, error) {
 		select {
@@ -70,7 +78,14 @@ func openOrders(ctx context.Context, conn net.Conn) (*orders, error) {
 type doer struct{ conn *http.ClientConn }
 
 // Do sends the request.
-func (d doer) Do(request *http.Request) (*http.Response, error) { return d.conn.RoundTrip(request) }
+func (d doer) Do(request *http.Request) (*http.Response, error) {
+	response, err := d.conn.RoundTrip(request)
+	if err != nil {
+		return nil, fmt.Errorf("to the workload proxy: %w", err)
+	}
+
+	return response, nil
+}
 
 func (o *orders) close() { _ = o.conn.Close() }
 
@@ -103,10 +118,16 @@ func lost(ctx context.Context, err error) error {
 	return fmt.Errorf("%w: %w", control.ErrGuestLost, err)
 }
 
-// answer reads the proxy's answer to an order. into is nil for an order whose answer has no body.
-func (o *orders) answer(
-	ctx context.Context, response *http.Response, err error, into any,
-) error {
+// sending sends one order.
+type sending func(context.Context) (*http.Response, error)
+
+// give gives the proxy one order, within limit, and reads its answer. into is nil for an order whose answer has no
+// body.
+func (o *orders) give(ctx context.Context, limit time.Duration, into any, send sending) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+
+	response, err := send(ctx)
 	if err != nil || response == nil {
 		return lost(ctx, err)
 	}
@@ -118,32 +139,45 @@ func (o *orders) answer(
 		return lost(ctx, err)
 	}
 
-	broken := errOversized
+	if len(body) > maxAnswer {
+		return o.breaks(errOversized)
+	}
 
-	if len(body) <= maxAnswer {
-		broken = errUnknown
+	return o.judge(response.StatusCode, body, into)
+}
 
-		switch {
-		case response.StatusCode == http.StatusNoContent && into == nil:
-			return nil
-		case response.StatusCode == http.StatusOK && into != nil:
-			if json.Unmarshal(body, into, json.RejectUnknownMembers(true)) == nil {
-				return nil
-			}
-		case response.StatusCode == http.StatusBadGateway:
-			refused, ok := refusal(body)
-			if ok {
-				return refused
-			}
+// judge is what an answer of the proxy says about its order.
+func (o *orders) judge(status int, body []byte, into any) error {
+	switch {
+	case status == http.StatusNoContent && into == nil:
+		return nil
+	case status == http.StatusOK && into != nil && decodes(body, into):
+		return nil
+	case status == http.StatusBadGateway:
+		var said api.Refusal
+
+		if decodes(body, &said) && said.Kind.Valid() &&
+			len(said.Reason) <= workloads.MaxProxyReason &&
+			len(said.Message) <= workloads.MaxProxyProblem {
+			return refusal(said)
 		}
 	}
 
+	return o.breaks(errUnknown)
+}
+
+func decodes(body []byte, into any) bool {
+	return json.Unmarshal(body, into, json.RejectUnknownMembers(true)) == nil
+}
+
+// breaks ends the instance for an answer that isn't one of the proxy's.
+func (o *orders) breaks(why error) error {
 	select {
-	case o.broken <- broken:
+	case o.broken <- why:
 	default:
 	}
 
-	return fmt.Errorf("%w: %w", control.ErrSessionEnded, broken)
+	return fmt.Errorf("%w: %w", control.ErrSessionEnded, why)
 }
 
 // words is the text of a refused order.
@@ -152,18 +186,10 @@ type words string
 func (w words) Error() string { return string(w) }
 
 // refusal is the error of an order that the proxy says didn't get done, as the control socket says it.
-func refusal(body []byte) (error, bool) {
-	var said api.Refusal
-
-	err := json.Unmarshal(body, &said, json.RejectUnknownMembers(true))
-	if err != nil || !said.Kind.Valid() || len(said.Reason) > workloads.MaxProxyReason ||
-		len(said.Message) > workloads.MaxProxyProblem {
-		return nil, false
-	}
-
+func refusal(said api.Refusal) error {
 	return controlError(&workloads.GuestError{
 		Kind: refusalKind(said.Kind), Reason: said.Reason, Err: words(said.Message),
-	}), true
+	})
 }
 
 func refusalKind(kind api.RefusalKind) workloads.GuestErrorKind {
@@ -191,9 +217,9 @@ func refusalKind(kind api.RefusalKind) workloads.GuestErrorKind {
 }
 
 func (o *orders) create(ctx context.Context, container workloads.GuestContainer) error {
-	response, err := o.client.CreateContainer(ctx, order(container))
-
-	return o.answer(ctx, response, err, nil)
+	return o.give(ctx, createLimit, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.CreateContainer(ctx, order(container))
+	})
 }
 
 // order is a container as the API has it. It has no terminal and no input.
@@ -229,23 +255,23 @@ func order(container workloads.GuestContainer) api.Container {
 }
 
 func (o *orders) start(ctx context.Context) error {
-	response, err := o.client.StartContainer(ctx)
-
-	return o.answer(ctx, response, err, nil)
+	return o.give(ctx, startLimit, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.StartContainer(ctx)
+	})
 }
 
 func (o *orders) signal(ctx context.Context, signal string) error {
-	response, err := o.client.SignalContainer(ctx, api.Signal{Signal: api.SignalSignal(signal)})
-
-	return o.answer(ctx, response, err, nil)
+	return o.give(ctx, signalLimit, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.SignalContainer(ctx, api.Signal{Signal: api.SignalSignal(signal)})
+	})
 }
 
 func (o *orders) health(ctx context.Context) (workloads.GuestHealth, error) {
 	var said api.Health
 
-	response, err := o.client.GetHealth(ctx)
-
-	err = o.answer(ctx, response, err, &said)
+	err := o.give(ctx, healthLimit, &said, func(ctx context.Context) (*http.Response, error) {
+		return o.client.GetHealth(ctx)
+	})
 
 	return workloads.GuestHealth{
 		Uptime:          time.Duration(said.UptimeMs) * time.Millisecond,
@@ -257,8 +283,9 @@ func (o *orders) health(ctx context.Context) (workloads.GuestHealth, error) {
 func (o *orders) save(ctx context.Context) (bool, error) {
 	var said api.Saved
 
-	response, err := o.client.SaveWorkspace(ctx)
-	err = o.answer(ctx, response, err, &said)
+	err := o.give(ctx, saveLimit, &said, func(ctx context.Context) (*http.Response, error) {
+		return o.client.SaveWorkspace(ctx)
+	})
 
 	return said.Workspace, err
 }
