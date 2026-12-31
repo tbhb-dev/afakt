@@ -98,7 +98,10 @@ func (l *Links) Describe(proxy *os.Process) ([]byte, *Guests, net.Conn, error) {
 
 	guests, err := move(proxy, &l.theirGuests)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("give the proxy the pipe for the guest's connections: %w", err)
+		return nil, nil, nil, fmt.Errorf(
+			"give the proxy the pipe for the guest's connections: %w",
+			err,
+		)
 	}
 
 	control, err := move(proxy, &l.theirControl)
@@ -108,7 +111,10 @@ func (l *Links) Describe(proxy *os.Process) ([]byte, *Guests, net.Conn, error) {
 
 	servers, err := move(proxy, &l.theirServers)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("give the proxy the pipe for the server's connections: %w", err)
+		return nil, nil, nil, fmt.Errorf(
+			"give the proxy the pipe for the server's connections: %w",
+			err,
+		)
 	}
 
 	said.Guests, said.Control, said.Servers = uint64(guests), uint64(control), uint64(servers)
