@@ -75,7 +75,6 @@ go_test(
         "private_unix_test.go",
         "private_windows_test.go",
         "resolve_test.go",
-        "resolve_unix_test.go",
         "resolve_windows_test.go",
         "sparse_windows_test.go",
         "sync_unix_test.go",
@@ -85,6 +84,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":files",
+        "//internal/driver/filestest",
         "//internal/support/atomicfile",
         "//vendor/pgregory.net/rapid",
     ] + select({

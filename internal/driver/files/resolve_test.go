@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/filestest"
 )
 
 // The link is a symbolic one on Linux and macOS, and a junction on Windows.
@@ -21,11 +22,12 @@ func TestResolve(t *testing.T) {
 	target, link := filepath.Join(root, "target"), filepath.Join(root, "link")
 	file := filepath.Join(target, "file")
 
-	err := errors.Join(os.Mkdir(target, 0o700), os.WriteFile(file, nil, 0o600),
-		makeLink(t, link, target))
+	err := errors.Join(os.Mkdir(target, 0o700), os.WriteFile(file, nil, 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	filestest.Link(t, link, target)
 
 	want, err := files.Resolve(file)
 	if err != nil || filepath.Base(filepath.Dir(want)) != "target" || !filepath.IsAbs(want) ||

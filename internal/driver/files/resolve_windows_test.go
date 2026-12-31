@@ -4,21 +4,12 @@
 package files_test
 
 import (
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 )
-
-// makeLink makes a junction. This tree's programs driver makes none.
-func makeLink(t *testing.T, link, target string) error {
-	t.Helper()
-
-	//nolint:gosec // The link and its target are in t.TempDir.
-	return exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", link, target).Run()
-}
 
 // Windows names a file on a share with a prefix of its own, which goes again.
 func TestResolveShare(t *testing.T) {

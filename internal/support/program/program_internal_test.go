@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/filestest"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -67,6 +68,11 @@ func play(role string) {
 
 		_, _ = fmt.Print(err)
 	case "holds":
+		os.Exit(playHolds())
+	case "waits": // It looks for itself only after a line on its input.
+		_, _ = fmt.Println("started")
+		_, _ = fmt.Scanln() // It reads no further than the line.
+
 		os.Exit(playHolds())
 	case "other":
 		_, _ = fmt.Print(os.Getpid(), " ", os.Args[1:])
@@ -125,13 +131,13 @@ func copyTest(t *testing.T, path string) {
 	}
 }
 
-// startHolding starts the program at path, waits until it holds its version, and
+// start starts the program at path in a role, waits until it says ready, and
 // returns where to write to it and what it says.
-func startHolding(t *testing.T, path string) (io.Writer, *bufio.Reader) {
+func start(t *testing.T, path, role, ready string) (io.Writer, *bufio.Reader) {
 	t.Helper()
 
 	command := exec.CommandContext(t.Context(), path)
-	command.Env = []string{played + "=holds"}
+	command.Env = []string{played + "=" + role}
 	input, inErr := command.StdinPipe()
 	output, outErr := command.StdoutPipe()
 
@@ -149,7 +155,7 @@ func startHolding(t *testing.T, path string) (io.Writer, *bufio.Reader) {
 	said := bufio.NewReader(output)
 
 	line, err := said.ReadString('\n')
-	if err != nil || strings.TrimSpace(line) != "held" {
+	if err != nil || strings.TrimSpace(line) != ready {
 		t.Fatalf("it didn't start through the link: %q, %v", line, err)
 	}
 
@@ -175,24 +181,6 @@ func exeSuffix() string {
 	return ""
 }
 
-// makeLink links a folder as afaktup does: with a junction on Windows, where a
-// symbolic link needs a privilege.
-func makeLink(t *testing.T, link, target string) {
-	t.Helper()
-
-	var err error
-	if exeSuffix() != "" {
-		//nolint:gosec // The test makes both folders in its own folder.
-		err = exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", link, target).Run()
-	} else {
-		err = os.Symlink(target, link)
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // A program that starts through a link holds its own version's lock, and still
 // finds that version's programs after the link moved.
 func TestHoldThroughLink(t *testing.T) {
@@ -211,8 +199,9 @@ func TestHoldThroughLink(t *testing.T) {
 
 	copyTest(t, filepath.Join(old, first))
 	copyTest(t, filepath.Join(old, other))
+	copyTest(t, filepath.Join(next, first))
 
-	makeLink(t, link, old)
+	filestest.Link(t, link, old)
 
 	// Go can't resolve a path through a junction, so Hold must not ask it to.
 	_, err = filepath.EvalSymlinks(filepath.Join(link, first))
@@ -220,14 +209,15 @@ func TestHoldThroughLink(t *testing.T) {
 		t.Error("Go resolves a junction, so this test no longer shows what broke")
 	}
 
-	input, said := startHolding(t, filepath.Join(link, first))
+	input, said := start(t, filepath.Join(link, first), "holds", "held")
+	late, lateSaid := start(t, filepath.Join(link, first), "waits", "started")
 
 	err = os.Remove(link)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	makeLink(t, link, next)
+	filestest.Link(t, link, next)
 
 	_, err = files.TryLock(oldLock, files.Exclusive)
 	if !errors.Is(err, files.ErrLocked) {
@@ -242,6 +232,18 @@ func TestHoldThroughLink(t *testing.T) {
 	if want := filepath.Join(old, other); err != nil || strings.TrimSpace(line) != want {
 		t.Errorf("after the move, it finds %q, want %q: %v", line, want, errors.Join(err, readErr))
 	}
+
+	// The second one looks for itself only now. It keeps to its version, as on
+	// Linux, or refuses to start.
+	_, err = io.WriteString(late, "\n")
+	line, readErr = lateSaid.ReadString('\n')
+	refused := strings.HasPrefix(line, errChanging.Error())
+
+	if err != nil || !refused && strings.TrimSpace(line) != "held" {
+		t.Errorf("it looked after the move: %q, %v", line, errors.Join(err, readErr))
+	}
+
+	checkFree(t, nextLock)
 }
 
 // A program that a link led to becomes the one beside it, and not beside the link.
