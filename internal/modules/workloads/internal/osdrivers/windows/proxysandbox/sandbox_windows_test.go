@@ -39,6 +39,8 @@ type tries struct {
 	Home, Instance, Shared, Program string
 	// What the supervisor has, and the computer's own loopback. Zero asks for no try.
 	Of supervisorsOwn
+	// NameServers are addresses to ask with DNS.
+	NameServers []string
 }
 
 // found is what the helper could do, and where it ran.
@@ -48,6 +50,8 @@ type found struct {
 	Variables                       []string
 	Folder                          string
 	Of                              reached
+	// Answered are the questions that a name server answered, each as a network and an address.
+	Answered []string
 }
 
 func TestMain(m *testing.M) {
@@ -79,6 +83,7 @@ func try() error {
 		Variables: nil,
 		Folder:    "",
 		Of:        reach(asked.Of),
+		Answered:  answeredBy(asked.NameServers),
 	}
 	_, err = os.ReadFile(asked.Home)
 	said.Home = err == nil
@@ -167,7 +172,8 @@ func files(t *testing.T) tries {
 		Instance: instance,
 		Shared:   shared(t),
 		Program:  filepath.Join(system, "cmd.exe"),
-		Of:       none,
+		Of:          none,
+		NameServers: nil,
 	}
 }
 

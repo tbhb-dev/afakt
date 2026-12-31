@@ -25,6 +25,7 @@ go_library(
 go_test(
     name = "proxysandbox_test",
     srcs = [
+        "names_windows_test.go",
         "refusals_windows_test.go",
         "sandbox_windows_test.go",
     ],
