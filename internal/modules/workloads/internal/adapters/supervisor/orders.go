@@ -5,6 +5,7 @@ package supervisor
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -89,10 +90,38 @@ func (d doer) Do(request *http.Request) (*http.Response, error) {
 
 func (o *orders) close() { _ = o.conn.Close() }
 
-// messages asks for what the proxy has to say, until ctx ends.
-func (o *orders) messages(ctx context.Context) (*inbox, error) {
-	response, err := o.client.GetMessages(ctx)
+// messages asks for what the proxy has to say, until ctx ends. The answer has to start before late fires.
+func (o *orders) messages(ctx context.Context, late <-chan time.Time) (*inbox, error) {
+	// The request's context holds for the whole answer, so a time limit on it would cut the messages off.
+	asking, stop := context.WithCancelCause(ctx)
+	answered, waited := make(chan struct{}), make(chan struct{})
+
+	go func() {
+		defer close(waited)
+
+		select {
+		case <-late:
+			stop(errSilent)
+		case <-answered:
+		}
+	}()
+
+	response, err := o.client.GetMessages(asking)
+
+	close(answered)
+	<-waited
+
+	if errors.Is(context.Cause(asking), errSilent) {
+		if err == nil && response != nil {
+			_ = response.Body.Close()
+		}
+
+		return nil, errSilent
+	}
+
 	if err != nil || response == nil {
+		stop(nil)
+
 		return nil, fmt.Errorf("ask for the workload proxy's messages: %w", err)
 	}
 
@@ -170,7 +199,35 @@ func fits(said api.Refusal) bool {
 		len(said.Message) <= workloads.MaxProxyProblem
 }
 
+// required are the fields that each answer of the proxy has to have.
+func required(into any) []string {
+	switch into.(type) {
+	case *api.Health:
+		return []string{"uptimeMs", "containerdReady"}
+	case *api.Saved:
+		return []string{"workspace"}
+	case *api.Refusal:
+		return []string{"kind", "reason", "message"}
+	default:
+		return nil
+	}
+}
+
+// decodes reads body into into, and says whether it has each required field and no unknown one. A null field is a
+// missing one.
 func decodes(body []byte, into any) bool {
+	var sent map[string]jsontext.Value
+
+	if json.Unmarshal(body, &sent) != nil {
+		return false
+	}
+
+	for _, field := range required(into) {
+		if kind := sent[field].Kind(); kind == 0 || kind == 'n' {
+			return false
+		}
+	}
+
 	return json.Unmarshal(body, into, json.RejectUnknownMembers(true)) == nil
 }
 
