@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -56,6 +57,10 @@ type liveServer struct {
 	caller    func(*http.Request) (httpserver.Caller, error)
 	serverLog record
 
+	holdTokens atomic.Bool
+	held       chan struct{}
+	release    chan struct{}
+
 	mu        sync.Mutex
 	http      *httpserver.Server
 	cancel    context.CancelFunc
@@ -70,6 +75,7 @@ func newLiveServer(t *testing.T, clock *serverlinktest.Clock) *liveServer {
 	made := &liveServer{
 		t: t, clock: clock, authority: spiffetest.NewAuthority(t, serverDomain),
 		epoch: time.Now(), address: "", handler: nil, caller: nil, serverLog: record{},
+		holdTokens: atomic.Bool{}, held: make(chan struct{}, 8), release: make(chan struct{}),
 		mu: sync.Mutex{}, http: nil, cancel: nil, served: nil,
 		workloads: map[string]*liveEntry{}, issued: map[string]liveIssued{},
 	}
@@ -215,9 +221,22 @@ func (s *liveServer) mint(
 }
 
 func (s *liveServer) Token(
-	_ context.Context, authorization secrets.Bytes, audience identity.Audience,
+	ctx context.Context, authorization secrets.Bytes, audience identity.Audience,
 ) (workloadapi.Proof, error) {
 	var none workloadapi.Proof
+
+	if audience == identity.AudienceWorkloadAPI && s.holdTokens.Load() {
+		select {
+		case s.held <- struct{}{}:
+		default:
+		}
+
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return none, errors.Join(ctx.Err())
+		}
+	}
 
 	value := strings.TrimPrefix(string(authorization.Reveal()), "Bearer ")
 
@@ -312,6 +331,28 @@ func (s *liveServer) checkLLM(writer http.ResponseWriter, request *http.Request)
 
 	writer.Header().Set("X-Workload-Id", claims.Subject.Part())
 	writer.WriteHeader(http.StatusOK)
+}
+
+func (s *liveServer) endWorkload(workloadID string) {
+	s.mu.Lock()
+	entry := s.workloads[workloadID]
+	s.mu.Unlock()
+
+	if entry != nil {
+		entry.ended.Store(true)
+	}
+}
+
+func (s *liveServer) everyToken() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	all := make([]string, 0, len(s.issued))
+	for value := range s.issued {
+		all = append(all, value)
+	}
+
+	return all
 }
 
 func TestLiveServerRestartsOnSameAddress(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/x509"
 	"io"
 	"log/slog"
 	"net"
@@ -24,6 +25,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -33,15 +35,27 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
 
+const liveStopOp byte = 'S'
+
+type liveOptions struct {
+	outside connections.Dialer
+	roots   *x509.CertPool
+	creds   []workloads.Credential
+}
+
 type liveInstance struct {
 	t           *testing.T
 	workloadID  string
 	controlPath string
 	key         []byte
+	fixture     *world
 	session     *session
 	link        *serverlink.Link
 	supLog      record
 	proxyLog    record
+	vmDestroyed atomic.Bool
+	vmSaved     atomic.Bool
+	stopped     chan struct{}
 }
 
 func startLiveInstance(
@@ -49,11 +63,21 @@ func startLiveInstance(
 ) *liveInstance {
 	t.Helper()
 
+	return startLiveWith(t, server, provider, workloadID, liveOptions{})
+}
+
+func startLiveWith(
+	t *testing.T, server *liveServer, provider vmprovider.Provider, workloadID string, opts liveOptions,
+) *liveInstance {
+	t.Helper()
+
 	_, fixture := newWorld(t, realProxy)
 	instanceID := "workload_instance_" + workloadID
 
 	server.mu.Lock()
-	server.workloads[workloadID] = &liveEntry{instanceID: instanceID, ended: atomic.Bool{}, credentials: nil}
+	server.workloads[workloadID] = &liveEntry{
+		instanceID: instanceID, ended: atomic.Bool{}, credentials: opts.creds,
+	}
 	server.mu.Unlock()
 
 	const digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -69,9 +93,22 @@ func startLiveInstance(
 	}
 
 	folder := findFolder(t, provider, workloadID)
+
+	var receipt workloads.ClaimAnswer
+	receipt.Receipt.Control, receipt.Receipt.Run = 1, 1
+	receipt.Receipt.ClaimedAt = server.wall()
+	receipt.Receipt.Command = []string{"/bin/sh", "-c", "run"}
+
+	if err := provider.Received(folder, receipt); err != nil {
+		t.Fatal(err)
+	}
+
+	folder = findFolder(t, provider, workloadID)
 	inst := &liveInstance{
 		t: t, workloadID: workloadID, controlPath: filepath.Join(t.TempDir(), "control"),
-		key: make([]byte, control.KeySize), session: nil, link: nil, supLog: record{}, proxyLog: record{},
+		key: make([]byte, control.KeySize), fixture: fixture, session: nil, link: nil,
+		supLog: record{}, proxyLog: record{}, vmDestroyed: atomic.Bool{}, vmSaved: atomic.Bool{},
+		stopped: make(chan struct{}),
 	}
 	_, _ = rand.Read(inst.key)
 
@@ -80,7 +117,7 @@ func startLiveInstance(
 		Clock: server.clock, startProxyFn: func(
 			pctx context.Context, doc handover.Document,
 		) (*proxyProcess, net.Conn, net.Conn, error) {
-			return inst.startProxy(pctx, server.clock, doc)
+			return inst.startProxy(pctx, server.clock, doc, opts)
 		},
 	}
 
@@ -105,14 +142,28 @@ func startLiveInstance(
 	}
 
 	inst.session = sess
-	t.Cleanup(sess.Close)
+
+	// Mirror vmprovider.supervise: an unexpected session end destroys the VM without Save.
+	go func() {
+		defer close(inst.stopped)
+
+		<-sess.Ended()
+		if sess.Err() == nil {
+			_ = sess.Save(context.Background())
+			inst.vmSaved.Store(true)
+		}
+
+		inst.vmDestroyed.Store(true)
+	}()
+
+	t.Cleanup(func() { sess.Close(); <-inst.stopped })
 	inst.listenControl()
 
 	return inst
 }
 
 func (inst *liveInstance) startProxy(
-	ctx context.Context, clock serverlink.Clock, doc handover.Document,
+	ctx context.Context, clock serverlink.Clock, doc handover.Document, opts liveOptions,
 ) (*proxyProcess, net.Conn, net.Conn, error) {
 	guests, childGuests := pair(inst.t)
 	servers, childServers := pair(inst.t)
@@ -138,7 +189,8 @@ func (inst *liveInstance) startProxy(
 
 	module, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: &encoded, Log: logger, Link: inst.link,
-		Guests: passedGuests, Control: childCtrl, Servers: passedServers, Outside: nil, Roots: nil,
+		Guests: passedGuests, Control: childCtrl, Servers: passedServers,
+		Outside: opts.outside, Roots: opts.roots,
 	})
 	if err != nil {
 		return nil, nil, nil, err
@@ -192,12 +244,34 @@ func (inst *liveInstance) listenControl() {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	go control.Accept(ctx, listener, inst.key, &inst.supLog, func(conn net.Conn, op byte) {
-		if op == control.CommandOp {
+		switch op {
+		case control.CommandOp:
 			router.Serve(ctx, conn)
+		case liveStopOp:
+			inst.session.Close()
+			_, _ = conn.Write([]byte{liveStopOp})
 		}
 	})
 
 	inst.t.Cleanup(func() { cancel(); _ = listener.Close() })
+}
+
+func (inst *liveInstance) stopByControl() error {
+	conn, err := sockets.Dial(context.Background(), inst.controlPath)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	if _, err := conn.Write(append(slices.Clone(inst.key), liveStopOp)); err != nil {
+		return err
+	}
+
+	var ack [1]byte
+	_, err = io.ReadFull(conn, ack[:])
+
+	return err
 }
 
 func (inst *liveInstance) health() error {
