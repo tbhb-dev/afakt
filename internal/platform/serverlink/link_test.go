@@ -61,11 +61,10 @@ func connect(ctx context.Context, conn *tls.Conn) (*http.ClientConn, error) {
 
 	protocols.SetHTTP2(true)
 
-	transport := &http.Transport{
-		Protocols: &protocols,
-		DialTLSContext: func(context.Context, string, string) (net.Conn, error) {
-			return conn, nil
-		},
+	transport := new(http.Transport)
+	transport.Protocols = &protocols
+	transport.DialTLSContext = func(context.Context, string, string) (net.Conn, error) {
+		return conn, nil
 	}
 
 	made, err := transport.NewClientConn(ctx, "https", "server:443")
@@ -95,6 +94,7 @@ func newWorld(t *testing.T) *world {
 	authority := spiffetest.NewAuthority(t, domain)
 	clock := serverlinktest.NewClock()
 	ctx, stop := context.WithCancel(context.Background())
+
 	made := &world{
 		t: t, clock: clock, authority: authority,
 		link: serverlink.New(serverlink.Config{
@@ -261,21 +261,29 @@ func TestRequestGoesToTheServerWithTheTokenOfItsService(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 
-	requests := world.server.Requests()
+	world.arrivedOnce("the-model-token")
+
+	// The request that the caller made stays as it was.
+	if sent.URL.Host != "elsewhere.invalid" ||
+		sent.Header.Get("Authorization") != "Bearer the-guest's" {
+		t.Errorf("the caller's request changed: %v %v", sent.URL, sent.Header)
+	}
+}
+
+// arrivedOnce fails the test unless the server got one request, as the link sends it with this token.
+func (w *world) arrivedOnce(token string) {
+	w.t.Helper()
+
+	requests := w.server.Requests()
 	if len(requests) != 1 {
-		t.Fatalf("the server got %d requests", len(requests))
+		w.t.Fatalf("the server got %d requests", len(requests))
 	}
 
 	arrived := requests[0]
-	if arrived.Host != world.server.Address || arrived.Path != "/v1/llm/requests" ||
+	if arrived.Host != w.server.Address || arrived.Path != "/v1/llm/requests" ||
 		arrived.Header.Get("X-Kept") != "yes" ||
-		!slices.Equal(arrived.Header["Authorization"], []string{"Bearer the-model-token"}) {
-		t.Errorf("the server got %+v", arrived)
-	}
-
-	// The request that the caller made stays as it was.
-	if sent.URL.Host != "elsewhere.invalid" || sent.Header.Get("Authorization") != "Bearer the-guest's" {
-		t.Errorf("the caller's request changed: %v %v", sent.URL, sent.Header)
+		!slices.Equal(arrived.Header["Authorization"], []string{"Bearer " + token}) {
+		w.t.Errorf("the server got %+v", arrived)
 	}
 }
 
@@ -292,7 +300,8 @@ func TestARedirectIsNotFollowed(t *testing.T) {
 	world.replace(world.access("token"))
 
 	got := world.get()
-	if got.err != nil || got.status != http.StatusTemporaryRedirect || len(world.server.Requests()) != 1 {
+	if got.err != nil || got.status != http.StatusTemporaryRedirect ||
+		len(world.server.Requests()) != 1 {
 		t.Errorf("got %+v after %d requests", got, len(world.server.Requests()))
 	}
 }
@@ -330,6 +339,7 @@ func TestNothingGoesToAnotherServer(t *testing.T) {
 			world := newWorld(t)
 			other := serverlinktest.NewServer(t, certificate(t, world.authority))
 			<-world.address
+
 			world.address <- other.Address
 
 			go world.supervise()
@@ -362,7 +372,9 @@ func TestEachNewConnectionGetsTheCheck(t *testing.T) {
 	}
 
 	other := serverlinktest.NewServer(t, spiffetest.NewAuthority(t, domain).Server(t))
+
 	<-world.address
+
 	world.address <- other.Address
 
 	world.server.Stop()
@@ -381,6 +393,7 @@ func TestAWaitEndsAfterFiveSeconds(t *testing.T) {
 		"without a set": func(*world) {},
 		"without a connection": func(w *world) {
 			<-w.address
+
 			w.address <- "127.0.0.1:1"
 
 			w.replace(w.access("token"))
@@ -405,20 +418,9 @@ func TestAWaitEndsAfterFiveSeconds(t *testing.T) {
 
 			answered := world.send(request(t))
 
-			select {
-			case got := <-answered:
-				t.Fatalf("it didn't wait: %+v", got)
-			case <-time.After(100 * time.Millisecond):
-			}
-
+			stillWaits(t, answered)
 			world.clock.Advance(5*time.Second - time.Millisecond)
-
-			select {
-			case got := <-answered:
-				t.Fatalf("it gave up early: %+v", got)
-			case <-time.After(100 * time.Millisecond):
-			}
-
+			stillWaits(t, answered)
 			world.clock.Advance(time.Millisecond)
 
 			select {
@@ -458,63 +460,19 @@ func TestAWaitingRequestGetsTheNewSet(t *testing.T) {
 func TestARefusalIsSaidOnce(t *testing.T) {
 	t.Parallel()
 
+	const together = 20
+
 	world := newWorld(t)
 	go world.supervise()
 
-	const together = 20
+	world.refuseTogether(together)
 
-	arrived, answer401 := make(chan struct{}, together), make(chan struct{})
-	world.server.Answer(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Header.Get("Authorization") != "Bearer old" {
-			writer.Header().Set("Got-Authorization", request.Header.Get("Authorization"))
-
-			return
-		}
-
-		arrived <- struct{}{}
-		<-answer401
-
-		serverlinktest.Refuse(writer, request)
-	})
-	world.replace(world.access("old"))
-
-	var answers []<-chan answer
-	for range together {
-		answers = append(answers, world.send(request(t)))
-	}
-
-	for range together {
-		<-arrived
-	}
-
-	close(answer401)
-
-	for _, answered := range answers {
-		if got := <-answered; !errors.Is(got.err, serverlink.ErrUnavailable) {
-			t.Errorf("got %+v", got)
-		}
-	}
-
-	said := func() bool {
-		select {
-		case <-world.link.Refused():
-			return true
-		case <-time.After(100 * time.Millisecond):
-			return false
-		}
-	}
-	if !said() || said() {
+	if !world.saidRefused() || world.saidRefused() {
 		t.Error("want one signal of a refusal")
 	}
 
 	later := world.send(request(t))
-
-	select {
-	case got := <-later:
-		t.Fatalf("a request after the refusal didn't wait: %+v", got)
-	case <-time.After(100 * time.Millisecond):
-	}
-
+	stillWaits(t, later)
 	world.replace(world.access("new"))
 
 	got := <-later
@@ -525,6 +483,65 @@ func TestARefusalIsSaidOnce(t *testing.T) {
 	// Each request went once: the ones with the refused token, and the later one.
 	if count := len(world.server.Requests()); count != together+1 {
 		t.Errorf("the server got %d requests", count)
+	}
+}
+
+// refuseTogether sends together requests with a token that the server refuses once it has all of them.
+
+func (w *world) refuseTogether(together int) {
+	w.t.Helper()
+
+	arrived, refuse := make(chan struct{}, together), make(chan struct{})
+
+	w.server.Answer(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Header.Get("Authorization") != "Bearer old" {
+			writer.Header().Set("Got-Authorization", request.Header.Get("Authorization"))
+
+			return
+		}
+
+		arrived <- struct{}{}
+
+		<-refuse
+
+		serverlinktest.Refuse(writer, request)
+	})
+	w.replace(w.access("old"))
+
+	answers := make([]<-chan answer, 0, together)
+	for range together {
+		answers = append(answers, w.send(request(w.t)))
+	}
+
+	for range together {
+		<-arrived
+	}
+
+	close(refuse)
+
+	for _, answered := range answers {
+		if got := <-answered; !errors.Is(got.err, serverlink.ErrUnavailable) {
+			w.t.Errorf("got %+v", got)
+		}
+	}
+}
+
+func (w *world) saidRefused() bool {
+	select {
+	case <-w.link.Refused():
+		return true
+	case <-time.After(100 * time.Millisecond):
+		return false
+	}
+}
+
+func stillWaits(t *testing.T, answered <-chan answer) {
+	t.Helper()
+
+	select {
+	case got := <-answered:
+		t.Fatalf("it didn't wait: %+v", got)
+	case <-time.After(100 * time.Millisecond):
 	}
 }
 
@@ -626,6 +643,7 @@ func TestTheEndDoesNotWait(t *testing.T) {
 	t.Cleanup(func() { _ = silent.Close() })
 
 	<-world.address
+
 	world.address <- silent.Addr().String()
 
 	go world.supervise()
@@ -660,10 +678,14 @@ func TestAccessCheck(t *testing.T) {
 		return &serverlink.Token{Value: spiffe.NewSecret(value), Left: time.Minute}
 	}
 	good := serverlink.Access{
-		Origin: "https://api.example.com:8443", Bundle: authority.Bundle(t), LLM: token("a.b.c"), API: nil,
+		Origin: "https://api.example.com:8443",
+		Bundle: authority.Bundle(t),
+		LLM:    token("a.b.c"),
+		API:    nil,
 	}
 
-	if err := good.Check(); err != nil {
+	err := good.Check()
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -681,27 +703,13 @@ func TestAccessCheck(t *testing.T) {
 		}
 	}
 
-	bad := map[string]func(*serverlink.Access){
-		"no origin": func(a *serverlink.Access) { a.Origin = "" },
-		"not https": func(a *serverlink.Access) { a.Origin = "http://api.example.com" },
-		"a path":    func(a *serverlink.Access) { a.Origin = "https://api.example.com/v1" },
-		"a slash":   func(a *serverlink.Access) { a.Origin = "https://api.example.com/" },
-		"a user":    func(a *serverlink.Access) { a.Origin = "https://someone@api.example.com" },
-		"a query":   func(a *serverlink.Access) { a.Origin = "https://api.example.com?x=1" },
-		"no bundle": func(a *serverlink.Access) { a.Bundle = spiffe.Bundle{} },
-		"an empty token": func(a *serverlink.Access) { a.LLM = token("") },
-		"a token with a space": func(a *serverlink.Access) { a.API = token("secret part") },
-		"a token with a line break": func(a *serverlink.Access) { a.LLM = token("secret\r\npart") },
-		"a token that's too long": func(a *serverlink.Access) {
-			a.LLM = token(strings.Repeat("s", spiffe.MaxProofBytes+1))
-		},
-	}
-	for name, change := range bad {
+	for name, change := range wrongAccess(token) {
 		access := good
 		change(&access)
 
 		err := access.Check()
-		if err == nil || !errors.Is(err, serverlink.ErrAccess) || strings.Contains(err.Error(), "secret") {
+		if err == nil || !errors.Is(err, serverlink.ErrAccess) ||
+			strings.Contains(err.Error(), "secret") {
 			t.Errorf("%s: got %v", name, err)
 		}
 
@@ -711,5 +719,24 @@ func TestAccessCheck(t *testing.T) {
 		if link.Replace(access) == nil {
 			t.Errorf("%s: the link took it", name)
 		}
+	}
+}
+
+// wrongAccess has the changes that make a good set a wrong one.
+func wrongAccess(token func(string) *serverlink.Token) map[string]func(*serverlink.Access) {
+	return map[string]func(*serverlink.Access){
+		"no origin":                 func(a *serverlink.Access) { a.Origin = "" },
+		"not https":                 func(a *serverlink.Access) { a.Origin = "http://api.example.com" },
+		"a path":                    func(a *serverlink.Access) { a.Origin = "https://api.example.com/v1" },
+		"a slash":                   func(a *serverlink.Access) { a.Origin = "https://api.example.com/" },
+		"a user":                    func(a *serverlink.Access) { a.Origin = "https://someone@api.example.com" },
+		"a query":                   func(a *serverlink.Access) { a.Origin = "https://api.example.com?x=1" },
+		"no bundle":                 func(a *serverlink.Access) { a.Bundle = spiffe.Bundle{} },
+		"an empty token":            func(a *serverlink.Access) { a.LLM = token("") },
+		"a token with a space":      func(a *serverlink.Access) { a.API = token("secret part") },
+		"a token with a line break": func(a *serverlink.Access) { a.LLM = token("secret\r\npart") },
+		"a token that's too long": func(a *serverlink.Access) {
+			a.LLM = token(strings.Repeat("s", spiffe.MaxProofBytes+1))
+		},
 	}
 }

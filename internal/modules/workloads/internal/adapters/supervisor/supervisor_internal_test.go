@@ -172,10 +172,12 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	verifyContainer(t, *create, instance.Receipt)
 	// The boot's own list, from which any other container is made, has no placeholder.
 	if written := boots[:cap(boots)]; slices.ContainsFunc(written, func(setting string) bool {
-		return strings.HasPrefix(setting, "GH_TOKEN=") || strings.HasPrefix(setting, "GITHUB_TOKEN=")
+		return strings.HasPrefix(setting, "GH_TOKEN=") ||
+			strings.HasPrefix(setting, "GITHUB_TOKEN=")
 	}) {
 		t.Error("a credential placeholder is in the boot's own variables")
 	}
+
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -809,8 +811,14 @@ func githubProxy() error {
 	})
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: os.Stdin, Log: slog.Default(), Link: link, Guests: nil, Control: nil, Servers: nil,
-		Outside: fixtureDialer{address: string(address)}, Roots: roots,
+		Handover: os.Stdin,
+		Log:      slog.Default(),
+		Link:     link,
+		Guests:   nil,
+		Control:  nil,
+		Servers:  nil,
+		Outside:  fixtureDialer{address: string(address)},
+		Roots:    roots,
 	})
 	if err != nil {
 		return err
@@ -838,7 +846,9 @@ func githubProxy() error {
 // serveOrders serves the supervisor's orders on the containers in the guest.
 func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
 	return func(containers workloads.GuestContainers) (http.Handler, error) {
-		orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers, Server: link})
+		orders, err := workloadproxyapi.New(
+			workloadproxyapi.Deps{Containers: containers, Server: link},
+		)
 		if err != nil {
 			return nil, err
 		}

@@ -3,9 +3,9 @@
 
 package supervisor
 
-// The world of a test of the way to the server: the supervisor's code for it, a workload proxy in this process, a server
-// over real TLS on loopback, a network between the two that the test can break, a renewal of tokens, and clocks that the
-// test sets.
+// The world of a test of the way to the server: the supervisor's code for it, a workload proxy in this process, a
+// server over real TLS on loopback, a network between the two that the test can break, a renewal of tokens, and clocks
+// that the test sets.
 
 import (
 	"bytes"
@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,9 +42,13 @@ const (
 	patience = 10 * time.Second
 	// echoHost is a site that the guest of the test talks to.
 	echoHost = "echo.example.com"
+	loopback = "127.0.0.1:0"
 )
 
-var errNoModelSocket = errors.New("the test has no socket for model requests")
+var (
+	errNoModelSocket = errors.New("the test has no socket for model requests")
+	errAway          = errors.New("the server is away")
+)
 
 // record keeps what's written to it, for a search.
 type record struct {
@@ -78,7 +83,7 @@ func (t tapped) Read(data []byte) (int, error) {
 	count, err := t.Conn.Read(data)
 	_, _ = t.into.Write(data[:count])
 
-	return count, err //nolint:wrapcheck // The connection's own.
+	return count, err
 }
 
 // testRenewal gives sets whose tokens are numbered in the order that it made them.
@@ -94,7 +99,16 @@ type testRenewal struct {
 	newer chan serverlink.Access
 }
 
+func newRenewal(clock serverlink.Clock, set func(number int) serverlink.Access) *testRenewal {
+	made := new(testRenewal)
+	made.clock, made.set, made.newer = clock, set, make(chan serverlink.Access)
+
+	return made
+}
+
 func (r *testRenewal) Access(context.Context) (serverlink.Access, error) {
+	var none serverlink.Access
+
 	r.mu.Lock()
 	r.calls = append(r.calls, r.clock.Now())
 	r.made++
@@ -106,11 +120,13 @@ func (r *testRenewal) Access(context.Context) (serverlink.Access, error) {
 	}
 
 	if r.fails.Load() {
-		return serverlink.Access{}, errors.New("the server is away")
+		return none, errAway
 	}
 
 	return set(number), nil
 }
+
+func (r *testRenewal) Newer() <-chan serverlink.Access { return r.newer }
 
 // use changes the sets that the renewal gives from now on.
 func (r *testRenewal) use(set func(number int) serverlink.Access) {
@@ -120,13 +136,11 @@ func (r *testRenewal) use(set func(number int) serverlink.Access) {
 	r.set = set
 }
 
-func (r *testRenewal) Newer() <-chan serverlink.Access { return r.newer }
-
 func (r *testRenewal) asked() []time.Duration {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return append([]time.Duration(nil), r.calls...)
+	return slices.Clone(r.calls)
 }
 
 // tokenOf is the token of the set with this number.
@@ -156,14 +170,16 @@ type network struct {
 func newNetwork(t *testing.T, target string) *network {
 	t.Helper()
 
-	listener, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	made := new(network)
+
+	listener, err := new(net.ListenConfig).Listen(context.Background(), "tcp", loopback)
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
-		return new(network)
+		return made
 	}
 
-	made := &network{listener: listener, mu: sync.Mutex{}, target: target, broken: false, alive: nil, held: nil}
+	made.listener, made.target = listener, target
 
 	go made.serve()
 
@@ -179,46 +195,52 @@ func (n *network) serve() {
 			return
 		}
 
-		n.mu.Lock()
-		target, passes := n.target, new(atomic.Bool)
-		passes.Store(!n.broken)
-		n.held = append(n.held, from)
-
-		var to net.Conn
-		if !n.broken {
-			to, err = new(net.Dialer).DialContext(context.Background(), "tcp", target)
-			if err == nil {
-				n.held = append(n.held, to)
-				n.alive = append(n.alive, passes)
-			}
-		}
-		n.mu.Unlock()
-
-		switch {
-		case err != nil:
-			_ = from.Close()
-		case to == nil:
-			go func() { _, _ = io.Copy(io.Discard, from) }() // Nobody answers.
-		default:
-			go relay(to, from, passes)
-			go relay(from, to, passes)
-		}
+		n.take(from)
 	}
 }
 
+// take passes one connection on to the target, or nowhere while the network is broken.
+func (n *network) take(from net.Conn) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.held = append(n.held, from)
+
+	if n.broken {
+		go func() { _, _ = io.Copy(io.Discard, from) }() // Nobody answers.
+
+		return
+	}
+
+	onward, err := new(net.Dialer).DialContext(context.Background(), "tcp", n.target)
+	if err != nil {
+		_ = from.Close()
+
+		return
+	}
+
+	passes := new(atomic.Bool)
+	passes.Store(true)
+
+	n.held, n.alive = append(n.held, onward), append(n.alive, passes)
+
+	go relay(onward, from, passes)
+	go relay(from, onward, passes)
+}
+
 // relay passes bytes on while passes says so, and afterwards takes them without a word.
-func relay(to, from net.Conn, passes *atomic.Bool) {
+func relay(onward, from net.Conn, passes *atomic.Bool) {
 	data := make([]byte, 32<<10)
 
 	for {
 		count, err := from.Read(data)
 		if passes.Load() {
 			if count > 0 {
-				_, _ = to.Write(data[:count])
+				_, _ = onward.Write(data[:count])
 			}
 
 			if err != nil {
-				_ = to.Close()
+				_ = onward.Close()
 			}
 		}
 
@@ -265,18 +287,31 @@ func (n *network) close() {
 	}
 }
 
-// noGuests is the listener of a guest that never connects.
-type noGuests struct{ closed chan struct{} }
+// oneGuest is the listener of a guest that connects once, or never if it has no connection.
+type oneGuest struct {
+	conn   net.Conn
+	closed chan struct{}
+	given  atomic.Bool
+}
 
-func newNoGuests() noGuests { return noGuests{closed: make(chan struct{})} }
+func newOneGuest(conn net.Conn) *oneGuest {
+	made := new(oneGuest)
+	made.conn, made.closed = conn, make(chan struct{})
 
-func (g noGuests) Accept() (net.Conn, error) {
+	return made
+}
+
+func (g *oneGuest) Accept() (net.Conn, error) {
+	if g.conn != nil && g.given.CompareAndSwap(false, true) {
+		return g.conn, nil
+	}
+
 	<-g.closed
 
 	return nil, net.ErrClosed
 }
 
-func (g noGuests) Close() error {
+func (g *oneGuest) Close() error {
 	select {
 	case <-g.closed:
 	default:
@@ -286,7 +321,7 @@ func (g noGuests) Close() error {
 	return nil
 }
 
-func (noGuests) Addr() net.Addr { return &net.UnixAddr{Name: "guest", Net: "unix"} }
+func (*oneGuest) Addr() net.Addr { return new(net.UnixAddr) }
 
 // linked is a supervisor's way to the server, as far as a test drives it.
 type linked struct {
@@ -303,21 +338,16 @@ type linked struct {
 	orders    *orders
 
 	// What a search for tokens reads: both logs, and what the proxy said to the supervisor.
-	supervisorLog, proxyLog, said *record
+	supervisorLog, proxyLog, said record
 
 	dials atomic.Int64 // How many dials run now.
 	most  atomic.Int64 // The most at once.
-	dialed struct {
-		sync.Mutex
+	mu    sync.Mutex
+	at    []time.Duration // When each dial started, by the supervisor's clock.
+	dial  func(ctx context.Context, network, address string) (net.Conn, error)
 
-		at []time.Duration
-	}
-	dial func(ctx context.Context, network, address string) (net.Conn, error)
-
-	ctx         context.Context
-	stop        context.CancelFunc // Ends the supervisor.
-	ran         chan error         // Gets the end of the proxy.
-	supervising Server
+	stop context.CancelFunc // Ends the supervisor.
+	ran  chan error         // Gets the end of the proxy.
 	// manual is the supervisor's part when the test gives the proxy its sets itself.
 	manual *serving
 }
@@ -330,7 +360,7 @@ type linkedOptions struct {
 	outside string
 	// dial takes the place of the dial through the network.
 	dial func(ctx context.Context, network, address string) (net.Conn, error)
-	// unserved leaves the supervisor's part to the test.
+	// unserved leaves the sets to the test.
 	unserved bool
 }
 
@@ -395,82 +425,113 @@ func newLinked(t *testing.T, options linkedOptions) *linked {
 func newLinkedTo(t *testing.T, fixture *world, options linkedOptions) *linked {
 	t.Helper()
 
-	if options.proxyClock == nil {
-		options.proxyClock = serverlink.SystemClock{}
-	}
-
-	if options.supervisorClock == nil {
-		options.supervisorClock = serverlink.SystemClock{}
-	}
-
-	authority := spiffetest.NewAuthority(t, serverDomain)
-	server := serverlinktest.NewServer(t, authority.Server(t))
-	made := &linked{
-		t: t, supervisorClock: options.supervisorClock, proxyClock: options.proxyClock,
-		authority: authority, server: server, network: newNetwork(t, server.Address),
-		supervisorLog: new(record), proxyLog: new(record), said: new(record), ran: make(chan error, 1),
-	}
-	made.renewal = &testRenewal{
-		mu: sync.Mutex{}, clock: options.supervisorClock, calls: nil, made: 0, newer: make(chan serverlink.Access),
-		set: func(number int) serverlink.Access { return made.set(number, 5*time.Minute) },
-	}
-	made.dial = new(net.Dialer).DialContext
-	if options.dial != nil {
-		made.dial = options.dial
-	}
-	made.ctx, made.stop = context.WithCancel(context.Background())
-	t.Cleanup(made.stop)
-
+	made := newServerSide(t, options)
 	control, servers := made.startProxy(fixture, options)
 
-	orders, err := openOrders(made.ctx, tapped{Conn: control, into: made.said})
-	if err != nil || orders == nil {
-		t.Fatal(err)
+	ctx, stop := context.WithCancel(context.Background())
+	made.stop = stop
+	t.Cleanup(stop)
 
-		return made
+	said := made.openSupervisor(ctx, control, options.guests != nil)
+	made.supervise(ctx, said, servers, options)
+
+	return made
+}
+
+// newServerSide makes the server, the network to it, the clocks, and the renewal.
+func newServerSide(t *testing.T, options linkedOptions) *linked {
+	t.Helper()
+
+	made := new(linked)
+	made.t, made.ran = t, make(chan error, 1)
+	made.supervisorClock, made.proxyClock = options.supervisorClock, options.proxyClock
+
+	if made.supervisorClock == nil {
+		made.supervisorClock = serverlink.SystemClock{}
 	}
 
-	made.orders = orders
-
-	var said *inbox
-
-	if options.guests == nil {
-		said, err = orders.messages(made.ctx, time.After(patience))
-	} else {
-		said, _, err = signedIn(made.ctx, orders, time.After(patience))
+	if made.proxyClock == nil {
+		made.proxyClock = serverlink.SystemClock{}
 	}
 
-	if err != nil || said == nil {
-		t.Fatal(err)
+	made.authority = spiffetest.NewAuthority(t, serverDomain)
+	made.server = serverlinktest.NewServer(t, made.authority.Server(t))
+	made.network = newNetwork(t, made.server.Address)
+	made.renewal = newRenewal(made.supervisorClock, func(number int) serverlink.Access {
+		return made.set(number, 5*time.Minute)
+	})
 
-		return made
-	}
-
-	go func() {
-		for range said.messages { //nolint:revive // A follower's part.
-		}
-	}()
-
-	made.supervising = Server{Renewal: made.renewal, Dial: made.counted, Clock: options.supervisorClock}
-
-	if !options.unserved {
-		made.supervising.serve(made.ctx, orders, said, servers, made.supervisorLog)
-	} else {
-		made.manual = &serving{
-			Server: made.supervising, orders: orders, log: made.supervisorLog, mu: sync.Mutex{}, address: "",
-		}
-
-		go made.manual.connect(made.ctx, said.connect, servers)
+	made.dial = options.dial
+	if made.dial == nil {
+		made.dial = new(net.Dialer).DialContext
 	}
 
 	return made
 }
 
+// openSupervisor opens the supervisor's end of the proxy's orders, and returns the messages that come.
+func (l *linked) openSupervisor(ctx context.Context, control net.Conn, guest bool) *inbox {
+	t := l.t
+	t.Helper()
+
+	opened, err := openOrders(ctx, tapped{Conn: control, into: &l.said})
+	if err != nil || opened == nil {
+		t.Fatal(err)
+
+		return new(inbox)
+	}
+
+	l.orders = opened
+
+	var said *inbox
+
+	if guest {
+		said, _, err = signedIn(ctx, opened, time.After(patience))
+	} else {
+		said, err = opened.messages(ctx, time.After(patience))
+	}
+
+	if err != nil || said == nil {
+		t.Fatal(err)
+
+		return new(inbox)
+	}
+
+	go func() {
+		for message := range said.messages {
+			_ = message // A follower's part.
+		}
+	}()
+
+	return said
+}
+
+// supervise runs the supervisor's part.
+func (l *linked) supervise(
+	ctx context.Context,
+	said *inbox,
+	servers net.Conn,
+	options linkedOptions,
+) {
+	supervising := Server{Renewal: l.renewal, Dial: l.counted, Clock: l.supervisorClock}
+
+	if !options.unserved {
+		supervising.serve(ctx, l.orders, said, servers, &l.supervisorLog)
+
+		return
+	}
+
+	l.manual = &serving{
+		Server: supervising, orders: l.orders, log: &l.supervisorLog, mu: sync.Mutex{}, address: "",
+	}
+
+	go l.manual.connect(ctx, said.connect, servers)
+}
+
 func (l *linked) address() string { return l.network.listener.Addr().String() }
 
-// startProxy runs a workload proxy in this process, and returns the supervisor's ends of its two sockets.
-func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, net.Conn) {
-	t := l.t
+// handoverFor is what the supervisor of the fixture's boot gives its proxy.
+func handoverFor(t *testing.T, fixture *world) *bytes.Buffer {
 	t.Helper()
 
 	boot := new(vmprovider.Boot)
@@ -482,12 +543,20 @@ func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, ne
 		t.Fatal(err)
 	}
 
-	var sent bytes.Buffer
+	sent := new(bytes.Buffer)
 
-	err = document.Encode(&sent)
+	err = document.Encode(sent)
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	return sent
+}
+
+// startProxy runs a workload proxy in this process, and returns the supervisor's ends of its two sockets.
+func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, net.Conn) {
+	t := l.t
+	t.Helper()
 
 	control, childControl := pair(t)
 	servers, childServers := pair(t)
@@ -497,25 +566,47 @@ func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, ne
 		t.Fatal(err)
 	}
 
-	log := slog.New(slog.NewTextHandler(l.proxyLog, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	var verbose slog.HandlerOptions
+
+	verbose.Level = slog.LevelDebug
+	log := slog.New(slog.NewTextHandler(&l.proxyLog, &verbose))
 	l.link = serverlink.New(serverlink.Config{
 		Connect: modelproxy.ConnectServer, Clock: l.proxyClock, Log: log,
 	})
 
 	guests := options.guests
 	if guests == nil {
-		guests = newNoGuests()
+		guests = newOneGuest(nil)
 	}
 
 	module, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: &sent, Log: log, Link: l.link, Guests: guests, Control: childControl, Servers: passed,
-		Outside: echoDialer{address: options.outside}, Roots: nil,
+		Handover: handoverFor(
+			t,
+			fixture,
+		),
+		Log:     log,
+		Link:    l.link,
+		Guests:  guests,
+		Control: childControl,
+		Servers: passed,
+		Outside: echoDialer{address: options.outside},
+		Roots:   nil,
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)
 
 		return control, servers
 	}
+
+	l.run(module, log)
+
+	return control, servers
+}
+
+// run gives the proxy its model proxy and its orders, and runs it until the test ends.
+func (l *linked) run(module *afaktworkloadproxy.Module, log *slog.Logger) {
+	t := l.t
+	t.Helper()
 
 	_, profile, _ := module.Workload()
 
@@ -542,16 +633,17 @@ func (l *linked) startProxy(fixture *world, options linkedOptions) (net.Conn, ne
 		stop()
 
 		select {
-		case <-l.ran:
+		case err := <-l.ran:
+			if err != nil {
+				t.Log("the proxy ended with", err)
+			}
 		case <-time.After(patience):
 			t.Error("the proxy didn't end")
 		}
 	})
-
-	return control, servers
 }
 
-// counted dials through the network, and notes each dial and how many run at once.
+// counted dials, and notes each dial and how many run at once.
 func (l *linked) counted(ctx context.Context, network, address string) (net.Conn, error) {
 	running := l.dials.Add(1)
 	defer l.dials.Add(-1)
@@ -563,18 +655,18 @@ func (l *linked) counted(ctx context.Context, network, address string) (net.Conn
 		}
 	}
 
-	l.dialed.Lock()
-	l.dialed.at = append(l.dialed.at, l.supervisorClock.Now())
-	l.dialed.Unlock()
+	l.mu.Lock()
+	l.at = append(l.at, l.supervisorClock.Now())
+	l.mu.Unlock()
 
 	return l.dial(ctx, network, address)
 }
 
 func (l *linked) dialTimes() []time.Duration {
-	l.dialed.Lock()
-	defer l.dialed.Unlock()
+	l.mu.Lock()
+	defer l.mu.Unlock()
 
-	return append([]time.Duration(nil), l.dialed.at...)
+	return slices.Clone(l.at)
 }
 
 // set is the set with this number, whose token works for left.
@@ -585,7 +677,13 @@ func (l *linked) set(number int, left time.Duration) serverlink.Access {
 	}
 }
 
-// outcome is what a request of the model service came to: the number of the set whose token the server got, or an error.
+// messages is how often the proxy has sent its supervisor a message of this kind.
+func (l *linked) messages(kind string) int {
+	return strings.Count(l.said.String(), `{"type":"`+kind+`"}`)
+}
+
+// outcome is what a request of the model service came to: the number of the set whose token the server got, or an
+// error.
 type outcome struct {
 	number int
 	status int
@@ -593,6 +691,8 @@ type outcome struct {
 }
 
 func (l *linked) get(header http.Header) outcome {
+	var none outcome
+
 	// A request on a connection that nobody notices to be dead would never end.
 	ctx, cancel := context.WithTimeout(context.Background(), 2*patience)
 	defer cancel()
@@ -600,7 +700,9 @@ func (l *linked) get(header http.Header) outcome {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		"http://elsewhere.invalid/v1/llm/requests", strings.NewReader("a model request"))
 	if err != nil || request == nil {
-		return outcome{number: 0, status: 0, err: err}
+		none.err = err
+
+		return none
 	}
 
 	if header != nil {
@@ -609,7 +711,9 @@ func (l *linked) get(header http.Header) outcome {
 
 	response, err := l.link.Client(spiffe.ServiceLLM).RoundTrip(request)
 	if err != nil {
-		return outcome{number: 0, status: 0, err: err}
+		none.err = err
+
+		return none
 	}
 
 	defer func() { _ = response.Body.Close() }()
@@ -617,7 +721,11 @@ func (l *linked) get(header http.Header) outcome {
 	_, err = io.Copy(io.Discard, response.Body)
 
 	return outcome{
-		number: numberOf(response.Header.Get("Got-Authorization")), status: response.StatusCode, err: err,
+		number: numberOf(
+			response.Header.Get("Got-Authorization"),
+		),
+		status: response.StatusCode,
+		err:    err,
 	}
 }
 
@@ -645,11 +753,35 @@ func advance(by time.Duration, clocks ...serverlink.Clock) {
 	}
 }
 
+// ended says whether done has closed.
+func ended(done <-chan struct{}) func() bool {
+	return func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// allDone closes once the group's goroutines have ended.
+func allDone(group *sync.WaitGroup) <-chan struct{} {
+	done := make(chan struct{})
+
+	go func() {
+		group.Wait()
+		close(done)
+	}()
+
+	return done
+}
+
 // echoSite answers each connection with what it gets.
 func echoSite(t *testing.T) string {
 	t.Helper()
 
-	listener, err := new(net.ListenConfig).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	listener, err := new(net.ListenConfig).Listen(context.Background(), "tcp", loopback)
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
@@ -681,42 +813,6 @@ func signedInGuest(ctx context.Context, t *testing.T, fixture *world) net.Listen
 	t.Helper()
 
 	host, guestEnd := pair(t)
-	serveStandInGuest(ctx, t, fixture, guestEnd)
-
-	return &oneGuest{conn: host, closed: make(chan struct{}), given: atomic.Bool{}}
-}
-
-type oneGuest struct {
-	conn   net.Conn
-	closed chan struct{}
-	given  atomic.Bool
-}
-
-func (g *oneGuest) Accept() (net.Conn, error) {
-	if g.given.CompareAndSwap(false, true) {
-		return g.conn, nil
-	}
-
-	<-g.closed
-
-	return nil, net.ErrClosed
-}
-
-func (g *oneGuest) Close() error {
-	select {
-	case <-g.closed:
-	default:
-		close(g.closed)
-	}
-
-	return nil
-}
-
-func (*oneGuest) Addr() net.Addr { return &net.UnixAddr{Name: "guest", Net: "unix"} }
-
-// serveStandInGuest serves the guest's API on conn until ctx ends.
-func serveStandInGuest(ctx context.Context, t *testing.T, fixture *world, conn net.Conn) {
-	t.Helper()
 
 	handler, err := guestapi.New(guestapi.Deps{Guest: fixture.guest})
 	if err != nil {
@@ -726,5 +822,7 @@ func serveStandInGuest(ctx context.Context, t *testing.T, fixture *world, conn n
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	go func() { _ = handler.Serve(ctx, conn, fixture.peer, mux) }()
+	go func() { _ = handler.Serve(ctx, guestEnd, fixture.peer, mux) }()
+
+	return newOneGuest(host)
 }

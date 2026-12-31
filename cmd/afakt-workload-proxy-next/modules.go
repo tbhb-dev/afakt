@@ -16,13 +16,13 @@ import (
 )
 
 // build puts the proxy together from its modules.
-func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
+func build(process cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
 	link := serverlink.New(serverlink.Config{
 		Connect: models.ConnectServer, Clock: serverlink.SystemClock{}, Log: log,
 	})
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: p.Stdin, Log: log, Link: link,
+		Handover: process.Stdin, Log: log, Link: link,
 		Guests: nil, Control: nil, Servers: nil, Outside: nil, Roots: nil,
 	})
 	if err != nil {
@@ -51,7 +51,9 @@ func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) 
 // serveOrders serves the supervisor's orders on the containers in the guest and on the link to the server.
 func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
 	return func(containers workloads.GuestContainers) (http.Handler, error) {
-		orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers, Server: link})
+		orders, err := workloadproxyapi.New(
+			workloadproxyapi.Deps{Containers: containers, Server: link},
+		)
 		if err != nil {
 			return nil, err
 		}

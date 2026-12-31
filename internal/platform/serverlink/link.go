@@ -123,6 +123,7 @@ func (l *Link) Replace(access Access) error {
 	l.mutex.Lock()
 
 	l.access = next
+
 	if l.server != nil && !l.server.serves(next) {
 		old, l.server = l.server, nil
 	}
@@ -144,7 +145,7 @@ func hold(access Access, now time.Duration) (*held, error) {
 
 	next := &held{
 		authority: nil, host: origin.Host, name: origin.Hostname(), bundle: access.Bundle,
-		tokens: map[spiffe.Service]*heldToken{},
+		tokens: make(map[spiffe.Service]*heldToken),
 	}
 
 	for _, authority := range access.Bundle.Authorities() {
@@ -152,10 +153,40 @@ func hold(access Access, now time.Duration) (*held, error) {
 	}
 
 	for service, token := range access.tokens() {
-		next.tokens[service] = &heldToken{value: token.Value, until: now + token.Left, refused: false}
+		next.tokens[service] = &heldToken{
+			value:   token.Value,
+			until:   now + token.Left,
+			refused: false,
+		}
 	}
 
 	return next, nil
+}
+
+// Serve takes each socket that sockets accepts, which the supervisor has connected to the server, until ctx ends. Then
+// it closes the connection and sockets, and every request fails.
+func (l *Link) Serve(ctx context.Context, sockets net.Listener) {
+	stop := context.AfterFunc(ctx, func() {
+		_ = sockets.Close()
+
+		l.close()
+	})
+	defer stop()
+
+	for {
+		conn, err := sockets.Accept()
+		if err != nil {
+			break
+		}
+
+		l.report(ctx, l.adopt(ctx, conn))
+	}
+
+	<-ctx.Done()
+
+	_ = sockets.Close()
+
+	l.close()
 }
 
 // ask asks for a socket, if the link has a set and neither a connection nor a socket on its way. The caller holds the
@@ -184,29 +215,6 @@ func (l *Link) change() {
 	l.changed = make(chan struct{})
 }
 
-// Serve takes each socket that sockets accepts, which the supervisor has connected to the server, until ctx ends. Then
-// it closes the connection and sockets, and every request fails.
-func (l *Link) Serve(ctx context.Context, sockets net.Listener) {
-	stop := context.AfterFunc(ctx, func() {
-		_ = sockets.Close()
-		l.close()
-	})
-	defer stop()
-
-	for {
-		conn, err := sockets.Accept()
-		if err != nil {
-			break
-		}
-
-		l.adopt(ctx, conn)
-	}
-
-	<-ctx.Done()
-	_ = sockets.Close()
-	l.close()
-}
-
 func (l *Link) close() {
 	l.mutex.Lock()
 
@@ -219,55 +227,80 @@ func (l *Link) close() {
 }
 
 // adopt checks who's at the other end of conn, and makes it the link's connection. It sends nothing to a server that
-// fails the check.
-func (l *Link) adopt(ctx context.Context, conn net.Conn) {
-	l.mutex.Lock()
-	set, needed := l.access, l.access != nil && l.server == nil && !l.closed
-	l.asked = needed // Until the handshake is over, nobody asks for another socket.
-	l.mutex.Unlock()
-
-	if !needed {
+// fails the check, and returns why.
+func (l *Link) adopt(ctx context.Context, conn net.Conn) error {
+	set := l.awaited()
+	if set == nil {
 		_ = conn.Close()
 
-		return
+		return nil
 	}
 
 	client, err := l.connect(ctx, conn, set)
+	if err != nil {
+		_ = conn.Close()
 
-	var installed *server
+		l.arrived(nil)
 
-	l.mutex.Lock()
-
-	l.asked = false
-	if err == nil {
-		made := &server{raw: conn, client: client, held: set}
-		if !l.closed && made.serves(l.access) {
-			installed, l.server = made, made
-		}
+		return err
 	}
 
-	if installed == nil {
+	made := &server{raw: conn, client: client, held: set}
+	if !l.arrived(made) {
+		made.close() // The authority or the address changed during the handshake.
+
+		return nil
+	}
+
+	client.SetStateHook(l.lose)
+	l.lose(client) // It may have broken before the hook was there.
+
+	return nil
+}
+
+// report logs why a socket didn't become the connection. The link has asked for the next one by then.
+func (l *Link) report(ctx context.Context, failed error) {
+	if failed == nil || ctx.Err() != nil {
+		return
+	}
+
+	l.config.Log.LogAttrs(
+		ctx, slog.LevelWarn, "the connection to the server failed", slog.Any("reason", failed),
+	)
+}
+
+// awaited returns the set to connect with, if the link waits for a connection. Until [Link.arrived], nobody asks for
+// another socket.
+func (l *Link) awaited() *held {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+
+	l.asked = l.access != nil && l.server == nil && !l.closed
+	if !l.asked {
+		return nil
+	}
+
+	return l.access
+}
+
+// arrived ends the wait for a socket. It takes made as the connection if that still serves the newest set, and asks for
+// the next socket otherwise. made is nil for a socket that failed.
+func (l *Link) arrived(made *server) bool {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+
+	l.asked = false
+
+	taken := made != nil && !l.closed && made.serves(l.access)
+	if taken {
+		l.server = made
+	} else {
 		l.ask()
 	}
 
 	l.change()
-	l.mutex.Unlock()
 
-	switch {
-	case installed != nil:
-		client.SetStateHook(l.lose)
-		l.lose(client) // It may have broken before the hook was there.
-	case err == nil: // The authority or the address changed during the handshake.
-		(&server{raw: conn, client: client, held: set}).close()
-	default:
-		_ = conn.Close()
-
-		if ctx.Err() == nil {
-			l.config.Log.LogAttrs(
-				ctx, slog.LevelWarn, "the connection to the server failed", slog.Any("reason", err),
-			)
-		}
-	}
+	return taken
 }
 
 func (l *Link) connect(ctx context.Context, conn net.Conn, set *held) (*http.ClientConn, error) {
@@ -343,34 +376,13 @@ func (l *Link) acquire(ctx context.Context, service spiffe.Service) (use, error)
 	)
 
 	for {
-		l.mutex.Lock()
+		now := l.look(service)
 
-		if l.closed {
-			l.mutex.Unlock()
-
+		switch {
+		case now.closed:
 			return none, fmt.Errorf("%w: the proxy is ending", ErrUnavailable)
-		}
-
-		var broken *http.ClientConn
-
-		if l.server != nil && l.server.client.Err() != nil {
-			broken = l.server.client
-		}
-
-		l.ask()
-
-		made, ok := l.usable(service)
-		changed := l.changed
-		l.mutex.Unlock()
-
-		if broken != nil {
-			l.lose(broken)
-
-			continue
-		}
-
-		if ok {
-			return made, nil
+		case now.ready:
+			return now.use, nil
 		}
 
 		if deadline == nil {
@@ -378,7 +390,7 @@ func (l *Link) acquire(ctx context.Context, service spiffe.Service) (use, error)
 		}
 
 		select {
-		case <-changed:
+		case <-now.changed:
 		case <-deadline:
 			return none, fmt.Errorf("%w: %w", ErrUnavailable, errWait)
 		case <-ctx.Done():
@@ -387,11 +399,41 @@ func (l *Link) acquire(ctx context.Context, service spiffe.Service) (use, error)
 	}
 }
 
+// sight is what a waiting request sees of the link.
+type sight struct {
+	use     use
+	ready   bool
+	closed  bool
+	changed <-chan struct{}
+}
+
+// look drops a connection that has broken, asks for a socket if one is missing, and says what a request of the service
+// can go out with now.
+func (l *Link) look(service spiffe.Service) sight {
+	var broken *server
+
+	l.mutex.Lock()
+
+	if l.server != nil && l.server.client.Err() != nil {
+		broken, l.server = l.server, nil
+	}
+
+	l.ask()
+
+	made, ready := l.usable(service)
+	seen := sight{use: made, ready: ready, closed: l.closed, changed: l.changed}
+	l.mutex.Unlock()
+
+	broken.close()
+
+	return seen
+}
+
 // usable returns what a request of the service can go out with now. The caller holds the mutex.
 func (l *Link) usable(service spiffe.Service) (use, bool) {
 	var none use
 
-	if l.server == nil || l.server.client.Err() != nil {
+	if l.server == nil {
 		return none, false
 	}
 

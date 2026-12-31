@@ -176,13 +176,7 @@ func (m *Module) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	// The link to the server has its own goroutine, so a server that hangs holds nothing else back.
-	var linked sync.WaitGroup
-
-	linked.Go(func() { m.link.Serve(ctx, m.servers) })
-
-	defer linked.Wait()
-	defer cancel()
+	defer m.serveLink(ctx)()
 
 	supervisor := serveOne(m.control, m.supervisor)
 	defer supervisor.stop(context.WithoutCancel(ctx))
@@ -221,6 +215,21 @@ func (m *Module) Run(ctx context.Context) error {
 	}
 
 	return err
+}
+
+// serveLink serves the link to the server on a goroutine of its own, so that a server that hangs holds nothing else
+// back. It returns what ends it.
+func (m *Module) serveLink(ctx context.Context) func() {
+	ctx, cancel := context.WithCancel(ctx)
+
+	var linked sync.WaitGroup
+
+	linked.Go(func() { m.link.Serve(ctx, m.servers) })
+
+	return func() {
+		cancel()
+		linked.Wait()
+	}
 }
 
 // lossError is the end of the guest's connection. It isn't a failure of the proxy.

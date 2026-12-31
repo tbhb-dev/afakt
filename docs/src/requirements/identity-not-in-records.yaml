@@ -8,7 +8,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   system: afakt
   shall: keep each token, private key, pasted string, and certificate request out of logs, traces, crash reports, and Temporal
-x-afakt-reason: Whoever reads a log or a report would otherwise be able to act as the workload, the worker, or the server.
+x-afakt-reason: Whoever reads a log or a report could otherwise act as somebody else.
 x-afakt-relations:
   derived-from:
     - ../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md

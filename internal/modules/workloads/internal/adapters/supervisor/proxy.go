@@ -56,7 +56,11 @@ type proxyProcess struct {
 
 // startProxy starts the proxy with its two sockets for passed connections, guests and servers, which it closes.
 func startProxy(
-	ctx context.Context, path string, log io.Writer, guests, servers *os.File, document handover.Document,
+	ctx context.Context,
+	path string,
+	log io.Writer,
+	guests, servers *os.File,
+	document handover.Document,
 ) (*proxyProcess, error) {
 	// launchProxy closes them as soon as the proxy has them.
 	defer func() {

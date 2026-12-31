@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/textproto"
-	"net/url"
 
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
 )
@@ -78,11 +77,9 @@ func (c client) ours(header http.Header) bool {
 
 // addressed is a copy of the request that goes to the server, with the token. Nothing of the request chooses either.
 func addressed(request *http.Request, with use) *http.Request {
+	// The copy keeps the path and the query. Nothing else of its address chooses where it goes.
 	sent := request.Clone(request.Context())
-	sent.URL = &url.URL{
-		Scheme: "https", Host: with.set.host, Path: request.URL.Path, RawPath: request.URL.RawPath,
-		RawQuery: request.URL.RawQuery,
-	}
+	sent.URL.Scheme, sent.URL.Host, sent.URL.User, sent.URL.Opaque = "https", with.set.host, nil, ""
 
 	if sent.URL.Path == "" {
 		sent.URL.Path = "/"

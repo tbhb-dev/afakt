@@ -179,28 +179,12 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		}
 	}()
 
-	guests, child, err := proxyproc.SocketPair()
+	var guests net.Conn
+
+	made.proxy, guests, made.servers, err = s.start(ctx, document)
 	if err != nil {
 		return made, err
 	}
-
-	servers, serversChild, err := proxyproc.SocketPair()
-	if err != nil {
-		_ = guests.Close()
-		_ = child.Close()
-
-		return made, err
-	}
-
-	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, child, serversChild, document)
-	if err != nil {
-		_ = guests.Close()
-		_ = servers.Close()
-
-		return made, err
-	}
-
-	made.servers = servers
 
 	passing = true
 
@@ -222,6 +206,35 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 	}
 
 	return made, nil
+}
+
+// start starts the proxy with its two sockets for passed connections, and returns the supervisor's ends of them: the
+// one for the guest's connections, and the one for those to the server.
+func (s Supervisor) start(
+	ctx context.Context, document handover.Document,
+) (*proxyProcess, net.Conn, net.Conn, error) {
+	guests, child, err := proxyproc.SocketPair()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	servers, serversChild, err := proxyproc.SocketPair()
+	if err != nil {
+		_ = guests.Close()
+		_ = child.Close()
+
+		return nil, nil, nil, err
+	}
+
+	proxy, err := startProxy(ctx, s.Proxy, s.Stderr, child, serversChild, document)
+	if err != nil {
+		_ = guests.Close()
+		_ = servers.Close()
+
+		return nil, nil, nil, err
+	}
+
+	return proxy, guests, servers, nil
 }
 
 // noSignIn says that the port's time is why no guest signed in, if it is.

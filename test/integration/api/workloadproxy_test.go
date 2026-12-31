@@ -290,16 +290,14 @@ func (l *link) Replace(access serverlink.Access) error {
 func (l *link) Wanted() <-chan struct{}  { return l.wanted }
 func (l *link) Refused() <-chan struct{} { return l.refused }
 
-// A set reaches the link with each of its parts, and one with a wrong part doesn't. No answer quotes a token.
-func TestWorkloadProxyAccess(t *testing.T) {
-	t.Parallel()
+const (
+	modelToken   = "secret-model-token"
+	refusedOrder = "400 "
+)
 
-	bundle, err := spiffetest.NewAuthority(t, "prod.example.com").Bundle(t).Marshal()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	routes, taken := http.NewServeMux(), newLink()
+// accessClient serves the orders with this link, over a guest that says nothing.
+func accessClient(t *testing.T, taken *link) (string, *api.Client) {
+	t.Helper()
 
 	handler, err := workloadproxy.New(workloadproxy.Deps{
 		Containers: idle{&containers{failure: nil, messages: nil, orders: nil}}, Server: taken,
@@ -307,9 +305,10 @@ func TestWorkloadProxyAccess(t *testing.T) {
 	if err != nil || handler == nil {
 		t.Fatal(err)
 
-		return
+		return "", new(api.Client)
 	}
 
+	routes := http.NewServeMux()
 	handler.RegisterHTTP(routes)
 
 	server := httptest.NewServer(routes)
@@ -319,15 +318,41 @@ func TestWorkloadProxyAccess(t *testing.T) {
 	if err != nil || client == nil {
 		t.Fatal(err)
 
-		return
+		return "", new(api.Client)
 	}
 
-	good := api.Access{
-		Origin: "https://api.example.com:8443", TrustDomain: "prod.example.com", TrustBundle: string(bundle),
-		Llm: &api.AccessToken{Token: "secret-model-token", ExpiresInMs: 1500}, Api: nil,
+	return server.URL, client
+}
+
+func goodAccess(t *testing.T) api.Access {
+	t.Helper()
+
+	bundle, err := spiffetest.NewAuthority(t, "prod.example.com").Bundle(t).Marshal()
+	if err != nil {
+		t.Fatal(err)
 	}
+
+	return api.Access{
+		Origin:      "https://api.example.com:8443",
+		TrustDomain: "prod.example.com",
+		TrustBundle: string(bundle),
+		Llm:         &api.AccessToken{Token: modelToken, ExpiresInMs: 1500},
+		Api:         nil,
+	}
+}
+
+// A set reaches the link with each of its parts, and one with a wrong part doesn't. No answer quotes a token.
+func TestWorkloadProxyAccess(t *testing.T) {
+	t.Parallel()
+
+	taken := newLink()
+	_, client := accessClient(t, taken)
+	good := goodAccess(t)
 	replace := func(access api.Access) string {
-		return answerOf(t, func() (*http.Response, error) { return client.ReplaceAccess(t.Context(), access) })
+		return answerOf(
+			t,
+			func() (*http.Response, error) { return client.ReplaceAccess(t.Context(), access) },
+		)
 	}
 
 	if got := replace(good); got != orderDone || len(taken.sets) != 1 {
@@ -336,10 +361,19 @@ func TestWorkloadProxyAccess(t *testing.T) {
 
 	set := taken.sets[0]
 	if set.Origin != good.Origin || set.Bundle.TrustDomain().String() != good.TrustDomain ||
-		set.LLM == nil || set.LLM.Value.Reveal() != "secret-model-token" ||
+		set.LLM == nil || set.LLM.Value.Reveal() != modelToken ||
 		set.LLM.Left != 1500*time.Millisecond || set.API != nil {
 		t.Errorf("the link got %+v", set)
 	}
+}
+
+// A set with a wrong part leaves the link as it was.
+func TestWorkloadProxyRefusesAWrongAccess(t *testing.T) {
+	t.Parallel()
+
+	taken := newLink()
+	_, client := accessClient(t, taken)
+	good := goodAccess(t)
 
 	for name, change := range map[string]func(*api.Access){
 		"trust domain": func(a *api.Access) { a.TrustDomain = "Not A Domain" },
@@ -349,14 +383,31 @@ func TestWorkloadProxyAccess(t *testing.T) {
 		wrong := good
 		change(&wrong)
 
-		if got := replace(wrong); got != "400 " || len(taken.sets) != 1 {
+		got := answerOf(
+			t,
+			func() (*http.Response, error) { return client.ReplaceAccess(t.Context(), wrong) },
+		)
+		if got != refusedOrder || len(taken.sets) != 0 {
 			t.Errorf("a wrong %s got %q", name, got)
 		}
 	}
+}
 
-	// There's no place for another service's token.
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodPut, server.URL+"/v1/access",
-		strings.NewReader(`{"origin":"https://a","trustDomain":"b","trustBundle":"c","workloadApi":{}}`))
+// There's no place for another service's token.
+func TestWorkloadProxyTakesNoOtherToken(t *testing.T) {
+	t.Parallel()
+
+	taken := newLink()
+	address, _ := accessClient(t, taken)
+
+	request, err := http.NewRequestWithContext(
+		t.Context(),
+		http.MethodPut,
+		address+"/v1/access",
+		strings.NewReader(
+			`{"origin":"https://a","trustDomain":"b","trustBundle":"c","workloadApi":{}}`,
+		),
+	)
 	if err != nil || request == nil {
 		t.Fatal(err)
 
@@ -364,10 +415,19 @@ func TestWorkloadProxyAccess(t *testing.T) {
 	}
 
 	got := answerOf(t, func() (*http.Response, error) { return http.DefaultClient.Do(request) })
-	if got != "400 " || len(taken.sets) != 1 {
+
+	if got != refusedOrder || len(taken.sets) != 0 {
 		t.Errorf("a token for the workload API got %q", got)
 	}
+}
 
+// What the link has to say goes out with the other messages.
+func TestWorkloadProxyLinkMessages(t *testing.T) {
+	t.Parallel()
+
+	taken := newLink()
+
+	_, client := accessClient(t, taken)
 	taken.wanted <- struct{}{}
 
 	stream, err := client.GetMessages(t.Context())
@@ -380,35 +440,43 @@ func TestWorkloadProxyAccess(t *testing.T) {
 	defer func() { _ = stream.Body.Close() }()
 
 	lines := bufio.NewReader(stream.Body)
-
-	for _, want := range []string{`{"type":"connect"}`, `{"type":"refused"}`} {
+	next := func(want string) {
 		line, err := lines.ReadString('\n')
 		if err != nil || strings.TrimSpace(line) != want {
 			t.Errorf("got %q, %v, want %q", line, err, want)
 		}
-
-		if want == `{"type":"connect"}` {
-			taken.refused <- struct{}{}
-		}
 	}
+
+	next(`{"type":"connect"}`)
+
+	taken.refused <- struct{}{}
+
+	next(`{"type":"refused"}`)
 }
 
 // Nothing that prints a set or a token shows it.
 func TestWorkloadProxyAccessPrintsAMask(t *testing.T) {
 	t.Parallel()
 
-	token := api.AccessToken{Token: "secret-model-token", ExpiresInMs: 1}
-	access := api.Access{Llm: &token, Api: &token, Origin: "https://api.example.com", TrustBundle: "", TrustDomain: ""}
+	token := api.AccessToken{Token: modelToken, ExpiresInMs: 1}
+	access := api.Access{
+		Llm:         &token,
+		Api:         &token,
+		Origin:      "https://api.example.com",
+		TrustBundle: "",
+		TrustDomain: "",
+	}
 
 	var logged bytes.Buffer
 
-	slog.New(slog.NewJSONHandler(&logged, nil)).Info("x", "access", access, "token", token, "pointer", &token)
+	slog.New(slog.NewJSONHandler(&logged, nil)).
+		Info("x", "access", access, "token", token, "pointer", &token)
 
 	for _, printed := range []string{
 		logged.String(), fmt.Sprint(access, token, &token, &access), fmt.Sprintf("%+v %#v %s", access, token, token),
 	} {
 		if strings.Contains(printed, "secret") && !strings.Contains(printed, "[secret]") ||
-			strings.Contains(printed, "secret-model-token") {
+			strings.Contains(printed, modelToken) {
 			t.Errorf("a token shows in %q", printed)
 		}
 	}

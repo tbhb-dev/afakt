@@ -49,16 +49,6 @@ func (a Access) Address() (string, error) {
 	return net.JoinHostPort(origin.Hostname(), port), nil
 }
 
-func (a Access) origin() (*url.URL, error) {
-	origin, err := url.Parse(a.Origin)
-	if err != nil || origin.Hostname() == "" ||
-		a.Origin != (&url.URL{Scheme: "https", Host: origin.Host}).String() {
-		return nil, ErrAccess
-	}
-
-	return origin, nil
-}
-
 // Check says whether each part is there and has a form that a request can have.
 func (a Access) Check() error {
 	_, err := a.origin()
@@ -77,16 +67,26 @@ func (a Access) Check() error {
 	return nil
 }
 
+func (a Access) origin() (*url.URL, error) {
+	origin, err := url.Parse(a.Origin)
+	if err != nil || origin.Hostname() == "" ||
+		a.Origin != "https://"+origin.Host {
+		return nil, ErrAccess
+	}
+
+	return origin, nil
+}
+
 // tokens has the tokens that are there, by their service.
 func (a Access) tokens() map[spiffe.Service]Token {
-	present := map[spiffe.Service]Token{}
+	present := make(map[spiffe.Service]Token)
 
-	for service, token := range map[spiffe.Service]*Token{
-		spiffe.ServiceLLM: a.LLM, spiffe.ServiceAPI: a.API,
-	} {
-		if token != nil {
-			present[service] = *token
-		}
+	if a.LLM != nil {
+		present[spiffe.ServiceLLM] = *a.LLM
+	}
+
+	if a.API != nil {
+		present[spiffe.ServiceAPI] = *a.API
 	}
 
 	return present

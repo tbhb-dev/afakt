@@ -48,15 +48,17 @@ const (
 	// askEvery is the least time between two requests for tokens, and how often the supervisor looks at what they have
 	// left. A look at the clock after each such wait also sees the time that the computer slept.
 	askEvery = time.Second
-	// The first try to connect waits for firstDial, and each further one twice as long, up to maxDial.
-	firstDial = 100 * time.Millisecond
-	maxDial   = 5 * time.Second
+	// The first try to connect waits for firstDial, and each further one dialGrowth times as long, up to maxDial.
+	firstDial  = 100 * time.Millisecond
+	dialGrowth = 2
+	maxDial    = 5 * time.Second
 	// steady is how long a connection has to last for the next one to start with the first wait again. A server that
 	// fails the proxy's check doesn't get that far.
 	steady = 10 * time.Second
 	// dialLimit and orderLimit end a try to connect, and an order that the proxy doesn't answer.
 	dialLimit  = 5 * time.Second
 	orderLimit = 5 * time.Second
+	noSet      = "no tokens for the workload proxy:"
 )
 
 // serving is one proxy's link, from the supervisor's side.
@@ -90,32 +92,19 @@ func (s Server) serve(
 func (s *serving) renew(ctx context.Context, refused <-chan struct{}) {
 	var (
 		expires time.Duration = math.MaxInt64 // Of the proxy's token with the least time left.
-		asked   time.Duration
-		due     = true
-		first   = true
+		next    time.Duration                 // The earliest time of the next request for tokens.
 	)
 
-	tick := s.Clock.After(askEvery)
+	due, tick := true, s.Clock.After(askEvery)
 
 	for {
-		if due && (first || s.Clock.Now()-asked >= askEvery) {
-			first, asked = false, s.Clock.Now()
+		if due && s.Clock.Now() >= next {
+			next = s.Clock.Now() + askEvery
 
-			access, err := s.Renewal.Access(ctx)
-			if err == nil {
-				// What the proxy refused until now was older than this set.
-				select {
-				case <-refused:
-				default:
-				}
+			var err error
 
-				expires, err = s.give(ctx, access, expires)
-			}
-
+			expires, err = s.ask(ctx, refused, expires)
 			due = err != nil
-			if err != nil && ctx.Err() == nil {
-				logLine(s.log, "no tokens for the workload proxy:", err)
-			}
 		}
 
 		select {
@@ -127,13 +116,38 @@ func (s *serving) renew(ctx context.Context, refused <-chan struct{}) {
 			var err error
 
 			expires, err = s.give(ctx, access, expires)
-			if err != nil && ctx.Err() == nil {
-				logLine(s.log, "no tokens for the workload proxy:", err)
-			}
+			s.report(ctx, noSet, err)
 		case <-tick:
 			tick = s.Clock.After(askEvery)
 			due = due || expires-s.Clock.Now() < renewBefore
 		}
+	}
+}
+
+// ask gets a set from the renewal and gives it to the proxy. It returns as [serving.give] does.
+func (s *serving) ask(
+	ctx context.Context, refused <-chan struct{}, before time.Duration,
+) (time.Duration, error) {
+	access, err := s.Renewal.Access(ctx)
+	if err == nil {
+		// What the proxy refused until now was older than this set.
+		select {
+		case <-refused:
+		default:
+		}
+
+		before, err = s.give(ctx, access, before)
+	}
+
+	s.report(ctx, noSet, err)
+
+	return before, err
+}
+
+// report logs a failure, unless it's only the end of ctx.
+func (s *serving) report(ctx context.Context, what string, err error) {
+	if err != nil && ctx.Err() == nil {
+		logLine(s.log, what, err)
 	}
 }
 
@@ -210,21 +224,9 @@ func (s *serving) connect(ctx context.Context, wanted <-chan struct{}, proxy net
 
 		var socket *os.File
 
-		for socket == nil {
-			select {
-			case <-ctx.Done():
-				return
-			case <-s.Clock.After(wait):
-			}
-
-			wait = min(2*wait, maxDial)
-
-			var err error
-
-			socket, err = s.dial(ctx)
-			if err != nil && ctx.Err() == nil {
-				logLine(s.log, "connect to the server:", err)
-			}
+		socket, wait = s.dialUntil(ctx, wait)
+		if socket == nil {
+			return
 		}
 
 		// What the proxy asked for until now is this socket.
@@ -241,6 +243,27 @@ func (s *serving) connect(ctx context.Context, wanted <-chan struct{}, proxy net
 		}
 
 		passed = s.Clock.Now()
+	}
+}
+
+// dialUntil tries to connect until it has a socket, with a wait before each try, and returns the wait before the next
+// one. It returns no socket once ctx has ended.
+func (s *serving) dialUntil(ctx context.Context, wait time.Duration) (*os.File, time.Duration) {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, wait
+		case <-s.Clock.After(wait):
+		}
+
+		wait = min(dialGrowth*wait, maxDial)
+
+		socket, err := s.dial(ctx)
+		if err == nil {
+			return socket, wait
+		}
+
+		s.report(ctx, "connect to the server:", err)
 	}
 }
 

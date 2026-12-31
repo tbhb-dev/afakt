@@ -32,35 +32,10 @@ import (
 func TestNoTokenCanBeFoundInALogAnErrorOrAMessage(t *testing.T) {
 	t.Parallel()
 
-	world := newLinked(t, linkedOptions{})
+	var options linkedOptions
 
-	var failures []string
-
-	if got := world.get(nil); got.err != nil {
-		t.Fatal(got.err)
-	}
-
-	world.server.Answer(serverlinktest.Refuse)
-	failures = append(failures, fmt.Sprint(world.get(nil).err))
-	world.server.Answer(nil)
-
-	// A set with a wrong address, and one with a token of a form that no request can have.
-	wrong := world.set(90, time.Minute)
-	wrong.Origin = "http://" + world.address()
-	world.renewal.newer <- wrong
-
-	wrong = world.set(91, time.Minute)
-	wrong.LLM = &serverlink.Token{Value: spiffe.NewSecret(tokenOf(91) + " and more"), Left: time.Minute}
-	world.renewal.newer <- wrong
-
-	world.renewal.fails.Store(true)
-	world.server.Stop()
-	failures = append(failures, fmt.Sprint(world.get(nil).err))
-
-	eventually(t, 0, func() bool {
-		return strings.Contains(world.supervisorLog.String(), "connect to the server") ||
-			strings.Contains(world.supervisorLog.String(), "no tokens")
-	})
+	world := newLinked(t, options)
+	failures := append(make([]string, 0, 8), troubles(t, world)...)
 
 	set := world.set(92, time.Minute)
 	set.API = set.LLM
@@ -79,6 +54,49 @@ func TestNoTokenCanBeFoundInALogAnErrorOrAMessage(t *testing.T) {
 	}
 }
 
+// troubles has one of each failure happen, and returns the errors that requests got.
+func troubles(t *testing.T, world *linked) []string {
+	t.Helper()
+
+	got := world.get(nil)
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+
+	world.server.Answer(serverlinktest.Refuse)
+
+	failures := make([]string, 0, 2)
+	failures = append(failures, fmt.Sprint(world.get(nil).err))
+
+	world.server.Answer(nil)
+
+	// A set with a wrong address, and one with a token of a form that no request can have.
+	wrong := world.set(90, time.Minute)
+
+	wrong.Origin = "http://" + world.address()
+	world.renewal.newer <- wrong
+
+	wrong = world.set(91, time.Minute)
+
+	wrong.LLM = &serverlink.Token{
+		Value: spiffe.NewSecret(tokenOf(91) + " and more"),
+		Left:  time.Minute,
+	}
+	world.renewal.newer <- wrong
+
+	world.renewal.fails.Store(true)
+	world.server.Stop()
+
+	failures = append(failures, fmt.Sprint(world.get(nil).err))
+
+	eventually(t, 0, func() bool {
+		return strings.Contains(world.supervisorLog.String(), "connect to the server") ||
+			strings.Contains(world.supervisorLog.String(), "no tokens")
+	})
+
+	return failures
+}
+
 // Point 1, for the programs: the built proxy gets its tokens, and they're in no argument, variable, or file.
 func TestTheProgramsKeepNoToken(t *testing.T) {
 	t.Parallel()
@@ -86,16 +104,22 @@ func TestTheProgramsKeepNoToken(t *testing.T) {
 	ctx, fixture := newWorld(t, realProxy)
 	authority := spiffetest.NewAuthority(t, serverDomain)
 	server := serverlinktest.NewServer(t, authority.Server(t))
-	renewal := &testRenewal{
-		mu: sync.Mutex{}, clock: serverlink.SystemClock{}, calls: nil, made: 0, newer: nil,
-		set: func(number int) serverlink.Access {
-			return serverlink.Access{
-				Origin: "https://" + server.Address, Bundle: authority.Bundle(t),
-				LLM: &serverlink.Token{Value: spiffe.NewSecret(tokenOf(number)), Left: time.Minute}, API: nil,
-			}
-		},
+	renewal := newRenewal(serverlink.SystemClock{}, func(number int) serverlink.Access {
+		return serverlink.Access{
+			Origin: "https://" + server.Address,
+			Bundle: authority.Bundle(t),
+			LLM: &serverlink.Token{
+				Value: spiffe.NewSecret(tokenOf(number)),
+				Left:  time.Minute,
+			},
+			API: nil,
+		}
+	})
+	fixture.supervisor.Server = &Server{
+		Renewal: renewal,
+		Dial:    new(net.Dialer).DialContext,
+		Clock:   nil,
 	}
-	fixture.supervisor.Server = &Server{Renewal: renewal, Dial: new(net.Dialer).DialContext, Clock: nil}
 	fixture.supervisor.OutputDir = fixture.dir
 
 	got, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))
@@ -121,12 +145,9 @@ func TestTheProgramsKeepNoToken(t *testing.T) {
 	fixture.noSecretInFiles()
 }
 
-// Point 2: the proxy sends nothing to a server that isn't this deployment's, also when a supervisor connects its next
-// socket to somebody else.
-func TestNoRequestReachesAnotherServer(t *testing.T) {
-	t.Parallel()
-
-	for name, certificate := range map[string]func(*testing.T, *spiffetest.Authority) *tls.Certificate{
+// impostors are certificates of servers that aren't this deployment's.
+func impostors() map[string]func(*testing.T, *spiffetest.Authority) *tls.Certificate {
+	return map[string]func(*testing.T, *spiffetest.Authority) *tls.Certificate{
 		"of another authority": func(t *testing.T, _ *spiffetest.Authority) *tls.Certificate {
 			t.Helper()
 
@@ -143,46 +164,67 @@ func TestNoRequestReachesAnotherServer(t *testing.T) {
 			return authority.Issue(t, []string{spiffe.ServerID(authority.Domain).String()},
 				spiffetest.Ends(time.Now().Add(-time.Minute)))
 		},
-	} {
+	}
+}
+
+// Point 2: the proxy sends nothing to a server that isn't this deployment's, also when a supervisor connects its next
+// socket to somebody else.
+func TestNoRequestReachesAnotherServer(t *testing.T) {
+	t.Parallel()
+
+	for name, certificate := range impostors() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			clock := serverlinktest.NewClock()
-			world := newLinked(t, linkedOptions{proxyClock: clock})
-
-			if got := world.get(nil); got.err != nil {
-				t.Fatal(got.err)
-			}
-
-			other := serverlinktest.NewServer(t, certificate(t, world.authority))
-			world.network.lead(other.Address)
-			world.server.Stop()
-
-			// The proxy gets a socket to the other server, and is done with its handshake.
-			eventually(t, 0, func() bool {
-				return other.Connected() > 0 ||
-					strings.Contains(world.proxyLog.String(), "check the server")
-			})
-
-			answered := make(chan outcome, 1)
-
-			go func() { answered <- world.get(nil) }()
-
-			var got outcome
-
-			eventually(t, time.Second, func() bool {
-				select {
-				case got = <-answered:
-					return true
-				default:
-					return false
-				}
-			}, clock)
-
-			if !errors.Is(got.err, serverlink.ErrUnavailable) || len(other.Requests()) != 0 {
-				t.Errorf("got %+v, and the other server %d requests", got, len(other.Requests()))
-			}
+			verifyNothingReaches(t, certificate)
 		})
+	}
+}
+
+func verifyNothingReaches(
+	t *testing.T, certificate func(*testing.T, *spiffetest.Authority) *tls.Certificate,
+) {
+	t.Helper()
+
+	clock := serverlinktest.NewClock()
+
+	var options linkedOptions
+
+	options.proxyClock = clock
+	world := newLinked(t, options)
+
+	first := world.get(nil)
+	if first.err != nil {
+		t.Fatal(first.err)
+	}
+
+	other := serverlinktest.NewServer(t, certificate(t, world.authority))
+	world.network.lead(other.Address)
+	world.server.Stop()
+
+	// The proxy gets a socket to the other server, and is done with its handshake.
+	eventually(t, 0, func() bool {
+		return other.Connected() > 0 ||
+			strings.Contains(world.proxyLog.String(), "check the server")
+	})
+
+	answered := make(chan outcome, 1)
+
+	go func() { answered <- world.get(nil) }()
+
+	var got outcome
+
+	eventually(t, time.Second, func() bool {
+		select {
+		case got = <-answered:
+			return true
+		default:
+			return false
+		}
+	}, clock)
+
+	if !errors.Is(got.err, serverlink.ErrUnavailable) || len(other.Requests()) != 0 {
+		t.Errorf("got %+v, and the other server %d requests", got, len(other.Requests()))
 	}
 }
 
@@ -190,21 +232,26 @@ func TestNoRequestReachesAnotherServer(t *testing.T) {
 func TestAGuestsRequestChoosesNothing(t *testing.T) {
 	t.Parallel()
 
-	world := newLinked(t, linkedOptions{})
+	var options linkedOptions
+
+	world := newLinked(t, options)
 	both := func(number int) serverlink.Access {
 		set := world.set(number, time.Minute*5)
-		set.API = &serverlink.Token{Value: spiffe.NewSecret("the-token-of-the-api"), Left: time.Minute * 5}
+		set.API = &serverlink.Token{
+			Value: spiffe.NewSecret("the-token-of-the-api"),
+			Left:  time.Minute * 5,
+		}
 
 		return set
 	}
 	world.renewal.use(both)
+
 	world.renewal.newer <- both(1)
 
-	elsewhere := echoSite(t)
 	header := http.Header{
 		"Authorization":    {"Bearer the-guest's"},
 		"authorization":    {"Bearer also-the-guest's"},
-		"Host":             {elsewhere},
+		"Host":             {echoSite(t)},
 		"X-Forwarded-Host": {"llm.afakt.internal"},
 	}
 
@@ -222,18 +269,26 @@ func TestAGuestsRequestChoosesNothing(t *testing.T) {
 	}
 }
 
-// refusedCount is how often the proxy has told its supervisor of a refusal, and asked for a socket.
-func (l *linked) messages(kind string) int {
-	return strings.Count(l.said.String(), `{"type":"`+kind+`"}`)
-}
-
 // atMostOneASecond fails the test if two of the times are under a second apart.
-func atMostOneASecond(t interface{ Errorf(string, ...any) }, what string, times []time.Duration) {
+func atMostOneASecond(test interface {
+	Errorf(format string, args ...any)
+}, what string, times []time.Duration,
+) {
 	for at := 1; at < len(times); at++ {
 		if apart := times[at] - times[at-1]; apart < time.Second {
-			t.Errorf("%s: two within %s, at %v", what, apart, times)
+			test.Errorf("%s: two within %s, at %v", what, apart, times)
 		}
 	}
+}
+
+// fakeClocks are the options of a test that sets both clocks.
+func fakeClocks() (linkedOptions, *serverlinktest.Clock, *serverlinktest.Clock) {
+	var options linkedOptions
+
+	supervisor, proxy := serverlinktest.NewClock(), serverlinktest.NewClock()
+	options.supervisorClock, options.proxyClock = supervisor, proxy
+
+	return options, supervisor, proxy
 }
 
 // Point 4: a server that refuses everything, with 1,000 requests at once, gets one message and one request for tokens
@@ -241,8 +296,8 @@ func atMostOneASecond(t interface{ Errorf(string, ...any) }, what string, times 
 func TestRefusalsAreNoStorm(t *testing.T) {
 	t.Parallel()
 
-	supervisorClock, proxyClock := serverlinktest.NewClock(), serverlinktest.NewClock()
-	world := newLinked(t, linkedOptions{supervisorClock: supervisorClock, proxyClock: proxyClock})
+	options, supervisorClock, proxyClock := fakeClocks()
+	world := newLinked(t, options)
 	world.server.Answer(serverlinktest.Refuse)
 
 	start := supervisorClock.Now()
@@ -253,21 +308,11 @@ func TestRefusalsAreNoStorm(t *testing.T) {
 		requests.Go(func() { _ = world.get(nil) })
 	}
 
-	finished := make(chan struct{})
-
-	go func() {
-		requests.Wait()
-		close(finished)
-	}()
+	finished := ended(allDone(&requests))
 
 	// 10 seconds pass, in steps of a tenth.
 	eventually(t, 100*time.Millisecond, func() bool {
-		select {
-		case <-finished:
-			return supervisorClock.Now()-start >= 10*time.Second
-		default:
-			return false
-		}
+		return finished() && supervisorClock.Now()-start >= 10*time.Second
 	}, supervisorClock, proxyClock)
 
 	passed := int((supervisorClock.Now() - start) / time.Second)
@@ -288,63 +333,147 @@ func TestRefusalsAreNoStorm(t *testing.T) {
 func TestDialsStayWithinTheirWaits(t *testing.T) {
 	t.Parallel()
 
-	for name, lead := range map[string]func(*testing.T, *linked){
-		"no server": func(*testing.T, *linked) {},
-		"a server that fails the check": func(t *testing.T, world *linked) {
-			t.Helper()
-
-			other := serverlinktest.NewServer(t, spiffetest.NewAuthority(t, serverDomain).Server(t))
-			world.network.lead(other.Address)
-		},
+	for name, serverless := range map[string]bool{
+		"no server": true, "a server that fails the check": false,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			supervisorClock, proxyClock := serverlinktest.NewClock(), serverlinktest.NewClock()
-			dial := new(net.Dialer).DialContext
-
-			if name == "no server" {
-				dial = func(context.Context, string, string) (net.Conn, error) { return nil, errNoModelSocket }
-			}
-
-			// The first set arrives when the test says so, so that the network leads there before.
-			gate := make(chan struct{})
-			world := newLinked(t, linkedOptions{
-				supervisorClock: supervisorClock, proxyClock: proxyClock,
-				dial: func(ctx context.Context, network, address string) (net.Conn, error) {
-					<-gate
-
-					return dial(ctx, network, address)
-				},
-			})
-			lead(t, world)
-			close(gate)
-
-			const step = 50 * time.Millisecond
-
-			// Requests ask for the connection over and over.
-			for range 100 {
-				go func() { _ = world.get(nil) }()
-			}
-
-			eventually(t, step, func() bool { return len(world.dialTimes()) >= 10 }, supervisorClock, proxyClock)
-
-			times := world.dialTimes()
-			want := 200 * time.Millisecond
-
-			for at := 1; at < len(times); at++ {
-				apart := times[at] - times[at-1]
-				if apart < want || apart > want+10*step {
-					t.Errorf("dial %d came %s after the one before, want %s: %v", at+1, apart, want, times)
-				}
-
-				want = min(2*want, 5*time.Second)
-			}
-
-			if most := world.most.Load(); most != 1 {
-				t.Errorf("%d dials at once", most)
-			}
+			verifyDialWaits(t, serverless)
 		})
+	}
+}
+
+func verifyDialWaits(t *testing.T, serverless bool) {
+	t.Helper()
+
+	options, supervisorClock, proxyClock := fakeClocks()
+	dial := new(net.Dialer).DialContext
+
+	if serverless {
+		dial = func(context.Context, string, string) (net.Conn, error) { return nil, errAway }
+	}
+
+	// The first dial waits until the network leads where the test wants it.
+	gate := make(chan struct{})
+	options.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		<-gate
+
+		return dial(ctx, network, address)
+	}
+
+	world := newLinked(t, options)
+	other := serverlinktest.NewServer(t, spiffetest.NewAuthority(t, serverDomain).Server(t))
+	world.network.lead(other.Address)
+	close(gate)
+
+	// Requests ask for the connection over and over.
+	for range 100 {
+		go func() { _ = world.get(nil) }()
+	}
+
+	const step = 50 * time.Millisecond
+
+	eventually(
+		t,
+		step,
+		func() bool { return len(world.dialTimes()) >= 10 },
+		supervisorClock,
+		proxyClock,
+	)
+
+	verifyBackoff(t, world.dialTimes(), 10*step)
+
+	if most := world.most.Load(); most != 1 {
+		t.Errorf("%d dials at once", most)
+	}
+}
+
+// verifyBackoff checks that each wait between dials is twice the one before, up to 5 s, give or take slack.
+func verifyBackoff(t *testing.T, times []time.Duration, slack time.Duration) {
+	t.Helper()
+
+	want := 200 * time.Millisecond
+
+	for at := 1; at < len(times); at++ {
+		apart := times[at] - times[at-1]
+		if apart < want || apart > want+slack {
+			t.Errorf("dial %d came %s after the one before, want %s: %v", at+1, apart, want, times)
+		}
+
+		want = min(2*want, 5*time.Second)
+	}
+}
+
+// storm is a world in which anything happens to the way to the server, in any order.
+type storm struct {
+	world                       *linked
+	supervisorClock, proxyClock serverlink.Clock
+	refusing                    atomic.Bool
+	requests                    sync.WaitGroup
+	newer                       int
+}
+
+// answer is the server's: a refusal while the storm says so.
+func (s *storm) answer(writer http.ResponseWriter, request *http.Request) {
+	if s.refusing.Load() {
+		serverlinktest.Refuse(writer, request)
+
+		return
+	}
+
+	writer.Header().Set("Got-Authorization", request.Header.Get("Authorization"))
+}
+
+// happen has one event happen.
+func (s *storm) happen(drawn *rapid.T) {
+	switch rapid.IntRange(0, 4).Draw(drawn, "event") {
+	case 0:
+		for range rapid.IntRange(1, 30).Draw(drawn, "requests") {
+			s.requests.Go(func() { _ = s.world.get(nil) })
+		}
+	case 1:
+		s.refusing.Store(rapid.Bool().Draw(drawn, "refusing"))
+	case 2:
+		s.renew()
+	case 3:
+		s.world.server.Stop()
+		s.world.server.Start()
+	default:
+		for range rapid.IntRange(1, 30).Draw(drawn, "tenths") {
+			advance(100*time.Millisecond, s.supervisorClock, s.proxyClock)
+			time.Sleep(time.Millisecond)
+		}
+	}
+}
+
+// renew has the renewal get a set by itself.
+func (s *storm) renew() {
+	select {
+	case s.world.renewal.newer <- s.world.set(1000+s.newer, 5*time.Minute):
+		s.newer++
+	case <-time.After(10 * time.Millisecond): // It's busy with another set.
+	}
+}
+
+// verify checks the limits, which hold whatever has happened.
+func (s *storm) verify(drawn *rapid.T) {
+	asked := s.world.renewal.asked()
+	atMostOneASecond(drawn, "requests for tokens", asked)
+
+	if refused := s.world.messages("refused"); refused > len(asked)+s.newer {
+		drawn.Errorf("%d refusals for %d sets", refused, len(asked)+s.newer)
+	}
+
+	dials := s.world.dialTimes()
+	for at := 1; at < len(dials); at++ {
+		if apart := dials[at] - dials[at-1]; apart < 100*time.Millisecond {
+			drawn.Errorf("dials %s apart", apart)
+		}
+	}
+
+	if most := s.world.most.Load(); most > 1 {
+		drawn.Errorf("%d dials at once", most)
 	}
 }
 
@@ -352,102 +481,32 @@ func TestDialsStayWithinTheirWaits(t *testing.T) {
 func TestNoOrderOfEventsMakesAStorm(t *testing.T) {
 	t.Parallel()
 
-	supervisorClock, proxyClock := serverlinktest.NewClock(), serverlinktest.NewClock()
-	world := newLinked(t, linkedOptions{supervisorClock: supervisorClock, proxyClock: proxyClock})
+	options, supervisorClock, proxyClock := fakeClocks()
+	events := new(storm)
+	events.world, events.supervisorClock, events.proxyClock = newLinked(
+		t,
+		options,
+	), supervisorClock, proxyClock
+	events.world.server.Answer(events.answer)
 
-	var refusing atomic.Bool
-
-	world.server.Answer(func(writer http.ResponseWriter, request *http.Request) {
-		if refusing.Load() {
-			serverlinktest.Refuse(writer, request)
-
-			return
+	rapid.Check(t, func(drawn *rapid.T) {
+		for range rapid.IntRange(1, 12).Draw(drawn, "steps") {
+			events.happen(drawn)
 		}
 
-		writer.Header().Set("Got-Authorization", request.Header.Get("Authorization"))
+		events.verify(drawn)
 	})
 
-	var (
-		requests sync.WaitGroup
-		newer    int
-		ends     atomic.Int64
-	)
-
-	defer func() {
-		done := make(chan struct{})
-
-		go func() {
-			requests.Wait()
-			close(done)
-		}()
-
-		eventually(t, time.Second, func() bool {
-			select {
-			case <-done:
-				return true
-			default:
-				return false
-			}
-		}, proxyClock)
-	}()
-
-	rapid.Check(t, func(rt *rapid.T) {
-		for range rapid.IntRange(1, 12).Draw(rt, "steps") {
-			switch rapid.IntRange(0, 4).Draw(rt, "event") {
-			case 0:
-				for range rapid.IntRange(1, 30).Draw(rt, "requests") {
-					requests.Go(func() {
-						_ = world.get(nil)
-
-						ends.Add(1)
-					})
-				}
-			case 1:
-				refusing.Store(rapid.Bool().Draw(rt, "refusing"))
-			case 2:
-				newer++
-				select {
-				case world.renewal.newer <- world.set(1000+newer, 5*time.Minute):
-				case <-time.After(10 * time.Millisecond): // It's busy with another set.
-					newer--
-				}
-			case 3:
-				world.server.Stop()
-				world.server.Start()
-			default:
-				by := time.Duration(rapid.IntRange(1, 30).Draw(rt, "tenths")) * 100 * time.Millisecond
-				for range by / (100 * time.Millisecond) {
-					advance(100*time.Millisecond, supervisorClock, proxyClock)
-					time.Sleep(time.Millisecond)
-				}
-			}
-		}
-
-		asked := world.renewal.asked()
-		atMostOneASecond(rt, "requests for tokens", asked)
-
-		if refused := world.messages("refused"); refused > len(asked)+newer {
-			rt.Errorf("%d refusals for %d sets", refused, len(asked)+newer)
-		}
-
-		dials := world.dialTimes()
-		for at := 1; at < len(dials); at++ {
-			if apart := dials[at] - dials[at-1]; apart < 100*time.Millisecond {
-				rt.Errorf("dials %s apart", apart)
-			}
-		}
-
-		if most := world.most.Load(); most > 1 {
-			rt.Errorf("%d dials at once", most)
-		}
-	})
+	eventually(t, time.Second, ended(allDone(&events.requests)), proxyClock)
 }
 
 // Point 5: after the server has started again, with tokens that it refuses, the next requests work within 10 s.
 func TestRequestsWorkAgainAfterTheServerStartsAgain(t *testing.T) {
 	t.Parallel()
 
-	world := newLinked(t, linkedOptions{})
+	var options linkedOptions
+
+	world := newLinked(t, options)
 
 	var oldest atomic.Int64 // Of the sets whose tokens the server takes.
 
@@ -471,8 +530,9 @@ func TestRequestsWorkAgainAfterTheServerStartsAgain(t *testing.T) {
 	world.server.Stop()
 	oldest.Store(int64(first.number + 1))
 
-	if got := world.get(nil); got.err == nil {
-		t.Fatalf("got %+v while the server was away", got)
+	away := world.get(nil)
+	if away.err == nil {
+		t.Fatalf("got %+v while the server was away", away)
 	}
 
 	world.server.Start()
@@ -505,18 +565,12 @@ func untilItWorks(t *testing.T, world *linked) time.Duration {
 	}
 }
 
-// Point 5: a network that breaks without a word gets noticed, and the guest's other connections go on meanwhile.
-func TestRequestsWorkAgainAfterASilentBreak(t *testing.T) {
-	t.Parallel()
+// talkingProgram connects a program of the guest to a site, and returns what checks that the two still talk.
+func talkingProgram(ctx context.Context, t *testing.T, fixture *world) func() {
+	t.Helper()
 
-	ctx, fixture := newWorld(t, realProxy)
-	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-	t.Cleanup(stop)
-
-	world := newLinkedTo(t, fixture, linkedOptions{guests: signedInGuest(ctx, t, fixture), outside: echoSite(t)})
-
-	// A program of the guest talks to a site.
 	program, peer := net.Pipe()
+
 	t.Cleanup(func() {
 		_ = program.Close()
 		_ = peer.Close()
@@ -528,51 +582,175 @@ func TestRequestsWorkAgainAfterASilentBreak(t *testing.T) {
 		t.Fatal("the proxy takes no connection of the guest")
 	}
 
-	talk := func() {
+	return func() {
 		t.Helper()
+
+		const said = "still here"
+
+		answer := make([]byte, len(said))
 
 		err := program.SetDeadline(time.Now().Add(patience))
 		if err == nil {
-			_, err = io.WriteString(program, "still here")
+			_, err = io.WriteString(program, said)
 		}
 
-		answer := make([]byte, len("still here"))
 		if err == nil {
 			_, err = io.ReadFull(program, answer)
 		}
 
-		if err != nil || string(answer) != "still here" {
+		if err != nil || string(answer) != said {
 			t.Fatal("the guest's connection to the site is gone: ", err)
 		}
 	}
+}
+
+// Point 5: a network that breaks without a word gets noticed, and the guest's other connections go on meanwhile.
+func TestRequestsWorkAgainAfterASilentBreak(t *testing.T) {
+	t.Parallel()
+
+	_, fixture := newWorld(t, realProxy)
+	ctx, stop := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(stop)
+
+	var options linkedOptions
+
+	options.guests, options.outside = signedInGuest(ctx, t, fixture), echoSite(t)
+	world := newLinkedTo(t, fixture, options)
+	talk := talkingProgram(ctx, t, fixture)
 	talk()
 
-	if got := world.get(nil); got.err != nil {
-		t.Fatal(got.err)
+	first := world.get(nil)
+	if first.err != nil {
+		t.Fatal(first.err)
 	}
 
 	world.network.cut()
 
 	start := time.Now()
 
-	talk()
-
 	time.AfterFunc(3*time.Second, world.network.mend)
 
-	for range 4 {
-		time.Sleep(500 * time.Millisecond)
+	for range 5 {
 		talk()
+		time.Sleep(500 * time.Millisecond)
 	}
 
 	untilItWorks(t, world)
 	talk()
 
 	// The 10 seconds of the requirement, and one for a busy computer.
-	if took := time.Since(start); took > 11*time.Second {
+	took := time.Since(start)
+	if took > 11*time.Second {
 		t.Errorf("requests worked again %s after the break", took)
-	} else {
-		t.Logf("requests worked again %s after the break", took)
 	}
+
+	t.Logf("requests worked again %s after the break", took)
+}
+
+// swapping is a world whose sets name one of two servers, each with its own authority.
+type swapping struct {
+	world       *linked
+	servers     []*serverlinktest.Server
+	authorities []*spiffetest.Authority
+
+	applied atomic.Int64 // The number of the newest set that the proxy has.
+	worked  atomic.Int64
+	stop    atomic.Bool
+	number  int
+	mu      sync.Mutex
+	chosen  map[int]int // The server of each set.
+}
+
+// request sends requests until stop, each of which may use no set older than the newest one at its start.
+func (s *swapping) request(t *testing.T) {
+	t.Helper()
+
+	for !s.stop.Load() {
+		floor := s.applied.Load()
+
+		got := s.world.get(nil)
+		if got.err != nil {
+			continue // The connection of the old set ended under it.
+		}
+
+		s.worked.Add(1)
+
+		if int64(got.number) < floor {
+			t.Errorf("a request used set %d after set %d had arrived", got.number, floor)
+		}
+	}
+}
+
+// give gives the proxy the next set, which names one of the servers.
+func (s *swapping) give(t *testing.T, which int) error {
+	t.Helper()
+
+	s.number++
+
+	s.mu.Lock()
+	s.chosen[s.number] = which
+	s.mu.Unlock()
+
+	set := serverlink.Access{
+		Origin: "https://" + s.servers[which].Address,
+		Bundle: s.authorities[which].Bundle(t),
+		LLM: &serverlink.Token{
+			Value: spiffe.NewSecret(tokenOf(s.number)),
+			Left:  time.Hour,
+		},
+		API: nil,
+	}
+
+	_, err := s.world.manual.give(context.Background(), set, 0)
+	if err != nil {
+		return err
+	}
+
+	s.applied.Store(int64(s.number))
+
+	return nil
+}
+
+// verifyServers checks that each server got only the tokens of sets that named it.
+func (s *swapping) verifyServers(t *testing.T) {
+	t.Helper()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for which, server := range s.servers {
+		for _, request := range server.Requests() {
+			sent := numberOf(request.Header.Get("Authorization"))
+			if named := s.chosen[sent]; named != which {
+				t.Errorf(
+					"server %d got the token of set %d, which named server %d",
+					which,
+					sent,
+					named,
+				)
+			}
+		}
+	}
+}
+
+func newSwapping(t *testing.T) *swapping {
+	t.Helper()
+
+	var options linkedOptions
+
+	options.unserved = true
+
+	made := new(swapping)
+	made.world, made.chosen = newLinked(t, options), map[int]int{}
+
+	second := spiffetest.NewAuthority(t, serverDomain)
+	made.servers = []*serverlinktest.Server{
+		made.world.server,
+		serverlinktest.NewServer(t, second.Server(t)),
+	}
+	made.authorities = []*spiffetest.Authority{made.world.authority, second}
+
+	return made
 }
 
 // Point 6: no request that starts after a new set has arrived uses anything of an older one, with requests and new
@@ -580,92 +758,40 @@ func TestRequestsWorkAgainAfterASilentBreak(t *testing.T) {
 func TestNoRequestUsesAnOldSetAfterANewOne(t *testing.T) {
 	t.Parallel()
 
-	world := newLinked(t, linkedOptions{unserved: true})
-	second := spiffetest.NewAuthority(t, serverDomain)
-	servers := []*serverlinktest.Server{world.server, serverlinktest.NewServer(t, second.Server(t))}
-	authorities := []*spiffetest.Authority{world.authority, second}
-	serving := world.manual
+	swapped := newSwapping(t)
 
-	var (
-		applied atomic.Int64 // The number of the newest set that the proxy has.
-		number  int
-		lock    sync.Mutex
-		chosen  = map[int]int{} // The server of each set.
-		stop    atomic.Bool
-		senders sync.WaitGroup
-		worked  atomic.Int64
-	)
+	var senders sync.WaitGroup
 
 	for range 8 {
-		senders.Go(func() {
-			for !stop.Load() {
-				floor := applied.Load()
-
-				got := world.get(nil)
-				if got.err != nil {
-					continue // The connection of the old set ended under it.
-				}
-
-				worked.Add(1)
-
-				if int64(got.number) < floor {
-					t.Errorf("a request used set %d after set %d had arrived", got.number, floor)
-				}
-			}
-		})
+		senders.Go(func() { swapped.request(t) })
 	}
 
 	t.Cleanup(func() {
-		stop.Store(true)
+		swapped.stop.Store(true)
 		senders.Wait()
 	})
 
-	rapid.Check(t, func(rt *rapid.T) {
-		for range rapid.IntRange(1, 10).Draw(rt, "sets") {
-			which := rapid.IntRange(0, 1).Draw(rt, "server")
-			number++
-
-			lock.Lock()
-			chosen[number] = which
-			lock.Unlock()
-
-			set := serverlink.Access{
-				Origin: "https://" + servers[which].Address, Bundle: authorities[which].Bundle(t),
-				LLM: &serverlink.Token{Value: spiffe.NewSecret(tokenOf(number)), Left: time.Hour}, API: nil,
-			}
-
-			_, err := serving.give(world.ctx, set, 0)
+	rapid.Check(t, func(drawn *rapid.T) {
+		for range rapid.IntRange(1, 10).Draw(drawn, "sets") {
+			err := swapped.give(t, rapid.IntRange(0, 1).Draw(drawn, "server"))
 			if err != nil {
-				rt.Fatalf("give set %d: %v", number, err)
+				drawn.Fatalf("give a set: %v", err)
 			}
 
-			applied.Store(int64(number))
-			time.Sleep(time.Duration(rapid.IntRange(0, 3).Draw(rt, "pause")) * time.Millisecond)
+			time.Sleep(time.Duration(rapid.IntRange(0, 3).Draw(drawn, "pause")) * time.Millisecond)
 		}
 	})
 
 	// The requests go on with the newest set.
 	eventually(t, 0, func() bool {
-		got := world.get(nil)
+		got := swapped.world.get(nil)
 
-		return got.err == nil && got.number == number
+		return got.err == nil && got.number == swapped.number
 	})
 
-	for which, server := range servers {
-		for _, request := range server.Requests() {
-			sent := numberOf(request.Header.Get("Authorization"))
+	swapped.verifyServers(t)
 
-			lock.Lock()
-			named := chosen[sent]
-			lock.Unlock()
-
-			if named != which {
-				t.Errorf("server %d got the token of set %d, which named server %d", which, sent, named)
-			}
-		}
-	}
-
-	if worked.Load() == 0 {
+	if swapped.worked.Load() == 0 {
 		t.Error("no request worked")
 	}
 }
@@ -681,106 +807,122 @@ func TestTheSupervisorAsksForTokensBeforeTheyRunOut(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			clock := serverlinktest.NewClock()
-			world := newLinked(t, linkedOptions{supervisorClock: clock})
-
-			eventually(t, 0, func() bool { return len(world.renewal.asked()) == 1 })
-
-			// Nothing happens while the first token has 90 seconds or more.
-			for range 30 {
-				advance(time.Second, clock)
-				time.Sleep(2 * time.Millisecond)
-			}
-
-			if got := len(world.renewal.asked()); got != 1 {
-				t.Fatalf("%d sets after 30 s", got)
-			}
-
-			advance(run.sleep-30*time.Second, clock)
-
-			if run.awake != 0 {
-				time.Sleep(20 * time.Millisecond)
-
-				if got := len(world.renewal.asked()); got != 1 {
-					t.Fatalf("%d sets with more than 90 s left", got)
-				}
-			}
-
-			eventually(t, 500*time.Millisecond, func() bool { return len(world.renewal.asked()) == 2 }, clock)
+			verifyRenewal(t, run.sleep, run.awake)
 		})
 	}
 }
+
+func verifyRenewal(t *testing.T, sleep, awake time.Duration) {
+	t.Helper()
+
+	clock := serverlinktest.NewClock()
+
+	var options linkedOptions
+
+	options.supervisorClock = clock
+	world := newLinked(t, options)
+	sets := func() int { return len(world.renewal.asked()) }
+
+	eventually(t, 0, func() bool { return sets() == 1 })
+
+	// Nothing happens while the first token has 90 seconds or more.
+	for range 30 {
+		advance(time.Second, clock)
+		time.Sleep(2 * time.Millisecond)
+	}
+
+	if got := sets(); got != 1 {
+		t.Fatalf("%d sets after 30 s", got)
+	}
+
+	advance(sleep-30*time.Second, clock)
+
+	if awake != 0 {
+		time.Sleep(20 * time.Millisecond)
+
+		if got := sets(); got != 1 {
+			t.Fatalf("%d sets with more than 90 s left", got)
+		}
+	}
+
+	eventually(t, 500*time.Millisecond, func() bool { return sets() == 2 }, clock)
+}
+
+// hang never returns, and doesn't watch its context.
+func hang(context.Context, string, string) (net.Conn, error) { select {} }
 
 // Point 7: the end of the supervisor ends the proxy at once, whatever dial, handshake, or renewal runs.
 func TestAStopDoesNotWait(t *testing.T) {
 	t.Parallel()
 
-	for name, prepare := range map[string]func(*linked){
-		"a handshake": func(l *linked) { l.network.cut() },
-		"a dial":      func(*linked) {},
-		"a renewal":   func(l *linked) { l.renewal.hangs.Store(true) },
+	for name, run := range map[string]struct {
+		dial    func(context.Context, string, string) (net.Conn, error)
+		prepare func(*linked)
+		// request says whether a request is waiting too.
+		request bool
+	}{
+		"a handshake": {new(net.Dialer).DialContext, func(l *linked) { l.network.cut() }, true},
+		"a dial":      {hang, func(*linked) {}, true},
+		"a renewal":   {new(net.Dialer).DialContext, func(l *linked) { l.renewal.hangs.Store(true) }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			var options linkedOptions
-
-			if name == "a dial" {
-				options.dial = func(context.Context, string, string) (net.Conn, error) {
-					select {} // It doesn't even watch its context.
-				}
-			}
-
 			// The first set comes after the test has prepared.
 			gate := make(chan struct{})
-			dial := options.dial
+
+			var options linkedOptions
+
 			options.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
 				<-gate
 
-				if dial != nil {
-					return dial(ctx, network, address)
-				}
-
-				return new(net.Dialer).DialContext(ctx, network, address)
+				return run.dial(ctx, network, address)
 			}
-
 			world := newLinked(t, options)
-			prepare(world)
+			run.prepare(world)
 			close(gate)
-
-			answered := make(chan outcome, 1)
-
-			go func() { answered <- world.get(nil) }()
-
-			time.Sleep(200 * time.Millisecond)
-
-			start := time.Now()
-
-			world.stop()
-			world.orders.close()
-
-			select {
-			case err := <-world.ran:
-				world.ran <- err
-			case <-time.After(patience):
-				t.Fatal("the proxy didn't end")
-			}
-
-			if took := time.Since(start); took > time.Second {
-				t.Errorf("the proxy took %s to end", took)
-			}
-
-			if name != "a renewal" {
-				select {
-				case got := <-answered:
-					if got.err == nil {
-						t.Errorf("got %+v", got)
-					}
-				case <-time.After(patience):
-					t.Error("a request still waits")
-				}
-			}
+			verifyEndsAtOnce(t, world, run.request)
 		})
+	}
+}
+
+// verifyEndsAtOnce ends the supervisor of a world, and checks how long the proxy takes to end.
+func verifyEndsAtOnce(t *testing.T, world *linked, waiting bool) {
+	t.Helper()
+
+	answered := make(chan outcome, 1)
+
+	go func() { answered <- world.get(nil) }()
+
+	time.Sleep(200 * time.Millisecond)
+
+	start := time.Now()
+
+	world.stop()
+	world.orders.close()
+
+	select {
+	case err := <-world.ran:
+		world.ran <- err
+	case <-time.After(patience):
+		t.Fatal("the proxy didn't end")
+	}
+
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("the proxy took %s to end", took)
+	}
+
+	if !waiting {
+		return
+	}
+
+	select {
+	case got := <-answered:
+		if got.err == nil {
+			t.Errorf("got %+v", got)
+		}
+	case <-time.After(patience):
+		t.Error("a request still waits")
 	}
 }
 
@@ -790,26 +932,28 @@ func TestAStopOfTheWorkloadEndsTheProxyAtOnce(t *testing.T) {
 
 	ctx, fixture := newWorld(t, realProxy)
 	authority := spiffetest.NewAuthority(t, serverDomain)
-	renewal := &testRenewal{
-		mu: sync.Mutex{}, clock: serverlink.SystemClock{}, calls: nil, made: 0, newer: nil,
-		set: func(number int) serverlink.Access {
-			// With less than 90 s left, the next request for tokens follows at once, and hangs.
-			return serverlink.Access{
-				Origin: "https://127.0.0.1:1", Bundle: authority.Bundle(t),
-				LLM: &serverlink.Token{Value: spiffe.NewSecret(tokenOf(number)), Left: time.Minute}, API: nil,
-			}
-		},
-	}
+	renewal := newRenewal(serverlink.SystemClock{}, func(number int) serverlink.Access {
+		// With less than 90 s left, the next request for tokens follows at once, and hangs.
+		return serverlink.Access{
+			Origin: "https://127.0.0.1:1",
+			Bundle: authority.Bundle(t),
+			LLM: &serverlink.Token{
+				Value: spiffe.NewSecret(tokenOf(number)),
+				Left:  time.Minute,
+			},
+			API: nil,
+		}
+	})
 
 	var dialing atomic.Bool
 
 	fixture.supervisor.Server = &Server{Renewal: renewal, Clock: nil, Dial: func(
-		context.Context, string, string,
+		ctx context.Context, network, address string,
 	) (net.Conn, error) {
 		renewal.hangs.Store(true)
 		dialing.Store(true)
 
-		select {}
+		return hang(ctx, network, address)
 	}}
 
 	got, err := fixture.supervisor.Supervise(ctx, fixture.instance(ctx, http.StatusOK))

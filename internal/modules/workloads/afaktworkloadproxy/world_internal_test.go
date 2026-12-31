@@ -737,7 +737,9 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 // serveOrders serves the supervisor's orders on the containers in the guest.
 func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
 	return func(containers workloads.GuestContainers) (http.Handler, error) {
-		orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers, Server: link})
+		orders, err := workloadproxyapi.New(
+			workloadproxyapi.Deps{Containers: containers, Server: link},
+		)
 		if err != nil {
 			return nil, err
 		}

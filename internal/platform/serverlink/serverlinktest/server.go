@@ -28,8 +28,8 @@ type Request struct {
 	Header             http.Header
 }
 
-// Server is the server's side of the workload API on loopback, with real TLS. It answers 200 with the token that it got,
-// unless the test says otherwise.
+// Server is the server's side of the workload API on loopback, with real TLS. It answers 200 with the token that it
+// got, unless the test says otherwise.
 type Server struct {
 	// Address is where it listens, as 127.0.0.1:PORT.
 	Address string
@@ -141,7 +141,10 @@ func (s *Server) Requests() []Request {
 func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	s.mutex.Lock()
 	s.requests = append(s.requests, Request{
-		Method: request.Method, Path: request.URL.Path, Host: request.Host, Header: request.Header.Clone(),
+		Method: request.Method,
+		Path:   request.URL.Path,
+		Host:   request.Host,
+		Header: request.Header.Clone(),
 	})
 	answer := s.answer
 	s.mutex.Unlock()

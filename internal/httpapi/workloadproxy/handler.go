@@ -182,7 +182,10 @@ func serverAccess(order api.Access) (serverlink.Access, error) {
 	}
 
 	return serverlink.Access{
-		Origin: order.Origin, Bundle: bundle, LLM: serverToken(order.Llm), API: serverToken(order.Api),
+		Origin: order.Origin,
+		Bundle: bundle,
+		LLM:    serverToken(order.Llm),
+		API:    serverToken(order.Api),
 	}, nil
 }
 
@@ -192,7 +195,10 @@ func serverToken(given *api.AccessToken) *serverlink.Token {
 	}
 
 	return &serverlink.Token{
-		Value: spiffe.NewSecret(given.Token), Left: time.Duration(given.ExpiresInMs) * time.Millisecond,
+		Value: spiffe.NewSecret(
+			given.Token,
+		),
+		Left: time.Duration(given.ExpiresInMs) * time.Millisecond,
 	}
 }
 
