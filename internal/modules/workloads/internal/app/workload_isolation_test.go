@@ -46,6 +46,7 @@ func TestCreateWithoutWorkersRecordsNothing(t *testing.T) {
 		Name: "main", Command: nil,
 		Image: "example.test/job@sha256:" +
 			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		StdinContent: nil,
 	}}
 
 	created := 0
