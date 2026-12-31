@@ -50,8 +50,8 @@ importers:
         specifier: ^3.15.0
         version: 3.15.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       diff2html:
-        specifier: 3.8.26
-        version: 3.8.26
+        specifier: 3.8.30
+        version: 3.8.30
       elkjs:
         specifier: 0.12.2
         version: 0.12.2
@@ -271,8 +271,8 @@ importers:
         specifier: ^19.3.4
         version: 19.3.4
       diff2html:
-        specifier: 3.8.26
-        version: 3.8.26
+        specifier: 3.8.30
+        version: 3.8.30
       radix-ui:
         specifier: ^1.8.4
         version: 1.9.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -420,8 +420,8 @@ importers:
         specifier: workspace:*
         version: link:../design/packages/ui
       '@tanstack/react-query':
-        specifier: 5.108.9
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        specifier: 5.108.10
+        version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -2541,11 +2541,11 @@ packages:
   '@swc/helpers@0.5.24':
     resolution: {integrity: sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==}
 
-  '@tanstack/query-core@5.108.9':
-    resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
+  '@tanstack/query-core@5.108.10':
+    resolution: {integrity: sha512-/zvNRtTcdAwooC1zwUYbKBGS+/hEb2cBDqYK7fNjVIa4MiNlURN6LL4Eagb3ZQexJoIGcgSq8j2rW4SyFMFGEg==}
 
-  '@tanstack/react-query@5.108.9':
-    resolution: {integrity: sha512-YXyY8FDAJhBCoHvvHjbNCHsjIOgUMNMMmzrV+SMGzkMrLtxFOgPP7C0bvtEOQhYFmNqWVQa07xf93IbaX8aiww==}
+  '@tanstack/react-query@5.108.10':
+    resolution: {integrity: sha512-HkZpBMJxoi8ueAC2Zyz3QjcOIB6I0S6F2fkF07tH4M0SigD84rr+5VrIcavhfXgP9ihm67RE8WOiP53EpgzM6w==}
     peerDependencies:
       '@types/react': ^18 || ^19
       react: ^18 || ^19
@@ -3153,8 +3153,8 @@ packages:
   devlop@1.1.0:
     resolution: {integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==}
 
-  diff2html@3.8.26:
-    resolution: {integrity: sha512-XQXkb4JHRsHFVIfUy0/3PQess9c9tJqXkFr3ZHbCKTWT59DqAngzQy1KedQ9Ct8AYIh7PmFyDzCtFdwbM/SlPQ==}
+  diff2html@3.8.30:
+    resolution: {integrity: sha512-7RE2Ci3HvMScGvXgg1UUsMWSctzO2YJGPJlaQxzuzh0Mi4B++NiGRfZqmYTAjIi2lv+M9i/IiNrdbkNZSh2wZw==}
     engines: {node: '>=12'}
 
   diff@9.0.0:
@@ -3848,6 +3848,7 @@ packages:
 
   openapi-typescript@7.13.0:
     resolution: {integrity: sha512-EFP392gcqXS7ntPvbhBzbF8TyBA+baIYEm791Hy5YkjDYKTnk/Tn5OQeKm5BIZvJihpp8Zzr4hzx0Irde1LNGQ==}
+    deprecated: openapi-typescript is in maintenance mode, and will not be getting any new updates or security fixes. please move to an alternative package.
     hasBin: true
     peerDependencies:
       typescript: ^5.x
@@ -6505,11 +6506,11 @@ snapshots:
 
   '@swc/helpers@0.5.24': {}
 
-  '@tanstack/query-core@5.108.9': {}
+  '@tanstack/query-core@5.108.10': {}
 
-  '@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1)':
+  '@tanstack/react-query@5.108.10(@types/react@19.3.4)(react@19.3.1)':
     dependencies:
-      '@tanstack/query-core': 5.108.9
+      '@tanstack/query-core': 5.108.10
       react: 19.3.1
     optionalDependencies:
       '@types/react': 19.3.4
@@ -7105,7 +7106,7 @@ snapshots:
     dependencies:
       dequal: 2.0.3
 
-  diff2html@3.8.26:
+  diff2html@3.8.30:
     dependencies:
       '@profoundlogic/hogan': 3.0.4
       diff: 9.0.0

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+repo_files()
+
+go_library(
+    name = "afakt-workload-next_lib",
+    srcs = [
+        "main.go",
+        "modules.go",
+        "run.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-workload-next",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//internal/modules/workloads/afaktworkload",
+        "//internal/platform/cli",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_binary(
+    name = "afakt-workload-next",
+    embed = [":afakt-workload-next_lib"],
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+genrule(
+    name = "signed",
+    srcs = [
+        ":afakt-workload-next",
+        "//images/vm-base:vz.plist",
+    ],
+    outs = ["signed/afakt-workload-next"],
+    cmd = "cp $(location :afakt-workload-next) $@ && chmod +w $@ && /usr/bin/codesign -f -s - --entitlements $(location //images/vm-base:vz.plist) $@",
+    executable = True,
+    target_compatible_with = ["@platforms//os:macos"],
+)

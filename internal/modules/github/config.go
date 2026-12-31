@@ -12,7 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/config"
 )
 
-const defaultWebhookPort = 8085 // The present server has 8084.
+const defaultWebhookPort = 8085
 
 // Config is what the module reads at start.
 type Config struct {

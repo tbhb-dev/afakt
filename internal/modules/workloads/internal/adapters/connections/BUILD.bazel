@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "connections",
+    srcs = [
+        "bytes.go",
+        "connections.go",
+        "doc.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = ["//internal/modules/workloads/internal/domain"],
+)
+
+go_test(
+    name = "connections_test",
+    srcs = ["connections_test.go"],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
+    deps = [
+        ":connections",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

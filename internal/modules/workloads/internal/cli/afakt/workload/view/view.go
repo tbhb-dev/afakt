@@ -16,19 +16,25 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli/serverfailure"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
 )
+
+// StartReader reads one start of a workload.
+type StartReader interface {
+	GetWorkloadStartWithResponse(
+		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+		editors ...workloads.RequestEditorFn,
+	) (*workloads.GetWorkloadStartResponse, error)
+}
 
 // Server is what the command asks the server.
 type Server interface {
 	GetWorkloadWithResponse(
 		ctx context.Context, id workloads.WorkloadID, editors ...workloads.RequestEditorFn,
 	) (*workloads.GetWorkloadResponse, error)
-	GetWorkloadStartWithResponse(
-		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
-		editors ...workloads.RequestEditorFn,
-	) (*workloads.GetWorkloadStartResponse, error)
+	StartReader
 }
 
 // Options is what the command gets from its program.
@@ -94,26 +100,38 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	return run(ctx, server, request)
 }
 
-// Run reads the workload and its first start and writes them.
-func Run(ctx context.Context, server Server, request Request) error {
-	workloadResp, err := server.GetWorkloadWithResponse(ctx, request.ID)
+// ReadStart reads one start of a workload.
+func ReadStart(
+	ctx context.Context, server StartReader, workloadID, startID string,
+) (*workloads.WorkloadStart, error) {
+	startResp, err := server.GetWorkloadStartWithResponse(ctx, workloadID, startID)
 	if err != nil {
-		return cli.ServerError(err)
-	}
-
-	found := workloadResp.JSON200
-	if found == nil {
-		return cli.AnswerError()
-	}
-
-	startResp, err := server.GetWorkloadStartWithResponse(ctx, found.Id, found.FirstStartID)
-	if err != nil {
-		return cli.ServerError(err)
+		return nil, serverfailure.ServerError(err)
 	}
 
 	start := startResp.JSON200
 	if start == nil {
-		return cli.AnswerError()
+		return nil, serverfailure.AnswerError()
+	}
+
+	return start, nil
+}
+
+// Run reads the workload and its first start and writes them.
+func Run(ctx context.Context, server Server, request Request) error {
+	workloadResp, err := server.GetWorkloadWithResponse(ctx, request.ID)
+	if err != nil {
+		return serverfailure.ServerError(err)
+	}
+
+	found := workloadResp.JSON200
+	if found == nil {
+		return serverfailure.AnswerError()
+	}
+
+	start, err := ReadStart(ctx, server, found.Id, found.FirstStartID)
+	if err != nil {
+		return err
 	}
 
 	if request.Format == cli.ModeJSON {

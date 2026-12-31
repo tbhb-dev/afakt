@@ -9,6 +9,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"sync"
 	"time"
@@ -30,12 +31,69 @@ const (
 
 // Folders has the records of the starts that the worker has from the server.
 type Folders interface {
-	// Scan looks at each folder. It's quick, and changes nothing.
+	// Scan looks at each folder. A claim intent or receipt whose write is not
+	// known to be durable is no evidence. Scan is quick and changes nothing.
 	Scan(ctx context.Context) workloads.Folders
 	// Clean deletes what the supervisor of a dead start has left. It can be slow.
 	Clean(ctx context.Context, start workloads.Folder) error
 	// Answered records the server's last word about a start, so that it lasts.
 	Answered(ctx context.Context, start workloads.Folder, answer string) error
+	// Cause saves the first reason to end a start.
+	Cause(ctx context.Context, start workloads.Folder, cause workloads.Cause) error
+	// Stop ends a supervisor with the grace of the stored cause.
+	Stop(ctx context.Context, start workloads.Folder) error
+	// OpenOutput opens the retained bytes of a stream. They only grow while the
+	// start's supervisor runs.
+	OpenOutput(
+		ctx context.Context,
+		start workloads.Folder,
+		stream workloads.Stream,
+	) (io.ReadSeekCloser, error)
+	// Parts returns the sizes, in order, of the parts of a stream that the worker
+	// has set out to send.
+	Parts(ctx context.Context, start workloads.Folder, stream workloads.Stream) ([]int64, error)
+	// KeepParts stores those sizes so that they last. A part goes only after that,
+	// because the server takes it again only with the same bytes.
+	KeepParts(
+		ctx context.Context,
+		start workloads.Folder,
+		stream workloads.Stream,
+		sizes []int64,
+	) error
+	Taking
+}
+
+// Taking prepares a start and boots it from its durable claim receipt.
+type Taking interface {
+	Prepare(ctx context.Context, needs workloads.Preparation, progress func(int64)) error
+	IntentRecorder
+	// Received durably stores the answer, including the receipt's deadline,
+	// command, and LLM profile. An ended or stopped answer forbids a boot.
+	Received(ctx context.Context, start workloads.Folder, answer workloads.ClaimAnswer) error
+	// Boot checks room and rechecks the folder under its lock. It only boots
+	// from a stored receipt and records the boot attempt before launching.
+	// The supervisor's lifetime is bound to ctx.
+	Boot(ctx context.Context, start workloads.Folder, room func(context.Context) bool) error
+}
+
+// FolderSlot accounts for the starts a worker holds on disk.
+type FolderSlot struct{ Folders Folders }
+
+// Held checks the folders for starts that occupy the slot.
+func (s FolderSlot) Held(ctx context.Context) (workloads.Locks, error) {
+	found := s.Folders.Scan(ctx)
+
+	var locks workloads.Locks
+
+	for _, start := range found.Starts {
+		if start.TakesRoom() {
+			locks.Held = append(locks.Held, start.WorkloadID)
+		}
+	}
+
+	locks.Unread = errors.Join(found.Unread...)
+
+	return locks, nil
 }
 
 // entries returns the entries of a report, and whether they're all of them.
@@ -127,6 +185,14 @@ func (a *attempts) start(ctx context.Context, key string, run func() error, fail
 		pause := min(max(last.pause+last.pause, firstPause), longestPause)
 		a.entries[key] = attempt{running: false, pause: pause, next: time.Now().Add(pause)}
 	})
+}
+
+// running says whether work has started for a key and has yet to return.
+func (a *attempts) running(key string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return a.entries[key].running
 }
 
 // wait returns once no work runs.

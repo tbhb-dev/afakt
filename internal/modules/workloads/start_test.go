@@ -12,49 +12,94 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-func drawFolder(run *rapid.T) workloads.Folder {
-	var folder workloads.Folder
+// everyFolder is each combination of what decides a folder's phase, result and
+// room. Each has a deadline that has passed at the time 100.
+func everyFolder() []workloads.Folder {
+	var base workloads.Folder
 
-	folder.StartID, folder.Reservation = "start", rapid.Int64Range(1, 9).Draw(run, "reservation")
-	folder.Held, folder.Marker = rapid.Bool().Draw(run, "held"), rapid.Bool().Draw(run, "marker")
-	folder.Gone = !folder.Held && rapid.Bool().Draw(run, "gone")
-	folder.Answer = rapid.SampledFrom([]string{"", "ended"}).Draw(run, "answer")
+	base.StartID, base.Reservation, base.Deadline = "start", 3, time.Unix(50, 0)
+	folders := []workloads.Folder{base}
 
-	if rapid.Bool().Draw(run, "ran") {
-		folder.StartedAt = time.Unix(100, 0)
+	for _, change := range []func(*workloads.Folder){
+		func(f *workloads.Folder) { f.Held = true },
+		func(f *workloads.Folder) { f.Gone = true },
+		func(f *workloads.Folder) { f.Marker = true },
+		func(f *workloads.Folder) { f.Answer = "ended" },
+		func(f *workloads.Folder) { f.StartedAt = time.Unix(100, 0) },
+		func(f *workloads.Folder) { f.ExitCode, f.FinishedAt = new(3), time.Unix(200, 0) },
+		func(f *workloads.Folder) { f.FinishedAt = time.Unix(200, 0) }, // A loss.
+		func(f *workloads.Folder) {
+			f.Cause = &workloads.Cause{At: time.Unix(150, 0), Reason: workloads.StoppedReason, Grace: 0}
+		},
+		func(f *workloads.Folder) {
+			f.Cause = &workloads.Cause{At: time.Unix(250, 0), Reason: workloads.StoppedReason, Grace: 0}
+		},
+		func(f *workloads.Folder) { f.Unclaimed = true },
+		func(f *workloads.Folder) { f.Claimed = true },
+		func(f *workloads.Folder) { f.Unbooted = true },
+	} {
+		for _, folder := range folders {
+			change(&folder)
+
+			// A virtual machine that a supervisor holds isn't proven gone.
+			if !folder.Held || !folder.Gone {
+				folders = append(folders, folder)
+			}
+		}
 	}
 
-	if rapid.Bool().Draw(run, "exited") {
-		folder.ExitCode, folder.FinishedAt = new(3), time.Unix(200, 0)
-	}
+	return folders
+}
 
-	return folder
+func ended(folder workloads.Folder) bool {
+	return folder.ExitCode != nil || !folder.FinishedAt.IsZero()
+}
+
+func waits(folder workloads.Folder) bool {
+	return folder.Unclaimed || folder.Unbooted && folder.Cause == nil
 }
 
 // phaseOf is how far the start in a folder is.
 func phaseOf(folder workloads.Folder) workloads.Phase {
 	switch {
-	case !folder.Held || folder.ExitCode != nil:
+	case folder.Cause != nil || ended(folder):
+		return workloads.PhaseEnding
+	case folder.Unclaimed:
+		return workloads.PhasePreparing
+	case folder.Unbooted:
+		return workloads.PhaseStarting
+	case !folder.Held:
 		return workloads.PhaseEnding
 	case !folder.StartedAt.IsZero():
 		return workloads.PhaseRunning
-	case folder.Marker:
+	case folder.Marker || folder.Claimed:
 		return workloads.PhaseStarting
 	default:
 		return workloads.PhasePreparing
 	}
 }
 
-// reasonOf is why the start in a folder has no exit code, if it has none.
-func reasonOf(folder workloads.Folder) string {
+// outcomeOf is the exit code and the reason of a decided folder.
+func outcomeOf(folder workloads.Folder) (*int, string) {
 	switch {
+	case stoppedFirst(folder):
+		return nil, folder.Cause.Reason
 	case folder.ExitCode != nil:
-		return ""
-	case folder.Marker:
-		return workloads.LostReason
+		return folder.ExitCode, ""
+	case folder.Marker || ended(folder):
+		return nil, workloads.LostReason
 	default:
-		return workloads.NotStartedReason
+		return nil, workloads.NotStartedReason
 	}
+}
+
+// stoppedFirst says whether the host's cause is why the start ended. It isn't when
+// the command may have run, and nobody knows how that went.
+func stoppedFirst(folder workloads.Folder) bool {
+	mayHaveRun := folder.Marker && folder.StartedAt.IsZero() && !ended(folder)
+
+	return folder.Cause != nil && !mayHaveRun &&
+		(folder.FinishedAt.IsZero() || !folder.FinishedAt.Before(folder.Cause.At))
 }
 
 // Safety: a start stays in the reports until the server has had its last word and
@@ -62,20 +107,19 @@ func reasonOf(folder workloads.Folder) string {
 func TestFolderEntry(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(run *rapid.T) {
-		folder := drawFolder(run)
+	for _, folder := range everyFolder() {
 		entry := folder.Entry()
 
 		if folder.Listed() == (folder.Gone && folder.Answer != "") {
-			run.Fatalf("listed: %t for %+v", folder.Listed(), folder)
+			t.Fatalf("listed: %t for %+v", folder.Listed(), folder)
 		}
 
 		want := phaseOf(folder)
 		if entry.ID != folder.StartID || entry.Reservation != folder.Reservation ||
 			entry.Phase != want || !entry.StartedAt.Equal(folder.StartedAt) {
-			run.Fatalf("entry %+v of %+v", entry, folder)
+			t.Fatalf("entry %+v of %+v", entry, folder)
 		}
-	})
+	}
 }
 
 // A result has an exit code or a reason, and nothing is decided while the virtual
@@ -83,26 +127,146 @@ func TestFolderEntry(t *testing.T) {
 func TestFolderResult(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(run *rapid.T) {
-		folder := drawFolder(run)
-
+	for _, folder := range everyFolder() {
 		result, decided := folder.Result()
-		if decided != (folder.ExitCode != nil || folder.Gone) {
-			run.Fatalf("decided: %t for %+v", decided, folder)
+		if decided != (ended(folder) || folder.Gone && !waits(folder)) {
+			t.Fatalf("decided: %t for %+v", decided, folder)
 		}
 
 		if !decided {
-			return
+			continue
 		}
 
-		reason := reasonOf(folder)
-		if result.Reason != reason || result.ExitCode != folder.ExitCode ||
+		code, reason := outcomeOf(folder)
+		if result.Reason != reason || result.ExitCode != code ||
 			!result.StartedAt.Equal(folder.StartedAt) ||
-			!result.FinishedAt.Equal(folder.FinishedAt) ||
-			!result.Stdout.Missing || !result.Stderr.Missing {
-			run.Fatalf("result %+v of %+v", result, folder)
+			!result.FinishedAt.Equal(folder.FinishedAt) {
+			t.Fatalf("result %+v of %+v", result, folder)
 		}
-	})
+	}
+}
+
+// Safety: a slot stays taken while a machine may run.
+func TestFolderTakesRoom(t *testing.T) {
+	t.Parallel()
+
+	for _, folder := range everyFolder() {
+		if folder.TakesRoom() != (!folder.Gone || folder.Answer == "" && waits(folder)) {
+			t.Fatalf("takes room: %t for %+v", folder.TakesRoom(), folder)
+		}
+	}
+}
+
+// Safety: only a start that can still run is over its deadline.
+func TestFolderOverdue(t *testing.T) {
+	t.Parallel()
+
+	for _, folder := range everyFolder() {
+		want := workloads.DeadlineReason
+		if folder.Cause != nil || ended(folder) || folder.Answer != "" ||
+			!folder.Held && !folder.Unbooted {
+			want = ""
+		}
+
+		if got := folder.Overdue(time.Unix(100, 0)); got != want {
+			t.Fatalf("overdue: %q, want %q for %+v", got, want, folder)
+		}
+	}
+}
+
+// A virtual machine that's gone without an exit code or a marker never got to
+// the point where a command may run.
+func TestFolderResultNotStarted(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Gone = true
+
+	result, decided := folder.Result()
+	if !decided || result.Reason != workloads.NotStartedReason {
+		t.Errorf("decided %t with reason %q", decided, result.Reason)
+	}
+}
+
+// A marker without an exit code means that the main process is lost, and an exit
+// code needs no reason.
+func TestFolderResultAfterMarker(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Marker = true
+
+	if _, decided := folder.Result(); decided {
+		t.Error("decided before the virtual machine is gone")
+	}
+
+	folder.Gone = true
+
+	result, decided := folder.Result()
+	if !decided || result.Reason != workloads.LostReason {
+		t.Errorf("without an exit code: decided %t with reason %q", decided, result.Reason)
+	}
+
+	folder.ExitCode = new(3)
+
+	result, decided = folder.Result()
+	if !decided || result.Reason != "" || result.ExitCode != folder.ExitCode {
+		t.Errorf("with an exit code: decided %t, result %+v", decided, result)
+	}
+}
+
+// A held start is preparing, then starting at its marker, running once its start
+// time is known, and ending once it has an exit code.
+func TestFolderEntryPhases(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Held = true
+
+	if got := folder.Entry().Phase; got != workloads.PhasePreparing {
+		t.Errorf("without a marker: %q", got)
+	}
+
+	folder.Marker = true
+
+	if got := folder.Entry().Phase; got != workloads.PhaseStarting {
+		t.Errorf("with a marker: %q", got)
+	}
+
+	folder.StartedAt = time.Unix(100, 0)
+
+	if got := folder.Entry().Phase; got != workloads.PhaseRunning {
+		t.Errorf("with a start time: %q", got)
+	}
+
+	folder.ExitCode = new(3)
+
+	if got := folder.Entry().Phase; got != workloads.PhaseEnding {
+		t.Errorf("with an exit code: %q", got)
+	}
+}
+
+// A start whose virtual machine is gone stays listed until the server has had its
+// last word.
+func TestFolderListedUntilAnswered(t *testing.T) {
+	t.Parallel()
+
+	var folder workloads.Folder
+
+	folder.Gone = true
+
+	if !folder.Listed() {
+		t.Error("not listed without an answer")
+	}
+
+	folder.Answer = "ended"
+
+	if folder.Listed() {
+		t.Error("listed after the answer")
+	}
 }
 
 // Only a stop with a number beyond the known one is new.
@@ -215,6 +379,99 @@ func TestJudgeKeeps(t *testing.T) {
 				now,
 				watching,
 			)
+		}
+	})
+}
+
+// The earlier limit ends the workload. A zero time sets no limit.
+func TestExpired(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(100, 0)
+	before, after := now.Add(-time.Second), now.Add(time.Second)
+	zero := time.Time{}
+
+	for _, trial := range []struct {
+		deadline, expiry time.Time
+		reason           string
+	}{
+		{zero, zero, ""},
+		{after, after, ""},
+		{now, zero, workloads.DeadlineReason},
+		{zero, now, workloads.ExpiredReason},
+		{before, now, workloads.DeadlineReason},
+		{now, before, workloads.ExpiredReason},
+		{now, now, workloads.DeadlineReason},
+	} {
+		if got := workloads.Expired(now, trial.deadline, trial.expiry); got != trial.reason {
+			t.Errorf(
+				"deadline %v, expiry %v: got %q, want %q",
+				trial.deadline,
+				trial.expiry,
+				got,
+				trial.reason,
+			)
+		}
+	}
+}
+
+// Safety: only a claimed start whose worker has gone silent shows as unreachable.
+func TestUnreachable(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	silent := now.Add(-workloads.UnreachableAfter - time.Second)
+
+	var start workloads.Start
+
+	for _, test := range []struct {
+		state    workloads.StartState
+		reported time.Time
+		want     bool
+	}{
+		{workloads.StartClaimed, silent, true},
+		{workloads.StartClaimed, now.Add(-workloads.UnreachableAfter), false},
+		{workloads.StartClaimed, time.Time{}, false},
+		{workloads.StartReserved, silent, false},
+		{workloads.StartEnded, silent, false},
+	} {
+		start.State, start.WorkerReportedAt = test.state, test.reported
+		if got := start.Unreachable(now); got != test.want {
+			t.Errorf("%s reported %s: %t", test.state, test.reported, got)
+		}
+	}
+}
+
+// Safety: a stored stop supersedes an end only if it came first or the end is undated.
+func TestFolderEndPrecedesLateStop(t *testing.T) {
+	t.Parallel()
+
+	stoppedAt := time.Unix(200, 0)
+
+	rapid.Check(t, func(run *rapid.T) {
+		var folder workloads.Folder
+
+		offset := rapid.IntRange(-10, 10).Draw(run, "finish offset")
+		folder.Gone, folder.Marker = true, true
+		folder.FinishedAt = stoppedAt.Add(time.Duration(offset))
+		folder.Cause = &workloads.Cause{At: stoppedAt, Reason: workloads.StoppedReason, Grace: 0}
+
+		if rapid.Bool().Draw(run, "exit code") {
+			folder.ExitCode = new(3)
+		}
+
+		want, code := workloads.StoppedReason, (*int)(nil)
+		if offset < 0 {
+			want, code = workloads.LostReason, folder.ExitCode
+			if code != nil {
+				want = ""
+			}
+		}
+
+		result, decided := folder.Result()
+		if !decided || result.Reason != want || result.ExitCode != code ||
+			!result.FinishedAt.Equal(folder.FinishedAt) {
+			run.Fatalf("result %+v decided %t for %+v", result, decided, folder)
 		}
 	})
 }

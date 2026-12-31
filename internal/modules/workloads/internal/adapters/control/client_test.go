@@ -147,8 +147,13 @@ func TestCallRefusals(t *testing.T) {
 	} {
 		var result guestv1.HealthResult
 
-		//nolint:exhaustruct_v5 // optional field
-		err := control.Call(t.Context(), answered(message), health, guestv1.HealthParams{}, &result)
+		err := control.Call(
+			t.Context(),
+			answered(message),
+			health,
+			guestv1.HealthParams{UnderscoreMeta: nil},
+			&result,
+		)
 		if err == nil || !strings.Contains(err.Error(), want) || !printable(err) {
 			t.Errorf("%s: %v, want %s", message, err, want)
 		}
@@ -182,8 +187,7 @@ func TestCallNoReply(t *testing.T) {
 	// A peer that sends something else hasn't closed the connection.
 	other := &replay{Conn: nil, from: bytes.NewReader([]byte("HTTP/1.1")), sent: 0}
 
-	//nolint:exhaustruct_v5 // optional field
-	err := control.Call(t.Context(), other, health, guestv1.HealthParams{}, nil)
+	err := control.Call(t.Context(), other, health, guestv1.HealthParams{UnderscoreMeta: nil}, nil)
 	if err == nil || errors.Is(err, control.ErrNoReply) {
 		t.Error(err)
 	}
@@ -216,8 +220,13 @@ func TestCallNoReply(t *testing.T) {
 			return
 		}
 
-		//nolint:exhaustruct_v5 // optional field
-		err = control.Call(t.Context(), conn, health, guestv1.HealthParams{}, nil)
+		err = control.Call(
+			t.Context(),
+			conn,
+			health,
+			guestv1.HealthParams{UnderscoreMeta: nil},
+			nil,
+		)
 		if !errors.Is(err, control.ErrNoReply) {
 			t.Errorf("linger %d: %v", linger, err)
 		}
@@ -261,8 +270,13 @@ func TestCallConnectionFails(t *testing.T) {
 			conn = broken{&replay{Conn: nil, from: from, sent: 0}}
 		}
 
-		//nolint:exhaustruct_v5 // optional field
-		err := control.Call(t.Context(), conn, health, guestv1.HealthParams{}, nil)
+		err := control.Call(
+			t.Context(),
+			conn,
+			health,
+			guestv1.HealthParams{UnderscoreMeta: nil},
+			nil,
+		)
 		if err == nil || err.Error() != row.want ||
 			errors.Is(err, control.ErrNoReply) != (row.want == noReply) {
 			t.Errorf("%q, then %v: %v, want %s", row.sent, row.err, err, row.want)
@@ -328,8 +342,13 @@ func TestCallResultError(t *testing.T) {
 
 	conn := answered(okAnswer + `"result":{"uptime_ms":42}}`)
 
-	//nolint:exhaustruct_v5 // optional field
-	err := control.Call(t.Context(), conn, health, guestv1.HealthParams{}, new(picky))
+	err := control.Call(
+		t.Context(),
+		conn,
+		health,
+		guestv1.HealthParams{UnderscoreMeta: nil},
+		new(picky),
+	)
 	if err == nil || !printable(err) || len(err.Error()) > 300 {
 		t.Errorf("%q", err)
 	}
@@ -416,8 +435,8 @@ func TestStreamSlowReader(t *testing.T) {
 func TestStreamRefusedInput(t *testing.T) {
 	t.Parallel()
 
-	attach := guestv1.AttachParams{ //nolint:exhaustruct_v5 // optional field
-		TaskId: "t1", Tunnel: *control.TunnelIDs(),
+	attach := guestv1.AttachParams{
+		UnderscoreMeta: nil, TaskId: "t1", TtySize: nil, Tunnel: *control.TunnelIDs(),
 	}
 
 	for _, row := range []struct {
@@ -550,8 +569,7 @@ func TestCallContext(t *testing.T) {
 
 		start := time.Now()
 
-		//nolint:exhaustruct_v5 // optional field
-		err := control.Call(ctx, client, health, guestv1.HealthParams{}, nil)
+		err := control.Call(ctx, client, health, guestv1.HealthParams{UnderscoreMeta: nil}, nil)
 		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, control.ErrNoReply) ||
 			time.Since(start) != time.Hour {
 			t.Error(err, time.Since(start))
@@ -576,10 +594,18 @@ func printable(err error) bool {
 func FuzzCall(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		conn := &replay{Conn: nil, from: bytes.NewReader(data), sent: 0}
-		result := guestv1.HealthResult{UptimeMs: -1} //nolint:exhaustruct_v5 // optional field
 
-		//nolint:exhaustruct_v5 // optional field
-		err := control.Call(t.Context(), conn, health, guestv1.HealthParams{}, &result)
+		var result guestv1.HealthResult
+
+		result.UptimeMs = -1
+
+		err := control.Call(
+			t.Context(),
+			conn,
+			health,
+			guestv1.HealthParams{UnderscoreMeta: nil},
+			&result,
+		)
 		if err != nil && !printable(err) {
 			t.Fatalf("%q", err)
 		}
