@@ -698,6 +698,42 @@ func TestASilentConnectionIsDropped(t *testing.T) {
 	}
 }
 
+// A compressed answer arrives with its bytes and its Content-Encoding. Go's transport would unpack it, and drop the
+// header, if the link let it ask for gzip itself.
+func TestACompressedAnswerStaysCompressed(t *testing.T) {
+	t.Parallel()
+
+	const packed = "\x1f\x8b, which isn't a whole gzip stream"
+
+	world := newWorld(t)
+	go world.supervise()
+
+	world.server.Answer(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Encoding", "gzip")
+
+		if asked := request.Header.Get("Accept-Encoding"); asked != "" {
+			t.Errorf("the link asked for %q itself", asked)
+		}
+
+		_, _ = io.WriteString(writer, packed)
+	})
+	world.replace(world.access("token"))
+
+	response, err := world.link.Client(spiffe.ServiceLLM).RoundTrip(request(t))
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil || string(body) != packed || response.Header.Get("Content-Encoding") != "gzip" {
+		t.Errorf("got %q with %v, %v", body, response.Header, err)
+	}
+}
+
 // The end of the link ends a handshake that hangs, and every request that waits.
 func TestTheEndDoesNotWait(t *testing.T) {
 	t.Parallel()
