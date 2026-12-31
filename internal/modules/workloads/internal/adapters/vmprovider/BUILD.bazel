@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "vmprovider",
     srcs = [
+        "access.go",
         "constants.go",
         "discover.go",
         "disks.go",
@@ -49,6 +50,7 @@ go_library(
         "//internal/modules/workloads/internal/adapters/vmimage",
         "//internal/modules/workloads/internal/adapters/vmprovider/osdrivers",
         "//internal/modules/workloads/internal/domain",
+        "//internal/modules/workloads/internal/handover",
         "//internal/modules/workloads/internal/osdrivers/hypervisor",
         "//internal/platform/atomicfile",
         "//internal/platform/bytesize",

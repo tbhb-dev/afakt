@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,7 @@ import (
 )
 
 const (
+	trustDomain  = "prod.example.com"
 	workerID     = "worker"
 	instanceID   = "one"
 	reportPath   = "/v1/worker-reports"
@@ -61,7 +63,7 @@ func TestReport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := workerapi.New(client).Report(t.Context(), testReport())
+	got, err := workerapi.New(client, "").Report(t.Context(), testReport())
 	want := workloads.Answer{
 		Replaced: false, Control: 11,
 		Reserved: []workloads.Offer{{InstanceID: "two", Reservation: 8, Number: 0}},
@@ -119,7 +121,7 @@ func TestReportDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client := workerapi.New(wire)
+	client := workerapi.New(wire, "")
 	report, err := client.Report(t.Context(), testReport())
 	remaining := time.Until(caller.deadline)
 
@@ -374,7 +376,7 @@ func serving(t *testing.T, handler http.HandlerFunc) workerapi.Client {
 		t.Fatal(err)
 	}
 
-	return workerapi.New(wire)
+	return workerapi.New(wire, trustDomain)
 }
 
 func checkRoute(t *testing.T, req *http.Request, method, path string) {
@@ -418,5 +420,64 @@ func reply(t *testing.T, writer http.ResponseWriter, body string) {
 	_, err := io.WriteString(writer, body)
 	if err != nil {
 		t.Errorf("send response: %v", err)
+	}
+}
+
+func TestReissue(t *testing.T) {
+	t.Parallel()
+
+	const (
+		origin = "https://workload-api.example.com:8444"
+		given  = "made-up-token-of-the-supervisor"
+	)
+
+	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
+		checkRoute(t, req, http.MethodPost, instancePath+"/reissue")
+		checkJSON(t, req, `{"run":2}`)
+		writer.Header().Set("Cache-Control", "no-store")
+		reply(t, writer, `{"token":"`+given+`","expiresInSeconds":900,"trustBundle":{"keys":[]},`+
+			`"workloadAPIOrigin":"`+origin+`"}`)
+	})
+
+	got, err := client.Reissue(t.Context(), testClaim())
+	if err != nil || got.Token.Reveal() != given || got.TrustDomain != trustDomain ||
+		string(got.TrustBundle) != `{"keys":[]}` || got.Origin != origin {
+		t.Fatalf("reissue = %v, %v", got, err)
+	}
+
+	if strings.Contains(fmt.Sprintf("%v %+v %#v", got, got, got), given) {
+		t.Error("the token is printed")
+	}
+}
+
+// The answers that forbid a boot are told apart from a server that's away.
+func TestReissueRefusals(t *testing.T) {
+	t.Parallel()
+
+	for name, row := range map[string]struct {
+		status int
+		body   string
+		want   error
+	}{
+		"ended": {http.StatusForbidden, `{"code":"InstanceEnded"}`, workloads.ErrInstanceEnded},
+		"superseded": {
+			http.StatusConflict, `{"code":"RunSuperseded"}`, workloads.ErrRunSuperseded,
+		},
+		"removed": {http.StatusForbidden, `{"code":"WorkerRemoved"}`, workloads.ErrRemoved},
+		"unknown": {
+			http.StatusNotFound, `{"code":"NotFound"}`, workloads.RefusalError{Answer: "NotFound"},
+		},
+		"away": {http.StatusServiceUnavailable, `{"code":"SigningFailed"}`, nil},
+	} {
+		client := withReply(t, row.status, row.body)
+
+		got, err := client.Reissue(t.Context(), testClaim())
+		_, refused := errors.AsType[workloads.RefusalError](err)
+
+		if err == nil || got.Token.Reveal() != "" || row.want != nil && !errors.Is(err, row.want) ||
+			row.want == nil && (refused || errors.Is(err, workloads.ErrInstanceEnded) ||
+				errors.Is(err, workloads.ErrRunSuperseded)) {
+			t.Errorf("%s: got %v", name, err)
+		}
 	}
 }
