@@ -43,6 +43,7 @@ go_test(
         "output_test.go",
         "start_test.go",
         "worker_test.go",
+        "workload_create_test.go",
         "workload_test.go",
     ],
     deps = [
