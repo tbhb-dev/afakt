@@ -98,7 +98,7 @@ type Audit interface {
 	) error
 	// Refused records a refused proof on a route, which is named by its pattern.
 	// The request is refused whatever happens to the record.
-	Refused(ctx context.Context, route, address string, refusal RefusalError)
+	Refused(ctx context.Context, route, address string, refusal RefusalError) error
 }
 
 // routeProof is what a route takes as its caller's proof.
@@ -149,9 +149,7 @@ func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 
 	found, err := h.identify(request)
 	if err != nil {
-		h.record(request.Context(), request.Pattern, address(request), err)
-
-		return caller, err
+		return caller, h.record(request.Context(), request.Pattern, address(request), err)
 	}
 
 	caller.ID = found
@@ -318,11 +316,12 @@ func (h *Handler) workerOfStatement(
 
 // record writes the audit record of a refused proof: each one at the join and at a
 // renewal, and on any route one of a certificate that the server didn't issue,
-// which the log also warns about.
-func (h *Handler) record(ctx context.Context, route, from string, err error) {
+// which the log also warns about. It returns the answer to the request: err, or
+// that the server can't write the record, which also refuses it.
+func (h *Handler) record(ctx context.Context, route, from string, err error) error {
 	found, ok := errors.AsType[*refused](err)
 	if !ok {
-		return
+		return err
 	}
 
 	switch {
@@ -331,10 +330,21 @@ func (h *Handler) record(ctx context.Context, route, from string, err error) {
 			"didn't issue: somebody else may have the authority's key",
 			"worker", found.refusal.WorkerID, "serial", found.refusal.Serial, "address", from)
 	case route != joinRoute && route != renewalRoute:
-		return
+		return err
 	}
 
-	h.join.Audit.Refused(ctx, route, from, found.refusal)
+	failed := h.join.Audit.Refused(ctx, route, from, found.refusal)
+	if failed != nil {
+		return fmt.Errorf("%w: %w", unrecorded(), failed)
+	}
+
+	return err
+}
+
+// unrecorded answers a request whose audit record the server can't write.
+func unrecorded() error {
+	return problemdetails.New(http.StatusServiceUnavailable, "AuditUnavailable",
+		"the server can't write its audit record for now: send the same request again")
 }
 
 // proven is what a method of a route to join gets about its request, whose caller

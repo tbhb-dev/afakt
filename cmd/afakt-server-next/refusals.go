@@ -8,7 +8,6 @@ package main
 import (
 	"context"
 	"crypto/x509"
-	"log/slog"
 	"sync"
 	"time"
 
@@ -30,7 +29,6 @@ const (
 // workerAudit writes the audit records of the routes to join.
 type workerAudit struct {
 	identities, workers audit.Logger
-	log                 *slog.Logger
 	limit               *refusalLimit
 }
 
@@ -49,7 +47,7 @@ func (a *workerAudit) Issued(
 // Refused records a refused proof, unless one like it has a record already.
 func (a *workerAudit) Refused(
 	ctx context.Context, route, address string, refusal workerapi.RefusalError,
-) {
+) error {
 	record, logger := audit.Record{}, a.workers
 
 	switch {
@@ -73,14 +71,11 @@ func (a *workerAudit) Refused(
 
 	record.Count = a.limit.take(record.Action.Name + " " + record.Rule + " " + address)
 	if record.Count == 0 {
-		return
+		return nil
 	}
 
 	// The record also gets written when the caller has gone.
-	err := logger.Log(context.WithoutCancel(ctx), record)
-	if err != nil {
-		a.log.ErrorContext(ctx, "couldn't write the audit record of a refusal", "error", err)
-	}
+	return logger.Log(context.WithoutCancel(ctx), record)
 }
 
 // refusalLimit counts repeated refusals together.

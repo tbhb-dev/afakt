@@ -110,3 +110,25 @@ func TestRemovedWorkerIsUnknownToOthers(t *testing.T) {
 		}
 	}
 }
+
+// A refusal whose record fails still refuses, and says why the answer differs.
+func TestRefusalWithoutItsRecord(t *testing.T) {
+	t.Parallel()
+
+	world := newStand(t)
+	server := world.serve(world.deps())
+	key, csr := world.lasting(), world.request()
+	world.noRecords = errBroken
+
+	got := world.send(client(t, server, nil), http.MethodPost, server.URL+"/v1/join",
+		joinBody("studio", key, csr, world.statement(joinID, key, csr)), "Bearer a.b.c")
+	if got.String() != "503 AuditUnavailable" || world.created > 0 {
+		t.Errorf("got %s with %d workers", got, world.created)
+	}
+
+	if logs := world.logs.String(); !strings.Contains(logs, errBroken.Error()) {
+		t.Errorf("the log doesn't say why: %s", logs)
+	}
+
+	world.noSecrets()
+}

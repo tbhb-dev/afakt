@@ -364,11 +364,13 @@ func (s *stand) Issued(
 // Refused implements worker.Audit.
 func (s *stand) Refused(
 	_ context.Context, route, address string, refusal worker.RefusalError,
-) {
+) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.refusals = append(s.refusals, route+" "+refusal.Rule+" "+address)
+
+	return s.noRecords
 }
 
 // WorkerCertificate implements worker.Authority.

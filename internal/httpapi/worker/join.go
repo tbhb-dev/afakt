@@ -85,10 +85,7 @@ func (h *Handler) JoinWorker(
 
 	record, err := h.join.Records.Join(ctx, who.joining)
 	if err != nil {
-		answer := recordFailure(err, invalidToken())
-		h.record(ctx, joinRoute, who.address, answer)
-
-		return nil, answer
+		return nil, h.record(ctx, joinRoute, who.address, recordFailure(err, invalidToken()))
 	}
 
 	certificate, bundle, err := h.issue(ctx, record.ID, who.request)
@@ -119,10 +116,7 @@ func (h *Handler) RenewWorkerCertificate(
 	if who.byKey {
 		err = h.join.Audit.Issued(ctx, who.workerID, certificate, who.address)
 		if err != nil {
-			unrecorded := problemdetails.New(http.StatusServiceUnavailable, "AuditUnavailable",
-				"the server can't write its audit record for now: send the same request again")
-
-			return nil, fmt.Errorf("%w: %w", unrecorded, err)
+			return nil, fmt.Errorf("%w: %w", unrecorded(), err)
 		}
 	}
 
