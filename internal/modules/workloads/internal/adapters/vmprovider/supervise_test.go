@@ -278,7 +278,7 @@ func checkSigned(t *testing.T, plan boot, spec workloads.Machine) {
 	t.Helper()
 
 	err := os.WriteFile(filepath.Join(plan.Assets, "initrd"), nil, privateFile)
-	_, signErr := sign(&spec)
+	_, signErr := sign(&spec, "workload_01made0up")
 	folder, folderErr := os.Stat(bootDir)
 	file, fileErr := os.Stat(spec.Initrd)
 

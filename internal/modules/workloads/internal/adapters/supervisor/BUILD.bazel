@@ -51,11 +51,13 @@ go_test(
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/workloads",
         "//internal/modules/workloads/afaktworkloadproxy",
+        "//internal/modules/workloads/internal/adapters/bootfiles",
         "//internal/modules/workloads/internal/adapters/control",
         "//internal/modules/workloads/internal/adapters/vmprovider",
         "//internal/modules/workloads/internal/controlwire",
         "//internal/modules/workloads/internal/handover",
         "//internal/modules/workloads/internal/osdrivers/proxyproc",
         "//internal/platform/egress",
+        "//internal/platform/spiffe/guestcheck",
     ],
 )

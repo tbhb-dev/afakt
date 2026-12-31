@@ -5,10 +5,12 @@ package bootfiles
 
 import (
 	"bytes"
+	"crypto/ecdsa"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net"
 	"os"
@@ -19,6 +21,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 // entry is one file of a cpio archive.
@@ -44,12 +47,14 @@ func check(t *testing.T, err error) {
 	}
 }
 
+const workload = "workload_01made0up"
+
 func credentials(t *testing.T) (guestclient.Identity, Guest) {
 	t.Helper()
 
-	host, guest, err := New()
+	host, guest, err := New(workload)
 	if err != nil {
-		panic(err)
+		t.Fatal(err)
 	}
 
 	return host, guest
@@ -118,53 +123,31 @@ func gone(t *testing.T, paths ...string) {
 	}
 }
 
-func signIn(t *testing.T, host guestclient.Identity, guest Guest) error {
+// signIn is the handshake of the two ends, the guest's as it reads its boot files in folder.
+func signIn(t *testing.T, host guestclient.Identity, folder string) error {
 	t.Helper()
+
+	trusted, err := guestcheck.Read(folder)
+	if err != nil {
+		return err
+	}
 
 	serverConn, clientConn := net.Pipe()
 
 	t.Cleanup(func() { _, _ = serverConn.Close(), clientConn.Close() })
 
-	guestCert := must(x509.ParseCertificate(host.Guest))
+	var config tls.Config
 
-	clients := x509.NewCertPool()
-	clients.AddCert(guestCert)
-
-	var serverCfg tls.Config
-
-	serverCfg.MinVersion = tls.VersionTLS13
-	serverCfg.Certificates = []tls.Certificate{host.Certificate}
-	serverCfg.ClientAuth = tls.RequireAndVerifyClientCert
-	serverCfg.ClientCAs = clients
-	serverCfg.NextProtos = []string{"h2"}
-
-	serverTLS := tls.Server(serverConn, &serverCfg)
-
-	hostCert := must(x509.ParseCertificate(guest.HostCertificate))
-
-	roots := x509.NewCertPool()
-	roots.AddCert(hostCert)
-
-	pair := must(tls.X509KeyPair(guest.ClientCertificate, guest.ClientKey))
-
-	var clientCfg tls.Config
-
-	clientCfg.MinVersion = tls.VersionTLS13
-	clientCfg.ServerName = serverName
-	clientCfg.RootCAs = roots
-	clientCfg.Certificates = []tls.Certificate{pair}
-	clientCfg.NextProtos = []string{"h2"}
-
-	clientTLS := tls.Client(clientConn, &clientCfg)
+	config.MinVersion, config.NextProtos = tls.VersionTLS13, []string{"h2"}
+	config.Certificates = []tls.Certificate{host.Certificate}
 
 	done := make(chan error, 1)
 
-	go func() { done <- serverTLS.HandshakeContext(t.Context()) }()
+	go func() { done <- tls.Server(serverConn, &config).HandshakeContext(t.Context()) }()
 
-	errClient := clientTLS.HandshakeContext(t.Context())
-	errServer := <-done
+	errClient := tls.Client(clientConn, trusted.ClientConfig()).HandshakeContext(t.Context())
 
-	return errors.Join(errClient, errServer)
+	return errors.Join(errClient, <-done)
 }
 
 func TestBootFiles(t *testing.T) {
@@ -190,48 +173,102 @@ func TestBootFiles(t *testing.T) {
 	root := strings.Repeat("0", 16)
 	want := []entry{
 		{"guestconn", 0o040700, root, ""},
-		{"guestconn/host.der", 0o100600, root, string(guest.HostCertificate)},
-		{"guestconn/client.pem", 0o100600, root, string(guest.ClientCertificate)},
-		{"guestconn/client.key", 0o100600, root, string(guest.ClientKey)},
+		{"guestconn/authorities.pem", 0o100600, root, string(guest.Authorities)},
+		{"guestconn/workload-id", 0o100600, root, "spiffe://boot.afakt.internal/workload/" + workload + "\n"},
 	}
 
 	if !slices.Equal(entries, want) || len(inodes) != len(want) {
 		t.Fatalf("names, modes, owners, inodes or contents differ: %d entries", len(entries))
 	}
 
-	// What the guest's kernel unpacks signs in with the host, and is gone then.
+	// What the guest's kernel unpacks signs in with the host.
 	boot := filepath.Join(folder, BootFolder)
 	check(t, os.Mkdir(boot, 0o700))
 
-	paths := make([]string, 0, len(entries))
 	for _, found := range entries[1:] {
-		paths = append(paths, file(t, folder, found.name, []byte(found.data)))
+		file(t, folder, found.name, []byte(found.data))
 	}
 
-	read, err := ReadGuest(boot)
-	check(t, err)
-	gone(t, paths...)
+	check(t, signIn(t, host, boot))
 
-	check(t, signIn(t, host, read))
+	// Each file takes one page of the guest's folder in memory.
+	if len(guest.Authorities) > 4<<10 || len(guest.WorkloadID) > 4<<10 {
+		t.Errorf("%d and %d bytes", len(guest.Authorities), len(guest.WorkloadID))
+	}
 }
 
-func TestPrivateKeyMask(t *testing.T) {
+// Safety: nothing that the guest boots from has a private key of this connection.
+func TestNoPrivateKey(t *testing.T) {
 	t.Parallel()
 
-	key := PrivateKey("secret-material")
+	host, guest := credentials(t)
+	folder := t.TempDir()
+	target := filepath.Join(folder, "initrd.signed")
 
-	text, err := key.MarshalText()
-	check(t, err)
+	check(t, guest.WriteInitrd(file(t, folder, "initrd", nil), target))
 
-	for _, got := range []string{
-		fmt.Sprintf("%s", key),
-		fmt.Sprintf("%d", key),
-		fmt.Sprintf("%#v", key),
-		key.LogValue().String(),
-		string(text),
+	written := must(os.ReadFile(filepath.Clean(target)))
+
+	key, ok := host.Certificate.PrivateKey.(*ecdsa.PrivateKey)
+	if !ok {
+		t.Fatal("not the key that the test knows")
+	}
+
+	encoded := must(x509.MarshalPKCS8PrivateKey(key))
+
+	for name, secret := range map[string][]byte{
+		"a key in PEM":               []byte("PRIVATE KEY"),
+		"the host's key":             must(key.Bytes()),
+		"the host's key in PKCS 8":   encoded,
+		"the host's key in base64":   []byte(base64.StdEncoding.EncodeToString(encoded)[:64]),
 	} {
-		if got != mask {
-			t.Errorf("got %q, want %q", got, mask)
+		if bytes.Contains(written, secret) {
+			t.Errorf("the boot files have %s", name)
+		}
+	}
+}
+
+// The host's certificate is for this workload and for servers, and the authority's key is another one.
+func TestOneCertificate(t *testing.T) {
+	t.Parallel()
+
+	host, guest := credentials(t)
+	if len(host.Certificate.Certificate) != 1 {
+		t.Fatalf("%d certificates", len(host.Certificate.Certificate))
+	}
+
+	leaf := must(x509.ParseCertificate(host.Certificate.Certificate[0]))
+	block, rest := pem.Decode(guest.Authorities)
+
+	if block == nil || len(rest) != 0 {
+		t.Fatal("not one authority")
+	}
+
+	root := must(x509.ParseCertificate(block.Bytes))
+
+	if len(leaf.URIs) != 1 || leaf.URIs[0].String() != "spiffe://boot.afakt.internal/workload/"+workload ||
+		leaf.IsCA || !slices.Equal(leaf.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}) {
+		t.Errorf("the host's certificate: %v, CA %v, uses %v", leaf.URIs, leaf.IsCA, leaf.ExtKeyUsage)
+	}
+
+	if !root.IsCA || !root.MaxPathLenZero || bytes.Equal(root.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) {
+		t.Error("the authority can sign an authority, or its key is the host's")
+	}
+
+	// Each boot has an authority of its own.
+	_, another := credentials(t)
+	if bytes.Equal(another.Authorities, guest.Authorities) {
+		t.Error("two boots have one authority")
+	}
+}
+
+func TestNewRefuses(t *testing.T) {
+	t.Parallel()
+
+	for _, id := range []string{"", "a/b", "a b", ".."} {
+		_, _, err := New(id)
+		if err == nil {
+			t.Errorf("certificates for the workload %q", id)
 		}
 	}
 }
@@ -317,53 +354,5 @@ func TestDiscardInitrdFails(t *testing.T) {
 
 	if size := must(os.Stat(path)).Size(); size != 0 {
 		t.Errorf("%d bytes left", size)
-	}
-}
-
-func TestReadGuestFails(t *testing.T) {
-	t.Parallel()
-
-	half := func(data []byte) []byte { return data[:len(data)/2] }
-
-	for name, test := range map[string]struct {
-		file   string
-		damage func(guest Guest) []byte // nil deletes the file
-	}{
-		"no host certificate": {hostFile, nil},
-		"no certificate":      {clientFile, nil},
-		"no key":              {keyFile, nil},
-		"broken host":         {hostFile, func(g Guest) []byte { return half(g.HostCertificate) }},
-		"the key as host":     {hostFile, func(g Guest) []byte { return g.ClientKey }},
-		"broken certificate":  {clientFile, func(g Guest) []byte { return half(g.ClientCertificate) }},
-		"broken key":          {keyFile, func(g Guest) []byte { return half(g.ClientKey) }},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			_, guest := credentials(t)
-			folder := t.TempDir()
-			paths := []string{
-				file(t, folder, hostFile, guest.HostCertificate),
-				file(t, folder, clientFile, guest.ClientCertificate),
-				file(t, folder, keyFile, guest.ClientKey),
-			}
-			// A piece of the key's base64, after its first line's fixed start.
-			secret := strings.Split(string(guest.ClientKey), "\n")[2]
-
-			damaged := filepath.Join(folder, test.file)
-			check(t, os.Remove(damaged))
-
-			if test.damage != nil {
-				file(t, folder, test.file, test.damage(guest))
-			}
-
-			read, err := ReadGuest(folder)
-			if err == nil || !strings.Contains(err.Error(), damaged) ||
-				strings.Contains(err.Error(), secret) || read.ClientKey != nil {
-				t.Errorf("error: %v", err)
-			}
-
-			gone(t, paths...)
-		})
 	}
 }

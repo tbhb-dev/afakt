@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 const (
@@ -32,7 +33,7 @@ var errSignInTime = errors.New("the host didn't say hello in time")
 
 // Config is what Run needs of the guest.
 type Config struct {
-	// Folder has the boot files, which Run reads and deletes.
+	// Folder has the boot files, which Run reads. None is a secret, so they stay.
 	Folder string
 	// Dial opens a new connection to the host.
 	Dial func(context.Context) (net.Conn, error)
@@ -56,7 +57,7 @@ type Config struct {
 // successful save whose answer was sent. Either way, the caller powers the guest off: Run doesn't wait for
 // processes or their streams.
 func Run(ctx context.Context, config Config) error {
-	identity, err := readIdentity(config.Folder)
+	trusted, err := guestcheck.Read(config.Folder)
 	if err != nil {
 		return err
 	}
@@ -86,7 +87,7 @@ func Run(ctx context.Context, config Config) error {
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	return serve(serving, config.Dial, handler, identity, mux, &heard)
+	return serve(serving, config.Dial, handler, trusted, mux, &heard)
 }
 
 // serve dials the host and serves on the connection. It dials again until the host has said hello, and then never,
@@ -95,14 +96,14 @@ func serve(
 	ctx context.Context,
 	dial func(context.Context) (net.Conn, error),
 	handler *httpguest.Handler,
-	identity httpguest.Identity,
+	trusted guestcheck.Host,
 	mux http.Handler,
 	heard *atomic.Bool,
 ) error {
 	for {
 		conn, err := dial(ctx)
 		if err == nil {
-			err = handler.Serve(ctx, conn, identity, mux)
+			err = handler.Serve(ctx, conn, trusted, mux)
 			if err == nil || heard.Load() {
 				return err
 			}

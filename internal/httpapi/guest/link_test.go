@@ -29,6 +29,7 @@ import (
 	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 const (
@@ -289,7 +290,7 @@ func dialAndServe(
 	ctx context.Context,
 	socket string,
 	handler *guest.Handler,
-	identity guest.Identity,
+	trusted guestcheck.Host,
 	mux http.Handler,
 	served chan<- error,
 ) {
@@ -297,7 +298,7 @@ func dialAndServe(
 
 	conn, err := dialer.DialContext(ctx, "unix", socket)
 	if err == nil {
-		err = handler.Serve(ctx, conn, identity, mux)
+		err = handler.Serve(ctx, conn, trusted, mux)
 	}
 
 	served <- err
@@ -360,11 +361,11 @@ func dialed(t *testing.T, fake *fakeGuest) (*guestclient.Session, <-chan error) 
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	hostIdentity, guestIdentity := boot(t)
+	hostIdentity, trusted := boot(t)
 	served := make(chan error, 1)
 	ctx := t.Context()
 
-	go dialAndServe(ctx, socket, handler, guestIdentity, mux, served)
+	go dialAndServe(ctx, socket, handler, trusted, mux, served)
 
 	accepted, err := listener.Accept()
 	if err != nil || accepted == nil {
@@ -991,29 +992,19 @@ func TestRefusedRequests(t *testing.T) {
 	})
 }
 
-// Safety: each end takes only the certificate that was made for the other one for this boot.
-func TestOnlyTheCertificatesOfThisBoot(t *testing.T) {
+// Safety: the guest takes only the host of this boot, and no byte of HTTP moves to any other.
+func TestOnlyTheHostOfThisBoot(t *testing.T) {
 	t.Parallel()
 
-	for name, swap := range map[string]func(host *guestclient.Identity, guestSide *guest.Identity){
-		"the certificates of this boot": nil,
-		"a guest of another boot": func(host *guestclient.Identity, _ *guest.Identity) {
-			other, _ := boot(t)
-			host.Guest = other.Guest
-		},
-		"a host of another boot": func(_ *guestclient.Identity, guestSide *guest.Identity) {
-			_, other := boot(t)
-			guestSide.Host = other.Host
-		},
-	} {
+	for name, another := range map[string]bool{"the host of this boot": false, "a host of another boot": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tryBoot(t, swap)
+			tryBoot(t, another)
 		})
 	}
 }
 
-func tryBoot(t *testing.T, swap func(*guestclient.Identity, *guest.Identity)) {
+func tryBoot(t *testing.T, another bool) {
 	t.Helper()
 
 	fake := newFake()
@@ -1023,9 +1014,9 @@ func tryBoot(t *testing.T, swap func(*guestclient.Identity, *guest.Identity)) {
 		t.Fatal(err)
 	}
 
-	hostIdentity, guestIdentity := boot(t)
-	if swap != nil {
-		swap(&hostIdentity, &guestIdentity)
+	hostIdentity, trusted := boot(t)
+	if another {
+		hostIdentity, _ = boot(t)
 	}
 
 	mux := http.NewServeMux()
@@ -1035,7 +1026,7 @@ func tryBoot(t *testing.T, swap func(*guestclient.Identity, *guest.Identity)) {
 	served := make(chan error, 1)
 
 	go func() {
-		served <- handler.Serve(t.Context(), guestEnd, guestIdentity, mux)
+		served <- handler.Serve(t.Context(), guestEnd, trusted, mux)
 	}()
 
 	_, err = guestclient.Connect(t.Context(), hostEnd, hostIdentity)
@@ -1043,7 +1034,7 @@ func tryBoot(t *testing.T, swap func(*guestclient.Identity, *guest.Identity)) {
 	guestErr := <-served
 
 	asked, _ := fake.notes()
-	if swap == nil {
+	if !another {
 		if err != nil || !slices.Equal(asked, []string{helloCall}) {
 			t.Errorf("want hello to succeed, got %v and %q", err, asked)
 		}

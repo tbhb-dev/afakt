@@ -4,10 +4,8 @@
 package guest
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +13,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
 const (
@@ -32,20 +32,14 @@ const (
 
 var errPeer = errors.New("not the host of this boot")
 
-// Identity is what one boot's files give the guest.
-type Identity struct {
-	Certificate tls.Certificate // The guest's certificate and key, which stay in memory.
-	Host        []byte          // DER. The one certificate that the guest accepts.
-}
-
 // Serve is the guest's end of the link, on a connection that the caller has dialed to the host. The guest is the TLS
 // client, and then the HTTP/2 server of mux on that one connection. It returns nil only if a shutdown worked and its
 // answer was sent, so that the caller can power off. It returns an error when the shutdown failed, or when the
 // connection is lost before one. It closes conn, and also ends the connection when ctx ends. Nothing connects again.
 func (h *Handler) Serve(
-	ctx context.Context, conn net.Conn, identity Identity, mux http.Handler,
+	ctx context.Context, conn net.Conn, host guestcheck.Host, mux http.Handler,
 ) error {
-	secured, err := identity.connect(ctx, conn)
+	secured, err := connect(ctx, conn, host)
 	if err != nil {
 		return fmt.Errorf("sign in to the host: %w", err)
 	}
@@ -138,41 +132,15 @@ func (h *Handler) ended(why, served error) error {
 	return fmt.Errorf("guest connection lost: %w", why)
 }
 
-// connect does the TLS handshake as the client. No byte of HTTP moves until each end has the other's certificate.
-func (i Identity) connect(ctx context.Context, conn net.Conn) (*tls.Conn, error) {
-	host, err := x509.ParseCertificate(i.Host)
-	if err == nil && len(host.DNSNames) == 0 {
-		err = errPeer
-	}
-
-	if err != nil {
-		_ = conn.Close()
-
-		return nil, fmt.Errorf("the host's certificate: %w", err)
-	}
-
-	roots := x509.NewCertPool()
-	roots.AddCert(host)
-
-	var config tls.Config
-
-	config.MinVersion, config.SessionTicketsDisabled = tls.VersionTLS13, true
-	config.Certificates, config.NextProtos = []tls.Certificate{i.Certificate}, []string{"h2"}
-	config.RootCAs, config.ServerName = roots, host.DNSNames[0]
-	config.VerifyConnection = func(state tls.ConnectionState) error {
-		if len(state.PeerCertificates) == 0 || !bytes.Equal(state.PeerCertificates[0].Raw, i.Host) {
-			return errPeer
-		}
-
-		return nil
-	}
-
-	secured := tls.Client(conn, &config)
+// connect does the TLS handshake as the client. No byte of HTTP moves until the guest has checked that the other end
+// is its host. The guest shows no certificate.
+func connect(ctx context.Context, conn net.Conn, host guestcheck.Host) (*tls.Conn, error) {
+	secured := tls.Client(conn, host.ClientConfig())
 
 	ctx, cancel := context.WithTimeout(ctx, handshakeLimit)
 	defer cancel()
 
-	err = secured.HandshakeContext(ctx)
+	err := secured.HandshakeContext(ctx)
 
 	// Go's defaults offer the hybrid key exchange but also accept classical ones.
 	if state := secured.ConnectionState(); err == nil &&
