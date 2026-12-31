@@ -78,6 +78,9 @@ type Options struct {
 	Stdin          io.Reader
 	Hostname       func() (string, error)
 	FolderVariable string
+	// Process and Output say in which format an error is written.
+	Process cli.Process
+	Output  *cli.OutputFlags
 }
 
 // Request is one request to join a server.
@@ -134,6 +137,12 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 		"Absolute folder of the running worker ("+opts.FolderVariable+")")
 
 	cmd.RunE = func(command *cobra.Command, args []string) error {
+		// Before anything is read or sent, so that wrong output flags stop the command.
+		mode, err := opts.Process.ReadOutput(opts.Output, command.OutOrStdout())
+		if err != nil {
+			return cli.FlagErrorFunc(command, err)
+		}
+
 		request.FromStdin = len(args) == 1
 		ways := 0
 
@@ -151,7 +160,12 @@ func NewCmdJoin(opts Options, run Runner) *cobra.Command {
 
 		request.Out, request.Err = command.OutOrStdout(), command.ErrOrStderr()
 
-		return run(command.Context(), opts, request)
+		err = run(command.Context(), opts, request)
+		if err != nil {
+			return &cli.ModeError{Err: err, Mode: mode.OutputMode}
+		}
+
+		return nil
 	}
 
 	return cmd

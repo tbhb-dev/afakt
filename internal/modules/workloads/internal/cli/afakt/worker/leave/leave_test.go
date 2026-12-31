@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/leave"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -60,20 +62,24 @@ func run(
 		out   strings.Builder
 	)
 
-	cmd := leave.NewCmdLeave(leave.Options{
+	root := new(cobra.Command)
+	root.Use = "afakt"
+	output := cli.RegisterOutputFlags(root, "AFAKT_TEST_")
+	root.AddCommand(leave.NewCmdLeave(leave.Options{
 		Connect: func(string) (leave.Worker, error) { return stand, nil },
 		Ask: func(_ context.Context, text, question string) (bool, error) {
 			asked = append(asked, text, question)
 
 			return answer, noAnswer
 		},
-		FolderVariable: "AFAKT_TEST_FOLDER",
-	}, leave.Run)
-	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	cmd.SetArgs(args)
-	cmd.SetOut(&out)
+		FolderVariable: "AFAKT_TEST_FOLDER", Output: output,
+		Process: cli.Process{LookupEnv: func(string) (string, bool) { return "", false }},
+	}, leave.Run))
+	root.SilenceErrors, root.SilenceUsage = true, true
+	root.SetArgs(append([]string{"leave"}, args...))
+	root.SetOut(&out)
 
-	err := cmd.ExecuteContext(t.Context())
+	err := root.ExecuteContext(t.Context())
 
 	return out.String(), strings.Join(asked, ""), err
 }

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"github.com/spf13/cobra"
+
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/worker/join"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -65,7 +67,10 @@ type trial struct {
 func (attempt *trial) run(t *testing.T, args ...string) error {
 	t.Helper()
 
-	cmd := join.NewCmdJoin(join.Options{
+	root := new(cobra.Command)
+	root.Use = "afakt"
+	output := cli.RegisterOutputFlags(root, "AFAKT_TEST_")
+	root.AddCommand(join.NewCmdJoin(join.Options{
 		Connect: func(string) (join.Worker, error) { return &attempt.worker, nil },
 		Ask: func(_ context.Context, text, question string) (bool, error) {
 			attempt.asked = append(attempt.asked, text, question)
@@ -74,14 +79,15 @@ func (attempt *trial) run(t *testing.T, args ...string) error {
 		},
 		Stdin:          strings.NewReader(attempt.stdin),
 		Hostname:       func() (string, error) { return attempt.hostname, nil },
-		FolderVariable: "AFAKT_TEST_FOLDER",
-	}, join.Run)
-	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	cmd.SetArgs(args)
-	cmd.SetOut(&attempt.out)
-	cmd.SetErr(&attempt.stderr)
+		FolderVariable: "AFAKT_TEST_FOLDER", Output: output,
+		Process: cli.Process{LookupEnv: func(string) (string, bool) { return "", false }},
+	}, join.Run))
+	root.SilenceErrors, root.SilenceUsage = true, true
+	root.SetArgs(append([]string{"join"}, args...))
+	root.SetOut(&attempt.out)
+	root.SetErr(&attempt.stderr)
 
-	return errors.Join(cmd.ExecuteContext(t.Context()))
+	return errors.Join(root.ExecuteContext(t.Context()))
 }
 
 // newTrial is a run with stdin on standard input, on a computer whose name is studio, by a

@@ -5,6 +5,7 @@ package worker_test
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
 	"io"
@@ -448,6 +449,68 @@ func nobodyAnswers(t *testing.T, test unasked, verb string) {
 
 	if verb == joining && stand.got() != nil {
 		t.Errorf("the worker got %q", stand.got())
+	}
+}
+
+// With --json, a failure of either command is a JSON object on standard error.
+func TestErrorsAsJSON(t *testing.T) {
+	t.Parallel()
+
+	none := func() (*os.File, *os.File, error) { return nil, nil, errNoTerminal }
+
+	for verb, args := range map[string][]string{
+		joining: {noun, joining, "-", "--json"},
+		leaving: {noun, leaving, "--json"},
+	} {
+		t.Run(verb, func(t *testing.T) {
+			t.Parallel()
+
+			command := run(t, start(t), nil, pasted(t), none, args...)
+			err := <-command.done
+
+			var (
+				written strings.Builder
+				problem struct {
+					Code string `json:"code"`
+				}
+			)
+
+			// As the program does, which would write text without the command's say.
+			status := cli.Exit(err, &written, cli.OutputMode{Format: "", Agent: false})
+
+			unreadable := json.Unmarshal([]byte(written.String()), &problem)
+			if status != 1 || unreadable != nil || problem.Code != "interactive-required" {
+				t.Errorf("got %d, %q", status, written.String())
+			}
+		})
+	}
+}
+
+// Output flags that can't be are a wrong use, and the worker gets nothing.
+func TestWrongOutputFlags(t *testing.T) {
+	t.Parallel()
+
+	for name, flags := range map[string][]string{
+		"--json --plain":    {"--json", "--plain"},
+		"an unknown format": {"--format", "yaml"},
+	} {
+		for verb, args := range map[string][]string{
+			joining: {noun, joining, "-", "--yes"},
+			leaving: {noun, leaving, "--yes"},
+		} {
+			t.Run(name+" "+verb, func(t *testing.T) {
+				t.Parallel()
+
+				stand := start(t)
+				command := run(t, stand, nil, pasted(t), nil, append(args, flags...)...)
+				err := <-command.done
+
+				_, usage := errors.AsType[*cli.FlagError](err)
+				if !usage || stand.got() != nil || command.out.String() != "" {
+					t.Errorf("got %v, and the worker got %q", err, stand.got())
+				}
+			})
+		}
 	}
 }
 
