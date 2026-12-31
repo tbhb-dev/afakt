@@ -288,7 +288,7 @@ func TestAnAuthorizationInTheTrailerNeverArrives(t *testing.T) {
 	sent.Trailer = http.Header{
 		"Authorization": {"Bearer the-guest's"},
 		"authorization": {"Bearer also-the-guest's"},
-		"X-Kept":        {"yes"},
+		"X-Kept":        {"in-the-trailer"},
 	}
 
 	got := <-world.send(sent)
@@ -297,7 +297,7 @@ func TestAnAuthorizationInTheTrailerNeverArrives(t *testing.T) {
 	}
 
 	arrived := <-trailers
-	if len(arrived["Authorization"]) != 0 || arrived.Get("X-Kept") != "yes" {
+	if len(arrived["Authorization"]) != 0 || arrived.Get("X-Kept") != "in-the-trailer" {
 		t.Errorf("the server got the trailer %v", arrived)
 	}
 }
