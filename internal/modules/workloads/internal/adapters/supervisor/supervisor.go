@@ -11,8 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"os"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -38,6 +36,9 @@ type Supervisor struct {
 	// DrainLimit bounds the wait for output after the exit. Zero uses 5 s.
 	//exhaustruct:optional
 	DrainLimit time.Duration
+	// SignInLimit bounds how long the guest has to sign in. Zero uses one minute.
+	//exhaustruct:optional
+	SignInLimit time.Duration
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
@@ -125,17 +126,35 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 
 	made.github = len(document.Credentials) != 0
 
-	conn, err := acceptFile(ctx, instance.Guest)
+	// The port stays open until the guest has signed in.
+	limit := cmp.Or(s.SignInLimit, signInLimit)
+
+	port := openPort(ctx, instance.Guest, limit)
+	defer port.close()
+
+	late := time.After(limit + lastTry)
+
+	first, err := port.accept()
+	if err != nil {
+		return made, noSignIn(port, err)
+	}
+
+	defer func() { _ = first.Close() }()
+
+	guests, child, err := proxyproc.SocketPair()
 	if err != nil {
 		return made, err
 	}
 
-	defer func() { _ = conn.Close() }()
-
-	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, conn, document)
+	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, child, document)
 	if err != nil {
+		_ = guests.Close()
+		_ = child.Close()
+
 		return made, err
 	}
+
+	port.pass(first, guests)
 
 	made.orders, err = openOrders(ctx, made.proxy.control)
 	if err != nil {
@@ -144,19 +163,46 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		return made, err
 	}
 
-	made.messages, made.certificate, err = signedIn(ctx, made.orders)
+	made.messages, made.certificate, err = signedIn(ctx, made.orders, late)
+	if err != nil {
+		// A proxy that says nothing anymore doesn't end with its socket.
+		_ = made.proxy.process.Kill()
 
-	return made, err
+		return made, noSignIn(port, err)
+	}
+
+	return made, nil
 }
 
-// signedIn waits for the proxy's first message, which says that the guest has signed in.
-func signedIn(ctx context.Context, proxy *orders) (*inbox, string, error) {
+// noSignIn says that the port's time is why no guest signed in, if it is.
+func noSignIn(port *guestPort, err error) error {
+	if errors.Is(port.open.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%w: %w", errNoSignIn, err)
+	}
+
+	return err
+}
+
+// signedIn waits for the proxy's first message, which says that the guest has signed in. late ends the wait for a
+// proxy that says nothing.
+func signedIn(
+	ctx context.Context, proxy *orders, late <-chan time.Time,
+) (*inbox, string, error) {
 	received, err := proxy.messages(ctx)
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %w", errSignedIn, err)
 	}
 
-	said, open := <-received.messages
+	var (
+		said workloads.ProxyMessage
+		open bool
+	)
+
+	select {
+	case said, open = <-received.messages:
+	case <-late:
+		return nil, "", fmt.Errorf("%w: it said nothing in time", errSignedIn)
+	}
 
 	switch {
 	case !open:
@@ -232,27 +278,6 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		AllowPrivate:     nil,
 		Credentials:      nil,
 	}, nil
-}
-
-func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
-	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
-	defer stop()
-
-	guest, err := listener.Accept()
-	_ = listener.Close()
-
-	if err != nil {
-		return nil, fmt.Errorf("accept the boot's guest: %w", errors.Join(context.Cause(ctx), err))
-	}
-
-	defer func() { _ = guest.Close() }()
-
-	descriptor, err := proxyproc.GuestFile(guest)
-	if err != nil {
-		return nil, fmt.Errorf("pass the guest's socket to the workload proxy: %w", err)
-	}
-
-	return descriptor, nil
 }
 
 func createAndStart(ctx context.Context, proxy booted, instance vmprovider.Boot) error {

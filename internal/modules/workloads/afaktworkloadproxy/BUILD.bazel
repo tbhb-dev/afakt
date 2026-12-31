@@ -15,6 +15,7 @@ go_library(
         "module.go",
         "programs.go",
         "register.go",
+        "signin.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy",
     visibility = ["//:__subpackages__"],

@@ -17,7 +17,7 @@ import (
 func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: p.Stdin, Log: log,
-		Guest: nil, Control: nil, Outside: nil, Roots: nil,
+		Guests: nil, Control: nil, Outside: nil, Roots: nil,
 	})
 	if err != nil {
 		return nil, err

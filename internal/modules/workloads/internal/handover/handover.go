@@ -14,7 +14,8 @@ import (
 
 // The descriptors that the proxy inherits.
 const (
-	GuestDescriptor   = 3
+	// GuestsDescriptor is the socket that the connections of the guest come over, one at a time.
+	GuestsDescriptor  = 3
 	ControlDescriptor = 4
 )
 

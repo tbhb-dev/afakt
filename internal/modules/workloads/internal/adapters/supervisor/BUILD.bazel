@@ -13,6 +13,7 @@ go_library(
         "environment.go",
         "messages.go",
         "orders.go",
+        "port.go",
         "proxy.go",
         "session.go",
         "supervisor.go",

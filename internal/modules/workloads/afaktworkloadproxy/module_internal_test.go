@@ -35,7 +35,7 @@ import (
 func quiet(sent io.Reader) Deps {
 	return Deps{
 		Handover: sent, Log: slog.New(slog.DiscardHandler),
-		Guest: nil, Control: nil, Outside: nil, Roots: nil,
+		Guests: nil, Control: nil, Outside: nil, Roots: nil,
 	}
 }
 
