@@ -21,8 +21,8 @@ const (
 	reportFields = `os,architecture,hypervisor,version,capacity_cpus,capacity_memory_bytes,
 		capacity_workloads,allocatable_cpus,allocatable_memory_bytes,allocatable_workloads,
 		overhead_memory_bytes,worker_not_ready_reason,report_run,report_sequence,reported_at,
-		updated_at`
-	reportValues = "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17"
+		updated_at,isolation_level`
+	reportValues = "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17,$18"
 )
 
 // LockOrRegisterWorker locks the row of the report's worker. Without one, it
@@ -36,7 +36,7 @@ func (s *Store) LockOrRegisterWorker(
 		return row, false, err
 	}
 
-	args, err := s.reportArgs(report)
+	args, err := s.reportArgs(report, time.Now())
 	if err != nil {
 		return row, false, err
 	}
@@ -68,7 +68,7 @@ func (s *Store) LockOrRegisterWorker(
 // SaveWorker writes a newer report on a locked worker. It fails with
 // [workloads.ErrNameInUse].
 func (s *Store) SaveWorker(ctx context.Context, report workloads.Report) error {
-	args, err := s.reportArgs(report)
+	args, err := s.reportArgs(report, time.Now())
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (s *Store) SaveWorker(ctx context.Context, report workloads.Report) error {
 	return err
 }
 
-func (s *Store) reportArgs(report workloads.Report) ([]any, error) {
+func (s *Store) reportArgs(report workloads.Report, reportedAt time.Time) ([]any, error) {
 	key, err := s.db.ID("worker", report.ID)
 	if err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func (s *Store) reportArgs(report workloads.Report) ([]any, error) {
 		key, report.Name, report.OS, report.Architecture, report.Hypervisor, report.Version,
 		all.CPUs, all.MemoryBytes, all.Workloads, free.CPUs, free.MemoryBytes, free.Workloads,
 		report.OverheadMemoryBytes, report.NotReadyReason, report.Run, report.Sequence,
-		s.db.TimeValue(time.Now()),
+		s.db.TimeValue(reportedAt), report.IsolationLevel,
 	}, nil
 }
 

@@ -142,7 +142,7 @@ func TestOrdinaryUse(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	opened, err := sqlite.Open(ctx, sqlitetest.Path(t), store.Migrations())
+	opened, err := sqlite.Open(ctx, sqlitetest.FastPath(t), store.Migrations())
 	noError(t, err)
 	t.Cleanup(func() { _ = opened.Close() })
 

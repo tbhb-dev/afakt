@@ -131,7 +131,13 @@ Windows refused to attach a file as a disk that the account can't open.
 
 **This applies to every program of that account,** and not to afakt alone. In the first iteration, the worker on Windows uses the group, by the operator's decision. The service replaces the group later.
 
-The worker reports the isolation level `Hyper-V group` to the server, and records it at each start. At every start on such a worker, `create` knows from that reported level and says that the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+The worker reports the isolation level `Hyper-V group` to the server, which keeps it with the worker. `create` and `run` of `afakt-next` then warn on standard error:
+
+```text
+warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer
+```
+
+Workers on Linux or macOS don't report a level, and the commands print nothing for them. Each workload instance keeps the level that its worker had reported when it claimed the instance. No command or route shows that record yet. Because a warning comes before any claim, it reads the levels of all workers. With more than one worker, it appears as soon as any of them reports the level, even for a workload that another one takes. Until such a worker sends its first report, the server can't warn.
 
 ### The service
 
@@ -153,7 +159,13 @@ A prototype on Windows created, paused, and destroyed virtual machines, and work
 
 ### Elevated shells
 
-A worker refuses to run with an administrator's rights, because its supervisors would inherit them. It ignores `AFAKT_ALLOW_ELEVATED`.
+A worker refuses to run with an administrator's rights, because its supervisors would inherit them. It ignores `AFAKT_ALLOW_ELEVATED`. `afakt-worker-next` checks its own access token before it makes its data folder, and fails:
+
+```text
+error: afakt-worker doesn't run as an administrator, because the processes that it starts for workloads would inherit the rights. Start it from a shell that isn't elevated: this process has an administrator's rights
+```
+
+`afakt-next` doesn't start a worker of its own, and none of the new programs reads the variable.
 
 ## Boot
 
@@ -312,7 +324,15 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
+On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. Windows can't run a workload with the present `afakt`. Both new programs, `afakt-worker-next` and `afakt-workload-next`, include this driver. A worker uses it at its start to check whether the computer can run virtual machines, and a supervisor would use it to start them. Each console goes to the file `console` in the folder of its virtual machine, up to 1 MiB.
+
+No workload boots on Windows yet:
+
+- **The programs can't talk to each other.** `afakt-next` and the worker check which account is at the other end of the server's Unix socket, and Windows doesn't say it through these calls. Until that changes, `afakt-next` fails with `server-unreachable`, and the worker logs `server link unreachable`.
+- **The supervisor uses functions that Windows lacks,** such as the socket pair for the proxy.
+- **The disks and the boot files aren't ready for HCS.** Disks need their footer. Each virtual machine needs copies of its own, of the kernel too, and the new programs still pass the same shared kernel to each.
+
+The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.

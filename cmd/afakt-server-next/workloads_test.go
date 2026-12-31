@@ -417,7 +417,7 @@ func offerTestInstance(
 		Name:     "stand-in",
 		Run:      1,
 		Sequence: 1,
-		Version:  "test",
+		Version:  "test", IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
 			Os:           "linux",
 			Architecture: "amd64",

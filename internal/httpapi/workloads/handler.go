@@ -37,8 +37,9 @@ const (
 // Workloads is what the module of workloads does for people and programs, in the
 // server's project.
 type Workloads interface {
+	// CreateWorkload also returns the weaker isolation level of a worker, or nothing.
 	CreateWorkload(ctx context.Context, request workloads.CreateWorkloadRequest) (
-		workloads.WorkloadRecord, error)
+		record workloads.WorkloadRecord, weakerIsolation string, err error)
 	ListWorkloads(ctx context.Context, after string, limit int) (workloads.WorkloadPage, error)
 	GetWorkload(ctx context.Context, id string) (workloads.WorkloadRecord, error)
 	GetInstance(ctx context.Context, workloadID, instanceID string) (workloads.Instance, error)

@@ -283,7 +283,13 @@ func (a agentWorkloads) CreateWorkload(
 	request.Spec.Containers = slices.Clone(request.Spec.Containers)
 	request.Spec.Containers[0].StdinContent = &stored
 
-	return a.Module.CreateWorkload(ctx, request)
+	// A launch has no place to say that isolation is weaker.
+	record, _, err := a.Module.CreateWorkload(ctx, request)
+	if err != nil {
+		return record, fmt.Errorf("create the launch's workload: %w", err)
+	}
+
+	return record, nil
 }
 
 // registerAgents wires the module of agents: its routes on the API's socket, and its
