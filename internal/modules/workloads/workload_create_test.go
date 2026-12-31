@@ -26,18 +26,20 @@ func TestPlaceholderCheck(t *testing.T) {
 		}
 	}
 
+	const token = "GH_TOKEN"
+
 	for name, test := range map[string]struct {
 		envNames []string
 		generate bool
 		field    string
 	}{
-		"one name":       {[]string{"GH_TOKEN"}, true, ""},
-		"not generated":  {[]string{"GH_TOKEN"}, false, "p.generate"},
+		"one name":       {[]string{token}, true, ""},
+		"not generated":  {[]string{token}, false, "p.generate"},
 		"no name":        {nil, true, "p.envNames"},
 		"too many names": {[]string{"A", "B", "C", "D", "E"}, true, "p.envNames"},
-		"afakt's name":   {[]string{"GH_TOKEN", "HOME"}, true, "p.envNames[1]"},
+		"afakt's name":   {[]string{token, "HOME"}, true, "p.envNames[1]"},
 		"taken name":     {[]string{"TAKEN"}, true, "p.envNames[0]"},
-		"twice the same": {[]string{"GH_TOKEN", "GH_TOKEN"}, true, "p.envNames[1]"},
+		"twice the same": {[]string{token, token}, true, "p.envNames[1]"},
 	} {
 		placeholder := workloads.CredentialPlaceholder{
 			EnvNames: test.envNames, Generate: test.generate,
