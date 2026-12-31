@@ -28,6 +28,7 @@ type flags struct {
 	model, effort, repo, ref   string
 	prompt, file               once
 	timeout                    limit
+	wait                       bool
 }
 
 // once is a text that a command line can give only one time, so that no prompt
@@ -107,6 +108,7 @@ func addFlags(cmd *cobra.Command) *flags {
 		"Repository to clone into the workspace, as OWNER/NAME on github.com or an https address")
 	set.StringVar(&given.ref, "ref", "",
 		"Branch, tag, or commit to start at (default the repository's default branch)")
+	set.BoolVarP(&given.wait, "wait", "w", false, "Wait for the end, and print the agent's output")
 
 	return given
 }

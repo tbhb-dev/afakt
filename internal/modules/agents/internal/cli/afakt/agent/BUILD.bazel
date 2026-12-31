@@ -16,6 +16,7 @@ go_library(
         "//internal/modules/agents/internal/cli/afakt/agent/run",
         "//internal/platform/cli",
         "//sdk/go",
+        "//sdk/go/agents",
         "//vendor/github.com/spf13/cobra",
     ],
 )
