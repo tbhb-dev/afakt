@@ -6,6 +6,7 @@ package sdk_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -59,7 +60,15 @@ var errRefused = errors.New("another user")
 func refuse(*net.UnixConn) error { return errRefused }
 
 // shortFolder is for a socket, whose path has a limit that the one of t.TempDir passes under Bazel.
-func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "sdk") }
+func shortFolder() (string, error) {
+	// Windows has no /tmp until something makes one.
+	err := os.MkdirAll("/tmp", 0o700)
+	if err != nil {
+		return "", fmt.Errorf("make /tmp: %w", err)
+	}
+
+	return os.MkdirTemp("/tmp", "sdk")
+}
 
 // send does one request with a client of config, and returns the answer's body. A
 // deadline above 0 is the caller's own.
