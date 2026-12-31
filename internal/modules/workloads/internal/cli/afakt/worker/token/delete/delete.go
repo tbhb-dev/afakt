@@ -43,14 +43,15 @@ type Options struct {
 	Client  func() (*sdk.Client, error)
 	Process cli.Process
 	Output  *cli.OutputFlags
-	Program string // What a person types to run this program.
+	// Invocation starts a recommended command line: the program and the server's socket.
+	Invocation func() string
 }
 
 // Request is one token to delete.
 type Request struct {
-	ID, Program string
-	DryRun      bool
-	Out         io.Writer
+	ID, Invocation string
+	DryRun         bool
+	Out            io.Writer
 }
 
 // Runner deletes a token and says so.
@@ -79,7 +80,7 @@ func NewCmdDelete(opts Options, run Runner) *cobra.Command {
 		}
 
 		request := Request{
-			ID: args[0], Program: opts.Program, DryRun: *dryRun, Out: command.OutOrStdout(),
+			ID: args[0], Invocation: opts.Invocation(), DryRun: *dryRun, Out: command.OutOrStdout(),
 		}
 
 		err = opts.send(command.Context(), run, request)
@@ -137,7 +138,7 @@ func preview(ctx context.Context, server Server, request Request) error {
 	case !found:
 		return errors.Join(cli.NewCodeError("not-found", "no worker token has this ID"))
 	case record.UsedBy != nil:
-		return used(request.Program, *record.UsedBy)
+		return used(request.Invocation, *record.UsedBy)
 	}
 
 	_, err = fmt.Fprintf(request.Out, "Would delete worker token %s.\n", cli.Escape(request.ID))
@@ -157,7 +158,7 @@ func refused(ctx context.Context, server Server, request Request, failure error)
 		return failure
 	}
 
-	return used(request.Program, *record.UsedBy)
+	return used(request.Invocation, *record.UsedBy)
 }
 
 // find returns the record of a token, and whether the server has one with this ID.
@@ -197,8 +198,8 @@ func (e *usedError) Unwrap() error { return e.coded }
 // Hint is the command that ends the worker.
 func (e *usedError) Hint() string { return e.command }
 
-func used(program, workerID string) error {
-	command := program + " worker remove " + cli.ShellWord(cli.Escape(workerID))
+func used(invocation, workerID string) error {
+	command := invocation + " worker remove " + cli.ShellWord(cli.Escape(workerID))
 
 	return &usedError{
 		coded: cli.NewCodeError(codeUsed, "the worker "+cli.Escape(workerID)+

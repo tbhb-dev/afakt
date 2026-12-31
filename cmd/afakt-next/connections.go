@@ -56,3 +56,17 @@ func invocation(process cli.Process, flags *pflag.FlagSet) func() string {
 		return line
 	}
 }
+
+// serverFlags returns the flags that a person gave to name the server, as a shell reads
+// them and with a space before them, for a command that the person runs next on this
+// computer. A socket from the variable needs none, because it reaches that command too.
+func serverFlags(flags *pflag.FlagSet) func() string {
+	return func() string {
+		socket, err := flags.GetString(socketFlag)
+		if err != nil || !flags.Changed(socketFlag) {
+			return ""
+		}
+
+		return " --" + socketFlag + " " + cli.ShellWord(socket)
+	}
+}

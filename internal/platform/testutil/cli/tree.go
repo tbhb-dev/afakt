@@ -6,6 +6,7 @@ package cli
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -49,6 +50,12 @@ const (
 		"list|query|view|logs|stop|size|coverage|enable|disable|export|remove|label|cordon|uncordon)"
 )
 
+// helpOnly says whether full is a group that runs only to print its help, so that Cobra
+// checks its arguments.
+func helpOnly(full string) bool {
+	return slices.Contains([]string{"afakt workload", "afakt worker token"}, full)
+}
+
 var (
 	commandWord = regexp.MustCompile("^[a-z]+(-[a-z]+)*$")
 	namespace   = regexp.MustCompile("^" + noun + "( " + noun + ")?$")
@@ -85,8 +92,8 @@ func checkShape(full string, hasSubcommands, runnable bool, report func(string, 
 
 	_, path, _ := strings.Cut(full, " ")
 	if hasSubcommands {
-		if runnable && full != "afakt workload" {
-			// Only the help-only workload group validates arguments through RunE.
+		if runnable && !helpOnly(full) {
+			// Only these help-only groups validate arguments through RunE.
 			report("%s: namespace must not be runnable", full)
 		}
 

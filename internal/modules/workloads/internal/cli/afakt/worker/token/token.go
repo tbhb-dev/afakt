@@ -22,23 +22,34 @@ type Options struct {
 	Client  func() (*sdk.Client, error)
 	Process cli.Process
 	Output  *cli.OutputFlags
+	// ServerFlags returns the flags that a person gave to name the server, as a shell
+	// reads them and with a space before them, or nothing.
+	ServerFlags func() string
 }
 
 // NewCmdToken builds the worker token command group.
 func NewCmdToken(opts Options) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "token", "Manage the tokens that join workers"
-	cmd.Args = cli.WrapArgs(cobra.NoArgs)
+	cmd.Args = cli.WrapArgs(cli.CommandGroupArgs)
+	cmd.RunE = func(c *cobra.Command, _ []string) error {
+		return c.Help()
+	}
 	program := programName(opts.Process.Program)
+	// A hint's command runs on this computer, so it has to reach the same server. The
+	// flags are parsed when a command asks for it.
+	invocation := func() string { return program + opts.ServerFlags() }
 	cmd.AddCommand(
 		create.NewCmdCreate(create.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output, Program: program,
+			Invocation: invocation,
 		}, create.Run),
 		list.NewCmdList(list.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 		}, list.Run),
 		remove.NewCmdDelete(remove.Options{
-			Client: opts.Client, Process: opts.Process, Output: opts.Output, Program: program,
+			Client: opts.Client, Process: opts.Process, Output: opts.Output,
+			Invocation: invocation,
 		}, remove.Run),
 	)
 

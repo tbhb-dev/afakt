@@ -39,10 +39,11 @@ func run(ctx context.Context, process cli.Process) int {
 
 			return client, err
 		},
-		invocation: invocation(process, root.PersistentFlags()),
-		process:    process,
-		output:     output,
-		prompter:   session,
+		invocation:  invocation(process, root.PersistentFlags()),
+		serverFlags: serverFlags(root.PersistentFlags()),
+		process:     process,
+		output:      output,
+		prompter:    session,
 	})
 	if err != nil {
 		return cli.Exit(err, process.Stderr, mode)

@@ -42,13 +42,16 @@ type Options struct {
 	Process cli.Process
 	Output  *cli.OutputFlags
 	Program string // What a person types to run this program.
+	// Invocation starts a recommended command line: the program and the server's socket.
+	Invocation func() string
 }
 
 // Request is one new token.
 type Request struct {
-	Program string
-	Format  string
-	Out     io.Writer
+	Program    string // Of the command for the worker's computer.
+	Invocation string // Of a command for this computer.
+	Format     string
+	Out        io.Writer
 }
 
 // Runner creates a token and writes it.
@@ -71,7 +74,10 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 			return cli.FlagErrorFunc(command, err)
 		}
 
-		request := Request{Program: opts.Program, Format: mode.Format, Out: command.OutOrStdout()}
+		request := Request{
+			Program: opts.Program, Invocation: opts.Invocation(), Format: mode.Format,
+			Out: command.OutOrStdout(),
+		}
 
 		err = opts.send(command.Context(), run, request)
 		if err != nil {
@@ -111,17 +117,17 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 func Run(ctx context.Context, server Server, request Request) error {
 	response, err := server.CreateWorkerTokenWithResponse(ctx)
 	if err != nil {
-		return failed(request.Program, err)
+		return failed(request.Invocation, err)
 	}
 
 	created := response.JSON201
 	if created == nil || !pastedPattern.MatchString(created.Token) {
-		return unread(request.Program)
+		return unread(request.Invocation)
 	}
 
 	life, ok := lifetime(created)
 	if !ok {
-		return unread(request.Program)
+		return unread(request.Invocation)
 	}
 
 	if request.Format == cli.ModeJSON {
@@ -172,8 +178,8 @@ func (e *mayExistError) Unwrap() error { return e.cause }
 // Hint is the command that shows whether the token exists.
 func (e *mayExistError) Hint() string { return e.command }
 
-func doubt(program, what string, cause func(message string) error) error {
-	command := program + " worker token list"
+func doubt(invocation, what string, cause func(message string) error) error {
+	command := invocation + " worker token list"
 	message := what + ", so a token may exist. It ends by itself. " +
 		"This command didn't try again. To see the tokens, run: " + command
 
@@ -181,15 +187,16 @@ func doubt(program, what string, cause func(message string) error) error {
 }
 
 // failed reports a request for a token that didn't end with an answer.
-func failed(program string, err error) error {
+func failed(invocation string, err error) error {
 	switch {
 	case errors.Is(err, sdk.ErrUnknownResult):
 		// Restate leaves an interrupt as it is, so that one still ends with status 2.
-		return doubt(program, "the server's answer didn't arrive", func(message string) error {
-			return serverfailure.Restate(serverfailure.ServerError(err), message)
-		})
+		return doubt(invocation, "the server's answer didn't arrive",
+			func(message string) error {
+				return serverfailure.Restate(serverfailure.ServerError(err), message)
+			})
 	case serverfailure.Unreadable(err):
-		return unread(program)
+		return unread(invocation)
 	default:
 		return serverfailure.ServerError(err)
 	}
@@ -197,8 +204,9 @@ func failed(program string, err error) error {
 
 // unread reports an answer that came and that this program can't use. It says nothing
 // of what's in the answer, which can have the string.
-func unread(program string) error {
-	return doubt(program, "this afakt can't read the server's answer", func(message string) error {
-		return serverfailure.Restate(serverfailure.AnswerError(), message)
-	})
+func unread(invocation string) error {
+	return doubt(invocation, "this afakt can't read the server's answer",
+		func(message string) error {
+			return serverfailure.Restate(serverfailure.AnswerError(), message)
+		})
 }

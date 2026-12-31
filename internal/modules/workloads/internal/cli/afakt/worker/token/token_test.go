@@ -42,6 +42,8 @@ const (
 	list       = "list"
 	remove     = "delete"
 	dryRun     = "--dry-run"
+	workerWord = "worker"
+	tokenWord  = "token"
 
 	refusal = `{"code":"WorkerAPIOriginNotSet","detail":"set server.worker_api_origin","status":409}`
 	usedUp  = `{"code":"WorkerTokenUsed","detail":"a worker has joined with this token","status":409}`
@@ -59,21 +61,21 @@ func pasted() string {
 		)
 }
 
-// execute runs one command line of "afakt worker token" as the program does.
+// tokenLine is a command line of "afakt worker token".
+func tokenLine(args ...string) []string {
+	return append([]string{workerWord, tokenWord}, args...)
+}
+
+// execute runs one command line as the program does. It gets the built program,
+// because building one takes no context.
 func execute(
-	ctx context.Context, t *testing.T, address string, args ...string,
+	ctx context.Context, t *testing.T, root tree, args []string,
 ) (int, string, string) {
 	t.Helper()
 
-	var process cli.Process
-
-	process.Program = filepath.Join("usr", "bin", "afakt")
-	process.LookupEnv = func(string) (string, bool) { return "", false }
-	root := newRoot(t, address, process)
-
 	var stdout, stderr strings.Builder
 
-	root.command.SetArgs(append([]string{"worker", "token"}, args...))
+	root.command.SetArgs(args)
 	root.command.SetOut(&stdout)
 	root.command.SetErr(&stderr)
 
@@ -82,7 +84,7 @@ func execute(
 	var mode cli.OutputMode
 
 	if err != nil && ran != nil {
-		mode = root.output.UsageMode(ran, err, args, process.Getenv)
+		mode = root.output.UsageMode(ran, err, args, root.process.Getenv)
 	}
 
 	return cli.Exit(err, &stderr, mode), stdout.String(), stderr.String()
@@ -91,9 +93,30 @@ func execute(
 type tree struct {
 	command *cobra.Command
 	output  *cli.OutputFlags
+	process cli.Process
 }
 
-func newRoot(t *testing.T, address string, process cli.Process) tree {
+// at is the program that a person runs for the server at address, without flags that
+// name the server.
+func at(t *testing.T, address string) tree {
+	t.Helper()
+
+	return given(t, address, "")
+}
+
+// given is the program of a person who gave serverFlags to name the server.
+func given(t *testing.T, address, serverFlags string) tree {
+	t.Helper()
+
+	var process cli.Process
+
+	process.Program = filepath.Join("usr", "bin", "afakt")
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+
+	return newRoot(t, address, process, serverFlags)
+}
+
+func newRoot(t *testing.T, address string, process cli.Process, serverFlags string) tree {
 	t.Helper()
 
 	root := new(cobra.Command)
@@ -111,9 +134,10 @@ func newRoot(t *testing.T, address string, process cli.Process) tree {
 			return sdk.New(config)
 		},
 		Process: process, Output: output,
+		ServerFlags: func() string { return serverFlags },
 	}))
 
-	return tree{command: root, output: output}
+	return tree{command: root, output: output, process: process}
 }
 
 func TestCommandNames(t *testing.T) {
@@ -121,7 +145,7 @@ func TestCommandNames(t *testing.T) {
 
 	var process cli.Process
 
-	clitest.CheckTree(t, newRoot(t, "", process).command)
+	clitest.CheckTree(t, newRoot(t, "", process, "").command)
 }
 
 // answer is what the stand-in for the server says to one request.
@@ -278,8 +302,8 @@ func TestOnlyCreateShowsTheString(t *testing.T) {
 				t.Parallel()
 
 				server := serve(t, test.answers)
-				status, stdout, stderr := execute(t.Context(), t, server.address,
-					append(slices.Clone(test.args), format)...)
+				status, stdout, stderr := execute(t.Context(), t, at(t, server.address),
+					tokenLine(append(slices.Clone(test.args), format)...))
 
 				if status != test.status || (status != 0 && stdout != "") {
 					t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
@@ -291,23 +315,28 @@ func TestOnlyCreateShowsTheString(t *testing.T) {
 	}
 }
 
-// Point 1: a person can paste the string or the join token where an argument goes. No
-// error repeats it, and it goes to no server, which would log the path.
+// Point 1: a person can paste the string or the join token where an argument or a
+// flag's value goes. No error repeats it, and it goes to no server, which would log the
+// path.
 func TestPastedInTheWrongPlace(t *testing.T) {
 	t.Parallel()
 
 	for name, args := range map[string][]string{
-		"create":             {create, pasted()},
-		"list":               {list, signed},
-		"delete":             {remove, pasted()},
-		"delete join token":  {remove, signed},
-		"delete two":         {remove, pasted(), signed},
-		"delete with a flag": {remove, pasted(), dryRun},
+		"create":              {create, pasted()},
+		"list":                {list, signed},
+		"delete":              {remove, pasted()},
+		"delete join token":   {remove, signed},
+		"delete two":          {remove, pasted(), signed},
+		"delete with a flag":  {remove, pasted(), dryRun},
+		"group":               {pasted()},
+		"wrong number":        {list, "--limit", signed},
+		"wrong number in one": {list, "--limit=" + pasted()},
+		"wrong boolean":       {remove, unusedID, dryRun + "=" + signed},
 	} {
 		for _, format := range []string{plain, asJSON} {
 			server := serve(t, nil)
-			status, stdout, stderr := execute(t.Context(), t, server.address,
-				append(slices.Clone(args), format)...)
+			status, stdout, stderr := execute(t.Context(), t, at(t, server.address),
+				tokenLine(append(slices.Clone(args), format)...))
 
 			if status != 1 || stdout != "" || !strings.Contains(stderr, "usage") {
 				t.Errorf(
@@ -395,7 +424,9 @@ func TestPastedCommand(t *testing.T) {
 
 	server := serve(t, map[string]answer{http.MethodPost: made(pasted(), 5*time.Minute)})
 
-	status, stdout, stderr := execute(t.Context(), t, server.address, create, plain)
+	status, stdout, stderr := execute(
+		t.Context(), t, at(t, server.address), tokenLine(create, plain),
+	)
 
 	want := "Run this on the worker's computer within 5 minutes. It works once.\n\n" +
 		"  echo " + pasted() + " | afakt worker join -\n"
@@ -451,7 +482,9 @@ func TestStringThatNoShellReads(t *testing.T) {
 	} {
 		for _, format := range []string{plain, asJSON} {
 			server := serve(t, map[string]answer{http.MethodPost: made(token, time.Minute)})
-			status, stdout, stderr := execute(t.Context(), t, server.address, create, format)
+			status, stdout, stderr := execute(
+				t.Context(), t, at(t, server.address), tokenLine(create, format),
+			)
 
 			if status != 1 || stdout != "" || !strings.Contains(stderr, "a token may exist") {
 				t.Errorf("%q: exit %d, stdout %q, stderr %q", token, status, stdout, stderr)
@@ -481,7 +514,9 @@ func TestCreateRunsOnce(t *testing.T) {
 	} {
 		for _, format := range []string{plain, asJSON} {
 			server := serve(t, map[string]answer{http.MethodPost: said})
-			status, stdout, stderr := execute(t.Context(), t, server.address, create, format)
+			status, stdout, stderr := execute(
+				t.Context(), t, at(t, server.address), tokenLine(create, format),
+			)
 
 			if status != 1 || stdout != "" || !strings.Contains(stderr, mayExist) ||
 				!strings.Contains(stderr, ends) || !strings.Contains(stderr, lookup) {
@@ -518,7 +553,7 @@ func TestCreateInterrupted(t *testing.T) {
 	}))
 	defer server.Close()
 
-	status, stdout, stderr := execute(ctx, t, server.URL, create, asJSON)
+	status, stdout, stderr := execute(ctx, t, at(t, server.URL), tokenLine(create, asJSON))
 
 	var got map[string]any
 
@@ -551,14 +586,18 @@ func TestCreate(t *testing.T) {
 		life, want := test.life, test.want
 		server := serve(t, map[string]answer{http.MethodPost: made(pasted(), life)})
 
-		status, stdout, _ := execute(t.Context(), t, server.address, create, plain)
+		status, stdout, _ := execute(
+			t.Context(), t, at(t, server.address), tokenLine(create, plain),
+		)
 		if status != 0 || !strings.Contains(stdout, want) {
 			t.Errorf("%v: exit %d, %q", life, status, stdout)
 		}
 	}
 
 	server := serve(t, map[string]answer{http.MethodPost: made(pasted(), 5*time.Minute)})
-	status, stdout, stderr := execute(t.Context(), t, server.address, create, "--format=json")
+	status, stdout, stderr := execute(
+		t.Context(), t, at(t, server.address), tokenLine(create, "--format=json"),
+	)
 	want := `{"expiresAt":"2027-01-01T12:05:00Z","id":"` + unusedID + `","schema_version":"v1",` +
 		`"token":"` + pasted() + `"}` + "\n"
 
@@ -572,7 +611,7 @@ func TestCreateRefused(t *testing.T) {
 	t.Parallel()
 
 	server := serve(t, map[string]answer{http.MethodPost: {http.StatusConflict, refusal}})
-	status, _, stderr := execute(t.Context(), t, server.address, create, plain)
+	status, _, stderr := execute(t.Context(), t, at(t, server.address), tokenLine(create, plain))
 
 	if status != 1 || stderr != "error: worker-api-origin-not-set: set server.worker_api_origin\n" {
 		t.Errorf("exit %d, %q", status, stderr)
@@ -584,7 +623,7 @@ func TestList(t *testing.T) {
 
 	server := serve(t, map[string]answer{http.MethodGet: records()})
 
-	status, stdout, stderr := execute(t.Context(), t, server.address, list, plain)
+	status, stdout, stderr := execute(t.Context(), t, at(t, server.address), tokenLine(list, plain))
 
 	got := make([][]string, 0, 3)
 	for line := range strings.Lines(stdout) {
@@ -600,13 +639,15 @@ func TestList(t *testing.T) {
 		t.Errorf("exit %d, %q, %q", status, stdout, stderr)
 	}
 
-	_, stdout, stderr = execute(t.Context(), t, server.address, list, plain, "--limit=1")
+	_, stdout, stderr = execute(
+		t.Context(), t, at(t, server.address), tokenLine(list, plain, "--limit=1"),
+	)
 	if strings.Contains(stdout, usedID) ||
 		stderr != "Showing 1 of 2 worker tokens. Use --limit 2 to show all.\n" {
 		t.Errorf("%q, %q", stdout, stderr)
 	}
 
-	_, stdout, _ = execute(t.Context(), t, server.address, list, asJSON)
+	_, stdout, _ = execute(t.Context(), t, at(t, server.address), tokenLine(list, asJSON))
 	for _, part := range []string{
 		`"schema_version":"v1"`, `"total":2`, `"createdAt":`, `"expiresAt":`,
 		`"usedBy":"` + workerID + `"`,
@@ -622,17 +663,17 @@ func TestListNothing(t *testing.T) {
 
 	server := serve(t, map[string]answer{http.MethodGet: {http.StatusOK, `{"tokens":[]}`}})
 
-	status, stdout, stderr := execute(t.Context(), t, server.address, list, plain)
+	status, stdout, stderr := execute(t.Context(), t, at(t, server.address), tokenLine(list, plain))
 	if status != 0 || stdout != "" || stderr != "No worker tokens.\n" {
 		t.Errorf("exit %d, %q, %q", status, stdout, stderr)
 	}
 
-	_, stdout, _ = execute(t.Context(), t, server.address, list, asJSON)
+	_, stdout, _ = execute(t.Context(), t, at(t, server.address), tokenLine(list, asJSON))
 	if stdout != `{"schema_version":"v1","tokens":[],"total":0}`+"\n" {
 		t.Errorf("%q", stdout)
 	}
 
-	status, _, stderr = execute(t.Context(), t, server.address, list, "--limit=0")
+	status, _, stderr = execute(t.Context(), t, at(t, server.address), tokenLine(list, "--limit=0"))
 	if status != 1 || !strings.Contains(stderr, "--limit must be at least 1") {
 		t.Errorf("exit %d, %q", status, stderr)
 	}
@@ -671,7 +712,9 @@ func TestDelete(t *testing.T) {
 			server := serve(t, map[string]answer{
 				http.MethodDelete: test.real, http.MethodGet: records(),
 			})
-			status, stdout, stderr := execute(t.Context(), t, server.address, args...)
+			status, stdout, stderr := execute(
+				t.Context(), t, at(t, server.address), tokenLine(args...),
+			)
 
 			want := ""
 			if test.stdout != "" {
@@ -698,9 +741,97 @@ func TestDeleteUsedWithoutItsRecord(t *testing.T) {
 		http.MethodGet:    {http.StatusOK, `{"tokens":[]}`},
 	})
 
-	status, _, stderr := execute(t.Context(), t, server.address, remove, usedID, plain)
+	status, _, stderr := execute(
+		t.Context(), t, at(t, server.address), tokenLine(remove, usedID, plain),
+	)
 	if status != 1 || stderr != "error: worker-token-used: a worker has joined with this token\n" {
 		t.Errorf("exit %d, %q", status, stderr)
+	}
+}
+
+// A misspelled command ends with status 1, and the error names the commands there are.
+// Without a command, a group prints its help.
+func TestMisspelledCommand(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ofTokens = `unknown command for "afakt worker token", which has these commands: ` +
+			"create, delete, list"
+		ofWorkers = `unknown command for "afakt worker", which has these commands: ` +
+			"cordon, label, list, remove, token, uncordon"
+	)
+
+	for line, want := range map[string]string{
+		"worker token creat":             ofTokens,
+		"worker token delte " + unusedID: ofTokens,
+		"worker creat":                   ofWorkers,
+		"worker tokne create":            ofWorkers,
+		"worker token creat " + plain:    ofTokens,
+	} {
+		server := serve(t, nil)
+		status, stdout, stderr := execute(
+			t.Context(), t, at(t, server.address), strings.Fields(line),
+		)
+
+		if status != 1 || stdout != "" || stderr != "error: usage: "+want+"\n" {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", line, status, stdout, stderr)
+		}
+	}
+
+	for _, line := range []string{workerWord, workerWord + " " + tokenWord} {
+		status, stdout, stderr := execute(t.Context(), t, at(t, ""), strings.Fields(line))
+		if status != 0 || !strings.Contains(stdout, "Usage:") || stderr != "" {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", line, status, stdout, stderr)
+		}
+	}
+}
+
+// A hint's command runs on this computer, so it has the flags that name the server. The
+// line for the worker's computer doesn't.
+func TestHintsKeepTheServer(t *testing.T) {
+	t.Parallel()
+
+	const (
+		serverFlags  = " --socket '/a folder/server.sock'"
+		lookupThere  = "afakt" + serverFlags + " worker token list"
+		removalThere = "afakt" + serverFlags + " worker remove " + workerID
+	)
+
+	usedAnswers := map[string]answer{
+		http.MethodDelete: {http.StatusConflict, usedUp}, http.MethodGet: records(),
+	}
+
+	for _, test := range []struct {
+		args    []string
+		answers map[string]answer
+		hint    string
+	}{
+		{[]string{create}, map[string]answer{}, lookupThere},
+		{[]string{create}, map[string]answer{http.MethodPost: made("", time.Minute)}, lookupThere},
+		{[]string{remove, usedID}, usedAnswers, removalThere},
+		{[]string{remove, usedID, dryRun}, usedAnswers, removalThere},
+	} {
+		server := serve(t, test.answers)
+		status, _, stderr := execute(t.Context(), t, given(t, server.address, serverFlags),
+			tokenLine(append([]string{asJSON}, test.args...)...))
+
+		var got map[string]any
+
+		err := json.Unmarshal([]byte(stderr), &got)
+		message, _ := got["message"].(string)
+
+		if err != nil || status != 1 || got["hint"] != test.hint ||
+			!strings.HasSuffix(message, ": "+test.hint) {
+			t.Errorf("%q: exit %d, stderr %q, %v", test.args, status, stderr, err)
+		}
+	}
+
+	server := serve(t, map[string]answer{http.MethodPost: made(pasted(), time.Minute)})
+	status, stdout, _ := execute(t.Context(), t, given(t, server.address, serverFlags),
+		tokenLine(create, plain))
+
+	if status != 0 || !strings.HasSuffix(stdout, " | afakt worker join -\n") {
+		t.Errorf("exit %d, %q", status, stdout)
 	}
 }
 
@@ -720,11 +851,11 @@ func TestCreateForAnAgent(t *testing.T) {
 		return "", false
 	}
 
-	root := newRoot(t, server.address, process)
+	root := newRoot(t, server.address, process, "")
 
 	var stdout strings.Builder
 
-	root.command.SetArgs([]string{"worker", "token", create})
+	root.command.SetArgs(tokenLine(create))
 	root.command.SetOut(&stdout)
 
 	err := root.command.ExecuteContext(t.Context())

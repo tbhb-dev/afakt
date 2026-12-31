@@ -22,13 +22,16 @@ type Options struct {
 	Client  func() (*sdk.Client, error)
 	Process cli.Process
 	Output  *cli.OutputFlags
+	// ServerFlags returns the flags that a person gave to name the server, as a shell
+	// reads them and with a space before them, or nothing.
+	ServerFlags func() string
 }
 
 // NewCmdWorker builds the worker command group.
 func NewCmdWorker(opts Options) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "worker", "Manage workers"
-	cmd.Args = cli.WrapArgs(cobra.NoArgs)
+	cmd.Args = cli.WrapArgs(cli.CommandGroupArgs)
 	cmd.RunE = func(c *cobra.Command, _ []string) error {
 		return c.Help()
 	}
@@ -51,6 +54,7 @@ func NewCmdWorker(opts Options) *cobra.Command {
 		}, uncordon.Run),
 		token.NewCmdToken(token.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
+			ServerFlags: opts.ServerFlags,
 		}),
 	)
 
