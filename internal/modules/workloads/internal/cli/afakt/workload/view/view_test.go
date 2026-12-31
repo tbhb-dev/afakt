@@ -132,8 +132,11 @@ func sampleFake() *fakeServer {
 	found.FirstInstanceID = testInstanceID
 	found.State = workloads.WorkloadStateExited
 	found.Spec = workloads.WorkloadSpec{
-		Type:        workloads.WorkloadSpecTypeJob,
-		Resources:   workloads.WorkloadResources{Vcpus: 4, Memory: "6GiB"},
+		Type: workloads.WorkloadSpecTypeJob,
+		Resources: workloads.WorkloadResources{
+			Vcpus: 4, Memory: "6GiB",
+			Disks: &workloads.WorkloadDisks{Workspace: new("64GiB"), Scratch: new("32GiB")},
+		},
 		Containers:  []workloads.WorkloadContainer{*container},
 		LlmProfile:  &profile,
 		Credentials: &creds,
@@ -165,7 +168,7 @@ func TestRunPlain(t *testing.T) {
 
 	for _, want := range []string{
 		testWorkloadID, "Exited", testInstanceID, "Ended", "Succeeded",
-		"0", "4 vCPU, 6GiB", "claude-code:primary", "github=work", "Complete", "Empty",
+		"0", "4 vCPU, 6GiB", "workspace 64GiB, scratch 32GiB", "claude-code:primary", "github=work", "Complete", "Empty",
 	} {
 		if !strings.Contains(plainOut.String(), want) {
 			t.Errorf("plain output missing %q: %s", want, plainOut.String())

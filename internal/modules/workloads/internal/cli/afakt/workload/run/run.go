@@ -63,6 +63,7 @@ type Spec struct {
 	Image       string
 	VCPUs       int
 	Memory      string
+	Disks       []string // As NAME=SIZE, such as workspace=64GiB.
 	LLMProfile  string
 	GitHubToken string // Name of a stored github-token secret, never a value.
 	Command     []string
@@ -109,8 +110,8 @@ type Runner func(context.Context, Server, Request) error
 // NewCmdRun constructs the run command.
 func NewCmdRun(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] " +
-		"[--github-token SECRET] [-i] [-- COMMAND [ARG...]]"
+	cmd.Use = "run --image REF [--vcpus N] [--memory SIZE] [--disk NAME=SIZE]... " +
+		"[--llm-profile PROVIDER:NAME] [--github-token SECRET] [-i] [-- COMMAND [ARG...]]"
 	cmd.Short = "Run a command in a new workload"
 	cmd.Long = "Create a workload on the server, stream its standard output and standard error " +
 		"as they arrive, and exit with the command's exit status. A command after -- is the " +

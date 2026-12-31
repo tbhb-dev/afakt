@@ -36,8 +36,7 @@ type Workloads interface {
 	// Report saves a report, and waits until there's something to answer. It
 	// fails with [workloads.ErrRemoved] for a removed worker.
 	Report(ctx context.Context, report workloads.Report) (workloads.Answer, error)
-	Preparation(ctx context.Context, claim workloads.Claim) (
-		workloads.Preparation, workloads.DiskSizes, error)
+	Preparation(ctx context.Context, claim workloads.Claim) (workloads.Preparation, error)
 	Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error)
 	ReadInput(ctx context.Context, claim workloads.Claim) ([]byte, error)
 	Refuse(ctx context.Context, refusal workloads.Refusal) error

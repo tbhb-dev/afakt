@@ -165,8 +165,10 @@ func TestCreateChecksThePlaceholderProvider(t *testing.T) {
 	request := workloads.CreateWorkloadRequest{
 		ProjectID: projectID, Name: "job", RequestKey: "key", TTL: time.Hour,
 		Spec: workloads.JobSpec{
-			Type:      "job",
-			Resources: workloads.JobResources{VCPUs: 1, Memory: "1GiB"},
+			Type: "job",
+			Resources: workloads.JobResources{
+				VCPUs: 1, Memory: "1GiB", Disks: workloads.JobDisks{Workspace: "", Scratch: ""},
+			},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "tools@sha256:" + strings.Repeat("a", 64), Command: nil,
 				StdinContent: nil,

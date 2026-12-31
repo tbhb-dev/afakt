@@ -265,8 +265,11 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 
 func spec() workloads.WorkloadSpec {
 	return workloads.WorkloadSpec{
-		Type:      workloads.WorkloadSpecTypeJob,
-		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
+		Type: workloads.WorkloadSpecTypeJob,
+		Resources: workloads.WorkloadResources{
+			Vcpus: 2, Memory: "8GiB",
+			Disks: &workloads.WorkloadDisks{Workspace: new("63GiB"), Scratch: nil},
+		},
 		Containers: []workloads.WorkloadContainer{{
 			Name: "main", Image: image, Command: []string{"claude", "--print", "hello"},
 			StdinContent: nil,
@@ -278,6 +281,15 @@ func spec() workloads.WorkloadSpec {
 			Placeholder:               nil,
 		}}),
 	}
+}
+
+// disksText is the sizes of disks, or nothing without both of them.
+func disksText(disks *workloads.WorkloadDisks) string {
+	if disks == nil || disks.Workspace == nil || disks.Scratch == nil {
+		return ""
+	}
+
+	return *disks.Workspace + " " + *disks.Scratch
 }
 
 func (srv *server) create(t *testing.T) *workloads.Workload {
@@ -436,7 +448,8 @@ func (srv *server) prepare(
 	}
 
 	if needs := prepared.JSON200; needs.Image != image || needs.WorkloadID != workload.Id ||
-		needs.Resources.Vcpus != 2 || len(needs.Disks) != 2 || needs.Disks[0].Size != "32GiB" {
+		needs.Resources.Vcpus != 2 || disksText(needs.Resources.Disks) != "64GiB 64GiB" ||
+		disksText(workload.Spec.Resources.Disks) != "64GiB 64GiB" {
 		t.Fatalf("preparation %+v", needs)
 	}
 }
@@ -851,6 +864,7 @@ func TestCreateRefusals(t *testing.T) {
 		head      = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},`
 		container = `"containers":[{"name":"main","command":[],"image":"` + image + `"`
 		reference = `{"name":"git","githubPersonalAccessToken":{"secretName":"private"}}`
+		disks     = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB","disks":`
 	)
 
 	for name, test := range map[string]struct{ body, code string }{
@@ -862,6 +876,10 @@ func TestCreateRefusals(t *testing.T) {
 		"another case":         {head + container + `}],"Credentials":[]}`, invalidRequest},
 		"no resources":         {`{"type":"Job",` + container + `}]}`, invalidRequest},
 		"not JSON":             {`private`, invalidRequest},
+		"a disk of no size":    {disks + `{"workspace":"0B"}},` + container + `}]}`, invalidRequest},
+		"a disk too large":     {disks + `{"scratch":"2TiB"}},` + container + `}]}`, invalidRequest},
+		"a disk without unit":  {disks + `{"workspace":"private"}},` + container + `}]}`, invalidRequest},
+		"a home disk":          {disks + `{"home":"4GiB"}},` + container + `}]}`, invalidRequest},
 		"no digest": {
 			head + `"containers":[{"name":"main","command":[],"image":"private"}]}`,
 			"ImageDigestRequired",

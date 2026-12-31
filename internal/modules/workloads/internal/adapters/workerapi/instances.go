@@ -22,7 +22,6 @@ const outputMediaType = "application/octet-stream"
 
 var (
 	errDiskSize    = errors.New("invalid disk size")
-	errDisk        = errors.New("unexpected disk")
 	errClaimAnswer = errors.New("claim answer needs a receipt or an ended instance")
 	errStream      = errors.New("unknown output stream")
 )
@@ -58,23 +57,33 @@ func readPreparation(reply worker.InstancePreparation) (workloads.Preparation, e
 		ScratchBytes:   0,
 	}
 
-	for _, disk := range reply.Disks {
-		size, err := bytesize.ParseBytes(disk.Size)
-		if err != nil || size <= 0 {
-			return workloads.Preparation{}, fmt.Errorf("%w for %q", errDiskSize, disk.Name)
-		}
+	disks := reply.Resources.Disks
+	if disks == nil {
+		return workloads.Preparation{}, fmt.Errorf("%w: the answer has no disks", errDiskSize)
+	}
 
-		switch {
-		case disk.Name == worker.InstanceDiskNameWorkspace && result.WorkspaceBytes == 0:
-			result.WorkspaceBytes = size
-		case disk.Name == worker.InstanceDiskNameScratch && result.ScratchBytes == 0:
-			result.ScratchBytes = size
-		default:
-			return workloads.Preparation{}, fmt.Errorf("%w %q", errDisk, disk.Name)
-		}
+	var workspaceErr, scratchErr error
+
+	result.WorkspaceBytes, workspaceErr = diskBytes("workspace", disks.Workspace)
+	result.ScratchBytes, scratchErr = diskBytes("scratch", disks.Scratch)
+
+	err := errors.Join(workspaceErr, scratchErr)
+	if err != nil {
+		return workloads.Preparation{}, err
 	}
 
 	return result, nil
+}
+
+// diskBytes reads one size of the answer. A disk without one would boot with a
+// default that nobody asked for.
+func diskBytes(name string, size *string) (int64, error) {
+	count, err := bytesize.ParseBytes(value(size))
+	if err != nil || count <= 0 {
+		return 0, fmt.Errorf("%w for %s", errDiskSize, name)
+	}
+
+	return count, nil
 }
 
 // Claim returns the server's stored receipt or the disposition of an ended instance.

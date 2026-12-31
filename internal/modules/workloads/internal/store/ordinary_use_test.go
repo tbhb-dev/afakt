@@ -84,7 +84,9 @@ func createOn(
 	request := workloads.CreateWorkloadRequest{
 		ProjectID: useProject, Name: "demo", RequestKey: "key", TTL: time.Hour,
 		Spec: workloads.JobSpec{
-			Type: "job", Resources: workloads.JobResources{VCPUs: 2, Memory: "8GiB"},
+			Type: "job", Resources: workloads.JobResources{
+				VCPUs: 2, Memory: "8GiB", Disks: workloads.JobDisks{Workspace: "", Scratch: ""},
+			},
 			Containers: []workloads.JobContainer{{
 				Name: "main", Image: "example.test/tools@" + domain.Digest(nil),
 				Command: []string{"claude", "--print", "hello"}, StdinContent: nil,

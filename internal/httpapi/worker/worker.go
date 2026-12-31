@@ -53,7 +53,7 @@ func (h *Handler) GetInstancePreparation(
 		return nil, err
 	}
 
-	needs, disks, err := h.workloads.Preparation(ctx, claim)
+	needs, err := h.workloads.Preparation(ctx, claim)
 	if err != nil {
 		return nil, failure(err, "PreparationNotAccepted")
 	}
@@ -63,9 +63,9 @@ func (h *Handler) GetInstancePreparation(
 	answer.WorkloadID, answer.Image, answer.ImageDigest = needs.WorkloadID, needs.Image,
 		needs.ImageDigest
 	answer.Resources.Vcpus, answer.Resources.Memory = needs.VCPUs, needs.Memory
-	answer.Disks = []api.InstanceDisk{
-		{Name: api.InstanceDiskNameWorkspace, Size: bytesize.FormatBytes(disks.Workspace)},
-		{Name: api.InstanceDiskNameScratch, Size: bytesize.FormatBytes(disks.Scratch)},
+	answer.Resources.Disks = &api.WorkloadDisks{
+		Workspace: new(bytesize.FormatBytes(needs.WorkspaceBytes)),
+		Scratch:   new(bytesize.FormatBytes(needs.ScratchBytes)),
 	}
 
 	return answer, nil

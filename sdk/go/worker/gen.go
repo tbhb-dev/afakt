@@ -19,24 +19,6 @@ import (
 	workloads "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
-// Defines values for InstanceDiskName.
-const (
-	InstanceDiskNameScratch   InstanceDiskName = "Scratch"
-	InstanceDiskNameWorkspace InstanceDiskName = "Workspace"
-)
-
-// Valid indicates whether the value is a known member of the InstanceDiskName enum.
-func (e InstanceDiskName) Valid() bool {
-	switch e {
-	case InstanceDiskNameScratch:
-		return true
-	case InstanceDiskNameWorkspace:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for InstanceDispositionOutcome.
 const (
 	InstanceDispositionOutcomeFailed    InstanceDispositionOutcome = "Failed"
@@ -193,18 +175,6 @@ type InstanceClaimRequest struct {
 	Run int `json:"run"`
 }
 
-// InstanceDisk One writable disk.
-type InstanceDisk struct {
-	// Name The disk's name.
-	Name InstanceDiskName `json:"name"`
-
-	// Size The logical size with its unit, as in 32GiB.
-	Size string `json:"size"`
-}
-
-// InstanceDiskName The disk's name.
-type InstanceDiskName string
-
 // InstanceDisposition An instance that has ended. The worker doesn't boot it.
 type InstanceDisposition struct {
 	// Outcome How the instance ended.
@@ -252,9 +222,6 @@ type InstanceOutcomeReport struct {
 
 // InstancePreparation What a worker needs to prepare an instance before it claims it. It has no command, environment, repository folder, or credential.
 type InstancePreparation struct {
-	// Disks The writable disks that the instance needs.
-	Disks []InstanceDisk `json:"disks"`
-
 	// Image The image reference, as the workload's caller wrote it.
 	Image string `json:"image"`
 
@@ -543,6 +510,9 @@ type WorkloadCommand = workloads.WorkloadCommand
 
 // WorkloadContentRef A reference to stored content of a workload.
 type WorkloadContentRef = workloads.WorkloadContentRef
+
+// WorkloadDisks The sizes of the workload's writable disks. Each size rounds up to a power of two, from 2GiB to 1TiB. A disk that a new workload doesn't name gets the server's default.
+type WorkloadDisks = workloads.WorkloadDisks
 
 // WorkloadOutputAnswer The server's answer to a part of an output stream that a worker sends.
 type WorkloadOutputAnswer struct {

@@ -11,6 +11,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/platform/bytesize"
 )
 
 var errSpec = errors.New("the stored spec of the workload has no image or size")
@@ -18,8 +19,9 @@ var errSpec = errors.New("the stored spec of the workload has no image or size")
 // preparedSpec has the only parts of a workload's spec that a preparation reads.
 type preparedSpec struct {
 	Resources struct {
-		VCPUs  int    `json:"vcpus"`
-		Memory string `json:"memory"`
+		VCPUs  int                `json:"vcpus"`
+		Memory string             `json:"memory"`
+		Disks  workloads.JobDisks `json:"disks"`
 	} `json:"resources"`
 	Containers []struct {
 		Image string `json:"image"`
@@ -84,6 +86,15 @@ func needs(spec string) (workloads.Preparation, error) {
 
 	found.Image = parsed.Containers[0].Image
 	found.VCPUs, found.Memory = parsed.Resources.VCPUs, parsed.Resources.Memory
+
+	workspace, workspaceErr := bytesize.ParseBytes(parsed.Resources.Disks.Workspace)
+
+	scratch, scratchErr := bytesize.ParseBytes(parsed.Resources.Disks.Scratch)
+	if errors.Join(workspaceErr, scratchErr) != nil || workspace <= 0 || scratch <= 0 {
+		return found, errSpec
+	}
+
+	found.WorkspaceBytes, found.ScratchBytes = workspace, scratch
 
 	return found, nil
 }

@@ -155,7 +155,7 @@ func TestRun(t *testing.T) {
 		server := new(fakeServer)
 
 		err := create.Run(t.Context(), server, create.Request{
-			Image: testImage, VCPUs: 2, Memory: "4GiB", StdinContent: nil,
+			Image: testImage, VCPUs: 2, Memory: "4GiB", Disks: nil, StdinContent: nil,
 			LLMProfile: testProfile, GitHubToken: testSecretName,
 			Command: []string{"/bin/agent", "--flag"}, Format: format, Out: &out,
 		})

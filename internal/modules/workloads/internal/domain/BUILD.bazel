@@ -44,6 +44,7 @@ go_library(
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//internal/modules/workloads",
+        "//internal/platform/bytesize",
         "//internal/platform/egress",
     ],
 )
@@ -74,6 +75,7 @@ go_test(
     deps = [
         ":domain",
         "//internal/modules/workloads",
+        "//internal/platform/bytesize",
         "//internal/platform/egress",
         "//vendor/pgregory.net/rapid",
     ],

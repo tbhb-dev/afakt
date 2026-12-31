@@ -92,8 +92,12 @@ func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
 		// It outlives the waits of the launch, which end it sooner.
 		TTL: agents.TakeLimit + launch.Work() + 2*agents.CleanupLimit,
 		Spec: workloads.JobSpec{
-			Type:      "job",
-			Resources: workloads.JobResources{VCPUs: launchCPUs, Memory: launchMemory},
+			Type: "job",
+			Resources: workloads.JobResources{
+				VCPUs: launchCPUs, Memory: launchMemory,
+				// A launch takes the server's default sizes.
+				Disks: workloads.JobDisks{Workspace: "", Scratch: ""},
+			},
 			Containers: []workloads.JobContainer{{
 				Name:    "main",
 				Image:   workloads.PrivateImage + "@" + launch.ImageDigest,

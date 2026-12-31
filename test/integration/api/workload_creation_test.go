@@ -276,7 +276,7 @@ func workloadCreationClient(t *testing.T) *workloads.ClientWithResponses {
 func creationSpec() workloads.WorkloadSpec {
 	return workloads.WorkloadSpec{
 		Type:      workloads.WorkloadSpecTypeJob,
-		Resources: workloads.WorkloadResources{Vcpus: 1, Memory: "2GiB"},
+		Resources: workloads.WorkloadResources{Vcpus: 1, Memory: "2GiB", Disks: nil},
 		Containers: []workloads.WorkloadContainer{
 			{
 				Name:    "job",

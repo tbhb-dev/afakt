@@ -134,3 +134,70 @@ func recordList(t *testing.T, list workloadList, query string) *httptest.Respons
 
 	return recorder
 }
+
+// createOnly is the module for a test that only creates.
+type createOnly struct {
+	workloadapi.Workloads
+
+	asked chan<- workloads.JobDisks
+}
+
+func (c createOnly) CreateWorkload(
+	_ context.Context, request workloads.CreateWorkloadRequest,
+) (workloads.WorkloadRecord, error) {
+	c.asked <- request.Spec.Resources.Disks
+
+	var record workloads.WorkloadRecord
+
+	record.ID, record.FirstInstanceID = cursor, "workload_instance_01kc000000e008000000000001"
+	record.State = workloads.WorkloadWaiting
+	record.Spec = `{"type":"job","resources":{"vcpus":1,"memory":"2GiB",` +
+		`"disks":{"workspace":"64GiB","scratch":"16GiB"}},"containers":[]}`
+
+	return record, nil
+}
+
+// The sizes of a request reach the module, and the answer shows the stored ones.
+func TestCreateWorkloadDisks(t *testing.T) {
+	t.Parallel()
+
+	const image = `"containers":[{"name":"main","command":[],"image":"a@sha256:` +
+		`0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}`
+
+	for resources, want := range map[string]workloads.JobDisks{
+		`{"vcpus":1,"memory":"2GiB"}`:                               {Workspace: "", Scratch: ""},
+		`{"vcpus":1,"memory":"2GiB","disks":{"workspace":"63GiB"}}`: {Workspace: "63GiB", Scratch: ""},
+		`{"vcpus":1,"memory":"2GiB","disks":{"scratch":"9GiB"}}`:    {Workspace: "", Scratch: "9GiB"},
+	} {
+		asked := make(chan workloads.JobDisks, 1)
+
+		handler, err := workloadapi.New(workloadapi.Deps{
+			Log:       slog.New(slog.DiscardHandler),
+			Workloads: createOnly{Workloads: nil, asked: asked},
+		})
+		if err != nil || handler == nil {
+			t.Fatalf("make workload handler: %v", err)
+
+			return
+		}
+
+		mux := http.NewServeMux()
+		handler.RegisterHTTP(mux)
+
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/workloads",
+			strings.NewReader(`{"type":"Job","resources":`+resources+`,`+image))
+		request.Header.Set("Content-Type", "application/json")
+
+		recorder := httptest.NewRecorder()
+		mux.ServeHTTP(recorder, request)
+
+		if recorder.Code != http.StatusCreated || !strings.Contains(recorder.Body.String(),
+			`"disks":{"scratch":"16GiB","workspace":"64GiB"}`) {
+			t.Fatalf("%s: status %d, body %q", resources, recorder.Code, recorder.Body.String())
+		}
+
+		if got := <-asked; got != want {
+			t.Errorf("%s: the module got %+v, want %+v", resources, got, want)
+		}
+	}
+}

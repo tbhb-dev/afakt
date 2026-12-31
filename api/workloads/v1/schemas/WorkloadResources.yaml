@@ -13,3 +13,4 @@ properties:
     type: string
     maxLength: 14
     pattern: ^[1-9][0-9]*([KMGT]i)?B$
+  disks: {description: The sizes of the writable disks., $ref: ./WorkloadDisks.yaml}

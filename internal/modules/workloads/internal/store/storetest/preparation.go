@@ -16,8 +16,12 @@ import (
 const (
 	envSecret = "hunter2-made-up"
 	specVCPUs = 4
+	// The sizes that privateSpec keeps, which aren't the defaults.
+	specWorkspace = 128 << 30
+	specScratch   = 2 << 30
 	// spec has parts that a preparation must never show.
-	privateSpec = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"repository":
+	privateSpec = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB",
+		"disks":{"workspace":"128GiB","scratch":"2GiB"}},"repository":
 		{"folder":"/home/someone/code"},"input":"private","containers":[{"name":"main",
 		"image":"example.test/tools:1","command":["deploy"],
 		"env":[{"name":"TOKEN","value":"` + envSecret + `"}]}]}`
@@ -66,8 +70,8 @@ func checkPreparation(t *testing.T, fixture reservations) {
 		ImageDigest:    domain.Digest(nil),
 		VCPUs:          specVCPUs,
 		Memory:         "8GiB",
-		WorkspaceBytes: 0,
-		ScratchBytes:   0,
+		WorkspaceBytes: specWorkspace,
+		ScratchBytes:   specScratch,
 	}
 
 	for range 2 {
@@ -81,6 +85,7 @@ func checkPreparation(t *testing.T, fixture reservations) {
 		claimWith(t, fixture.records, claim)
 	}
 
+	checkNextInstance(t, fixture, mine, instance, want)
 	fixture.describe(ctx, t, instance, `{"containers":"`+envSecret+`"}`)
 
 	_, err = fixture.records.Preparation(ctx, claim)
@@ -103,4 +108,39 @@ func checkPreparation(t *testing.T, fixture reservations) {
 
 	_, err = fixture.records.Preparation(ctx, mine.claim(instancePrefix+"z"))
 	wantError(t, err, workloads.ErrWorkloadNotFound)
+}
+
+// The next instance of a workload gets the same sizes as the first one.
+func checkNextInstance(
+	t *testing.T, fixture reservations, mine *testWorker, first string, want workloads.Preparation,
+) {
+	t.Helper()
+
+	ctx := t.Context()
+	_, err := fixture.database.ExecContext(ctx, `UPDATE workload_instances SET state='ended',
+		ended_at=created_at, outcome='stopped' WHERE id=$1`, fixture.key("workload_instance", first))
+	must(t, err)
+
+	// An ID that no other check uses.
+	next := "workload_instance_01kd000000e008000000000001"
+	must(t, InsertInstance(ctx, fixture.database, fixture.key("workload_instance", next),
+		fixture.key("workload", fixture.parents[first]), "next", `["true"]`))
+	fixture.parents[next] = fixture.parents[first]
+	fixture.reserve(ctx, t, next, mine, claimNumber+1)
+	fixture.resolve(ctx, t, next, domain.Digest(nil))
+
+	claim := mine.claim(next)
+	claim.Reservation = claimNumber + 1
+
+	got, err := fixture.records.Preparation(ctx, claim)
+	must(t, err)
+
+	if got != want {
+		t.Errorf("the next instance got %+v, want %+v", got, want)
+	}
+
+	// What follows looks at the first instance again.
+	_, err = fixture.database.ExecContext(ctx, `UPDATE workload_instances SET state='ended',
+		ended_at=created_at, outcome='stopped' WHERE id=$1`, fixture.key("workload_instance", next))
+	must(t, err)
 }
