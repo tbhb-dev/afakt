@@ -49,6 +49,7 @@ func TestRefusalLimit(t *testing.T) {
 	limit.take("b")
 
 	now = now.Add(refusalKept)
+
 	limit.take("c")
 
 	if len(limit.seen) != 1 {
