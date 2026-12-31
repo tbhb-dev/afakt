@@ -543,6 +543,40 @@ func checkSecondDay(t *testing.T, server *server, issuer *app.Issuer, first stri
 	}
 }
 
+// A row whose write got no answer goes at the next try. It would otherwise end the hour of
+// the key that went on to sign, before that key was replaced.
+func TestRowWithoutReply(t *testing.T) {
+	t.Parallel()
+
+	server := newServer(t)
+	issuer := server.start(t)
+	first := server.signs(t, issuer)
+
+	server.advance(day)
+
+	server.records.keyCommit = errCrash
+	server.signs(t, issuer)
+
+	// The next tries stop before they get to a new row.
+	server.records.keyCommit, server.keys.refused = nil, errCrash
+	server.advance(59 * time.Minute)
+
+	token, err := issuer.WorkloadToken(t.Context(),
+		wanted(workload, 1, identity.AudienceWorkloadAPI, server.now.Unix()))
+	if err != nil || keyID(t, token) != first {
+		t.Fatal("the first key didn't go on:", err)
+	}
+
+	server.repair()
+	server.advance(time.Minute)
+	server.signs(t, issuer)
+	server.advance(2 * time.Minute)
+
+	if !signedByOneOf(t, tokenKeys(t, server.start(t)), token) {
+		t.Error("a token fails before its end")
+	}
+}
+
 // signings asks for each thing that the authority signs.
 func signings(t *testing.T, issuer *app.Issuer) map[string]func() error {
 	t.Helper()
