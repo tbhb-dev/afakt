@@ -96,6 +96,10 @@ type deployment struct {
 	address string
 	// unsigned is how many certificate requests the authority can't sign for now.
 	unsigned atomic.Int32
+	// skew is how far the authority's clock is ahead of the guest's when it signs a
+	// workload's certificate, and ahead has it for that moment.
+	skew  time.Duration
+	ahead atomic.Int64
 }
 
 func (d *deployment) WorkloadCertificate(
@@ -104,6 +108,9 @@ func (d *deployment) WorkloadCertificate(
 	if d.unsigned.Add(-1) >= 0 {
 		return nil, errBusy
 	}
+
+	d.ahead.Store(int64(d.skew))
+	defer d.ahead.Store(0)
 
 	certificate, err := d.issuer.WorkloadCertificate(ctx, workloadID, request)
 
@@ -195,6 +202,7 @@ func authorize(t *testing.T, server *deployment) {
 	deps.DeploymentID, deps.Log = database.DeploymentID, slog.New(slog.DiscardHandler)
 	deps.Keys = serverKeys{ServerKeys: nil, stored: map[string][]byte{}}
 	deps.Hold = ownership.Hold{Lock: held{}, Path: "", Sole: true}
+	deps.Now = func() time.Time { return time.Now().Add(time.Duration(server.ahead.Load())) }
 
 	module, err := identityserver.New(deps)
 	if err != nil || module == nil {
@@ -539,13 +547,15 @@ func TestCertificateAfterAnOutage(t *testing.T) {
 }
 
 // Never: a start that fails for no reason. A guest whose clock is three hours behind the
-// server's signs in with the certificate that the server signed.
+// server's signs in with the certificate that the server signed, which by that clock
+// isn't valid yet.
 //
 // Requirement 01mb5g7p7gfrqvchs6japjwd5y, host-check-with-wrong-clock.
 func TestGuestThreeHoursBehindSignsIn(t *testing.T) {
 	t.Parallel()
 
 	server := newDeployment(t)
+	server.skew = 3 * time.Hour
 	server.run(t)
 
 	access := server.access(t, mine)
@@ -555,10 +565,12 @@ func TestGuestThreeHoursBehindSignsIn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	config := guestOf(t, access, mine).ClientConfig()
-	config.Time = func() time.Time { return time.Now().Add(-3 * time.Hour) }
+	signed, err := x509.ParseCertificate(certificate.Certificate[0])
+	if err != nil || signed == nil || time.Until(signed.NotBefore) < 2*time.Hour {
+		t.Fatalf("the certificate isn't from the guest's future: %v", err)
+	}
 
-	err = signIn(t, certificate, config)
+	err = signIn(t, certificate, guestOf(t, access, mine).ClientConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -664,7 +676,10 @@ func atWorkerAPI(t *testing.T, server *deployment, client *tls.Config) error {
 	go func() {
 		conn, err := listener.Accept()
 		if err == nil {
-			_, err = conn.Read(make([]byte, 1)) // Runs the handshake.
+			if secured, ok := conn.(*tls.Conn); ok {
+				err = secured.HandshakeContext(t.Context())
+			}
+
 			_ = conn.Close()
 		}
 
