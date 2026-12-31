@@ -147,7 +147,7 @@ func (s *server) reporter() Reporter {
 		Hypervisor: hypervisorOf(onMac),
 		Faults:     faultNames{},
 		Sender:     s,
-		Folders:    noFolders{},
+		Folders:    noFolders{Taking: nil},
 		Ends:       newStandIn(),
 		Reserve:    workloads.WorkerResources{CPUs: 0, MemoryBytes: reserved, Workloads: 0},
 		Busy:       s.Busy,

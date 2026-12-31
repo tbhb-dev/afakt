@@ -20,7 +20,7 @@ post:
     '200':
       description: >-
         The worker's reservations, stops, and newest control number, or removed if the worker was removed. Empty
-        if a newer report replaced this one.
+        only if a newer report replaced this one.
       content:
         application/json:
           schema: {$ref: ../schemas/WorkerReportAnswer.yaml}

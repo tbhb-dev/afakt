@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "afaktworker",
+    srcs = [
+        "host.go",
+        "worker.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktworker",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/faults",
+        "//internal/modules/workloads/internal/adapters/vmprovider/local",
+        "//internal/modules/workloads/internal/adapters/workerapi",
+        "//internal/modules/workloads/internal/adapters/workeridentity",
+        "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
+        "//internal/platform/osdrivers/diskspace",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/memory",
+        "//internal/platform/osdrivers/programs",
+        "//sdk/go/worker",
+    ],
+)
