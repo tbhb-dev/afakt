@@ -71,9 +71,6 @@ type IssuedToken struct {
 // PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
 type PlaceholderEnvNames = common.PlaceholderEnvNames
 
-// ServerStopping The server refused the request before dispatching it because it is stopping.
-type ServerStopping = common.ServerStopping
-
 // SignedToken A signed token of an identity. Nobody writes it to a log or a disk, and printing or logging it shows [secret].
 type SignedToken = common.SignedToken
 
@@ -119,13 +116,13 @@ type Problem = Error
 // GetInstanceCredentialsParams defines parameters for GetInstanceCredentials.
 type GetInstanceCredentialsParams struct {
 	// Id The worker's ID.
-	Id WorkerID `form:"id" json:"id"`
+	Id WorkerID `form:"id,omitempty" json:"id,omitempty"`
 
 	// Run The current run of the worker's program.
-	Run Run `form:"run" json:"run"`
+	Run Run `form:"run,omitempty" json:"run,omitempty"`
 
 	// Reservation The number of the reservation.
-	Reservation Reservation `form:"reservation" json:"reservation"`
+	Reservation Reservation `form:"reservation,omitempty" json:"reservation,omitempty"`
 }
 
 // IssueWorkloadTokensJSONRequestBody defines body for IssueWorkloadTokens for application/json ContentType.
@@ -225,7 +222,7 @@ type ClientInterface interface {
 
 	// GetInstanceCredentials Get the credentials for a claimed instance's workload.
 	//
-	// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
 	//
 	// Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
 	GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -271,7 +268,7 @@ func (c *Client) IssueWorkloadTokens(ctx context.Context, body IssueWorkloadToke
 
 // GetInstanceCredentials Get the credentials for a claimed instance's workload.
 //
-// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
 //
 // Corresponds with GET /v1/workload-instances/{id}/credentials (the `GetInstanceCredentials` operationId).
 func (c *Client) GetInstanceCredentials(ctx context.Context, id InstanceID, params *GetInstanceCredentialsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -463,7 +460,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 	//
-	// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+	// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -564,8 +561,8 @@ type GetInstanceCredentialsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *Credentials
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
 	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
@@ -573,7 +570,7 @@ type GetInstanceCredentialsResponse struct {
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
+	ApplicationproblemJSON503 *Problem
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 	// Headers200 the parsed response headers for an HTTP 200 response
@@ -585,9 +582,9 @@ func (r GetInstanceCredentialsResponse) GetJSON200() *Credentials {
 	return r.JSON200
 }
 
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
@@ -606,7 +603,7 @@ func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON409() *Problem 
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON503() *Error {
+func (r GetInstanceCredentialsResponse) GetApplicationproblemJSON503() *Problem {
 	return r.ApplicationproblemJSON503
 }
 
@@ -676,7 +673,7 @@ func (c *ClientWithResponses) IssueWorkloadTokensWithResponse(ctx context.Contex
 
 // GetInstanceCredentialsWithResponse Get the credentials for a claimed instance's workload.
 //
-// Returns the credentials for the workload of a claimed instance to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk.
+// The proof is a token for the workload API, in the Authorization header as Bearer, and the address names the instance of that token. Returns the credentials for its workload to its supervisor, with Cache-Control set to no-store, and an empty list if the workload has none. The caller never names a secret. Nobody writes a returned token to a log or a disk. On link.sock, until a supervisor has a token, there's none of that, and the query names the worker's claim.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -784,12 +781,12 @@ func ParseGetInstanceCredentialsResponse(rsp *http.Response) (*GetInstanceCreden
 		}
 		response.JSON200 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.ApplicationproblemJSON400 = &dest
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
 		var dest Problem
@@ -813,7 +810,7 @@ func ParseGetInstanceCredentialsResponse(rsp *http.Response) (*GetInstanceCreden
 		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
+		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -825,9 +822,6 @@ func ParseGetInstanceCredentialsResponse(rsp *http.Response) (*GetInstanceCreden
 			return nil, err
 		}
 		response.ApplicationproblemJSONDefault = &dest
-
-	case rsp.StatusCode == 503:
-		// Content-type (text/plain) unsupported
 
 	}
 

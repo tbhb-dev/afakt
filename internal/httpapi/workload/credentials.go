@@ -12,6 +12,8 @@ import (
 	"net/http"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 	sdk "go.tbhb.dev/afakt/sdk/go/workload"
 )
@@ -19,32 +21,61 @@ import (
 // maxNumber is the largest run and reservation that the API's schema allows.
 const maxNumber = 1<<53 - 1
 
-// GetInstanceCredentials gives the supervisor of a claimed instance the credentials of its
-// workload. It's the only place that takes a token out of its wrapper.
+// GetInstanceCredentials gives the supervisor of an instance the credentials of its
+// workload. It's the only place that takes a token of a credential out of its wrapper.
 func (h *Handler) GetInstanceCredentials(
 	ctx context.Context, request GetInstanceCredentialsRequestObject,
 ) (GetInstanceCredentialsResponseObject, error) {
-	var (
-		none     workloads.Claim
-		response GetInstanceCredentialsResponseObject
-	)
-
-	claim, valid := claimOf(request)
-	if !valid {
-		return h.refuse(ctx, none, invalidRequest()), nil
+	if h.api == nil {
+		return h.claimCredentials(ctx, request)
 	}
 
-	credentials, err := h.claims.ClaimCredentials(ctx, claim)
+	caller, _ := httpserver.CallerFrom(ctx)
+
+	who, proven := caller.Detail.(instance)
+	if !proven {
+		return nil, errNotProven
+	}
+
+	// Any other ID gets the answer of an instance that doesn't exist.
+	if request.Id != who.id {
+		return nil, problemdetails.New(http.StatusNotFound, "NotFound", "no such instance")
+	}
+
+	credentials, err := h.api.Instances.Credentials(ctx, caller.ID, who.number)
 	if err != nil {
-		response = h.refuse(ctx, claim, refusalOf(ctx, err))
-	} else {
-		response = found(credentials)
+		return nil, h.noCredentials(ctx, who.id, err)
 	}
 
-	return response, nil
+	return found(credentials), nil
 }
 
-// found is the answer with the credentials of a claimed instance.
+// noCredentials says how to answer an error of the records, and logs the refusal. An
+// answer about credentials names no secret and no reason, and only a failure of the
+// database has a cause to log.
+func (h *Handler) noCredentials(ctx context.Context, instanceID string, err error) error {
+	var answer error
+
+	switch {
+	case errors.Is(err, workloads.ErrClaimRefused):
+		answer = problemdetails.New(http.StatusConflict, "CredentialsNotAccepted",
+			"the instance has a stop")
+	case errors.Is(err, workloads.ErrInstanceNotCurrent):
+		answer = notCurrent()
+	case errors.Is(err, workloads.ErrCredentialsUnavailable):
+		answer = problemdetails.New(http.StatusServiceUnavailable, "CredentialsUnavailable",
+			"the server can't hand out the workload's credentials")
+	default:
+		return unavailable(err)
+	}
+
+	h.log.WarnContext(ctx, "refused a supervisor's request for credentials",
+		"instance", instanceID, "answer", answer)
+
+	return answer
+}
+
+// found is the answer with the credentials of an instance.
 func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResponse {
 	list := make(sdk.CredentialList, 0, len(credentials))
 	for _, credential := range credentials {
@@ -67,6 +98,31 @@ func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResp
 		Body:    sdk.Credentials{Credentials: list},
 		Headers: GetInstanceCredentials200ResponseHeaders{CacheControl: "no-store"},
 	}
+}
+
+// claimCredentials answers on link.sock, where the query names the worker's claim, until
+// a supervisor has its token.
+func (h *Handler) claimCredentials(
+	ctx context.Context, request GetInstanceCredentialsRequestObject,
+) (GetInstanceCredentialsResponseObject, error) {
+	var (
+		none     workloads.Claim
+		response GetInstanceCredentialsResponseObject
+	)
+
+	claim, valid := claimOf(request)
+	if !valid {
+		return h.refuse(ctx, none, invalidRequest()), nil
+	}
+
+	credentials, err := h.claims.ClaimCredentials(ctx, claim)
+	if err != nil {
+		response = h.refuse(ctx, claim, refusalOf(ctx, err))
+	} else {
+		response = found(credentials)
+	}
+
+	return response, nil
 }
 
 // claimOf reads the claim that a request names.

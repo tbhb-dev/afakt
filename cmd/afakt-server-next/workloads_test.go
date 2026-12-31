@@ -38,7 +38,8 @@ const (
 )
 
 // storedTokens adds a route that stores the fixture token over the same Unix
-// listener, and skips no part of the real secrets module.
+// listener, and skips no part of the real secrets module. A name in the query stores
+// the token of the request under that name.
 func storedTokens(module *secretsserver.Module, deps moduleDeps) {
 	deps.apiMux.HandleFunc(
 		"POST /fixture/github-token",
@@ -53,6 +54,10 @@ func storedTokens(module *secretsserver.Module, deps moduleDeps) {
 			var record secrets.Secret
 
 			record.ProjectID, record.Name = projects.DefaultID, fixtureSecret
+			if name := request.URL.Query().Get("name"); name != "" {
+				record.Name = name
+			}
+
 			record.Type = secrets.GitHubToken
 			token := secrets.TextData(secrets.GitHubToken.Field(), string(value))
 

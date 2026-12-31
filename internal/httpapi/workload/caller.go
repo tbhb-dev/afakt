@@ -26,7 +26,10 @@ const renewRoute = "POST /v1/token"
 // pattern. A route that isn't here can't be registered, and no caller gets past
 // [Handler.Caller] to one.
 func Routes() map[string]identity.Audience {
-	return map[string]identity.Audience{renewRoute: identity.AudienceWorkloadAPI}
+	return map[string]identity.Audience{
+		renewRoute:       identity.AudienceWorkloadAPI,
+		credentialsRoute: identity.AudienceWorkloadAPI,
+	}
 }
 
 // ErrProofRefused means that a token fails a check of its form, its signature, its
@@ -60,6 +63,10 @@ type Instances interface {
 	// nobody has removed has claimed it.
 	Current(ctx context.Context, workloadID string, number int64) (
 		workloads.CurrentInstance, error)
+	// Credentials returns the credentials of the workload of that instance. It fails
+	// with [workloads.ErrClaimRefused] for one with a stop.
+	Credentials(ctx context.Context, workloadID string, number int64) (
+		[]workloads.Credential, error)
 }
 
 // Authority is what the authority does for the workload API.
@@ -92,6 +99,7 @@ func (a *API) complete() bool {
 // instance is what Caller found out about the instance of a request's token.
 type instance struct {
 	id, projectID string
+	number        int64
 	vouchedAt     time.Time
 	modelAccount  bool
 }
@@ -133,15 +141,14 @@ func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 
 	switch {
 	case errors.Is(err, workloads.ErrInstanceNotCurrent):
-		return caller, problemdetails.New(http.StatusForbidden, "InstanceNotCurrent",
-			"the token's instance has ended, a newer one has its place, or no worker holds it")
+		return caller, notCurrent()
 	case err != nil:
 		return caller, unavailable(err)
 	}
 
 	caller.ID, caller.Instance = proof.WorkloadID, proof.Instance
 	caller.Detail = instance{
-		id: current.ID, projectID: current.ProjectID,
+		id: current.ID, number: int64(proof.Instance), projectID: current.ProjectID,
 		vouchedAt: proof.VouchedAt, modelAccount: current.ModelAccount,
 	}
 
@@ -151,6 +158,11 @@ func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 func invalidToken() error {
 	return problemdetails.New(http.StatusUnauthorized, "InvalidToken",
 		"the request needs one token of a workload that this route accepts now")
+}
+
+func notCurrent() error {
+	return problemdetails.New(http.StatusForbidden, "InstanceNotCurrent",
+		"the token's instance has ended, a newer one has its place, or no worker holds it")
 }
 
 // unavailable answers a request whose caller the server can't check. cause goes to
