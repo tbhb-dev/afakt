@@ -255,7 +255,7 @@ The end of a launch is such a change. Once the launch has disappeared from the d
 
 ### Age limit of the rules
 
-When an operator takes a right away, the news can't arrive over a broken supervisor-server connection. The workload mustn't keep the right forever. For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed). The supervisor's timer starts when the connection ends or HTTP/2's own `PING` on it has no answer, and not at the last message from the server. When the timer runs out, the supervisor tells the proxy. While the connection is up, a change applies as it arrives. The [values of entries](../../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away) have the same timer.
+An operator can take a right away while the supervisor-server connection is broken, and the workload mustn't keep that right forever. For this, rules have an age limit of 5 minutes (proposed), as saved pages have in a web cache. A timer in the supervisor starts when the connection ends or HTTP/2's own `PING` on it has no answer, and not at the last message from the server. At its end, the supervisor tells the proxy. Over a working connection, each change applies as it arrives. The [values of entries](../../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away) have the same timer.
 
 | Timer | External connections | Internal names |
 | --- | --- | --- |
@@ -324,7 +324,7 @@ Each connection has two records: one from its start, and one from its end. Reque
 - A revision for another workload, and an older one.
 - A launch that ends while it has open connections. They have to close.
 - A request for the rules or the data of another workload. The server has to refuse it.
-- A supervisor-server connection that stays open and no longer answers a `PING`. After 5 minutes, the external connections have to close.
+- A `PING` on an open supervisor-server connection doesn't get an answer. After 5 minutes, the external connections have to close.
 
 ## In the first iteration
 

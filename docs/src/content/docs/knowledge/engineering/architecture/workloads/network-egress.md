@@ -142,9 +142,7 @@ A saved answer is valid for the time that comes with it, its time to live. Once 
 
 The start or the end of a launch makes it invalid.
 
-An answer for an allowed name can outlast its time to live. If the server is away, or the host's name servers don't answer before there's a resolver in the server, the proxy uses it for up to 5 minutes after it expires. Then the name gets `SERVFAIL`.
-
-With a [resolver in the server](#a-resolver-in-the-server), a new name waits for up to 4 seconds while the server is away, and then gets `SERVFAIL`. The usual C library gives up on a name server [after 5 seconds](https://man7.org/linux/man-pages/man5/resolv.conf.5.html), so this answer comes first.
+An answer for an allowed name can outlast its time to live. If the server is away, or the host's name servers don't answer before there's a resolver in the server, the proxy uses it for up to 5 minutes after it expires. Then the name gets `SERVFAIL`. With a [resolver in the server](#a-resolver-in-the-server), a new name waits for up to 4 seconds while the server is away. The usual C library gives up on a name server [after 5 seconds](https://man7.org/linux/man-pages/man5/resolv.conf.5.html), so the `SERVFAIL` comes first.
 
 **An old answer also works for a connection with a credential.** The proxy checks the site's certificate for the entry's host name before it sends the credential, so an old address can't get it. The check against private addresses stays for each connection.
 
@@ -315,7 +313,7 @@ Model requests are its first use. Name lookups for the server's resolver and sig
 | --- | --- |
 | Open connections of a workload | 64 to the outside. The next one fails |
 | New connections, name lookups, and requests with a credential | 64 a second, all together (proposed). The next one waits |
-| Streams for the connections of programs | Two for each open connection, so 128 (proposed) |
+| Streams for the connections of programs | 128, which is 2 for each of the 64 open connections (proposed) |
 | Other streams on the guest-proxy connection | 32 (proposed) |
 | TCP connections to the name server in the guest | 64. It closes any more at once. UDP has no limit |
 | Open connections to one name and port | 1,024, from the local port range |
@@ -350,7 +348,7 @@ The proxy does the counting, with one counter for the starts and another for the
 | The guest-proxy connection breaks | All open connections reset | Until the step for a [second session](../../../rfcs/0019-workload-trust-boundary/processes.md#a-broken-guest-proxy-connection), the supervisor destroys the virtual machine. After it, the guest has 30 seconds to connect again, without the time that the host sleeps |
 | The guest agent crashes | The same | s6 starts it again after about a second. In the first version, it has no key then, and the workload ends. [Workload identity](identity.md#open-questions) says how that changes |
 | The server is down | Model requests, signatures, and new names fail. Requests with a credential go on for 5 minutes (proposed) after the supervisor-server connection ends or a `PING` on it has no answer, and then get `503`. Other connections go on | The supervisor connects both again. With rules from the server, [Network policies](network-policies.md) sets a time limit |
-| Somebody takes a value back | While the supervisor-server connection is up, requests that use it end within 1 second. Without it, the 5 minutes of the row above apply | [Forgets the value](../../../rfcs/0019-workload-trust-boundary/credentials.md#taking-a-credential-back). This comes in a later step |
+| Somebody takes a value back | Requests that use it end within 1 second. If the supervisor-server connection is down, the 5 minutes of the row above apply | [Forgets the value](../../../rfcs/0019-workload-trust-boundary/credentials.md#taking-a-credential-back). This comes in a later step |
 | Someone blocks the workload's egress | New connections fail with a reset, and open ones reset | See [Containment](containment.md#egress-block) |
 | The proxy ends | Its connections end with it | Until the step for a second session, the supervisor destroys the virtual machine. After it, a new proxy starts, its values come from the server again, and the guest has 30 seconds to connect, without the time that the host sleeps. See [End of a process](../../../rfcs/0019-workload-trust-boundary/processes.md#end-of-a-process) |
 | The supervisor ends | The workload ends | See [Supervision](supervision.md) |
