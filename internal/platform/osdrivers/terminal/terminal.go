@@ -18,8 +18,8 @@ func Check(fd int) error { return check(fd) }
 // none came or a signal arrived, and [io.EOF] at the end of the input. Call [Check]
 // first.
 //
-// On Windows, it reads the characters of the queued key presses, in UTF-8, each as often
-// as its repeat count says, but at most len(buf)/[utf8.UTFMax] times. What doesn't fit
+// On Windows, it reads the characters of the queued key presses and releases of Alt, in
+// UTF-8, each as often as its repeat count says, but at most len(buf)/[utf8.UTFMax] times. What doesn't fit
 // stays in the queue. buf needs room for [utf8.UTFMax] bytes. If only the first half of a
 // surrogate pair is there, Read waits a moment longer for the second one. After an error,
 // buf can hold a part of the input.
@@ -29,6 +29,12 @@ func Read(fd int, wait time.Duration, buf []byte) (int, error) { return read(fd,
 // So a program can write its lines as usual while the terminal hides what someone types.
 // Raw input doesn't change the output on Windows, so it does nothing there.
 func KeepLines(fd int) error { return keepLines(fd) }
+
+// ObeyEscapes makes the terminal at fd act on escape codes, and returns a function that
+// puts back what it changed. The function is never nil. A Windows console can show the
+// codes as text until a program asks. Terminals on Linux and macOS always act on them,
+// so it changes nothing there.
+func ObeyEscapes(fd int) (func() error, error) { return obeyEscapes(fd) }
 
 // ChildSignal returns the signal for a child that stops or exits, or nil on Windows.
 func ChildSignal() os.Signal { return childSignal() }

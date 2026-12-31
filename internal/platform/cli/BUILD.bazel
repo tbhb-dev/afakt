@@ -21,6 +21,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/platform/errs",
+        "//internal/platform/osdrivers/terminal",
         "//vendor/github.com/spf13/cobra",
         "//vendor/golang.org/x/term",
     ],

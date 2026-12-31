@@ -24,6 +24,7 @@ import (
 
 	console "github.com/charmbracelet/x/windows"
 
+	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
 )
 
@@ -107,6 +108,7 @@ func usePrompts(t *testing.T) {
 	screen.whileWorking(t)
 	screen.afterPanic(t)
 	screen.refusals(t)
+	screen.colors(t)
 	screen.pasteFromWindow(t)
 }
 
@@ -578,6 +580,35 @@ func (c *winConsole) refusals(t *testing.T) {
 	}
 }
 
+// Colors from outside, such as a workload's output, color the text at a plain console too.
+// Each stream of a workload has a writer of its own on the one screen.
+func (c *winConsole) colors(t *testing.T) {
+	t.Helper()
+
+	check(t, windows.SetConsoleMode(windows.Handle(c.output.Fd()), plainOutput))
+
+	_, err := c.output.WriteString("\n")
+	check(t, err)
+
+	row, before := c.info(t).CursorPosition.Y, c.modes(t)
+	first, second := cli.NewTerminalText(c.output), cli.NewTerminalText(c.output)
+
+	_, err = first.Write([]byte("\x1b[31mred\x1b[0m\n"))
+	check(t, err)
+	_, err = second.Write([]byte("\x1b[32mgreen\x1b[0m"))
+	check(t, err)
+	check(t, first.Flush())
+	check(t, second.Flush())
+
+	if got := c.screen(t, row); got != "red\ngreen" {
+		t.Errorf("colors: the screen shows %q", got)
+	}
+
+	if after := c.modes(t); after != before {
+		t.Errorf("colors: the modes are %#x, want %#x", after, before)
+	}
+}
+
 // copyText puts text on the clipboard.
 func (c *winConsole) copyText(t *testing.T, text string) {
 	t.Helper()
@@ -617,40 +648,20 @@ func (c *winConsole) paste(t *testing.T) {
 	t.Logf("SendMessageW: %d, %v", answer, err)
 }
 
-// logPaste records what a paste from the window puts into the queue.
-func (c *winConsole) logPaste(t *testing.T) {
+func (c *winConsole) describeWindow(t *testing.T) {
 	t.Helper()
 
-	handle := console.Handle(c.input.Fd())
-	before := c.modes(t)[0]
+	window := call(t, c.kernel, "GetConsoleWindow")
+	length := call(t, c.user, "GetClassNameW", window, c.memory, 64)
 
-	check(t, windows.SetConsoleMode(handle, windows.ENABLE_VIRTUAL_TERMINAL_INPUT))
-	c.paste(t)
+	name := make([]byte, 2*length+1)
+	check(t, windows.ReadProcessMemory(
+		windows.CurrentProcess(), c.memory, &name[0], uintptr(len(name)), nil,
+	))
 
-	var count uint32
-
-	check(t, console.GetNumberOfConsoleInputEvents(handle, &count))
-
-	for range count {
-		var (
-			event console.InputRecord
-			read  uint32
-		)
-
-		check(t, console.ReadConsoleInput(handle, &event, 1, &read))
-
-		if event.EventType == console.KEY_EVENT {
-			pressed := event.KeyEvent()
-			t.Logf(
-				"down %t, virtual %#x, unit %#x",
-				pressed.KeyDown,
-				pressed.VirtualKeyCode,
-				pressed.Char,
-			)
-		}
-	}
-
-	check(t, windows.SetConsoleMode(handle, before))
+	visible, _, _ := c.user.NewProc("IsWindowVisible").Call(window)
+	available, _, _ := c.user.NewProc("IsClipboardFormatAvailable").Call(unicodeText)
+	t.Logf("window class %q, visible %d, text on the clipboard %d", name, visible, available)
 }
 
 // The console itself turns a paste into keys, here of characters that no keyboard
@@ -659,7 +670,7 @@ func (c *winConsole) pasteFromWindow(t *testing.T) {
 	t.Helper()
 
 	c.copyText(t, "v\r\nw\U0001F600é€")
-	c.logPaste(t)
+	c.describeWindow(t)
 
 	var value cliprompt.SecretValue
 

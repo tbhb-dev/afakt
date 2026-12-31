@@ -8,11 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	terminaldriver "go.tbhb.dev/afakt/internal/platform/osdrivers/terminal"
 )
 
 const (
@@ -28,12 +31,21 @@ const (
 type TerminalText struct {
 	out  io.Writer
 	held []byte // The end of the text so far, which the next piece can complete.
+	// restore ends what made the terminal act on the colors.
+	restore func() error
 }
 
 // NewTerminalText returns a writer to out, which is a terminal. Call Flush after the
 // last piece.
 func NewTerminalText(out io.Writer) *TerminalText {
-	return &TerminalText{out: out, held: nil}
+	text := &TerminalText{out: out, held: nil, restore: func() error { return nil }}
+
+	if file, ok := out.(*os.File); ok {
+		// A terminal that can't be changed still gets the text, with its colors as text.
+		text.restore, _ = terminaldriver.ObeyEscapes(int(file.Fd()))
+	}
+
+	return text
 }
 
 // Write shows piece, and holds back an end that can't be judged yet.
@@ -46,8 +58,8 @@ func (t *TerminalText) Write(piece []byte) (int, error) {
 	return len(piece), nil
 }
 
-// Flush shows what Write held back.
-func (t *TerminalText) Flush() error { return t.show(t.held, true) }
+// Flush shows what Write held back, and puts the terminal back as it was.
+func (t *TerminalText) Flush() error { return errors.Join(t.show(t.held, true), t.restore()) }
 
 func (t *TerminalText) show(text []byte, last bool) error {
 	var shown []byte
