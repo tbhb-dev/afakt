@@ -88,6 +88,22 @@ func TestClaim(t *testing.T) {
 	})
 }
 
+// Safety: a later claim of a workload doesn't extend its time to live.
+func TestClaimKeepsExpiry(t *testing.T) {
+	t.Parallel()
+
+	store := oneStart()
+	parent := store.workloads["a"]
+	first := time.Now().Add(-time.Hour)
+	parent.TTL, parent.FirstClaimedAt = 24*time.Hour, first
+	store.workloads["a"] = parent
+
+	got, err := claims(store).Claim(t.Context(), holder())
+	if err != nil || !got.Receipt.ExpiresAt.Equal(first.Add(24*time.Hour)) {
+		t.Errorf("first claimed at %s, expires at %s: %v", first, got.Receipt.ExpiresAt, err)
+	}
+}
+
 // wantReceipt claims the start, which has to give this receipt.
 func wantReceipt(t *testing.T, store *memory, want workloads.Receipt) {
 	t.Helper()

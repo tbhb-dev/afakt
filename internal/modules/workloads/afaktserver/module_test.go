@@ -368,8 +368,27 @@ func TestWholeStart(t *testing.T) {
 		t.Errorf("a repeated claim got %+v, not %+v", again, receipt)
 	}
 
+	checkExpiry(t, receipt, again)
+
 	srv.finish(t, startID, claim)
 	srv.viewEnd(t, workload)
+}
+
+// Safety: a claimed workload ends a day after its first claim, and a repeated
+// claim doesn't move that.
+func checkExpiry(t *testing.T, first, again *worker.StartClaimReceipt) {
+	t.Helper()
+
+	if first.ExpiresAt == nil || again.ExpiresAt == nil || *again.ExpiresAt != *first.ExpiresAt {
+		t.Fatalf("expiry of %+v, then of %+v", first, again)
+	}
+
+	claimed, claimedErr := time.Parse(time.RFC3339Nano, first.ClaimedAt)
+	expires, expiresErr := time.Parse(time.RFC3339Nano, *first.ExpiresAt)
+
+	if errors.Join(claimedErr, expiresErr) != nil || expires.Sub(claimed) != 24*time.Hour {
+		t.Errorf("claimed at %s, expires at %s", first.ClaimedAt, *first.ExpiresAt)
+	}
 }
 
 // offered reports, and returns the claim of the reservation of workload's start.

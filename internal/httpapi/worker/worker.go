@@ -101,7 +101,8 @@ func (h *Handler) ClaimStart(
 	answer.Receipt = &api.StartClaimReceipt{
 		Control: int(receipt.Control), Run: int(receipt.Run),
 		ClaimedAt: receipt.ClaimedAt.UTC().Format(time.RFC3339Nano),
-		Deadline:  stamp(receipt.Deadline), ExpiresAt: nil, Stopped: receipt.Stopped,
+		Deadline:  stamp(receipt.Deadline), ExpiresAt: stamp(receipt.ExpiresAt),
+		Stopped: receipt.Stopped,
 		Command: receipt.Command, LlmProfile: optional(receipt.LLMProfile),
 	}
 
