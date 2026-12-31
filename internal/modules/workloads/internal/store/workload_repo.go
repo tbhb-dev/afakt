@@ -18,7 +18,7 @@ import (
 const selectWorkloads = `SELECT id, project_id, name, spec, created_at, first_claimed_at, ttl,
 	last_reservation, worker_id, state, reason, termination_requested_at, terminated_at, ended_at,
 	revision, (SELECT s.id FROM workload_starts s WHERE s.workload_id=workloads.id
-		ORDER BY s.created_at, s.id LIMIT 1) FROM workloads`
+		ORDER BY s.created_at, s.id LIMIT 1) AS first_start FROM workloads`
 
 // workloadRow is one row of selectWorkloads.
 type workloadRow struct {

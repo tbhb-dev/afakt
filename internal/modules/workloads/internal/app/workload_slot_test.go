@@ -392,3 +392,31 @@ func TestSlots(t *testing.T) {
 		}
 	}
 }
+
+// scanned is a disk with these starts.
+type scanned struct {
+	app.Folders
+
+	found workloads.Folders
+}
+
+func (s scanned) Scan(context.Context) workloads.Folders { return s.found }
+
+// Safety: the server's last word alone doesn't free the slot while the virtual
+// machine may still exist.
+func TestFolderSlotAnswered(t *testing.T) {
+	t.Parallel()
+
+	var start workloads.Folder
+
+	start.WorkloadID, start.Answer = "one", "ended"
+
+	var disk scanned
+
+	disk.found.Starts = []workloads.Folder{start}
+
+	locks, err := app.FolderSlot{Folders: disk}.Held(t.Context())
+	if err != nil || !slices.Equal(locks.Held, []string{"one"}) {
+		t.Errorf("held %+v, %v", locks, err)
+	}
+}
