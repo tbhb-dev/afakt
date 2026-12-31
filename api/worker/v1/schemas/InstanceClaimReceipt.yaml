@@ -40,14 +40,14 @@ properties:
   command:
     $ref: ../../../workloads/v1/schemas/WorkloadCommand.yaml
     description: The program and its arguments, without a shell or PID 1 wrapper. Empty runs the image's own command.
+  workspace:
+    $ref: ../../../workloads/v1/schemas/WorkloadWorkspace.yaml
+    description: Where the workspace's files come from. Missing if it starts empty.
   stdinContent:
     $ref: ../../../workloads/v1/schemas/WorkloadContentRef.yaml
     description: >-
       The stored input of the main process. The worker reads it from /v1/workload-instances/{id}/input before it
       boots. Missing if the main process gets none.
-  workspace:
-    $ref: ../../../workloads/v1/schemas/WorkloadWorkspace.yaml
-    description: Where the workspace's files come from. Missing if it starts empty.
   llmProfile:
     description: The LLM profile for this instance, as PROVIDER:NAME. Missing if the instance has none.
     type: string
