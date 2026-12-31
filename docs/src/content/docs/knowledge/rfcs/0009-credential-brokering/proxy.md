@@ -21,7 +21,7 @@ sidebar: {label: The proxy, order: 3}
 **The proxy does, and it calls the site itself.** It ends the session of a program and compares each request with the instance's entries. A matching one gets the credential.
 
 1. At the start, the supervisor requests the values of its instance from the server.
-2. afakt finds the instance in the server's own record. For each secret, it checks the right to use it and its host names, and writes the audit record of the grant.
+2. afakt finds the instance in the server's own record. For each secret, it checks the right to use it and its host names. From the step with [renewal and withdrawal](../0019-workload-trust-boundary/steps.md#the-steps) on, it also writes the audit record of the grant.
 3. With the answer, the supervisor passes the values on to the proxy, through the supervisor-proxy pipe. It doesn't keep a copy.
 4. In the proxy, a value is only in memory, and only for requests that match its entry.
 
@@ -58,7 +58,7 @@ New names for the packages follow their new jobs, and the old ones go.
 | 3 | Reading with Git, and the clone of a `git` volume with an error for a missing entry |
 | 4 | The kind `githubAppInstallationToken`, with the type `github-app` |
 
-[Signing and pushing](signing.md) come after RFC-0008 has settled how a commit leaves a workload.
+[Signing and pushing](signing.md) come after these. The [build workflow](../../engineering/architecture/workloads/snapshots.md#the-build-workflow) already says how a commit leaves a workload, and building them waits for snapshots.
 
 ## Alternatives
 
