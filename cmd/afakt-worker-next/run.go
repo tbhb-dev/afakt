@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"time"
 
+	adminapi "go.tbhb.dev/afakt/internal/httpapi/admin"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
