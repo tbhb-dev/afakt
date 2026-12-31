@@ -65,4 +65,4 @@ Read the supervisor's log. Remove the policy that refuses AppContainers, or inst
 
 ### Not built yet
 
-Nothing removes a profile that a crash of the supervisor left behind.
+A profile that a crash of the supervisor left behind stays on the computer.

@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/windows/proxysandbox"
+	proxysandbox "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxysandbox/host"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host"
 )
 

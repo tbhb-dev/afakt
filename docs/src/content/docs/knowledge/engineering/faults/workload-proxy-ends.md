@@ -69,7 +69,7 @@ The end of the guest's connection doesn't end the proxy, so the log has [the rea
 
 ### What afakt does
 
-The supervisor ends the virtual machine, and the instance ends as `lost`. It kills a proxy that broke its API. On Windows, it watches the proxy's job object, and ends a proxy that asked for more memory than the limit. An exit code that the proxy had sent before still counts.
+The supervisor ends the virtual machine, and the instance ends as `lost`. It kills a proxy that broke its API. On Windows, it also watches the proxy's job object, and at once ends a proxy that asked for more memory than the limit, because Windows only refuses the memory and the program may then hang instead of ending. An exit code that the proxy had sent before still counts.
 
 The proxy's own lines go into the supervisor's log up to 8 MiB. Then the log says once that `the rest is dropped`, and the workload runs on.
 

@@ -301,7 +301,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | **Worker** | Nothing, for the workload. The next worker adopts it |
 | **Server** | The containers run on. Model requests and signatures fail. Once the server can renew and withdraw values, requests with a credential [go on for a limited time](../../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away). The supervisor dials both connections again. Launches and new commands wait |
 
-**A lost connection to the guest may come from the machine's end.** So the new module tree's supervisor waits up to 1 second for the hypervisor's exit before it blames the connection.
+**A lost connection to the guest may come from the machine's end.** Because of that, the new module tree's supervisor waits up to 1 second for the hypervisor's exit before it blames the connection.
 
 **A supervisor that doesn't answer within 1 second** counts as dead when the worker requests a destroy. The worker kills the supervisor, and the virtual machine ends with it. That's the last resort everywhere. It has to work on each system:
 

@@ -54,7 +54,7 @@ go_library(
         ],
         "@rules_go//go/platform:windows": [
             "//internal/modules/workloads/internal/osdrivers/proxyinherit",
-            "//internal/modules/workloads/internal/osdrivers/windows/proxysandbox",
+            "//internal/modules/workloads/internal/osdrivers/proxysandbox/host",
             "//internal/platform/osdrivers/jobobject/host",
             "//internal/platform/osdrivers/sockets",
             "//vendor/github.com/Microsoft/go-winio",

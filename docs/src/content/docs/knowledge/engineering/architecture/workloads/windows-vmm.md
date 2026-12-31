@@ -86,21 +86,21 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 ### Proxy
 
-The new module tree starts the two processes on Windows. The supervisor starts the proxy in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, and in a job object. A sandbox that can't be set up [fails the start](../../faults/windows-proxy-sandbox-fails.md), and nothing turns it off.
+On Windows too, the new module tree starts two processes. Its supervisor puts the proxy in a job object and in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs. If Windows refuses either, [the start fails](../../faults/windows-proxy-sandbox-fails.md). No setting turns them off.
 
 | Part | Setting |
 | --- | --- |
-| AppContainer | A profile for this instance alone, deleted after the proxy's end. It has the capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead`. Without the third, Windows sockets don't start. Setting [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) to opt out makes it a less privileged one |
+| AppContainer | A profile for this instance alone, which the supervisor deletes after the proxy's end. It has the capabilities `internetClient`, `privateNetworkClientServer`, and `registryRead`. Without the third, Windows sockets don't start. Opting out with [`PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute) makes it a less privileged one |
 | Child processes | Not allowed |
 | `win32k` system calls | Off. The graphics part of the kernel is a common target of attacks |
 | Handles | Standard input and the log. The pipes and the guest's sockets come once it runs |
 | Environment | `LOCALAPPDATA`, `SystemRoot`, `TEMP`, and `TMP`, which Windows points into the profile's folder. The working folder is `System32` |
-| Files | No grant. Windows opens the program with the supervisor's rights, and the program reads no other file at its start |
+| Files | The profile gets access to none. Windows opens the program with the supervisor's rights, and the program doesn't read another file at its start |
 | [Job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) | One process, 256 MiB of memory, and the end of the process when the job's handle closes |
 
-The supervisor passes the guest's sockets with `WSADuplicateSocket`, over a pipe without a name, and talks to the proxy on another one. Inside the sandbox, name lookups, outgoing connections, and the check of a site's certificate work.
+With `WSADuplicateSocket`, the supervisor copies each guest socket to the proxy, over a pipe without a name. Orders use a second one. Name lookups, outgoing connections, and the check of a site's certificate all work inside.
 
-**No workload starts on Windows yet.** The supervisor can't check who listens on the server's socket. The sandbox also refuses the proxy that socket, so model requests would fail. The supervisor has to hand that connection over, as it does the guest's. In a trial, a connected Unix socket that another process handed over with `WSADuplicateSocket` worked inside the sandbox.
+**No workload starts on Windows yet,** because the supervisor can't check who listens on the server's socket. Model requests would fail too: the sandbox refuses the proxy that socket. The supervisor has to hand the connection over, as it does the guest's. In a trial, this worked: a program in the sandbox used a connected Unix socket that another process had passed to it.
 
 This has consequences for the proxy's code:
 
@@ -110,9 +110,9 @@ This has consequences for the proxy's code:
 - **The supervisor passes sockets on,** with [`WSADuplicateSocket`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw). In a test, a program in the strictest sandbox could point a passed socket at another address. That matters little now, because the proxy has a network. A test hands a Hyper-V socket to a program in this sandbox.
 - **Threads have no limit,** because a job object doesn't offer one. A program with 1,000 threads didn't slow others down.
 
-**The sandbox also closes HCS to the proxy.** A test program asked HCS to list, open, and end virtual machines. HCS refused it from inside the sandbox, even though a member of the group had started it. Without the service, that refusal is all that separates a compromised proxy from every other virtual machine. CI will repeat the test with the real proxy, which isn't built.
+**The sandbox also closes HCS to the proxy.** A test program asked HCS to list, open, and end virtual machines. HCS refused it from inside the sandbox, even though a member of the group had started it. Without the service, that refusal is all that separates a compromised proxy from every other virtual machine. A repeat of that test in CI, with the real proxy, isn't built either.
 
-**The proxy will test its sandbox,** as on macOS, which isn't built. Before it reports that it's ready, it tries to open a file and to start a program. If any of that works, it exits, and no virtual machine starts.
+**A test of the sandbox by the proxy itself isn't built.** The plan has it, as on macOS. Before it reports that it's ready, it tries to open a file and to start a program. If any of that works, it exits, and no virtual machine starts.
 
 ### Supervisor
 
