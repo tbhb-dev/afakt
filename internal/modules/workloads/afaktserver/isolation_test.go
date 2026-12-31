@@ -86,18 +86,30 @@ func overTCP(t *testing.T) string {
 	return served.URL
 }
 
+// configOf is the configuration of a client of the server at address.
+func configOf(address string) sdk.Config {
+	var config sdk.Config
+
+	config.Address = address
+
+	return config
+}
+
 // report runs a worker with a stand-in VM until the server has saved its report.
 func report(t *testing.T, address, level string) {
 	t.Helper()
 
-	client, err := worker.New(sdk.Config{Address: address})
+	client, err := worker.New(configOf(address))
 	check(t, err)
 
 	state := t.TempDir()
 	computer := &measured{reports: atomic.Int32{}, answered: make(chan struct{})}
+
+	var reserve workloads.WorkerResources
+
 	module := afaktworker.New(afaktworker.Deps{
-		Name: "studio", Version: "test", Platform: "windows_amd64",
-		Reserve: workloads.WorkerResources{}, Log: slog.New(slog.DiscardHandler),
+		Name: "studio", Version: testVersion, Platform: "windows_amd64",
+		Reserve: reserve, Log: slog.New(slog.DiscardHandler),
 		Open: func(context.Context) (*app.Identity, error) {
 			return &app.Identity{
 				ID: workerID, Run: 1, Renew: nil, Close: func() error { return nil },
@@ -105,7 +117,11 @@ func report(t *testing.T, address, level string) {
 		},
 		Computer: computer, Hypervisor: standInVM{level}, Faults: silentFaults{},
 		Folders: local.Server{Folders: func(context.Context) (folders.Folders, error) {
-			return folders.Folders{State: state}, nil
+			var own folders.Folders
+
+			own.State = state
+
+			return own, nil
 		}},
 		Server: workerapi.New(client),
 	})
@@ -143,7 +159,7 @@ func afakt(
 	process.LookupEnv = func(string) (string, bool) { return "", false }
 
 	module, err := workloadsafakt.New(workloadsafakt.Deps{
-		Client:  func() (*sdk.Client, error) { return sdk.New(sdk.Config{Address: address}) },
+		Client:  func() (*sdk.Client, error) { return sdk.New(configOf(address)) },
 		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
 	})
 	if err != nil {
@@ -168,10 +184,19 @@ type notify struct {
 }
 
 func (n *notify) Write(data []byte) (int, error) {
-	written, err := n.Builder.Write(data)
+	n.Builder.Write(data) // It never fails.
 	n.then()
 
-	return written, err
+	return len(data), nil
+}
+
+// keep returns a notify that calls then after each write.
+func keep(then func()) *notify {
+	var kept notify
+
+	kept.then = then
+
+	return &kept
 }
 
 // Safety: a create or a run that can meet a worker with weaker isolation says so. A
@@ -188,7 +213,7 @@ func TestWeakerIsolationStated(t *testing.T) {
 
 			address := overTCP(t)
 			create := []string{"workload", "create", "--image", image}
-			before := &notify{then: func() {}}
+			before := keep(func() {})
 
 			// The server knows the level only from a report.
 			_, err := afakt(t.Context(), t, address, before, create...)
@@ -196,7 +221,7 @@ func TestWeakerIsolationStated(t *testing.T) {
 
 			report(t, address, test.level)
 
-			after := &notify{then: func() {}}
+			after := keep(func() {})
 
 			printed, err := afakt(t.Context(), t, address, after, create...)
 			check(t, err)
@@ -210,7 +235,7 @@ func TestWeakerIsolationStated(t *testing.T) {
 			ctx, interrupt := context.WithTimeout(t.Context(), time.Minute)
 			defer interrupt()
 
-			stderr := &notify{then: interrupt}
+			stderr := keep(interrupt)
 			if test.want == "" {
 				ctx, interrupt = context.WithTimeout(t.Context(), time.Second)
 				defer interrupt()

@@ -60,6 +60,7 @@ func newFakeServer() *fakeServer {
 	return &fakeServer{
 		createErr:   nil,
 		createEmpty: false,
+		warning:     "",
 		onCreate:    nil,
 		stdout:      "",
 		stderr:      "",

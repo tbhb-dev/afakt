@@ -37,6 +37,7 @@ const (
 	invalidRequest = "InvalidRequest"
 	project        = "project_01kc000000e008000000000001"
 	workerID       = "worker_01kc000000e008000000000004"
+	testVersion    = "test"
 	image          = "example.test/tools@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	// answerNow is less than a report's hold, so only a report that something
@@ -131,7 +132,7 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: objects{}, Project: project, Version: "test", Log: log,
+		Content: objects{}, Project: project, Version: testVersion, Log: log,
 	})
 	if err != nil {
 		panic(err)
@@ -249,7 +250,8 @@ func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportI
 	complete := true
 
 	return srv.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
-		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: "test",
+		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: testVersion,
+		IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
 			Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
 		},

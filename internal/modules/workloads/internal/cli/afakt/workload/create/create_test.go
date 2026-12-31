@@ -162,6 +162,7 @@ func TestRun(t *testing.T) {
 			Image: testImage, VCPUs: 2, Memory: "4GiB",
 			LLMProfile: testProfile, GitHubToken: testSecretName,
 			Command: []string{"/bin/agent", "--flag"}, Format: format, Out: &out,
+			ErrOut: io.Discard,
 		})
 		if err != nil {
 			t.Fatalf("%s: %v", format, err)
@@ -181,7 +182,7 @@ func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 func TestRunWeakerIsolation(t *testing.T) {
 	t.Parallel()
 
-	const id = "workload_0123456789abcdefghjkmnpqrs\n"
+	const printed = "workload_0123456789abcdefghjkmnpqrs\n"
 
 	var out, errOut strings.Builder
 
@@ -194,7 +195,7 @@ func TestRunWeakerIsolation(t *testing.T) {
 	request.Out, request.ErrOut = &out, &errOut
 
 	err := create.Run(t.Context(), server, request)
-	if err != nil || out.String() != id ||
+	if err != nil || out.String() != printed ||
 		!strings.HasPrefix(errOut.String(), "warning: weaker isolation (Hyper-V group): ") ||
 		!strings.Contains(errOut.String(), "every virtual machine") ||
 		!strings.Contains(errOut.String(), "any file on the computer") {
@@ -206,7 +207,7 @@ func TestRunWeakerIsolation(t *testing.T) {
 	request.ErrOut = brokenWriter{}
 
 	err = create.Run(t.Context(), server, request)
-	if !errors.Is(err, io.ErrClosedPipe) || out.String() != id {
+	if !errors.Is(err, io.ErrClosedPipe) || out.String() != printed {
 		t.Errorf("broken stderr: %v, out %q", err, out.String())
 	}
 }

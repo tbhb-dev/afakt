@@ -29,7 +29,7 @@ func (u unlisted) CreateWorkload(
 ) (workloads.CreatedWorkload, error) {
 	*u.created++
 
-	return workloads.CreatedWorkload{}, nil
+	return workloads.CreatedWorkload{WorkloadID: "", InstanceID: "", WeakerIsolation: ""}, nil
 }
 
 // Safety: a create that can't tell whether a worker has weaker isolation records

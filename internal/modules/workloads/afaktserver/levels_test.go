@@ -12,6 +12,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 )
 
 // Safety: after any reports in any order, a create states the weaker level exactly if
@@ -28,14 +29,14 @@ func TestLevelFollowsNewestReport(t *testing.T) {
 	module, _ := run(t, slog.New(slog.DiscardHandler))
 	runs, keys := int64(0), 0
 
-	rapid.Check(t, func(r *rapid.T) {
+	rapid.Check(t, func(trial *rapid.T) {
 		runs++
 
 		newest, levels := map[string]int{}, map[string]string{}
 		send := func(name string, sequence int, level string) {
 			var report workloads.Report
 
-			report.ID, report.Name, report.Version = workers[name], name, "test"
+			report.ID, report.Name, report.Version = workers[name], name, testVersion
 			report.OS, report.Architecture, report.Run = "windows", "amd64", runs
 			report.Sequence, report.IsolationLevel = sequence, level
 			report.NotReadyReason = "TakesNoLaunchesYet"
@@ -43,7 +44,7 @@ func TestLevelFollowsNewestReport(t *testing.T) {
 			// The wait for an answer isn't part of this, only the save before it.
 			_, err := module.Reports().Report(t.Context(), report)
 			if err != nil {
-				r.Fatal(err)
+				trial.Fatal(err)
 			}
 
 			if sequence > newest[name] {
@@ -53,27 +54,16 @@ func TestLevelFollowsNewestReport(t *testing.T) {
 		send("desktop", 1, "")
 		send("laptop", 1, "")
 
-		for step := range rapid.IntRange(1, 4).Draw(r, "reports") {
+		for step := range rapid.IntRange(1, 4).Draw(trial, "reports") {
 			send(
-				rapid.SampledFrom([]string{"desktop", "laptop"}).Draw(r, "worker"),
-				rapid.IntRange(1, 5).Draw(r, "sequence"),
-				rapid.SampledFrom([]string{"", workloads.HyperVGroup}).Draw(r, "level"),
+				rapid.SampledFrom([]string{"desktop", "laptop"}).Draw(trial, "worker"),
+				rapid.IntRange(1, 5).Draw(trial, "sequence"),
+				rapid.SampledFrom([]string{"", workloads.HyperVGroup}).Draw(trial, "level"),
 			)
 
-			var request workloads.CreateWorkloadRequest
-
 			keys++
-			request.TTL, request.RequestKey = time.Hour, strconv.Itoa(keys)
-			request.Spec.Type = "job"
-			request.Spec.Resources.VCPUs, request.Spec.Resources.Memory = 1, "1GiB"
-			request.Spec.Containers = []workloads.JobContainer{{
-				Name: "main", Command: nil, Image: image,
-			}}
 
-			_, got, err := module.CreateWorkload(t.Context(), request)
-			if err != nil {
-				r.Fatal(step, err)
-			}
+			got := statedLevel(t, trial, module, strconv.Itoa(keys))
 
 			want := levels["desktop"]
 			if want == "" {
@@ -81,8 +71,27 @@ func TestLevelFollowsNewestReport(t *testing.T) {
 			}
 
 			if got != want {
-				r.Fatalf("after report %d: level %q; want %q", step, got, want)
+				trial.Fatalf("after report %d: level %q; want %q", step, got, want)
 			}
 		}
 	})
+}
+
+// statedLevel creates a workload with key, and returns the level that the create states.
+func statedLevel(t *testing.T, trial *rapid.T, module *afaktserver.Module, key string) string {
+	t.Helper()
+
+	var request workloads.CreateWorkloadRequest
+
+	request.TTL, request.RequestKey = time.Hour, key
+	request.Spec.Type = "job"
+	request.Spec.Resources.VCPUs, request.Spec.Resources.Memory = 1, "1GiB"
+	request.Spec.Containers = []workloads.JobContainer{{Name: "main", Command: nil, Image: image}}
+
+	_, level, err := module.CreateWorkload(t.Context(), request)
+	if err != nil {
+		trial.Fatal(err)
+	}
+
+	return level
 }
