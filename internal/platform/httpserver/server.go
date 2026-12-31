@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package httpserver serves the routes of an HTTP mux on TCP addresses and a Unix socket.
-// Around every request, it refuses callers that it doesn't know, limits the body, and
-// recovers from a panic, so that no handler has to remember a check. Its errors are
-// application/problem+json documents.
+// Package httpserver serves the routes of an HTTP mux on TCP addresses and a Unix socket,
+// with TLS on the addresses if asked. Around every request, it refuses callers that it
+// doesn't know, limits the body, and recovers from a panic, so that no handler has to
+// remember a check. Its errors are application/problem+json documents.
 package httpserver
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -44,6 +45,7 @@ var (
 	errNotOpened = errors.New("the server has no listeners: start it, and run it once")
 	errNoRoute   = errors.New("no route has the pattern")
 	errTwoKinds  = errors.New("both Uncounted and WhileDraining have the pattern")
+	errSocketTLS = errors.New("a server with TLS has no Unix socket")
 )
 
 // Options says where a server listens, and what it does around its routes. A route is named
@@ -61,8 +63,23 @@ type Options struct {
 	// "choose another with --port". Empty means no advice.
 	PortAdvice string //exhaustruct:optional
 
-	// Caller says who makes a request. Nil means SocketUser.
-	Caller func(*http.Request) (Caller, bool) //exhaustruct:optional
+	// TLS makes each of Addresses speak TLS and nothing else: TLS 1.3 at least, without
+	// session tickets, and only HTTP/2. The server sets these in a copy, whatever the
+	// configuration says. It leaves ClientAuth alone, so a configuration can ask for a
+	// certificate and leave the judgment to Caller. Nil means no TLS. Start fails on Socket
+	// together with TLS.
+	TLS *tls.Config //exhaustruct:optional
+	// MaxUnproven is the most connections that can be open at a time on which no request has
+	// passed Caller yet. Such a connection ends after 10 seconds, whatever it sends. The next
+	// one waits to be accepted. Zero means no limit.
+	MaxUnproven int //exhaustruct:optional
+
+	// Caller says who makes a request, and runs for each one, with Pattern set to the route
+	// that the mux would take. A nil error means a known caller. A refusal is a
+	// problemdetails.Error with its status and code, and any other error is a failure of the
+	// server. A refusal ends a connection of a server with TLS or MaxUnproven only if no
+	// request on it has passed yet. Nil means SocketUser.
+	Caller func(*http.Request) (Caller, error) //exhaustruct:optional
 	// Open has the routes that anybody can call. They don't count in Requests, so that
 	// strangers can't keep the server from ending.
 	Open []string //exhaustruct:optional
@@ -103,6 +120,8 @@ type Server struct {
 	problems problemdetails.Errors
 	requests *Requests
 	gate     *gate
+	tls      *tls.Config   // A copy of the options', or nil.
+	places   chan struct{} // Of MaxUnproven, or nil.
 
 	mu        sync.Mutex
 	started   bool
@@ -134,6 +153,14 @@ func New(log *slog.Logger, mux *http.ServeMux, opts Options) *Server {
 	server.problems = problemdetails.Errors{Log: log}
 	server.requests, server.gate = requests, newGate()
 
+	if opts.TLS != nil {
+		server.tls = secured(opts.TLS)
+	}
+
+	if opts.MaxUnproven > 0 {
+		server.places = make(chan struct{}, opts.MaxUnproven)
+	}
+
 	return server
 }
 
@@ -147,6 +174,8 @@ func (s *Server) Start(ctx context.Context) error {
 		return errStarted
 	case s.opts.Socket == "" && len(s.opts.Addresses) == 0:
 		return errNowhere
+	case s.opts.Socket != "" && s.tls != nil:
+		return errSocketTLS
 	}
 
 	err := s.checkPatterns()
@@ -193,7 +222,9 @@ func (s *Server) Run(ctx context.Context) error {
 
 	done := make(chan error, len(listeners))
 	for _, listener := range listeners {
-		go func() { done <- srv.Serve(listener) }()
+		guarded := s.guard(listener)
+
+		go func() { done <- srv.Serve(guarded) }()
 
 		s.log.InfoContext(ctx, "listening", "address", listener.Addr().String())
 	}
@@ -228,9 +259,20 @@ func (s *Server) Run(ctx context.Context) error {
 func (s *Server) httpServer(requests context.Context) *http.Server {
 	srv := new(http.Server)
 	srv.Handler = http.HandlerFunc(s.serve)
-	srv.ConnContext, srv.HTTP2 = withSocketUser, s.opts.HTTP2
+	srv.ConnContext, srv.HTTP2 = connContext, s.opts.HTTP2
+	srv.ErrorLog = slog.NewLogLogger(s.log.Handler(), slog.LevelWarn)
 
-	if s.opts.UnencryptedHTTP2 {
+	switch {
+	case s.tls != nil:
+		// Only HTTP/2, so a client that agrees on nothing in the handshake gets no answer.
+		var protocols http.Protocols
+
+		protocols.SetHTTP2(true)
+		srv.Protocols = &protocols
+		srv.ErrorLog = slog.NewLogLogger(
+			reports{Handler: s.log.Handler(), log: s.log}, slog.LevelWarn,
+		)
+	case s.opts.UnencryptedHTTP2:
 		var protocols http.Protocols
 
 		protocols.SetHTTP1(true)
@@ -241,7 +283,6 @@ func (s *Server) httpServer(requests context.Context) *http.Server {
 	srv.BaseContext = func(net.Listener) context.Context {
 		return context.WithValue(requests, stoppingKey{}, s.gate.stopping())
 	}
-	srv.ErrorLog = slog.NewLogLogger(s.log.Handler(), slog.LevelWarn)
 	srv.ReadHeaderTimeout, srv.ReadTimeout = s.opts.HeaderTimeout, s.opts.ReadTimeout
 	srv.WriteTimeout, srv.IdleTimeout = s.opts.WriteTimeout, s.opts.IdleTimeout
 	// Otherwise net/http answers OPTIONS * before anybody checks the caller.
@@ -307,13 +348,11 @@ func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
 func (s *Server) route(response *answer, writer http.ResponseWriter, request *http.Request) {
 	// The mux says which route it would take, and no handler of it runs yet.
 	handler, pattern := s.mux.Handler(request)
-	caller, known := s.opts.Caller(request)
+	request.Pattern = pattern // Each route has its own proof.
 	open := slices.Contains(s.opts.Open, pattern)
 
-	if !known && !open {
-		s.refuse(response, request, problemdetails.New(http.StatusForbidden, "NotAllowed",
-			"this is served only on the server's Unix socket, to its own user"))
-
+	caller, admitted := s.check(response, request, open)
+	if !admitted {
 		return
 	}
 
@@ -333,8 +372,8 @@ func (s *Server) route(response *answer, writer http.ResponseWriter, request *ht
 	}
 
 	ctx := request.Context()
-	if known {
-		ctx = context.WithValue(ctx, callerKey{}, caller)
+	if caller != nil {
+		ctx = context.WithValue(ctx, callerKey{}, *caller)
 	}
 
 	request = request.WithContext(ctx) // A copy, whose body can change.
@@ -347,6 +386,29 @@ func (s *Server) route(response *answer, writer http.ResponseWriter, request *ht
 	}
 
 	s.mux.ServeHTTP(response, request)
+}
+
+// check asks Caller about a request. It returns the caller, or nil for a stranger on an open
+// route, and false once it has refused the request.
+func (s *Server) check(response *answer, request *http.Request, open bool) (*Caller, bool) {
+	caller, err := s.opts.Caller(request)
+
+	switch {
+	case err == nil:
+		if kept := visitOf(request.Context()); kept != nil {
+			kept.prove()
+		}
+
+		return &caller, true
+	case open:
+		return nil, true
+	default:
+		// Unlike refuse, this logs a failure of the server, such as an error without a status.
+		closeUnproven(response, request)
+		s.problems.Response(response, request, err)
+
+		return nil, false
+	}
 }
 
 // limit gives a request the limits of the route with pattern: it takes off the time limit of
@@ -389,8 +451,7 @@ func errStopping() error {
 // refuse answers a request that no handler gets. It logs nothing, because none of these is a
 // failure of the server.
 func (s *Server) refuse(writer http.ResponseWriter, request *http.Request, err error) {
-	// Without this, net/http reads the body before it sends the answer.
-	writer.Header().Set("Connection", "close")
+	closeUnproven(writer, request)
 	s.problems.Request(writer, request, err)
 }
 

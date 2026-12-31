@@ -10,11 +10,17 @@ import (
 	"os"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
-// Caller is who makes a request, as far as the server knows.
+// Caller is who makes a request, as far as the server knows. It doesn't say how the proof
+// went.
 type Caller struct {
-	UID int // The user of the program at the other end of a Unix socket.
+	UID int //exhaustruct:optional // The user of the program at the other end of a Unix socket.
+	// ID is what the caller proved to be, such as a worker's ID, or empty.
+	ID string //exhaustruct:optional
+	// Instance is the number of a workload's instance, from 1 up, or 0 for another caller.
+	Instance int64 //exhaustruct:optional
 }
 
 type (
@@ -32,10 +38,14 @@ func CallerFrom(ctx context.Context) (Caller, bool) {
 
 // SocketUser knows one caller: the server's own user, at the other end of a Unix socket of a
 // Server. It doesn't know a caller over TCP.
-func SocketUser(request *http.Request) (Caller, bool) {
+func SocketUser(request *http.Request) (Caller, error) {
 	caller, known := request.Context().Value(socketUserKey{}).(Caller)
+	if !known {
+		return caller, problemdetails.New(http.StatusForbidden, "NotAllowed",
+			"this is served only on the server's Unix socket, to its own user")
+	}
 
-	return caller, known
+	return caller, nil
 }
 
 // withSocketUser marks the context of a connection's requests when the server's own user is
