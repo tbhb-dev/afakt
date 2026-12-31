@@ -42,6 +42,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
@@ -636,17 +637,6 @@ func (m *restartMachine) turnOff() {
 	}
 }
 
-type restartDriver struct {
-	hypervisor.None
-
-	machine *restartMachine
-}
-
-//nolint:ireturn // The fixture implements the VM provider's driver contract.
-func (d restartDriver) Start(context.Context, workloads.Machine) (hypervisor.VM, error) {
-	return d.machine, nil
-}
-
 type restartGuest struct {
 	*testGuest
 
@@ -703,7 +693,7 @@ func runRestartSupervisor() error {
 	}
 
 	return vmprovider.Serve(supervise, func(string) hypervisor.Driver {
-		return restartDriver{None: hypervisor.None{}, machine: machine}
+		return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
 	})
 }
 

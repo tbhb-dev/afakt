@@ -61,6 +61,7 @@ go_test(
         "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/handover",
         "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest",
         "//internal/modules/workloads/internal/osdrivers/proxyproc",
         "//internal/modules/workloads/internal/store",
         "//internal/modules/workloads/internal/store/storetest",
