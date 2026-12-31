@@ -94,7 +94,7 @@ func standingAnswer(
 
 	receipt.LLMProfile = profile.LLMProfile
 	if workload.TTL > 0 {
-		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL)
+		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL).UTC()
 	}
 
 	answer.Receipt = receipt
