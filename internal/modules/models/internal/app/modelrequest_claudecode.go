@@ -73,6 +73,13 @@ func finalRefusal(status int, code, message string) *RefusalError {
 	return &RefusalError{status, code, message, nil, true}
 }
 
+// NewCallerRefusal is the refusal of a request whose caller the server doesn't
+// accept, before it reaches the gateway. A 403 is final, so the harness doesn't try
+// again.
+func NewCallerRefusal(status int, code, message string) *RefusalError {
+	return &RefusalError{status, code, message, nil, status == http.StatusForbidden}
+}
+
 // Error returns the code and the message.
 func (r *RefusalError) Error() string { return r.Code + ": " + r.message }
 
@@ -85,6 +92,8 @@ func (r *RefusalError) Write(writer http.ResponseWriter) {
 	kind := "invalid_request_error"
 
 	switch r.Status {
+	case http.StatusUnauthorized:
+		kind = "authentication_error"
 	case http.StatusForbidden:
 		kind = "permission_error"
 	case http.StatusRequestEntityTooLarge:
