@@ -610,7 +610,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 
 	module, err := New(Deps{
 		Handover: &sent, Ready: readyWriter, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
-		Guest: hostEnd, Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
+		Guest: hostEnd, Control: controlEnd, Outside: w.outside, Roots: roots.pool(), Shield: nil,
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)
