@@ -23,6 +23,7 @@ _FOLDERS = [
     "worker/v1",
     "workers/v1",
     "workload/v1",
+    "workloadproxy/v1",
     "workloads/v1",
 ]
 

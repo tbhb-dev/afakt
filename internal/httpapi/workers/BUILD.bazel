@@ -59,7 +59,6 @@ go_test(
         "//internal/modules/workloads/afaktserver",
         "//internal/platform/database/sqlite",
         "//internal/platform/httpserver",
-        "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/problemdetails",
         "//internal/platform/testutil/apitest",
         "//internal/platform/testutil/sqlitetest",

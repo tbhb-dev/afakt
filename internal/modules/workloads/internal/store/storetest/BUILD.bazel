@@ -37,6 +37,7 @@ go_library(
         "preparation.go",
         "refusals.go",
         "removal.go",
+        "requests.go",
         "scheduling.go",
         "server.go",
         "stale.go",
