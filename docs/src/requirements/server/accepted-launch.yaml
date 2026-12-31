@@ -3,11 +3,11 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01mam9vhtye2990fcx1m36sp9c
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
   when: the server accepts a new task, or a message that starts a conversation's first launch
   system: server
-  shall: answer with the IDs of the agent and its launch, and from then on show the state of both
+  shall: return the task or conversation and the launch ID, then show the agent's state in `status.agent` and the launch's state through the routes under that task or conversation
 x-afakt-reason: Without a record, a lost agent looks like one that nobody asked for.
 x-afakt-relations:
   derived-from:
@@ -17,7 +17,7 @@ x-afakt-verification:
   server-ends:
     method: test
     level: whole
-    shows: The server ends right after its answer. After a restart, a client that asks for either ID gets its state.
+    shows: The server ends right after its answer. After a restart, the client finds the agent's state and ID in `status.agent` of the task or conversation. The launch route under that task or conversation returns the launch with the ID from the answer and the same agent ID for attribution.
   before-the-worker:
     method: test
     level: part
