@@ -138,7 +138,11 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 		),
 		answerOf(t, func() (*http.Response, error) { return client.StartContainer(ctx) }),
 		answerOf(t, func() (*http.Response, error) {
-			return client.SendInputWithBody(ctx, "application/octet-stream", strings.NewReader("hi"))
+			return client.SendInputWithBody(
+				ctx,
+				"application/octet-stream",
+				strings.NewReader("hi"),
+			)
 		}),
 		answerOf(t, func() (*http.Response, error) {
 			return client.SignalContainer(ctx, api.Signal{Signal: api.SignalSignalINT})

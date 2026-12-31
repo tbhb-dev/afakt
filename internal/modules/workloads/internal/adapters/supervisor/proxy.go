@@ -99,6 +99,7 @@ func (p *proxyProcess) run(ctx context.Context, command proxyproc.Command, start
 	started <- nil
 
 	proxy.Wait()
+
 	p.overMemory, _ = limit.Close()
 }
 
@@ -128,7 +129,11 @@ func startProxy(
 }
 
 func launchProxy(
-	ctx context.Context, path string, log io.Writer, links *proxyproc.Links, document handover.Document,
+	ctx context.Context,
+	path string,
+	log io.Writer,
+	links *proxyproc.Links,
+	document handover.Document,
 ) (*proxyProcess, error) {
 	fromSupervisor, toChild, err := os.Pipe()
 	if err != nil {

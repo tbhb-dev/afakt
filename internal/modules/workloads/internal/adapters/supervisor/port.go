@@ -70,21 +70,21 @@ func (p *guestPort) accept() (*os.File, error) {
 	return descriptor, nil
 }
 
-// pass sends first to the workload proxy over to, and then each further connection until the port closes. It closes
-// to, which tells the proxy that no more come.
-func (p *guestPort) pass(first *os.File, to net.Conn) {
+// pass sends first to the workload proxy over proxy, and then each further connection until the port closes. It closes
+// proxy, which tells the proxy that no more come.
+func (p *guestPort) pass(first *os.File, proxy net.Conn) {
 	// A proxy that takes no more doesn't hold up the port's close.
 	p.passing.Go(func() {
 		<-p.over
 
-		_ = to.SetReadDeadline(time.Now().Add(lastTry))
+		_ = proxy.SetReadDeadline(time.Now().Add(lastTry))
 	})
 
 	p.passing.Go(func() {
-		defer func() { _ = to.Close() }()
+		defer func() { _ = proxy.Close() }()
 
 		for guest := first; guest != nil; {
-			err := sockets.Pass(to, guest)
+			err := sockets.Pass(proxy, guest)
 			_ = guest.Close()
 
 			if err != nil {

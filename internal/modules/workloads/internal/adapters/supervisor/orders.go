@@ -122,19 +122,20 @@ func lost(ctx context.Context, err error) error {
 // sending sends one order.
 type sending func(context.Context) (*http.Response, error)
 
+// noLimit is for an order that may take as long as the workload runs.
+const noLimit time.Duration = 0
+
 // give gives the proxy one order, within limit, and reads its answer. into is nil for an order whose answer has no
 // body.
 func (o *orders) give(ctx context.Context, limit time.Duration, into any, send sending) error {
-	ctx, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
+	if limit != noLimit {
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
+	}
 
 	response, err := send(ctx)
-
-	return o.answered(ctx, response, err, into)
-}
-
-// answered reads the answer to an order that was sent.
-func (o *orders) answered(ctx context.Context, response *http.Response, err error, into any) error {
 	if err != nil || response == nil {
 		return lost(ctx, err)
 	}
@@ -236,9 +237,19 @@ func (o *orders) create(ctx context.Context, container workloads.GuestContainer)
 // order is a container as the API has it. It has no terminal.
 func order(container workloads.GuestContainer) api.Container {
 	made := api.Container{
-		Name: container.Name, Disk: container.Disk, Digest: container.Digest, User: container.User,
-		ExecLandlock: api.ContainerExecLandlock(container.Security.Exec), MainLandlock: nil,
-		Names: nil, Args: nil, Env: nil, ImageEnv: nil, WorkingDir: nil, CaCertificate: nil, Stdin: nil,
+		Name:          container.Name,
+		Disk:          container.Disk,
+		Digest:        container.Digest,
+		User:          container.User,
+		ExecLandlock:  api.ContainerExecLandlock(container.Security.Exec),
+		MainLandlock:  nil,
+		Names:         nil,
+		Args:          nil,
+		Env:           nil,
+		ImageEnv:      nil,
+		WorkingDir:    nil,
+		CaCertificate: nil,
+		Stdin:         nil,
 	}
 
 	if container.Stdin {
@@ -278,9 +289,9 @@ func (o *orders) start(ctx context.Context) error {
 // input gives the main process its whole standard input, and then the end of it. It has no limit of its own, because
 // a command may read its input for as long as it runs.
 func (o *orders) input(ctx context.Context, data []byte) error {
-	response, err := o.client.SendInputWithBody(ctx, "application/octet-stream", bytes.NewReader(data))
-
-	return o.answered(ctx, response, err, nil)
+	return o.give(ctx, noLimit, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.SendInputWithBody(ctx, "application/octet-stream", bytes.NewReader(data))
+	})
 }
 
 func (o *orders) signal(ctx context.Context, signal string) error {

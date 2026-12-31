@@ -432,7 +432,7 @@ func (w *world) createAndStart(t *testing.T) {
 			Args: new([]string{"true"}), ExecLandlock: api.ContainerExecLandlockNone,
 			MainLandlock: new(api.ContainerMainLandlockLaunch), Names: nil,
 			Env: new([]string{"A=b"}), ImageEnv: nil, WorkingDir: new("/workspace"),
-			CaCertificate: &w.certificate,
+			CaCertificate: &w.certificate, Stdin: nil,
 		})
 	})
 	started := sent(
@@ -671,7 +671,7 @@ func createHeld(t *testing.T, around *world) {
 			Name: "held", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
 			Args: new([]string{"sleep"}), ExecLandlock: api.ContainerExecLandlockNone,
 			MainLandlock: new(api.ContainerMainLandlockLaunch), WorkingDir: new("/workspace"),
-			Env: nil, ImageEnv: nil, CaCertificate: nil, Names: nil,
+			Env: nil, ImageEnv: nil, CaCertificate: nil, Names: nil, Stdin: nil,
 		})
 	})
 	started := sent(

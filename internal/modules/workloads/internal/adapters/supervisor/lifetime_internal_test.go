@@ -238,17 +238,11 @@ func runFixtureParent() error {
 		return err
 	}
 
-	accepted, err := listener.Accept()
+	socket, accepted, err := acceptGuest(listener)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = accepted.Close() }()
-
-	socket, err := proxyproc.GuestFile(accepted)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = socket.Close() }()
+	defer func() { _ = errors.Join(socket.Close(), accepted.Close()) }()
 
 	links, guests, control, err := proxyproc.NewLinks()
 	if err != nil {
@@ -276,6 +270,21 @@ func runFixtureParent() error {
 	return err
 }
 
+// acceptGuest takes one connection of listener, and a descriptor of it for the proxy.
+func acceptGuest(listener net.Listener) (*os.File, net.Conn, error) {
+	accepted, err := listener.Accept()
+	if err != nil {
+		return nil, nil, fmt.Errorf("accept the guest: %w", err)
+	}
+
+	socket, err := proxyproc.GuestFile(accepted)
+	if err != nil {
+		return nil, nil, errors.Join(err, accepted.Close())
+	}
+
+	return socket, accepted, nil
+}
+
 // startFixtureProxy starts the built proxy, which writes to this program's standard output, and hands it document.
 // In the mode with the control socket alone, nothing else ties its life to this program's.
 func startFixtureProxy(
@@ -294,12 +303,12 @@ func startFixtureProxy(
 
 	input, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open the proxy's input: %w", err)
 	}
 
 	err = cmd.Start()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("start the proxy: %w", err)
 	}
 
 	if tied {

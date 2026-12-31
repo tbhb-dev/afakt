@@ -69,7 +69,7 @@ func (l *Links) Close() error {
 
 // Start starts the proxy, which ctx's end kills.
 func Start(ctx context.Context, command Command) (*Proxy, error) {
-	cmd := exec.CommandContext(ctx, command.Path)
+	cmd := program(ctx, command.Path)
 	cmd.Env = []string{}
 	cmd.Stdin, cmd.Stderr = command.Input, command.Log
 	command.Links.Attach(cmd)
@@ -82,6 +82,9 @@ func Start(ctx context.Context, command Command) (*Proxy, error) {
 
 	return &Proxy{Process: cmd.Process, wait: func() { _ = cmd.Wait() }}, nil
 }
+
+// program is the command that runs the proxy's program at path, which the supervisor's caller names.
+func program(ctx context.Context, path string) *exec.Cmd { return exec.CommandContext(ctx, path) }
 
 // socketPair returns the supervisor's connection and the descriptor for the proxy.
 func socketPair() (net.Conn, *os.File, error) {

@@ -175,7 +175,10 @@ func (h *Handler) StartContainer(writer http.ResponseWriter, request *http.Reque
 
 // SendInput gives the main process its input. A body that breaks off gets no end.
 func (h *Handler) SendInput(writer http.ResponseWriter, request *http.Request) {
-	done(writer, h.containers.Input(request.Context(), http.MaxBytesReader(writer, request.Body, maxOrder)))
+	done(
+		writer,
+		h.containers.Input(request.Context(), http.MaxBytesReader(writer, request.Body, maxOrder)),
+	)
 }
 
 // SignalContainer sends the main container a signal.

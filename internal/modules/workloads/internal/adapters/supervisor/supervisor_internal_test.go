@@ -359,9 +359,9 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 
 	return ctx, &world{
 		t: t, dir: dir, supervisor: Supervisor{Proxy: proxy(t, dir), Stderr: log},
-		guest: newTestGuest(),
-		host:  host,
-		peer:  peer,
+		guest:  newTestGuest(),
+		host:   host,
+		peer:   peer,
 		dialed: nil, stray: false, silent: false,
 	}
 }

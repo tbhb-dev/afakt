@@ -47,6 +47,7 @@ func startedApart(t *testing.T, stdin string) (int, string, string) {
 	var out, errs bytes.Buffer
 
 	cmd := exec.CommandContext(t.Context(), self) //nolint:gosec // This test's own binary.
+
 	cmd.Env = append(os.Environ(), apart+"=1")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(stdin), &out, &errs
 
@@ -62,7 +63,9 @@ func startedApart(t *testing.T, stdin string) (int, string, string) {
 	}
 
 	err = cmd.Run()
-	if exit := new(exec.ExitError); errors.As(err, &exit) {
+	exit := new(exec.ExitError)
+
+	if errors.As(err, &exit) {
 		return exit.ExitCode(), out.String(), errs.String()
 	}
 
