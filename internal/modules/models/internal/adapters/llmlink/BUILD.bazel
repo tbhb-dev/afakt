@@ -11,6 +11,7 @@ go_library(
     name = "llmlink",
     srcs = [
         "client.go",
+        "connect.go",
         "doc.go",
         "handler.go",
         "report.go",
