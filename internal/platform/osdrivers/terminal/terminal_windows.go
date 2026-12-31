@@ -102,7 +102,7 @@ func (i input) drop() error {
 }
 
 // first gets the first event with call, and returns the UTF-16 unit and the repeat count
-// of a key press, or zeros for any other event.
+// of a key press or a release of Alt, or zeros for any other event.
 func (i input) first(
 	call func(console.Handle, *console.InputRecord, uint32, *uint32) error,
 ) (rune, uint16, error) {
@@ -121,7 +121,10 @@ func (i input) first(
 	}
 
 	key := record.KeyEvent()
-	if record.EventType != console.KEY_EVENT || !key.KeyDown {
+	// A character that no key of the layout has, such as one of a paste, can come with
+	// the release of Alt, as after Alt and its number on the number pad.
+	released := !key.KeyDown && key.VirtualKeyCode != windows.VK_MENU
+	if record.EventType != console.KEY_EVENT || released {
 		return 0, 0, nil
 	}
 
