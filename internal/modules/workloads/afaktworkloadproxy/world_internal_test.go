@@ -691,7 +691,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 
 	module, err := New(Deps{
 		Handover: &sent, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
-		Guest: hostEnd, Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
+		Guests: only(hostEnd), Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)
@@ -720,19 +720,28 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	module.RegisterModels(model)
 	module.programs = func(*guestclient.Session) connections.Programs { return w.programs }
 
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: module.Containers()})
-	if err != nil || orders == nil {
+	err = module.RegisterSupervisor(serveOrders)
+	if err != nil {
 		t.Fatal(err)
 
 		return
 	}
 
-	routes := http.NewServeMux()
-	orders.RegisterHTTP(routes)
-	module.RegisterSupervisor(routes)
-
 	w.serve(module, guestEnd, guestIdentity)
 	w.supervise()
+}
+
+// serveOrders serves the supervisor's orders on the containers in the guest.
+func serveOrders(containers workloads.GuestContainers) (http.Handler, error) {
+	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers})
+	if err != nil {
+		return nil, err
+	}
+
+	routes := http.NewServeMux()
+	orders.RegisterHTTP(routes)
+
+	return routes, nil
 }
 
 // supervise connects as the supervisor, and reads the first message.
@@ -928,3 +937,32 @@ func (w *world) get(client *http.Client, url, host string) (int, http.Header, st
 
 	return response.StatusCode, response.Header, string(body)
 }
+
+// single is a port that the guest connects to once.
+type single struct{ conn chan net.Conn }
+
+// only is a port with the one connection conn, after which no more come.
+func only(conn net.Conn) net.Listener {
+	if conn == nil {
+		panic("no connection") // nilaway doesn't know that socketPair never returns nil.
+	}
+
+	port := single{conn: make(chan net.Conn, 1)}
+
+	port.conn <- conn
+
+	close(port.conn)
+
+	return port
+}
+
+func (s single) Accept() (net.Conn, error) {
+	if conn, open := <-s.conn; open {
+		return conn, nil
+	}
+
+	return nil, net.ErrClosed
+}
+
+func (single) Close() error   { return nil }
+func (single) Addr() net.Addr { return &net.UnixAddr{Name: "guest", Net: "unix"} }

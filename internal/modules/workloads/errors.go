@@ -107,6 +107,26 @@ const ErrOutputOffset Error = "output-offset-past-end"
 // ErrWorkerNotFound means that no worker has this name or ID, or that somebody removed it.
 var ErrWorkerNotFound = errors.New("worker not found")
 
+// ErrWorkerTokenNotFound means that no worker token has this ID.
+var ErrWorkerTokenNotFound = errors.New("worker token not found")
+
+// ErrWorkerTokenRefused means that nobody can join with this token: it has
+// ended, somebody has deleted it, or there never was one.
+var ErrWorkerTokenRefused = errors.New("worker token refused")
+
+// ErrWorkerTokenUsed means that a worker has joined with the token already.
+var ErrWorkerTokenUsed = errors.New("worker token used")
+
+// WorkerTokenUsedError says which token somebody has used.
+type WorkerTokenUsedError struct{ TokenID string }
+
+func (e *WorkerTokenUsedError) Error() string {
+	return fmt.Sprintf("%s: %s", ErrWorkerTokenUsed, e.TokenID)
+}
+
+// Unwrap makes the error an [ErrWorkerTokenUsed].
+func (e *WorkerTokenUsedError) Unwrap() error { return ErrWorkerTokenUsed }
+
 // ErrStale means that the worker with this ID isn't at this revision.
 var ErrStale = errors.New("worker changed")
 
@@ -176,3 +196,16 @@ func (e PreparationError) Error() string { return e.Reason + ": " + e.Cause.Erro
 
 // Unwrap returns what went wrong.
 func (e PreparationError) Unwrap() error { return e.Cause }
+
+// The errors of the server's answers about the tokens of an instance.
+var (
+	// ErrRunSuperseded means that a newer run of this worker has reported.
+	ErrRunSuperseded = errors.New("a newer run of the worker has reported")
+	// ErrInstanceEnded means that an instance that this worker had claimed has
+	// ended, so the worker has to end its machine. It's also the cause of a
+	// request's context that ended with its instance.
+	ErrInstanceEnded = errors.New("the instance has ended")
+	// ErrInstanceNotCurrent means that a workload and a number name no instance
+	// whose tokens still count.
+	ErrInstanceNotCurrent = errors.New("this isn't the workload's current instance")
+)

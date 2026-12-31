@@ -278,8 +278,8 @@ func TestASandboxThatCantBeApplied(t *testing.T) {
 func TestReachable(t *testing.T) {
 	t.Parallel()
 
-	own := []netip.Prefix{netip.MustParsePrefix("192.168.1.7/24")}
-	far, near := netip.MustParseAddr("192.168.1.1"), netip.MustParseAddr("192.168.1.7")
+	own := []netip.Prefix{netip.MustParsePrefix("203.0.113.7/24")}
+	far, near := netip.MustParseAddr("203.0.113.1"), netip.MustParseAddr("203.0.113.7")
 	loopback := netip.MustParseAddr("127.0.0.1")
 
 	kept, err := Reachable([]netip.Addr{loopback, far, near}, own)

@@ -4,6 +4,7 @@ addopts
 adjtimex
 adrs
 afakt
+afaktdistrib
 afaktup
 afenc
 afixture
@@ -641,6 +642,7 @@ rylignore
 saddr
 sandboxed
 sarif
+schtasks
 sctp
 Sddl
 sdists

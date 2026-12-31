@@ -35,9 +35,9 @@ func document() handover.Document {
 		Credentials: []handover.Credential{
 			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
 		},
-		AllowPrivate: []netip.AddrPort{netip.MustParseAddrPort("10.0.0.1:80")},
-		NameServers:  []netip.Addr{netip.MustParseAddr("192.168.1.1")},
-		Networks:     []netip.Prefix{netip.MustParsePrefix("192.168.1.7/24")},
+		AllowPrivate: []netip.AddrPort{netip.MustParseAddrPort("192.0.2.1:80")},
+		NameServers:  []netip.Addr{netip.MustParseAddr("198.51.100.1")},
+		Networks:     []netip.Prefix{netip.MustParsePrefix("203.0.113.7/24")},
 	}
 }
 
@@ -115,7 +115,7 @@ func TestDecodeRefuses(t *testing.T) {
 		"an unknown member":  strings.Replace(good.String(), `{`, `{"`+madeUp+`":1,`, 1),
 		"no workload":        strings.Replace(good.String(), `"wl_1"`, `""`, 1),
 		// Without the host's networks, the workload could reach the host.
-		"no networks": strings.Replace(good.String(), `["192.168.1.7/24"]`, `[]`, 1),
+		"no networks": strings.Replace(good.String(), `["203.0.113.7/24"]`, `[]`, 1),
 		"no token":    strings.Replace(good.String(), `"`+madeUp+`"`, `""`, 1),
 		"cut off":     good.String()[:len(good.String())/2],
 	} {

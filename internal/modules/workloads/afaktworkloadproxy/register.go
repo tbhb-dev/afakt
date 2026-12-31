@@ -9,8 +9,8 @@ import (
 	"maps"
 	"net"
 	"net/http"
-	"os"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -19,11 +19,20 @@ import (
 // [Module.Hosts]. Call it before Run.
 func (m *Module) RegisterModels(models connections.Models) { m.models = models }
 
-// Containers returns what the supervisor's orders work on.
-func (m *Module) Containers() *Containers { return m.containers }
+// RegisterSupervisor gives the proxy what serves the supervisor's orders: the handler that serve makes for the
+// containers in the guest. Call it before Run.
+func (m *Module) RegisterSupervisor(
+	serve func(workloads.GuestContainers) (http.Handler, error),
+) error {
+	handler, err := serve(m.containers)
+	if err != nil {
+		return err
+	}
 
-// RegisterSupervisor gives the proxy what serves the supervisor's orders from [Module.Containers]. Call it before Run.
-func (m *Module) RegisterSupervisor(handler http.Handler) { m.supervisor = handler }
+	m.supervisor = handler
+
+	return nil
+}
 
 // Hosts returns the hosts that get a credential, each with what answers its requests. The model proxy of the module
 // models serves them.
@@ -32,8 +41,7 @@ func (m *Module) Hosts() map[string]http.Handler { return maps.Clone(m.brokered)
 // Workload returns what the module models needs from the handover: the workload's ID, its model profile, and what
 // opens a connection to the server's socket. That refuses a socket that another user listens on.
 func (m *Module) Workload() (string, string, func(context.Context) (net.Conn, error)) {
-	// Read the user now: the sandbox refuses the call later.
-	socket, user := m.document.ServerSocket, os.Geteuid()
+	socket := m.document.ServerSocket
 
 	return m.document.WorkloadID, m.document.LLMProfile, func(ctx context.Context) (net.Conn, error) {
 		conn, err := sockets.Dial(ctx, socket)
@@ -41,7 +49,7 @@ func (m *Module) Workload() (string, string, func(context.Context) (net.Conn, er
 			return nil, fmt.Errorf("connect to the model link: %w", err)
 		}
 
-		err = sockets.CheckPeer(conn, user, sockets.Peer)
+		err = m.checkPeer(conn)
 		if err != nil {
 			_ = conn.Close()
 

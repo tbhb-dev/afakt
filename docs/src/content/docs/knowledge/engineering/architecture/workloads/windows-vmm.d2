@@ -24,16 +24,16 @@ account: Own account {
 }
 
 worker -> supervisor: control socket
-supervisor -> sandbox.proxy: "sockets, messages\n(awaits Windows trial)" {
+supervisor -> sandbox.proxy: "sockets, messages\n(planned)" {
   style.stroke-dash: 4
 }
-sandbox.proxy -> supervisor: "messages\n(awaits Windows trial)" {
+sandbox.proxy -> supervisor: "messages\n(planned)" {
   style.stroke-dash: 4
 }
-sandbox.proxy -> internet: "requests, TCP and UDP\n(awaits Windows trial)" {
+sandbox.proxy -> internet: "requests, TCP and UDP\n(planned)" {
   style.stroke-dash: 4
 }
-sandbox.proxy -> server: "model requests, HTTP/2\n(awaits Windows trial)" {
+sandbox.proxy -> server: "model requests, HTTP/2\n(planned)" {
   style.stroke-dash: 4
 }
 supervisor -> service: verb, workload ID

@@ -5,7 +5,6 @@ package vendortool_test
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,32 +17,22 @@ import (
 )
 
 const (
-	modeEnv     = "AFAKT_VENDORTOOL_TEST_MODE"
-	sleepMode   = "sleep"
-	recordMode  = 0o600
 	waitLimit   = 5 * time.Second
 	pollPause   = 10 * time.Millisecond
+	heldFor     = 200 * time.Millisecond // As an ending program holds a file.
 	processFile = "process"
 )
 
-func TestMain(m *testing.M) {
-	if os.Getenv(modeEnv) == sleepMode {
-		time.Sleep(time.Hour)
-	}
-
-	os.Exit(m.Run())
-}
-
-func startSleeper(t *testing.T) *exec.Cmd {
+// startSleeper starts a child that sleeps, with folder as its working folder.
+func startSleeper(t *testing.T, folder string) *exec.Cmd {
 	t.Helper()
 
-	//nolint:gosec // Test child re-execs itself.
-	cmd := exec.CommandContext(t.Context(), os.Args[0])
-	cmd.Env = []string{modeEnv + "=" + sleepMode}
+	cmd := childCommand(t.Context(), sleepMode)
+	cmd.Dir = folder
 	process.Detach(cmd)
 	process.Group(cmd)
 
-	err := cmd.Start()
+	err := process.Start(cmd)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,10 +89,19 @@ func TestHomesMakeAndRemove(t *testing.T) {
 		t.Fatalf("new home entries=%d err=%v; want empty", len(entries), err)
 	}
 
+	// The mode that this computer gives a private folder. Windows has no such modes.
+	reference := filepath.Join(t.TempDir(), "private")
+	must(t, os.Mkdir(reference, fixtureMode))
+
+	private, err := os.Stat(reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	// A vendor's tool can leave a sign-in there.
 	for _, folder := range []string{homes.Root, home} {
 		info, err := os.Stat(folder)
-		if err != nil || info.Mode() != fs.ModeDir|0o700 {
+		if err != nil || private == nil || info.Mode() != private.Mode() {
 			t.Errorf("%s isn't private: %v, %v", folder, info, err)
 		}
 	}
@@ -112,6 +110,34 @@ func TestHomesMakeAndRemove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Remove: %v", err)
 	}
+
+	_, err = os.Stat(home)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("home still exists: %v", err)
+	}
+}
+
+// A vendor's program that's still ending can hold a file of its sign-in for a moment.
+func TestHomesRemoveOpenFile(t *testing.T) {
+	t.Parallel()
+
+	homes := vendortool.Homes{Root: filepath.Join(t.TempDir(), "homes")}
+	home := makeHome(t, homes, "")
+
+	// Not through an os.Root, which lets others delete the file that it opens.
+	file, err := os.Create(filepath.Clean(filepath.Join(home, "auth.json")))
+	must(t, err)
+
+	closed := make(chan error, 1)
+
+	time.AfterFunc(heldFor, func() { closed <- file.Close() })
+
+	err = homes.Remove(home)
+	if err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+
+	must(t, <-closed)
 
 	_, err = os.Stat(home)
 	if !errors.Is(err, os.ErrNotExist) {
@@ -130,16 +156,20 @@ func TestHomesSweep(t *testing.T) {
 	}
 
 	homes := vendortool.Homes{Root: t.TempDir()}
-	killed := startSleeper(t)
+	// Its working folder holds its home open until it has ended.
+	held := makeHome(t, homes, "")
+	killed := startSleeper(t, held)
 
 	killedID, err := process.Identity(t.Context(), killed.Process.Pid)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	spared := startSleeper(t)
+	must(t, os.WriteFile(filepath.Join(held, processFile), []byte(killedID), recordMode))
+
+	spared := startSleeper(t, t.TempDir())
 	created := []string{
-		makeHome(t, homes, killedID),
+		held,
 		makeHome(t, homes, strconv.Itoa(spared.Process.Pid)+" wrong"),
 		makeHome(t, homes, ""),
 		makeHome(t, homes, "12345"),

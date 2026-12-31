@@ -85,8 +85,6 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 **Another program of the same user can pose as the supervisor.** If it knows the claim of a running instance, it gets the values. A guest can't get to that socket. In the security model, [the user's own programs aren't attackers](../../engineering/security/assumptions/trusted-computers.md). With the encrypted connections, a request needs the supervisor's token.
 
-**The supervisor reads nothing from the guest.** The proxy [starts and watches the containers](processes.md#who-does-what) on the supervisor's orders, and sends it a fixed set of messages, each with a size limit.
-
 ## The steps
 
 Each later step replaces the old way in one change, and removes the old code. **The encrypted connections, the proxy that starts the containers, and the sandbox come right after the first version, in this order.** After them, only the column Needs fixes an order, and the operator picks what comes next.

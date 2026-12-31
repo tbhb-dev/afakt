@@ -3,10 +3,10 @@
 
 ---
 description: >-
-  The main container of a workload. It has no terminal and no input, and it ends with its command.
+  The main container of a workload. It has no terminal, and it ends with its command.
 type: object
 additionalProperties: false
-required: [name, disk, digest, user, execLandlock]
+required: [name, disk, digest, user, stdin, execLandlock]
 properties:
   name: {description: The container's name., type: string, maxLength: 63}
   disk: {description: The name of the attached disk that holds the image., type: string, maxLength: 14}
@@ -33,6 +33,7 @@ properties:
     maxItems: 256
     items: {description: NAME=value., type: string, maxLength: 32768}
   user: {description: USER or USER:GROUP for the main process., type: string, maxLength: 128}
+  stdin: {description: Whether sendInput gives the main process a standard input., type: boolean}
   mainLandlock: {description: The file rules of the main process., type: string, enum: [none, launch, wide]}
   execLandlock: {description: The file rules of each command., type: string, enum: [none, launch, wide]}
   caCertificate:

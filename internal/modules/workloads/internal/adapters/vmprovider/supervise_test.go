@@ -9,14 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -24,11 +22,9 @@ import (
 
 	"pgregory.net/rapid"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
 var (
@@ -564,130 +560,6 @@ func TestTakeGraceful(t *testing.T) {
 
 	if err != nil || ack[0] != graceOp || stopping.forced.Err() != nil {
 		t.Errorf("stop: %q, %v", ack, err)
-	}
-}
-
-type frames struct {
-	out    []controlwire.Frame
-	stuck  bool
-	closed chan struct{}
-	mu     sync.Mutex
-	got    bytes.Buffer
-	ended  bool
-}
-
-func (f *frames) ReadFrame() (controlwire.Frame, error) {
-	if len(f.out) == 0 {
-		var none controlwire.Frame
-
-		return none, io.ErrUnexpectedEOF
-	}
-
-	next := f.out[0]
-	f.out = f.out[1:]
-
-	if next.Channel == controlwire.Status && !f.stuck {
-		<-f.closed
-	}
-
-	return next, nil
-}
-
-func (f *frames) WriteFrame(frame controlwire.Frame) error {
-	if f.stuck {
-		<-f.closed
-
-		return io.ErrClosedPipe
-	}
-
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	if frame.Channel == controlwire.EndOfInput {
-		f.ended = true
-		close(f.closed)
-
-		return nil
-	}
-
-	_, err := f.got.Write(frame.Payload)
-
-	return errors.Join(err)
-}
-
-func (f *frames) Close() error {
-	if f.stuck {
-		close(f.closed)
-	}
-
-	return nil
-}
-
-func attaches(process *frames) attachMain {
-	return func(
-		context.Context, guestv1.AttachParams,
-	) (guestv1.AttachResult, control.Tunnel, error) {
-		var result guestv1.AttachResult
-
-		return result, process, nil
-	}
-}
-
-func aProcess(stuck bool) *frames {
-	process := new(frames)
-	process.stuck, process.closed = stuck, make(chan struct{})
-	process.out = []controlwire.Frame{
-		{Channel: controlwire.Output, Payload: []byte("hello ")},
-		{Channel: controlwire.ErrorOutput, Payload: []byte("oops")},
-		{Channel: controlwire.Output, Payload: []byte("world")},
-		{Channel: controlwire.Status, Payload: nil},
-	}
-
-	return process
-}
-
-func TestRunMainStreams(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(run *rapid.T) {
-		dir := t.TempDir()
-		size := rapid.SampledFrom([]int{
-			0, 1, controlwire.MaxPayload - 1, controlwire.MaxPayload, 3*controlwire.MaxPayload + 7,
-		}).Draw(run, "size")
-		input := bytes.Repeat([]byte{'a', 'b', 'c'}, size/3+1)[:size]
-		write(t, dir, inputFile, string(input))
-
-		process := aProcess(false)
-
-		err := runMain(t.Context(), attaches(process), dir, 8)
-		folder := os.DirFS(dir)
-		stdout, outErr := fs.ReadFile(folder, stdoutFile)
-		stderr, errErr := fs.ReadFile(folder, stderrFile)
-
-		if errors.Join(err, outErr, errErr) != nil || !process.ended ||
-			!bytes.Equal(process.got.Bytes(), input) ||
-			string(stdout) != "hello wo" || string(stderr) != "oops" {
-			run.Fatalf("%v: %d bytes in, %q, %q", err, process.got.Len(), stdout, stderr)
-		}
-	})
-}
-
-func TestRunMainWithoutReading(t *testing.T) {
-	t.Parallel()
-
-	empty := aProcess(false)
-	err := runMain(t.Context(), attaches(empty), t.TempDir(), keptOutput)
-
-	if err != nil || !empty.ended || empty.got.Len() != 0 {
-		t.Errorf("without input: %v, %d bytes", err, empty.got.Len())
-	}
-
-	dir := t.TempDir()
-	write(t, dir, inputFile, "unread")
-
-	err = runMain(t.Context(), attaches(aProcess(true)), dir, keptOutput)
-	if err != nil {
-		t.Errorf("never read: %v", err)
 	}
 }
 

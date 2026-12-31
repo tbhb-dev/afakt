@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 func stateFolder(t *testing.T) string {
 	t.Helper()
 
-	folder, err := filepath.EvalSymlinks(t.TempDir()) // On a Mac, /tmp is a link.
+	folder, err := programs.Real(t.TempDir()) // On a Mac, /tmp is a link.
 	requireOK(t, err)
 
 	return filepath.Join(folder, "state")
@@ -126,8 +127,13 @@ func TestSignInsLinkStays(t *testing.T) {
 		os.MkdirAll(store, private), os.MkdirAll(folder, private),
 		os.WriteFile(file, nil, 0o600),
 		os.Chmod(target, 0o750), // #nosec G302 -- It has to keep this mode.
-		os.Symlink(target, filepath.Join(store, signIns)),
 	))
+	linkFolder(t, target, filepath.Join(store, signIns))
+
+	before, beforeErr := os.Stat(target) // Windows has no mode 0750.
+	if beforeErr != nil {
+		t.Fatal(beforeErr)
+	}
 
 	var logs bytes.Buffer
 
@@ -142,7 +148,8 @@ func TestSignInsLinkStays(t *testing.T) {
 	_, fileErr := os.Stat(file)
 
 	info, err := os.Stat(target)
-	if err != nil || info.Mode().Perm() != 0o750 || errors.Join(folderErr, fileErr) != nil ||
+	if err != nil || before == nil || info.Mode() != before.Mode() ||
+		errors.Join(folderErr, fileErr) != nil ||
 		!strings.Contains(logs.String(), "isn't a folder") ||
 		!strings.Contains(logs.String(), "hold a token") {
 		t.Errorf("%v, log %s", errors.Join(err, folderErr, fileErr), &logs)
@@ -158,9 +165,8 @@ func TestSignInsUseCheckedPath(t *testing.T) {
 	inside, elsewhere := filepath.Join(root, "inside"), filepath.Join(root, "elsewhere")
 	link := filepath.Join(root, "link")
 
-	requireOK(t, errors.Join(
-		os.MkdirAll(inside, private), os.MkdirAll(elsewhere, private), os.Symlink(inside, link),
-	))
+	requireOK(t, errors.Join(os.MkdirAll(inside, private), os.MkdirAll(elsewhere, private)))
+	linkFolder(t, inside, link)
 
 	homes, err := vendortool.PrepareSignIns(t.Context(), slog.New(slog.DiscardHandler), link)
 	requireOK(t, err)
@@ -169,7 +175,8 @@ func TestSignInsUseCheckedPath(t *testing.T) {
 		t.Fatalf("root = %q, want %q", homes.Root, want)
 	}
 
-	requireOK(t, errors.Join(os.Remove(link), os.Symlink(elsewhere, link)))
+	requireOK(t, os.Remove(link))
+	linkFolder(t, elsewhere, link)
 
 	home, err := homes.Make()
 	requireOK(t, err)

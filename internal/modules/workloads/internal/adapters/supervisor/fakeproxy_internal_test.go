@@ -17,12 +17,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
 // A proxy that breaks its API is this test program under another name. The name says how it breaks it, because the
@@ -52,6 +56,10 @@ func brokenAnswers() map[string]brokenAnswer {
 		"health-oversized": {http.StatusOK, strings.Repeat(" ", maxAnswer+1)},
 		"health-status":    {http.StatusTeapot, `{}`},
 		"health-refusal":   {http.StatusBadGateway, `{"kind":"run","reason":"","message":""}`},
+		"health-empty":     {http.StatusOK, `{}`},
+		"health-null":      {http.StatusOK, `{"uptimeMs":1,"containerdReady":null}`},
+		"health-half":      {http.StatusOK, `{"containerdReady":true}`},
+		"health-no-reason": {http.StatusBadGateway, `{"kind":"internal","message":""}`},
 	}
 }
 
@@ -373,6 +381,73 @@ func TestABadAnswerEndsTheInstance(t *testing.T) {
 				t.Fatalf("the session ended with %v", session.Err())
 			}
 		})
+	}
+}
+
+// silentProxy is the supervisor's end of a proxy that takes each request and never starts an answer.
+func silentProxy(ctx context.Context, t *testing.T) *orders {
+	t.Helper()
+
+	near, far, err := proxyproc.SocketPair()
+	if err != nil || near == nil || far == nil {
+		panic(err) // nilaway doesn't know that t.Fatal ends the test.
+	}
+
+	proxy, err := net.FileConn(far)
+	_ = far.Close()
+
+	if err != nil || proxy == nil {
+		panic(err)
+	}
+
+	silent := http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		<-request.Context().Done()
+	})
+
+	var serving sync.WaitGroup
+
+	serving.Go(func() { serveOneUntilGone(proxy, silent) })
+
+	opened, err := openOrders(ctx, near)
+	if err != nil || opened == nil {
+		panic(err)
+	}
+
+	t.Cleanup(func() {
+		opened.close()
+
+		_ = near.Close()
+
+		serving.Wait()
+	})
+
+	return opened
+}
+
+// Liveness: a proxy that never starts its answer doesn't hold the boot past the sign-in's limit.
+func TestAProxyThatNeverAnswersDoesNotHoldTheBoot(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
+	t.Cleanup(cancel)
+
+	_, _, err := signedIn(ctx, silentProxy(ctx, t), time.After(100*time.Millisecond))
+	if !errors.Is(err, errSilent) || !errors.Is(err, errSignedIn) || ctx.Err() != nil {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// Safety: a save without its field ends the instance, and doesn't count as a disk that wasn't saved.
+func TestASaveWithoutItsFieldIsRefused(t *testing.T) {
+	t.Parallel()
+
+	for _, body := range []string{`{}`, `{"workspace":null}`, `null`} {
+		orders := &orders{conn: nil, client: nil, broken: make(chan error, 1)}
+
+		err := orders.judge(http.StatusOK, []byte(body), new(api.Saved))
+		if !errors.Is(err, control.ErrSessionEnded) || !errors.Is(err, errProxy) {
+			t.Errorf("%s: got %v", body, err)
+		}
 	}
 }
 

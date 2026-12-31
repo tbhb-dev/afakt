@@ -3,6 +3,8 @@
 
 package workloads
 
+import "context"
+
 // The workload proxy sends the supervisor of its workload a fixed set of messages. The guest writes the text in them,
 // so each has a limit on its size.
 
@@ -39,6 +41,8 @@ const (
 	MaxProxyProblem = 1 << 10
 	// MaxProxyReason is the most bytes of the reason of a refused order.
 	MaxProxyReason = 256
+	// MaxProxyInput is the most bytes of the standard input of the main process, as the order for it has them.
+	MaxProxyInput = 8 << 20
 )
 
 // ProxyMessage is one message of the workload proxy.
@@ -49,4 +53,18 @@ type ProxyMessage struct {
 	Data        []byte
 	Code        *int
 	Problem     string
+}
+
+// GuestContainers is what the supervisor's orders work on: the containers in the guest of one boot.
+type GuestContainers interface {
+	// Messages gives each message once, and closes once no more come.
+	Messages() <-chan ProxyMessage
+	Create(ctx context.Context, container GuestContainer) error
+	Start(ctx context.Context) error
+	// SendInput gives the main process data as its whole standard input, and then the end of it.
+	SendInput(ctx context.Context, data []byte) error
+	Signal(ctx context.Context, signal GuestSignal) error
+	Health(ctx context.Context) (GuestHealth, error)
+	// Save shuts the guest down, and says whether it saved the workspace.
+	Save(ctx context.Context) (bool, error)
 }

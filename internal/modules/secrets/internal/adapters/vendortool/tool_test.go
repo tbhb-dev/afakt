@@ -5,11 +5,14 @@ package vendortool_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,13 +20,14 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
 	fixtureMode   = 0o700
 	privateMarker = "private-fixture-text"
+	homeName      = "HOME"
 )
 
 func vendor(t *testing.T) vendortool.Vendor {
@@ -32,7 +36,7 @@ func vendor(t *testing.T) vendortool.Vendor {
 	answer := regexp.MustCompile(`(v?[^ ]+) \(fixture\)`)
 
 	return vendortool.Vendor{
-		Name:    "fixture",
+		Name:    standIn,
 		Folders: []string{t.TempDir(), t.TempDir()},
 		Answer:  answer,
 		Oldest:  "v1.2.3",
@@ -48,11 +52,50 @@ func must(t *testing.T, err error) {
 	}
 }
 
-// script writes a shell script as a program.
-func script(t *testing.T, path, body string) {
+// unixPaths reports whether this computer's absolute paths start with a slash, as on macOS
+// and Linux. On Windows, they start with a drive.
+func unixPaths() bool { return filepath.IsAbs("/bin/sh") }
+
+// program is the file name of a program that has name on this system.
+func program(name string) string { return programs.New().Executable(name) }
+
+// say sets what the stand-in in folder does when asked for its version.
+func say(t *testing.T, folder, play string) {
 	t.Helper()
 
-	testkit.WriteProgram(t, path, []byte("#!/bin/sh\n"+body))
+	must(t, os.WriteFile(filepath.Join(folder, playFile), []byte(play), recordMode))
+}
+
+// stand puts a stand-in in folder that does play when asked for its version, and returns
+// its path.
+func stand(t *testing.T, folder, play string) string {
+	t.Helper()
+
+	path := filepath.Join(folder, program(standIn))
+	testkit.CopyTestProgram(t, path)
+	say(t, folder, play)
+
+	return path
+}
+
+// linkFolder makes link lead to the folder target: with a symbolic link, or on Windows with
+// a junction, which needs no right and which installers make.
+func linkFolder(t *testing.T, target, link string) {
+	t.Helper()
+
+	if unixPaths() {
+		must(t, os.Symlink(target, link))
+
+		return
+	}
+
+	cmd := exec.CommandContext(t.Context(), "cmd")
+	cmd.Args = append(cmd.Args, "/c", "mklink", "/J", link, target)
+
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("mklink: %v: %s", err, out)
+	}
 }
 
 func requireCode(t *testing.T, err error, code secrets.Code) {
@@ -64,46 +107,109 @@ func requireCode(t *testing.T, err error, code secrets.Code) {
 	}
 }
 
+// Claude Code's installer puts its program in the same folder of a home on every system.
+func TestFindInstallFolders(t *testing.T) {
+	t.Parallel()
+
+	spec, person := vendor(t), t.TempDir()
+	spec.Name = installed
+	spec.Folders = vendortool.InstallFolders(person)
+
+	bin := filepath.Join(person, ".local", "bin")
+	must(t, os.MkdirAll(bin, fixtureMode))
+	testkit.CopyTestProgram(t, filepath.Join(bin, program(installed)))
+
+	_, err := spec.Find(t.Context(), t.TempDir())
+	must(t, err)
+}
+
+// Codex's installer leads to its program through two linked folders. afakt runs the file
+// that they lead to, so a new release doesn't change what was checked.
+func TestFindThroughLinkedFolders(t *testing.T) {
+	t.Parallel()
+
+	spec, root := vendor(t), t.TempDir()
+	release := filepath.Join(root, "releases", "one")
+	current, visible := filepath.Join(root, "current"), filepath.Join(root, "visible")
+
+	must(t, os.MkdirAll(filepath.Join(release, "bin"), fixtureMode))
+	path := stand(t, filepath.Join(release, "bin"), "out 1.2.3 (fixture)")
+	linkFolder(t, release, current)
+	linkFolder(t, filepath.Join(current, "bin"), visible)
+
+	spec.Folders = []string{visible}
+	tool, err := spec.Find(t.Context(), t.TempDir())
+	must(t, err)
+
+	want, err := programs.Real(path)
+	must(t, err)
+
+	if tool.Path() != want {
+		t.Errorf("tool = %q, want %q", tool.Path(), want)
+	}
+}
+
+// Windows runs a .cmd or .ps1 file through a shell, so afakt runs neither.
+func TestFindRunsNoShim(t *testing.T) {
+	t.Parallel()
+
+	spec, home := vendor(t), t.TempDir()
+
+	for _, name := range []string{standIn + ".cmd", standIn + ".ps1", standIn + ".bat"} {
+		testkit.CopyTestProgram(t, filepath.Join(spec.Folders[0], name))
+	}
+
+	_, err := spec.Find(t.Context(), home)
+	requireCode(t, err, secrets.ToolMissing)
+
+	// A link with the program's name that leads to such a file.
+	must(t, os.Symlink(
+		filepath.Join(spec.Folders[0], standIn+".cmd"),
+		filepath.Join(spec.Folders[1], program(standIn)),
+	))
+
+	_, err = spec.Find(t.Context(), home)
+	if unixPaths() {
+		must(t, err) // Here, a file's name says nothing about how it runs.
+	} else {
+		requireCode(t, err, secrets.ToolUntested)
+	}
+}
+
 func TestFind(t *testing.T) {
 	t.Parallel()
 
 	spec, home := vendor(t), t.TempDir()
 
 	_, err := spec.Find(t.Context(), home)
-	if !process.Groups() {
-		requireCode(t, err, secrets.ToolUntested)
-
-		return
-	}
-
 	requireCode(t, err, secrets.ToolMissing)
 
-	path := filepath.Join(spec.Folders[0], spec.Name)
-	script(t, filepath.Join(spec.Folders[1], spec.Name), "echo 'v1.9.0 (fixture)'")
+	stand(t, spec.Folders[1], "out v1.9.0 (fixture)")
+	path := stand(t, spec.Folders[0], "")
 
-	for _, body := range []string{
-		"echo '1.2.2 (fixture)'",
-		"echo '2.0.0 (fixture)'",
-		"echo '1.2.3 (fixture) " + privateMarker + "'",
+	for _, play := range []string{
+		"out 1.2.2 (fixture)",
+		"out 2.0.0 (fixture)",
+		"out 1.2.3 (fixture) " + privateMarker,
 	} {
-		script(t, path, body)
+		say(t, spec.Folders[0], play)
 		_, err = spec.Find(t.Context(), home)
 		requireCode(t, err, secrets.ToolUntested)
 	}
 
 	// Who else can write to the program doesn't count, only that it's a file, and its version.
-	for body, want := range map[string]secrets.Code{
-		"echo '2.0.0 (fixture)'": secrets.ToolUntested,
-		"echo '1.2.3 (fixture)'": "",
+	for play, want := range map[string]secrets.Code{
+		"out 2.0.0 (fixture)": secrets.ToolUntested,
+		"out 1.2.3 (fixture)": "",
 	} {
-		script(t, path, body)
+		say(t, spec.Folders[0], play)
 		//nolint:gosec // A program that the group and others can write to.
 		must(t, os.Chmod(path, 0o777))
 
 		tool, err := spec.Find(t.Context(), home)
 		if want != "" {
 			requireCode(t, err, want)
-		} else if err != nil || filepath.Base(tool.Path()) != spec.Name {
+		} else if err != nil || filepath.Base(tool.Path()) != filepath.Base(path) {
 			t.Fatalf("a program that others can write to: %q, %v", tool.Path(), err)
 		}
 	}
@@ -119,24 +225,20 @@ func TestFind(t *testing.T) {
 func TestFindWaits(t *testing.T) {
 	t.Parallel()
 
-	if !process.Groups() {
-		t.Skip("process groups unavailable")
-	}
-
 	const silent = "tool-failed: fixture didn't say its version"
 
-	for body, want := range map[string]string{
-		"(sleep 1; echo '1.2.3 (fixture)') &": "",
-		"sleep 60 &":                          "tool-failed: the tool didn't answer in time",
-		"exit 0":                              silent,
-		"exit 1":                              silent,
-		"echo '" + privateMarker + "' >&2; exit 1": silent,
+	for play, want := range map[string]string{
+		"late 1.2.3 (fixture)":  "",
+		"hold":                  "tool-failed: the tool didn't answer in time",
+		"exit 0":                silent,
+		"exit 1":                silent,
+		"fail " + privateMarker: silent,
 	} {
-		t.Run(body, func(t *testing.T) {
+		t.Run(play, func(t *testing.T) {
 			t.Parallel()
 
 			spec := vendor(t)
-			script(t, filepath.Join(spec.Folders[0], spec.Name), body)
+			stand(t, spec.Folders[0], play)
 
 			got := ""
 
@@ -155,19 +257,11 @@ func TestFindWaits(t *testing.T) {
 func fixture(t *testing.T) (vendortool.Tool, string) {
 	t.Helper()
 
-	if !process.Groups() {
-		t.Skip("process groups unavailable")
-	}
-
 	spec, home := vendor(t), t.TempDir()
-	path := filepath.Join(spec.Folders[0], spec.Name)
-	body, err := os.ReadFile("testdata/fixture.sh")
-	must(t, err)
+	path := filepath.Join(spec.Folders[0], program(standIn))
 
-	target := filepath.Join(t.TempDir(), spec.Name)
-	testkit.WriteProgram(t, target, body)
-	must(t, os.Symlink(target, path))
-	script(t, filepath.Join(spec.Folders[1], spec.Name), "echo 'v1.9.0 (fixture)'")
+	must(t, os.Symlink(stand(t, t.TempDir(), "out 1.2.3 (fixture)"), path))
+	stand(t, spec.Folders[1], "out v1.9.0 (fixture)")
 	tool, err := spec.Find(t.Context(), home)
 	must(t, err)
 	must(t, os.Remove(path))
@@ -175,21 +269,90 @@ func fixture(t *testing.T) (vendortool.Tool, string) {
 	return tool, home
 }
 
+// The tool gets a folder of its own as its user's, by every name that leads a program to
+// one, and nothing else of the server's environment.
 func TestOutput(t *testing.T) {
-	t.Setenv("PARENT_PRIVATE", privateMarker)
+	person := t.TempDir()
 	tool, home := fixture(t)
 
-	out, status, err := tool.Output(t.Context(), home, []string{"EXTRA=" + home}, "inspect")
+	for _, name := range []string{
+		homeName, "USERPROFILE", "APPDATA", "LOCALAPPDATA", "CODEX_HOME",
+		"XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+	} {
+		t.Setenv(name, person)
+	}
+
+	t.Setenv("PARENT_PRIVATE", privateMarker)
+
+	out, status, err := tool.Output(t.Context(), home, []string{"EXTRA=" + home}, inspectMode)
 	if string(out) != "ok\n" || status != 7 || err != nil {
 		t.Fatalf("unexpected output or status: %q, %d, %v", out, status, err)
 	}
 
-	_, _, err = tool.Output(t.Context(), home, nil, "overflow")
+	checkReport(t, home, person)
+
+	_, _, err = tool.Output(t.Context(), home, nil, overflowMode)
 	requireCode(t, err, secrets.ToolFailed)
 	must(t, os.RemoveAll(filepath.Join(home, processFile)))
 	must(t, os.Mkdir(filepath.Join(home, processFile), fixtureMode))
-	_, _, err = tool.Output(t.Context(), home, nil, "wait")
+	_, _, err = tool.Output(t.Context(), home, nil, waitMode)
 	requireCode(t, err, secrets.ToolFailed)
+}
+
+func checkReport(t *testing.T, home, person string) {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(home, reportName)))
+	must(t, err)
+
+	var got report
+
+	must(t, json.Unmarshal(data, &got))
+	checkEnvironment(t, got.Env, person)
+
+	// Where the program finds its user's folders.
+	for _, folder := range []string{got.Home, got.Temporary, got.Settings, got.Cache} {
+		inside, err := filepath.Rel(home, folder)
+		if err != nil || !filepath.IsLocal(inside) {
+			t.Errorf("%q isn't in the home %q", folder, home)
+		}
+	}
+
+	work, workErr := os.Stat(filepath.Join(home, "work"))
+	folder, folderErr := os.Stat(got.Folder)
+
+	if errors.Join(workErr, folderErr) != nil || !os.SameFile(work, folder) || !got.NoInput {
+		t.Errorf("ran in %q with input %t", got.Folder, !got.NoInput)
+	}
+}
+
+func checkEnvironment(t *testing.T, env []string, person string) {
+	t.Helper()
+
+	want := []string{"EXTRA", homeName, "LANG", "PATH", "TMPDIR"}
+	if !unixPaths() {
+		want = []string{
+			"APPDATA", "CODEX_HOME", "EXTRA", homeName, "HOMEDRIVE", "HOMEPATH", "LANG",
+			"LOCALAPPDATA", "PATH", "SystemRoot", "TEMP", "TMP", "USERPROFILE",
+		}
+	}
+
+	names := make([]string, 0, len(env))
+
+	for _, entry := range env {
+		name, _, _ := strings.Cut(entry, "=")
+		names = append(names, name)
+
+		if strings.Contains(entry, person) || strings.Contains(entry, privateMarker) {
+			t.Errorf("the tool got the server's %q", entry)
+		}
+	}
+
+	slices.Sort(names)
+
+	if !slices.Equal(names, want) {
+		t.Errorf("environment: %q, want %q", names, want)
+	}
 }
 
 // The tool of a child has ended by itself, and the other one waits. The end of the call doesn't
@@ -200,7 +363,7 @@ func TestOutputEndsChildren(t *testing.T) {
 	for _, test := range []struct {
 		mode    string
 		cancels bool
-	}{{"child", false}, {"child", true}, {"wait", true}} {
+	}{{childName, false}, {childName, true}, {waitMode, true}} {
 		t.Run(fmt.Sprint(test), func(t *testing.T) {
 			t.Parallel()
 			tool, home := fixture(t)
@@ -250,7 +413,7 @@ func childPID(ctx context.Context, t *testing.T, home string) int {
 
 	for ctx.Err() == nil {
 		//nolint:gosec // This file is written by the test fixture.
-		data, err := os.ReadFile(filepath.Join(home, "child"))
+		data, err := os.ReadFile(filepath.Join(home, childName))
 
 		pid, parseErr := strconv.Atoi(strings.TrimSpace(string(data)))
 		if err == nil && parseErr == nil && pid > 1 {
