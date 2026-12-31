@@ -32,6 +32,9 @@ func Run(t *testing.T, postgres bool, open Open) {
 
 	for name, check := range map[string]func(*testing.T, world){
 		"saves a provider once":                       checkProvider,
+		"keeps two providers at one address apart":    checkTwoProviders,
+		"keeps one kind of forge at an address":       checkKindsAtOnce,
+		"refuses a connection ID of two providers":    checkSharedConnectionID,
 		"saves a connection and its changes":          checkConnection,
 		"saves at once":                               checkSavesAtOnce,
 		"adds a repository with its history":          checkAdd,
@@ -140,7 +143,14 @@ const (
 	forgeKind    = "github"
 	accountName  = "owner"
 	repoName     = "repo"
+	appID        = "100"
+	otherAppID   = "200"
 )
+
+// newProvider is a provider that's about to be saved.
+func newProvider(kind, address, externalID string) forge.Provider {
+	return forge.Provider{ID: "", Kind: kind, Address: address, ExternalID: externalID}
+}
 
 // saveConnection saves a provider at an address and a connection to it.
 func (s server) saveConnection(
@@ -148,8 +158,7 @@ func (s server) saveConnection(
 ) (forge.Provider, forge.Connection) {
 	test.Helper()
 
-	provider, err := s.providers.Save(test.Context(),
-		forge.Provider{ID: "", Kind: forgeKind, Address: address})
+	provider, err := s.providers.Save(test.Context(), newProvider(forgeKind, address, appID))
 	must(test, err)
 
 	connection, err := s.connections.Save(test.Context(), forge.Connection{

@@ -24,10 +24,14 @@ func wantField(t *testing.T, err error, field string) {
 func TestNormalizeProvider(t *testing.T) {
 	t.Parallel()
 
-	valid := forge.Provider{ID: "", Kind: "forge-2", Address: "https://Forge.test:443/"}
+	valid := forge.Provider{
+		ID: "", Kind: "forge-2", Address: "https://Forge.test:443/", ExternalID: "0a",
+	}
+	want := valid
+	want.Address = forgeAddress
 
 	got, err := domain.NormalizeProvider(valid)
-	if err != nil || got != (forge.Provider{ID: "", Kind: "forge-2", Address: forgeAddress}) {
+	if err != nil || got != want {
 		t.Fatalf("NormalizeProvider() = %+v, %v", got, err)
 	}
 
@@ -35,12 +39,21 @@ func TestNormalizeProvider(t *testing.T) {
 		"provider ID":   func(c *forge.Provider) { c.ID = "forge_provider_x" },
 		"forge kind":    func(c *forge.Provider) { c.Kind = "Forge" },
 		"forge address": func(c *forge.Provider) { c.Address = plainAddress },
+		fieldProvider:   func(c *forge.Provider) { c.ExternalID = "" },
 	} {
 		wrong := valid
 		change(&wrong)
 
 		_, err = domain.NormalizeProvider(wrong)
 		wantField(t, err, field)
+	}
+
+	for _, value := range []string{"01", "a/b", "é", strings.Repeat("1", 65)} {
+		wrong := valid
+		wrong.ExternalID = value
+
+		_, err = domain.NormalizeProvider(wrong)
+		wantField(t, err, fieldProvider)
 	}
 
 	long := valid
