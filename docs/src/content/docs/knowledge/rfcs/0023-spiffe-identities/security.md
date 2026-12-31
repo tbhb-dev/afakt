@@ -160,7 +160,7 @@ Allow only the addresses of your workers, or use a private network between them.
 
 Only the own host is at the other end of a machine's virtual socket. With the certificate, a guest notices if somebody connected the wrong ends. It isn't protected from its own host, which starts the machine and writes its files.
 
-**The guest has no secret that proves who it is.** The key for `dns.afakt.internal`, which [RFC-0019 keeps](../0019-workload-trust-boundary/changes.md#parts-of-the-older-designs), is no identity.
+**The guest has no secret that proves its identity.** The key for `dns.afakt.internal`, which [RFC-0019 keeps](../0019-workload-trust-boundary/changes.md#parts-of-the-older-designs), is no identity.
 
 Which program in the guest has connected is unknown to the host. That's no loss. Root in the guest could read the old key too, and the host doesn't trust anything that a guest says.
 
