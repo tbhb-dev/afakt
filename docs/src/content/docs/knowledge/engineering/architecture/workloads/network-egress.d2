@@ -33,8 +33,8 @@ host: Host {
 internet: Internet {class: external-entity}
 server: afakt server {class: process}
 
-guest.agent -> host.proxy: "requests, HTTP/2"
-host.proxy -> guest.agent: "answers, HTTP/2"
+host.proxy -> guest.agent: "requests, HTTP/2"
+guest.agent -> host.proxy: "answers and events,\nHTTP/2"
 host.proxy -> internet: "requests, TCP and UDP"
 internet -> host.proxy: "answers, TCP and UDP"
 host.proxy -> server: "model requests and\nlookups, HTTP/2"
