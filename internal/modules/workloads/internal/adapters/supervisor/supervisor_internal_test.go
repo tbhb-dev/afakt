@@ -5,18 +5,15 @@ package supervisor
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"math/big"
 	"net"
@@ -25,7 +22,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -929,65 +925,6 @@ func newCertificate(name string, usage x509.ExtKeyUsage) (tls.Certificate, error
 	identity.Certificate, identity.PrivateKey = [][]byte{der}, key
 
 	return identity, nil
-}
-
-func (fixture *world) noSecretInProcess(pid int) {
-	fixture.t.Helper()
-
-	processes, err := os.OpenRoot("/proc")
-	if errors.Is(err, fs.ErrNotExist) {
-		return // This system does not expose process arguments through procfs.
-	}
-
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	defer func() { _ = processes.Close() }()
-
-	for _, process := range []int{pid, os.Getpid()} {
-		for _, name := range []string{"cmdline", "environ"} {
-			data, err := processes.ReadFile(filepath.Join(strconv.Itoa(process), name))
-			if err != nil || leaks(data) {
-				fixture.t.Fatalf(
-					"could not verify token absence from %s of a running process",
-					name,
-				)
-			}
-		}
-	}
-}
-
-func (fixture *world) noSecretInFiles() {
-	fixture.t.Helper()
-
-	files, err := os.OpenRoot(fixture.dir)
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-
-	defer func() { _ = files.Close() }()
-
-	err = fs.WalkDir(files.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || !entry.Type().IsRegular() {
-			return err
-		}
-
-		data, err := files.ReadFile(path)
-		if leaks(data) {
-			return errFixtureSecret
-		}
-
-		return err
-	})
-	if err != nil {
-		fixture.t.Fatal(err)
-	}
-}
-
-func leaks(data []byte) bool {
-	return bytes.Contains(data, []byte(testToken)) ||
-		bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(testToken))))
 }
 
 // receive returns what comes next on from.

@@ -42,6 +42,7 @@ go_test(
         "lifetime_internal_test.go",
         "output_internal_test.go",
         "restart_internal_test.go",
+        "secrets_internal_test.go",
         "supervisor_internal_test.go",
         "workspace_internal_test.go",
     ],
