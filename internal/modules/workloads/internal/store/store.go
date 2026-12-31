@@ -33,6 +33,7 @@ var (
 	_ app.SweptRecords     = (*Store)(nil)
 	_ app.OutputRecords    = (*Store)(nil)
 	_ app.RecordStore      = (*Store)(nil)
+	_ app.JoinStore        = (*Store)(nil)
 )
 
 // Deployments tells the database from every other one.

@@ -23,6 +23,7 @@ go_library(
         "output.go",
         "start.go",
         "worker.go",
+        "worker_token.go",
         "workload.go",
         "workload_create.go",
         "workload_list.go",
@@ -43,6 +44,7 @@ go_test(
         "output_test.go",
         "start_test.go",
         "worker_test.go",
+        "worker_token_test.go",
         "workload_test.go",
     ],
     deps = [

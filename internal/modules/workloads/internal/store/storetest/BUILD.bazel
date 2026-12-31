@@ -18,6 +18,8 @@ go_library(
         "doc.go",
         "ends.go",
         "helpers.go",
+        "join.go",
+        "joinmodel.go",
         "late.go",
         "lifecycle.go",
         "lost.go",

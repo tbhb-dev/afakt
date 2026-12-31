@@ -38,8 +38,10 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 	const text = "text"
 
 	identifier, flag, count, labels, instant, now := "uuid", "bool", "int8", "jsonb", "timestamptz", "now()"
+	binary := "bytea"
 	if query == SQLiteWorkerColumns {
 		identifier, flag, count, labels, instant = text, "integer", "integer", text, text
+		binary = "blob"
 		now = "strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')"
 	}
 
@@ -48,6 +50,7 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 		"revision": count, "name": text, "is_unschedulable": flag, "user_labels": labels,
 		"os": text, "architecture": text, "hypervisor": text, "version": text,
 		"worker_not_ready_reason": text, "reported_at": instant, "removed_at": instant,
+		"lasting_public_key": binary,
 	}
 
 	for column := range strings.FieldsSeq(workerCounts) {
@@ -66,7 +69,7 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 			kind += "=" + value
 		}
 
-		if kind != want[name] || nullable != (name == "removed_at") {
+		if kind != want[name] || nullable != (name == "removed_at" || name == "lasting_public_key") {
 			t.Errorf("%s: got %s (nullable %t), want %s", name, kind, nullable, want[name])
 		}
 
