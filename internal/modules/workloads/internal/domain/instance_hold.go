@@ -17,6 +17,7 @@ const (
 	OutputMessage
 	CredentialsMessage
 	PreparationMessage
+	InputMessage
 )
 
 // Standing says what the sender of a message can do with its instance.
@@ -75,7 +76,7 @@ func holdNamed(message Message, instance InstanceRecord, removed bool, run int64
 		return holdForOutput(instance, removed)
 	}
 
-	if message == CredentialsMessage || message == PreparationMessage {
+	if message == CredentialsMessage || message == PreparationMessage || message == InputMessage {
 		return holdForWork(message, instance, removed, run)
 	}
 
@@ -101,10 +102,11 @@ func holdForOutput(instance InstanceRecord, removed bool) Standing {
 	return standing(sent && instance.State == workloads.InstanceClaimed, sent)
 }
 
-// holdForWork authorizes preparation before or after a claim, and
-// credentials only after a claim. A stop ends both.
+// holdForWork authorizes preparation before or after a claim, and credentials
+// and the input only after a claim. A stop ends all three. A worker that has
+// started again reads the input of its claim again, but gets no credentials.
 func holdForWork(message Message, instance InstanceRecord, removed bool, run int64) Standing {
-	authorizedRun := message == PreparationMessage || instance.ClaimRun == run
+	authorizedRun := message != CredentialsMessage || instance.ClaimRun == run
 	open := instance.State == workloads.InstanceClaimed ||
 		message == PreparationMessage && instance.State == workloads.InstanceReserved
 

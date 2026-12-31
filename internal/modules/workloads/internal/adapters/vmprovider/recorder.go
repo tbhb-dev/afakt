@@ -6,11 +6,13 @@ package vmprovider
 import (
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 )
 
@@ -130,9 +132,34 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 		Stopped:    received.Stopped,
 		Command:    received.Command,
 		LLMProfile: received.LLMProfile,
+
+		StdinContent: received.StdinContent,
 	}
 
 	return claim, receipt, nil
+}
+
+// errInput means that the folder doesn't have the whole input of its instance.
+var errInput = errors.New("the input of the instance isn't the one that its receipt names")
+
+// input reads the input that the receipt names from the folder, and checks its
+// size and digest, so that no process ever gets a part of it. It's nil without
+// one.
+func (r *recorder) input(ref *workloads.ContentRef) ([]byte, error) {
+	if ref == nil {
+		return nil, nil
+	}
+
+	data, err := atomicfile.Read(filepath.Join(r.dir, inputFile))
+	if err != nil {
+		return nil, errors.Join(errInput, err)
+	}
+
+	if int64(len(data)) != ref.Size || domain.Digest(data) != ref.Digest {
+		return nil, errInput
+	}
+
+	return data, nil
 }
 
 // ending is when the main process ended, and whether its worker had gone by then.

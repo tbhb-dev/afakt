@@ -37,6 +37,7 @@ go_test(
     srcs = [
         "control_internal_test.go",
         "credentials_internal_test.go",
+        "input_internal_test.go",
         "lifetime_internal_test.go",
         "output_internal_test.go",
         "supervisor_internal_test.go",
@@ -54,6 +55,7 @@ go_test(
         "//internal/modules/workloads/internal/adapters/control",
         "//internal/modules/workloads/internal/adapters/vmprovider",
         "//internal/modules/workloads/internal/controlwire",
+        "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/handover",
         "//internal/modules/workloads/internal/osdrivers/proxyproc",
         "//internal/platform/egress",

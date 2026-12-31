@@ -45,11 +45,12 @@ func messages() []domain.Message {
 	return []domain.Message{
 		domain.ClaimMessage, domain.RefusalMessage, domain.ResultMessage,
 		domain.OutputMessage, domain.CredentialsMessage, domain.PreparationMessage,
+		domain.InputMessage,
 	}
 }
 
 // standings are what each message of messages() gets, in their order.
-type standings [6]domain.Standing
+type standings [7]domain.Standing
 
 const (
 	refused = domain.NotHeld
@@ -89,33 +90,33 @@ func TestHoldByState(t *testing.T) {
 		"reserved": {
 			workloads.InstanceReserved,
 			nil,
-			standings{holds, holds, refused, refused, refused, holds},
+			standings{holds, holds, refused, refused, refused, holds, refused},
 		},
 		"claimed": {
 			workloads.InstanceClaimed,
 			nil,
-			standings{repeats, refused, holds, holds, holds, holds},
+			standings{repeats, refused, holds, holds, holds, holds, holds},
 		},
 		// An output part needs a claim. An instance that ended without one takes none.
 		"ended after a claim": {
 			workloads.InstanceEnded,
 			nil,
-			standings{repeats, repeats, repeats, repeats, refused, refused},
+			standings{repeats, repeats, repeats, repeats, refused, refused, refused},
 		},
 		"ended without a claim": {
 			workloads.InstanceEnded, func(s *situation) { s.instance.ClaimedAt = time.Time{} },
-			standings{repeats, repeats, repeats, refused, refused, refused},
+			standings{repeats, repeats, repeats, refused, refused, refused, refused},
 		},
 		// Only a refusal counts a withdrawn reservation as done.
 		"withdrawn": {
 			workloads.InstanceWithdrawn,
 			nil,
-			standings{refused, repeats, refused, refused, refused, refused},
+			standings{refused, repeats, refused, refused, refused, refused, refused},
 		},
 		"waiting": {
 			workloads.InstanceWaiting,
 			nil,
-			standings{refused, refused, refused, refused, refused, refused},
+			standings{refused, refused, refused, refused, refused, refused, refused},
 		},
 	})
 
@@ -136,38 +137,38 @@ func TestHoldBySender(t *testing.T) {
 		"reserved with a stop": {
 			workloads.InstanceReserved,
 			func(s *situation) { s.instance.StopRequestedAt = time.Unix(2, 0) },
-			standings{refused, holds, refused, refused, refused, refused},
+			standings{refused, holds, refused, refused, refused, refused, refused},
 		},
 		"claimed with a stop": {
 			workloads.InstanceClaimed,
 			func(s *situation) { s.instance.StopRequestedAt = time.Unix(2, 0) },
-			standings{repeats, refused, holds, holds, refused, refused},
+			standings{repeats, refused, holds, holds, refused, refused, refused},
 		},
 		"reserved, another worker": {
 			workloads.InstanceReserved, func(s *situation) { s.claim.WorkerID = "x" },
-			standings{refused, refused, refused, refused, refused, refused},
+			standings{refused, refused, refused, refused, refused, refused, refused},
 		},
 		// A claim alone gets the end of an instance that it doesn't hold.
 		"ended, another worker": {
 			workloads.InstanceEnded, func(s *situation) { s.claim.WorkerID = "x" },
-			standings{repeats, refused, refused, refused, refused, refused},
+			standings{repeats, refused, refused, refused, refused, refused, refused},
 		},
 		"ended, another reservation": {
 			workloads.InstanceEnded, func(s *situation) { s.claim.Reservation = 4 },
-			standings{repeats, refused, refused, refused, refused, refused},
+			standings{repeats, refused, refused, refused, refused, refused, refused},
 		},
 		// A claim alone takes a run that's newer than the saved one for the end.
 		"ended, an unsaved run": {
 			workloads.InstanceEnded, func(s *situation) { s.claim.Run = 3 },
-			standings{repeats, refused, refused, refused, refused, refused},
+			standings{repeats, refused, refused, refused, refused, refused, refused},
 		},
 		"ended, an older run": {
 			workloads.InstanceEnded, func(s *situation) { s.claim.Run = 1 },
-			standings{refused, refused, refused, refused, refused, refused},
+			standings{refused, refused, refused, refused, refused, refused, refused},
 		},
 		"claimed, an unsaved run": {
 			workloads.InstanceClaimed, func(s *situation) { s.claim.Run = 3 },
-			standings{refused, refused, refused, refused, refused, refused},
+			standings{refused, refused, refused, refused, refused, refused, refused},
 		},
 	})
 }
@@ -180,24 +181,24 @@ func TestHoldByRun(t *testing.T) {
 		// An earlier run's claim gets its receipt in the next run.
 		"claimed by the run before": {
 			workloads.InstanceClaimed, func(s *situation) { s.instance.ClaimRun = 1 },
-			standings{repeats, refused, holds, holds, refused, holds},
+			standings{repeats, refused, holds, holds, refused, holds, holds},
 		},
 		"claimed by a later run": {
 			workloads.InstanceClaimed, func(s *situation) { s.instance.ClaimRun = 3 },
-			standings{refused, refused, holds, holds, refused, holds},
+			standings{refused, refused, holds, holds, refused, holds, holds},
 		},
 		// A removed worker only learns what stands, but no output of it.
 		"removed, reserved": {
 			workloads.InstanceReserved, func(s *situation) { s.worker.Removed = true },
-			standings{refused, refused, refused, refused, refused, refused},
+			standings{refused, refused, refused, refused, refused, refused, refused},
 		},
 		"removed, claimed": {
 			workloads.InstanceClaimed, func(s *situation) { s.worker.Removed = true },
-			standings{refused, refused, refused, refused, refused, refused},
+			standings{refused, refused, refused, refused, refused, refused, refused},
 		},
 		"removed, ended": {
 			workloads.InstanceEnded, func(s *situation) { s.worker.Removed = true },
-			standings{repeats, repeats, repeats, refused, refused, refused},
+			standings{repeats, repeats, repeats, refused, refused, refused, refused},
 		},
 	})
 }

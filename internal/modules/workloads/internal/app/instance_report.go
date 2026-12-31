@@ -70,6 +70,11 @@ type Taking interface {
 	// Received durably stores the answer, including the receipt's deadline,
 	// command, and LLM profile. An ended or stopped answer forbids a boot.
 	Received(ctx context.Context, instance workloads.Folder, answer workloads.ClaimAnswer) error
+	// Input durably puts the whole input of a claimed instance into its folder,
+	// where only the worker's account can read it.
+	Input(ctx context.Context, instance workloads.Folder, data []byte) error
+	// DropInput deletes the input of an instance whose virtual machine is gone.
+	DropInput(ctx context.Context, instance workloads.Folder) error
 	// Boot checks room and rechecks the folder under its lock. It only boots
 	// from a stored receipt and records the boot attempt before launching.
 	// The supervisor's lifetime is bound to ctx.
