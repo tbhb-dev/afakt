@@ -556,6 +556,9 @@ type WorkloadOutputAnswer struct {
 // WorkloadResources The size of the virtual machine.
 type WorkloadResources = workloads.WorkloadResources
 
+// WorkloadStatus Where a workload is across its boots. What one boot does is in the status of its instance.
+type WorkloadStatus = workloads.WorkloadStatus
+
 // InstanceID defines model for InstanceID.
 type InstanceID = string
 
