@@ -28,7 +28,7 @@ const (
 	e2eWorkloadID   = "workload_01j00000000000000000000001"
 	e2eInstanceID   = "workload_instance_01j00000000000000000000001"
 	e2eStateKey     = "state"
-	e2eStatusKey = "status"
+	e2eStatusKey    = "status"
 	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"
 	e2eVersion      = "v1.2.3"
@@ -411,7 +411,10 @@ func (s *standInServer) createWorkload(writer http.ResponseWriter, body []byte) 
 
 	_ = json.Unmarshal(body, &spec)
 	s.workload = map[string]any{
-		"id": e2eWorkloadID, "firstInstanceID": e2eInstanceID, "spec": spec, e2eStatusKey: phase("Active"),
+		"id":              e2eWorkloadID,
+		"firstInstanceID": e2eInstanceID,
+		"spec":            spec,
+		e2eStatusKey:      phase("Active"),
 	}
 	s.instance = map[string]any{
 		"id": e2eInstanceID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,

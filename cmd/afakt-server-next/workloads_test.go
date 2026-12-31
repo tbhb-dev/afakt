@@ -583,8 +583,11 @@ func checkFinishedWorkload(
 
 	checkWorkloadResponse(t, instance.Body, instance.StatusCode(), http.StatusOK)
 
-	if got := instance.JSON200; got == nil || got.Status.Phase != workloads.WorkloadInstanceStatusPhaseSucceeded ||
-		got.ExitCode == nil || *got.ExitCode != 0 || got.Stdout != workloads.WorkloadOutputStateComplete {
+	if got := instance.JSON200; got == nil ||
+		got.Status.Phase != workloads.WorkloadInstanceStatusPhaseSucceeded ||
+		got.ExitCode == nil ||
+		*got.ExitCode != 0 ||
+		got.Stdout != workloads.WorkloadOutputStateComplete {
 		t.Fatalf("unexpected ended instance: %+v", got)
 	}
 

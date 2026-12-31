@@ -168,7 +168,10 @@ func held(found workloads.Held) sdk.WorkerWorkloads {
 		item := sdk.WorkerWorkload{
 			Id: one.ID, Name: nil,
 			Status: workloadsapi.WorkloadStatus{
-				Phase: workloadsapi.WorkloadStatusPhase(apiroute.Code(string(one.Phase))), Reason: nil,
+				Phase: workloadsapi.WorkloadStatusPhase(
+					apiroute.Code(string(one.Phase)),
+				),
+				Reason: nil,
 			},
 		}
 		if one.Name != "" {

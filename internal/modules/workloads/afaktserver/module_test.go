@@ -353,8 +353,10 @@ func TestWholeInstance(t *testing.T) {
 	srv := start(t)
 
 	workload := srv.create(t)
-	if workload.Status.Phase != workloads.WorkloadStatusPhaseActive || workload.Spec.LlmProfile == nil ||
-		workload.Spec.Credentials == nil || len(*workload.Spec.Credentials) != 1 {
+	if workload.Status.Phase != workloads.WorkloadStatusPhaseActive ||
+		workload.Spec.LlmProfile == nil ||
+		workload.Spec.Credentials == nil ||
+		len(*workload.Spec.Credentials) != 1 {
 		t.Fatalf("created %+v", workload)
 	}
 
@@ -448,7 +450,10 @@ func (srv *server) refuseOthers(
 		}
 	}
 
-	if got := srv.viewInstance(t, workload); got.Status.Phase != workloads.WorkloadInstanceStatusPhaseWaiting ||
+	if got := srv.viewInstance(
+		t,
+		workload,
+	); got.Status.Phase != workloads.WorkloadInstanceStatusPhaseWaiting ||
 		got.Reservation == nil {
 		t.Errorf("after refused claims, the instance is %+v", got)
 	}
@@ -610,6 +615,18 @@ func TestReportsWake(t *testing.T) {
 	}
 }
 
+// wantStopped expects a failed instance that says who stopped it.
+func (srv *server) wantStopped(t *testing.T, workload *workloads.Workload) {
+	t.Helper()
+
+	got := srv.viewInstance(t, workload)
+	if got.Status.Phase != workloads.WorkloadInstanceStatusPhaseFailed ||
+		got.Status.Reason == nil ||
+		*got.Status.Reason != "UserRequest" {
+		t.Errorf("a stopped instance without a claim: %+v", got)
+	}
+}
+
 func TestStops(t *testing.T) {
 	t.Parallel()
 
@@ -619,10 +636,7 @@ func TestStops(t *testing.T) {
 
 	srv.stopInstances(t, workload, waiting)
 
-	if got := srv.viewInstance(t, waiting); got.Status.Phase != workloads.WorkloadInstanceStatusPhaseFailed ||
-		got.Status.Reason == nil || *got.Status.Reason != "UserRequest" {
-		t.Errorf("a stopped instance without a claim: %+v", got)
-	}
+	srv.wantStopped(t, waiting)
 
 	answer, err := srv.report(t.Context(), worker.WorkerReportInstance{
 		Id: workload.FirstInstanceID, Reservation: claim.Reservation,

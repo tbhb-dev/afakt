@@ -251,7 +251,8 @@ func checkWorkloadReads(t *testing.T, client *workloads.ClientWithResponses) {
 	ctx := t.Context()
 
 	got, err := client.GetWorkloadWithResponse(ctx, workloadID)
-	if err != nil || got.JSON200 == nil || got.JSON200.Status.Phase != workloads.WorkloadStatusPhaseActive {
+	if err != nil || got.JSON200 == nil ||
+		got.JSON200.Status.Phase != workloads.WorkloadStatusPhaseActive {
 		t.Fatalf("get workload: %v", err)
 	}
 

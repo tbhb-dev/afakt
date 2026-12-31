@@ -250,9 +250,17 @@ func TestWorkloadRunEndToEnd(t *testing.T) {
 			if req.Method == http.MethodGet &&
 				req.URL.Path == "/api/v1/workloads/"+e2eWorkloadID+"/instances/"+e2eInstanceID {
 				writeJSONResp(writer, http.StatusOK, map[string]any{
-					"id": e2eInstanceID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
-					"command": []string{"/bin/agent"}, "exclusive": false, e2eStatusKey: phase("Failed"),
-					"exitCode": 7, "stdout": "Complete", "stderr": "Complete",
+					"id":            e2eInstanceID,
+					"workloadID":    e2eWorkloadID,
+					e2eCreatedAtKey: e2eTimestamp,
+					"command": []string{
+						"/bin/agent",
+					},
+					"exclusive":     false,
+					e2eStatusKey:    phase("Failed"),
+					"exitCode":      7,
+					"stdout":        "Complete",
+					"stderr":        "Complete",
 					"outputMissing": false,
 				})
 

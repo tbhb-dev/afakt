@@ -33,7 +33,7 @@ func TestCommitFormat(t *testing.T) {
 func TestStoredValues(t *testing.T) {
 	t.Parallel()
 
-	const lost = "lost"
+	const lost, failed, succeeded = "lost", "failed", "succeeded"
 
 	for _, pair := range [][2]string{
 		{string(workloads.WorkloadActive), "active"},
@@ -45,15 +45,15 @@ func TestStoredValues(t *testing.T) {
 		{string(workloads.InstancePhaseProvisioning), "provisioning"},
 		{string(workloads.InstancePhaseRunning), "running"},
 		{string(workloads.InstancePhaseStopping), "stopping"},
-		{string(workloads.InstancePhaseSucceeded), "succeeded"},
-		{string(workloads.InstancePhaseFailed), "failed"},
+		{string(workloads.InstancePhaseSucceeded), succeeded},
+		{string(workloads.InstancePhaseFailed), failed},
 		{string(workloads.InstancePhaseLost), lost},
-		{string(workloads.OutcomeSucceeded), "succeeded"},
-		{string(workloads.OutcomeFailed), "failed"},
+		{string(workloads.OutcomeSucceeded), succeeded},
+		{string(workloads.OutcomeFailed), failed},
 		{string(workloads.OutcomeStopped), "stopped"},
 		{string(workloads.OutcomeLost), lost},
-		{workloads.ResultSucceeded, "succeeded"},
-		{workloads.ResultFailed, "failed"},
+		{workloads.ResultSucceeded, succeeded},
+		{workloads.ResultFailed, failed},
 		{workloads.ResultStopped, "stopped"},
 		{workloads.ResultLost, lost},
 		{string(workloads.PhasePreparing), "preparing"},

@@ -103,8 +103,11 @@ func (workloadCreationServer) createWorkload(
 			Id:              workloadID,
 			FirstInstanceID: instanceID,
 			Spec:            spec,
-			Status:          workloads.WorkloadStatus{Phase: workloads.WorkloadStatusPhaseActive, Reason: nil},
-			Name:            nil,
+			Status: workloads.WorkloadStatus{
+				Phase:  workloads.WorkloadStatusPhaseActive,
+				Reason: nil,
+			},
+			Name: nil,
 		},
 		Headers: server.CreateWorkload201ResponseHeaders{Location: workloadLocation},
 	}, nil

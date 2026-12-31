@@ -142,7 +142,12 @@ func Run(ctx context.Context, server Server, request Request) error {
 
 		rows = append(
 			rows,
-			row{ID: item.Id, Status: item.Status, Image: item.Image, Age: cli.Age(now.Sub(created))},
+			row{
+				ID:     item.Id,
+				Status: item.Status,
+				Image:  item.Image,
+				Age:    cli.Age(now.Sub(created)),
+			},
 		)
 	}
 

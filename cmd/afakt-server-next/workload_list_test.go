@@ -52,7 +52,13 @@ func TestProgramListsWorkloads(t *testing.T) {
 	created := time.Now().UTC().Truncate(time.Second).Add(-2*time.Hour - 5*time.Minute)
 	first := insertListWorkload(t, database, created, "active", activeImage)
 	second := insertListWorkload(t, database, created.Add(time.Second), "active", activeImage)
-	finished := insertListWorkload(t, database, created.Add(2*time.Second), "finished", finishedImage)
+	finished := insertListWorkload(
+		t,
+		database,
+		created.Add(2*time.Second),
+		"finished",
+		finishedImage,
+	)
 
 	checkWorkloadRows(t, socket, first, second, finished)
 	checkWorkloadPages(t, socket, database, created)
@@ -106,7 +112,10 @@ func checkWorkloadRows(t *testing.T, socket, first, second, finished string) {
 	}
 
 	wantFinished := listedWorkload{
-		ID: finished, Status: map[string]string{"phase": "Finished"}, Image: finishedImage, Age: "2h",
+		ID:     finished,
+		Status: map[string]string{"phase": "Finished"},
+		Image:  finishedImage,
+		Age:    "2h",
 	}
 	if !reflect.DeepEqual(result.Workloads[0], wantFinished) {
 		t.Fatalf("finished workload = %+v, want %+v", result.Workloads[0], wantFinished)

@@ -159,6 +159,7 @@ func writeText(
 	row("First instance", cli.Escape(found.FirstInstanceID))
 	row("Instance phase", cli.Escape(string(instance.Status.Phase)))
 	writeOptional(row, "Instance reason", instance.Status.Reason)
+
 	if instance.ExitCode != nil {
 		row("Exit status", strconv.Itoa(*instance.ExitCode))
 	}

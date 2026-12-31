@@ -157,6 +157,7 @@ func (l *life) terminate(run *rapid.T) {
 
 func (l *life) check(run *rapid.T) {
 	l.checkWorkload(run)
+	l.checkBoots(run)
 	l.checkInstance(run)
 }
 
@@ -172,7 +173,10 @@ func (l *life) checkWorkload(run *rapid.T) {
 	case l.final == "" && !ended && phase != workloads.WorkloadActive:
 		run.Fatalf("the instance is open, and the workload is %s", phase)
 	}
+}
 
+// checkBoots holds every later instance against what it may do.
+func (l *life) checkBoots(run *rapid.T) {
 	for _, further := range l.instances[1:] {
 		if further.WorkerID != "" {
 			run.Fatalf("an ended workload got another boot")

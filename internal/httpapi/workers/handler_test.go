@@ -380,7 +380,7 @@ func TestWorkerRemovalWithWorkloads(t *testing.T) {
 		Workloads: []workloads.HeldWorkload{
 			{ID: "workload_1", Name: "build", Phase: workloads.WorkloadFinished},
 		},
-		Total:     1,
+		Total: 1,
 	}}
 
 	got := send(t, owner(t, fixture{refused}), http.MethodDelete, fixtureRoute, "", fixtureTag)
