@@ -25,6 +25,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
+            "//internal/platform/osdrivers/files",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],

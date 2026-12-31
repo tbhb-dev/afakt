@@ -31,12 +31,14 @@ go_test(
     size = "small",
     srcs = [
         "drain_internal_test.go",
+        "folder_internal_test.go",
         "lifecycle_internal_test.go",
         "requests_internal_test.go",
         "server_internal_test.go",
     ],
     embed = [":httpserver"],
     deps = [
+        "//internal/platform/osdrivers/folders/folderstest",
         "//internal/platform/osdrivers/sockets",
         "//vendor/pgregory.net/rapid",
     ],
