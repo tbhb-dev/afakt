@@ -36,11 +36,15 @@ go_test(
     args = ["-rapid.nofailfile"],
     data = glob(["testdata/*.json"]) + [
         ":enum_names",
-        "//api:openapi",
         "//api:repo_files",
         # A schema can name a page or a record of the docs.
         "//docs:repo_files",
-    ],
+    ] + select({
+        # The joined file comes from a program that Bazel can't make for Windows
+        # here, and the analysis of //:nogo_windows_amd64_test would fail on it.
+        "@platforms//os:windows": [],
+        "//conditions:default": ["//api:openapi"],
+    }),
     visibility = ["//:__pkg__"],
     deps = [
         ":apigen",
