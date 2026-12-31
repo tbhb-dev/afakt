@@ -22,4 +22,4 @@ x-afakt-verification:
     method: test
     level: part
     platforms: [macOS, Linux, Windows]
-    shows: "`TestAfterASleep` moves the wall clock on by three hours and by 30 days while timers stand still, and the next request works. `TestRunLooksAtTheClock` renews within a minute without a request. No program uses the session before W7, which switches all workers at once."
+    shows: "`TestAfterASleep` moves the wall clock on by three hours and by 30 days while timers stand still, and the next request works. `TestRunLooksAtTheClock` renews within a minute without a request. `TestWorkerAPINothingLostOverRenewal` of `cmd/afakt-server-next` renews the certificate of a running worker while it reports and sends output, and loses nothing."

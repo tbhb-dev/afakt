@@ -210,6 +210,9 @@ type Preparation struct {
 	VCPUs              int
 	// Memory is the size of the guest with its unit, as in 8GiB.
 	Memory string
+	// ModelAccount says that the workload's spec names one for model requests, which
+	// only a worker with the server's link.sock can serve.
+	ModelAccount bool
 	// WorkspaceBytes and ScratchBytes are the sizes of the writable disks. The
 	// server's store leaves them zero, and its answer has the sizes of every job.
 	WorkspaceBytes, ScratchBytes int64
@@ -361,4 +364,10 @@ type Vouched struct {
 // CurrentInstance is the instance that the workload and the number of a token name.
 type CurrentInstance struct {
 	ID, ProjectID string
+	// ModelAccount says that the workload's spec names one for model requests.
+	ModelAccount bool
+	// Stopped says that somebody has stopped the instance, which still runs.
+	Stopped bool
+	// Credentials are the entries of the workload's spec, which have no value.
+	Credentials []CredentialReference
 }

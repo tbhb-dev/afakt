@@ -126,6 +126,7 @@ func newRoot(t *testing.T, address string, process cli.Process, serverFlags stri
 	output := cli.RegisterOutputFlags(root, "AFAKT_NEXT_")
 
 	root.AddCommand(worker.NewCmdWorker(worker.Options{
+		Worker: nil, FolderVariable: "", Terminal: nil,
 		Client: func() (*sdk.Client, error) {
 			var config sdk.Config
 
@@ -758,7 +759,7 @@ func TestMisspelledCommand(t *testing.T) {
 		ofTokens = `unknown command for "afakt worker token", which has these commands: ` +
 			"create, delete, list"
 		ofWorkers = `unknown command for "afakt worker", which has these commands: ` +
-			"cordon, label, list, remove, token, uncordon"
+			"cordon, join, label, leave, list, remove, token, uncordon"
 	)
 
 	for line, want := range map[string]string{

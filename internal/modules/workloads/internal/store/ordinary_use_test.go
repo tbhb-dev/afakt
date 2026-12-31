@@ -141,11 +141,13 @@ func TestOrdinaryUse(t *testing.T) {
 	t.Cleanup(func() { _ = opened.Close() })
 
 	server := storetest.NewServer(opened)
+	noError(t, server.Enroll(ctx, useWorker, "studio"))
 
 	var deps app.Deps
 
 	deps.Store, deps.CredentialTokens = server.Store, trialTokens{}
 	reports, claims := app.NewReportService(deps, "test"), app.NewClaims(deps)
+
 	created, report := createOn(t, reports)
 	claim := workloads.Claim{
 		InstanceID:  created.InstanceID,
@@ -210,8 +212,8 @@ func claimAndReadCredentials(
 		t.Fatalf("got preparation %+v", preparation)
 	}
 
-	_, err = claims.Credentials(ctx, claim)
-	if !errors.Is(err, workloads.ErrClaimRefused) {
+	_, err = claims.Credentials(ctx, created.WorkloadID, 1)
+	if !errors.Is(err, workloads.ErrInstanceNotCurrent) {
 		t.Fatalf("a reservation without a claim got %v", err)
 	}
 
@@ -223,7 +225,7 @@ func claimAndReadCredentials(
 		t.Fatalf("unexpected claim receipt: %+v", answer.Receipt)
 	}
 
-	credentials, err := claims.Credentials(ctx, claim)
+	credentials, err := claims.Credentials(ctx, created.WorkloadID, 1)
 	noError(t, err)
 
 	if len(credentials) != 1 || credentials[0].Kind != workloads.GitHubTokenKind ||

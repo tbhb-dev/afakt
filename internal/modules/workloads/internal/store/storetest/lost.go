@@ -71,7 +71,8 @@ func checkEachCondition(t *testing.T, fixture *lifecycle) {
 	fixture.deliver(ctx, t, mine.complete(control, entry(instance)))
 	fixture.deliver(ctx, t, mine.complete(control, moved))
 	fixture.deliver(ctx, t, stale)
-	fixture.deliver(ctx, t, older(mine.complete(control)))
+	wantError(t, fixture.records.SaveWorkerReport(ctx, older(mine.complete(control))),
+		workloads.ErrRunSuperseded)
 	fixture.deliver(ctx, t, other.complete(control+1))
 
 	if got := fixture.read(

@@ -138,3 +138,32 @@ func TestDecodeDoesNotWaitForTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A workload without a model account has no server socket, and one with a model
+// account has to have it.
+func TestServerSocketIsForModelRequests(t *testing.T) {
+	t.Parallel()
+
+	for name, row := range map[string]struct {
+		profile, socket string
+		taken           bool
+	}{
+		"neither":                  {"", "", true},
+		"a profile without socket": {"claude-code:main", "", false},
+	} {
+		held := document()
+		held.LLMProfile, held.ServerSocket = row.profile, row.socket
+
+		var written bytes.Buffer
+
+		err := held.Encode(&written)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = handover.Decode(&written)
+		if (err == nil) != row.taken {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}

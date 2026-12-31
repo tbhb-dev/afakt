@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -16,72 +17,32 @@ import (
 )
 
 // The columns that a report writes, and the values that follow a worker's ID and
-// name in their order.
+// name at a join, and its ID alone at a report, in their order.
 const (
 	reportFields = `os,architecture,hypervisor,version,capacity_cpus,capacity_memory_bytes,
 		capacity_workloads,allocatable_cpus,allocatable_memory_bytes,allocatable_workloads,
 		overhead_memory_bytes,worker_not_ready_reason,report_run,report_sequence,reported_at,
 		updated_at`
 	reportValues = "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17"
+	savedValues  = "$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16"
 )
 
-// LockOrRegisterWorker locks the row of the report's worker. Without one, it
-// writes one from the report, and registered is true. It fails with
-// [workloads.ErrNameInUse].
-func (s *Store) LockOrRegisterWorker(
-	ctx context.Context, report workloads.Report,
-) (domain.WorkerRow, bool, error) {
-	row, err := s.LockWorker(ctx, report.ID)
-	if !errors.Is(err, workloads.ErrWorkerNotFound) {
-		return row, false, err
-	}
+// nameArgument is where [Store.reportArgs] has the name, which only a join writes.
+const nameArgument = 1
 
-	args, err := s.reportArgs(report, time.Now())
-	if err != nil {
-		return row, false, err
-	}
-
-	// Without a target, it also takes a repeated name, and a second server that
-	// registers the same worker makes this one wait, and then write nothing.
-	const insert = "INSERT INTO workers (id,name,revision,is_unschedulable,user_labels," +
-		reportFields + ") VALUES ($1,$2,1,false,'{}'," + reportValues +
-		") ON CONFLICT DO NOTHING RETURNING id"
-
-	registered := true
-
-	err = s.writeOne(ctx, sql.ErrNoRows, insert, args...)
-	if errors.Is(err, sql.ErrNoRows) {
-		registered = false
-	} else if err != nil {
-		return row, false, fmt.Errorf("register the worker: %w", err)
-	}
-
-	row, err = s.LockWorker(ctx, report.ID)
-	// Another worker has the name.
-	if errors.Is(err, workloads.ErrWorkerNotFound) {
-		return row, false, workloads.ErrNameInUse
-	}
-
-	return row, registered, err
-}
-
-// SaveWorker writes a newer report on a locked worker. It fails with
-// [workloads.ErrNameInUse].
+// SaveWorker writes a newer report on a locked worker. It leaves the name alone,
+// which only a join and a person change.
 func (s *Store) SaveWorker(ctx context.Context, report workloads.Report) error {
 	args, err := s.reportArgs(report, time.Now())
 	if err != nil {
 		return err
 	}
 
-	const refresh = "UPDATE workers SET (name," + reportFields + ") = ($2," + reportValues +
+	const refresh = "UPDATE workers SET (" + reportFields + ") = (" + savedValues +
 		") WHERE id=$1 RETURNING id"
 
-	err = s.writeOne(ctx, workloads.ErrWorkerNotFound, refresh, args...)
-	if _, repeated := s.db.UniqueViolation(err); repeated {
-		return workloads.ErrNameInUse
-	}
-
-	return err
+	return s.writeOne(ctx, workloads.ErrWorkerNotFound, refresh,
+		slices.Delete(args, nameArgument, nameArgument+1)...)
 }
 
 func (s *Store) reportArgs(report workloads.Report, reportedAt time.Time) ([]any, error) {

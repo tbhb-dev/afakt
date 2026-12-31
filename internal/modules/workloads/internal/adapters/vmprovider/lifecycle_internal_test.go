@@ -117,9 +117,9 @@ func checkClaim(ctx context.Context, t *testing.T, started <-chan Boot, instance
 
 	select {
 	case got := <-started:
-		if got.Claim.InstanceID != instanceID ||
+		if got.InstanceID != instanceID ||
 			!slices.Equal(got.Receipt.Command, []string{"make"}) {
-			t.Fatalf("the supervisor got a different claim: %+v", got.Claim)
+			t.Fatalf("the supervisor got a different instance: %s", got.InstanceID)
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
@@ -194,7 +194,7 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 		PrepareDisks(plan.Assets),
 		writeBoot(instance.Dir, plan),
 		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord,
-			attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture", Run: 1}),
+			marked{ManagedInstance: ready.intent.ManagedInstance, Boot: "fixture"}),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -339,6 +339,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	intent.Image, intent.ImageDigest = launchImage(t, &provider)
 
 	provider.Binary = failingSupervisor(t)
+	provider.Link = filepath.Join(t.TempDir(), "link.sock")
 
 	err = provider.Intend(intent)
 	if err != nil {
@@ -358,7 +359,7 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err = provider.RunInstance(ctx, instance, 1, free)
+	err = provider.RunInstance(ctx, instance, free, nil)
 	if !errors.Is(err, workloads.ErrStopped) {
 		t.Fatalf("start = %v, want %v", err, workloads.ErrStopped)
 	}

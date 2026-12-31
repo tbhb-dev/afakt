@@ -11,6 +11,7 @@ load("@rules_go//go:def.bzl", "go_library")
 
 # Every folder of schemas with Go types.
 _FOLDERS = [
+    "admin/v1",
     "agents/v1",
     "common/v1",
     "events/v1",
@@ -95,7 +96,10 @@ copy_to_bin(
     srcs = glob([
         "core/v1/README.md",
         "server/*/v1/README.md",
-    ]) + ["//api/%s:readme" % folder for folder in subpackages(include = ["server/*/v1"])],
+    ]) + ["//api/%s:readme" % folder for folder in subpackages(include = ["server/*/v1"])] + [
+        "//api/worker/v1:readme",
+        "//api/workload/v1:readme",
+    ],
     visibility = ["//docs:__pkg__"],
 )
 
@@ -138,6 +142,7 @@ go_library(
         "//api/common/v1:files",
         "//api/worker/v1:files",
         "//api/workers/v1:files",
+        "//api/workload/v1:files",
         "//api/workloads/v1:files",
     ],
     importpath = "go.tbhb.dev/afakt/api",
