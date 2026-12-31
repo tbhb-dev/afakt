@@ -18,7 +18,6 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 )
 
 // entry is one file of a cpio archive.
@@ -44,7 +43,7 @@ func check(t *testing.T, err error) {
 	}
 }
 
-func credentials(t *testing.T) (guestclient.Identity, Guest) {
+func credentials(t *testing.T) (Identity, Guest) {
 	t.Helper()
 
 	host, guest, err := New()
@@ -118,7 +117,7 @@ func gone(t *testing.T, paths ...string) {
 	}
 }
 
-func signIn(t *testing.T, host guestclient.Identity, guest Guest) error {
+func signIn(t *testing.T, host Identity, guest Guest) error {
 	t.Helper()
 
 	serverConn, clientConn := net.Pipe()

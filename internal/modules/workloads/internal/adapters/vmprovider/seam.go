@@ -10,8 +10,8 @@ import (
 	"net/netip"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 )
 
@@ -41,8 +41,8 @@ type Boot struct {
 	Receipt      workloads.Receipt
 	ServerSocket string
 	Guest        net.Listener
-	Identity     guestclient.Identity
-	Create       guestclient.ContainerCreate
+	Identity     bootfiles.Identity
+	Create       workloads.GuestContainer
 	AllowPrivate []netip.AddrPort
 	Model        *Model
 	SignedIn     func()

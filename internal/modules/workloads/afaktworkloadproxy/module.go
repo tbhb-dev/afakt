@@ -4,10 +4,10 @@
 // Package afaktworkloadproxy is what the module workloads gives afakt-workload-proxy, the process that holds the
 // connection of one boot of one workload's guest.
 //
-// The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, serves
-// the guest API to the supervisor, and gives each connection that a program of the workload makes its way. A request
-// to api.github.com gets the workload's token. The proxy ends when the guest's connection or the supervisor's socket
-// ends.
+// The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, and
+// reads everything that the guest sends. It starts and watches the containers on the supervisor's orders, and gives
+// each connection that a program of the workload makes its way. A request to api.github.com gets the workload's token.
+// The proxy ends when the guest's connection or the supervisor's socket ends.
 package afaktworkloadproxy
 
 import (
@@ -33,7 +33,7 @@ import (
 )
 
 const (
-	// maxCalls is the most calls of the supervisor at once, which is what a session with a guest takes.
+	// maxCalls is the most orders of the supervisor at once, with the stream of the messages.
 	maxCalls = 144
 	// lastLimit is how long the answers that are on their way to the supervisor may still take once the proxy ends.
 	lastLimit = 2 * time.Second
@@ -44,13 +44,13 @@ var (
 	errModels = errors.New(
 		"the module models isn't registered, so the workload has no certificate authority",
 	)
+	errSupervisor = errors.New("nothing serves the supervisor's orders")
 )
 
 // Deps is what a Module needs.
 type Deps struct {
-	// Handover has the supervisor's document, and Ready gets the proxy's one line.
+	// Handover has the supervisor's document.
 	Handover io.Reader
-	Ready    io.Writer
 	Log      *slog.Logger
 	// Guest and Control are the guest's connection and the supervisor's socket. Nil means the descriptor that the
 	// supervisor left.
@@ -63,7 +63,6 @@ type Deps struct {
 
 // Module is the workload proxy of one boot of one workload.
 type Module struct {
-	ready          io.Writer
 	log            *slog.Logger
 	guest, control net.Conn
 	outside        connections.Dialer
@@ -73,6 +72,9 @@ type Module struct {
 	// brokered has the hosts that get a credential, each with what answers its requests.
 	brokered map[string]http.Handler
 	models   connections.Models
+	// containers carries out the supervisor's orders, which supervisor serves.
+	containers *Containers
+	supervisor http.Handler
 	// programs supplies connection reports in tests. Run uses the guest session.
 	programs func(*guestclient.Session) connections.Programs
 }
@@ -94,7 +96,6 @@ func New(deps Deps) (*Module, error) {
 	certificate.Certificate, certificate.PrivateKey = [][]byte{document.HostCertificate}, key
 
 	module := &Module{
-		ready:    deps.Ready,
 		log:      deps.Log,
 		guest:    deps.Guest,
 		control:  deps.Control,
@@ -104,6 +105,9 @@ func New(deps Deps) (*Module, error) {
 		brokered: map[string]http.Handler{},
 		models:   nil,
 		programs: nil,
+
+		containers: newContainers(),
+		supervisor: nil,
 	}
 
 	if module.outside == nil {
@@ -131,12 +135,15 @@ func New(deps Deps) (*Module, error) {
 	return module, nil
 }
 
-// Run signs the guest in, serves the guest API to the supervisor, says that it's ready, and then carries the
-// connections of the workload's programs. It returns once the guest's connection or the supervisor's socket has ended,
-// or ctx has.
+// Run serves the supervisor's orders, signs the guest in, and then carries the connections of the workload's programs.
+// It returns once the guest's connection or the supervisor's socket has ended, or ctx has.
 func (m *Module) Run(ctx context.Context) error {
 	if m.models == nil {
 		return errModels
+	}
+
+	if m.supervisor == nil {
+		return errSupervisor
 	}
 
 	err := m.inherit()
@@ -149,27 +156,17 @@ func (m *Module) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	ready := make(chan struct{})
-
-	var relay http.Handler
-
-	supervisor := serveOne(
-		m.control,
-		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			select {
-			case <-ready:
-				relay.ServeHTTP(writer, request)
-			case <-request.Context().Done():
-			case <-ctx.Done():
-			}
-		}),
-	)
+	supervisor := serveOne(m.control, m.supervisor)
 	defer supervisor.stop(context.WithoutCancel(ctx))
+
+	// The last messages go out before the server stops, and after the guest's session has ended.
+	defer m.containers.end()
 
 	// In particular, the supervisor can die during the guest's TLS handshake.
 	go func() {
 		select {
 		case <-supervisor.gone:
+			m.containers.abandon()
 			cancel()
 		case <-ctx.Done():
 		}
@@ -181,10 +178,6 @@ func (m *Module) Run(ctx context.Context) error {
 	}
 
 	defer func() { _ = session.Close() }()
-
-	relay = session.Relay()
-
-	close(ready)
 
 	return m.serve(ctx, session)
 }
@@ -230,10 +223,7 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 		links = guestPrograms{session: session, reports: reports}
 	}
 
-	err := handover.Ready{Certificate: string(m.models.CertificatePEM())}.Encode(m.ready)
-	if err != nil {
-		return err
-	}
+	m.containers.open(session, string(m.models.CertificatePEM()))
 
 	router := connections.New(connections.Config{
 		Log: m.log, Proxy: m.models, ModelHosts: m.models.ModelHosts(), Brokered: m.brokeredHosts(),
@@ -251,6 +241,8 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 
 	defer carrying.Wait()
 	defer cancel()
+
+	var err error
 
 	select {
 	case <-ctx.Done():

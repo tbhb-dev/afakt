@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package supervisor starts the proxy and the main container of one boot.
+// Package supervisor starts the proxy of one boot, and has it start and watch the main container.
 package supervisor
 
 import (
@@ -15,7 +15,6 @@ import (
 	"os"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -27,9 +26,10 @@ var (
 	errNoCommand     = errors.New("the claimed start has no command")
 	errGuestIdentity = errors.New("the boot has an incomplete guest identity")
 	errGuestKey      = errors.New("encode the boot's private key")
+	errSignedIn      = errors.New("the workload proxy did not report the guest's sign-in")
 )
 
-// Supervisor starts the sibling proxy and manages its guest session.
+// Supervisor starts the sibling proxy and gives it its orders.
 type Supervisor struct {
 	Proxy  string
 	Stderr io.Writer
@@ -42,7 +42,8 @@ type Supervisor struct {
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
-// when the returned session ends or Supervise fails.
+// when the returned session ends or Supervise fails. The supervisor reads
+// nothing from the guest: the proxy does, and sends its own messages.
 //
 //nolint:ireturn // The VM provider owns the boot session contract.
 func (s Supervisor) Supervise(
@@ -53,38 +54,35 @@ func (s Supervisor) Supervise(
 
 	ctx, cancel := lifetime(ctx, start.Receipt)
 
-	proxy, guest, certificate, github, err := s.connect(ctx, start)
+	booted, err := s.connect(ctx, start)
+	if err == nil {
+		err = createAndStart(ctx, booted, start)
+	}
+
 	if err != nil {
 		cancel()
 
-		if proxy != nil {
-			<-proxy.done
+		if booted.orders != nil {
+			booted.orders.close()
+		}
+
+		if booted.proxy != nil {
+			<-booted.proxy.done
 		}
 
 		return nil, err
 	}
 
-	mainTaskID := "main"
-
-	err = createAndStart(ctx, guest, start, certificate, github, mainTaskID)
-	if err != nil {
-		cancel()
-
-		_ = guest.Close()
-
-		<-proxy.done
-
-		return nil, err
-	}
-
-	drain, cutOutput := context.WithCancel(ctx)
 	session := &session{
-		guest: guest, proxy: proxy, container: start.Create.Name, cancel: cancel,
-		ended: make(chan struct{}), outputDone: make(chan struct{}), cutOutput: cutOutput, err: nil,
+		orders: booted.orders, proxy: booted.proxy, container: start.Create.Name, cancel: cancel,
+		ended: make(chan struct{}), outputDone: make(chan struct{}), err: nil,
 	}
 
-	go session.drainOutput(drain, mainTaskID, cmp.Or(s.OutputDir, "."), s.Stderr)
-	go session.awaitExit(ctx, start.Exited, cmp.Or(s.DrainLimit, drainLimit), s.Stderr)
+	go session.follow(ctx, booted.messages, cmp.Or(s.OutputDir, "."), follower{
+		session: session, exited: start.Exited, log: s.Stderr,
+		limit: cmp.Or(s.DrainLimit, drainLimit), output: nil, closed: false, code: nil,
+		reported: false, drain: nil,
+	})
 
 	return session, nil
 }
@@ -106,36 +104,70 @@ func lifetime(
 	return context.WithCancel(ctx)
 }
 
-func (s Supervisor) connect(
-	ctx context.Context, start vmprovider.Boot,
-) (*proxyProcess, *guestclient.Session, string, bool, error) {
+// booted is a proxy whose guest has signed in. Each field is there as far as the boot got.
+type booted struct {
+	proxy    *proxyProcess
+	orders   *orders
+	messages *inbox
+	// certificate is the workload's authority, which the main container has to trust.
+	certificate string
+	github      bool
+}
+
+func (s Supervisor) connect(ctx context.Context, start vmprovider.Boot) (booted, error) {
+	var made booted
+
 	document, err := prepare(ctx, start)
 	if err != nil {
-		return nil, nil, "", false, err
+		return made, err
 	}
 
 	defer clear(document.Credentials)
 
+	made.github = len(document.Credentials) != 0
+
 	conn, err := acceptFile(ctx, start.Guest)
 	if err != nil {
-		return nil, nil, "", false, err
+		return made, err
 	}
 
 	defer func() { _ = conn.Close() }()
 
-	proxy, certificate, err := startProxy(ctx, s.Proxy, s.Stderr, conn, document)
+	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, conn, document)
 	if err != nil {
-		return nil, nil, "", false, err
+		return made, err
 	}
 
-	guest, err := guestclient.ConnectPlain(ctx, proxy.control)
+	made.orders, err = openOrders(ctx, made.proxy.control)
 	if err != nil {
-		_ = proxy.control.Close()
+		_ = made.proxy.control.Close()
 
-		return proxy, nil, "", false, fmt.Errorf("open the guest control session: %w", err)
+		return made, err
 	}
 
-	return proxy, guest, certificate, len(document.Credentials) != 0, nil
+	made.messages, made.certificate, err = signedIn(ctx, made.orders)
+
+	return made, err
+}
+
+// signedIn waits for the proxy's first message, which says that the guest has signed in.
+func signedIn(ctx context.Context, proxy *orders) (*inbox, string, error) {
+	received, err := proxy.messages(ctx)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: %w", errSignedIn, err)
+	}
+
+	said, open := <-received.messages
+
+	switch {
+	case !open:
+		return nil, "", fmt.Errorf("%w: %w", errSignedIn, errors.Join(context.Cause(ctx), received.err))
+	case said.Kind != workloads.ProxySignedIn ||
+		!x509.NewCertPool().AppendCertsFromPEM([]byte(said.Certificate)):
+		return nil, "", fmt.Errorf("%w: %w", errSignedIn, errUnknown)
+	}
+
+	return received, said.Certificate, nil
 }
 
 func prepare(ctx context.Context, start vmprovider.Boot) (handover.Document, error) {
@@ -220,24 +252,8 @@ func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
 	return descriptor, nil
 }
 
-func createAndStart(
-	ctx context.Context,
-	guest *guestclient.Session,
-	start vmprovider.Boot,
-	certificate string,
-	github bool,
-	taskID string,
-) error {
-	clock := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
-
-	_, err := guest.SyncClockWithResponse(ctx, clock)
-	if err != nil {
-		return fmt.Errorf("set the guest's clock: %w", err)
-	}
-
-	create := container(start, certificate, github)
-
-	_, err = guest.CreateContainerWithResponse(ctx, create)
+func createAndStart(ctx context.Context, proxy booted, start vmprovider.Boot) error {
+	err := proxy.orders.create(ctx, container(start, proxy.certificate, proxy.github))
 	if err != nil {
 		return fmt.Errorf("create the claimed start's container: %w", err)
 	}
@@ -257,9 +273,7 @@ func createAndStart(
 		return errStopped
 	}
 
-	request := guestclient.ContainerStart{TaskId: &taskID, TtySize: nil}
-
-	_, err = guest.StartContainerWithResponse(ctx, create.Name, request)
+	err = proxy.orders.start(ctx)
 	if err != nil {
 		return fmt.Errorf("start the claimed start's container: %w", err)
 	}
@@ -271,9 +285,11 @@ func createAndStart(
 	return nil
 }
 
-func container(start vmprovider.Boot, certificate string, github bool) guestclient.ContainerCreate {
+func container(
+	start vmprovider.Boot, certificate string, github bool,
+) workloads.GuestContainer {
 	create := start.Create
-	create.Hold, create.Tty, create.Stdin = false, false, false
+	create.Hold, create.TTY, create.Stdin = false, false, false
 	setEnvironment(&create, start.Receipt.LLMProfile, certificate, github)
 
 	return create

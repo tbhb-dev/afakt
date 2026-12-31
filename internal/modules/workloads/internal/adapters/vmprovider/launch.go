@@ -22,7 +22,6 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagecache"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
@@ -199,28 +198,61 @@ func containerCreateParams(
 	return params, nil
 }
 
-// containerCreate builds the guest HTTP container create request from image and spec.
+// containerCreate builds the container that the workload proxy gets to create, from image and spec. The main
+// container has no terminal and no input, and it ends with its command.
 func containerCreate(
 	image imagedisk.Image, spec workloads.WorkloadSpec,
-) (guestclient.ContainerCreate, error) {
+) (workloads.GuestContainer, error) {
 	params, err := containerCreateParams(image, spec)
 	if err != nil {
-		return guestclient.ContainerCreate{}, err
+		return workloads.GuestContainer{}, err
 	}
 
-	data, err := json.Marshal(params)
-	if err != nil {
-		return guestclient.ContainerCreate{}, fmt.Errorf("encode container create: %w", err)
+	var main workloads.GuestLandlock
+	if params.Security.Main != nil {
+		main = workloads.GuestLandlock(params.Security.Main.Landlock)
 	}
 
-	var create guestclient.ContainerCreate
+	var names, args, imageEnv, env []string
 
-	err = json.Unmarshal(data, &create)
-	if err != nil {
-		return guestclient.ContainerCreate{}, fmt.Errorf("decode container create: %w", err)
+	if params.Names != nil {
+		names = *params.Names
 	}
 
-	return create, nil
+	if params.Args != nil {
+		args = *params.Args
+	}
+
+	for _, entry := range value(params.ImageEnv) {
+		imageEnv = append(imageEnv, string(entry))
+	}
+
+	for _, entry := range value(params.Env) {
+		env = append(env, string(entry))
+	}
+
+	var workingDir string
+	if params.WorkingDir != nil {
+		workingDir = string(*params.WorkingDir)
+	}
+
+	return workloads.GuestContainer{
+		Name: string(params.Name), Disk: params.Disk, Digest: string(params.Digest), Names: names,
+		Hold: false, Args: args, WorkingDir: workingDir, ImageEnv: imageEnv, Env: env,
+		User: params.User, TTY: false, Stdin: false,
+		Security: workloads.GuestSecurity{
+			Main: main, Exec: workloads.GuestLandlock(params.Security.Exec.Landlock),
+		},
+		CACertificate: "",
+	}, nil
+}
+
+func value[T any](list *[]T) []T {
+	if list == nil {
+		return nil
+	}
+
+	return *list
 }
 
 // checkImageConfig refuses an image whose user the current guest can't apply, so

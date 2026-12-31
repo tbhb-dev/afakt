@@ -21,6 +21,7 @@ go_library(
         "image.go",
         "machine.go",
         "output.go",
+        "proxy.go",
         "start.go",
         "worker.go",
         "workload.go",
