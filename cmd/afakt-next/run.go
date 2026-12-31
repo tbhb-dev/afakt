@@ -22,7 +22,7 @@ func run(ctx context.Context, process cli.Process) int {
 
 	// First, so that afaktup keeps this version for as long as the program runs.
 	err := program.Hold(process.Version)
-	if err != nil { //coverage:ignore Only an installed program fails here, in a child process.
+	if err != nil {
 		return cli.Exit(err, process.Stderr, mode)
 	}
 

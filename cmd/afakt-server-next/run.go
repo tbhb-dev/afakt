@@ -79,7 +79,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 
 	// First, so that afaktup keeps this version for as long as the program runs.
 	err := installed.Hold(proc.Version)
-	if err != nil { //coverage:ignore Only an installed program fails here, in a child process.
+	if err != nil {
 		return cli.Exit(err, proc.Stderr, mode)
 	}
 
