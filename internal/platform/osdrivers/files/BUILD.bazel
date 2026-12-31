@@ -11,9 +11,6 @@ go_library(
     name = "files",
     srcs = [
         "files.go",
-        "leftover.go",
-        "leftover_unix.go",
-        "leftover_windows.go",
         "locks.go",
         "locks_unix.go",
         "locks_windows.go",
@@ -75,7 +72,6 @@ go_test(
     name = "files_test",
     srcs = [
         "files_test.go",
-        "leftover_windows_test.go",
         "locks_test.go",
         "private_unix_test.go",
         "private_windows_test.go",
@@ -93,7 +89,6 @@ go_test(
         "//vendor/pgregory.net/rapid",
     ] + select({
         "@rules_go//go/platform:windows": [
-            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
