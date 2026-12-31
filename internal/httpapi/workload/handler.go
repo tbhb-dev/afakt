@@ -21,9 +21,9 @@ var (
 	errIncomplete = errors.New("the workload API needs the claims of workloads, and a log")
 )
 
-// Claims is what the module of workloads says about a claimed start.
+// Claims is what the module of workloads says about a claimed instance.
 type Claims interface {
-	// Credentials returns the credentials of the claimed start's workload.
+	// Credentials returns the credentials of the claimed instance's workload.
 	Credentials(ctx context.Context, claim workloads.Claim) ([]workloads.Credential, error)
 }
 
@@ -69,7 +69,7 @@ func (h *Handler) undecoded(writer http.ResponseWriter, request *http.Request, _
 
 	answer := h.refuse(request.Context(), none, invalidRequest())
 
-	err := answer.VisitGetStartCredentialsResponse(writer)
+	err := answer.VisitGetInstanceCredentialsResponse(writer)
 	if err != nil {
 		h.unsent(writer, request, err)
 	}
@@ -91,7 +91,7 @@ type problem struct {
 
 func invalidRequest() problem {
 	return problem{
-		http.StatusBadRequest, "InvalidRequest", "invalid request about a start", nil,
+		http.StatusBadRequest, "InvalidRequest", "invalid request about an instance", nil,
 	}
 }
 
@@ -99,7 +99,7 @@ func invalidRequest() problem {
 // doesn't decode.
 func (h *Handler) refuse(
 	ctx context.Context, claim workloads.Claim, why problem,
-) GetStartCredentialsdefaultApplicationProblemPlusJSONResponse {
+) GetInstanceCredentialsdefaultApplicationProblemPlusJSONResponse {
 	var trace [16]byte
 
 	_, _ = rand.Read(trace[:]) // It never fails.
@@ -107,7 +107,14 @@ func (h *Handler) refuse(
 	traceID := hex.EncodeToString(trace[:])
 
 	attrs := []any{
-		"code", why.code, "start", claim.StartID, "worker_id", claim.WorkerID, "trace_id", traceID,
+		"code",
+		why.code,
+		"instance",
+		claim.InstanceID,
+		"worker_id",
+		claim.WorkerID,
+		"trace_id",
+		traceID,
 	}
 	if why.cause != nil {
 		attrs = append(attrs, "error", why.cause)
@@ -115,7 +122,7 @@ func (h *Handler) refuse(
 
 	h.log.WarnContext(ctx, "refused a supervisor's request for credentials", attrs...)
 
-	return GetStartCredentialsdefaultApplicationProblemPlusJSONResponse{
+	return GetInstanceCredentialsdefaultApplicationProblemPlusJSONResponse{
 		StatusCode: why.status,
 		Body: api.Error{
 			Title: http.StatusText(why.status), Status: why.status, Code: why.code,

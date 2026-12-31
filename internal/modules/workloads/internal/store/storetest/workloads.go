@@ -68,7 +68,7 @@ func Workloads(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	must(t, insert("3", defaultProject, ""))
 	must(t, insert("4", defaultProject, ""))
 	checkWorkloadList(t, store)
-	checkStarts(t, store, database, key, other)
+	checkInstances(t, store, database, key, other)
 
 	for _, number := range []string{"2", "9"} {
 		_, err := store.Record(ctx, defaultProject, workloadPrefix+number)
@@ -209,7 +209,7 @@ func finishWorkload(t *testing.T, store *Server, database *sql.DB, first string)
 	want := workloads.WorkloadRecord{
 		ID:                     workloadPrefix + "1",
 		ProjectID:              defaultProject,
-		FirstStartID:           startPrefix + "1",
+		FirstInstanceID:        instancePrefix + "1",
 		Name:                   "build",
 		Spec:                   "{}",
 		CreatedAt:              start,
@@ -233,24 +233,28 @@ func finishWorkload(t *testing.T, store *Server, database *sql.DB, first string)
 }
 
 const (
-	startPrefix = "workload_start_01kc000000e00800000000000"
-	digest      = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	instancePrefix = "workload_instance_01kc000000e00800000000000"
+	digest         = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
 
-// InsertStart takes IDs in the database's spelling, like InsertWorkload.
-func InsertStart(ctx context.Context, database *sql.DB, start, parent, key, command string) error {
-	const insert = `INSERT INTO workload_starts
+// InsertInstance takes IDs in the database's spelling, like InsertWorkload.
+func InsertInstance(
+	ctx context.Context,
+	database *sql.DB,
+	instance, parent, key, command string,
+) error {
+	const insert = `INSERT INTO workload_instances
 		(id, workload_id, project_id, request_namespace, request_key, request_digest, created_at,
 		queued_at, command, is_exclusive, state, revision)
 		SELECT $1, id, project_id, 'api', $3, $4, '2026-12-01T01:00:00.000000Z',
 		'2026-12-01T00:00:00.000000Z', $5, false, 'waiting', 1 FROM workloads WHERE id=$2`
 
-	_, err := database.ExecContext(ctx, insert, start, parent, key, digest, command)
+	_, err := database.ExecContext(ctx, insert, instance, parent, key, digest, command)
 
 	return errors.Join(err)
 }
 
-func checkStarts(
+func checkInstances(
 	t *testing.T,
 	store *Server,
 	database *sql.DB,
@@ -259,21 +263,21 @@ func checkStarts(
 ) {
 	t.Helper()
 
-	const parent, first = workloadPrefix + "1", startPrefix + "1"
+	const parent, first = workloadPrefix + "1", instancePrefix + "1"
 
 	ctx := t.Context()
 	insert := func(id, number, request string) error {
-		return InsertStart(ctx, database, key("workload_start", startPrefix+id),
+		return InsertInstance(ctx, database, key("workload_instance", instancePrefix+id),
 			key("workload", workloadPrefix+number), request, `["true"]`)
 	}
 	must(t, insert("1", "1", "build"))
 
 	for _, ids := range [][3]string{
-		{defaultProject, parent, startPrefix + "9"},
+		{defaultProject, parent, instancePrefix + "9"},
 		{defaultProject, workloadPrefix + "3", first},
 		{other, parent, first},
 	} {
-		_, err := store.ReadStart(ctx, ids[0], ids[1], ids[2])
+		_, err := store.ReadInstance(ctx, ids[0], ids[1], ids[2])
 		wantError(t, err, workloads.ErrWorkloadNotFound)
 	}
 
@@ -281,8 +285,8 @@ func checkStarts(
 
 	checkRefusal(t, insert("2", "3", "build"), duplicate)
 	checkNamespaces(t, database, key, parent)
-	checkOpenStarts(t, store, database, func() error { return insert("2", "1", "again") })
-	execute(t, database, `UPDATE workload_starts SET state='ended', ended_at=created_at,
+	checkOpenInstances(t, store, database, func() error { return insert("2", "1", "again") })
+	execute(t, database, `UPDATE workload_instances SET state='ended', ended_at=created_at,
 		outcome='stopped', is_exclusive=true, exclusive_text='busy',
 		active_deadline=3600000000000, revision=2`)
 	checkRefusal(t, insert("2", "3", "build"), duplicate)
@@ -290,15 +294,15 @@ func checkStarts(
 	must(t, insert("3", "2", "build"))
 	must(t, insert("4", "3", "test"))
 
-	checkStartRecords(t, store)
-	// The starts that stay open belong to no worker, as the later checks expect.
-	execute(t, database, "UPDATE workload_starts SET outcome='stopped', ended_at=created_at, "+
+	checkInstanceRecords(t, store)
+	// The instances that stay open belong to no worker, as the later checks expect.
+	execute(t, database, "UPDATE workload_instances SET outcome='stopped', ended_at=created_at, "+
 		"state='ended' WHERE ended_at IS NULL")
 }
 
 // A namespace keeps its keys apart from the other's: the same key is another
 // start there, and no other namespace exists. The workload already has an open
-// start of the first namespace, which it keeps.
+// instance of the first namespace, which it keeps.
 func checkNamespaces(
 	t *testing.T, database *sql.DB, key func(string, string) string, parent string,
 ) {
@@ -308,10 +312,10 @@ func checkNamespaces(
 		same       = "build"
 		namespaces = 2
 		other      = workloadPrefix + "n"
-		duplicate  = `INSERT INTO workload_starts (id, workload_id, project_id, request_namespace,
+		duplicate  = `INSERT INTO workload_instances (id, workload_id, project_id, request_namespace,
 			request_key, request_digest, queued_at, command, is_exclusive, state, revision)
 			SELECT $1, $2, project_id, $3, request_key, request_digest, queued_at, command,
-			is_exclusive, state, revision FROM workload_starts WHERE workload_id=$4`
+			is_exclusive, state, revision FROM workload_instances WHERE workload_id=$4`
 	)
 
 	ctx := t.Context()
@@ -319,19 +323,25 @@ func checkNamespaces(
 		key("project", defaultProject), "", "{}"))
 
 	insert := func(number string, namespace workloads.RequestNamespace) error {
-		_, err := database.ExecContext(ctx, duplicate, key("workload_start", startPrefix+number),
-			key("workload", other), string(namespace), key("workload", parent))
+		_, err := database.ExecContext(
+			ctx,
+			duplicate,
+			key("workload_instance", instancePrefix+number),
+			key("workload", other),
+			string(namespace),
+			key("workload", parent),
+		)
 
 		return errors.Join(err)
 	}
 
 	checkRefusal(t, insert("n", workloads.APIRequests), "request_key")
-	checkRefusal(t, insert("n", "launch"), "workload_starts_request_namespace_check")
+	checkRefusal(t, insert("n", "launch"), "workload_instances_request_namespace_check")
 	must(t, insert("n", workloads.InternalRequests))
 
 	var both int
 
-	const count = "SELECT count(DISTINCT request_namespace) FROM workload_starts WHERE request_key=$1"
+	const count = "SELECT count(DISTINCT request_namespace) FROM workload_instances WHERE request_key=$1"
 
 	must(t, database.QueryRowContext(ctx, count, same).Scan(&both))
 
@@ -339,46 +349,46 @@ func checkNamespaces(
 		t.Errorf("got the key in %d namespaces, want %d", both, namespaces)
 	}
 
-	_, err := database.ExecContext(ctx, "UPDATE workload_starts SET state='ended', "+
+	_, err := database.ExecContext(ctx, "UPDATE workload_instances SET state='ended', "+
 		"outcome='stopped', ended_at=created_at WHERE workload_id=$1", key("workload", other))
 	must(t, err)
 	checkRefusal(t, insert("p", workloads.InternalRequests), "request_key")
 }
 
-func checkStartRecords(t *testing.T, store *Server) {
+func checkInstanceRecords(t *testing.T, store *Server) {
 	t.Helper()
 
-	const parent, first = workloadPrefix + "1", startPrefix + "1"
+	const parent, first = workloadPrefix + "1", instancePrefix + "1"
 
-	_, err := store.ReadStart(t.Context(), defaultProject, parent, "broken")
+	_, err := store.ReadInstance(t.Context(), defaultProject, parent, "broken")
 	wantError(t, err, typeid.ErrID)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err = store.ReadStart(ctx, defaultProject, parent, first)
+	_, err = store.ReadInstance(ctx, defaultProject, parent, first)
 	wantError(t, err, context.Canceled)
 
 	const revision = 2
 
 	age := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
-	var ended workloads.Start
+	var ended workloads.Instance
 
 	ended.ID, ended.WorkloadID, ended.ProjectID = first, parent, defaultProject
 	ended.RequestNamespace = workloads.APIRequests
 	ended.RequestKey, ended.RequestDigest, ended.Command = "build", digest, `["true"]`
 	ended.CreatedAt, ended.Age, ended.EndedAt = age.Add(time.Hour), age, age.Add(time.Hour)
 	ended.ActiveDeadline, ended.Exclusive, ended.ExclusiveText = time.Hour, true, new("busy")
-	ended.State, ended.Outcome, ended.Revision = workloads.StartEnded, workloads.OutcomeStopped, revision
+	ended.State, ended.Outcome, ended.Revision = workloads.InstanceEnded, workloads.OutcomeStopped, revision
 
 	open := ended
-	open.ID, open.RequestKey, open.State = startPrefix+"2", "again", workloads.StartWaiting
+	open.ID, open.RequestKey, open.State = instancePrefix+"2", "again", workloads.InstanceWaiting
 	open.Exclusive, open.ExclusiveText, open.ActiveDeadline = false, nil, 0
 	open.EndedAt, open.Outcome, open.Revision = time.Time{}, "", 1
 
-	for _, want := range []workloads.Start{ended, open} {
-		got, err := store.ReadStart(t.Context(), defaultProject, parent, want.ID)
+	for _, want := range []workloads.Instance{ended, open} {
+		got, err := store.ReadInstance(t.Context(), defaultProject, parent, want.ID)
 		must(t, err)
 
 		if !reflect.DeepEqual(got, want) {
@@ -387,14 +397,14 @@ func checkStartRecords(t *testing.T, store *Server) {
 	}
 }
 
-func checkOpenStarts(
+func checkOpenInstances(
 	t *testing.T, store *Server, database *sql.DB, second func() error,
 ) {
 	t.Helper()
 
 	const (
-		change    = "UPDATE workload_starts SET state=$1"
-		update    = "UPDATE workload_starts SET @column=$1"
+		change    = "UPDATE workload_instances SET state=$1"
+		update    = "UPDATE workload_instances SET @column=$1"
 		keyLimit  = 255
 		textLimit = 1024
 	)
@@ -405,39 +415,39 @@ func checkOpenStarts(
 	} {
 		query := strings.Replace(update, "@column", column, 1)
 		_, err := database.ExecContext(t.Context(), query, value)
-		checkRefusal(t, err, "workload_starts_"+column+"_check")
+		checkRefusal(t, err, "workload_instances_"+column+"_check")
 	}
 
-	_, err := database.ExecContext(t.Context(), "UPDATE workload_starts SET revision=0")
-	checkRefusal(t, err, "workload_starts_revision_check")
+	_, err := database.ExecContext(t.Context(), "UPDATE workload_instances SET revision=0")
+	checkRefusal(t, err, "workload_instances_revision_check")
 
-	const long = "UPDATE workload_starts SET is_exclusive=true, exclusive_text=$1"
+	const long = "UPDATE workload_instances SET is_exclusive=true, exclusive_text=$1"
 
 	_, err = database.ExecContext(t.Context(), long, strings.Repeat("x", textLimit+1))
-	checkRefusal(t, err, "workload_starts_exclusive_text_check")
+	checkRefusal(t, err, "workload_instances_exclusive_text_check")
 
 	worker := addWorker(t, store, database)
 
 	for _, state := range []string{"idle", "ended"} {
 		_, err := database.ExecContext(t.Context(), change, state)
-		checkRefusal(t, err, "workload_starts_state")
+		checkRefusal(t, err, "workload_instances_state")
 	}
 
-	open := []workloads.StartState{
-		workloads.StartHeld, workloads.StartWaiting, workloads.StartReserved,
-		workloads.StartWithdrawn, workloads.StartClaimed,
+	open := []workloads.InstanceState{
+		workloads.InstanceHeld, workloads.InstanceWaiting, workloads.InstanceReserved,
+		workloads.InstanceWithdrawn, workloads.InstanceClaimed,
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
 		for _, state := range rapid.Permutation(open).Draw(run, "order") {
-			expect(run, "change state", moveStart(run.Context(), database, state, worker), nil)
+			expect(run, "change state", moveInstance(run.Context(), database, state, worker), nil)
 
 			err := second()
 			if err == nil || !strings.Contains(err.Error(), "workload_id") {
-				run.Fatalf("second open start in %s: %v", state, err)
+				run.Fatalf("second open instance in %s: %v", state, err)
 			}
 		}
 	})
 
-	must(t, moveStart(t.Context(), database, workloads.StartWaiting, worker))
+	must(t, moveInstance(t.Context(), database, workloads.InstanceWaiting, worker))
 }

@@ -18,7 +18,7 @@ import (
 // well below [workloads.Silence], after which a worker counts as silent.
 const reportHold = 10 * time.Second
 
-// CreateWorkload records a workload of the server's project with its first start,
+// CreateWorkload records a workload of the server's project with its first instance,
 // and offers it to a worker.
 func (m *Module) CreateWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest,
@@ -58,21 +58,21 @@ func (m *Module) ListWorkloads(
 	return app.ListWorkloads(ctx, m.lister, m.project, after, limit)
 }
 
-// GetStart returns one start of a workload.
-func (m *Module) GetStart(
-	ctx context.Context, workloadID, startID string,
-) (workloads.Start, error) {
-	return m.records.GetStart(ctx, m.project, workloadID, startID)
+// GetInstance returns one instance of a workload.
+func (m *Module) GetInstance(
+	ctx context.Context, workloadID, instanceID string,
+) (workloads.Instance, error) {
+	return m.records.GetInstance(ctx, m.project, workloadID, instanceID)
 }
 
-// StopStart asks a start to stop, with grace between TERM and KILL.
-func (m *Module) StopStart(
-	ctx context.Context, workloadID, startID string, grace time.Duration,
+// StopInstance asks an instance to stop, with grace between TERM and KILL.
+func (m *Module) StopInstance(
+	ctx context.Context, workloadID, instanceID string, grace time.Duration,
 ) error {
-	return m.reports.StopStart(ctx, m.project, workloadID, startID, grace)
+	return m.reports.StopInstance(ctx, m.project, workloadID, instanceID, grace)
 }
 
-// ReadOutput returns the stored bytes of one output stream of a start.
+// ReadOutput returns the stored bytes of one output stream of an instance.
 func (m *Module) ReadOutput(
 	ctx context.Context, query workloads.OutputQuery,
 ) (workloads.OutputSlice, error) {
@@ -111,7 +111,7 @@ func (m *Module) Report(ctx context.Context, report workloads.Report) (workloads
 	return m.reports.Answer(ctx, report)
 }
 
-// Preparation returns what a worker needs to prepare a start, and the sizes of
+// Preparation returns what a worker needs to prepare an instance, and the sizes of
 // its writable disks.
 func (m *Module) Preparation(
 	ctx context.Context, claim workloads.Claim,
@@ -121,27 +121,27 @@ func (m *Module) Preparation(
 	return preparation, workloads.DefaultDiskSizes(), err
 }
 
-// Claim gives a reserved start to its worker.
+// Claim gives a reserved instance to its worker.
 func (m *Module) Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error) {
 	return m.claims.Claim(ctx, claim)
 }
 
-// Refuse takes a worker's word that it doesn't take a reserved start.
+// Refuse takes a worker's word that it doesn't take a reserved instance.
 func (m *Module) Refuse(ctx context.Context, refusal workloads.Refusal) error {
 	return m.claims.Refuse(ctx, refusal)
 }
 
-// RecordOutcome stores how the main process of a claimed start ended.
+// RecordOutcome stores how the main process of a claimed instance ended.
 func (m *Module) RecordOutcome(ctx context.Context, report workloads.OutcomeReport) error {
 	return m.claims.RecordOutcome(ctx, report)
 }
 
-// ConfirmEnd ends a claimed start whose virtual machine is gone.
+// ConfirmEnd ends a claimed instance whose virtual machine is gone.
 func (m *Module) ConfirmEnd(ctx context.Context, report workloads.EndReport) error {
 	return m.claims.ConfirmEnd(ctx, report)
 }
 
-// StoreOutput stores one part of an output stream of a claimed start.
+// StoreOutput stores one part of an output stream of a claimed instance.
 func (m *Module) StoreOutput(
 	ctx context.Context, part workloads.OutputPart, body io.Reader,
 ) (workloads.OutputAnswer, error) {

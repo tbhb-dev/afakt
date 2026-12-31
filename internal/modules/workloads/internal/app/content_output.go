@@ -37,7 +37,7 @@ func (s *ContentService) StoreOutput(
 		return none, err
 	}
 
-	content.StartID, content.Stream = part.StartID, part.Stream
+	content.InstanceID, content.Stream = part.InstanceID, part.Stream
 
 	answer, done, err := s.admit(ctx, part, content)
 	if err != nil || done {
@@ -87,7 +87,7 @@ func (s *ContentService) admit(
 		if !domain.FitsOutput(part, usage, stream.Size) {
 			answer, done = workloads.OutputAnswer{NextOffset: stream.Size, Stop: true}, true
 
-			return errors.Join(s.records.MarkOutputMissing(ctx, part.StartID, part.Stream))
+			return errors.Join(s.records.MarkOutputMissing(ctx, part.InstanceID, part.Stream))
 		}
 
 		return errors.Join(s.records.BeginContent(ctx, content))
@@ -135,13 +135,13 @@ func (s *ContentService) commit(
 
 		// Whatever else was being written to this stream was for the same offset,
 		// so it can't be stored anymore, and doesn't count against a limit.
-		return errors.Join(s.records.DiscardStreamContent(ctx, part.StartID, part.Stream, now))
+		return errors.Join(s.records.DiscardStreamContent(ctx, part.InstanceID, part.Stream, now))
 	})
 
 	return answer, errors.Join(err)
 }
 
-// place locks the start of a part and says where the part goes, with its stream.
+// place locks the instance of a part and says where the part goes, with its stream.
 func (s *ContentService) place(ctx context.Context, part workloads.OutputPart) (
 	workloads.OutputAnswer, bool, workloads.Output, error,
 ) {
@@ -152,7 +152,7 @@ func (s *ContentService) place(ctx context.Context, part workloads.OutputPart) (
 		stored *workloads.StoredPart
 	)
 
-	start, err := s.records.LockStart(ctx, part.StartID)
+	instance, err := s.records.LockInstance(ctx, part.InstanceID)
 	if err == nil {
 		worker, err = s.records.ReadWorkerRow(ctx, part.WorkerID)
 	}
@@ -165,17 +165,17 @@ func (s *ContentService) place(ctx context.Context, part workloads.OutputPart) (
 		return none, false, stream, errors.Join(err)
 	}
 
-	stream = start.Stdout
+	stream = instance.Stdout
 	if part.Stream == workloads.Stderr {
-		stream = start.Stderr
+		stream = instance.Stderr
 	}
 
 	claim := workloads.Claim{
-		StartID: part.StartID, WorkerID: part.WorkerID,
+		InstanceID: part.InstanceID, WorkerID: part.WorkerID,
 		Run: part.Run, Reservation: part.Reservation,
 	}
 	answer, done, err := domain.PlacePart(
-		part, domain.Hold(domain.OutputMessage, start, worker, claim), stored, stream,
+		part, domain.Hold(domain.OutputMessage, instance, worker, claim), stored, stream,
 	)
 
 	return answer, done, stream, errors.Join(err)

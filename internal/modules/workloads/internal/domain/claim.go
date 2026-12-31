@@ -23,14 +23,14 @@ func Claimable(workload workloads.WorkloadRecord) bool {
 	return workload.TerminationRequestedAt.IsZero()
 }
 
-// RunWorkload returns the workload of a claimed start whose worker reports that
+// RunWorkload returns the workload of a claimed instance whose worker reports that
 // its main process runs, and whether that changes it. An entry with another
 // reservation says nothing, and a workload that has exited or is past running
 // stays as it is.
 func RunWorkload(
-	workload workloads.WorkloadRecord, start StartRecord, entry workloads.StartReport,
+	workload workloads.WorkloadRecord, instance InstanceRecord, entry workloads.InstanceReport,
 ) (workloads.WorkloadRecord, bool) {
-	if start.State != workloads.StartClaimed || entry.Reservation != start.Reservation ||
+	if instance.State != workloads.InstanceClaimed || entry.Reservation != instance.Reservation ||
 		entry.Phase != workloads.PhaseRunning {
 		return workload, false
 	}
@@ -47,14 +47,14 @@ func RunWorkload(
 	return workload, false
 }
 
-// ExitWorkload returns the workload of a start that has ended, with any outcome,
+// ExitWorkload returns the workload of an instance that has ended, with any outcome,
 // and whether that changes it. A new claim takes an exited workload back to
 // provisioning. One that is terminating, terminated, quarantined or lost stays
 // as it is.
 func ExitWorkload(
-	workload workloads.WorkloadRecord, start StartRecord,
+	workload workloads.WorkloadRecord, instance InstanceRecord,
 ) (workloads.WorkloadRecord, bool) {
-	if start.State != workloads.StartEnded {
+	if instance.State != workloads.InstanceEnded {
 		return workload, false
 	}
 
@@ -71,13 +71,13 @@ func ExitWorkload(
 	return workload, false
 }
 
-// ClaimStart returns the start and its workload after a new claim of a sender
-// that [Hold]s the start. control is the worker's next control number. The disks
+// ClaimInstance returns the instance and its workload after a new claim of a sender
+// that [Hold]s the instance. control is the worker's next control number. The disks
 // are on that worker from here on.
-func ClaimStart(
-	start StartRecord, workload workloads.WorkloadRecord, claim workloads.Claim,
+func ClaimInstance(
+	instance InstanceRecord, workload workloads.WorkloadRecord, claim workloads.Claim,
 	control int64, now time.Time,
-) (StartRecord, workloads.WorkloadRecord) {
+) (InstanceRecord, workloads.WorkloadRecord) {
 	if workload.FirstClaimedAt.IsZero() {
 		workload.FirstClaimedAt = now
 	}
@@ -88,12 +88,12 @@ func ClaimStart(
 		workload.State = workloads.WorkloadProvisioning
 	}
 
-	start.State, start.ClaimedAt = workloads.StartClaimed, now
-	start.ClaimRun, start.ClaimControl = claim.Run, control
+	instance.State, instance.ClaimedAt = workloads.InstanceClaimed, now
+	instance.ClaimRun, instance.ClaimControl = claim.Run, control
 
-	if start.ActiveDeadline > 0 {
-		start.Deadline = now.Add(start.ActiveDeadline)
+	if instance.ActiveDeadline > 0 {
+		instance.Deadline = now.Add(instance.ActiveDeadline)
 	}
 
-	return start, workload
+	return instance, workload
 }

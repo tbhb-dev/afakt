@@ -43,7 +43,7 @@ func recordMain(
 	starts := make(chan error, 1)
 
 	if records != nil {
-		go func() { starts <- records.keepStart(over) }()
+		go func() { starts <- records.keepInstance(over) }()
 	} else {
 		close(starts)
 	}

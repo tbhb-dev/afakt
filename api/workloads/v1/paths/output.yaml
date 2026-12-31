@@ -4,10 +4,10 @@
 ---
 get:
   operationId: readWorkloadOutput
-  summary: Read one output stream of a workload start from an offset.
+  summary: Read one output stream of a workload instance from an offset.
   parameters:
     - {$ref: ../parameters/WorkloadID.yaml}
-    - {$ref: ../parameters/StartID.yaml}
+    - {$ref: ../parameters/InstanceID.yaml}
     - name: stream
       in: path
       required: true
@@ -54,7 +54,7 @@ get:
       description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'NotFound: no such start of this workload in the project.'
+      description: 'NotFound: no such instance of this workload in the project.'
     '416':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'OutputOffsetPastEnd: the offset is past the last byte stored for the stream.'
