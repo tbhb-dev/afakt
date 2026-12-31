@@ -182,7 +182,7 @@ func makeLink(t *testing.T, link, target string) {
 
 	var err error
 	if exeSuffix() != "" {
-		//nolint:gosec // The test's own folders.
+		//nolint:gosec // The test makes both folders in its own folder.
 		err = exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", link, target).Run()
 	} else {
 		err = os.Symlink(target, link)

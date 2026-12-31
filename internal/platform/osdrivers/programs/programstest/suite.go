@@ -192,7 +192,7 @@ func LocksHoldFolders(t *testing.T, driver programs.Driver, folder string) {
 
 	want(t, os.Mkdir(folder, privateDir), nil)
 
-	open, err := os.Create(filepath.Join(folder, "in-use")) //nolint:gosec // The test's folder.
+	open, err := os.Create(filepath.Join(folder, "in-use")) //nolint:gosec // The path is inside the folder of this test.
 	want(t, err, nil)
 
 	err = os.Rename(folder, folder+".away")

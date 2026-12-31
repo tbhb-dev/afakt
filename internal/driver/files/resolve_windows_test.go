@@ -16,7 +16,7 @@ import (
 func makeLink(t *testing.T, link, target string) error {
 	t.Helper()
 
-	//nolint:gosec // The test's own folders.
+	//nolint:gosec // The test makes both folders in its own folder.
 	return exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", link, target).Run()
 }
 
