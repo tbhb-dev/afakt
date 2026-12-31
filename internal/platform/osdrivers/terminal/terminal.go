@@ -13,7 +13,9 @@ import (
 // Open opens the terminal that the program runs at, to read a person's answer and to
 // show them the question. It's theirs also while the program's input and output are
 // files or pipes. It returns the file of the keyboard and then the one of the screen,
-// and fails for a program without a terminal. Close both, which can be the same file.
+// and fails for a program without a terminal. On Windows, it also fails if none of the
+// program's standard input, output and error is a console, because nobody may see the
+// console that such a program has. Close both, which can be the same file.
 func Open() (*os.File, *os.File, error) { return open() }
 
 // Check returns an error if [Read] can't wait for fd. On Linux and macOS, fd can be too

@@ -323,7 +323,13 @@ func (v *visit) end(t *testing.T, name, shown string) error {
 func (c *winConsole) opened(t *testing.T) {
 	t.Helper()
 
+	// The test's own streams are pipes. Open wants one that's a console, as standard error
+	// is for a command with its string in a pipe.
+	stderr := os.Stderr
+	os.Stderr = c.output
 	keyboard, output, err := terminaldriver.Open()
+	os.Stderr = stderr
+
 	check(t, err)
 
 	defer func() { _, _ = keyboard.Close(), output.Close() }()
