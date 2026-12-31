@@ -20,6 +20,7 @@ go_library(
         "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/workloads/afaktworkloadproxy",
         "//internal/platform/cli",
+        "//internal/platform/program",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -68,7 +69,9 @@ linked_test(
         "go.tbhb.dev/afakt/internal/platform/cli",
         "go.tbhb.dev/afakt/internal/platform/egress",
         "go.tbhb.dev/afakt/internal/platform/errs",
+        "go.tbhb.dev/afakt/internal/platform/osdrivers/files",
         "go.tbhb.dev/afakt/internal/platform/osdrivers/sockets",
+        "go.tbhb.dev/afakt/internal/platform/program",
         "go.tbhb.dev/afakt/internal/platform/typeid",
         "golang.org/x/sys/unix",
         "golang.org/x/term",
