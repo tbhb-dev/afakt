@@ -58,7 +58,7 @@ func (s *Store) AddRepository(
 
 	return s.record(ctx, revision(forge.RepositoryKind, identifier, integration.ProjectID, 1,
 		history.Field{Name: "integrationID", Value: integration.ID},
-		history.Field{Name: "externalID", Value: wanted.ExternalID},
+		history.Field{Name: fieldExternalID, Value: wanted.ExternalID},
 		history.Field{Name: "name", Value: wanted.Name},
 		history.Field{Name: "address", Value: wanted.Address}), attribution)
 }
@@ -87,7 +87,7 @@ func (s *Store) FindRepository(
 ) (forge.Repository, error) {
 	const query = `SELECT r.id, r.project_id, r.integration_id, r.revision, r.external_id,
 		r.name, r.address, r.default_branch, r.created_at, r.updated_at,
-		c.id, c.external_id, c.account_name, c.state, p.id, p.kind, p.address
+		c.id, c.external_id, c.account_name, c.state, p.id, p.kind, p.address, p.external_id
 		FROM repositories AS r
 		JOIN forge_providers AS p ON p.id=r.forge_provider_id
 		JOIN integrations AS g ON g.id=r.integration_id
@@ -111,7 +111,7 @@ func (s *Store) FindRepository(
 		&record.ID, &record.ProjectID, &record.IntegrationID, &record.Revision, &record.ExternalID,
 		&record.Name, &record.Address, &branch, &created, &updated,
 		&connection.ID, &connection.ExternalID, &connection.Account, &connection.State,
-		&provider.ID, &provider.Kind, &provider.Address,
+		&provider.ID, &provider.Kind, &provider.Address, &provider.ExternalID,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return forge.Repository{}, forge.ErrRepositoryNotFound

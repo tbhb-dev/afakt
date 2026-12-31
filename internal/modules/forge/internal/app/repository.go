@@ -27,8 +27,8 @@ type RepositoryStore interface {
 	// InTx runs work in one transaction, which the other writes need.
 	InTx(ctx context.Context, work func(context.Context) error) error
 	// LockConnection reads the connection that the forge at this address knows
-	// by this ID. No save changes it until the transaction ends. Without one, it
-	// returns forge.ErrConnectionUnknown.
+	// by this ID, of any of its providers. No save changes it until the
+	// transaction ends. Without one, it returns forge.ErrConnectionUnknown.
 	LockConnection(
 		ctx context.Context, forgeAddress, externalID string,
 	) (forge.Connection, error)

@@ -9,11 +9,13 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/forge"
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/app"
+	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/history"
 )
 
-// SaveProvider inserts a provider unless one has its address, and returns
-// the one that's there. It refuses another kind of forge at that address.
+// SaveProvider inserts a provider unless one has its address and external ID,
+// and returns the one that's there. It refuses another kind of forge at an
+// address.
 func (s *Store) SaveProvider(
 	ctx context.Context, provider forge.Provider, attribution app.Attribution,
 ) (forge.Provider, error) {
@@ -36,26 +38,24 @@ func (s *Store) saveProvider(
 		return fmt.Errorf("reach the database: %w", err)
 	}
 
+	err = s.checkKind(ctx, transaction, *provider)
+	if err != nil {
+		return err
+	}
+
 	identifier, key, err := s.newID(forge.ProviderKind, attribution)
 	if err != nil {
 		return err
 	}
 
-	const insert = `INSERT INTO forge_providers (id, created_at, updated_at, address, kind)
-		VALUES ($1,$2,$3,$4,$5) ON CONFLICT (address) DO NOTHING RETURNING id`
+	const insert = `INSERT INTO forge_providers
+		(id, created_at, updated_at, address, external_id, kind)
+		VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (address, external_id) DO NOTHING RETURNING id`
 
 	created := s.db.TimeValue(attribution.At)
 
-	isNew, err := inserted(
-		ctx,
-		transaction,
-		insert,
-		key,
-		created,
-		created,
-		provider.Address,
-		provider.Kind,
-	)
+	isNew, err := inserted(ctx, transaction, insert, key, created, created,
+		provider.Address, provider.ExternalID, provider.Kind)
 	if err != nil {
 		return err
 	}
@@ -65,22 +65,49 @@ func (s *Store) saveProvider(
 
 		return s.record(ctx, revision(forge.ProviderKind, identifier, "", 1,
 			history.Field{Name: "kind", Value: provider.Kind},
-			history.Field{Name: "address", Value: provider.Address}), attribution)
+			history.Field{Name: "address", Value: provider.Address},
+			history.Field{Name: fieldExternalID, Value: provider.ExternalID}), attribution)
 	}
 
-	// A new statement sees what another transaction has just committed.
-	const read = "SELECT id, kind FROM forge_providers WHERE address=$1"
+	const read = "SELECT id FROM forge_providers WHERE address=$1 AND external_id=$2"
 
-	var kind string
-
-	err = transaction.QueryRowContext(ctx, read, provider.Address).Scan(&provider.ID, &kind)
+	err = transaction.QueryRowContext(ctx, read, provider.Address, provider.ExternalID).
+		Scan(&provider.ID)
 	if err != nil {
 		return fmt.Errorf("read provider: %w", err)
 	}
 
-	if kind != provider.Kind {
+	return s.publicID(forge.ProviderKind, &provider.ID)
+}
+
+// checkKind refuses a provider whose address has another kind of forge. No
+// constraint says that, so on PostgreSQL the saves of providers take turns until
+// their transactions end. SQLite's transactions take turns already.
+func (s *Store) checkKind(
+	ctx context.Context, transaction database.Querier, provider forge.Provider,
+) error {
+	if s.db.ForUpdate() != "" {
+		// Reads and the foreign keys to a provider don't wait for this lock.
+		const lock = "LOCK TABLE forge_providers IN SHARE ROW EXCLUSIVE MODE"
+
+		_, err := transaction.ExecContext(ctx, lock)
+		if err != nil {
+			return fmt.Errorf("lock providers: %w", err)
+		}
+	}
+
+	const query = "SELECT count(*) FROM forge_providers WHERE address=$1 AND kind<>$2"
+
+	var others int
+
+	err := transaction.QueryRowContext(ctx, query, provider.Address, provider.Kind).Scan(&others)
+	if err != nil {
+		return fmt.Errorf("read providers: %w", err)
+	}
+
+	if others > 0 {
 		return fmt.Errorf("%w: forge kind", forge.ErrInvalid)
 	}
 
-	return s.publicID(forge.ProviderKind, &provider.ID)
+	return nil
 }

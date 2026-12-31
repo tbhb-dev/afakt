@@ -14,8 +14,9 @@ import (
 
 // ProviderStore keeps the forge providers.
 type ProviderStore interface {
-	// SaveProvider inserts a provider unless one has its address, and returns
-	// the one that's there. It refuses another kind of forge at that address.
+	// SaveProvider inserts a provider unless one has its address and external
+	// ID, and returns the one that's there. It refuses another kind of forge at
+	// an address.
 	SaveProvider(
 		ctx context.Context, provider forge.Provider, attribution Attribution,
 	) (forge.Provider, error)
