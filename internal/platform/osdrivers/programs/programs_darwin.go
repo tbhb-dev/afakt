@@ -40,6 +40,14 @@ func (MacOS) Point(link, target string) error {
 	return Point(link, target)
 }
 
+// IsLink accepts a symbolic link.
+func (MacOS) IsLink(name string) (bool, error) {
+	return IsLink(name)
+}
+
+// LocksHoldFolders returns false, because a folder with an open file moves here.
+func (MacOS) LocksHoldFolders() bool { return false }
+
 // Explain returns err, because this system follows each symbolic link.
 func (MacOS) Explain(err error) error { return err }
 
