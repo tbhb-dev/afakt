@@ -78,7 +78,9 @@ func credentials(
 		// The transport error can contain the address or invalid response bytes.
 		cause := context.Cause(ctx)
 		if cause != nil {
-			return credentialAnswer{}, fmt.Errorf("get the claimed instance's credentials: %w", cause)
+			return credentialAnswer{}, fmt.Errorf(
+				"get the claimed instance's credentials: %w", cause,
+			)
 		}
 
 		return credentialAnswer{}, errCredentialLink
