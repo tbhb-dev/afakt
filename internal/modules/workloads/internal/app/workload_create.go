@@ -4,6 +4,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"strings"
@@ -16,8 +17,10 @@ import (
 )
 
 // CreateWorkload records the workload and its first instance, then offers waiting
-// work to an available worker. The IDs are present after creation commits, even
-// if the scheduling attempt fails. A retry with the same key recovers the IDs.
+// work to an available worker. It records nothing if it can't tell whether a
+// worker has weaker isolation, because the person has to hear that. The IDs are
+// present after creation commits, even if the scheduling attempt fails. A retry
+// with the same key recovers the IDs.
 func (s *ReportService) CreateWorkload(
 	ctx context.Context, request workloads.CreateWorkloadRequest,
 ) (workloads.CreatedWorkload, error) {
@@ -33,14 +36,19 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
+	workers, err := s.store.ListWorkers(ctx)
+	if err != nil {
+		return none, err
+	}
+
 	created, err := s.store.CreateWorkload(ctx, record, instance, imageDigest)
 	if err != nil {
 		return none, err
 	}
 
-	workers, err := s.store.ListWorkers(ctx)
-	if err != nil {
-		return created, err
+	// Any worker may get the start, now or after a failed try.
+	for _, worker := range workers {
+		created.WeakerIsolation = cmp.Or(created.WeakerIsolation, worker.IsolationLevel)
 	}
 
 	for _, worker := range workers {

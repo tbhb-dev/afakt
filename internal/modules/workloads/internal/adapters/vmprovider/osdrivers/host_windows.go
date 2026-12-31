@@ -3,8 +3,11 @@
 
 package osdrivers
 
-import "errors"
+import (
+	"context"
 
-var errWorkloads = errors.New("workloads require macOS or Linux")
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host"
+)
 
-func checkWorkloads() error { return errWorkloads }
+// checkWorkloads is the driver's own check, which names what's missing.
+func checkWorkloads() error { return host.New("", "").CheckHost(context.Background()) }

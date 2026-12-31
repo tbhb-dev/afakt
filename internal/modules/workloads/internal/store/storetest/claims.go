@@ -40,6 +40,43 @@ func Claims(t *testing.T, first, second *Server, database *sql.DB, postgres bool
 	checkPreparation(t, fixture)
 	checkRefusals(t, fixture)
 	checkStale(t, fixture)
+	checkLevelRecorded(t, fixture)
+}
+
+// checkLevelRecorded expects an instance to keep the isolation level that its worker
+// had reported by the claim, whatever the worker reports and whatever is saved later.
+func checkLevelRecorded(t *testing.T, fixture reservations) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine := fixture.worker(t)
+	instance := fixture.reserved(ctx, t, mine)
+	report := func(level string) {
+		mine.report.IsolationLevel = level
+		mine.report.Sequence++
+		must(t, fixture.records.SaveWorkerReport(ctx, mine.report))
+	}
+	expect := func() {
+		var level string
+
+		must(t, fixture.database.QueryRowContext(ctx,
+			"SELECT coalesce(isolation_level, '') FROM workload_instances WHERE id=$1",
+			fixture.key("workload_instance", instance)).Scan(&level))
+
+		if level != workloads.HyperVGroup {
+			t.Errorf("the instance has the level %q", level)
+		}
+	}
+
+	report(workloads.HyperVGroup)
+	claimWith(t, fixture.records, mine.claim(instance))
+	expect()
+
+	report("")
+
+	_, err := fixture.stop(ctx, instance, time.Second)
+	must(t, err)
+	expect()
 }
 
 // reservationLimit is the active deadline of a reserved instance in these tests.

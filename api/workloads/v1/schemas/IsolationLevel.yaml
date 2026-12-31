@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls
+  every virtual machine on its computer, and in effect any file on the computer.
+type: string
+enum: [Hyper-V group]
+maxLength: 13

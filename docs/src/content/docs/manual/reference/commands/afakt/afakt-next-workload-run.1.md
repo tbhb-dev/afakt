@@ -35,6 +35,12 @@ afakt-next --socket PATH workload run --image REF [--vcpus N] [--memory SIZE] [-
 
 The command creates a workload through the server's Unix socket. It copies the workload's standard output and standard error to its own streams, then reads the exit status from the server. Each terminal shows control characters and changes to text direction as text, while allowing line breaks, tabs, and colors. A file or pipe receives the original bytes. The workload can't read input from this command.
 
+When a Windows worker has reported weaker isolation to the server, `run` first prints this warning on standard error. `afakt-next workload create` prints it too. Both learn it from the server, so a worker that has never reported can't cause it. [Virtual machines on Windows](../../../../knowledge/engineering/architecture/workloads/windows-vmm.md#rights-of-the-group) says what it means.
+
+```text
+warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer
+```
+
 Press Ctrl-C to ask the server to stop the workload. Closing the terminal, `SIGTERM`, or an error reading or writing the output or reading the final status also makes this request once the command has the workload ID. The command gives the stop request up to 10 seconds. If the request fails, the warning gives the ID. Use `afakt-next workload view ID` to check it and `afakt-next workload stop ID` to stop it if it's still running. Both commands need the same socket.
 
 If the reader of standard output or standard error goes away, such as `head` in a pipeline, the next write to it fails. That failure sends the stop request, and `run` returns 125. A workload that writes nothing more to that stream keeps running until its command ends.

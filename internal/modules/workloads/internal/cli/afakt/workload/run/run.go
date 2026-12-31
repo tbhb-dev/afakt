@@ -65,6 +65,7 @@ type Operations struct {
 	CheckArgs    func(*cobra.Command, []string) error
 	BindFlags    func(*cobra.Command) func(*cobra.Command, []string) (Spec, error)
 	Create       func(context.Context, Server, Spec) (*workloads.Workload, error)
+	Warn         func(io.Writer, *workloads.Workload) error
 	Screen       func(io.Writer) (io.Writer, func() error)
 	Follow       func(context.Context, Server, string, string, time.Duration, io.Writer, io.Writer) error
 	ReadInstance func(context.Context, Server, string, string) (*workloads.WorkloadInstance, error)
@@ -205,6 +206,9 @@ func Run(ctx context.Context, server Server, request Request) error {
 
 		return tool(err)
 	}
+
+	// The run goes on, as it does when another of afakt's warnings can't be written.
+	_ = request.Ops.Warn(request.Errors, created)
 
 	if ctx.Err() != nil {
 		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)

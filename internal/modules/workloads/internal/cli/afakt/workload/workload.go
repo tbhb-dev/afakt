@@ -77,8 +77,10 @@ func runOps() run.Operations {
 				Command:     spec.Command,
 				Format:      "",
 				Out:         nil,
+				ErrOut:      nil,
 			})
 		},
+		Warn:   create.Warn,
 		Screen: logs.Screen,
 		Follow: func(
 			ctx context.Context, server run.Server, workloadID, instanceID string,

@@ -50,6 +50,12 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 		"worker_not_ready_reason": text, "reported_at": instant, "removed_at": instant,
 	}
 
+	// The migration that added it needs a default for the rows that were there.
+	want["isolation_level"] = text + "=''"
+	if query == PostgresWorkerColumns {
+		want["isolation_level"] += "::text"
+	}
+
 	for column := range strings.FieldsSeq(workerCounts) {
 		want[column] = count + "=0"
 	}

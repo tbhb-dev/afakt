@@ -67,3 +67,11 @@ func paused(ctx context.Context, pid int) bool {
 
 	return err == nil && bytes.ContainsAny(state, "TtX")
 }
+
+// unelevated stands for a token, which these systems don't have.
+type unelevated struct{}
+
+func (unelevated) IsElevated() bool { return false }
+
+//nolint:ireturn // Each system has a token of its own.
+func self() Token { return unelevated{} }

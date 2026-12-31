@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -84,6 +85,11 @@ type server struct {
 
 func start(t *testing.T) *server {
 	t.Helper()
+
+	_, err := sockets.Peer(0)
+	if errors.Is(err, errors.ErrUnsupported) {
+		t.Skip("a server here can't tell who calls its socket")
+	}
 
 	log := slog.New(slog.DiscardHandler)
 	module, stop := run(t, log)

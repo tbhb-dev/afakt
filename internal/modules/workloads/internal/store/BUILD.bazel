@@ -45,6 +45,8 @@ go_library(
         "migrate/sqlite/20261230122003_create_workload_instances.sql",
         "migrate/sqlite/20261230122004_create_workload_content.sql",
         "migrate/sqlite/20261230122005_create_workload_outputs.sql",
+        "migrate/postgresql/20261231042000_add_isolation_levels.sql",
+        "migrate/sqlite/20261231042000_add_isolation_levels.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/store",
     visibility = ["//internal/modules/workloads:__subpackages__"],

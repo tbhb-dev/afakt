@@ -39,7 +39,9 @@ func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord
 		refusal_worker_name=$19, claim_run=$20, claim_control_no=$21, deadline_at=$22,
 		stop_control_no=$23, termination_grace=$24, had_creation_marker=$25, listed_no=$26,
 		progress=$27, progressed_at=$28, is_output_missing=$29, reserve_control_no=$30,
-		revision=revision+1
+		revision=revision+1,
+		isolation_level=CASE WHEN claimed_at IS NULL
+			THEN (SELECT k.isolation_level FROM workers k WHERE k.id=$3) ELSE isolation_level END
 		WHERE id=$1`
 
 	err = s.exec(ctx, update, key, instance.State, worker, positive(instance.Reservation),
