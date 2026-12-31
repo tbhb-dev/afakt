@@ -5,7 +5,6 @@ set -euo pipefail
 
 # shellcheck source=ci/renovate/renovate-approval.sh disable=SC1091
 source ci/renovate/renovate-approval.sh
-# shellcheck disable=SC2016
 check() { rule "$1" -e >/dev/null; }
 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 d1=sha256:1111111111111111111111111111111111111111111111111111111111111111 d2=sha256:2222222222222222222222222222222222222222222222222222222222222222
