@@ -24,6 +24,9 @@ import (
 // of its trust bundle.
 const trustDomain = "boot.afakt.internal"
 
+// authorityYears is longer than any boot, since nothing renews a boot's certificates.
+const authorityYears = 10
+
 // Guest is what a workload's boot files carry to its guest. Neither is a secret.
 type Guest struct {
 	Authorities []byte // PEM. The authorities that the guest trusts.
@@ -59,8 +62,7 @@ func certificates(workloadID string) (guestclient.Identity, Guest, error) {
 
 	// The guest takes the host certificate's own start as the time, so both start together.
 	root.NotBefore = time.Now().Add(-10 * time.Minute)
-	// Longer than any boot, since nothing renews it.
-	root.NotAfter = root.NotBefore.AddDate(10, 0, 0)
+	root.NotAfter = root.NotBefore.AddDate(authorityYears, 0, 0)
 	host.NotBefore, host.NotAfter = root.NotBefore, root.NotAfter
 
 	root.Subject.CommonName = "authority of one boot"

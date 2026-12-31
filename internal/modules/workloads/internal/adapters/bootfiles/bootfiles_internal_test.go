@@ -236,8 +236,14 @@ func TestNoPrivateKey(t *testing.T) {
 }
 
 // hostAndAuthority are the certificates that one boot made.
-func hostAndAuthority(t *testing.T, host guestclient.Identity, guest Guest) (leaf, root x509.Certificate) {
+func hostAndAuthority(
+	t *testing.T,
+	host guestclient.Identity,
+	guest Guest,
+) (x509.Certificate, x509.Certificate) {
 	t.Helper()
+
+	var leaf, root x509.Certificate
 
 	if len(host.Certificate.Certificate) != 1 {
 		t.Fatalf("%d certificates", len(host.Certificate.Certificate))

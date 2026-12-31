@@ -388,12 +388,19 @@ func dialProgram(t *testing.T, address string) *net.TCPConn {
 func noKey(t *testing.T, folder string) {
 	t.Helper()
 
-	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	err = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || !entry.Type().IsRegular() {
 			return err
 		}
 
-		data, err := os.ReadFile(filepath.Clean(path))
+		data, err := root.ReadFile(path)
 		if bytes.Contains(data, []byte("PRIVATE KEY")) {
 			t.Errorf("%s has a private key", path)
 		}

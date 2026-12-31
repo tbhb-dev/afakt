@@ -275,13 +275,26 @@ func TestAWrongClock(t *testing.T) {
 	}
 }
 
-func TestParse(t *testing.T) {
-	t.Parallel()
+// bootContent is what the two boot files have.
+type bootContent struct {
+	authorities []byte
+	workload    string
+}
 
-	ours := authority(t)
+// badContents are pairs of boot files of which one isn't good. Each differs from a good pair in one thing.
+func badContents(t *testing.T, ours *issuer) map[string]bootContent {
+	t.Helper()
+
 	good, line := encode(ours), workloadID+"\n"
 	leaf := encode(server(t, ours, time.Now(), workloadID))
+
 	block, _ := pem.Decode(good)
+	if block == nil {
+		t.Fatal("not PEM")
+
+		return nil
+	}
+
 	headed := pem.EncodeToMemory(
 		&pem.Block{Type: block.Type, Headers: map[string]string{"A": "b"}, Bytes: block.Bytes},
 	)
@@ -291,15 +304,7 @@ func TestParse(t *testing.T) {
 	join := func(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
 	large := bytes.Repeat(good, 4<<10/len(good)+1)
 
-	_, err := guestcheck.Parse(join(good, encode(authority(t))), []byte(line))
-	if err != nil {
-		t.Error("two authorities:", err)
-	}
-
-	for name, files := range map[string]struct {
-		authorities []byte
-		workload    string
-	}{
+	return map[string]bootContent{
 		"no authority":           {nil, line},
 		"not PEM":                {[]byte("x"), line},
 		"DER":                    {ours.certificate.Raw, line},
@@ -328,7 +333,21 @@ func TestParse(t *testing.T) {
 		"two parts":              {good, domain + "/workload/a/b\n"},
 		"a part before":          {good, domain + "/a/workload/b\n"},
 		"a large ID":             {good, domain + "/workload/" + strings.Repeat("a", 4<<10) + "\n"},
-	} {
+	}
+}
+
+func TestParse(t *testing.T) {
+	t.Parallel()
+
+	ours := authority(t)
+	two := append(encode(ours), encode(authority(t))...)
+
+	_, err := guestcheck.Parse(two, []byte(workloadID+"\n"))
+	if err != nil {
+		t.Error("two authorities:", err)
+	}
+
+	for name, files := range badContents(t, ours) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 

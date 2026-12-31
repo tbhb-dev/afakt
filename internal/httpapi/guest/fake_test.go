@@ -27,6 +27,19 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 )
 
+func key(t *testing.T) *ecdsa.PrivateKey {
+	t.Helper()
+
+	made, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil || made == nil {
+		t.Fatal(err)
+
+		return new(ecdsa.PrivateKey)
+	}
+
+	return made
+}
+
 // boot makes the certificates of one boot, as each end gets them: an authority of its own, which signs the host's
 // certificate with the workload's ID.
 func boot(t *testing.T) (guestclient.Identity, guestcheck.Host) {
@@ -44,19 +57,7 @@ func boot(t *testing.T) (guestclient.Identity, guestcheck.Host) {
 		t.Fatal(err)
 	}
 
-	rootKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil || rootKey == nil {
-		t.Fatal(err)
-
-		return identity, trusted
-	}
-
-	hostKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil || hostKey == nil {
-		t.Fatal(err)
-
-		return identity, trusted
-	}
+	rootKey, hostKey := key(t), key(t)
 
 	var root, host x509.Certificate
 
