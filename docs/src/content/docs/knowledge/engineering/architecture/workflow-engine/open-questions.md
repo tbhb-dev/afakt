@@ -5,8 +5,8 @@ description: Which design choices remain open and how to compare the alternative
 x-afakt-id: 01mb743sd9fgcvgg103cedsnfn
 x-afakt-architecture-status: wip
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-31T22:36:26Z"
+  by: codex/gpt-6.3-astra
+  at: "2026-12-31T23:06:32Z"
 tags: [afakt, workflows, architecture]
 sidebar: {label: Open questions, order: 0.75}
 ---
@@ -22,7 +22,7 @@ Keep one entry here for each choice that affects more than one part of the desig
 
 ## What do authors write?
 
-- **[Authoring language](concrete-syntax.md).** Which structured language should authors use? Compare a wait with explicit routes and one with shared defaults. Change one deadline without changing another.
+- **[Authoring tools](concrete-syntax.md).** Would shared defaults justify an extra evaluation step beyond JSON with comments? Change one deadline without changing another. Can a diagnostic point to the right place in the source?
 - **[Program structure](abstract-syntax.md).** Which parts of a definition form a graph without cycles? Draw a repeated wait and a parallel join. Can a tool distinguish visits to one step from distinct steps after a round trip through JSON?
 - **[Values and expressions](types-and-bindings.md).** What can a guard read after a branch skips a test? Try a small set of expressions and a restricted evaluator. Check whether each can explain a missing report before execution.
 - **[Interpreter input](intermediate-representation.md).** Can the interpreter use the checked syntax tree directly? Compare it with a separate representation that resolves names and expands shorthand. Trace an invalid route back to its source in both.
