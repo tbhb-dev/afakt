@@ -60,7 +60,7 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | Certificate authority of the workload, a new one for each boot | Supervisor's and proxy's memory, and during a suspension the encrypted file with the saved memory | The proxy signs certificates with it | Its certificate, without the key |
 
 - **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. LLM profiles and grants refer to a secret by its ID, and settings by its [name](../secrets/types.md#names-and-references). They don't say which store has it.
-- **A workload's host only gets the values of entries.** Sign-ins and API keys for models, signing keys, and the keys of GitHub Apps stay in the server. The value of an entry goes from the server to the supervisor, which passes it on to the proxy and doesn't keep a copy. The worker never gets it.
+- **Of a person's secrets, a workload's host only gets the values of entries.** Sign-ins and API keys for models, signing keys, and the keys of GitHub Apps stay in the server. The value of an entry goes from the server to the supervisor, which passes it on to the proxy and doesn't keep a copy. The worker never gets it.
 - **Secrets are never in a log, an error message, or an audit record.**
 
 ### Types of secrets
@@ -140,7 +140,7 @@ With `agy`, the gateway compares the raw request path before the first `?` and l
 
 **The harness has to trust the certificate** of the model endpoint. [Certificates for the proxy](#certificates-for-the-proxy) describes that.
 
-**The proxy handles `agy`'s token requests,** with a local handler that only has the placeholder. It answers `POST /token` on `oauth2.googleapis.com:443` with the placeholder and a 3600-second expiry, and discards the form body without logging its fields. The request ends in the proxy. afakt doesn't alter `agy` itself, and its real sign-in remains in the server. On `main`, this proxy is a part of `afakt-workload`.
+**The proxy handles `agy`'s token requests,** with a local handler that only has the placeholder. It answers `POST /token` on `oauth2.googleapis.com:443` with the placeholder and a 3600-second expiry, and discards the form body without logging its fields. The request ends in the proxy. afakt doesn't alter `agy` itself, and its real sign-in remains in the server. On `main`, the model proxy runs inside `afakt-workload`, and does this there.
 
 **The gateway isn't the only connection to a provider.** With open rules, a harness can also connect to the provider's hosts directly. In a test, Codex did so in 2 of 25 launches. It has only a placeholder there, and that doesn't open anything. A [rule](network-policies.md) can forbid such hosts.
 
@@ -266,11 +266,11 @@ For any other secret on the network, a workload has an entry in its [`credential
 - **The proxy never follows a redirect.** It removes `Set-Cookie` from the answer to a matching request, and [redacts the credential](../../../rfcs/0009-credential-brokering/requests.md#answers) in the answer's headers. It doesn't search bodies.
 - **The proxy has limits,** which people can set in [`proxy.limits`](spec/fields.md#fields-of-the-workload).
 
-**Nobody has built the proxy yet.** The [first version of RFC-0019](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) has only `githubPersonalAccessToken`, for GitHub's API, with a generated placeholder. The [later steps](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) bring the placeholder check, the limits that people can set, redaction, the sandbox, renewal, withdrawal, the record of each value, and the other kinds. `gitPush` and `gitSigning` wait for [snapshots](snapshots.md). Until the step for redaction, a site that repeats a token in a header gives it to the guest. Until the one for withdrawal, a running workload keeps a value that somebody takes back.
+**Nobody has built the workload proxy yet,** so `main` doesn't add a credential for an entry. In the [first version of RFC-0019](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version), RFC-0019 builds only `githubPersonalAccessToken`, for GitHub's API, with a generated placeholder. The [later steps](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) bring the placeholder check, the limits that people can set, redaction, the sandbox, renewal, withdrawal, the record of each value, and the other kinds. `gitPush` and `gitSigning` wait for [snapshots](snapshots.md). Until the step for redaction, a site that repeats a token in a header gives it to the guest. Until the one for withdrawal, a running workload keeps a value that somebody takes back.
 
 ## Git
 
-A workload whose workspace has a repository reads it from a forge. For a private one, that needs a token.
+A workload whose workspace has a repository reads it from a forge. For a private one, that needs a token. Reading with Git through the proxy comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).
 
 **The guest runs plain Git without a token.** An [entry](#entries-of-credentials) has the secret's name and what a program may do, and the proxy adds the token to a matching request before it sends that to the forge. That goes for every clone, also a private one of a `git` volume. A request that matches no entry goes on without the token.
 
@@ -314,7 +314,7 @@ To read a request, the proxy has to be the other end of the encrypted session. T
 
 The record comes first. If writing it fails, so does the grant. Loading the value for a launch's model requests isn't another grant (proposed). The [record for an entry](../../../rfcs/0009-credential-brokering/requests.md#records) has the instance, entry, host name, secret, and version. No record has the secret itself. Each signature also gets a record of its own. The [audit log](../audit/index.md) has its format, and what else afakt records.
 
-Single requests aren't in the audit log. Each model request has a row in the gateway's own table, with the ID of the grant (proposed). A request that matches an entry has a line in the proxy's ordinary log, with the grant's ID, the method, the host name, the path, and the result, and without the query, the headers, or the body. That way, every use of a secret leads back to a grant, without writing each of them twice.
+Single requests for a model or with an entry aren't in the audit log. For each model request, the gateway's own table has a row with the ID of the grant (proposed). A request that matches an entry has a line in the proxy's ordinary log, with the grant's ID, the method, the host name, the path, and the result, and without the query, the headers, or the body. That way, every use of a secret leads back to a grant, without writing each of them twice.
 
 ## When something fails
 

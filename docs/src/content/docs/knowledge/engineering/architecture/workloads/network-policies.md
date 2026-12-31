@@ -27,7 +27,7 @@ x-afakt-relations:
 
 A network policy is a set of rules. They say which connections a workload may make, and who may connect to its ports. By default, a workload can connect to the whole public internet, and nobody can connect to the workload. Rules change that. An agent that only needs one forge can get access to that and nothing else.
 
-**The decision always happens outside the guest.** Nothing that an agent, or root in its virtual machine, changes in the guest changes a rule or skips the check. Only a guest that [takes over the proxy](#where-decisions-happen) gets past it. The [workload proxy](supervision.md) makes the decision for connections to the outside, and the server for ports and its API. This page describes the approved design, and [In the first iteration](#in-the-first-iteration) says what `main` does today.
+**The decision always happens outside the guest.** Whatever an agent, or root in its virtual machine, does inside the guest, the rules stay as they're written. Only a guest that [takes over the proxy](#where-decisions-happen) gets past them. The [workload proxy](supervision.md) makes the decision for connections to the outside, and the server for ports and its API. This page describes the approved design, and [In the first iteration](#in-the-first-iteration) says what `main` does today.
 
 [Workload model](model.md) defines the terms. [Network egress](network-egress.md) and [Network ingress](network-ingress.md) describe the path of a connection. This page has the rules for both.
 
@@ -255,7 +255,7 @@ The end of a launch is such a change. Once the launch has disappeared from the d
 
 ### Age limit of the rules
 
-When an operator takes a right away, the news might not arrive, because the supervisor-server connection is down. A connection that works but doesn't deliver revisions is as dangerous as a broken one, and the workload must not keep the right forever. For this, rules have an age limit of 5 minutes (proposed), as saved pages have in a web cache. Each revision restarts a timer in the supervisor, as does a heartbeat from the server every minute (proposed). Then it tells the proxy.
+When an operator takes a right away, the news might not arrive over the supervisor-server connection. A connection that works but doesn't deliver revisions is as dangerous as a broken one. In neither case may the workload keep the right forever. For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed). Each revision restarts a timer in the supervisor, as does a heartbeat from the server every minute (proposed). When the timer runs out, the supervisor tells the proxy.
 
 | Timer | External connections | Internal names |
 | --- | --- | --- |
@@ -268,13 +268,11 @@ The same limit applies to saved answers from name lookups, and to connections in
 
 ## Traffic that afakt decrypts
 
-Encryption hides the contents of a connection from the rules.
+Encryption hides the contents of a connection from the rules. That leaves a gap: after connecting to an allowed address, a program can request another site from the same server. With UDP, the gap is wider, because afakt can't tell HTTP/3 from other data.
 
-After connecting to an allowed address, a program can then request another site from the same server. UDP is worse, because afakt can't tell HTTP/3 from other data.
+**For a destination with an entry of [`credentials`](network-credentials.md#entries-of-credentials),** the proxy decrypts the traffic, to add the credential. It signs a certificate for the name with the workload's authority, and [Network credentials](network-credentials.md#certificates-for-the-proxy) describes why the guest trusts it. Decryption also lets the circuit breaker see HTTP errors. Each request has to be for the connection's name, which the proxy checks. The entry is enough, without a rule of its own, because the default rules permit `inspect` and `inject` for it.
 
-**For a destination with an entry of [`credentials`](network-credentials.md#entries-of-credentials),** the proxy decrypts the traffic, to add the credential. It signs a certificate for the name with the workload's authority, and [Network credentials](network-credentials.md#certificates-for-the-proxy) describes why the guest trusts it. Decryption also lets the circuit breaker see HTTP errors. Each request has to be for the connection's name, which the proxy checks.
-
-**The entry is enough, without a rule of its own.** The default rules permit `inspect` and `inject` for it. A policy can only take something away:
+A policy can only take something away:
 
 | Rule | Result at the destination |
 | --- | --- |

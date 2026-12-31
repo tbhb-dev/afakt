@@ -163,7 +163,7 @@ Refusing names protects private networks and the host. To keep data in a workloa
 
 ## Requests on the guest-proxy connection
 
-All traffic shares the guest-proxy connection, from the guest agent to the proxy. It's HTTP/2 inside TLS 1.3, over the [socket between the virtual machine and its host](https://man7.org/linux/man-pages/man7/vsock.7.html). For its setup and its limits, see [VM control API](vm-control-api.md). [Workload identity](identity.md) describes how the guest authenticates.
+All traffic shares the guest-proxy connection, from the guest agent to the proxy. It's HTTP/2 inside TLS 1.3, over the [socket between the virtual machine and its host](https://man7.org/linux/man-pages/man7/vsock.7.html). For its setup and its limits, see [VM control API](vm-control-api.md). [Workload identity](identity.md#from-the-guest-to-the-host) has the certificates of this connection.
 
 | Traffic | Request |
 | --- | --- |
@@ -288,7 +288,7 @@ In the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-f
 
 **A guest can fill this connection with its own requests.** The order to take a credential back still gets through on the supervisor-server connection. That's the reason for two.
 
-Model requests are its first use. Name lookups for the server's resolver, signatures, and telemetry follow. Each of these is an ordinary HTTP request. Commands and ports use the same connection, with the [streams that VM control API describes](vm-control-api.md#from-the-guest-to-the-server).
+Model requests are its first use. Name lookups for the server's resolver and signatures follow. Each of these is an ordinary HTTP request. Commands and ports use the same connection, with the [streams that VM control API describes](vm-control-api.md#from-the-guest-to-the-server).
 
 ## Containers
 
