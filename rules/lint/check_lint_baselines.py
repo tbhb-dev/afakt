@@ -13,7 +13,7 @@ import tokenize
 import tomllib
 from collections import Counter
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple, cast
 
 from lint.private.git_read import GitError, git_output
@@ -22,6 +22,7 @@ from lint.private.instruction_budgets import check_instruction_budgets
 IGNORED_DRAFT = ".github/PULL_REQUEST_DRAFT.md"
 GO_MODULE_LIMIT, GO_TEST_LIMIT, MIN_WORDS, MAX_WORDS = 400, 800, 5, 12
 SHOWN_LIMIT, GEN_SCAN_LINES = 3, 10
+LONG_LINE = 30  # a line of code this long says enough without its file's name
 GO_GENERATED = re.compile(r"// Code generated .* DO NOT EDIT\.")
 GENERATED_HEADER = re.compile(r"(?:Code|Auto)generated .* DO NOT EDIT", re.IGNORECASE)
 GO_TOKEN = re.compile(
@@ -47,6 +48,21 @@ POINTER = re.compile(
     re.IGNORECASE,
 )
 WORD = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
+# The new tree of RFC 0018, with its programs in cmd/NAME-next and
+# cmd/afakt-entrypoint and their tests in test/e2e/NAME-next. Until the switch, it
+# may hold one copy of each comment of the old code, and new comments on code that
+# moved there. The switch removes both rules: tbhb-dev/afakt#3013.
+NEW_TREE = re.compile(
+    r"^(?:internal/(?:modules|platform|httpapi|guestclient)|sdk"
+    r"|cmd/(?:[^/]+-next|afakt-entrypoint)|test/e2e/[^/]+-next)/"
+)
+# The name that a Go file gives an imported package: an alias, or the path's end.
+GO_IMPORT = re.compile(
+    r'^[ \t]*(?:import[ \t]+)?(?:(\w+)[ \t]+)?"(?:[\w.~-]+/)*?([\w-]+)(?:[./]v\d+)?"'
+    r"[ \t]*(?://.*)?$",
+    re.MULTILINE,
+)
+QUALIFIER = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\.(?=[A-Z])")
 C_EXT = re.compile(
     r"\.(?:[jt]sx?|m[jt]s|c[jt]s|s?css|astro|jsonc|c|cc|cpp|h|rs|java)$", re.IGNORECASE
 )
@@ -244,6 +260,18 @@ class Suppression(NamedTuple):
     bare: bool
     reason: str
     count: int
+    code: str = ""  # the line of code that it's about, without spaces
+
+
+Key = tuple[str, tuple[str, ...], bool, str]
+
+
+def _key(s: Suppression) -> Key:
+    return (s.kind, s.rules, s.bare, s.reason)
+
+
+def _place(s: Suppression) -> tuple[str, Key, str]:
+    return (s.path, _key(s), s.code)
 
 
 def is_excluded(path: str) -> bool:
@@ -343,6 +371,48 @@ def _extract_comments(path: str, content: bytes) -> list[Comment]:
         if HASH_PATH.search(path) or text.startswith("#!")
         else []
     )
+
+
+def _code_lines(path: str, content: bytes, comments: list[Comment]) -> list[str]:
+    """Give the file's lines without comments, spaces, and names of Go packages.
+
+    Code that moved to another package then has the same lines there.
+    """
+    text = content.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
+    lower = path.lower()
+    if lower.endswith((".py", ".pyi")):
+        text = text.replace("\r", "\n")
+    packages = (
+        {alias or name for alias, name in GO_IMPORT.findall(text)}
+        if lower.endswith(".go")
+        else set[str]()
+    )
+    lines = text.split("\n")
+    for comment in comments:
+        first, last = comment.line - 1, comment.line + comment.body.count("\n")
+        if comment.standalone:
+            lines[first:last] = [""] * (last - first)
+            continue
+        line, body = lines[first], comment.body.split("\n")[0]
+        if body and (start := line.rfind(body)) >= 0:
+            line = line[:start]
+        lines[first] = line.rstrip("#/*<!- \t")
+    return [
+        "".join(QUALIFIER.sub(lambda m: "" if m[1] in packages else m[0], line).split())
+        for line in lines
+    ]
+
+
+def _lines_of_code(path: str, content: bytes, comments: list[Comment]) -> list[str]:
+    """Give each comment's line of code: the one it follows, or else the next one."""
+    lines = _code_lines(path, content, comments)
+    found: list[str] = []
+    for comment in comments:
+        start = comment.line - 1
+        if comment.standalone:
+            start += comment.body.count("\n") + 1
+        found.append(next((line for line in lines[start:] if line), ""))
+    return found
 
 
 def _directive_matches(line: str) -> list[tuple[re.Match[str], Directive]]:
@@ -446,7 +516,9 @@ def _disabled_rules(kind: str, settings: str) -> tuple[str, ...]:
 def _scan_file(path: str, content: bytes) -> list[Suppression]:
     items: list[Suppression] = []
     reasons: dict[int, str] = {}
-    for comment in _extract_comments(path, content):
+    comments = _extract_comments(path, content)
+    codes = _lines_of_code(path, content, comments)
+    for comment, code in zip(comments, codes, strict=True):
         if config := CONFIG_COMMENT.match(comment.body):
             kind = config["kind"].strip()
             if rules := _disabled_rules(kind, config["settings"]):
@@ -463,6 +535,7 @@ def _scan_file(path: str, content: bytes) -> list[Suppression]:
                         bare=False,
                         reason=above,
                         count=len(rules),
+                        code=code,
                     )
                 )
             continue
@@ -470,7 +543,7 @@ def _scan_file(path: str, content: bytes) -> list[Suppression]:
         for offset, body in enumerate(lines):
             number = comment.line + offset
             found = _parse_line(path, number, body, reasons.get(number - 1, ""))
-            items.extend(found)
+            items.extend(s._replace(code=code) for s in found)
             if not found and comment.standalone and len(lines) == 1:
                 reasons[number] = body.strip()
     return items
@@ -533,14 +606,185 @@ def _norm_reason(reason: str) -> str:
     return " ".join(m[0].lower() for m in WORD.finditer(reason))
 
 
+def _take(
+    items: list[Suppression], first: list[Suppression], quota: Counter[Key]
+) -> list[Suppression]:
+    """Leave up to `quota` of each key out of `items`, those in `first` first."""
+    taken: Counter[Suppression] = Counter()
+    for s in first:
+        if quota[_key(s)] > 0:
+            quota[_key(s)] -= 1
+            taken[s] += 1
+    kept: list[Suppression] = []
+    for s in items:
+        if taken[s] > 0:
+            taken[s] -= 1
+        else:
+            kept.append(s)
+    return kept
+
+
+def _without_copies(
+    base: list[Suppression], head: list[Suppression]
+) -> tuple[list[Suppression], list[Suppression]]:
+    """Leave the copies in the new tree out of both sides, so that they don't count.
+
+    A comment that's new in the new tree is a copy when the old code of the base
+    has one with its key and its line of code. Each old comment covers one copy.
+    A copy that the base has stays one while the old code has its key, even if a
+    line of code changes. So the switch can delete the old code, and a copy that
+    goes again makes no room for another comment. An old comment that the change
+    takes out may have moved, so it takes a copy of its key away.
+    Remove this with tbhb-dev/afakt#3013.
+    """
+    old_base, new_base, old_head, new_head = (
+        [s for s in items if bool(NEW_TREE.match(s.path)) is new]
+        for items, new in ((base, False), (base, True), (head, False), (head, True))
+    )
+    before, after = Counter(map(_key, old_base)), Counter(map(_key, old_head))
+    had = before & Counter(map(_key, new_base))
+    # The old comments with their lines that no copy in the base stands for.
+    free = Counter((_key(s), s.code) for s in old_base) - Counter(
+        (_key(s), s.code) for s in new_base
+    )
+    written = Counter(map(_place, new_head)) - Counter(map(_place, new_base))
+    same: list[Suppression] = []
+    copied: list[Suppression] = []
+    other: list[Suppression] = []
+    for s in new_head:
+        place, line = _place(s), (_key(s), s.code)
+        if written[place] <= 0:
+            same.append(s)
+            continue
+        written[place] -= 1
+        if free[line] > 0:
+            free[line] -= 1
+            copied.append(s)
+        else:
+            other.append(s)
+    quota = (had + Counter(map(_key, copied)) - (before - after)) & after
+    return (
+        _take(base, new_base, had),
+        _take(head, [*same, *copied, *other], quota),
+    )
+
+
+def _slot(path: str, code: str) -> tuple[str, str]:
+    """Say which files of the old code count for a line of code in `path`.
+
+    A short line needs a file of the same name. A long one may be in any file with
+    the same extension, because some files got another name.
+    """
+    file = PurePosixPath(path)
+    return (file.suffix if file.suffix and len(code) >= LONG_LINE else file.name, code)
+
+
+def _old_lines(
+    root: Path, revision: str, items: list[Suppression]
+) -> Counter[tuple[str, str]]:
+    """Count the old code's lines in the kinds of files that `items` are in."""
+    suffixes = {PurePosixPath(s.path).suffix for s in items}
+    if not suffixes:
+        return Counter()
+    tree = git_output(root, "ls-tree", "-r", "-z", "--name-only", revision)
+    paths = [
+        path
+        for raw in tree.split(b"\0")
+        if raw
+        and PurePosixPath(path := os.fsdecode(raw)).suffix in suffixes
+        and not (NEW_TREE.match(path) or is_excluded(path))
+    ]
+    return Counter(
+        _slot(path, line)
+        for path, data in _batch_read(root, revision, paths).items()
+        for line in _code_lines(path, data, _extract_comments(path, data))
+        if line
+    )
+
+
+def _cover(
+    items: list[Suppression], free: Counter[tuple[str, str]]
+) -> list[Suppression]:
+    """Give the comments of `items` that a free line of the old code covers."""
+    covered: list[Suppression] = []
+    for s in items:
+        if free[slot := _slot(s.path, s.code)] > 0:
+            free[slot] -= 1
+            covered.append(s)
+    return covered
+
+
+def _cover_copies(copies: list[Suppression], free: Counter[tuple[str, str]]) -> None:
+    """Take a line of the old code for each copy, from another file name if need be."""
+    covered = Counter(_cover(copies, free))
+    rest = list((Counter(copies) - covered).elements())
+    codes = {s.code for s in rest}
+    others: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for slot in free:
+        if slot[1] in codes:
+            kind = (PurePosixPath(slot[0]).suffix, slot[1])
+            others.setdefault(kind, []).append(slot)
+    for s in rest:
+        slots = others.get((PurePosixPath(s.path).suffix, s.code), [])
+        if slot := next((slot for slot in slots if free[slot] > 0), None):
+            free[slot] -= 1
+
+
+def _moved(
+    lines: Counter[tuple[str, str]],
+    scanned: tuple[list[Suppression], list[Suppression]],
+    kept: tuple[list[Suppression], list[Suppression]],
+) -> tuple[Counter[Suppression], Counter[Suppression]]:
+    """Find the comments of the base and the head that are on moved code.
+
+    They don't count, but a new one still needs its own reason. `lines` are the old
+    code's lines of the base, and `kept` is what `_without_copies` left of
+    `scanned`. Each old line covers one comment of the new tree, copies included,
+    so a line that's in the new tree once more than in the old one counts.
+    A comment that the base counts goes on counting, so that one that goes makes
+    no room. One with the key of a removed old comment counts, because it may be
+    that comment. Remove this with tbhb-dev/afakt#3013.
+    """
+    new_base, new_head = (
+        [s for s in kept[i] if NEW_TREE.match(s.path)] for i in (0, 1)
+    )
+    free_base, free_head = Counter(lines), Counter(lines)
+    for free, all_items, left in zip(
+        (free_base, free_head), scanned, kept, strict=True
+    ):
+        _cover_copies(list((Counter(all_items) - Counter(left)).elements()), free)
+    covered = _cover(new_base, free_base)
+    before, after = (
+        Counter(_key(s) for s in items if not NEW_TREE.match(s.path))
+        for items in scanned
+    )
+    removed = before - after
+    had = Counter(map(_place, covered))
+    written = Counter(map(_place, new_head)) - Counter(
+        _place(s) for s in scanned[0] if NEW_TREE.match(s.path)
+    )
+    stayed: list[Suppression] = []
+    added: list[Suppression] = []
+    for s in new_head:
+        place = _place(s)
+        if had[place] > 0:
+            had[place] -= 1
+            stayed.append(s)
+        elif written[place] > 0:
+            written[place] -= 1
+            added.append(s)
+    eligible = [s for s in [*stayed, *added] if s.code and not removed[_key(s)]]
+    return Counter(covered), Counter(_cover(eligible, free_head))
+
+
 def _check_new(
     base_items: list[Suppression], head_items: list[Suppression]
 ) -> tuple[list[Suppression], list[str]]:
-    exact = Counter((s.kind, s.rules, s.bare, s.reason) for s in base_items)
-    by_path = Counter((s.path, s.kind, s.rules, s.bare, s.reason) for s in base_items)
+    exact = Counter(map(_key, base_items))
+    by_path = Counter((s.path, *_key(s)) for s in base_items)
     pending: list[Suppression] = []
     for s in head_items:
-        k = (s.kind, s.rules, s.bare, s.reason)
+        k = _key(s)
         if by_path[s.path, *k] > 0:
             by_path[s.path, *k] -= 1
             exact[k] -= 1
@@ -549,10 +793,7 @@ def _check_new(
     new = [
         s
         for s in pending
-        if not (
-            exact[k := (s.kind, s.rules, s.bare, s.reason)] > 0
-            and (exact.subtract([k]) or True)
-        )
+        if not (exact[k := _key(s)] > 0 and (exact.subtract([k]) or True))
     ]
     counts = Counter(n for s in head_items if (n := _norm_reason(s.reason)))
     problems: list[str] = []
@@ -570,15 +811,21 @@ def _check_new(
 
 
 def check_suppressions(root: Path, base: str, head: str) -> list[str]:
-    base_items, head_items = (
-        scan_suppressions(root, base),
-        scan_suppressions(root, head),
+    scanned = scan_suppressions(root, base), scan_suppressions(root, head)
+    kept = _without_copies(*scanned)
+    in_new_tree = [s for items in kept for s in items if NEW_TREE.match(s.path)]
+    moved = _moved(_old_lines(root, base, in_new_tree), scanned, kept)
+    counted_base, counted_head = (
+        list((Counter(items) - out).elements())
+        for items, out in zip(kept, moved, strict=True)
     )
     base_total, head_total = (
-        sum(s.count for s in base_items),
-        sum(s.count for s in head_items),
+        sum(s.count for s in counted_base),
+        sum(s.count for s in counted_head),
     )
-    new_items, problems = _check_new(base_items, head_items)
+    # Comments on moved code need a good reason too, but aren't listed as growth.
+    _, problems = _check_new(*kept)
+    new_items, _ = _check_new(counted_base, counted_head)
     if head_total <= base_total and not problems:
         return []
     lines = (

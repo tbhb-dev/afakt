@@ -47,6 +47,15 @@ go_deadcode_test(
     test = False,
 )
 
+# The excluded folder's dead function isn't reported, and the one in the folder
+# with a similar name still is. The excluded code still counts as a caller.
+go_deadcode_test(
+    name = "exclude_test",
+    srcs = [FIXTURE + "/platformapp"],
+    exclude = ["tests/deadcode/fixture/platform"],
+    known = "known_excluded.txt",
+)
+
 # Proofs. Each wrapped test is manual and must fail for the stated reason.
 PROOF_TAGS = ["manual"]
 
@@ -94,9 +103,25 @@ go_deadcode_test(
     tags = PROOF_TAGS,
 )
 
+# Without exclude, the test reports the folder's dead function.
+go_deadcode_test(
+    name = "proof_not_excluded",
+    srcs = [FIXTURE + "/platformapp"],
+    tags = PROOF_TAGS,
+)
+
+go_deadcode_test(
+    name = "proof_listed_twice",
+    srcs = [FIXTURE + "/deadapp"],
+    known = "known_twice.txt",
+    tags = PROOF_TAGS,
+)
+
 PROOF_REASONS = {
     "proof_dead_function": "tests/deadcode/fixture/dead/dead.go:[0-9]+:[0-9]+: unreachable func: Dead",
+    "proof_listed_twice": "dead.go Dead: listed twice",
     "proof_no_reason": "dead.go Dead: give a reason above it in the list",
+    "proof_not_excluded": "platform/platform.go:[0-9]+:[0-9]+: unreachable func: DeadInPlatform",
     "proof_stale_entry": "dead.go Dead: take it off the list",
     "proof_unused_package": "dead/dead.go:[0-9]+:[0-9]+: unreachable func: Dead",
     "proof_without_tests": "unreachable func: OnlyTests",

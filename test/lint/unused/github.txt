@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The server's fault catalog will collect the GitHub module's fault declarations.
+internal/modules/github/faults/faults.go All

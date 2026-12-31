@@ -104,4 +104,4 @@ For a `codex-login` and an `agy-login`, the server [renews the access token](rot
 
 The server also has keys of its own, such as those of its certificate authorities and the ones that sign tokens. They use the same [store interface](stores.md), but no `afakt secret` command shows or changes them.
 
-**Whatever opens the database or the store can't be in the store.** The database password and the key of the encrypted file store come from a file that only the server's user can read. A `secret:NAME` reference in one of those settings is an error at start.
+**Whatever opens the database or the store can't be in the store.** The database password and the key of the values in the database come from files of their own, which other users can't change. A `secret:NAME` reference in one of those settings is an error at start.

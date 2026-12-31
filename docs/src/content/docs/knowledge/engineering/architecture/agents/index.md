@@ -3,7 +3,7 @@ type: Index
 title: Agent architecture
 description: How afakt runs coding agents on top of workloads, and how it knows which agent asked, for people and agents who change that code.
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-30"
 tags: [afakt, agents, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -81,7 +81,7 @@ These places mix agents with workloads. Each row says which side the thing belon
 
 | Place | What it has | Side | Proposal |
 | --- | --- | --- | --- |
-| `internal/workflow`, `temporalworker`, `temporalserver/agent.go`, `httpapi/agent.go` | The workflow, the worker's queue, and the routes | Both | The agent dispatcher and the routes stay here, and run in the server. The worker and its queue go to workloads. [Who does what](execution.md#who-does-what) has each part |
+| `internal/workflow`, `temporalworker`, `temporalserver/agent.go`, `httpapi/agent.go` | The workflow, the worker's queue, and the routes | Both | The agent dispatcher and routes run in the server. The worker takes reservations from the server through its reports. [Who does what](execution.md#who-does-what) has each part |
 | `ValidWorkerName`, `CheckWorkerPlatform`, `ErrWorkerPlatform`, `ErrWorkerNoLaunches`, `ErrNotStarted`, the worker's slot, `LocalOptions.Worker` | The placement and start of a workload. Settings, the workload service, and the provider use them | Workloads | They stay there, and the [scheduler](../workloads/scheduling.md) replaces the slot and the name in a launch. `CheckWorkerPlatform` and its errors go |
 | `LocalOptions.LLMProfile`, `AllowModel` in the supervisor | Access to models | Workloads | Unchanged. For a launch, the agents layer requests a workload with the right LLM profile |
 | Migrations `0005` and `0006`: `workloads.type` allows `agent`, and `workload_execs.agent_launch_id` | Words for agents in two tables that no code used | Agents | None left. Migration `0019` drops both tables, and the files that created them stay. A launch points to its workload |
@@ -119,7 +119,7 @@ The design describes these records. This change brings the drafts for the agent 
 - **Requirement of the workload.** It's [read-only run files](../../../../../../requirements/workload/run-files-read-only.yaml).
 - **Requirement of the supervisor.** It's [launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml).
 - **Rules.** The rule `go-boundaries-016` in [Go boundaries](../../../../../../rules/engineering/go/boundaries.yaml) keeps agent packages out of workload packages.
-- **Threats.** The one here is [model credential misused](../../security/threats/model-credential-misuse.md). Whoever can connect to Temporal can also start agents, so [that service has to be one the user trusts](../../security/boundaries/server-and-workers-to-temporal.md).
+- **Threats.** See [model credential misused](../../security/threats/model-credential-misuse.md). On `main`, whoever can connect to Temporal can also start agents, so [that service has to be one the user trusts](../../security/boundaries/server-and-workers-to-temporal.md). In the design, the server's own Temporal worker serves the agent dispatcher.
 
 It doesn't need these kinds of new records:
 
@@ -141,6 +141,6 @@ The run's folders also differ from the ruling on `/output` and `/input`. They're
 
 This question changes the design, and has a recommendation.
 
-- **What's the subject of the launch token?** The token's design, which the operator approved, puts a token for each launch on the outer streams, with the subject `workload/ID/launch/ID` under the workload. Recommendation: the subject `agent/ID/launch/ID`. With either subject, the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
+- **What's the subject of the launch token?** The token's design, which the operator approved, puts a token for each launch on the streams of the supervisor-server connection, with the subject `workload/ID/launch/ID` under the workload. Recommendation: the subject `agent/ID/launch/ID`. With either subject, the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
   - **With a yes,** the token's subject has the agent and the launch, and no longer the workload. A claim binds it to the supervisor's certificate, and the server checks in its records that the launch runs in that certificate's workload.
   - **With a no,** the subject stays under the workload, and the workload's identities contain its launches. The supervisor still adds the token without reading it, and the agent comes only from the server's records.

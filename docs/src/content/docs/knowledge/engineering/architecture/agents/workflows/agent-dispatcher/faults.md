@@ -22,13 +22,13 @@ This page says what stops the [agent dispatcher](index.md), what can go wrong in
 
 | What happens | What the agent dispatcher does |
 | --- | --- |
-| A stop of the agent | The stop is a mark in the launch's row, which each step checks. For a bound launch, whoever sets the mark also stops the instance right away, since the dispatcher is busy waiting for its end. After that end, it collects what's there, and stores `Cancelled` |
+| The task's owner cancels it, or the conversation's owner interrupts its current turn | Each step checks the stop mark in the launch's row. For a bound launch, the server also stops the instance right away, since the dispatcher is waiting for it to end. The dispatcher collects what's there and records the launch as `Cancelled`. Cancellation ends the task. For a conversation, the server records the turn as `Interrupted`, and the conversation can take another message |
 | A stop during a wait without an instance, as for an account | The design doesn't say how the wait learns of it. The wait reads the mark with each heartbeat (proposed) |
-| Somebody cancels a calling workflow | Its code stops the agent and waits for the end. `CreateAgent` also has to start the child in a context that the cancellation doesn't affect. `ABANDON` covers only the end of a parent (proposed) |
+| Somebody cancels a calling workflow | The caller's code asks the server to cancel the task or interrupt the conversation's current turn. It waits for the result in a context that remains active after cancellation |
 | Somebody cancels the agent dispatcher | It treats this as a stop: it sets the mark, and stops a bound instance (proposed) |
 | The calling workflow fails or is terminated | The launch goes on, and the result stays with the agent |
 | The server restarts | The history is still there. A `Headless` launch doesn't notice. Over the Agent Client Protocol (ACP), the restart [interrupts the turn](../../execution.md#a-lost-session-owner), and the launch ends as `Failed` with `SessionOwnerLost` (proposed) |
-| A worker restarts | The agent dispatcher goes on waiting. On the worker, the [workload runner](../../../workloads/workflows/workload-runner/index.md) takes the workload over |
+| A worker restarts | The agent dispatcher goes on waiting on the instance row. On the worker, [supervisor adoption](../../../workloads/scheduling.md#restart-of-a-worker) restores reporting |
 | The worker stops reporting after the claim | It keeps waiting. No time limit starts a second agent |
 | It fails or goes missing | Every minute, and at its start, the server compares open launches with open agent dispatchers, and starts the missing ones. For a launch with a stop mark, the new dispatcher first looks for an instance with the key of the binding. If there is one, it stops it and waits for its end. The launch's end comes after that |
 | An update of the server | The update ends the open ones, and the server starts them again. Each step first looks for what an earlier try stored (proposed) |
@@ -39,12 +39,12 @@ This page says what stops the [agent dispatcher](index.md), what can go wrong in
 
 A caller waits for a task's launch, but only for the message of a conversation.
 
-- **For a task,** `agent.Wait` gets the result from the child that `CreateAgent` started. A failure or an update can replace that child. `Wait` then falls back to an activity, `AwaitLaunch`, which waits on the launch's row and returns the stored result (proposed).
-- **For a conversation,** `Wait` and `Send` never wait for that child or for the launch, because both can go on after the answer. They use an activity, `AwaitMessage`, which waits on the row of their message and returns [the output stored with it](../../execution.md#agents-in-a-workflow) (proposed). If a launch ends during that message's turn, the activity returns the end with its reason. A message whose turn hasn't started [goes to the next launch](../../execution.md#more-work-for-an-agent), and the wait goes on.
+- **For a task,** `agent.Wait` uses the activity `AwaitLaunch` to wait on the launch's row and return the stored result (proposed).
+- **For a conversation,** `Wait` and `Send` use an activity, `AwaitMessage`, which waits on the row of their message and returns [the output stored with it](../../execution.md#agents-in-a-workflow) (proposed). If a launch ends during that message's turn, the activity returns the end with its reason. A message whose turn hasn't started [goes to the next launch](../../execution.md#more-work-for-an-agent), and the wait goes on.
 
 Both activities wait without a limit on their tries, like the others.
 
-If an update also has to end the calling workflow, this fallback doesn't help. That question is [still open](../../../workloads/workflows/workload-dispatcher/index.md#open-questions).
+If an update ends the calling workflow, its wait ends. The server still keeps the launch and its result. See [updates](../../../workloads/scheduling.md#updates).
 
 ## Faults
 
@@ -74,4 +74,4 @@ These are proposals, apart from the requirements that they name.
 - An account that reaches its limit at each point before the claim. The launch waits or switches, and keeps its age.
 - A silent worker never leads to a second agent.
 - Somebody terminates the agent dispatcher, and a new one brings the launch to its end.
-- The dispatcher vanishes after it has created the workload and before it binds, and then somebody stops the agent. The launch ends only after the workload has.
+- The dispatcher vanishes after it has created the workload and before it binds, and then the owner cancels the task or interrupts the conversation's current turn. The launch ends only after the instance has.

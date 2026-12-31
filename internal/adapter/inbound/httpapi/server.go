@@ -279,7 +279,7 @@ func (s *Server) serveAll(
 	}
 
 	for _, listener := range webhooks {
-		go func() { done <- serveWebhooks(ctx, log, listener, s.Requests.Count(s.Webhook)) }()
+		go func() { done <- serveWebhooks(ctx, log, listener, s.Webhook) }()
 	}
 
 	var result error

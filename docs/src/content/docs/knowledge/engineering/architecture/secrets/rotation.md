@@ -79,7 +79,7 @@ At its start, the server looks at each item in the store that has no record. A `
 
 Before renewing a used sign-in, the server looks for saved items newer than its record. It promotes the newest saved version and deletes the older items. A database error that leaves the result of the move uncertain leaves both items in the store until the server can read the record again.
 
-If the server stops after Google or OpenAI accepted the old refresh token but before it saves the replacement in the keychain, [a person may have to sign in again](../../faults/sign-in-not-renewed.md).
+If the server stops after Google or OpenAI accepted the old refresh token but before it saves the replacement in the store, [a person may have to sign in again](../../faults/sign-in-not-renewed.md).
 
 ## Rotation by a person
 

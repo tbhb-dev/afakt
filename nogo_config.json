@@ -1,6 +1,9 @@
 {
   "workflowcheck": {
-    "only_files": {"(^|/)internal/workflow/": "Workflow implementations only."},
+    "only_files": {
+      "(^|/)internal/workflow/": "Workflow implementations only.",
+      "(^|/)internal/modules/[^/]+/internal/workflows/": "Workflow implementations only."
+    },
     "exclude_files": {"(^|/)internal/workflow/activities/": "Activities may perform IO."}
   },
   "nilaway": {

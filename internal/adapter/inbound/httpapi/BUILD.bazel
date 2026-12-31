@@ -46,6 +46,7 @@ go_library(
         "//internal/support/health",
         "//internal/support/privatefolder",
         "//internal/support/wirecheck",
+        "//vendor/golang.org/x/net/netutil",
     ],
 )
 

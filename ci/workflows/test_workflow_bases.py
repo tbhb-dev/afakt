@@ -39,15 +39,13 @@ SIGNING_LINES = {
     'echo "version=$version" >> "$GITHUB_OUTPUT"',
     "fi",
     "target=${IMAGE#vm-base-}",
+    'repo="ghcr.io/tbhb-dev/afakt-${IMAGE/vm-base-next-/vm-base-}"',
     "digest=$(",
     'cd "$RUNNER_TEMP/vm-base/signed"',
-    (
-        "oras push --format 'go-template={{.digest}}' "
-        '"ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \\'
-    ),
+    "oras push --format 'go-template={{.digest}}' \"$repo:$VERSION\" \\",
     '"$target.tar:application/vnd.afakt.vm.v1.tar"',
     ")",
-    ('ci/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest" "$VERSION"'),
+    'ci/release/sign-image.sh "$repo" "$digest" "$VERSION"',
 }
 SIGNING_SCRIPTS = {
     "bundle.py",
@@ -852,6 +850,18 @@ def test_only_main_image_publishers_can_sign() -> None:
         # Only sign-image.sh moves latest, after it verifies.
         assert "ci/release/sign-image.sh" in runs
         assert "latest" not in runs
+    for name in ("vm-base-build", "vm-base-publish"):
+        targets = [
+            entry["target"]
+            for entry in workflow["jobs"][name]["strategy"]["matrix"]["include"]
+        ]
+        assert targets == [
+            "amd64",
+            "arm64",
+            "hyperv-amd64",
+            "next-amd64",
+            "next-arm64",
+        ]
 
 
 def test_a_push_waits_for_the_images_before_it() -> None:

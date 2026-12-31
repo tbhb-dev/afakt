@@ -28,6 +28,7 @@ go_library(
         "removal.go",
         "report_starts.go",
         "secret.go",
+        "secretvalue.go",
         "stale.go",
         "start_status.go",
         "starts.go",

@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Modules' stores, and a server on PostgreSQL, will call them: RFC 0018.
+internal/platform/database/postgres/lock.go Direct.Open
+internal/platform/database/postgres/store.go Connect
+internal/platform/database/postgres/store.go Open
+internal/platform/database/postgres/store.go migrateDatabase
+internal/platform/database/postgres/store.go openOwn
+internal/platform/database/postgres/store.go repeated
+internal/platform/database/postgres/store.go withPassword
+
+# A server on PostgreSQL will hold its lock with them, and watch it: RFC 0018.
+internal/platform/database/postgres/lock.go Direct.Acquire
+internal/platform/database/postgres/lock.go lockServer
+internal/platform/database/postgres/lock.go serverLock.Held
+internal/platform/database/postgres/lock.go serverLock.Release
+internal/platform/database/postgres/lock.go takeLock
+internal/platform/ownership/ownership.go Hold.Watch
+internal/platform/ownership/ownership.go Hold.untilLost
+
+# Programs other than the server will wait for its migrations: RFC 0018.
+internal/platform/database/postgres/store.go Await
+internal/platform/database/postgres/store.go await
+internal/platform/database/postgres/store.go looks
+
+# No program asks Temporal for its worker's last poll yet: tbhb-dev/afakt#3008.
+internal/platform/temporalserver/running.go Running.LastPoll
+
+# cmd/afakt-worker-next of RFC 0018 will take work from Temporal with them: tbhb-dev/afakt#3008.
+internal/platform/temporalworker/slots.go PollOptions
+internal/platform/temporalworker/slots.go slotSupplier.MarkSlotUsed
+internal/platform/temporalworker/slots.go slotSupplier.MaxSlots
+internal/platform/temporalworker/slots.go slotSupplier.ReleaseSlot
+internal/platform/temporalworker/slots.go slotSupplier.ReserveSlot
+internal/platform/temporalworker/slots.go slotSupplier.TryReserveSlot
+internal/platform/temporalworker/worker.go Run
+internal/platform/temporalworker/worker.go poll
+internal/platform/temporalworker/worker.go run
+
+# RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
+internal/platform/bytesize/bytesize.go ParseBytes
+internal/platform/bytesize/bytesize.go FormatBytes
+internal/platform/cli/exit.go ChildExit
+internal/platform/dropwriter/writer.go newWriter
+internal/platform/dropwriter/writer.go lines.Write
+internal/platform/health/health.go Server
+internal/platform/health/health.go Serve
+internal/platform/lintpackages/lintpackages.go Select
+internal/platform/lintpackages/lintpackages.go packages
+internal/platform/lintpackages/lintpackages.go changes
+internal/platform/lintpackages/lintpackages.go packageOf
+internal/platform/lintpackages/lintpackages.go git
+internal/platform/lintpackages/lintpackages.go split
+internal/platform/lintpackages/modules.go dependents
+internal/platform/lintpackages/modules.go changedPackages
+internal/platform/lintpackages/modules.go changedModules
+internal/platform/lintpackages/modules.go importers
+internal/platform/lintpackages/modules.go requirements
+internal/platform/lintpackages/modules.go union
+internal/platform/lintpackages/modules.go checkModuleBazel
+internal/platform/lintpackages/modules.go goStatements
+internal/platform/lintpackages/modules.go versions
+internal/platform/retry/telemetry.go NewTelemetry
+
+# RFC 0018 platform, driver, and workloads root code waits for the module switch
+# to call it: tbhb-dev/afakt#3008.
+internal/platform/atomicfile/atomicfile.go Place
+internal/platform/atomicfile/atomicfile.go Writer.Record
+internal/platform/cli/service/service.go Args
+internal/platform/cli/service/service.go Configured
+internal/platform/cli/service/service.go Main
+internal/platform/cli/service/service.go NewCmdStart
+internal/platform/cli/service/service.go Redact
+internal/platform/cli/service/service.go SafeError.Error
+internal/platform/cli/service/service.go SafeError.Unwrap
+internal/platform/config/binds.go Server.Validate
+internal/platform/config/binds.go Server.WebListen
+internal/platform/config/binds.go Server.WebhookListen
+internal/platform/config/binds.go Server.permits
+internal/platform/config/binds.go Server.validateWeb
+internal/platform/config/binds.go WithoutServerVariables
+internal/platform/config/binds.go assigned
+internal/platform/config/binds.go browserForm
+internal/platform/config/binds.go overrideServer
+internal/platform/config/config.go CheckAddressFlag
+internal/platform/config/config.go Config.addressSettings
+internal/platform/config/config.go Config.load
+internal/platform/config/config.go Config.loadWorkerName
+internal/platform/config/config.go Loader.decode
+internal/platform/config/config.go LoadFlags
+internal/platform/config/config.go Loader.LoadFlags
+internal/platform/config/config.go Loader.files
+internal/platform/config/config.go Loader.loadFolders
+internal/platform/config/config.go Loader.read
+internal/platform/config/config.go Loader.setAssets
+internal/platform/config/config.go checkAddress
+internal/platform/config/config.go checkPostgresURL
+internal/platform/config/config.go defaults
+internal/platform/config/config.go skipUserConfig
+internal/platform/config/config.go validWorkerName
+internal/platform/config/folders.go Config.ModelsEnabled
+internal/platform/config/folders.go Loader.Local
+internal/platform/config/folders.go Loader.Managed
+internal/platform/config/folders.go LocalFolders
+internal/platform/config/folders.go ManagedFolders
+internal/platform/config/repository.go Loader.checkout
+internal/platform/config/repository.go Loader.repository
+internal/platform/config/repository.go checkLinks
+internal/platform/config/repository.go directory
+internal/platform/config/worker.go Config.checkTables
+internal/platform/config/worker.go Worker.check
+internal/platform/config/worker.go decodeError
+internal/platform/config/worker.go defaultWorker
+internal/platform/config/worker.go parseBytes
+internal/platform/hostresources/hostresources.go Host.Free
+internal/platform/hostresources/hostresources.go Host.TotalMemory
+internal/platform/osdrivers/diskspace/diskspace.go Free
+internal/platform/osdrivers/diskspace/diskspace_unix.go free
+internal/platform/osdrivers/files/files.go CheckOwnedDir
+internal/platform/osdrivers/files/files.go CloneFile
+internal/platform/osdrivers/files/files.go MarkSparse
+internal/platform/osdrivers/files/files.go NextData
+internal/platform/osdrivers/files/files.go OwnedDir
+internal/platform/osdrivers/files/files.go SocketOwner
+internal/platform/osdrivers/files/files.go Used
+internal/platform/osdrivers/files/files.go wrap
+internal/platform/osdrivers/files/private_unix.go checkOwnedDir
+internal/platform/osdrivers/files/private_unix.go ownedDir
+internal/platform/osdrivers/files/private_unix.go owner
+internal/platform/osdrivers/files/sparse_linux.go cloneFile
+internal/platform/osdrivers/files/sparse_unix.go markSparse
+internal/platform/osdrivers/files/sparse_unix.go nextData
+internal/platform/osdrivers/files/sparse_unix.go used
+internal/platform/osdrivers/memory/memory.go Total
+internal/platform/osdrivers/memory/memory_linux.go total
+internal/platform/osdrivers/process/process.go Terminate
+internal/platform/osdrivers/process/process_unix.go terminate
+internal/platform/osdrivers/service/service.go Ours
+internal/platform/osdrivers/service/systemd_linux.go Systemd.Disable
+internal/platform/osdrivers/service/systemd_linux.go Systemd.Enable
+internal/platform/osdrivers/service/systemd_linux.go Systemd.Enabled
+internal/platform/osdrivers/service/systemd_linux.go Systemd.linger
+internal/platform/osdrivers/service/systemd_linux.go Systemd.paths
+internal/platform/osdrivers/service/systemd_linux.go Systemd.system
+internal/platform/osdrivers/service/systemd_linux.go checkUnit
+internal/platform/osdrivers/service/systemd_linux.go remove
+internal/platform/osdrivers/service/systemd_linux.go render
+internal/platform/osdrivers/signals/signals.go Driver.Hangup
+internal/platform/osdrivers/signals/signals.go Driver.Quit
+internal/platform/osdrivers/signals/signals_unix.go hangup
+internal/platform/osdrivers/signals/signals_unix.go quit
+internal/platform/osdrivers/sockets/hangup.go HungUp
+internal/platform/osdrivers/sockets/hangup_unix.go hungUp
+internal/platform/osdrivers/terminal/terminal.go CheckChild
+internal/platform/osdrivers/terminal/terminal.go ChildSignal
+internal/platform/osdrivers/terminal/terminal.go ResizeSignal
+internal/platform/osdrivers/terminal/terminal_linux.go checkChild
+internal/platform/osdrivers/terminal/terminal_linux.go continueChild
+internal/platform/osdrivers/terminal/terminal_unix.go childSignal
+internal/platform/osdrivers/terminal/terminal_unix.go resizeSignal
+internal/platform/program/program.go Become
+internal/platform/program/program.go Find
+internal/platform/stackdump/catch.go Catch
+internal/platform/stackdump/stackdump.go Open
+internal/platform/stackdump/stackdump.go Write
+
+# cmd/afakt-server-next passes Server.Permits into the web module.
+internal/platform/config/binds.go Server.Permits
+
+# The new server of RFC 0018 will connect to an external event bus: tbhb-dev/afakt#3013.
+internal/platform/events/nats/bus.go Connect
+
+# The image download of RFC 0018's new tree will call them, as
+# internal/adapter/outbound/vmimage calls the old copies: Unreachable to judge a
+# failed request, and SignIn, with address, to keep the private image's sign-in
+# at its registry. tbhb-dev/afakt#3008.
+internal/platform/registryhttp/registry.go SignIn.RoundTrip
+internal/platform/registryhttp/registry.go Unreachable
+internal/platform/registryhttp/registry.go address
+
+# Routes that wait, or that act for their caller, will call them: tbhb-dev/afakt#3008.
+internal/platform/httpserver/requests.go Stopping

@@ -25,8 +25,11 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubapp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/sshkey"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/encrypted"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
@@ -76,7 +79,9 @@ func secretProviders(home string) map[secret.Type]secrets.Provider {
 		secret.AgyLogin:             agylogin.New(agylogin.Agy(home)),
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
 		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
+		secret.GitHubApp:            githubapp.New(),
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
+		secret.SSHKey:               sshkey.New(),
 	}
 }
 
@@ -95,7 +100,7 @@ func privateImage(log *slog.Logger, fetcher vmimage.Fetcher) secrets.Pull {
 	}
 }
 
-// run is Run with the parts that a test replaces: the store of secret values, the
+// run is Run with the parts that a test replaces: the system's store of secret values, the
 // providers that check new ones, the way to the model provider, and the private image.
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
@@ -139,7 +144,8 @@ func runLocked(
 	open func(context.Context) (records.Store, string, error), values secrets.ValueStore,
 	providers map[secret.Type]secrets.Provider, upstream llmupstream.Options, images secrets.Pull,
 ) error {
-	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
+	// Before the database opens, so that a server with a wrong file changes nothing.
+	secret, valuesIn, err := readFiles(cfg, values)
 	if err != nil {
 		return err
 	}
@@ -161,13 +167,13 @@ func runLocked(
 		return fmt.Errorf("server: %w", err)
 	}
 
-	service, err := secrets.Start(ctx, log, store, hold.Lock, hold.Sole, values)
+	service, err := secrets.Start(ctx, log, store, hold.Lock, hold.Sole, valuesIn(store))
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
 	homes, err := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store)
-	refusal := secrets.Refusal(cfg.PostgresURL != "", err)
+	refusal := secrets.Refusal(cfg.PostgresURL != "", cfg.SecretKeyFile != "", err)
 	creator := secrets.NewCreator(service, providers, homes, refusal)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
@@ -199,6 +205,33 @@ func runLocked(
 	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
+}
+
+// readFiles reads the webhook's secret and the key of the secret values from their
+// files. It returns what gives the server its store of secret values, once the database
+// is open: that database with a key file, and else the system's store.
+func readFiles(
+	cfg config.Config, system secrets.ValueStore,
+) (secret.Bytes, func(records.Store) secrets.ValueStore, error) {
+	var none secret.Bytes
+
+	webhookSecret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
+	if err != nil {
+		return none, nil, fmt.Errorf("server: %w", err)
+	}
+
+	if cfg.SecretKeyFile == "" {
+		return webhookSecret, func(records.Store) secrets.ValueStore { return system }, nil
+	}
+
+	key, err := encrypted.ReadKey(cfg.SecretKeyFile)
+	if err != nil {
+		return none, nil, fmt.Errorf("server: %w", err)
+	}
+
+	values := func(rows records.Store) secrets.ValueStore { return encrypted.New(rows, key) }
+
+	return webhookSecret, values, nil
 }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.

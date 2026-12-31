@@ -40,6 +40,10 @@ type Config struct {
 	Version string
 
 	PostgresPasswordFile, NATSCredsFile, WebhookSecretFile string
+
+	// SecretKeyFile has the key of the store for secrets in the database. Without
+	// it, the server keeps them in the system's store.
+	SecretKeyFile string
 }
 
 var _ error = (*fs.PathError)(nil)
@@ -66,6 +70,7 @@ func defaults(defaultPort uint16) Config {
 		PostgresDirectURL: "", PostgresPasswordFile: "",
 		NATSCredsFile:     "",
 		WebhookSecretFile: "",
+		SecretKeyFile:     "",
 		Version:           "",
 
 		Port:       defaultPort,
@@ -170,6 +175,7 @@ func (c *Config) load(
 	c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
 	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDENTIALS_FILE")
 	c.WebhookSecretFile, _ = lookup("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE")
+	c.SecretKeyFile, _ = lookup("AFAKT_SECRET_KEY_FILE")
 
 	if name, ok := changed["name"]; ok {
 		invalid = c.loadWorkerName(invalid, name)

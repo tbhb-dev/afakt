@@ -11,12 +11,16 @@ go_library(
     srcs = ["apigen.go"],
     importpath = "go.tbhb.dev/afakt/internal/cmd/apigen/apigen",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/apigen"],
+    deps = [
+        "//internal/apigen",
+        "//vendor/golang.org/x/tools/go/ast/astutil",
+    ],
 )
 
 go_test(
     name = "apigen_test",
     srcs = ["apigen_test.go"],
+    data = ["//api:repo_files"],
     visibility = ["//:__pkg__"],
     deps = [":apigen"],
 )

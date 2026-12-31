@@ -49,7 +49,7 @@ A workload is the lasting place for a piece of work. Each of its boots is an ins
 
 Most of the design follows from these rules:
 
-- **The command sets how long it runs.** When a workload's command has ended, its container and its virtual machine stop, and the files stay. No memory is in use then.
+- **The command sets how long it runs.** It runs as PID 1 of its container. When a workload's command has ended, its container and its virtual machine stop, and the files stay. No memory is in use then.
 - **A virtual machine boots once.** Each [instance](instances.md#workload-and-instance) gets a new one, with the disks of its workload.
 - **Files stay with their workload** until somebody deletes it, or [their time runs out](storage.md#deletion-by-age). A [snapshot](snapshots.md) copies them.
 
@@ -57,7 +57,6 @@ Most of the design follows from these rules:
 
 An instance and its workload each have a phase, and [Phases](instances.md#phases) lists both.
 
-- **A workload with `--local` never waits.** Its instance begins in `Provisioning`, because the computer is already certain.
 - **`Running` doesn't say what for.** Only whoever created the workload knows whether an agent, a test, or an app runs in it.
 - **The workload's record has no agent.** The agents layer keeps in its own records of launches which agent may use a workload. [One principal for each boot](../agents/identity.md#one-principal-for-each-boot) has the rule. Another agent gets a new workload, which can [start from a snapshot](snapshots.md#starting-from-one) of the first one.
 - **An instance that hasn't ended can turn into `Lost`,** and one with a virtual machine into `Quarantined`.
@@ -111,26 +110,24 @@ The commands take their names from Docker. Most act on the workload as a whole, 
 
 ### Path of a command
 
-With a server, a command takes one of these paths:
+Every command goes through the server, including when the worker runs on the same computer.
 
 | Commands | Path from the server | Reason |
 | --- | --- | --- |
-| `create` | The [workload dispatcher](../../../terms/workload-dispatcher.md), the scheduler, and the [workload runner](../../../terms/workload-runner.md) on the worker | The server first has to choose a worker. See [Workload scheduling](scheduling.md) |
-| `stop`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket. While the instance waits, a change of its row is enough | They change the spec or end something. A crash of the server halfway must not lose them. If the database is down, the server sends `stop` and `delete` straight to the worker instead, because [neither waits for its record](../audit/writing.md#effect-first) (proposed) |
-| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor connection | They only read, or send data back and forth |
-| `kill` | The supervisor connection. It doesn't wait for its [audit record](../audit/writing.md#one-rule-for-each-branch) (proposed) | It works at once and doesn't change the spec |
-| Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor connection, and a guest could control the proxy |
+| `create` | The worker claims a server reservation before boot. The instance waits in the database until the scheduler finds room | See [Workload scheduling](scheduling.md) |
+| `stop`, `delete`, `update`, `prune` | The server records the change. For stops, the worker learns what to stop in its report answer and sends the stop through the control socket | The row is enough while the instance waits. The [Workload workflow](workflows/workload/index.md) follows lifecycle changes in the server and finishes pending deletions. How the server delivers a named stop during a database outage remains open in the [effect-first design](../audit/writing.md#effect-first) |
+| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor-server connection | They only read, or send data back and forth |
+| `kill` | The supervisor-server connection. It doesn't wait for its [audit record](../audit/writing.md#one-rule-for-each-branch) (proposed) | It works at once and doesn't change the spec |
+| Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor-server connection, and a guest could control the proxy |
 | `view`, `list`, and for a `Finished` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
 `run` is a `create` with an `attach` (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
-
-With `--local`, `afakt` uses the control socket for everything. The flags and the output are the same. `preview` and `editor` need a server.
 
 In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the command: `stop`, `kill`, and `wait`. For `delete`, the verb is `terminate` (proposed), because the record stays. A container has the path `/workloads/{id}/containers/{name}`, with `/top`, `/stats`, `/changes`, and `/files` below it. [Command execution](command-execution.md#routes-and-permissions) has the routes for `attach` and `logs`.
 
 ## Create
 
-`create` prepares everything, and then the server creates the first instance, which [starts](#start) by itself (proposed).
+With `create`, the server records the workload and its first instance. That instance [starts](#start) after a worker claims it.
 
 **What to run** comes from one of these:
 
@@ -151,8 +148,6 @@ Other flags set single fields: `--name`, `--repo` with `--ref`, `--ttl`, `--idle
 | 6 | Hydrate the workspace ([the first instance only](../workspaces/volume.md#the-first-instance-only)), and copy the image's home folder to a new home disk. See [Hydration](../workspaces/contents.md#hydration) | Guest agent |
 | 7 | Wait for the add-ons to pass their checks | Proxy |
 | 8 | Create the containers | Guest agent, when the proxy asks |
-
-With `--local`, `afakt` takes the steps of the server and the worker, except for the choice of a worker.
 
 The supervisor reports the end of step 8. The instance is still `Provisioning` and uses memory, although nothing of the spec runs yet. The start follows by itself, as a separate call to the guest (proposed).
 
@@ -268,9 +263,8 @@ A terminal closes, a laptop with only `afakt` on it goes to sleep, or somebody k
 The reason for the difference is what people expect. `run` stands for one command in the foreground, and closing the terminal means that nobody waits for it anymore. `exec` starts work in a workload that exists anyway.
 
 - **The detach keys** are `ctrl-p ctrl-q`, and `--detach-keys` changes them.
-- **The host notices the disconnect,** not the guest. With a server, that's the server, because it holds the client's stream. It sends the stop to the supervisor through the worker. With `--local`, the supervisor notices by itself.
-- **After `run --rm --local`, the supervisor also deletes the folder,** as its last step (proposed). The `afakt` process that would do it has ended.
-- **Sleep of the computer that runs the workload isn't a disconnect** (proposed). After it wakes, `run` goes on. With a server, the 30 seconds for the client only count while the server has a connection to the worker, because `afakt` and the workload may be on the same laptop.
+- **The server notices the disconnect** because it holds the client's stream. It records the stop for the worker, which passes it to the supervisor.
+- **Sleep of the computer that runs the workload isn't a disconnect** (proposed). After it wakes, `run` goes on. The server counts the client's 30 seconds only while it has a connection to the worker, because `afakt` and the workload may be on the same laptop.
 - **A lost connection between the host's own processes isn't a disconnect.** When a worker restarts, `run` goes on. When the server restarts, `afakt` has 30 seconds to connect again before that counts as a disconnect (proposed).
 
 ## Lease
@@ -279,12 +273,12 @@ A lease limits an instance, and [not the workload](instances.md#starting-and-sto
 
 | Limit | Counts | Change it with |
 | --- | --- | --- |
-| `ttl`, the time to live | From the worker's claim of the instance. With `--local`, from creation. Time in which it's `Suspended` doesn't count | `update --ttl` |
+| `ttl`, the time to live | From the worker's claim of the instance. Time in which it's `Suspended` doesn't count | `update --ttl` |
 | `idleTimeout` | From the end of the last turn, or of the last `exec` or `shell` if that was later | `update --idle-timeout` |
 
 - **A conversation's workload has no `idleTimeout` in its lease.** The [conversation's own one](instances.md#idle-conversations) suspends the instance in place of ending it. If the `ttl` and that timer run out together, the instance ends, because the lease is a limit.
 - **In use** means that a command from `exec` or `shell` or a turn runs, or that somebody has the editor open (proposed). A running main process counts too, except for the harness of a [conversation between turns](instances.md#idle-conversations). A container with `hold` doesn't count, and neither does a `Suspended` instance. An app that waits for requests is in use, which leaves the `ttl` to end it.
-- **The supervisor enforces both limits.** It keeps them on disk, and they work while the worker is down. An instance has no supervisor before its boot. The server watches both limits then (proposed). With `--local`, a `Finished` workload only takes disk space, and stays until a `delete`.
+- **The supervisor enforces both limits.** It keeps them on disk and enforces them while the worker is down. The [Workload workflow](workflows/workload/index.md) also follows the lease in the server. A finished workload keeps its disks until deletion or the end of its retention time.
 - **A `Waiting` instance doesn't use up its lease,** and each new instance gets its own.
 - **In the code, the lease has no states of its own.** Users and launchers only see the phases.
 - **A worker that has lost its instance without noticing it can't write for it.** At the server, [the instance number](instances.md#counters) is the fence. At the supervisor, it's the worker's run, a number that goes up each time the worker program starts. A supervisor accepts a new worker program only with a higher run of the same worker, and it keeps the highest run that it has seen on disk.
@@ -294,7 +288,7 @@ A lease limits an instance, and [not the workload](instances.md#starting-and-sto
 Use `delete` to terminate a workload. It also stops a running instance, along with everything in it. In order:
 
 1. The server sets the workload to `Terminating`. From here on, new instances and commands can't get in.
-2. The worker passes the request to the supervisor, which sets a timer. Then it sends the guest a request to shut down.
+2. The report answer includes the stop. The worker passes it to the supervisor, which sets a timer. Then it sends the guest a request to shut down.
 3. The instance ends as after an [exit](#exit): the processes in the guest end, and the guest saves its disks. After the save, the guest answers. **The answer means that the files are safe.**
 4. When the answer or the timer comes, the supervisor destroys the virtual machine.
 5. The worker deletes the disks, once the server has what [stays after the workload](instances.md#what-survives).
@@ -318,7 +312,6 @@ A workload without an instance has no virtual machine, so steps 2 to 4 don't app
 **When a limit runs out, the supervisor ends the instance itself** and tells the server. The workload keeps its disks.
 
 - Without a worker, the supervisor still ends the virtual machine. The next worker continues with the disks.
-- With `--local`, the folder stays until a `delete`.
 
 **The record stays.** It's how afakt answers what ran, with which image, and how it ended. `view` shows a `Terminated` workload, and `list -a` includes it.
 
@@ -330,7 +323,7 @@ A workload without an instance has no virtual machine, so steps 2 to 4 don't app
 | `label=KEY=VALUE` | Those with the label |
 | `phase=Running` | Also those with a `Running` instance, such as a forgotten one for `shell`, except for those that a launcher [uses alone](launchers.md#exclusive-use). No other filter adds workloads |
 
-Their workspaces go, as after a `delete`. With `--local`, all files go (proposed).
+Their files go, as after a `delete`.
 
 ## View, list, and update
 
@@ -379,8 +372,8 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 ## Tests that have to pass
 
-- `run --local --rm` boots a virtual machine and runs one command, and returns the command's exit code. It works alone, except that one from afakt's private image needs the server.
-- `list`, `logs`, `exec`, `stop`, and `delete` work on a local workload with one container and on one with two.
+- `run --rm` streams the command's output and returns its exit code. The server deletes the workload after the command ends, even if the client stopped waiting.
+- `list`, `logs`, `exec`, `stop`, and `delete` work with one container and with two, including when the server and worker share a computer.
 - When the command of a workload ends, afakt destroys its virtual machine within the time of a save, and `logs`, `diff`, and `wait` still work.
 - In the next instance of a workload, the ID, the files, and Docker's images are the same. The boot ID isn't.
 - A worker that restarts finds an ended instance as ended, and not as `Lost`.
@@ -391,9 +384,9 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 ## In the first iteration
 
-[Local workloads](../../../../manual/explanation/workloads/index.md) have a shorter life:
+On `main`, [local workloads](../../../../manual/explanation/workloads/index.md) have a shorter life:
 
-- **The commands are** `create`, `run`, `exec`, `shell`, `list`, `view`, and `delete`. `stop` and `logs` wait for the new guest connection.
+- **The commands are** `create`, `run`, `exec`, `shell`, `list`, `view`, and `delete`. `stop` and `logs` wait for the new guest-proxy connection.
 - **`create` also starts the container.** Without a command, `catatonit -P` keeps it open. When the main process of `create` or `run` exits with a status, the supervisor records it and asks the guest to save its disks before it stops the virtual machine. The workload is `exited` and keeps its files and status unless `run --rm` deletes it. New `exec` and `shell` calls refuse it from the exit record.
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.

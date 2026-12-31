@@ -106,6 +106,22 @@ func TestServersShareStore(t *testing.T) {
 	}
 }
 
+// The encrypted store of secret values keeps its contract on SQLite.
+func TestSecretValues(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "server.db")
+
+	store, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = store.Close() })
+
+	storetest.SecretValues(t, store, storetest.OpenSQL(t, "sqlite", path))
+}
+
 func TestKeySecrets(t *testing.T) {
 	t.Parallel()
 

@@ -120,6 +120,7 @@ func TestStore(t *testing.T) {
 	storetest.Lifecycle(t, store, database, true)
 	storetest.Claims(t, store, openStore(t, path), database, true)
 	storetest.SecretAudit(t, store, database)
+	storetest.SecretValues(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)
 	storetest.Deployment(t, store, openStore(t, path), openStore(t, emptySchema(t)), database)

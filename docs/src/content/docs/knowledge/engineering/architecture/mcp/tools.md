@@ -68,4 +68,4 @@ That command sends the files to `api.afakt.internal`. From the supervisor's conn
 | An address for uploads at `mcp.afakt.internal` | It would be a second entrance for the same files |
 | Parts of the file as arguments | The model would write every byte |
 
-Until `api.afakt.internal` is open to workloads, an agent can only send text. That's also so if its [allowed commands](../agents/spec/allowed-commands.md) don't include the one of `af`.
+Until `api.afakt.internal` is open to workloads, an agent can only send text. When the command hook is active, a harness call to upload a file with `af` needs an entry in its [list of allowed commands](../agents/spec/allowed-commands.md). The server checks permission on each upload.

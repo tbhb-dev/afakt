@@ -86,8 +86,9 @@ sh_test(
     ],
 )
 
-# The functions that //:deadcode_test knows about.
-exports_files(
-    ["unused.txt"],
+# The dead functions that //:deadcode_test allows.
+filegroup(
+    name = "unused_list",
+    srcs = ["unused.txt"],
     visibility = ["//:__pkg__"],
 )

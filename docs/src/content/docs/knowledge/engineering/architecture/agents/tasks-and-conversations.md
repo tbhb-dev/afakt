@@ -153,7 +153,7 @@ With a lost host, somebody decides first, as [Crashes](../workloads/instances.md
 - **Record.** Each change is a new `metadata.generation`, and the server keeps every version.
 - **A newer version of the same profile** needs a change too. The caller writes its `generation` into the spec.
 - **When.** The running turn ends first. Then the server ends the instance. It creates the next one at once if a message waits, and otherwise with the next message, so that no machine boots for nobody.
-- **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the harness enforces a restriction, the server ends the instance and marks the turn `Interrupted`. This also applies to a change that adds some rights and takes others away.
+- **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the change is to a restriction that the harness gets when it starts, the server ends the instance and marks the turn `Interrupted`. This also applies to a change that adds some rights and takes others away.
 - **The status says what's in force.** `status.agent.observedGeneration` is the version that the running instance has, and the condition `RestartRequired` says that a change waits.
 
 **A change of `harness`, `model`, or `effort` always needs a new instance,** because the harness has to restart. A change of `llmProfile` or `llmProfiles` needs one only if the running instance has an account that's no longer allowed.

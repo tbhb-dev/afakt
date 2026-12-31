@@ -76,9 +76,9 @@ These are the sign-ins with a subscription. Providers with an API key come later
 
 ### Restrictions and the image
 
-`allowedCommands`, `deniedTools`, and `repositorySettings` with `Text` or `None` only take something away. For a spec with one of them, **the image has to be one that afakt's tests of these restrictions ran with**. A release of afakt has the digests of these images (proposed). For any other image, the server answers `400` with the restriction's name. Why so strict? In another image, the harness could have another version, or a variable could move the folder of its settings. The restriction would then fail without an error.
+Any image with the harness can use a restriction that passes the new server's [checks for the harness and mode](rendering.md). Image digests play no part in that decision. Before publishing afakt's agents image, the build tests the command hook with Claude Code and Codex on `arm64` and `amd64` (proposed).
 
-`instructions` need such an image too, because afakt has to know the paths. An agent without restrictions and instructions can use any image that has the harness. That image's own variables then count, for example for the model.
+Another image can have a different harness version or set a variable that moves the harness's settings folder. Restrictions and `instructions` can fail without an error if the harness looks for them at different paths. That's acceptable because these settings guide a cooperating agent. Variables from the image can also affect the model and effort.
 
 ## One launch for each agent
 
@@ -126,8 +126,8 @@ The server checks the whole spec before it stores anything. For a bad value, it 
 
 On `main`, the launch route checks five settings with `ValidateExecutionSettings` in `internal/domain/agent/settings.go`: the harness, the provider of the profile, `model`, `effort`, and `allowedCommands`. A request with a bad one gets an error for the first of them in that order. The routes for tasks and conversations are to use the same function. A launch has no `mode`, and no other key of `harnessSettings`.
 
-- **A restriction without a test** for this harness, mode, and image gets an error with the restriction's field.
-- **An unknown field in a stored launch** ends it as `Failed` with `InvalidLaunch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, afakt's own decoder keeps the name of an unknown field, at any depth. The workflow then refuses the launch before it schedules anything, and the activity checks what it gets once more. A worker and a guest do the same with the fields of a workload, such as `files`.
+- **A restriction without a test** for this harness and mode gets an error with the restriction's field.
+- **An unknown field in a stored launch** ends it as `Failed` with `InvalidLaunch`. On `main`, Temporal drops unknown fields when it decodes a typed value. afakt's decoder keeps the name of an unknown field at any depth, so the server can refuse the launch before it schedules anything. A worker and a guest do the same with fields of a workload, such as `files`.
 
 ## Files that afakt writes
 

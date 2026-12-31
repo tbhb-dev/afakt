@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/history"
+	"go.tbhb.dev/afakt/internal/domain/integration"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 )
 
@@ -24,7 +25,12 @@ import (
 func HistoryCoverage(t *testing.T, database *sql.DB, postgres bool) {
 	t.Helper()
 
-	covered := map[string]history.Kind{projectsTable: history.Project}
+	covered := map[string]history.Kind{
+		projectsTable:         history.Project,
+		"forge_connections":   integration.ConnectionKind,
+		"forge_installations": integration.InstallationKind,
+		"integrations":        integration.IntegrationKind,
+	}
 	// The history itself, and the tables that don't record theirs yet.
 	without := []string{
 		"record_revisions",

@@ -7,7 +7,7 @@ sidebar:
 description: The configuration files that the afakt server and worker read.
 tags: [afakt, cli, configuration]
 status: stable
-updated: "2026-12-25"
+updated: "2026-12-30"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -98,7 +98,7 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 
 ## The worker table
 
-In `[worker]`, you set aside processors and memory of a worker's computer that workloads don't get. A named worker takes this reserve off what the computer has, and reports the rest as its room for workloads, never less than zero. afakt doesn't yet use that room to place launches.
+In `[worker]`, you set aside processors and memory of a worker's host that workloads don't get. A named worker takes this reserve off what the host has, and reports the rest as its room for workloads, never less than zero. afakt doesn't yet use that room to place launches.
 
 `reserved_memory`
 : The memory to keep, as a whole number with `B`, `KiB`, `MiB`, `GiB`, or `TiB`, such as `"16GiB"`. The default is `"8GiB"`, which leaves a computer with 8 GiB of memory without any for workloads.
@@ -157,7 +157,7 @@ port = 9090
 socket = "/tmp/afakt.sock"
 ```
 
-Keep 16 GiB of memory and two processors of a worker's computer out of its room for workloads:
+Keep 16 GiB of memory and two processors of a worker's host out of its room for workloads:
 
 ```toml
 [worker]

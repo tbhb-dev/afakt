@@ -42,6 +42,10 @@ var scripts embed.FS
 const (
 	isWindows = runtime.GOOS == "windows"
 	isDarwin  = runtime.GOOS == "darwin"
+
+	// The server stopped in 1.1 s idle, 1.8 s on two busy cores and 3.9 s on one.
+	// Allow at least three times the slowest shutdown for busy CI runners.
+	shutdownTimeout = 12 * time.Second
 )
 
 func TestScripts(t *testing.T) {
@@ -81,7 +85,7 @@ func TestScripts(t *testing.T) {
 
 		service := new(serviceProcess)
 		env.Values["service"] = service
-		env.Defer(service.kill)
+		env.Defer(func() { _ = service.kill() }) // Only a failed script still runs one.
 
 		label := cmp.Or(version, "dev") + "\n"
 
@@ -240,23 +244,54 @@ func scriptService(script *testscript.TestScript) *serviceProcess {
 type serviceProcess struct {
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
+	server *os.Process  // Set on Windows, where it runs beside afakt.
 	ended  <-chan error // Gets the result of reading the rest of the log.
 	stderr *bytes.Buffer
 	home   string
 }
 
-func (s *serviceProcess) kill() {
+// kill ends the service. It returns an error if the server doesn't end in time.
+func (s *serviceProcess) kill() error {
+	var err error
+
 	if s.cancel != nil {
 		_ = killTree(s.cmd)
 
 		s.cancel()
-		_ = s.cmd.Wait()
+
+		if s.server != nil {
+			err = awaitEnd(s.server)
+			s.server = nil
+		}
+
+		_ = s.cmd.Wait() // It also closes the log, so the reading of it ends.
 		s.cancel = nil
 	}
 
 	if s.home != "" {
 		_ = os.RemoveAll(s.home)
 		s.home = ""
+	}
+
+	return err
+}
+
+// awaitEnd waits until the process has ended, and so has let go of the lock of its
+// folder. The end of its log can come first: Windows closes the handles of a dying
+// process one by one, and signals its end after the last.
+func awaitEnd(server *os.Process) error {
+	ended := make(chan error, 1)
+
+	go func() {
+		_, err := server.Wait()
+		ended <- err
+	}()
+
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(shutdownTimeout):
+		return os.ErrDeadlineExceeded
 	}
 }
 
@@ -281,7 +316,13 @@ func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
 
 	if !process.Groups() {
 		t.Log("Skipped SIGTERM check because Windows cannot send SIGTERM to a child process.")
-		s.kill()
+
+		err := s.kill()
+		if err != nil {
+			err = errors.Join(err, <-s.ended) // After this, nothing writes the log.
+			script.Fatalf("no end of the server %s after its kill: %v\n%s",
+				shutdownTimeout, err, s.stderr)
+		}
 
 		return
 	}
@@ -290,10 +331,6 @@ func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
 	if err != nil {
 		s.cancel()
 	}
-
-	// The server stopped in 1.1 s idle, 1.8 s on two busy cores and 3.9 s on one.
-	// Allow at least three times the slowest shutdown for busy CI runners.
-	const shutdownTimeout = 12 * time.Second
 
 	timer := time.AfterFunc(shutdownTimeout, s.cancel)
 	readErr := <-s.ended
@@ -380,16 +417,18 @@ func (s *serviceProcess) start(
 
 	s.ended = ended
 
-	checkHealth(ctx, script, name, entry, cmd.Process.Pid)
+	s.server = checkHealth(ctx, script, name, entry, cmd.Process.Pid)
 }
 
+// checkHealth fails the script unless the service is healthy. Where the server runs
+// beside afakt, it returns a handle on the server, for kill to wait on.
 func checkHealth(
 	ctx context.Context,
 	script *testscript.TestScript,
 	service string,
 	entry testkit.ServiceLog,
 	pid int,
-) {
+) *os.Process {
 	if entry.Service != service || entry.Source != "--port" {
 		script.Fatalf("unexpected config %+v", entry)
 	}
@@ -416,4 +455,15 @@ func checkHealth(
 	if err != nil || (!isWindows && answer.PID != pid) {
 		script.Fatalf("%s health: process %d, want %d: %v", service, answer.PID, pid, err)
 	}
+
+	if process.Groups() {
+		return nil // The server is the process that the test started.
+	}
+
+	server, err := os.FindProcess(answer.PID)
+	if err != nil {
+		script.Fatalf("%s process: %v", service, err)
+	}
+
+	return server
 }

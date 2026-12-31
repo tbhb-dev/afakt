@@ -44,9 +44,11 @@ The contract for that connection follows these principles:
 - **Dialing is the guest's job.** It never listens. The host opens nothing in the guest, so nothing in the guest waits for an attacker.
 - **A break in the connection can happen at any time,** and work in the guest goes on. Each side can find out what happened and continue.
 
-[Workload model](model.md) defines the terms. The *guest connection* is what this page describes, a *call* is one request with its answer, and a *tunnel* is a stream of its own for bytes.
+[Workload model](model.md) defines the terms. The *guest-proxy connection* is what this page describes. A *call* is one request with its answer, and a *tunnel* is a stream of its own for bytes.
 
-![The guest agent opens one HTTP/2 connection to the workload proxy, the guest connection. It has one hello, one control stream with calls, answers, and notifications, one stream for each connection to a task, one for each port connection, one for each archive or file, and one for each connection to the network.](./vm-control-api.d2)
+Until the proxy exists, the connection ends at the supervisor, as the [guest-supervisor connection](../../../terms/guest-supervisor-connection.md).
+
+![The guest agent opens one HTTP/2 connection to the workload proxy, the guest-proxy connection. It has one hello, one control stream with calls, answers, and notifications, one stream for each connection to a task, one for each port connection, one for each archive or file, and one for each connection to the network.](./vm-control-api.d2)
 
 ## Connection
 
@@ -70,12 +72,12 @@ The contract for that connection follows these principles:
 | 4 | The host answers `200`. The guest opens `POST /v1/control`, the control stream. Once the host has accepted it, the guest stops its [watchdog](supervision.md#unresponsive-guest), a timer of 30 s | |
 | 5 | The host sends `syncClock` as its first call, then all others | 1 s default. At startup the call sets `timeout_ms` to 5,000 and the host waits 6 s, within the 20 s boot budget |
 
-- **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest connection has it, and that the host refuses a guest without it.
+- **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest-proxy connection has it, and that the host refuses a guest without it.
 - **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection.
 - **Each end trusts one certificate,** the one for the other end of its workload. The host's has the fixed name `guestconn.afakt.internal`. The host knows the virtual machine from its socket, and the guest agent from its certificate.
 - **Without the right certificate, nothing gets to the HTTP/2 parser.** A handshake that stalls or breaks off closes this socket and has no effect on others. The first refused certificate ends the wait for the guest, and the boot fails.
 - **The guest learns of a refusal late.** In TLS 1.3, its handshake can succeed before the host has checked its certificate. A refusal then fails what the guest reads or writes next, and the guest dials again.
-- **`Authorization` headers have no effect** on the guest connection.
+- **`Authorization` headers have no effect** on the guest-proxy connection.
 - **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything. This stops once a control stream has opened: that session is then the only one that the host serves, and it closes every other connection.
 - **Streams may open only after the hello.**
 - **The control stream is one `POST`.** A second one, or another HTTP method on that path, ends the session.
@@ -311,16 +313,16 @@ Before passing on a request, the proxy checks where it comes from. Callers look 
 | `workspaceDiff`, `extractChanges` | The supervisor, at the end of an instance (proposed). The worker, for the workload's `diff` |
 | `exec`, `attach`, `signal` | The worker for its own steps. Others need `workloads.exec`, `workloads.execs.attach`, or `workloads.execs.signal` |
 | `debug` | Whoever has `workloads.debug`, after the audit record |
-| `openPort` | The server, for a port forward or a preview that it has allowed. For a local workload, the `afakt` command. The worker isn't involved, so it can restart meanwhile |
+| `openPort` | The server, for a port forward or a preview that it has allowed. The worker isn't involved, so it can restart meanwhile |
 | `top` | Whoever may see the workload |
 | `fs.*` that read | Whoever has `workspaces.files.read`. The worker too, to get files from `/mnt/workload/output` |
 | `fs.*` that write | Whoever has `workspaces.files.write`. While a launcher [uses the workload alone](launchers.md#exclusive-use), also `workspaces.write-busy` |
 | `git.run` | Whoever has `workspaces.git.read`, `workspaces.git.write`, or `workspaces.git.fetch`. The worker, for `format-patch` and to update the branch after a push |
 | `shutdown` | The supervisor, at the end of an instance |
 
-The dotted names that start with `workloads` and `workspaces` are permissions on the server. For a local workload, whoever can use its control socket may call each of these methods. [Command execution](command-execution.md) has the routes.
+The dotted names that start with `workloads` and `workspaces` are permissions on the server. [Command execution](command-execution.md) has the routes.
 
-Before a launch, the worker gives the proxy the command of the launch, for `container.create`. For a local workload, the `afakt` command does that.
+Before a launch, the worker gives the proxy the command of the launch, for `container.create`.
 
 **An `exec` can't request root or turn Landlock off** (proposed), since its schema has no fields for these choices. afakt's own steps don't need either choice, because the guest agent takes them from outside the containers.
 
@@ -895,9 +897,9 @@ The end of a port's direction can't be the end of the HTTP/2 stream either. When
 
 ### From the guest to the server
 
-For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The supervisor connection works like the guest connection there. The supervisor opens the connection and encrypts it, because it has the certificate. Inside it, **the proxy is the HTTP/2 client and opens every stream,** through its pipe to the supervisor:
+For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The supervisor-server connection works like the guest-proxy connection there. The supervisor opens the connection and encrypts it, because it has the certificate. Inside it, **the proxy is the HTTP/2 client and opens every stream,** through its pipe to the supervisor:
 
-| Subject | Guest connection | Supervisor connection |
+| Subject | Guest-proxy connection | Supervisor-server connection |
 | --- | --- | --- |
 | Who connects | The guest agent | The supervisor |
 | HTTP/2 client | The guest agent | The proxy |
@@ -908,7 +910,7 @@ For a workload on a server, a command or a port also has to get from the host to
 
 - **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets messages after these checks. The positions stay the same on both connections, because the order does.
 - **The server has one writer tunnel for each task** and sends the output to all clients. To a client, the same messages go over a WebSocket without the 2 bytes for the length, because a WebSocket message already has an end.
-- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor connection, and not calls. The supervisor [signs the audit records](../audit/writing.md#from-a-supervisor-to-the-server), because the proxy opens the streams.
+- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor-server connection, and not calls. The supervisor [signs the audit records](../audit/writing.md#from-a-supervisor-to-the-server), because the proxy opens the streams.
 
 [Command execution](command-execution.md#the-stream) has the part between the server and the person.
 
@@ -1025,10 +1027,10 @@ The source of all messages is [JSON Schema](https://json-schema.org/draft/2020-1
 | `api/guest/v1/error.json` | The error of an answer |
 | `api/guest/v1/schema.go` | Puts the schemas into the binary |
 | `api/guest/v1/types.gen.go` | The Go types, generated by `internal/apigen` with `oapi-codegen`. They aren't in Git |
-| `internal/support/guestconn/` | The handshake and the frames of the guest connection, for both sides |
-| `internal/adapter/inbound/guestconn/` | The host's end of the guest connection |
+| `internal/support/guestconn/` | The handshake and the frames of the guest-proxy connection, for both sides |
+| `internal/adapter/inbound/guestconn/` | The host's end of the guest-proxy connection |
 | `internal/adapter/supervisor/` | The supervisor's part, which keeps the only session of a guest and starts its container. It also passes on commands |
-| `internal/guest/hostconn/` | The guest's end of the guest connection |
+| `internal/guest/hostconn/` | The guest's end of the guest-proxy connection |
 | `internal/support/wire/` | Scan and strict decoding, for both sides |
 | `internal/support/wire/guestrules/` | The rules in Go, for both sides |
 | `internal/support/wirecheck/` | The schema check with [`google/jsonschema-go`](https://github.com/google/jsonschema-go), for the host only |
@@ -1044,7 +1046,7 @@ The paths and the base of each `$id`, `https://schemas.afakt.dev/guest/v1/` are 
 - **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object in a guest message does.
 - **The schemas are in the binary.** A `$ref` can't reach a file or the network.
 - **A length counts characters, and not bytes.** The 64 KiB of the message limit the bytes.
-- **Not tried yet:** the same schemas on the supervisor connection.
+- **Not tried yet:** the same schemas on the supervisor-server connection.
 
 **The generator only knows these keywords:**
 
@@ -1213,7 +1215,7 @@ Most of them need a hostile guest: a program that completes authentication and t
 
 ## In the first iteration
 
-Local workloads on a Mac use this connection. [The path of a command](command-path.md) follows a command through it. The supervisor itself reads the guest's messages, because there's no proxy yet.
+On `main`, local workloads on a Mac use this connection. [The path of a command](command-path.md) traces it. There's no proxy yet. The supervisor reads the guest's messages itself.
 
 At the host's end are sessions, calls on the control stream, and the two streams of a task. On its side, the guest opens a session, and returns results for the host's calls, at most 16 at once. For each connection of a program, the guest opens a network tunnel with `CONNECT`. The supervisor connects it to a public address, or to the model proxy for `llm.afakt.internal` in a workload with an LLM profile. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
 
@@ -1248,7 +1250,7 @@ The guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-gue
 
 ## Open questions
 
-- **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. Since a launch is also a main process, a workload with a large number of containers could use up the streams for tasks and cause `exec` to fail. Recommendation: a row of 32 streams for main processes. Give one to each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload spec](spec/rules.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
+- **Do main processes need streams of their own?** Their output goes over the guest-proxy connection too, and the table in [Streams](#streams) counts none for them. Since a launch is also a main process, a workload with a large number of containers could use up the streams for tasks and cause `exec` to fail. Recommendation: a row of 32 streams for main processes. Give one to each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload spec](spec/rules.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
 - **How does a guest agent keep its key when it restarts?** Until that's decided, and so in the first version, a crash of the guest agent [ends the workload](vm-init.md#guest-agent-crashes). [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
 - **Can the host replace the key of a running guest?** Recommendation: yes, and never after a quarantine. Nobody has designed the call.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends a high number of `WINDOW_UPDATE` frames, which count. In an earlier measurement before the host tracked abandoned call IDs, dropped messages at a high rate slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed, and a burst below 200 would have ended it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a small number of milliseconds.
@@ -1258,4 +1260,4 @@ The guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-gue
 - **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.
 - **How do events from an agent's harness get to the host?** They could be another status on channel 3 of the launch, or a notification. Recommendation: channel 3. The log then keeps them in order with the output, and `attach` repeats them. The schema has to be there before the server reads them.
 - **How does the server learn which input reached an agent's program before a break?** This page doesn't answer that, and sending input twice could repeat a request. Recommendation: answer it together with the events, before the first agent session.
-- **Which schemas and hello does the supervisor connection use?** Its control stream and its tunnels work like the ones here, and that's settled. Recommendation: the same schemas for the calls that go through to the guest, and a hello of its own. Nobody has tried it.
+- **Which schemas and hello does the supervisor-server connection use?** Its control stream and its tunnels work like the ones here, and that's settled. Recommendation: the same schemas for the calls that go through to the guest, and a hello of its own. Nobody has tried it.

@@ -48,7 +48,7 @@ Each event also has the repository's ID, and the time of the change if GitHub sa
 
 ## Events that afakt ignores
 
-The receiver doesn't publish any other event. It answers with a success, and counts them by name.
+The receiver doesn't publish any other event. It answers with a success and doesn't count them yet. The name comes in a header without a signature. For that reason, a future count takes only the names on this page, and puts the rest under `other`.
 
 | GitHub's event | Why afakt doesn't need it |
 | --- | --- |

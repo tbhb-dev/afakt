@@ -42,7 +42,7 @@ The agent launch fails before a virtual machine starts, and so does every later 
 
 ## Cause
 
-- Nobody has copied the image to the worker's computer yet, such as after the release of a new one.
+- Nobody has copied the image to the worker's host yet, such as after the release of a new one.
 - Somebody copied only part of the `blobs` folder, or deleted the cache.
 - The disk or another program damaged a part. The worker checks each one, and counts such a part as missing.
 - afakt has cleaned the cache. Above 50 GB, it removes files that no workload uses, the oldest use first.

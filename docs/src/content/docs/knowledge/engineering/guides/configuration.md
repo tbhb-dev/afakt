@@ -85,6 +85,7 @@ For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL 
 | `AFAKT_POSTGRES_URL` | `AFAKT_POSTGRES_URL` | Key binding | Server | `postgres.url` | No |
 | `AFAKT_POSTGRES_DIRECT_URL` | `AFAKT_POSTGRES_DIRECT_URL` | Key binding | Server | `postgres.direct_url` | No |
 | `AFAKT_NATS_CREDENTIALS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
+| `AFAKT_SECRET_KEY_FILE` | `AFAKT_SECRET_KEY_FILE` | Key binding | Server | `secrets.key` | No |
 | `AFAKT_NATS_URL` | `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` | No |
 | `AFAKT_STORAGE_ASSETS` | `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` | No |
 | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
