@@ -6,16 +6,16 @@ package workloads
 import "time"
 
 // CreateWorkloadRequest is a project's request to create a workload and its first
-// start. Repeating a request key with the same values recovers the original IDs.
+// instance. Repeating a request key with the same values recovers the original IDs.
 type CreateWorkloadRequest struct {
 	ProjectID, Name, RequestKey string
 	TTL                         time.Duration
 	Spec                        JobSpec
 }
 
-// CreatedWorkload identifies a workload and its first start. WeakerIsolation is the
+// CreatedWorkload identifies a workload and its first instance. WeakerIsolation is the
 // isolation level that a worker had reported before, or empty without such a worker.
-type CreatedWorkload struct{ WorkloadID, StartID, WeakerIsolation string }
+type CreatedWorkload struct{ WorkloadID, InstanceID, WeakerIsolation string }
 
 // JobSpec is the stored specification of a job.
 type JobSpec struct {

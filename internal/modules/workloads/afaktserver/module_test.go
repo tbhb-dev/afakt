@@ -239,12 +239,12 @@ func code(err error) string {
 }
 
 // report is one report of the stand-in worker, with room for a workload.
-func (srv *server) report(ctx context.Context, starts ...worker.WorkerReportStart) (
+func (srv *server) report(ctx context.Context, instances ...worker.WorkerReportInstance) (
 	*worker.ReportWorkerResponse, error,
 ) {
 	srv.sequence++
 
-	starts = append([]worker.WorkerReportStart{}, starts...) // An array, never null.
+	instances = append([]worker.WorkerReportInstance{}, instances...) // An array, never null.
 	size := worker.WorkerResources{Cpus: 4, Memory: "16GiB", Workloads: 1}
 	complete := true
 
@@ -259,7 +259,7 @@ func (srv *server) report(ctx context.Context, starts ...worker.WorkerReportStar
 			Type:   worker.WorkerReportConditionTypeReady,
 			Status: worker.WorkerReportConditionStatusTrue, Reason: "",
 		}},
-		Starts: &starts, Complete: &complete, Control: srv.control,
+		Instances: &instances, Complete: &complete, Control: srv.control,
 	})
 }
 
@@ -295,13 +295,16 @@ func (srv *server) create(t *testing.T) *workloads.Workload {
 	return workload
 }
 
-func (srv *server) viewStart(t *testing.T, workload *workloads.Workload) workloads.WorkloadStart {
+func (srv *server) viewInstance(
+	t *testing.T,
+	workload *workloads.Workload,
+) workloads.WorkloadInstance {
 	t.Helper()
 
-	got, err := srv.people.GetWorkloadStartWithResponse(
+	got, err := srv.people.GetWorkloadInstanceWithResponse(
 		t.Context(),
 		workload.Id,
-		workload.FirstStartID,
+		workload.FirstInstanceID,
 	)
 	if err != nil {
 		panic(err)
@@ -311,37 +314,37 @@ func (srv *server) viewStart(t *testing.T, workload *workloads.Workload) workloa
 }
 
 // claimed creates a workload, takes its reservation and claims it.
-func (srv *server) claimed(t *testing.T) (*workloads.Workload, worker.StartClaimRequest) {
+func (srv *server) claimed(t *testing.T) (*workloads.Workload, worker.InstanceClaimRequest) {
 	t.Helper()
 
 	workload := srv.create(t)
 	claim := srv.offered(t, workload)
-	srv.claim(t, workload.FirstStartID, claim)
+	srv.claim(t, workload.FirstInstanceID, claim)
 
 	return workload, claim
 }
 
-func result() worker.StartResult {
+func result() worker.InstanceResult {
 	at := "2026-12-30T12:00:00Z"
 
-	return worker.StartResult{
+	return worker.InstanceResult{
 		ExitCode: new(0), Reason: nil, StartedAt: &at, FinishedAt: &at,
-		Stdout: worker.StartStreamResult{Size: 6, Missing: false},
-		Stderr: worker.StartStreamResult{Size: 0, Missing: false},
+		Stdout: worker.InstanceStreamResult{Size: 6, Missing: false},
+		Stderr: worker.InstanceStreamResult{Size: 0, Missing: false},
 	}
 }
 
 func (srv *server) output(
-	ctx context.Context, startID string, claim worker.StartClaimRequest, text string,
-) (*worker.AppendStartOutputResponse, error) {
+	ctx context.Context, instanceID string, claim worker.InstanceClaimRequest, text string,
+) (*worker.AppendInstanceOutputResponse, error) {
 	sum := sha256.Sum256([]byte(text))
 
-	return srv.worker.AppendStartOutputWithBodyWithResponse(
+	return srv.worker.AppendInstanceOutputWithBodyWithResponse(
 		ctx,
-		startID,
-		&worker.AppendStartOutputParams{
+		instanceID,
+		&worker.AppendInstanceOutputParams{
 			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
-			Stream: worker.AppendStartOutputParamsStreamStdout, Offset: 0,
+			Stream: worker.AppendInstanceOutputParamsStreamStdout, Offset: 0,
 			Digest: "sha256:" + hex.EncodeToString(sum[:]),
 		},
 		"application/octet-stream",
@@ -349,9 +352,9 @@ func (srv *server) output(
 	)
 }
 
-// TestWholeStart takes one start over HTTP from its creation to its view, with a
+// TestWholeInstance takes one instance over HTTP from its creation to its view, with a
 // stand-in worker and a real store.
-func TestWholeStart(t *testing.T) {
+func TestWholeInstance(t *testing.T) {
 	t.Parallel()
 
 	srv := start(t)
@@ -366,23 +369,23 @@ func TestWholeStart(t *testing.T) {
 	srv.prepare(t, workload, claim)
 	srv.refuseOthers(t, workload, claim)
 
-	startID := workload.FirstStartID
-	receipt := srv.claim(t, startID, claim)
+	instanceID := workload.FirstInstanceID
+	receipt := srv.claim(t, instanceID, claim)
 
-	again := srv.claim(t, startID, claim)
+	again := srv.claim(t, instanceID, claim)
 	if again.Control != receipt.Control || again.ClaimedAt != receipt.ClaimedAt {
 		t.Errorf("a repeated claim got %+v, not %+v", again, receipt)
 	}
 
 	checkExpiry(t, receipt, again)
 
-	srv.finish(t, startID, claim)
+	srv.finish(t, instanceID, claim)
 	srv.viewEnd(t, workload)
 }
 
 // Safety: a claimed workload ends a day after its first claim, and a repeated
 // claim doesn't move that.
-func checkExpiry(t *testing.T, first, again *worker.StartClaimReceipt) {
+func checkExpiry(t *testing.T, first, again *worker.InstanceClaimReceipt) {
 	t.Helper()
 
 	if first.ExpiresAt == nil || again.ExpiresAt == nil || *again.ExpiresAt != *first.ExpiresAt {
@@ -397,8 +400,8 @@ func checkExpiry(t *testing.T, first, again *worker.StartClaimReceipt) {
 	}
 }
 
-// offered reports, and returns the claim of the reservation of workload's start.
-func (srv *server) offered(t *testing.T, workload *workloads.Workload) worker.StartClaimRequest {
+// offered reports, and returns the claim of the reservation of workload's instance.
+func (srv *server) offered(t *testing.T, workload *workloads.Workload) worker.InstanceClaimRequest {
 	t.Helper()
 
 	answer, err := srv.report(t.Context())
@@ -407,22 +410,25 @@ func (srv *server) offered(t *testing.T, workload *workloads.Workload) worker.St
 	}
 
 	offers := answer.JSON200.Reservations
-	if offers == nil || len(*offers) != 1 || (*offers)[0].Start != workload.FirstStartID {
-		t.Fatalf("reservations %+v for %s", offers, workload.FirstStartID)
+	if offers == nil || len(*offers) != 1 || (*offers)[0].Instance != workload.FirstInstanceID {
+		t.Fatalf("reservations %+v for %s", offers, workload.FirstInstanceID)
 
-		return worker.StartClaimRequest{Id: "", Run: 0, Reservation: 0} // For the nil analyzer.
+		return worker.InstanceClaimRequest{Id: "", Run: 0, Reservation: 0} // For the nil analyzer.
 	}
 
-	return worker.StartClaimRequest{Id: workerID, Run: 1, Reservation: (*offers)[0].Reservation}
+	return worker.InstanceClaimRequest{Id: workerID, Run: 1, Reservation: (*offers)[0].Reservation}
 }
 
 func (srv *server) prepare(
-	t *testing.T, workload *workloads.Workload, claim worker.StartClaimRequest,
+	t *testing.T, workload *workloads.Workload, claim worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
-	prepared, err := srv.worker.GetStartPreparationWithResponse(t.Context(), workload.FirstStartID,
-		&worker.GetStartPreparationParams{Id: workerID, Run: 1, Reservation: claim.Reservation})
+	prepared, err := srv.worker.GetInstancePreparationWithResponse(
+		t.Context(),
+		workload.FirstInstanceID,
+		&worker.GetInstancePreparationParams{Id: workerID, Run: 1, Reservation: claim.Reservation},
+	)
 	if err != nil {
 		panic(err)
 	}
@@ -435,31 +441,31 @@ func (srv *server) prepare(
 
 // Safety: only the run and the reservation of the offer can claim.
 func (srv *server) refuseOthers(
-	t *testing.T, workload *workloads.Workload, claim worker.StartClaimRequest,
+	t *testing.T, workload *workloads.Workload, claim worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
-	for name, other := range map[string]worker.StartClaimRequest{
+	for name, other := range map[string]worker.InstanceClaimRequest{
 		"another run":         {Id: workerID, Run: 2, Reservation: claim.Reservation},
 		"another reservation": {Id: workerID, Run: 1, Reservation: claim.Reservation + 1},
 	} {
-		_, err := srv.worker.ClaimStartWithResponse(t.Context(), workload.FirstStartID, other)
+		_, err := srv.worker.ClaimInstanceWithResponse(t.Context(), workload.FirstInstanceID, other)
 		if code(err) != "ClaimNotAccepted" {
 			t.Errorf("claim of %s: %v", name, err)
 		}
 	}
 
-	if got := srv.viewStart(t, workload); got.State != workloads.WorkloadStartStateReserved {
-		t.Errorf("after refused claims, the start is %s", got.State)
+	if got := srv.viewInstance(t, workload); got.State != workloads.WorkloadInstanceStateReserved {
+		t.Errorf("after refused claims, the instance is %s", got.State)
 	}
 }
 
 func (srv *server) claim(
-	t *testing.T, startID string, claim worker.StartClaimRequest,
-) *worker.StartClaimReceipt {
+	t *testing.T, instanceID string, claim worker.InstanceClaimRequest,
+) *worker.InstanceClaimReceipt {
 	t.Helper()
 
-	got, err := srv.worker.ClaimStartWithResponse(t.Context(), startID, claim)
+	got, err := srv.worker.ClaimInstanceWithResponse(t.Context(), instanceID, claim)
 	if err != nil {
 		panic(err)
 	}
@@ -472,21 +478,21 @@ func (srv *server) claim(
 	return receipt
 }
 
-// finish sends the output, the outcome and the end of a claimed start, and each
+// finish sends the output, the outcome and the end of a claimed instance, and each
 // also from another run, which is refused.
-func (srv *server) finish(t *testing.T, startID string, claim worker.StartClaimRequest) {
+func (srv *server) finish(t *testing.T, instanceID string, claim worker.InstanceClaimRequest) {
 	t.Helper()
 
 	ctx := t.Context()
 	stale := claim
 	stale.Run++
 
-	_, err := srv.output(ctx, startID, stale, "stale\n")
+	_, err := srv.output(ctx, instanceID, stale, "stale\n")
 	if code(err) != "OutputNotAccepted" {
 		t.Errorf("output of another run: %v", err)
 	}
 
-	sent, err := srv.output(ctx, startID, claim, "hello\n")
+	sent, err := srv.output(ctx, instanceID, claim, "hello\n")
 	if err != nil {
 		panic(err)
 	}
@@ -495,35 +501,35 @@ func (srv *server) finish(t *testing.T, startID string, claim worker.StartClaimR
 		t.Fatalf("output %+v", sent.JSON200)
 	}
 
-	outcome := worker.StartOutcomeReport{
+	outcome := worker.InstanceOutcomeReport{
 		Id: workerID, Run: stale.Run, Reservation: claim.Reservation, Result: result(),
 	}
 
-	_, err = srv.worker.ReportStartOutcomeWithResponse(ctx, startID, outcome)
+	_, err = srv.worker.ReportInstanceOutcomeWithResponse(ctx, instanceID, outcome)
 	if code(err) != "OutcomeNotAccepted" {
 		t.Errorf("outcome of another run: %v", err)
 	}
 
 	outcome.Run = claim.Run
 
-	_, err = srv.worker.ReportStartOutcomeWithResponse(ctx, startID, outcome)
+	_, err = srv.worker.ReportInstanceOutcomeWithResponse(ctx, instanceID, outcome)
 	if err != nil {
 		panic(err)
 	}
 
-	end := worker.StartEndReport{
+	end := worker.InstanceEndReport{
 		Id: workerID, Run: claim.Run, Reservation: claim.Reservation + 1, Result: result(),
 		CreationMarker: true,
 	}
 
-	_, err = srv.worker.ConfirmStartEndWithResponse(ctx, startID, end)
+	_, err = srv.worker.ConfirmInstanceEndWithResponse(ctx, instanceID, end)
 	if code(err) != "EndNotAccepted" {
 		t.Errorf("end of another reservation: %v", err)
 	}
 
 	end.Reservation = claim.Reservation
 
-	_, err = srv.worker.ConfirmStartEndWithResponse(ctx, startID, end)
+	_, err = srv.worker.ConfirmInstanceEndWithResponse(ctx, instanceID, end)
 	if err != nil {
 		panic(err)
 	}
@@ -532,14 +538,14 @@ func (srv *server) finish(t *testing.T, startID string, claim worker.StartClaimR
 func (srv *server) viewEnd(t *testing.T, workload *workloads.Workload) {
 	t.Helper()
 
-	got := srv.viewStart(t, workload)
-	if got.State != workloads.WorkloadStartStateEnded || got.ExitCode == nil ||
+	got := srv.viewInstance(t, workload)
+	if got.State != workloads.WorkloadInstanceStateEnded || got.ExitCode == nil ||
 		*got.ExitCode != 0 ||
 		got.Outcome == nil ||
-		*got.Outcome != workloads.WorkloadStartOutcomeSucceeded ||
+		*got.Outcome != workloads.WorkloadInstanceOutcomeSucceeded ||
 		got.Stdout != workloads.WorkloadOutputStateComplete ||
 		got.Stderr != workloads.WorkloadOutputStateEmpty {
-		t.Fatalf("ended start %+v", got)
+		t.Fatalf("ended instance %+v", got)
 	}
 
 	t.Logf("view: %s is %s, %s, exit %d, stdout %s",
@@ -552,7 +558,7 @@ func (srv *server) viewEnd(t *testing.T, workload *workloads.Workload) {
 		panic(err)
 	}
 
-	if read.JSON200.FirstStartID != workload.FirstStartID {
+	if read.JSON200.FirstInstanceID != workload.FirstInstanceID {
 		t.Errorf("workload %+v", read.JSON200)
 	}
 }
@@ -561,7 +567,7 @@ func (srv *server) readOutput(t *testing.T, workload *workloads.Workload) {
 	t.Helper()
 
 	output, err := srv.people.ReadWorkloadOutputWithResponse(t.Context(), workload.Id,
-		workload.FirstStartID, workloads.ReadWorkloadOutputParamsStreamStdout,
+		workload.FirstInstanceID, workloads.ReadWorkloadOutputParamsStreamStdout,
 		&workloads.ReadWorkloadOutputParams{Offset: "0", Size: "1024"})
 	if err != nil {
 		panic(err)
@@ -575,7 +581,7 @@ func (srv *server) readOutput(t *testing.T, workload *workloads.Workload) {
 		output.HTTPResponse.Header.Get("Afakt-Output-End"))
 
 	_, err = srv.people.ReadWorkloadOutputWithResponse(t.Context(), workload.Id,
-		workload.FirstStartID, workloads.ReadWorkloadOutputParamsStreamStdout,
+		workload.FirstInstanceID, workloads.ReadWorkloadOutputParamsStreamStdout,
 		&workloads.ReadWorkloadOutputParams{Offset: "7", Size: "1"})
 	if code(err) != "OutputOffsetPastEnd" {
 		t.Errorf("read past the end: %v", err)
@@ -583,7 +589,7 @@ func (srv *server) readOutput(t *testing.T, workload *workloads.Workload) {
 }
 
 // Liveness: a create wakes the open report of a worker with room, and a stop of
-// a claimed start reaches the worker.
+// a claimed instance reaches the worker.
 func TestReportsWake(t *testing.T) {
 	t.Parallel()
 
@@ -618,16 +624,16 @@ func TestStops(t *testing.T) {
 	workload, claim := srv.claimed(t)
 	waiting := srv.create(t)
 
-	srv.stopStarts(t, workload, waiting)
+	srv.stopInstances(t, workload, waiting)
 
-	if got := srv.viewStart(t, waiting); got.Outcome == nil ||
-		*got.Outcome != workloads.WorkloadStartOutcomeStopped {
-		t.Errorf("a stopped start without a claim: %+v", got)
+	if got := srv.viewInstance(t, waiting); got.Outcome == nil ||
+		*got.Outcome != workloads.WorkloadInstanceOutcomeStopped {
+		t.Errorf("a stopped instance without a claim: %+v", got)
 	}
 
-	answer, err := srv.report(t.Context(), worker.WorkerReportStart{
-		Id: workload.FirstStartID, Reservation: claim.Reservation,
-		Phase: worker.WorkerReportStartPhaseRunning, Progress: new(1),
+	answer, err := srv.report(t.Context(), worker.WorkerReportInstance{
+		Id: workload.FirstInstanceID, Reservation: claim.Reservation,
+		Phase: worker.WorkerReportInstancePhaseRunning, Progress: new(1),
 		StartedAt: new("2026-12-30T12:00:00Z"),
 	})
 	if err != nil {
@@ -640,24 +646,28 @@ func TestStops(t *testing.T) {
 		t.Fatalf("stops %+v", stops)
 	}
 
-	if got := srv.viewStart(t, workload); got.StartedAt == nil || got.StopReason == nil {
-		t.Errorf("a claimed start with a stop: %+v", got)
+	if got := srv.viewInstance(t, workload); got.StartedAt == nil || got.StopReason == nil {
+		t.Errorf("a claimed instance with a stop: %+v", got)
 	}
 }
 
-func (srv *server) stopStarts(t *testing.T, stopped ...*workloads.Workload) {
+func (srv *server) stopInstances(t *testing.T, stopped ...*workloads.Workload) {
 	t.Helper()
 
 	for _, one := range stopped {
-		_, err := srv.people.StopWorkloadStartWithResponse(t.Context(), one.Id, one.FirstStartID,
-			workloads.WorkloadStopRequest{TerminationGrace: new("3s")})
+		_, err := srv.people.StopWorkloadInstanceWithResponse(
+			t.Context(),
+			one.Id,
+			one.FirstInstanceID,
+			workloads.WorkloadStopRequest{TerminationGrace: new("3s")},
+		)
 		if err != nil {
 			panic(err)
 		}
 	}
 }
 
-// A refused start waits for another try, and shows the reason as the worker
+// A refused instance waits for another try, and shows the reason as the worker
 // wrote it.
 func TestRefusal(t *testing.T) {
 	t.Parallel()
@@ -673,16 +683,20 @@ func TestRefusal(t *testing.T) {
 
 	reservation := (*answer.JSON200.Reservations)[0].Reservation
 
-	_, err = srv.worker.RefuseStartWithResponse(ctx, workload.FirstStartID, worker.StartRefusal{
-		Id: workerID, Run: 1, Reservation: reservation, Reason: "ImageInAnotherCache",
-		Message: new("elsewhere"),
-	})
+	_, err = srv.worker.RefuseInstanceWithResponse(
+		ctx,
+		workload.FirstInstanceID,
+		worker.InstanceRefusal{
+			Id: workerID, Run: 1, Reservation: reservation, Reason: "ImageInAnotherCache",
+			Message: new("elsewhere"),
+		},
+	)
 	if err != nil {
 		panic(err)
 	}
 
-	got := srv.viewStart(t, workload)
-	if got.State != workloads.WorkloadStartStateWaiting || got.Refusal == nil ||
+	got := srv.viewInstance(t, workload)
+	if got.State != workloads.WorkloadInstanceStateWaiting || got.Refusal == nil ||
 		got.Refusal.Reason != "ImageInAnotherCache" || got.RetryAfter == nil || got.WorkerID != nil {
 		t.Fatalf("refused start %+v", got)
 	}
@@ -869,7 +883,7 @@ func TestCreateRefusals(t *testing.T) {
 
 	answer, err := srv.report(ctx)
 	if err == nil && answer.JSON200.Reservations != nil {
-		t.Errorf("a refused create left a start: %+v", answer.JSON200.Reservations)
+		t.Errorf("a refused create left an instance: %+v", answer.JSON200.Reservations)
 	}
 }
 

@@ -35,12 +35,12 @@ func (l *lifecycle) record(
 	return errors.Join(err)
 }
 
-// output sends one part of a stream as the worker that claimed the start.
+// output sends one part of a stream as the worker that claimed the instance.
 func (l *lifecycle) output(ctx context.Context, claim workloads.Claim, stream workloads.Stream,
 	offset int, data []byte,
 ) error {
 	_, err := l.service.StoreOutput(ctx, workloads.OutputPart{
-		StartID: claim.StartID, WorkerID: claim.WorkerID, Run: claim.Run,
+		InstanceID: claim.InstanceID, WorkerID: claim.WorkerID, Run: claim.Run,
 		Reservation: claim.Reservation, Stream: stream, Offset: int64(offset), Size: 0,
 		Digest: domain.Digest(data),
 	}, bytes.NewReader(data))
@@ -48,7 +48,7 @@ func (l *lifecycle) output(ctx context.Context, claim workloads.Claim, stream wo
 	return errors.Join(err)
 }
 
-// One message ends a start and gives its room back, once. The first outcome
+// One message ends an instance and gives its room back, once. The first outcome
 // stays, and what didn't arrive is missing.
 func checkEnds(t *testing.T, fixture *lifecycle) {
 	t.Helper()
@@ -61,57 +61,64 @@ func checkEnds(t *testing.T, fixture *lifecycle) {
 }
 
 // A repeated end, as after a lost answer, changes nothing, also not a newer
-// start of the same workload.
+// instance of the same workload.
 func checkRepeatedEnd(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	ctx := t.Context()
 	mine, other := fixture.worker(t), fixture.worker(t)
-	start, waiting := fixture.claimed(ctx, t, mine), fixture.start(ctx, t)
+	instance, waiting := fixture.claimed(ctx, t, mine), fixture.instance(ctx, t)
 
-	for name, claim := range notHeld(mine, other, start, waiting) {
+	for name, claim := range notHeld(mine, other, instance, waiting) {
 		err := fixture.end(ctx, claim, exited(0))
 		if !errors.Is(err, workloads.ErrClaimRefused) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
 
-	must(t, fixture.end(ctx, mine.claim(start), exited(0)))
+	must(t, fixture.end(ctx, mine.claim(instance), exited(0)))
 
-	want := fixture.read(ctx, t, start)
-	if want.State != workloads.StartEnded || want.Outcome != workloads.OutcomeSucceeded ||
+	want := fixture.read(ctx, t, instance)
+	if want.State != workloads.InstanceEnded || want.Outcome != workloads.OutcomeSucceeded ||
 		want.EndedAt.IsZero() || fixture.room(ctx, t, mine) != 0 {
 		t.Errorf("got %s %s, ended %s", want.State, want.Outcome, want.EndedAt)
 	}
 
-	newer := fixture.again(ctx, t, mine, start)
-	must(t, fixture.end(ctx, mine.claim(start), exited(1)))
-	must(t, fixture.record(ctx, mine.claim(start), exited(1)))
+	newer := fixture.again(ctx, t, mine, instance)
+	must(t, fixture.end(ctx, mine.claim(instance), exited(1)))
+	must(t, fixture.record(ctx, mine.claim(instance), exited(1)))
 
-	got := fixture.read(ctx, t, start)
+	got := fixture.read(ctx, t, instance)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 
-	if state := fixture.read(ctx, t, newer).State; state != workloads.StartClaimed ||
+	if state := fixture.read(ctx, t, newer).State; state != workloads.InstanceClaimed ||
 		fixture.room(ctx, t, mine) != 1 {
-		t.Errorf("the newer start is %s", state)
+		t.Errorf("the newer instance is %s", state)
 	}
 }
 
-// again adds the next start of a start's workload, and claims it.
+// again adds the next instance of an instance's workload, and claims it.
 func (l *lifecycle) again(
-	ctx context.Context, t *testing.T, member *testWorker, start string,
+	ctx context.Context, t *testing.T, member *testWorker, instance string,
 ) string {
 	t.Helper()
 
-	next := l.start(ctx, t)
-	_, err := l.database.ExecContext(ctx, `UPDATE workload_starts SET workload_id=$1 WHERE id=$2`,
-		l.key("workload", l.parents[start]), l.key("workload_start", next))
+	next := l.instance(ctx, t)
+	_, err := l.database.ExecContext(
+		ctx,
+		`UPDATE workload_instances SET workload_id=$1 WHERE id=$2`,
+		l.key("workload", l.parents[instance]),
+		l.key("workload_instance", next),
+	)
 	must(t, err)
 
-	l.parents[next] = l.parents[start]
-	must(t, ClaimStart(ctx, l.database, l.key("workload_start", next), member.key, claimNumber))
+	l.parents[next] = l.parents[instance]
+	must(
+		t,
+		ClaimInstance(ctx, l.database, l.key("workload_instance", next), member.key, claimNumber),
+	)
 
 	return next
 }
@@ -153,8 +160,8 @@ func checkAbsentOutput(t *testing.T, fixture *lifecycle) {
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	start := fixture.claimed(ctx, t, mine)
-	claim := mine.claim(start)
+	instance := fixture.claimed(ctx, t, mine)
+	claim := mine.claim(instance)
 
 	const written = "all of it"
 
@@ -164,14 +171,14 @@ func checkAbsentOutput(t *testing.T, fixture *lifecycle) {
 	result.Stdout.Size, result.Stderr.Size = int64(len(written)), 1
 	must(t, fixture.end(ctx, claim, result))
 
-	got := fixture.read(ctx, t, start)
+	got := fixture.read(ctx, t, instance)
 	if got.Stdout.State() != workloads.StreamComplete ||
 		got.Stderr.State() != workloads.StreamMissing || !got.Stderr.Missing ||
 		!got.OutputMissing {
 		t.Errorf("got %s and %s", got.Stdout.State(), got.Stderr.State())
 	}
 
-	// An ended start takes no new part.
+	// An ended instance takes no new part.
 	err := fixture.output(ctx, claim, workloads.Stderr, 0, []byte("x"))
 	wantError(t, err, workloads.ErrOutputRefused)
 }
@@ -186,8 +193,8 @@ func checkEndsAtOnce(t *testing.T, fixture *lifecycle) {
 	const rounds = 10
 
 	for range rounds {
-		start := fixture.claimed(ctx, t, mine)
-		before := fixture.read(ctx, t, start).Revision
+		instance := fixture.claimed(ctx, t, mine)
+		before := fixture.read(ctx, t, instance).Revision
 
 		var (
 			both sync.WaitGroup
@@ -195,16 +202,16 @@ func checkEndsAtOnce(t *testing.T, fixture *lifecycle) {
 		)
 
 		for index := range errs {
-			both.Go(func() { errs[index] = fixture.end(ctx, mine.claim(start), exited(index)) })
+			both.Go(func() { errs[index] = fixture.end(ctx, mine.claim(instance), exited(index)) })
 		}
 
 		both.Wait()
 		must(t, errors.Join(errs[0], errs[1]))
 
-		got := fixture.read(ctx, t, start)
+		got := fixture.read(ctx, t, instance)
 		succeeded := got.Outcome == workloads.OutcomeSucceeded
 
-		if got.State != workloads.StartEnded || got.ExitCode == nil ||
+		if got.State != workloads.InstanceEnded || got.ExitCode == nil ||
 			succeeded != (*got.ExitCode == 0) || got.Revision != before+1 {
 			t.Fatalf("got %s %s, revision %d after %d",
 				got.State, got.Outcome, got.Revision, before)
@@ -219,7 +226,7 @@ func perStream[T any]() map[workloads.Stream]T {
 	return map[workloads.Stream]T{workloads.Stdout: zero, workloads.Stderr: zero}
 }
 
-// endModel is what the messages that the server took say about one start.
+// endModel is what the messages that the server took say about one instance.
 type endModel struct {
 	outcome  workloads.Outcome
 	ended    bool
@@ -237,8 +244,8 @@ func checkAnyOrder(t *testing.T, fixture *lifecycle) {
 	mine := fixture.worker(t)
 
 	rapid.Check(t, func(run *rapid.T) {
-		start := fixture.claimed(run.Context(), t, mine)
-		claim := mine.claim(start)
+		instance := fixture.claimed(run.Context(), t, mine)
+		claim := mine.claim(instance)
 		model := &endModel{
 			outcome: "", ended: false, sent: perStream[int](),
 			expected: perStream[int64](), absent: perStream[bool](),
@@ -248,12 +255,12 @@ func checkAnyOrder(t *testing.T, fixture *lifecycle) {
 			"part":    func(run *rapid.T) { model.part(run, fixture, claim) },
 			"outcome": func(run *rapid.T) { model.message(run, fixture, claim, false, mayLose(run)) },
 			"end":     func(run *rapid.T) { model.message(run, fixture, claim, true, mayLose(run)) },
-			"":        func(run *rapid.T) { model.check(t, run, fixture, start) },
+			"":        func(run *rapid.T) { model.check(t, run, fixture, instance) },
 		})
 
 		// A worker repeats the end until it gets through.
 		model.message(run, fixture, claim, true, false)
-		model.check(t, run, fixture, start)
+		model.check(t, run, fixture, instance)
 
 		if taken := fixture.room(run.Context(), t, mine); taken != 0 {
 			run.Fatalf("the worker has %d taken rooms after the end", taken)
@@ -273,7 +280,7 @@ func (m *endModel) part(run *rapid.T, fixture *lifecycle, claim workloads.Claim)
 
 	err := fixture.output(run.Context(), claim, stream, m.sent[stream], []byte(part))
 	if m.ended || m.absent[stream] {
-		// An ended start refuses a new part, and a missing stream stops it.
+		// An ended instance refuses a new part, and a missing stream stops it.
 		if err != nil && !errors.Is(err, workloads.ErrOutputRefused) {
 			run.Fatalf("a part that's too late: %v", err)
 		}
@@ -333,12 +340,12 @@ func (m *endModel) tell(stream workloads.Stream, told workloads.ResultStream) {
 	m.absent[stream] = m.absent[stream] || told.Missing
 }
 
-func (m *endModel) check(t *testing.T, run *rapid.T, fixture *lifecycle, start string) {
+func (m *endModel) check(t *testing.T, run *rapid.T, fixture *lifecycle, instance string) {
 	t.Helper()
 
-	got := fixture.read(run.Context(), t, start)
+	got := fixture.read(run.Context(), t, instance)
 	expectSame(run, "outcome", got.Outcome == m.outcome, got.Outcome, m.outcome)
-	expectSame(run, "state", m.ended == (got.State == workloads.StartEnded), got.State, m.ended)
+	expectSame(run, "state", m.ended == (got.State == workloads.InstanceEnded), got.State, m.ended)
 
 	if !m.ended {
 		return
@@ -357,6 +364,6 @@ func (m *endModel) checkStream(
 		state, missing)
 
 	if missing && !noticed {
-		run.Fatalf("the start doesn't say that output is missing")
+		run.Fatalf("the instance doesn't say that output is missing")
 	}
 }

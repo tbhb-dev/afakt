@@ -393,7 +393,7 @@ func TestSlots(t *testing.T) {
 	}
 }
 
-// scanned is a disk with these starts.
+// scanned is a disk with these instances.
 type scanned struct {
 	app.Folders
 
@@ -407,13 +407,13 @@ func (s scanned) Scan(context.Context) workloads.Folders { return s.found }
 func TestFolderSlotAnswered(t *testing.T) {
 	t.Parallel()
 
-	var start workloads.Folder
+	var instance workloads.Folder
 
-	start.WorkloadID, start.Answer = "one", "ended"
+	instance.WorkloadID, instance.Answer = "one", "ended"
 
 	var disk scanned
 
-	disk.found.Starts = []workloads.Folder{start}
+	disk.found.Instances = []workloads.Folder{instance}
 
 	locks, err := app.FolderSlot{Folders: disk}.Held(t.Context())
 	if err != nil || !slices.Equal(locks.Held, []string{"one"}) {

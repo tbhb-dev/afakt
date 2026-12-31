@@ -19,42 +19,42 @@ import (
 	workloads "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
-// Defines values for StartDiskName.
+// Defines values for InstanceDiskName.
 const (
-	StartDiskNameScratch   StartDiskName = "Scratch"
-	StartDiskNameWorkspace StartDiskName = "Workspace"
+	InstanceDiskNameScratch   InstanceDiskName = "Scratch"
+	InstanceDiskNameWorkspace InstanceDiskName = "Workspace"
 )
 
-// Valid indicates whether the value is a known member of the StartDiskName enum.
-func (e StartDiskName) Valid() bool {
+// Valid indicates whether the value is a known member of the InstanceDiskName enum.
+func (e InstanceDiskName) Valid() bool {
 	switch e {
-	case StartDiskNameScratch:
+	case InstanceDiskNameScratch:
 		return true
-	case StartDiskNameWorkspace:
+	case InstanceDiskNameWorkspace:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for StartDispositionOutcome.
+// Defines values for InstanceDispositionOutcome.
 const (
-	StartDispositionOutcomeFailed    StartDispositionOutcome = "Failed"
-	StartDispositionOutcomeLost      StartDispositionOutcome = "Lost"
-	StartDispositionOutcomeStopped   StartDispositionOutcome = "Stopped"
-	StartDispositionOutcomeSucceeded StartDispositionOutcome = "Succeeded"
+	InstanceDispositionOutcomeFailed    InstanceDispositionOutcome = "Failed"
+	InstanceDispositionOutcomeLost      InstanceDispositionOutcome = "Lost"
+	InstanceDispositionOutcomeStopped   InstanceDispositionOutcome = "Stopped"
+	InstanceDispositionOutcomeSucceeded InstanceDispositionOutcome = "Succeeded"
 )
 
-// Valid indicates whether the value is a known member of the StartDispositionOutcome enum.
-func (e StartDispositionOutcome) Valid() bool {
+// Valid indicates whether the value is a known member of the InstanceDispositionOutcome enum.
+func (e InstanceDispositionOutcome) Valid() bool {
 	switch e {
-	case StartDispositionOutcomeFailed:
+	case InstanceDispositionOutcomeFailed:
 		return true
-	case StartDispositionOutcomeLost:
+	case InstanceDispositionOutcomeLost:
 		return true
-	case StartDispositionOutcomeStopped:
+	case InstanceDispositionOutcomeStopped:
 		return true
-	case StartDispositionOutcomeSucceeded:
+	case InstanceDispositionOutcomeSucceeded:
 		return true
 	default:
 		return false
@@ -94,42 +94,42 @@ func (e WorkerReportConditionType) Valid() bool {
 	}
 }
 
-// Defines values for WorkerReportStartPhase.
+// Defines values for WorkerReportInstancePhase.
 const (
-	WorkerReportStartPhaseEnding    WorkerReportStartPhase = "Ending"
-	WorkerReportStartPhasePreparing WorkerReportStartPhase = "Preparing"
-	WorkerReportStartPhaseRunning   WorkerReportStartPhase = "Running"
-	WorkerReportStartPhaseStarting  WorkerReportStartPhase = "Starting"
+	WorkerReportInstancePhaseEnding    WorkerReportInstancePhase = "Ending"
+	WorkerReportInstancePhasePreparing WorkerReportInstancePhase = "Preparing"
+	WorkerReportInstancePhaseRunning   WorkerReportInstancePhase = "Running"
+	WorkerReportInstancePhaseStarting  WorkerReportInstancePhase = "Starting"
 )
 
-// Valid indicates whether the value is a known member of the WorkerReportStartPhase enum.
-func (e WorkerReportStartPhase) Valid() bool {
+// Valid indicates whether the value is a known member of the WorkerReportInstancePhase enum.
+func (e WorkerReportInstancePhase) Valid() bool {
 	switch e {
-	case WorkerReportStartPhaseEnding:
+	case WorkerReportInstancePhaseEnding:
 		return true
-	case WorkerReportStartPhasePreparing:
+	case WorkerReportInstancePhasePreparing:
 		return true
-	case WorkerReportStartPhaseRunning:
+	case WorkerReportInstancePhaseRunning:
 		return true
-	case WorkerReportStartPhaseStarting:
+	case WorkerReportInstancePhaseStarting:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for AppendStartOutputParamsStream.
+// Defines values for AppendInstanceOutputParamsStream.
 const (
-	AppendStartOutputParamsStreamStderr AppendStartOutputParamsStream = "Stderr"
-	AppendStartOutputParamsStreamStdout AppendStartOutputParamsStream = "Stdout"
+	AppendInstanceOutputParamsStreamStderr AppendInstanceOutputParamsStream = "Stderr"
+	AppendInstanceOutputParamsStreamStdout AppendInstanceOutputParamsStream = "Stdout"
 )
 
-// Valid indicates whether the value is a known member of the AppendStartOutputParamsStream enum.
-func (e AppendStartOutputParamsStream) Valid() bool {
+// Valid indicates whether the value is a known member of the AppendInstanceOutputParamsStream enum.
+func (e AppendInstanceOutputParamsStream) Valid() bool {
 	switch e {
-	case AppendStartOutputParamsStreamStderr:
+	case AppendInstanceOutputParamsStreamStderr:
 		return true
-	case AppendStartOutputParamsStreamStdout:
+	case AppendInstanceOutputParamsStreamStdout:
 		return true
 	default:
 		return false
@@ -142,23 +142,17 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
-// IsolationLevel An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
-type IsolationLevel = workloads.IsolationLevel
-
-// ServerStopping The server refused the request before dispatching it because it is stopping.
-type ServerStopping = common.ServerStopping
-
-// StartClaimAnswer The answer to a claim. It has receipt or ended, and never both. A worker boots only with a receipt.
-type StartClaimAnswer struct {
-	// Ended A start that has ended. The worker doesn't boot it.
-	Ended *StartDisposition `json:"ended,omitempty"`
+// InstanceClaimAnswer The answer to a claim. It has receipt or ended, and never both. A worker boots only with a receipt.
+type InstanceClaimAnswer struct {
+	// Ended An instance that has ended. The worker doesn't boot it.
+	Ended *InstanceDisposition `json:"ended,omitempty"`
 
 	// Receipt The claim that the server has stored. A repeated claim gets the same one, also after a restart of the server. Only stopped can change.
-	Receipt *StartClaimReceipt `json:"receipt,omitempty"`
+	Receipt *InstanceClaimReceipt `json:"receipt,omitempty"`
 }
 
-// StartClaimReceipt The claim that the server has stored. A repeated claim gets the same one, also after a restart of the server. Only stopped can change.
-type StartClaimReceipt struct {
+// InstanceClaimReceipt The claim that the server has stored. A repeated claim gets the same one, also after a restart of the server. Only stopped can change.
+type InstanceClaimReceipt struct {
 	// ClaimedAt When the server stored the claim, in RFC 3339.
 	ClaimedAt string `json:"claimedAt"`
 
@@ -168,24 +162,24 @@ type StartClaimReceipt struct {
 	// Control The claim's number in the worker's sequence of reservations, claims, and stops, for the next report to repeat.
 	Control int `json:"control"`
 
-	// Deadline When the command has to end, in RFC 3339, by the server's clock. It's missing for a start without a limit.
+	// Deadline When the command has to end, in RFC 3339, by the server's clock. It's missing for an instance without a limit.
 	Deadline *string `json:"deadline,omitempty"`
 
-	// ExpiresAt When the start's time to live ends, in RFC 3339, by the server's clock.
+	// ExpiresAt When the instance's time to live ends, in RFC 3339, by the server's clock.
 	ExpiresAt *string `json:"expiresAt,omitempty"`
 
-	// LlmProfile The LLM profile for this start, as PROVIDER:NAME. Missing if the start has none.
+	// LlmProfile The LLM profile for this instance, as PROVIDER:NAME. Missing if the instance has none.
 	LlmProfile *string `json:"llmProfile,omitempty"`
 
 	// Run The run of the worker's program that claimed.
 	Run int `json:"run"`
 
-	// Stopped Whether somebody has stopped the start. The answer to a report says how.
+	// Stopped Whether somebody has stopped the instance. The answer to a report says how.
 	Stopped bool `json:"stopped"`
 }
 
-// StartClaimRequest A worker claims a reserved start. Only the receipt lets it boot.
-type StartClaimRequest struct {
+// InstanceClaimRequest A worker claims a reserved instance. Only the receipt lets it boot.
+type InstanceClaimRequest struct {
 	// Id The worker's ID.
 	Id string `json:"id"`
 
@@ -196,32 +190,32 @@ type StartClaimRequest struct {
 	Run int `json:"run"`
 }
 
-// StartDisk One writable disk.
-type StartDisk struct {
+// InstanceDisk One writable disk.
+type InstanceDisk struct {
 	// Name The disk's name.
-	Name StartDiskName `json:"name"`
+	Name InstanceDiskName `json:"name"`
 
 	// Size The logical size with its unit, as in 32GiB.
 	Size string `json:"size"`
 }
 
-// StartDiskName The disk's name.
-type StartDiskName string
+// InstanceDiskName The disk's name.
+type InstanceDiskName string
 
-// StartDisposition A start that has ended. The worker doesn't boot it.
-type StartDisposition struct {
-	// Outcome How the start ended.
-	Outcome StartDispositionOutcome `json:"outcome"`
+// InstanceDisposition An instance that has ended. The worker doesn't boot it.
+type InstanceDisposition struct {
+	// Outcome How the instance ended.
+	Outcome InstanceDispositionOutcome `json:"outcome"`
 
 	// Reason Why, when a reason came with it, such as NoWorkerFits.
 	Reason *string `json:"reason,omitempty"`
 }
 
-// StartDispositionOutcome How the start ended.
-type StartDispositionOutcome string
+// InstanceDispositionOutcome How the instance ended.
+type InstanceDispositionOutcome string
 
-// StartEndReport The end of a claimed start. It says that the virtual machine is gone, and gives the room back.
-type StartEndReport struct {
+// InstanceEndReport The end of a claimed instance. It says that the virtual machine is gone, and gives the room back.
+type InstanceEndReport struct {
 	// CreationMarker Whether the worker had a marker for the creation of the virtual machine. Without one, the command never ran.
 	CreationMarker bool `json:"creationMarker"`
 
@@ -232,14 +226,14 @@ type StartEndReport struct {
 	Reservation int `json:"reservation"`
 
 	// Result The exit code of the main process or the reason why there's none, the times, and the output. It has exitCode, reason or both, and finishedAt only with startedAt.
-	Result StartResult `json:"result"`
+	Result InstanceResult `json:"result"`
 
 	// Run The current run of the worker's program.
 	Run int `json:"run"`
 }
 
-// StartOutcomeReport How the main process of a claimed start ended, while the virtual machine may still exist.
-type StartOutcomeReport struct {
+// InstanceOutcomeReport How the main process of a claimed instance ended, while the virtual machine may still exist.
+type InstanceOutcomeReport struct {
 	// Id The worker's ID.
 	Id string `json:"id"`
 
@@ -247,39 +241,39 @@ type StartOutcomeReport struct {
 	Reservation int `json:"reservation"`
 
 	// Result The exit code of the main process or the reason why there's none, the times, and the output. It has exitCode, reason or both, and finishedAt only with startedAt.
-	Result StartResult `json:"result"`
+	Result InstanceResult `json:"result"`
 
 	// Run The current run of the worker's program.
 	Run int `json:"run"`
 }
 
-// StartPreparation What a worker needs to prepare a start before it claims it. It has no command, environment, repository folder, or credential.
-type StartPreparation struct {
-	// Disks The writable disks that the start needs.
-	Disks []StartDisk `json:"disks"`
+// InstancePreparation What a worker needs to prepare an instance before it claims it. It has no command, environment, repository folder, or credential.
+type InstancePreparation struct {
+	// Disks The writable disks that the instance needs.
+	Disks []InstanceDisk `json:"disks"`
 
 	// Image The image reference, as the workload's caller wrote it.
 	Image string `json:"image"`
 
-	// ImageDigest The digest of the image that the server recorded for this start.
+	// ImageDigest The digest of the image that the server recorded for this instance.
 	ImageDigest string `json:"imageDigest"`
 
 	// Resources The size of the virtual machine.
 	Resources WorkloadResources `json:"resources"`
 
-	// WorkloadID The ID of the start's workload.
+	// WorkloadID The ID of the instance's workload.
 	WorkloadID string `json:"workloadID"`
 }
 
-// StartRefusal A worker doesn't take a reserved start, and says why.
-type StartRefusal struct {
+// InstanceRefusal A worker doesn't take a reserved instance, and says why.
+type InstanceRefusal struct {
 	// Id The worker's ID.
 	Id string `json:"id"`
 
 	// Message A short text for people. The server keeps no control characters of it.
 	Message *string `json:"message,omitempty"`
 
-	// Reason Why. ImageNotFound and ImageInvalid say that no worker could ever run the start, which then fails. DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, and any other reason say that it doesn't work now, so the start waits for another try.
+	// Reason Why. ImageNotFound and ImageInvalid say that no worker could ever run the instance, which then fails. DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, and any other reason say that it doesn't work now, so the instance waits for another try.
 	Reason string `json:"reason"`
 
 	// Reservation The number of the reservation.
@@ -289,38 +283,44 @@ type StartRefusal struct {
 	Run int `json:"run"`
 }
 
-// StartReportAnswer The server's acknowledgment of a refusal, an outcome, or an end. A repeated or late one gets the same.
-type StartReportAnswer = map[string]any
+// InstanceReportAnswer The server's acknowledgment of a refusal, an outcome, or an end. A repeated or late one gets the same.
+type InstanceReportAnswer = map[string]any
 
-// StartResult The exit code of the main process or the reason why there's none, the times, and the output. It has exitCode, reason or both, and finishedAt only with startedAt.
-type StartResult struct {
+// InstanceResult The exit code of the main process or the reason why there's none, the times, and the output. It has exitCode, reason or both, and finishedAt only with startedAt.
+type InstanceResult struct {
 	// ExitCode The exit status of the main process.
 	ExitCode *int `json:"exitCode,omitempty"`
 
 	// FinishedAt When the main process ended, in RFC 3339.
 	FinishedAt *string `json:"finishedAt,omitempty"`
 
-	// Reason Why the start ended. DeadlineExceeded, Stopped, and Lost are what the host saw, and count in place of an exit status.
+	// Reason Why the instance ended. DeadlineExceeded, Stopped, and Lost are what the host saw, and count in place of an exit status.
 	Reason *string `json:"reason,omitempty"`
 
-	// StartedAt When the main process started, in RFC 3339. Without it, the worker saw no start. That doesn't prove that the command never ran.
+	// StartedAt When the main process started, in RFC 3339. Without it, the worker saw no instance. That doesn't prove that the command never ran.
 	StartedAt *string `json:"startedAt,omitempty"`
 
 	// Stderr What the server should have of one output stream.
-	Stderr StartStreamResult `json:"stderr"`
+	Stderr InstanceStreamResult `json:"stderr"`
 
 	// Stdout What the server should have of one output stream.
-	Stdout StartStreamResult `json:"stdout"`
+	Stdout InstanceStreamResult `json:"stdout"`
 }
 
-// StartStreamResult What the server should have of one output stream.
-type StartStreamResult struct {
+// InstanceStreamResult What the server should have of one output stream.
+type InstanceStreamResult struct {
 	// Missing Whether some of the stream is gone for good. The server takes no more of such a stream, so the worker sends what it has first.
 	Missing bool `json:"missing"`
 
 	// Size The number of bytes that the stream should have.
 	Size int `json:"size"`
 }
+
+// IsolationLevel An isolation level that's weaker than afakt gives by default. With Hyper-V group, the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+type IsolationLevel = workloads.IsolationLevel
+
+// ServerStopping The server refused the request before dispatching it because it is stopping.
+type ServerStopping = common.ServerStopping
 
 // WorkerMemory An amount of memory in B, KiB, MiB, GiB or TiB.
 type WorkerMemory = workers.WorkerMemory
@@ -336,7 +336,7 @@ type WorkerReport struct {
 	// Capacity What the computer has.
 	Capacity WorkerResources `json:"capacity"`
 
-	// Complete Whether starts has every start that the worker has.
+	// Complete Whether instances has every instance that the worker has.
 	Complete *bool `json:"complete,omitempty"`
 
 	// Conditions Whether the worker can take a workload.
@@ -347,6 +347,9 @@ type WorkerReport struct {
 
 	// Id The worker's permanent ID.
 	Id string `json:"id"`
+
+	// Instances An entry for each instance on this worker, from its preparation until the server has confirmed its end.
+	Instances *[]WorkerReportInstance `json:"instances,omitempty"`
 
 	// IsolationLevel The weaker isolation level of the worker's workloads. A worker without one sends none.
 	IsolationLevel *IsolationLevel `json:"isolationLevel,omitempty"`
@@ -363,9 +366,6 @@ type WorkerReport struct {
 	// Sequence The number of this report within the run.
 	Sequence int `json:"sequence"`
 
-	// Starts An entry for each start on this worker, from its preparation until the server has confirmed its end.
-	Starts *[]WorkerReportStart `json:"starts,omitempty"`
-
 	// Version The worker's version of afakt.
 	Version string `json:"version"`
 
@@ -373,7 +373,7 @@ type WorkerReport struct {
 	WorkloadOverhead WorkerOverhead `json:"workloadOverhead"`
 }
 
-// WorkerReportAnswer The server's answer to a report. It's empty for a report that a newer one has replaced, and the worker then keeps its stored control number. Every other answer to a worker that isn't removed has control, also when there's nothing else to say. A claimed start is in neither reservations nor stops, unless it has to stop.
+// WorkerReportAnswer The server's answer to a report. It's empty for a report that a newer one has replaced, and the worker then keeps its stored control number. Every other answer to a worker that isn't removed has control, also when there's nothing else to say. A claimed instance is in neither reservations nor stops, unless it has to stop.
 type WorkerReportAnswer struct {
 	// Control The worker's newest control number, covering both reservations and stops, for its next report to repeat. It's 0 before the first reservation or stop.
 	Control *int `json:"control,omitempty"`
@@ -381,10 +381,10 @@ type WorkerReportAnswer struct {
 	// Removed Somebody removed the worker with this ID. It registers again only with a new one.
 	Removed *bool `json:"removed,omitempty"`
 
-	// Reservations Every start that's reserved for this worker and that it hasn't claimed. A reservation stays in each answer until then. Without the list, there's none.
+	// Reservations Every instance that's reserved for this worker and that it hasn't claimed. A reservation stays in each answer until then. Without the list, there's none.
 	Reservations *[]WorkerReservation `json:"reservations,omitempty"`
 
-	// Stops Every start that the worker has to stop. A stop stays in each answer until the server has confirmed the end.
+	// Stops Every instance that the worker has to stop. A stop stays in each answer until the server has confirmed the end.
 	Stops *[]WorkerStop `json:"stops,omitempty"`
 }
 
@@ -406,6 +406,27 @@ type WorkerReportConditionStatus string
 // WorkerReportConditionType The condition the worker reports.
 type WorkerReportConditionType string
 
+// WorkerReportInstance One instance on the worker.
+type WorkerReportInstance struct {
+	// Id The instance's ID.
+	Id string `json:"id"`
+
+	// Phase How far the instance is on the worker.
+	Phase WorkerReportInstancePhase `json:"phase"`
+
+	// Progress How far the preparation is: a number that only grows while the reservation lasts, also across a restart of the worker, such as the bytes of images and disks that are there. Only a larger number counts as progress, so a repeated one doesn't. After two minutes without progress, the server takes the reservation back.
+	Progress *int `json:"progress,omitempty"`
+
+	// Reservation The number of the reservation.
+	Reservation int `json:"reservation"`
+
+	// StartedAt When the main process started, in RFC 3339, once that's known.
+	StartedAt *string `json:"startedAt,omitempty"`
+}
+
+// WorkerReportInstancePhase How far the instance is on the worker.
+type WorkerReportInstancePhase string
+
 // WorkerReportLabels The labels the worker supplies about its computer.
 type WorkerReportLabels struct {
 	// Architecture The processor architecture.
@@ -418,54 +439,33 @@ type WorkerReportLabels struct {
 	Os string `json:"os"`
 }
 
-// WorkerReportStart One start on the worker.
-type WorkerReportStart struct {
-	// Id The start's ID.
-	Id string `json:"id"`
-
-	// Phase How far the start is on the worker.
-	Phase WorkerReportStartPhase `json:"phase"`
-
-	// Progress How far the preparation is: a number that only grows while the reservation lasts, also across a restart of the worker, such as the bytes of images and disks that are there. Only a larger number counts as progress, so a repeated one doesn't. After two minutes without progress, the server takes the reservation back.
-	Progress *int `json:"progress,omitempty"`
-
-	// Reservation The number of the reservation.
-	Reservation int `json:"reservation"`
-
-	// StartedAt When the main process started, in RFC 3339, once that's known.
-	StartedAt *string `json:"startedAt,omitempty"`
-}
-
-// WorkerReportStartPhase How far the start is on the worker.
-type WorkerReportStartPhase string
-
-// WorkerReservation A start that the worker has to prepare and claim.
+// WorkerReservation An instance that the worker has to prepare and claim.
 type WorkerReservation struct {
+	// Instance The instance's ID.
+	Instance string `json:"instance"`
+
 	// Reservation The number of the reservation.
 	Reservation int `json:"reservation"`
-
-	// Start The start's ID.
-	Start string `json:"start"`
 }
 
 // WorkerResources The size of a worker.
 type WorkerResources = workers.WorkerResources
 
-// WorkerStop A start that the worker has to stop.
+// WorkerStop An instance that the worker has to stop.
 type WorkerStop struct {
-	// Reason Why the start has to stop, such as UserRequest.
+	// Instance The instance's ID.
+	Instance string `json:"instance"`
+
+	// Reason Why the instance has to stop, such as UserRequest.
 	Reason string `json:"reason"`
 
 	// Reservation The number of the reservation to stop.
 	Reservation int `json:"reservation"`
 
-	// Start The start's ID.
-	Start string `json:"start"`
-
 	// TerminationGrace The time between TERM and KILL, in whole seconds.
 	TerminationGrace string `json:"terminationGrace"`
 
-	// Unknown Whether the server has no such current start and reservation. The worker then removes only this virtual machine.
+	// Unknown Whether the server has no such current instance and reservation. The worker then removes only this virtual machine.
 	Unknown bool `json:"unknown"`
 }
 
@@ -484,14 +484,14 @@ type WorkloadOutputAnswer struct {
 // WorkloadResources The size of the virtual machine.
 type WorkloadResources = workloads.WorkloadResources
 
+// InstanceID defines model for InstanceID.
+type InstanceID = string
+
 // Reservation defines model for Reservation.
 type Reservation = int
 
 // Run defines model for Run.
 type Run = int
-
-// StartID defines model for StartID.
-type StartID = string
 
 // WorkerID defines model for WorkerID.
 type WorkerID = string
@@ -499,8 +499,8 @@ type WorkerID = string
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
 
-// AppendStartOutputParams defines parameters for AppendStartOutput.
-type AppendStartOutputParams struct {
+// AppendInstanceOutputParams defines parameters for AppendInstanceOutput.
+type AppendInstanceOutputParams struct {
 	// Id The worker's ID.
 	Id WorkerID `form:"id" json:"id"`
 
@@ -511,7 +511,7 @@ type AppendStartOutputParams struct {
 	Reservation Reservation `form:"reservation" json:"reservation"`
 
 	// Stream The output stream.
-	Stream AppendStartOutputParamsStream `form:"stream" json:"stream"`
+	Stream AppendInstanceOutputParamsStream `form:"stream" json:"stream"`
 
 	// Offset The offset of the first byte in this part.
 	Offset int `form:"offset" json:"offset"`
@@ -520,11 +520,11 @@ type AppendStartOutputParams struct {
 	Digest string `form:"digest" json:"digest"`
 }
 
-// AppendStartOutputParamsStream defines parameters for AppendStartOutput.
-type AppendStartOutputParamsStream string
+// AppendInstanceOutputParamsStream defines parameters for AppendInstanceOutput.
+type AppendInstanceOutputParamsStream string
 
-// GetStartPreparationParams defines parameters for GetStartPreparation.
-type GetStartPreparationParams struct {
+// GetInstancePreparationParams defines parameters for GetInstancePreparation.
+type GetInstancePreparationParams struct {
 	// Id The worker's ID.
 	Id WorkerID `form:"id" json:"id"`
 
@@ -535,20 +535,20 @@ type GetStartPreparationParams struct {
 	Reservation Reservation `form:"reservation" json:"reservation"`
 }
 
-// ClaimStartJSONRequestBody defines body for ClaimStart for application/json ContentType.
-type ClaimStartJSONRequestBody = StartClaimRequest
-
-// ConfirmStartEndJSONRequestBody defines body for ConfirmStartEnd for application/json ContentType.
-type ConfirmStartEndJSONRequestBody = StartEndReport
-
-// ReportStartOutcomeJSONRequestBody defines body for ReportStartOutcome for application/json ContentType.
-type ReportStartOutcomeJSONRequestBody = StartOutcomeReport
-
-// RefuseStartJSONRequestBody defines body for RefuseStart for application/json ContentType.
-type RefuseStartJSONRequestBody = StartRefusal
-
 // ReportWorkerJSONRequestBody defines body for ReportWorker for application/json ContentType.
 type ReportWorkerJSONRequestBody = WorkerReport
+
+// ClaimInstanceJSONRequestBody defines body for ClaimInstance for application/json ContentType.
+type ClaimInstanceJSONRequestBody = InstanceClaimRequest
+
+// ConfirmInstanceEndJSONRequestBody defines body for ConfirmInstanceEnd for application/json ContentType.
+type ConfirmInstanceEndJSONRequestBody = InstanceEndReport
+
+// ReportInstanceOutcomeJSONRequestBody defines body for ReportInstanceOutcome for application/json ContentType.
+type ReportInstanceOutcomeJSONRequestBody = InstanceOutcomeReport
+
+// RefuseInstanceJSONRequestBody defines body for RefuseInstance for application/json ContentType.
+type RefuseInstanceJSONRequestBody = InstanceRefusal
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -624,97 +624,9 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
-	// ClaimStartWithBody Claim a reserved start.
-	//
-	// Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/starts/{id}/claim (the `ClaimStart` operationId).
-	ClaimStartWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ClaimStart Claim a reserved start.
-	//
-	// Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/starts/{id}/claim (the `ClaimStart` operationId).
-	ClaimStart(ctx context.Context, id StartID, body ClaimStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ConfirmStartEndWithBody Confirm the end of a claimed start after its virtual machine is gone.
-	//
-	// Reports that the virtual machine for a claimed start is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/starts/{id}/end (the `ConfirmStartEnd` operationId).
-	ConfirmStartEndWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ConfirmStartEnd Confirm the end of a claimed start after its virtual machine is gone.
-	//
-	// Reports that the virtual machine for a claimed start is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/starts/{id}/end (the `ConfirmStartEnd` operationId).
-	ConfirmStartEnd(ctx context.Context, id StartID, body ConfirmStartEndJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ReportStartOutcomeWithBody Report how the main process of a claimed start ended.
-	//
-	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/starts/{id}/outcome (the `ReportStartOutcome` operationId).
-	ReportStartOutcomeWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ReportStartOutcome Report how the main process of a claimed start ended.
-	//
-	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/starts/{id}/outcome (the `ReportStartOutcome` operationId).
-	ReportStartOutcome(ctx context.Context, id StartID, body ReportStartOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AppendStartOutputWithBody Send one part of an output stream for a claimed start.
-	//
-	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the start above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/starts/{id}/output (the `AppendStartOutput` operationId).
-	AppendStartOutputWithBody(ctx context.Context, id StartID, params *AppendStartOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// GetStartPreparation Read what a worker needs to prepare a reserved start before claiming it.
-	//
-	// Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved start. It contains no command, environment, repository folder, or credential.
-	//
-	// Corresponds with GET /v1/starts/{id}/preparation (the `GetStartPreparation` operationId).
-	GetStartPreparation(ctx context.Context, id StartID, params *GetStartPreparationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RefuseStartWithBody Refuse a reserved start.
-	//
-	// Reports that the worker won't take a reserved start and says why.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
-	RefuseStartWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RefuseStart Refuse a reserved start.
-	//
-	// Reports that the worker won't take a reserved start and says why.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
-	RefuseStart(ctx context.Context, id StartID, body RefuseStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -723,205 +635,105 @@ type ClientInterface interface {
 
 	// ReportWorker Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /v1/worker-reports (the `ReportWorker` operationId).
 	ReportWorker(ctx context.Context, body ReportWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-}
 
-// ClaimStartWithBody Claim a reserved start.
-//
-// Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/starts/{id}/claim (the `ClaimStart` operationId).
-func (c *Client) ClaimStartWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewClaimStartRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
+	// ClaimInstanceWithBody Claim a reserved instance.
+	//
+	// Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/claim (the `ClaimInstance` operationId).
+	ClaimInstanceWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-// ClaimStart Claim a reserved start.
-//
-// Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/starts/{id}/claim (the `ClaimStart` operationId).
-func (c *Client) ClaimStart(ctx context.Context, id StartID, body ClaimStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewClaimStartRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
+	// ClaimInstance Claim a reserved instance.
+	//
+	// Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/claim (the `ClaimInstance` operationId).
+	ClaimInstance(ctx context.Context, id InstanceID, body ClaimInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-// ConfirmStartEndWithBody Confirm the end of a claimed start after its virtual machine is gone.
-//
-// Reports that the virtual machine for a claimed start is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/starts/{id}/end (the `ConfirmStartEnd` operationId).
-func (c *Client) ConfirmStartEndWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewConfirmStartEndRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
+	// ConfirmInstanceEndWithBody Confirm the end of a claimed instance after its virtual machine is gone.
+	//
+	// Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
+	ConfirmInstanceEndWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-// ConfirmStartEnd Confirm the end of a claimed start after its virtual machine is gone.
-//
-// Reports that the virtual machine for a claimed start is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/starts/{id}/end (the `ConfirmStartEnd` operationId).
-func (c *Client) ConfirmStartEnd(ctx context.Context, id StartID, body ConfirmStartEndJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewConfirmStartEndRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
+	// ConfirmInstanceEnd Confirm the end of a claimed instance after its virtual machine is gone.
+	//
+	// Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
+	ConfirmInstanceEnd(ctx context.Context, id InstanceID, body ConfirmInstanceEndJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-// ReportStartOutcomeWithBody Report how the main process of a claimed start ended.
-//
-// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/starts/{id}/outcome (the `ReportStartOutcome` operationId).
-func (c *Client) ReportStartOutcomeWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewReportStartOutcomeRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
+	// ReportInstanceOutcomeWithBody Report how the main process of a claimed instance ended.
+	//
+	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/outcome (the `ReportInstanceOutcome` operationId).
+	ReportInstanceOutcomeWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-// ReportStartOutcome Report how the main process of a claimed start ended.
-//
-// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/starts/{id}/outcome (the `ReportStartOutcome` operationId).
-func (c *Client) ReportStartOutcome(ctx context.Context, id StartID, body ReportStartOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewReportStartOutcomeRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
+	// ReportInstanceOutcome Report how the main process of a claimed instance ended.
+	//
+	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/outcome (the `ReportInstanceOutcome` operationId).
+	ReportInstanceOutcome(ctx context.Context, id InstanceID, body ReportInstanceOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-// AppendStartOutputWithBody Send one part of an output stream for a claimed start.
-//
-// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the start above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/starts/{id}/output (the `AppendStartOutput` operationId).
-func (c *Client) AppendStartOutputWithBody(ctx context.Context, id StartID, params *AppendStartOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAppendStartOutputRequestWithBody(c.Server, id, params, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
+	// AppendInstanceOutputWithBody Send one part of an output stream for a claimed instance.
+	//
+	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/output (the `AppendInstanceOutput` operationId).
+	AppendInstanceOutputWithBody(ctx context.Context, id InstanceID, params *AppendInstanceOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-// GetStartPreparation Read what a worker needs to prepare a reserved start before claiming it.
-//
-// Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved start. It contains no command, environment, repository folder, or credential.
-//
-// Corresponds with GET /v1/starts/{id}/preparation (the `GetStartPreparation` operationId).
-func (c *Client) GetStartPreparation(ctx context.Context, id StartID, params *GetStartPreparationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetStartPreparationRequest(c.Server, id, params)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
+	// GetInstancePreparation Read what a worker needs to prepare a reserved instance before claiming it.
+	//
+	// Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved instance. It contains no command, environment, repository folder, or credential.
+	//
+	// Corresponds with GET /v1/workload-instances/{id}/preparation (the `GetInstancePreparation` operationId).
+	GetInstancePreparation(ctx context.Context, id InstanceID, params *GetInstancePreparationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-// RefuseStartWithBody Refuse a reserved start.
-//
-// Reports that the worker won't take a reserved start and says why.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
-func (c *Client) RefuseStartWithBody(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRefuseStartRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
+	// RefuseInstanceWithBody Refuse a reserved instance.
+	//
+	// Reports that the worker won't take a reserved instance and says why.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
+	RefuseInstanceWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-// RefuseStart Refuse a reserved start.
-//
-// Reports that the worker won't take a reserved start and says why.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
-func (c *Client) RefuseStart(ctx context.Context, id StartID, body RefuseStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRefuseStartRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
+	// RefuseInstance Refuse a reserved instance.
+	//
+	// Reports that the worker won't take a reserved instance and says why.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
+	RefuseInstance(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 //
 // Takes any type of body and a specified content type.
 //
@@ -940,7 +752,7 @@ func (c *Client) ReportWorkerWithBody(ctx context.Context, contentType string, b
 
 // ReportWorker Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -957,34 +769,215 @@ func (c *Client) ReportWorker(ctx context.Context, body ReportWorkerJSONRequestB
 	return c.Client.Do(req)
 }
 
-// NewClaimStartRequest calls the generic ClaimStart builder with application/json body
-func NewClaimStartRequest(server string, id StartID, body ClaimStartJSONRequestBody) (*http.Request, error) {
+// ClaimInstanceWithBody Claim a reserved instance.
+//
+// Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/claim (the `ClaimInstance` operationId).
+func (c *Client) ClaimInstanceWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimInstanceRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimInstance Claim a reserved instance.
+//
+// Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/claim (the `ClaimInstance` operationId).
+func (c *Client) ClaimInstance(ctx context.Context, id InstanceID, body ClaimInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimInstanceRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmInstanceEndWithBody Confirm the end of a claimed instance after its virtual machine is gone.
+//
+// Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
+func (c *Client) ConfirmInstanceEndWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmInstanceEndRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmInstanceEnd Confirm the end of a claimed instance after its virtual machine is gone.
+//
+// Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
+func (c *Client) ConfirmInstanceEnd(ctx context.Context, id InstanceID, body ConfirmInstanceEndJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmInstanceEndRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportInstanceOutcomeWithBody Report how the main process of a claimed instance ended.
+//
+// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/outcome (the `ReportInstanceOutcome` operationId).
+func (c *Client) ReportInstanceOutcomeWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportInstanceOutcomeRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportInstanceOutcome Report how the main process of a claimed instance ended.
+//
+// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/outcome (the `ReportInstanceOutcome` operationId).
+func (c *Client) ReportInstanceOutcome(ctx context.Context, id InstanceID, body ReportInstanceOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportInstanceOutcomeRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AppendInstanceOutputWithBody Send one part of an output stream for a claimed instance.
+//
+// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/output (the `AppendInstanceOutput` operationId).
+func (c *Client) AppendInstanceOutputWithBody(ctx context.Context, id InstanceID, params *AppendInstanceOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAppendInstanceOutputRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetInstancePreparation Read what a worker needs to prepare a reserved instance before claiming it.
+//
+// Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved instance. It contains no command, environment, repository folder, or credential.
+//
+// Corresponds with GET /v1/workload-instances/{id}/preparation (the `GetInstancePreparation` operationId).
+func (c *Client) GetInstancePreparation(ctx context.Context, id InstanceID, params *GetInstancePreparationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetInstancePreparationRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RefuseInstanceWithBody Refuse a reserved instance.
+//
+// Reports that the worker won't take a reserved instance and says why.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
+func (c *Client) RefuseInstanceWithBody(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefuseInstanceRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RefuseInstance Refuse a reserved instance.
+//
+// Reports that the worker won't take a reserved instance and says why.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
+func (c *Client) RefuseInstance(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefuseInstanceRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// NewReportWorkerRequest calls the generic ReportWorker builder with application/json body
+func NewReportWorkerRequest(server string, body ReportWorkerJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewClaimStartRequestWithBody(server, id, "application/json", bodyReader)
+	return NewReportWorkerRequestWithBody(server, "application/json", bodyReader)
 }
 
-// NewClaimStartRequestWithBody constructs an http.Request for the ClaimStart method, with any body, and a specified content type
-func NewClaimStartRequestWithBody(server string, id StartID, contentType string, body io.Reader) (*http.Request, error) {
+// NewReportWorkerRequestWithBody constructs an http.Request for the ReportWorker method, with any body, and a specified content type
+func NewReportWorkerRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
 
 	serverURL, err := url.Parse(server)
 	if err != nil {
 		return nil, err
 	}
 
-	operationPath := "/v1/starts/" + pathParam0 + "/claim"
+	operationPath := "/v1/worker-reports"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1004,19 +997,19 @@ func NewClaimStartRequestWithBody(server string, id StartID, contentType string,
 	return req, nil
 }
 
-// NewConfirmStartEndRequest calls the generic ConfirmStartEnd builder with application/json body
-func NewConfirmStartEndRequest(server string, id StartID, body ConfirmStartEndJSONRequestBody) (*http.Request, error) {
+// NewClaimInstanceRequest calls the generic ClaimInstance builder with application/json body
+func NewClaimInstanceRequest(server string, id InstanceID, body ClaimInstanceJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewConfirmStartEndRequestWithBody(server, id, "application/json", bodyReader)
+	return NewClaimInstanceRequestWithBody(server, id, "application/json", bodyReader)
 }
 
-// NewConfirmStartEndRequestWithBody constructs an http.Request for the ConfirmStartEnd method, with any body, and a specified content type
-func NewConfirmStartEndRequestWithBody(server string, id StartID, contentType string, body io.Reader) (*http.Request, error) {
+// NewClaimInstanceRequestWithBody constructs an http.Request for the ClaimInstance method, with any body, and a specified content type
+func NewClaimInstanceRequestWithBody(server string, id InstanceID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -1031,7 +1024,7 @@ func NewConfirmStartEndRequestWithBody(server string, id StartID, contentType st
 		return nil, err
 	}
 
-	operationPath := "/v1/starts/" + pathParam0 + "/end"
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/claim"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1051,19 +1044,19 @@ func NewConfirmStartEndRequestWithBody(server string, id StartID, contentType st
 	return req, nil
 }
 
-// NewReportStartOutcomeRequest calls the generic ReportStartOutcome builder with application/json body
-func NewReportStartOutcomeRequest(server string, id StartID, body ReportStartOutcomeJSONRequestBody) (*http.Request, error) {
+// NewConfirmInstanceEndRequest calls the generic ConfirmInstanceEnd builder with application/json body
+func NewConfirmInstanceEndRequest(server string, id InstanceID, body ConfirmInstanceEndJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewReportStartOutcomeRequestWithBody(server, id, "application/json", bodyReader)
+	return NewConfirmInstanceEndRequestWithBody(server, id, "application/json", bodyReader)
 }
 
-// NewReportStartOutcomeRequestWithBody constructs an http.Request for the ReportStartOutcome method, with any body, and a specified content type
-func NewReportStartOutcomeRequestWithBody(server string, id StartID, contentType string, body io.Reader) (*http.Request, error) {
+// NewConfirmInstanceEndRequestWithBody constructs an http.Request for the ConfirmInstanceEnd method, with any body, and a specified content type
+func NewConfirmInstanceEndRequestWithBody(server string, id InstanceID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -1078,7 +1071,7 @@ func NewReportStartOutcomeRequestWithBody(server string, id StartID, contentType
 		return nil, err
 	}
 
-	operationPath := "/v1/starts/" + pathParam0 + "/outcome"
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/end"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1098,8 +1091,19 @@ func NewReportStartOutcomeRequestWithBody(server string, id StartID, contentType
 	return req, nil
 }
 
-// NewAppendStartOutputRequestWithBody constructs an http.Request for the AppendStartOutput method, with any body, and a specified content type
-func NewAppendStartOutputRequestWithBody(server string, id StartID, params *AppendStartOutputParams, contentType string, body io.Reader) (*http.Request, error) {
+// NewReportInstanceOutcomeRequest calls the generic ReportInstanceOutcome builder with application/json body
+func NewReportInstanceOutcomeRequest(server string, id InstanceID, body ReportInstanceOutcomeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportInstanceOutcomeRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewReportInstanceOutcomeRequestWithBody constructs an http.Request for the ReportInstanceOutcome method, with any body, and a specified content type
+func NewReportInstanceOutcomeRequestWithBody(server string, id InstanceID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -1114,7 +1118,43 @@ func NewAppendStartOutputRequestWithBody(server string, id StartID, params *Appe
 		return nil, err
 	}
 
-	operationPath := "/v1/starts/" + pathParam0 + "/output"
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/outcome"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAppendInstanceOutputRequestWithBody constructs an http.Request for the AppendInstanceOutput method, with any body, and a specified content type
+func NewAppendInstanceOutputRequestWithBody(server string, id InstanceID, params *AppendInstanceOutputParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/output"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1197,8 +1237,8 @@ func NewAppendStartOutputRequestWithBody(server string, id StartID, params *Appe
 	return req, nil
 }
 
-// NewGetStartPreparationRequest constructs an http.Request for the GetStartPreparation method
-func NewGetStartPreparationRequest(server string, id StartID, params *GetStartPreparationParams) (*http.Request, error) {
+// NewGetInstancePreparationRequest constructs an http.Request for the GetInstancePreparation method
+func NewGetInstancePreparationRequest(server string, id InstanceID, params *GetInstancePreparationParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -1213,7 +1253,7 @@ func NewGetStartPreparationRequest(server string, id StartID, params *GetStartPr
 		return nil, err
 	}
 
-	operationPath := "/v1/starts/" + pathParam0 + "/preparation"
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/preparation"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1270,19 +1310,19 @@ func NewGetStartPreparationRequest(server string, id StartID, params *GetStartPr
 	return req, nil
 }
 
-// NewRefuseStartRequest calls the generic RefuseStart builder with application/json body
-func NewRefuseStartRequest(server string, id StartID, body RefuseStartJSONRequestBody) (*http.Request, error) {
+// NewRefuseInstanceRequest calls the generic RefuseInstance builder with application/json body
+func NewRefuseInstanceRequest(server string, id InstanceID, body RefuseInstanceJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewRefuseStartRequestWithBody(server, id, "application/json", bodyReader)
+	return NewRefuseInstanceRequestWithBody(server, id, "application/json", bodyReader)
 }
 
-// NewRefuseStartRequestWithBody constructs an http.Request for the RefuseStart method, with any body, and a specified content type
-func NewRefuseStartRequestWithBody(server string, id StartID, contentType string, body io.Reader) (*http.Request, error) {
+// NewRefuseInstanceRequestWithBody constructs an http.Request for the RefuseInstance method, with any body, and a specified content type
+func NewRefuseInstanceRequestWithBody(server string, id InstanceID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -1297,47 +1337,7 @@ func NewRefuseStartRequestWithBody(server string, id StartID, contentType string
 		return nil, err
 	}
 
-	operationPath := "/v1/starts/" + pathParam0 + "/refusal"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewReportWorkerRequest calls the generic ReportWorker builder with application/json body
-func NewReportWorkerRequest(server string, body ReportWorkerJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := runtime.JSONMarshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewReportWorkerRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewReportWorkerRequestWithBody constructs an http.Request for the ReportWorker method, with any body, and a specified content type
-func NewReportWorkerRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/v1/worker-reports"
+	operationPath := "/v1/workload-instances/" + pathParam0 + "/refusal"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1401,99 +1401,9 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
-	// ClaimStartWithBodyWithResponse Claim a reserved start.
-	//
-	// Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/starts/{id}/claim (the `ClaimStart` operationId).
-	ClaimStartWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimStartResponse, error)
-
-	// ClaimStartWithResponse Claim a reserved start.
-	//
-	// Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/starts/{id}/claim (the `ClaimStart` operationId).
-	ClaimStartWithResponse(ctx context.Context, id StartID, body ClaimStartJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimStartResponse, error)
-
-	// ConfirmStartEndWithBodyWithResponse Confirm the end of a claimed start after its virtual machine is gone.
-	//
-	// Reports that the virtual machine for a claimed start is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/starts/{id}/end (the `ConfirmStartEnd` operationId).
-	ConfirmStartEndWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmStartEndResponse, error)
-
-	// ConfirmStartEndWithResponse Confirm the end of a claimed start after its virtual machine is gone.
-	//
-	// Reports that the virtual machine for a claimed start is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/starts/{id}/end (the `ConfirmStartEnd` operationId).
-	ConfirmStartEndWithResponse(ctx context.Context, id StartID, body ConfirmStartEndJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmStartEndResponse, error)
-
-	// ReportStartOutcomeWithBodyWithResponse Report how the main process of a claimed start ended.
-	//
-	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/starts/{id}/outcome (the `ReportStartOutcome` operationId).
-	ReportStartOutcomeWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportStartOutcomeResponse, error)
-
-	// ReportStartOutcomeWithResponse Report how the main process of a claimed start ended.
-	//
-	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/starts/{id}/outcome (the `ReportStartOutcome` operationId).
-	ReportStartOutcomeWithResponse(ctx context.Context, id StartID, body ReportStartOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportStartOutcomeResponse, error)
-
-	// AppendStartOutputWithBodyWithResponse Send one part of an output stream for a claimed start.
-	//
-	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the start above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/starts/{id}/output (the `AppendStartOutput` operationId).
-	AppendStartOutputWithBodyWithResponse(ctx context.Context, id StartID, params *AppendStartOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AppendStartOutputResponse, error)
-
-	// GetStartPreparationWithResponse Read what a worker needs to prepare a reserved start before claiming it.
-	//
-	// Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved start. It contains no command, environment, repository folder, or credential.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/starts/{id}/preparation (the `GetStartPreparation` operationId).
-	GetStartPreparationWithResponse(ctx context.Context, id StartID, params *GetStartPreparationParams, reqEditors ...RequestEditorFn) (*GetStartPreparationResponse, error)
-
-	// RefuseStartWithBodyWithResponse Refuse a reserved start.
-	//
-	// Reports that the worker won't take a reserved start and says why.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
-	RefuseStartWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefuseStartResponse, error)
-
-	// RefuseStartWithResponse Refuse a reserved start.
-	//
-	// Reports that the worker won't take a reserved start and says why.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
-	RefuseStartWithResponse(ctx context.Context, id StartID, body RefuseStartJSONRequestBody, reqEditors ...RequestEditorFn) (*RefuseStartResponse, error)
-
 	// ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1502,475 +1412,102 @@ type ClientWithResponsesInterface interface {
 
 	// ReportWorkerWithResponse Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/worker-reports (the `ReportWorker` operationId).
 	ReportWorkerWithResponse(ctx context.Context, body ReportWorkerJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportWorkerResponse, error)
-}
 
-type ClaimStartResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *StartClaimAnswer
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ClaimStartResponse) GetJSON200() *StartClaimAnswer {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r ClaimStartResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r ClaimStartResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r ClaimStartResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r ClaimStartResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r ClaimStartResponse) GetApplicationproblemJSONDefault() *Problem {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ClaimStartResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ClaimStartResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ClaimStartResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ClaimStartResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type ConfirmStartEndResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *StartReportAnswer
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ConfirmStartEndResponse) GetJSON200() *StartReportAnswer {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r ConfirmStartEndResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r ConfirmStartEndResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r ConfirmStartEndResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r ConfirmStartEndResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r ConfirmStartEndResponse) GetApplicationproblemJSONDefault() *Problem {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ConfirmStartEndResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ConfirmStartEndResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ConfirmStartEndResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ConfirmStartEndResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type ReportStartOutcomeResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *StartReportAnswer
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ReportStartOutcomeResponse) GetJSON200() *StartReportAnswer {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r ReportStartOutcomeResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r ReportStartOutcomeResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r ReportStartOutcomeResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r ReportStartOutcomeResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r ReportStartOutcomeResponse) GetApplicationproblemJSONDefault() *Problem {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ReportStartOutcomeResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ReportStartOutcomeResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ReportStartOutcomeResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ReportStartOutcomeResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type AppendStartOutputResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *WorkloadOutputAnswer
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// ApplicationproblemJSON507 the response for an HTTP 507 `application/problem+json` response
-	ApplicationproblemJSON507 *Problem
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AppendStartOutputResponse) GetJSON200() *WorkloadOutputAnswer {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r AppendStartOutputResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r AppendStartOutputResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r AppendStartOutputResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r AppendStartOutputResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetApplicationproblemJSON507 returns the response for an HTTP 507 `application/problem+json` response
-func (r AppendStartOutputResponse) GetApplicationproblemJSON507() *Problem {
-	return r.ApplicationproblemJSON507
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r AppendStartOutputResponse) GetApplicationproblemJSONDefault() *Problem {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r AppendStartOutputResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r AppendStartOutputResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r AppendStartOutputResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AppendStartOutputResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type GetStartPreparationResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *StartPreparation
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetStartPreparationResponse) GetJSON200() *StartPreparation {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r GetStartPreparationResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r GetStartPreparationResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r GetStartPreparationResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r GetStartPreparationResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r GetStartPreparationResponse) GetApplicationproblemJSONDefault() *Problem {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r GetStartPreparationResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r GetStartPreparationResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetStartPreparationResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetStartPreparationResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type RefuseStartResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *StartReportAnswer
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Error
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r RefuseStartResponse) GetJSON200() *StartReportAnswer {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r RefuseStartResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r RefuseStartResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r RefuseStartResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r RefuseStartResponse) GetApplicationproblemJSON503() *Error {
-	return r.ApplicationproblemJSON503
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r RefuseStartResponse) GetApplicationproblemJSONDefault() *Problem {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r RefuseStartResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r RefuseStartResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r RefuseStartResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r RefuseStartResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
+	// ClaimInstanceWithBodyWithResponse Claim a reserved instance.
+	//
+	// Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/claim (the `ClaimInstance` operationId).
+	ClaimInstanceWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimInstanceResponse, error)
+
+	// ClaimInstanceWithResponse Claim a reserved instance.
+	//
+	// Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/claim (the `ClaimInstance` operationId).
+	ClaimInstanceWithResponse(ctx context.Context, id InstanceID, body ClaimInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimInstanceResponse, error)
+
+	// ConfirmInstanceEndWithBodyWithResponse Confirm the end of a claimed instance after its virtual machine is gone.
+	//
+	// Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
+	ConfirmInstanceEndWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmInstanceEndResponse, error)
+
+	// ConfirmInstanceEndWithResponse Confirm the end of a claimed instance after its virtual machine is gone.
+	//
+	// Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
+	ConfirmInstanceEndWithResponse(ctx context.Context, id InstanceID, body ConfirmInstanceEndJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmInstanceEndResponse, error)
+
+	// ReportInstanceOutcomeWithBodyWithResponse Report how the main process of a claimed instance ended.
+	//
+	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/outcome (the `ReportInstanceOutcome` operationId).
+	ReportInstanceOutcomeWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportInstanceOutcomeResponse, error)
+
+	// ReportInstanceOutcomeWithResponse Report how the main process of a claimed instance ended.
+	//
+	// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/outcome (the `ReportInstanceOutcome` operationId).
+	ReportInstanceOutcomeWithResponse(ctx context.Context, id InstanceID, body ReportInstanceOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportInstanceOutcomeResponse, error)
+
+	// AppendInstanceOutputWithBodyWithResponse Send one part of an output stream for a claimed instance.
+	//
+	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/output (the `AppendInstanceOutput` operationId).
+	AppendInstanceOutputWithBodyWithResponse(ctx context.Context, id InstanceID, params *AppendInstanceOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AppendInstanceOutputResponse, error)
+
+	// GetInstancePreparationWithResponse Read what a worker needs to prepare a reserved instance before claiming it.
+	//
+	// Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved instance. It contains no command, environment, repository folder, or credential.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workload-instances/{id}/preparation (the `GetInstancePreparation` operationId).
+	GetInstancePreparationWithResponse(ctx context.Context, id InstanceID, params *GetInstancePreparationParams, reqEditors ...RequestEditorFn) (*GetInstancePreparationResponse, error)
+
+	// RefuseInstanceWithBodyWithResponse Refuse a reserved instance.
+	//
+	// Reports that the worker won't take a reserved instance and says why.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
+	RefuseInstanceWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefuseInstanceResponse, error)
+
+	// RefuseInstanceWithResponse Refuse a reserved instance.
+	//
+	// Reports that the worker won't take a reserved instance and says why.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
+	RefuseInstanceWithResponse(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*RefuseInstanceResponse, error)
 }
 
 type ReportWorkerResponse struct {
@@ -2042,159 +1579,472 @@ func (r ReportWorkerResponse) ContentType() string {
 	return ""
 }
 
-// ClaimStartWithBodyWithResponse Claim a reserved start.
-//
-// Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/starts/{id}/claim (the `ClaimStart` operationId).
-func (c *ClientWithResponses) ClaimStartWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimStartResponse, error) {
-	rsp, err := c.ClaimStartWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseClaimStartResponse(rsp)
+type ClaimInstanceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InstanceClaimAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
 }
 
-// ClaimStartWithResponse Claim a reserved start.
-//
-// Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/starts/{id}/claim (the `ClaimStart` operationId).
-func (c *ClientWithResponses) ClaimStartWithResponse(ctx context.Context, id StartID, body ClaimStartJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimStartResponse, error) {
-	rsp, err := c.ClaimStart(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseClaimStartResponse(rsp)
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ClaimInstanceResponse) GetJSON200() *InstanceClaimAnswer {
+	return r.JSON200
 }
 
-// ConfirmStartEndWithBodyWithResponse Confirm the end of a claimed start after its virtual machine is gone.
-//
-// Reports that the virtual machine for a claimed start is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/starts/{id}/end (the `ConfirmStartEnd` operationId).
-func (c *ClientWithResponses) ConfirmStartEndWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmStartEndResponse, error) {
-	rsp, err := c.ConfirmStartEndWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseConfirmStartEndResponse(rsp)
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ClaimInstanceResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
 }
 
-// ConfirmStartEndWithResponse Confirm the end of a claimed start after its virtual machine is gone.
-//
-// Reports that the virtual machine for a claimed start is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/starts/{id}/end (the `ConfirmStartEnd` operationId).
-func (c *ClientWithResponses) ConfirmStartEndWithResponse(ctx context.Context, id StartID, body ConfirmStartEndJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmStartEndResponse, error) {
-	rsp, err := c.ConfirmStartEnd(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseConfirmStartEndResponse(rsp)
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ClaimInstanceResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
 }
 
-// ReportStartOutcomeWithBodyWithResponse Report how the main process of a claimed start ended.
-//
-// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/starts/{id}/outcome (the `ReportStartOutcome` operationId).
-func (c *ClientWithResponses) ReportStartOutcomeWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportStartOutcomeResponse, error) {
-	rsp, err := c.ReportStartOutcomeWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseReportStartOutcomeResponse(rsp)
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ClaimInstanceResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
 }
 
-// ReportStartOutcomeWithResponse Report how the main process of a claimed start ended.
-//
-// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/starts/{id}/outcome (the `ReportStartOutcome` operationId).
-func (c *ClientWithResponses) ReportStartOutcomeWithResponse(ctx context.Context, id StartID, body ReportStartOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportStartOutcomeResponse, error) {
-	rsp, err := c.ReportStartOutcome(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseReportStartOutcomeResponse(rsp)
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ClaimInstanceResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
 }
 
-// AppendStartOutputWithBodyWithResponse Send one part of an output stream for a claimed start.
-//
-// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the start above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/starts/{id}/output (the `AppendStartOutput` operationId).
-func (c *ClientWithResponses) AppendStartOutputWithBodyWithResponse(ctx context.Context, id StartID, params *AppendStartOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AppendStartOutputResponse, error) {
-	rsp, err := c.AppendStartOutputWithBody(ctx, id, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAppendStartOutputResponse(rsp)
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ClaimInstanceResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
 }
 
-// GetStartPreparationWithResponse Read what a worker needs to prepare a reserved start before claiming it.
-//
-// Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved start. It contains no command, environment, repository folder, or credential.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/starts/{id}/preparation (the `GetStartPreparation` operationId).
-func (c *ClientWithResponses) GetStartPreparationWithResponse(ctx context.Context, id StartID, params *GetStartPreparationParams, reqEditors ...RequestEditorFn) (*GetStartPreparationResponse, error) {
-	rsp, err := c.GetStartPreparation(ctx, id, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetStartPreparationResponse(rsp)
+// GetBody returns the raw response body bytes
+func (r ClaimInstanceResponse) GetBody() []byte {
+	return r.Body
 }
 
-// RefuseStartWithBodyWithResponse Refuse a reserved start.
-//
-// Reports that the worker won't take a reserved start and says why.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
-func (c *ClientWithResponses) RefuseStartWithBodyWithResponse(ctx context.Context, id StartID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefuseStartResponse, error) {
-	rsp, err := c.RefuseStartWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
+// Status returns HTTPResponse.Status
+func (r ClaimInstanceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
 	}
-	return ParseRefuseStartResponse(rsp)
+	return http.StatusText(0)
 }
 
-// RefuseStartWithResponse Refuse a reserved start.
-//
-// Reports that the worker won't take a reserved start and says why.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/starts/{id}/refusal (the `RefuseStart` operationId).
-func (c *ClientWithResponses) RefuseStartWithResponse(ctx context.Context, id StartID, body RefuseStartJSONRequestBody, reqEditors ...RequestEditorFn) (*RefuseStartResponse, error) {
-	rsp, err := c.RefuseStart(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClaimInstanceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
 	}
-	return ParseRefuseStartResponse(rsp)
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClaimInstanceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ConfirmInstanceEndResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InstanceReportAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ConfirmInstanceEndResponse) GetJSON200() *InstanceReportAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ConfirmInstanceEndResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ConfirmInstanceEndResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ConfirmInstanceEndResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ConfirmInstanceEndResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ConfirmInstanceEndResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ConfirmInstanceEndResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfirmInstanceEndResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfirmInstanceEndResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ConfirmInstanceEndResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReportInstanceOutcomeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InstanceReportAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReportInstanceOutcomeResponse) GetJSON200() *InstanceReportAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReportInstanceOutcomeResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReportInstanceOutcomeResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReportInstanceOutcomeResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReportInstanceOutcomeResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportInstanceOutcomeResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportInstanceOutcomeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportInstanceOutcomeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportInstanceOutcomeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportInstanceOutcomeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AppendInstanceOutputResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkloadOutputAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSON507 the response for an HTTP 507 `application/problem+json` response
+	ApplicationproblemJSON507 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AppendInstanceOutputResponse) GetJSON200() *WorkloadOutputAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AppendInstanceOutputResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AppendInstanceOutputResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AppendInstanceOutputResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AppendInstanceOutputResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSON507 returns the response for an HTTP 507 `application/problem+json` response
+func (r AppendInstanceOutputResponse) GetApplicationproblemJSON507() *Problem {
+	return r.ApplicationproblemJSON507
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AppendInstanceOutputResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AppendInstanceOutputResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AppendInstanceOutputResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AppendInstanceOutputResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AppendInstanceOutputResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetInstancePreparationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InstancePreparation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetInstancePreparationResponse) GetJSON200() *InstancePreparation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetInstancePreparationResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetInstancePreparationResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetInstancePreparationResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetInstancePreparationResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetInstancePreparationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetInstancePreparationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetInstancePreparationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetInstancePreparationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetInstancePreparationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RefuseInstanceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InstanceReportAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RefuseInstanceResponse) GetJSON200() *InstanceReportAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RefuseInstanceResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RefuseInstanceResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RefuseInstanceResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RefuseInstanceResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RefuseInstanceResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RefuseInstanceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RefuseInstanceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RefuseInstanceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RefuseInstanceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 // ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2209,7 +2059,7 @@ func (c *ClientWithResponses) ReportWorkerWithBodyWithResponse(ctx context.Conte
 
 // ReportWorkerWithResponse Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2222,22 +2072,229 @@ func (c *ClientWithResponses) ReportWorkerWithResponse(ctx context.Context, body
 	return ParseReportWorkerResponse(rsp)
 }
 
-// ParseClaimStartResponse parses an HTTP response from a ClaimStartWithResponse call
-func ParseClaimStartResponse(rsp *http.Response) (*ClaimStartResponse, error) {
+// ClaimInstanceWithBodyWithResponse Claim a reserved instance.
+//
+// Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/claim (the `ClaimInstance` operationId).
+func (c *ClientWithResponses) ClaimInstanceWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimInstanceResponse, error) {
+	rsp, err := c.ClaimInstanceWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimInstanceResponse(rsp)
+}
+
+// ClaimInstanceWithResponse Claim a reserved instance.
+//
+// Commits the worker's claim of a reserved instance. Only the receipt lets the worker boot the virtual machine. The receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server restart.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/claim (the `ClaimInstance` operationId).
+func (c *ClientWithResponses) ClaimInstanceWithResponse(ctx context.Context, id InstanceID, body ClaimInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimInstanceResponse, error) {
+	rsp, err := c.ClaimInstance(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimInstanceResponse(rsp)
+}
+
+// ConfirmInstanceEndWithBodyWithResponse Confirm the end of a claimed instance after its virtual machine is gone.
+//
+// Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
+func (c *ClientWithResponses) ConfirmInstanceEndWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmInstanceEndResponse, error) {
+	rsp, err := c.ConfirmInstanceEndWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmInstanceEndResponse(rsp)
+}
+
+// ConfirmInstanceEndWithResponse Confirm the end of a claimed instance after its virtual machine is gone.
+//
+// Reports that the virtual machine for a claimed instance is gone and returns its room. A repeated or late report gets the same acknowledgment as the first.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/end (the `ConfirmInstanceEnd` operationId).
+func (c *ClientWithResponses) ConfirmInstanceEndWithResponse(ctx context.Context, id InstanceID, body ConfirmInstanceEndJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmInstanceEndResponse, error) {
+	rsp, err := c.ConfirmInstanceEnd(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmInstanceEndResponse(rsp)
+}
+
+// ReportInstanceOutcomeWithBodyWithResponse Report how the main process of a claimed instance ended.
+//
+// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/outcome (the `ReportInstanceOutcome` operationId).
+func (c *ClientWithResponses) ReportInstanceOutcomeWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportInstanceOutcomeResponse, error) {
+	rsp, err := c.ReportInstanceOutcomeWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportInstanceOutcomeResponse(rsp)
+}
+
+// ReportInstanceOutcomeWithResponse Report how the main process of a claimed instance ended.
+//
+// Records the outcome of the main process while the virtual machine may still exist. A repeated or late report gets the same acknowledgment as the first.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/outcome (the `ReportInstanceOutcome` operationId).
+func (c *ClientWithResponses) ReportInstanceOutcomeWithResponse(ctx context.Context, id InstanceID, body ReportInstanceOutcomeJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportInstanceOutcomeResponse, error) {
+	rsp, err := c.ReportInstanceOutcome(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportInstanceOutcomeResponse(rsp)
+}
+
+// AppendInstanceOutputWithBodyWithResponse Send one part of an output stream for a claimed instance.
+//
+// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the instance above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/output (the `AppendInstanceOutput` operationId).
+func (c *ClientWithResponses) AppendInstanceOutputWithBodyWithResponse(ctx context.Context, id InstanceID, params *AppendInstanceOutputParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AppendInstanceOutputResponse, error) {
+	rsp, err := c.AppendInstanceOutputWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAppendInstanceOutputResponse(rsp)
+}
+
+// GetInstancePreparationWithResponse Read what a worker needs to prepare a reserved instance before claiming it.
+//
+// Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved instance. It contains no command, environment, repository folder, or credential.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workload-instances/{id}/preparation (the `GetInstancePreparation` operationId).
+func (c *ClientWithResponses) GetInstancePreparationWithResponse(ctx context.Context, id InstanceID, params *GetInstancePreparationParams, reqEditors ...RequestEditorFn) (*GetInstancePreparationResponse, error) {
+	rsp, err := c.GetInstancePreparation(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetInstancePreparationResponse(rsp)
+}
+
+// RefuseInstanceWithBodyWithResponse Refuse a reserved instance.
+//
+// Reports that the worker won't take a reserved instance and says why.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
+func (c *ClientWithResponses) RefuseInstanceWithBodyWithResponse(ctx context.Context, id InstanceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefuseInstanceResponse, error) {
+	rsp, err := c.RefuseInstanceWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefuseInstanceResponse(rsp)
+}
+
+// RefuseInstanceWithResponse Refuse a reserved instance.
+//
+// Reports that the worker won't take a reserved instance and says why.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
+func (c *ClientWithResponses) RefuseInstanceWithResponse(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*RefuseInstanceResponse, error) {
+	rsp, err := c.RefuseInstance(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefuseInstanceResponse(rsp)
+}
+
+// ParseReportWorkerResponse parses an HTTP response from a ReportWorkerWithResponse call
+func ParseReportWorkerResponse(rsp *http.Response) (*ReportWorkerResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &ClaimStartResponse{
+	response := &ReportWorkerResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest StartClaimAnswer
+		var dest WorkerReportAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 503:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseClaimInstanceResponse parses an HTTP response from a ClaimInstanceWithResponse call
+func ParseClaimInstanceResponse(rsp *http.Response) (*ClaimInstanceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClaimInstanceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InstanceClaimAnswer
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2286,22 +2343,22 @@ func ParseClaimStartResponse(rsp *http.Response) (*ClaimStartResponse, error) {
 	return response, nil
 }
 
-// ParseConfirmStartEndResponse parses an HTTP response from a ConfirmStartEndWithResponse call
-func ParseConfirmStartEndResponse(rsp *http.Response) (*ConfirmStartEndResponse, error) {
+// ParseConfirmInstanceEndResponse parses an HTTP response from a ConfirmInstanceEndWithResponse call
+func ParseConfirmInstanceEndResponse(rsp *http.Response) (*ConfirmInstanceEndResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &ConfirmStartEndResponse{
+	response := &ConfirmInstanceEndResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest StartReportAnswer
+		var dest InstanceReportAnswer
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2350,22 +2407,22 @@ func ParseConfirmStartEndResponse(rsp *http.Response) (*ConfirmStartEndResponse,
 	return response, nil
 }
 
-// ParseReportStartOutcomeResponse parses an HTTP response from a ReportStartOutcomeWithResponse call
-func ParseReportStartOutcomeResponse(rsp *http.Response) (*ReportStartOutcomeResponse, error) {
+// ParseReportInstanceOutcomeResponse parses an HTTP response from a ReportInstanceOutcomeWithResponse call
+func ParseReportInstanceOutcomeResponse(rsp *http.Response) (*ReportInstanceOutcomeResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &ReportStartOutcomeResponse{
+	response := &ReportInstanceOutcomeResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest StartReportAnswer
+		var dest InstanceReportAnswer
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2414,15 +2471,15 @@ func ParseReportStartOutcomeResponse(rsp *http.Response) (*ReportStartOutcomeRes
 	return response, nil
 }
 
-// ParseAppendStartOutputResponse parses an HTTP response from a AppendStartOutputWithResponse call
-func ParseAppendStartOutputResponse(rsp *http.Response) (*AppendStartOutputResponse, error) {
+// ParseAppendInstanceOutputResponse parses an HTTP response from a AppendInstanceOutputWithResponse call
+func ParseAppendInstanceOutputResponse(rsp *http.Response) (*AppendInstanceOutputResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &AppendStartOutputResponse{
+	response := &AppendInstanceOutputResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -2485,22 +2542,22 @@ func ParseAppendStartOutputResponse(rsp *http.Response) (*AppendStartOutputRespo
 	return response, nil
 }
 
-// ParseGetStartPreparationResponse parses an HTTP response from a GetStartPreparationWithResponse call
-func ParseGetStartPreparationResponse(rsp *http.Response) (*GetStartPreparationResponse, error) {
+// ParseGetInstancePreparationResponse parses an HTTP response from a GetInstancePreparationWithResponse call
+func ParseGetInstancePreparationResponse(rsp *http.Response) (*GetInstancePreparationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &GetStartPreparationResponse{
+	response := &GetInstancePreparationResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest StartPreparation
+		var dest InstancePreparation
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2549,22 +2606,22 @@ func ParseGetStartPreparationResponse(rsp *http.Response) (*GetStartPreparationR
 	return response, nil
 }
 
-// ParseRefuseStartResponse parses an HTTP response from a RefuseStartWithResponse call
-func ParseRefuseStartResponse(rsp *http.Response) (*RefuseStartResponse, error) {
+// ParseRefuseInstanceResponse parses an HTTP response from a RefuseInstanceWithResponse call
+func ParseRefuseInstanceResponse(rsp *http.Response) (*RefuseInstanceResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &RefuseStartResponse{
+	response := &RefuseInstanceResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest StartReportAnswer
+		var dest InstanceReportAnswer
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -2583,63 +2640,6 @@ func ParseRefuseStartResponse(rsp *http.Response) (*RefuseStartResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Error
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	case rsp.StatusCode == 503:
-		// Content-type (text/plain) unsupported
-
-	}
-
-	return response, nil
-}
-
-// ParseReportWorkerResponse parses an HTTP response from a ReportWorkerWithResponse call
-func ParseReportWorkerResponse(rsp *http.Response) (*ReportWorkerResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ReportWorkerResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest WorkerReportAnswer
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest Problem
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Problem

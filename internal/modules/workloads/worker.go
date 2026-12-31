@@ -98,9 +98,9 @@ type Report struct {
 	Capacity, Allocatable WorkerResources
 	OverheadMemoryBytes   int64
 	NotReadyReason        string
-	// Starts has the starts on the worker, and Complete says that it has all of them.
-	Starts   []StartReport
-	Complete bool
+	// Instances has the instances on the worker, and Complete says that it has all of them.
+	Instances []InstanceReport
+	Complete  bool
 	// Control is the last control number that the worker has stored. It's nil if
 	// the report has none.
 	Control *int64

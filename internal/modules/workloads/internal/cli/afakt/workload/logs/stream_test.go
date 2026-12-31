@@ -45,7 +45,7 @@ func (s *stored) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 	case !strings.HasSuffix(req.URL.Path, "/output/Stderr"):
 		writer.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(writer, `{"id":"`+testWorkloadID+
-			`","firstStartID":"workload_start_1"}`)
+			`","firstInstanceID":"workload_instance_1"}`)
 
 		return
 	}

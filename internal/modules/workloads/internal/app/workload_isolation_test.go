@@ -25,7 +25,7 @@ func (unlisted) ListWorkers(context.Context) ([]workloads.WorkerRecord, error) {
 }
 
 func (u unlisted) CreateWorkload(
-	context.Context, workloads.WorkloadRecord, workloads.Start, string,
+	context.Context, workloads.WorkloadRecord, workloads.Instance, string,
 ) (workloads.CreatedWorkload, error) {
 	*u.created++
 

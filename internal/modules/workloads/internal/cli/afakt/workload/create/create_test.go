@@ -140,7 +140,7 @@ func (f *fakeServer) CreateWorkloadWithResponse(
 	if !f.noAnswer {
 		created := new(workloads.Workload)
 		created.Id = "workload_0123456789abcdefghjkmnpqrs"
-		created.FirstStartID = "workload_start_0123456789abcdefghjkmnpqrs"
+		created.FirstInstanceID = "workload_instance_0123456789abcdefghjkmnpqrs"
 		created.Spec = body
 		created.State = workloads.WorkloadStateWaiting
 		created.WeakerIsolationLevel = f.weaker

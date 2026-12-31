@@ -12,12 +12,12 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// loaded is a worker w with a claimed start s of the workload a, and a reserved
-// start r of the workload b.
+// loaded is a worker w with a claimed instance s of the workload a, and a reserved
+// instance r of the workload b.
 func loaded(t *testing.T) (*memory, *app.Directory) {
 	t.Helper()
 
-	store := oneStart()
+	store := oneInstance()
 	store.reserve("b", "r", "w")
 
 	_, err := claims(store).Claim(t.Context(), holder())
@@ -40,14 +40,14 @@ func TestRemoveKeepsWorkloads(t *testing.T) {
 
 	held, refused := errors.AsType[*workloads.HasWorkloadsError](err)
 	if !refused || held.Held.Total != 1 || store.rows["w"].Removed ||
-		store.start("s").State != workloads.StartClaimed {
+		store.instance("s").State != workloads.InstanceClaimed {
 		t.Errorf("without force: %v", err)
 	}
 }
 
-// A forced removal loses a claimed start, fails one that waits for the worker,
+// A forced removal loses a claimed instance, fails one that waits for the worker,
 // and marks the workload that the server has there as lost. The other one has
-// exited with its start.
+// exited with its instance.
 func TestRemoveForced(t *testing.T) {
 	t.Parallel()
 
@@ -66,10 +66,10 @@ func TestRemoveForced(t *testing.T) {
 func checkRemoved(t *testing.T, store *memory) {
 	t.Helper()
 
-	claimed, waiting := store.start("s"), store.start("r")
+	claimed, waiting := store.instance("s"), store.instance("r")
 	if claimed.Outcome != workloads.OutcomeLost || claimed.Reason != domain.Unconfirmed ||
 		waiting.Outcome != workloads.OutcomeFailed || waiting.Reason != domain.NoWorkerFits {
-		t.Errorf("starts: %+v and %+v", claimed.Start, waiting.Start)
+		t.Errorf("starts: %+v and %+v", claimed.Instance, waiting.Instance)
 	}
 
 	lost, kept := store.workloads["a"], store.workloads["b"]
@@ -84,15 +84,15 @@ func TestRemoveFails(t *testing.T) {
 	t.Parallel()
 
 	for _, fails := range []string{
-		"LockWorkerRevision", "HeldWorkloads", "TouchedWorkloads", callLockWorkload, "LockOpenStart",
-		callSaveStart, "SaveWorkload", "MarkWorkerRemoved",
+		"LockWorkerRevision", "HeldWorkloads", "TouchedWorkloads", callLockWorkload, "LockOpenInstance",
+		callSaveInstance, "SaveWorkload", "MarkWorkerRemoved",
 	} {
 		store, directory := loaded(t)
 		store.fail = fails
 
 		_, err := directory.Remove(t.Context(), "w", "w", 1, true)
 		if !errors.Is(err, errDown) || store.rows["w"].Removed ||
-			store.start("s").State != workloads.StartClaimed ||
+			store.instance("s").State != workloads.InstanceClaimed ||
 			store.workloads["a"].State == workloads.WorkloadLost {
 			t.Errorf("failing %s: %v", fails, err)
 		}

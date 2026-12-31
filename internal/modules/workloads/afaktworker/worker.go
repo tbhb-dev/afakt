@@ -47,7 +47,7 @@ func New(deps Deps) *Module {
 			Faults:     deps.Faults,
 			Folders:    deps.Folders,
 			Sender:     deps.Server,
-			Starts:     deps.Server,
+			Instances:  deps.Server,
 			Ends:       deps.Server,
 			Gate:       gate,
 			Busy:       nil,
@@ -56,7 +56,7 @@ func New(deps Deps) *Module {
 	}
 }
 
-// Run reports to the server and runs the starts it reserves until ctx ends.
+// Run reports to the server and runs the instances it reserves until ctx ends.
 func (m *Module) Run(ctx context.Context) error {
 	m.reporter.Run(ctx, m.log)
 

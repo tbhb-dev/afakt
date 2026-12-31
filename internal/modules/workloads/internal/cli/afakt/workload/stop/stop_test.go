@@ -87,8 +87,8 @@ func TestParsingAndErrors(t *testing.T) {
 }
 
 type fakeServer struct {
-	stoppedID    string
-	stoppedStart string
+	stoppedID       string
+	stoppedInstance string
 }
 
 func (f *fakeServer) GetWorkloadWithResponse(
@@ -96,7 +96,7 @@ func (f *fakeServer) GetWorkloadWithResponse(
 ) (*workloads.GetWorkloadResponse, error) {
 	found := new(workloads.Workload)
 	found.Id = testWorkloadID
-	found.FirstStartID = "workload_start_1"
+	found.FirstInstanceID = "workload_instance_1"
 
 	resp := new(workloads.GetWorkloadResponse)
 	resp.JSON200 = found
@@ -104,18 +104,18 @@ func (f *fakeServer) GetWorkloadWithResponse(
 	return resp, nil
 }
 
-func (f *fakeServer) StopWorkloadStartWithResponse(
-	_ context.Context, workloadID workloads.WorkloadID, start workloads.StartID,
-	_ workloads.StopWorkloadStartJSONRequestBody, _ ...workloads.RequestEditorFn,
-) (*workloads.StopWorkloadStartResponse, error) {
-	f.stoppedID, f.stoppedStart = workloadID, start
+func (f *fakeServer) StopWorkloadInstanceWithResponse(
+	_ context.Context, workloadID workloads.WorkloadID, instance workloads.InstanceID,
+	_ workloads.StopWorkloadInstanceJSONRequestBody, _ ...workloads.RequestEditorFn,
+) (*workloads.StopWorkloadInstanceResponse, error) {
+	f.stoppedID, f.stoppedInstance = workloadID, instance
 
-	stopped := new(workloads.WorkloadStart)
-	stopped.Id = start
+	stopped := new(workloads.WorkloadInstance)
+	stopped.Id = instance
 	stopped.WorkloadID = workloadID
-	stopped.State = workloads.WorkloadStartStateEnded
+	stopped.State = workloads.WorkloadInstanceStateEnded
 
-	resp := new(workloads.StopWorkloadStartResponse)
+	resp := new(workloads.StopWorkloadInstanceResponse)
 	resp.JSON200 = stopped
 
 	return resp, nil
@@ -133,8 +133,8 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if fake.stoppedID != testWorkloadID || fake.stoppedStart != "workload_start_1" ||
+	if fake.stoppedID != testWorkloadID || fake.stoppedInstance != "workload_instance_1" ||
 		out.String() != "workload_1 (Ended)\n" {
-		t.Errorf("got id %q start %q out %q", fake.stoppedID, fake.stoppedStart, out.String())
+		t.Errorf("got id %q instance %q out %q", fake.stoppedID, fake.stoppedInstance, out.String())
 	}
 }

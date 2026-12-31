@@ -137,7 +137,7 @@ The worker reports the isolation level `Hyper-V group` to the server, which keep
 warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer
 ```
 
-Workers on Linux or macOS don't report a level, and the commands print nothing for them. Because the server keeps the level with the worker and not yet with each workload instance, a setup with more than one worker shows the warning as soon as any of them reports the level, even for a workload that another one takes. A warning only becomes possible after the first report of such a worker.
+Workers on Linux or macOS don't report a level, and the commands print nothing for them. The server records on each workload instance the level that its worker had reported when it claimed the instance, and no command or route shows that record yet. The warning comes earlier than any claim, from the levels of all workers. In a setup with more than one worker, it therefore appears as soon as any of them reports the level, even for a workload that another one takes. A warning only becomes possible after the first report of such a worker.
 
 ### The service
 
