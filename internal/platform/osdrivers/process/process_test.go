@@ -29,6 +29,7 @@ const (
 	starter     = "starter"     // Starts a grandparent's group, and ends when its input does.
 	detach      = "detacher"    // Starts a detached sleeper, and prints its ID or why it can't.
 	denied      = "denied"      // A job on Windows forbids a detached start.
+	awake       = "awake"       // Says that its main runs, and waits.
 )
 
 // TestMain is also the child.
@@ -39,6 +40,8 @@ func TestMain(m *testing.M) {
 	}
 
 	switch role {
+	case awake:
+		fmt.Println(awake)
 	case parent:
 		startSleeper()
 	case grandparent:

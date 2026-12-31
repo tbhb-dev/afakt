@@ -485,7 +485,7 @@ func TestLimitWithoutTLS(t *testing.T) {
 				return Caller{}, problemdetails.New(http.StatusForbidden, "NotAllowed", "no")
 			}
 
-			return Caller{UID: 1}, nil
+			return Caller{Actor: "one"}, nil
 		}
 		server := startPipes(t, secureMux(), patient(opts))
 		silent := server.silent(t)

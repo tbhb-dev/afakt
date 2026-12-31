@@ -32,6 +32,8 @@ func (u unlisted) CreateWorkload(
 	return workloads.CreatedWorkload{WorkloadID: "", InstanceID: "", WeakerIsolation: ""}, nil
 }
 
+const jobType = "job"
+
 // Safety: a create that can't tell whether a worker has weaker isolation records
 // nothing, so that no workload runs without the warning.
 func TestCreateWithoutWorkersRecordsNothing(t *testing.T) {
@@ -40,7 +42,7 @@ func TestCreateWithoutWorkersRecordsNothing(t *testing.T) {
 	var request workloads.CreateWorkloadRequest
 
 	request.TTL, request.RequestKey = time.Hour, "key"
-	request.Spec.Type = "job"
+	request.Spec.Type = jobType
 	request.Spec.Resources.VCPUs, request.Spec.Resources.Memory = 1, "1GiB"
 	request.Spec.Containers = []workloads.JobContainer{{
 		Name: "main", Command: nil,

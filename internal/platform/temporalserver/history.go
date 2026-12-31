@@ -50,10 +50,16 @@ func history(ctx context.Context, folder string) (config.SQL, error) {
 		// SQLite reads the name as part of a URI.
 		escape := strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23")
 		database.DatabaseName = escape.Replace(path)
-		database.ConnectAttributes = map[string]string{"mode": "rw"}
+		// With a write-ahead log, a commit waits for the disk once, and with SQLite's
+		// rollback journal four times. Temporal commits one change at a time, so on a
+		// slow or busy disk its own work holds back the start of a workflow. A commit
+		// still survives a power failure.
+		database.ConnectAttributes = map[string]string{
+			"mode": "rw", "journal_mode": "wal", "synchronous": "full",
+		}
 
 		// SQLite would let other accounts read a file that it makes itself. Its
-		// journal gets the same mode as this file.
+		// log gets the same mode as this file.
 		err := atomicfile.Create(path)
 		if err == nil {
 			err = setUpSchema(ctx, database.DatabaseName)
@@ -76,6 +82,8 @@ func history(ctx context.Context, folder string) (config.SQL, error) {
 
 	return database, nil
 }
+
+var errHistoryBusy = errors.New("another connection still uses the history")
 
 // schemaTransaction is what Temporal writes its schema to, with Exec alone.
 type schemaTransaction struct {
@@ -128,6 +136,32 @@ func setUpSchema(ctx context.Context, name string) error {
 
 	if err != nil {
 		return fmt.Errorf("set up the schema: %w", err)
+	}
+
+	return nil
+}
+
+// checkpoint moves what the write-ahead log of the history has into its file, so that
+// the file of a stopped server is whole by itself. SQLite does this when the last
+// connection to a database closes, and Temporal leaves its own open.
+func checkpoint(ctx context.Context, name string) error {
+	connection, err := sql.Open("sqlite", "file:"+name+"?_pragma=busy_timeout(1000)")
+	if err != nil {
+		return fmt.Errorf("open: %w", err)
+	}
+
+	defer func() { _ = connection.Close() }()
+
+	var busy, logged, moved int
+
+	err = connection.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").
+		Scan(&busy, &logged, &moved)
+	if err != nil {
+		return fmt.Errorf("checkpoint: %w", err)
+	}
+
+	if busy != 0 {
+		return errHistoryBusy
 	}
 
 	return nil

@@ -19,7 +19,7 @@ Each limit is an initial value. A reviewed pull request can change it under [`ty
 
 | Budget | Input | Limit | Job |
 | --- | --- | --- | --- |
-| Initial route assets | Unique JavaScript and CSS that the entry route loads in the production Vite build, compressed with gzip. | 200 KiB JavaScript and 50 KiB CSS, as `web-024` in the [web standard](../../../../../rules/engineering/web.yaml) states. | For a project without its own row, a Bazel test of the bundle, which doesn't exist yet. Until then, a reviewer reads the build output. |
+| Initial route assets | Unique JavaScript and CSS that the entry route loads in the production Vite build, compressed with gzip. | The limits of [`web-024`](../../../../../rules/engineering/web.yaml#web-024) in the web standard. | For a project without its own row, a Bazel test of the bundle, which doesn't exist yet. Until then, a reviewer reads the build output. |
 | Initial route assets of `web/` | The JavaScript and CSS that `index.html` of `//web:dist` loads, each file compressed with `gzip` at level 9. | 200 KiB JavaScript and 50 KiB CSS | `//web:size_test` |
 
 When the bundle test exists, put its target into the verification of [`typescript-performance-004`](../../../../../rules/engineering/typescript/performance.yaml#typescript-performance-004), in place of the inspection.

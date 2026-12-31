@@ -5,6 +5,7 @@ package service_test
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io/fs"
 	"os"
@@ -37,18 +38,15 @@ func require(t *testing.T, ok bool, detail ...any) {
 	}
 }
 
-// Linux has the systemd driver, but nothing schedules a job with it yet.
+// The driver of this system is systemd's, which can't control a job's process.
 func TestNew(t *testing.T) {
 	t.Parallel()
 
-	driver, unsupported := any(service.New()).(service.Unsupported)
-	require(t, unsupported, "New returns a driver of its own")
+	driver := service.New()
+	require(t, driver.Run != nil && driver.Prefix == "afakt-", driver.Prefix)
 
-	_, err := driver.Enable(t.Context(), job("/bin/true"))
+	_, err := driver.Process(t.Context(), "updater")
 	require(t, errors.Is(err, errors.ErrUnsupported), err)
-
-	scheduler := service.NewSystemd()
-	require(t, scheduler.Run != nil && scheduler.Prefix == "afakt-", scheduler.Prefix)
 }
 
 func TestForeignUnitStays(t *testing.T) {
@@ -243,4 +241,90 @@ func (m *systemd) matches(enabled bool, command string) bool {
 	}
 
 	return onDisk && content && state && enabled == (command != "")
+}
+
+// With the real user manager, the last definition runs at once and again at its
+// interval, and Disable removes both files. The log shows what the manager had.
+func TestSystemd(t *testing.T) {
+	t.Parallel()
+
+	driver := service.NewSystemd()
+	driver.Prefix = "afakt-test-" + strings.ToLower(rand.Text()) + "-"
+
+	_, err := driver.Run(t.Context(), "systemctl", "--user", "show-environment")
+	if err != nil {
+		t.Skip("no user manager answers:", err)
+	}
+
+	folder := t.TempDir()
+	first, last := filepath.Join(folder, "first"), filepath.Join(folder, "last")
+	timer := driver.Prefix + "updater.timer"
+
+	t.Cleanup(func() {
+		err := driver.Disable(context.WithoutCancel(t.Context()), "updater")
+		if err != nil {
+			t.Error(err)
+		}
+	})
+
+	for _, out := range []string{first, last} {
+		command := []string{"/bin/sh", "-c", `echo ran >>"$0"`, out}
+
+		_, err = driver.Enable(t.Context(), service.Job{
+			Name: "updater", Command: command, Every: 10 * time.Second,
+		})
+		require(t, err == nil, err)
+	}
+
+	enabled, err := driver.Enabled(t.Context(), "updater")
+	require(t, err == nil && enabled, enabled, err)
+	expectRuns(t, first, last)
+
+	files := unitFiles(t, driver, timer)
+	require(t, len(files) == 2, files)
+
+	for _, path := range files {
+		t.Logf("%s:\n%s", path, read(path))
+	}
+
+	t.Log(timers(t, driver))
+
+	err = driver.Disable(t.Context(), "updater")
+	require(t, err == nil, err)
+
+	enabled, err = driver.Enabled(t.Context(), "updater")
+	require(t, err == nil && !enabled, enabled, err)
+
+	for _, path := range files {
+		_, err = os.Lstat(path)
+		require(t, errors.Is(err, os.ErrNotExist), path, err)
+	}
+
+	left := timers(t, driver)
+	require(t, !strings.Contains(left, driver.Prefix), left)
+	t.Log("after Disable:\n" + left)
+}
+
+// unitFiles returns the paths of the job's two units, as the user manager has them.
+func unitFiles(t *testing.T, driver service.Systemd, timer string) []string {
+	t.Helper()
+
+	unit := strings.TrimSuffix(timer, ".timer") + ".service"
+
+	out, err := driver.Run(t.Context(), "systemctl", "--user", "show",
+		"--property=FragmentPath", "--value", timer, unit)
+	require(t, err == nil, err)
+
+	return strings.Fields(out)
+}
+
+// timers returns the list of the test's own timers.
+func timers(t *testing.T, driver service.Systemd) string {
+	t.Helper()
+
+	out, err := driver.Run(t.Context(), "systemctl", "--user", "list-timers", "--all",
+		"--no-pager", driver.Prefix+"*")
+	require(t, err == nil, err)
+
+	return out
 }

@@ -73,7 +73,7 @@ When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next wo
 : Let the workload use a stored LLM profile, such as `claude-code:primary`.
 
 `--github-token SECRET`
-: Give the name of a stored `github-token` secret. Enter only its name on the command line. The workload gets a reference to the credential.
+: Give the name of a stored `github-token` secret. Enter only its name on the command line. The workload gets a reference to the credential. Its main container gets `GH_TOKEN`, set to a made-up placeholder that isn't the token, so that `gh` starts. The server refuses the workload if the project has no `github-token` secret with that name.
 
 `-i`, `--interactive`
 : Read standard input to its end, and give it to the command as its whole input.

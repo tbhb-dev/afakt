@@ -48,7 +48,7 @@ func listen(ctx context.Context, log *slog.Logger, opts Options) ([]net.Listener
 	}
 
 	if opts.Socket != "" {
-		listener, err := sockets.Listen(ctx, opts.Socket)
+		listener, err := listenSocket(ctx, opts.Socket)
 		if err != nil {
 			err = fmt.Errorf("listen on %s: %w", opts.Socket, explain(err))
 
@@ -59,6 +59,18 @@ func listen(ctx context.Context, log *slog.Logger, opts Options) ([]net.Listener
 	}
 
 	return listeners, nil
+}
+
+// listenSocket listens on the Unix socket at path, in a folder that keeps others from it.
+func listenSocket(ctx context.Context, path string) (net.Listener, error) {
+	// Where the folder is the whole check, as on Windows, any other access list than the one of
+	// a folder that prepareFolder creates stops the start. Nothing here changes the folder.
+	err := sockets.CheckFolder(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+
+	return sockets.Listen(ctx, path)
 }
 
 func closeAll(listeners []net.Listener) error {
@@ -102,7 +114,8 @@ func explain(err error) error {
 }
 
 // prepareFolder makes afakt's own folder private when the socket is in it. It leaves any
-// other folder alone, such as /tmp.
+// other folder alone, such as /tmp. Windows makes only a folder that it creates private, so
+// listenSocket reads the access list back.
 func prepareFolder(ctx context.Context, log *slog.Logger, opts Options) error {
 	if opts.Socket == "" || opts.Runtime == "" ||
 		filepath.Dir(opts.Socket) != filepath.Clean(opts.Runtime) {

@@ -7,6 +7,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/v2"
+	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +33,15 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
+	err = s.checkPlaceholderProviders(
+		ctx,
+		request.ProjectID,
+		request.Spec.Credentials,
+	)
+	if err != nil {
+		return none, err
+	}
+
 	record, instance, err := waitingWorkload(request, time.Now().UTC())
 	if err != nil {
 		return none, err
@@ -47,9 +58,7 @@ func (s *ReportService) CreateWorkload(
 	}
 
 	// Any worker may get the start, now or after a failed try.
-	for _, worker := range workers {
-		created.WeakerIsolation = cmp.Or(created.WeakerIsolation, worker.IsolationLevel)
-	}
+	created.WeakerIsolation = weakerLevel(workers)
 
 	for _, worker := range workers {
 		if !hasRoom(worker, time.Now(), s.version) {
@@ -65,6 +74,17 @@ func (s *ReportService) CreateWorkload(
 	return created, nil
 }
 
+// weakerLevel returns the first weaker isolation level that any of workers reported.
+func weakerLevel(workers []workloads.WorkerRecord) string {
+	var level string
+
+	for _, worker := range workers {
+		level = cmp.Or(level, worker.IsolationLevel)
+	}
+
+	return level
+}
+
 func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 	if request.Spec.Type != "job" || len(request.Spec.Containers) != 1 ||
 		request.TTL <= 0 || request.RequestKey == "" ||
@@ -77,26 +97,77 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrImageNotResolved
 	}
 
-	if !validCredentialReferences(request.Spec.Credentials) {
-		return "", workloads.ErrInvalidWorkload
+	err := checkCredentialReferences(request.Spec.Credentials)
+	if err != nil {
+		return "", err
 	}
 
 	return digest, nil
 }
 
-// validCredentialReferences says whether each reference names a secret, under
-// a name that no other one of the workload has.
-func validCredentialReferences(refs []workloads.CredentialReference) bool {
+func checkCredentialReferences(refs []workloads.CredentialReference) error {
 	names := make(map[string]bool, len(refs))
-	for _, ref := range refs {
-		if ref.Name == "" || names[ref.Name] || ref.GitHubPersonalAccessToken.SecretName == "" {
-			return false
+	envNames := make(map[string]bool)
+
+	for i, ref := range refs {
+		field := "credentials[" + strconv.Itoa(i) + "]"
+		if ref.Name == "" || names[ref.Name] {
+			return &workloads.CredentialFieldError{
+				Field:  field + ".name",
+				Reason: "must be present and unique",
+			}
 		}
 
 		names[ref.Name] = true
+
+		if ref.GitHubPersonalAccessToken.SecretName == "" {
+			return &workloads.CredentialFieldError{
+				Field:  field + ".githubPersonalAccessToken.secretName",
+				Reason: "must name a secret",
+			}
+		}
+
+		if ref.Placeholder != nil {
+			err := ref.Placeholder.Check(field+".placeholder", envNames)
+			if err != nil {
+				return err
+			}
+		}
 	}
 
-	return true
+	return nil
+}
+
+func (s *ReportService) checkPlaceholderProviders(
+	ctx context.Context, projectID string, refs []workloads.CredentialReference,
+) error {
+	for index, ref := range refs {
+		if ref.Placeholder == nil {
+			continue
+		}
+
+		if s.tokens == nil {
+			return workloads.ErrCredentialsUnavailable
+		}
+
+		err := s.tokens.CheckGitHubPlaceholder(
+			ctx,
+			projectID,
+			ref.GitHubPersonalAccessToken.SecretName,
+		)
+		if errors.Is(err, workloads.ErrInvalidWorkload) {
+			return &workloads.CredentialFieldError{
+				Field:  "credentials[" + strconv.Itoa(index) + "].placeholder.generate",
+				Reason: "needs a stored github-token secret with the given name in this project",
+			}
+		}
+
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func waitingWorkload(
