@@ -6,9 +6,13 @@ package supervisor
 // The identity's requests for tokens to the workload API, and what the answers say.
 
 import (
+	"context"
+	"crypto/tls"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"time"
 
@@ -18,16 +22,84 @@ import (
 )
 
 const (
+	// maxTokenAnswer is the most bytes of an answer of POST /v1/token.
+	maxTokenAnswer = 64 << 10
 	// maxLifetime is the longest lifetime of a token that an answer can have, as the API's schema says.
 	maxLifetime = 24 * time.Hour
 )
 
 // None of these quotes a token or an answer.
 var (
-	errRefused = errors.New("the server refused the supervisor's token")
-	errAnswer  = errors.New("the server's answer isn't one to a request for tokens")
-	errStatus  = errors.New("the server refused the request for tokens")
+	errNoAnswer = errors.New("the server didn't answer")
+	errRefused  = errors.New("the server refused the supervisor's token")
+	errAnswer   = errors.New("the server's answer isn't one to a request for tokens")
+	errStatus   = errors.New("the server refused the request for tokens")
 )
+
+// serverConn is a connection to a server that has proven who it is, against the bundle and for the address here.
+type serverConn struct {
+	raw    net.Conn
+	client *http.ClientConn
+	origin string
+	bundle spiffe.Bundle
+}
+
+func (c *serverConn) close() {
+	_ = c.raw.Close() // First, so that a network that's gone doesn't hold the goodbye back.
+	_ = c.client.Close()
+}
+
+// open connects to the server, and checks who's at the other end before it sends anything.
+func (c IdentityConfig) open(
+	ctx context.Context, origin string, bundle spiffe.Bundle, lost chan<- struct{},
+) (*serverConn, error) {
+	address, err := serverlink.Access{Origin: origin, Bundle: bundle, LLM: nil, API: nil}.Address()
+	if err != nil {
+		return nil, err
+	}
+
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, fmt.Errorf("read the server's address: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, dialLimit)
+	defer cancel()
+
+	raw, err := c.Dial(ctx, "tcp", address)
+	if err != nil {
+		return nil, fmt.Errorf("dial: %w", err)
+	}
+
+	config := spiffe.ClientConfig(func() spiffe.Bundle { return bundle }, nil)
+	config.ServerName = host
+	secured := tls.Client(raw, config)
+
+	err = secured.HandshakeContext(ctx)
+	if err != nil {
+		_ = raw.Close()
+
+		return nil, fmt.Errorf("check the server: %w", err)
+	}
+
+	client, err := c.Connect(ctx, secured)
+	if err != nil {
+		_ = raw.Close()
+
+		return nil, err
+	}
+
+	client.SetStateHook(func(changed *http.ClientConn) {
+		if changed.Err() != nil {
+			select {
+			case lost <- struct{}{}:
+			default:
+			}
+		}
+	})
+
+	return &serverConn{raw: raw, client: client, origin: origin, bundle: bundle}, nil
+}
 
 // answer is what a request for a token came to.
 type answer struct {
@@ -35,6 +107,41 @@ type answer struct {
 	token    serverlink.Token
 	bundle   spiffe.Bundle
 	err      error
+}
+
+// requestToken sends one request with the token of with, to its origin.
+func requestToken(
+	ctx context.Context, conn workload.HttpRequestDoer, with Grant, audience workload.Audience,
+) answer {
+	none := answer{
+		audience: audience, token: serverlink.Token{Value: spiffe.Secret{}, Left: 0},
+		bundle: spiffe.Bundle{}, err: errNoAnswer,
+	}
+
+	client, err := workload.NewClient(with.Origin, workload.WithHTTPClient(conn))
+	if err != nil {
+		return none
+	}
+
+	response, err := client.IssueWorkloadTokens(ctx,
+		workload.TokenRequest{Audiences: &[]workload.Audience{audience}, CertificateRequest: nil},
+		func(_ context.Context, request *http.Request) error {
+			request.Header.Set("Authorization", "Bearer "+with.Token.Value.Reveal())
+
+			return nil
+		})
+	if err != nil {
+		return none // Its text can have bytes of the answer.
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxTokenAnswer))
+	if err != nil {
+		return none
+	}
+
+	return readAnswer(response.StatusCode, body, with, audience)
 }
 
 // readAnswer is what an answer of the server says about a request for a token.

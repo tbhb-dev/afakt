@@ -41,9 +41,9 @@ func NewTransport(
 	}
 }
 
-// startHTTP2 starts HTTP/2 on conn, whose handshake with the server is done and checked. The connection has a
+// StartHTTP2 starts HTTP/2 on conn, whose handshake with the server is done and checked. The connection has a
 // transport of its own, so it dials nothing, takes no proxy from the environment, and follows no redirect.
-func startHTTP2(ctx context.Context, conn *tls.Conn) (*http.ClientConn, error) {
+func StartHTTP2(ctx context.Context, conn *tls.Conn) (*http.ClientConn, error) {
 	var protocols http.Protocols
 
 	protocols.SetHTTP2(true)
