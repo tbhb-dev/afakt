@@ -16,17 +16,22 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
+	agentsapi "go.tbhb.dev/afakt/internal/httpapi/agents"
 	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
+	"go.tbhb.dev/afakt/internal/modules/agents"
+	agentsserver "go.tbhb.dev/afakt/internal/modules/agents/afaktserver"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/github"
 	githubserver "go.tbhb.dev/afakt/internal/modules/github/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/models"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	projectsserver "go.tbhb.dev/afakt/internal/modules/projects/afaktserver"
 	secretsactions "go.tbhb.dev/afakt/internal/modules/secrets/actions"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
@@ -73,6 +78,8 @@ type moduleHooks struct {
 	runners     []runnerFunc
 	linkStreams []string
 	linkWatches []string //exhaustruct:optional
+	// apiLimits has the API routes whose bodies can be over the usual limit.
+	apiLimits map[string]int64 //exhaustruct:optional
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -90,6 +97,7 @@ func defaultModules() moduleSet {
 			modelsserver.Migrations(),
 			workloadsserver.Migrations(),
 			forgeserver.Migrations(),
+			agentsserver.Migrations(),
 		},
 		register: registerModules,
 	}
@@ -145,7 +153,12 @@ func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 		return nil, moduleHooks{}, err
 	}
 
-	err = registerWorkloads(deps, secretsMod.ForWorkloads(), &hooks)
+	workloadsMod, err := registerWorkloads(deps, secretsMod.ForWorkloads(), &hooks)
+	if err != nil {
+		return nil, moduleHooks{}, err
+	}
+
+	err = registerAgents(deps, modelsMod.Facade(), agentWorkloads{workloadsMod}, &hooks)
 	if err != nil {
 		return nil, moduleHooks{}, err
 	}
@@ -246,6 +259,54 @@ func registerAPIRoutes(
 	return nil
 }
 
+// agentWorkloads is what agents needs of the module of workloads.
+type agentWorkloads struct{ *workloadsserver.Module }
+
+// CreateWorkload refuses a workload with an input, because workloads can't give one to
+// its main process yet. So no launch runs until it can.
+func (a agentWorkloads) CreateWorkload(
+	ctx context.Context, request workloads.CreateWorkloadRequest, input []byte,
+) (workloads.WorkloadRecord, error) {
+	if len(input) > 0 {
+		return workloads.WorkloadRecord{}, agents.ErrWorkloadInputUnsupported
+	}
+
+	return a.Module.CreateWorkload(ctx, request)
+}
+
+// registerAgents wires the module of agents: its routes on the API's socket, and its
+// workflow on the server's worker.
+func registerAgents(
+	deps moduleDeps, profiles models.ProfileManager, work agentWorkloads, hooks *moduleHooks,
+) error {
+	log := deps.log.With("module", "agents")
+
+	module, err := agentsserver.New(agentsserver.Deps{
+		DB: deps.db.For("agents"), Temporal: deps.temporal, TaskQueue: serverQueue,
+		Profiles: profiles, Workloads: work, ProjectID: projects.DefaultID, Log: log,
+	})
+	if err != nil {
+		return fmt.Errorf("build agents module: %w", err)
+	}
+
+	handler, err := agentsapi.New(agentsapi.Deps{Log: log, Launches: module})
+	if err != nil {
+		return fmt.Errorf("build agents routes: %w", err)
+	}
+
+	handler.RegisterHTTP(deps.apiMux)
+	module.RegisterTemporal(deps.registry)
+
+	if hooks.apiLimits == nil {
+		hooks.apiLimits = make(map[string]int64)
+	}
+
+	hooks.apiLimits[agentsapi.SubmitRoute] = agentsapi.MaxLaunch
+	hooks.runners = append(hooks.runners, module.Run)
+
+	return nil
+}
+
 // program holds the shared bus, muxes, health checks, and background runners built
 // by modules.go. The link mux stays separate from its listener so a future TLS
 // listener for remote workers can serve the same mux.
@@ -258,6 +319,7 @@ type program struct {
 	modules     []runnerFunc
 	linkStreams []string
 	linkWatches []string
+	apiLimits   map[string]int64
 }
 
 func build(
@@ -312,5 +374,6 @@ func build(
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
 		linkWatches: hooks.linkWatches,
+		apiLimits:   hooks.apiLimits,
 	}, nil
 }
