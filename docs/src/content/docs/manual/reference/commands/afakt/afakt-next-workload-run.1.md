@@ -64,9 +64,7 @@ When `SIGKILL` ends the client, the workload keeps running. Check `afakt-next wo
 : Set the workload's memory. Give a positive whole number with a `B`, `KiB`, `MiB`, `GiB`, or `TiB` suffix. The default is `6GiB`.
 
 `--disk NAME=SIZE`
-: Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. The disk at `/workspace` is `workspace`. The home folder and `/tmp` are on `scratch`. Give the option once per disk.
-
-  Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB. Each size rounds up to a power of two, starting at 2 GiB. Without the option, `workspace` has 32 GiB and `scratch` has 64 GiB.
+: Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. The disk at `/workspace` is `workspace`. The home folder and `/tmp` are on `scratch`. Give the option once per disk. Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB. Each size rounds up to a power of two, starting at 2 GiB. Without the option, `workspace` has 32 GiB and `scratch` has 64 GiB.
 
   A workload keeps both sizes for all its instances, and you can't change them later. To read them, run `afakt-next workload view ID`. Inside the workload, `df` shows somewhat less than the size, because the file system takes a part.
 
