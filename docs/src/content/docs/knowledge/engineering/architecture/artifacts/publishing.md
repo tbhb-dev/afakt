@@ -38,7 +38,7 @@ afakt's server for the Model Context Protocol (MCP) runs in `afakt-server`, outs
 | Cost in tokens | Only the command | The whole content, once more as output. For a page of 100 KB, that's about 30,000 tokens (estimated) | Only the path |
 | Images and other binary files | Yes | Only as text that's a third longer | Yes |
 | Size | [afakt's limits](model.md#limits) | Whatever the model can write in one answer | afakt's limits |
-| Works without shell commands | No. A list of [allowed commands](../agents/spec/allowed-commands.md) needs an entry for it | Yes | Yes |
+| Works without shell commands | No. Where the hook runs, the harness needs an entry for the command in its [list of allowed commands](../agents/spec/allowed-commands.md) | Yes | Yes |
 | Needs | `af` in the image, and `api.afakt.internal` | The MCP server | The MCP server, and a new request from the server into a running workload |
 | Can fail halfway | The command sees it, and can try again | The harness sees an error of the tool | The call has to wait for the transfer. In trials, Codex and `agy` stopped long calls after 285 and 165 seconds until [their time limit was longer](../agents/spec/rendering.md#tools-from-the-gateway) |
 
