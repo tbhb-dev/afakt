@@ -117,7 +117,7 @@ func TestVariables(t *testing.T) {
 		args   string
 		status int
 		stdout string
-		stderr string // The instance of it.
+		stderr string // The start of it.
 	}{
 		{map[string]string{output: broken}, versionFlag, 0, e2eVersionLine, ""},
 		{map[string]string{output: broken}, versionWord, 0, e2eVersionLine, ""},
