@@ -127,7 +127,13 @@ func TestFolderResultAfterMarker(t *testing.T) {
 
 	var folder workloads.Folder
 
-	folder.Gone, folder.Marker = true, true
+	folder.Marker = true
+
+	if _, decided := folder.Result(); decided {
+		t.Error("decided before the virtual machine is gone")
+	}
+
+	folder.Gone = true
 
 	result, decided := folder.Result()
 	if !decided || result.Reason != workloads.LostReason {
@@ -142,8 +148,8 @@ func TestFolderResultAfterMarker(t *testing.T) {
 	}
 }
 
-// A held start is preparing, then starting at its marker, and running once its
-// start time is known.
+// A held start is preparing, then starting at its marker, running once its start
+// time is known, and ending once it has an exit code.
 func TestFolderEntryPhases(t *testing.T) {
 	t.Parallel()
 
@@ -165,6 +171,12 @@ func TestFolderEntryPhases(t *testing.T) {
 
 	if got := folder.Entry().Phase; got != workloads.PhaseRunning {
 		t.Errorf("with a start time: %q", got)
+	}
+
+	folder.ExitCode = new(3)
+
+	if got := folder.Entry().Phase; got != workloads.PhaseEnding {
+		t.Errorf("with an exit code: %q", got)
 	}
 }
 
