@@ -5,7 +5,8 @@ direction: down
 
 rule: Service outage alarm rule
 service: Service unavailable
-database: Database unavailable
+registry: Image registry unavailable
 
 rule -> service: names
-service -> database: caused by
+rule -> registry: excepts
+service -> registry: caused by
