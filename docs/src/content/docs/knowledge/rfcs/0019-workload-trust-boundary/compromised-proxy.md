@@ -26,7 +26,7 @@ This table comes from a search through the architecture, the RFCs, the requireme
 | 4 | The supervisor copies the bytes of each connection through pipes | Supervision, [macOS](../../engineering/architecture/workloads/macos-vmm.md#connection-to-the-guest), [Windows](../../engineering/architecture/workloads/windows-vmm.md#proxy), VM hardening | **Goes** | A hostile proxy could point a passed socket elsewhere. Now it may connect anywhere |
 | 5 | The proxy on Windows has its own connection type over pipes | Windows | **Goes** | With a network, ordinary sockets have to work there. That's a [trial](steps.md#trials) |
 | 6 | The supervisor encrypts the connection to the server, and the proxy opens the streams in it | [Identity](../../engineering/architecture/workloads/identity.md#certificate-of-a-supervisor), network egress, [VM control API](../../engineering/architecture/workloads/vm-control-api.md#from-the-guest-to-the-server) | **Goes** | Each process has a connection and encrypts it itself |
-| 7 | The supervisor has an identity and a certificate at the server | Identity | **Stays** | It gets the credentials with it. It later shows a [token](../0023-spiffe-identities/tokens-and-routes.md#audiences) as its proof, and the proxy gets its own |
+| 7 | The supervisor has an identity and a certificate at the server | Identity | **Changes** | It gets the credentials with its identity, and shows the server no certificate. In the first version, it shows the worker's claim, and later a [token](../0023-spiffe-identities/tokens-and-routes.md#audiences) for the workload API. The proxy then gets its own tokens |
 | 8 | The supervisor's own requests use a separate interface | Identity | **Changes** | They go over the supervisor-server connection. A flood on the proxy-server connection then can't hold up a credential that somebody takes back |
 | 9 | The server gives a connection no rights beyond its one workload | Identity | **Stays** | A guest that turns the proxy against the server mustn't get to another workload |
 | 10 | The server signs each revision of the rules | [Network policies](../../engineering/architecture/workloads/network-policies.md#rules-for-a-running-workload) | **Goes** | The connection's encryption protects them on the way, and the proxy itself applies them |
@@ -40,7 +40,7 @@ This table comes from a search through the architecture, the RFCs, the requireme
 | 18 | A record is on the disk before a connection opens | Writing audit records, the requirement [`audit-before-connection`](../../../../../requirements/supervisor/audit-before-connection.yaml) | **Stays** | A crash must not lose what a workload sent out |
 | 19 | The supervisor signs a certificate for each name that the proxy decrypts | [Network credentials](../../engineering/architecture/workloads/network-credentials.md#certificates-for-the-proxy) | **Changes** | The supervisor still makes the authority, because its certificate belongs in the boot files. The proxy gets the key and signs |
 | 20 | The authority's certificate lists its names | Network credentials | **Stays** | A mistake then can't decrypt a site that nobody listed, because programs in the guest refuse it |
-| 21 | The launch token goes from the server to the supervisor and on to the proxy | [Agent identity](../../engineering/architecture/agents/identity.md#the-launch-token) | **Stays** | A credential takes the same path. The token says which launch is asking |
+| 21 | The launch token goes from the server to the supervisor and on to the proxy | [Agent identity](../../engineering/architecture/agents/identity.md#the-launch-token) | **Changes** | There's no launch token. The server [finds the launch](../0023-spiffe-identities/tokens-and-routes.md#from-a-token-to-an-agent) in its record of the instance, if there is one |
 | 22 | The server matches each brokered request again | An older RFC-0009, the requirement [`brokered-match-own-record`](../../../../../requirements/server/brokered-match-own-record.yaml) | **Goes** | The proxy matches. The server checks the entry when it gives the value out |
 | 23 | The server looks up the name in an entry and calls the site, after a check of its address | An older RFC-0009 | **Goes** | The proxy does, with the same dialer as for everything else |
 | 24 | The server reads heads that a guest wrote for any site | An older RFC-0009 | **Goes** | That exposure disappears. Model requests stay |
@@ -63,7 +63,7 @@ This table comes from a search through the architecture, the RFCs, the requireme
 | 41 | The proxy removes a guest's credentials from requests to afakt's own names | [Identity](../../engineering/architecture/workloads/identity.md#from-the-workload-to-the-server) | **Stays** | The guest is hostile |
 | 42 | The process that reads a workload's data has no keys and no network | The requirement [`confined-reader`](../../../../../requirements/supervisor/confined-reader.yaml), approved | **Changes** | [New text](#the-new-requirement) |
 
-**In sum, 13 of the 42 defenses go, 17 change, and 12 stay.** The constraints don't have one, because they're facts about other systems.
+**In sum, 13 of the 42 defenses go, 19 change, and 10 stay.** The constraints don't have one, because they're facts about other systems.
 
 ## The new requirement
 

@@ -65,7 +65,7 @@ The diagrams of these pages change with them.
 | [Audited actions](../../engineering/architecture/audit/actions.md) | A grant, once for each version of a secret | Each time that the server gives a value out |
 | [Secrets: exposure](../../engineering/architecture/secrets/exposure.md) | A worker's host has no value | It has the values of entries, in the memory of the proxy |
 | [Secrets: access](../../engineering/architecture/secrets/access.md) and [rotation](../../engineering/architecture/secrets/rotation.md) | Nothing about a value outside the server | The server sends a new version, or its end, to each instance that has the old one |
-| [Agent identity](../../engineering/architecture/agents/identity.md) | The proxy could misuse the launch token | The token takes the path of a credential. The sentence goes |
+| [Agent identity](../../engineering/architecture/agents/identity.md) | The proxy could misuse the launch token | There's no launch token. The server [finds the launch](../0023-spiffe-identities/tokens-and-routes.md#from-a-token-to-an-agent) in its record of the instance, if there is one. The sentence goes |
 
 ## Security records
 
