@@ -36,12 +36,12 @@ func byServer(fields map[string]string) stored {
 	return stored{Project: "", Actor: string(history.Server), Fields: fields}
 }
 
-func checkConnection(t *testing.T, env world) {
+func checkProvider(t *testing.T, env world) {
 	t.Helper()
 
-	save := func(kind, address string) (forge.Connection, error) {
-		return env.first.connections.Save(t.Context(),
-			forge.Connection{ID: "", Kind: kind, Address: address})
+	save := func(kind, address string) (forge.Provider, error) {
+		return env.first.providers.Save(t.Context(),
+			forge.Provider{ID: "", Kind: kind, Address: address})
 	}
 
 	saved, err := save(forgeKind, "HTTPS://Forge.Test:443/")
@@ -52,9 +52,9 @@ func checkConnection(t *testing.T, env world) {
 	}
 
 	env.first.wantRows(t, "1 0 0 0 1 1")
-	env.first.wantRevision(t, forge.ConnectionKind, saved.ID, 1,
+	env.first.wantRevision(t, forge.ProviderKind, saved.ID, 1,
 		byServer(map[string]string{"kind": forgeKind, "address": forgeAddress}))
-	env.first.wantEvents(t, "", forge.ConnectionKind, saved.ID, "1")
+	env.first.wantEvents(t, "", forge.ProviderKind, saved.ID, "1")
 
 	again, err := save(forgeKind, forgeAddress)
 	must(t, err)
@@ -72,29 +72,29 @@ func checkConnection(t *testing.T, env world) {
 	env.first.wantRows(t, "1 0 0 0 1 1")
 }
 
-// times reads when an installation's record was made and last changed, and its
+// times reads when a connection's record was made and last changed, and its
 // revision.
 func (s server) times(test reporter) string {
 	test.Helper()
 
 	return s.text(test, `SELECT revision || ' ' || created_at || ' ' || updated_at
-		FROM forge_installations`)
+		FROM forge_connections`)
 }
 
-func checkInstallation(t *testing.T, env world) {
+func checkConnection(t *testing.T, env world) {
 	t.Helper()
 
-	connection, saved := env.first.installed(t, forgeAddress, "1", forge.InstallationActive)
+	provider, saved := env.first.saveConnection(t, forgeAddress, "1", forge.ConnectionActive)
 	env.first.wantRows(t, "1 1 0 0 2 2")
-	env.first.wantRevision(t, forge.InstallationKind, saved.ID, 1, byServer(map[string]string{
-		"forgeConnectionID": connection.ID, "externalID": "1",
-		fieldAccount: accountName, fieldState: string(forge.InstallationActive),
+	env.first.wantRevision(t, forge.ConnectionKind, saved.ID, 1, byServer(map[string]string{
+		"forgeProviderID": provider.ID, "externalID": "1",
+		fieldAccount: accountName, fieldState: string(forge.ConnectionActive),
 	}))
-	env.first.wantEvents(t, "", forge.InstallationKind, saved.ID, "1")
+	env.first.wantEvents(t, "", forge.ConnectionKind, saved.ID, "1")
 
-	save := func(installation forge.Installation) forge.Installation {
-		installation.ID = ""
-		got, err := env.first.installations.Save(t.Context(), installation)
+	save := func(connection forge.Connection) forge.Connection {
+		connection.ID = ""
+		got, err := env.first.connections.Save(t.Context(), connection)
 		must(t, err)
 
 		return got
@@ -113,13 +113,13 @@ func checkInstallation(t *testing.T, env world) {
 
 	checkChanges(t, env, saved, save)
 	env.first.wantRows(t, "1 1 0 0 5 5")
-	env.first.wantEvents(t, "", forge.InstallationKind, saved.ID, "4")
+	env.first.wantEvents(t, "", forge.ConnectionKind, saved.ID, "4")
 
-	for _, unknown := range []string{"", typeid.New("forge_connection", time.Now(), idbytes.New())} {
+	for _, unknown := range []string{"", typeid.New("forge_provider", time.Now(), idbytes.New())} {
 		wanted := saved
-		wanted.ID, wanted.ConnectionID = "", unknown
-		_, err := env.first.installations.Save(t.Context(), wanted)
-		wantError(t, err, forge.ErrConnectionUnknown)
+		wanted.ID, wanted.ProviderID = "", unknown
+		_, err := env.first.connections.Save(t.Context(), wanted)
+		wantError(t, err, forge.ErrProviderUnknown)
 	}
 
 	env.first.wantRows(t, "1 1 0 0 5 5")
@@ -128,22 +128,22 @@ func checkInstallation(t *testing.T, env world) {
 // secondRevision is that of the first change to a record.
 const secondRevision = 2
 
-// checkChanges saves another name and state of an installation, one after the
+// checkChanges saves another name and state of a connection, one after the
 // other, and reads the revision of each.
 func checkChanges(
-	t *testing.T, env world, saved forge.Installation,
-	save func(forge.Installation) forge.Installation,
+	t *testing.T, env world, saved forge.Connection,
+	save func(forge.Connection) forge.Connection,
 ) {
 	t.Helper()
 
 	for index, change := range []struct {
 		account string
-		state   forge.InstallationState
+		state   forge.ConnectionState
 		fields  map[string]string
 	}{
-		{renamed, forge.InstallationActive, map[string]string{fieldAccount: renamed}},
-		{renamed, forge.InstallationRemoved, map[string]string{fieldState: "removed"}},
-		{accountName, forge.InstallationActive, map[string]string{
+		{renamed, forge.ConnectionActive, map[string]string{fieldAccount: renamed}},
+		{renamed, forge.ConnectionRemoved, map[string]string{fieldState: "removed"}},
+		{accountName, forge.ConnectionActive, map[string]string{
 			fieldAccount: accountName, fieldState: "active",
 		}},
 	} {
@@ -156,7 +156,7 @@ func checkChanges(
 
 		env.first.wantRevision(
 			t,
-			forge.InstallationKind,
+			forge.ConnectionKind,
 			saved.ID,
 			index+secondRevision,
 			byServer(change.fields),
@@ -181,75 +181,75 @@ const rounds = 10
 func checkSavesAtOnce(t *testing.T, env world) {
 	t.Helper()
 
-	connection, _ := env.first.installed(t, forgeAddress, "0a", forge.InstallationActive)
+	provider, _ := env.first.saveConnection(t, forgeAddress, "0a", forge.ConnectionActive)
 
 	for round := range rounds {
-		wanted := forge.Installation{
-			ID: "", ConnectionID: connection.ID, ExternalID: external(round),
-			Account: accountName, State: forge.InstallationActive,
+		wanted := forge.Connection{
+			ID: "", ProviderID: provider.ID, ExternalID: external(round),
+			Account: accountName, State: forge.ConnectionActive,
 		}
 
 		var (
-			saved    [2]forge.Installation
+			saved    [2]forge.Connection
 			failures [2]error
 		)
 
 		env.atOnce(func(index int, one server) {
-			saved[index], failures[index] = one.installations.Save(t.Context(), wanted)
+			saved[index], failures[index] = one.connections.Save(t.Context(), wanted)
 		})
 		must(t, failures[0])
 		must(t, failures[1])
 
 		if saved[0] != saved[1] {
-			t.Fatalf("two saves of one installation: %+v and %+v", saved[0], saved[1])
+			t.Fatalf("two saves of one connection: %+v and %+v", saved[0], saved[1])
 		}
 
-		wanted.State = forge.InstallationRemoved
+		wanted.State = forge.ConnectionRemoved
 
 		env.atOnce(func(index int, one server) {
-			saved[index], failures[index] = one.installations.Save(t.Context(), wanted)
+			saved[index], failures[index] = one.connections.Save(t.Context(), wanted)
 		})
 		must(t, failures[0])
 		must(t, failures[1])
-		env.first.wantEvents(t, "", forge.InstallationKind, saved[0].ID, "2")
+		env.first.wantEvents(t, "", forge.ConnectionKind, saved[0].ID, "2")
 	}
 
-	// The connection, the first installation, and two revisions of each other one.
+	// The provider, the first connection, and two revisions of each other one.
 	env.first.wantRows(t, "1 11 0 0 22 22")
 }
 
 func checkRefusedSaves(t *testing.T, env world) {
 	t.Helper()
 
-	allow := env.first.refuseEvents(t, env.postgres, forge.ConnectionKind)
-	_, err := env.first.connections.Save(t.Context(),
-		forge.Connection{ID: "", Kind: forgeKind, Address: forgeAddress})
+	allow := env.first.refuseEvents(t, env.postgres, forge.ProviderKind)
+	_, err := env.first.providers.Save(t.Context(),
+		forge.Provider{ID: "", Kind: forgeKind, Address: forgeAddress})
 	wantText(t, err, "no outbox today")
 	env.first.wantRows(t, "0 0 0 0 0 0")
 	allow()
 
-	connection, err := env.first.connections.Save(t.Context(),
-		forge.Connection{ID: "", Kind: forgeKind, Address: forgeAddress})
+	provider, err := env.first.providers.Save(t.Context(),
+		forge.Provider{ID: "", Kind: forgeKind, Address: forgeAddress})
 	must(t, err)
 
-	wanted := forge.Installation{
-		ID: "", ConnectionID: connection.ID, ExternalID: "1",
-		Account: accountName, State: forge.InstallationActive,
+	wanted := forge.Connection{
+		ID: "", ProviderID: provider.ID, ExternalID: "1",
+		Account: accountName, State: forge.ConnectionActive,
 	}
-	allow = env.first.refuseEvents(t, env.postgres, forge.InstallationKind)
-	_, err = env.first.installations.Save(t.Context(), wanted)
+	allow = env.first.refuseEvents(t, env.postgres, forge.ConnectionKind)
+	_, err = env.first.connections.Save(t.Context(), wanted)
 	wantText(t, err, "no outbox today")
 	env.first.wantRows(t, "1 0 0 0 1 1")
 	allow()
 
-	_, err = env.first.installations.Save(t.Context(), wanted)
+	_, err = env.first.connections.Save(t.Context(), wanted)
 	must(t, err)
 
 	before := env.first.times(t)
-	allow = env.first.refuseEvents(t, env.postgres, forge.InstallationKind)
+	allow = env.first.refuseEvents(t, env.postgres, forge.ConnectionKind)
 
-	wanted.State = forge.InstallationRemoved
-	_, err = env.first.installations.Save(t.Context(), wanted)
+	wanted.State = forge.ConnectionRemoved
+	_, err = env.first.connections.Save(t.Context(), wanted)
 	wantText(t, err, "no outbox today")
 	env.first.wantRows(t, "1 1 0 0 2 2")
 

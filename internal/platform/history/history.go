@@ -15,7 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-// Kind is the kind of a record, as in the API, such as "forge-connection".
+// Kind is the kind of a record, as in the API, such as "forge-provider".
 type Kind string
 
 // Project is the kind of a project.

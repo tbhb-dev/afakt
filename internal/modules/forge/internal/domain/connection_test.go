@@ -12,40 +12,92 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/forge/internal/domain"
 )
 
-// wantField checks that a refusal names the field.
-func wantField(t *testing.T, err error, field string) {
-	t.Helper()
-
-	if !errors.Is(err, forge.ErrInvalid) || !strings.HasSuffix(err.Error(), ": "+field) {
-		t.Errorf("got %v, want the field %q", err, field)
-	}
-}
+// suffix is an ID without its prefix, and the rest are fields that refusals name.
+const (
+	suffix          = "01kc000000e008000000000001"
+	fieldConnection = "connection's external ID"
+	fieldAccount    = "account"
+	fieldAddress    = "address"
+)
 
 func TestNormalizeConnection(t *testing.T) {
 	t.Parallel()
 
-	valid := forge.Connection{ID: "", Kind: "forge-2", Address: "https://Forge.test:443/"}
-
-	got, err := domain.NormalizeConnection(valid)
-	if err != nil || got != (forge.Connection{ID: "", Kind: "forge-2", Address: forgeAddress}) {
-		t.Fatalf("NormalizeConnection() = %+v, %v", got, err)
+	valid := forge.Connection{
+		ID: "", ProviderID: suffix, ExternalID: "0a", Account: "Owner",
+		State: forge.ConnectionActive,
 	}
+	want := valid
+	want.ProviderID = "forge_provider_" + suffix
 
-	for field, change := range map[string]func(*forge.Connection){
-		"connection ID": func(c *forge.Connection) { c.ID = "forge_connection_x" },
-		"forge kind":    func(c *forge.Connection) { c.Kind = "Forge" },
-		"forge address": func(c *forge.Connection) { c.Address = plainAddress },
+	for _, state := range []forge.ConnectionState{
+		forge.ConnectionActive, forge.ConnectionRemoved,
 	} {
-		wrong := valid
-		change(&wrong)
+		valid.State, want.State = state, state
 
-		_, err = domain.NormalizeConnection(wrong)
-		wantField(t, err, field)
+		got, err := domain.NormalizeConnection(valid)
+		if err != nil || got != want {
+			t.Errorf("NormalizeConnection() = %+v, %v, want %+v", got, err, want)
+		}
 	}
 
-	long := valid
-	long.Kind = strings.Repeat("k", 64)
+	unknown := valid
+	unknown.ProviderID = "forge_connection_" + suffix
 
-	_, err = domain.NormalizeConnection(long)
-	wantField(t, err, "forge kind")
+	_, err := domain.NormalizeConnection(unknown)
+	if !errors.Is(err, forge.ErrProviderUnknown) {
+		t.Errorf("got %v, want %v", err, forge.ErrProviderUnknown)
+	}
+
+	type change = func(i *forge.Connection, value string)
+
+	identifier := func(i *forge.Connection, v string) { i.ID = v }
+	external := func(i *forge.Connection, v string) { i.ExternalID = v }
+	account := func(i *forge.Connection, v string) { i.Account = v }
+	state := func(i *forge.Connection, v string) { i.State = forge.ConnectionState(v) }
+
+	for _, wrong := range []struct {
+		field, value string
+		set          change
+	}{
+		{"connection ID", "forge_connection_x", identifier},
+		{fieldConnection, "", external},
+		{fieldConnection, "01", external},
+		{fieldConnection, "a/b", external},
+		{fieldConnection, "a\tb", external},
+		{fieldConnection, "é", external},
+		{fieldConnection, strings.Repeat("1", 65), external},
+		{fieldAccount, "", account},
+		{fieldAccount, strings.Repeat("n", 256), account},
+		{fieldAccount, "a\x7fb", account},
+		{fieldAccount, "a\xffb", account},
+		{"state", "", state},
+		{"state", "suspended", state},
+	} {
+		connection := valid
+		wrong.set(&connection, wrong.value)
+
+		_, err = domain.NormalizeConnection(connection)
+		wantField(t, err, wrong.field)
+	}
+}
+
+func TestCheckConnection(t *testing.T) {
+	t.Parallel()
+
+	var connection forge.Connection
+
+	connection.State = forge.ConnectionActive
+
+	err := domain.CheckConnection(connection)
+	if err != nil {
+		t.Errorf("an active connection: %v", err)
+	}
+
+	connection.State = forge.ConnectionRemoved
+
+	err = domain.CheckConnection(connection)
+	if !errors.Is(err, forge.ErrConnectionRemoved) {
+		t.Errorf("a removed connection: %v", err)
+	}
 }
