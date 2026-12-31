@@ -62,7 +62,7 @@ func NewJoins(store JoinStore, now func() time.Time) *Joins {
 }
 
 // CreateToken makes a token that ends after [workloads.WorkerTokenLifetime]. The
-// caller signs its join token with a [workloads.TokenSigner].
+// caller signs its join token.
 func (j *Joins) CreateToken(ctx context.Context) (workloads.WorkerToken, error) {
 	var token workloads.WorkerToken
 

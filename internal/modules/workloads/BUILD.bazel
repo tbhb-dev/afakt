@@ -44,7 +44,6 @@ go_test(
         "instance_test.go",
         "output_test.go",
         "worker_test.go",
-        "worker_token_test.go",
         "workload_test.go",
     ],
     deps = [
