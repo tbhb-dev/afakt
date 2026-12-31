@@ -241,7 +241,7 @@ func readInvitation(pasted workloads.CredentialToken) (invitation, error) {
 
 	read := invitation{
 		address: text.Address, domain: text.TrustDomain,
-		token: spiffe.NewSecret(text.JoinToken.Reveal()),
+		token:   spiffe.NewSecret(text.JoinToken.Reveal()),
 		tokenID: spiffe.ID{}, bundle: spiffe.Bundle{}, bundleText: text.TrustBundle,
 	}
 

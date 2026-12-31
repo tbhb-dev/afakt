@@ -189,6 +189,8 @@ type stand struct {
 	sequence uint64
 	secrets  []string // What the server has received that no text may have.
 	conns    []net.Conn
+	// ends has a channel for each client's address, which closes with its connection.
+	ends map[string]chan struct{}
 }
 
 // must panics at an error of writing an answer, which ends that request.
@@ -251,6 +253,7 @@ func newStand(t *testing.T) *stand {
 		sequence: 1,
 		secrets:  nil,
 		conns:    nil,
+		ends:     map[string]chan struct{}{},
 	}
 }
 
@@ -275,6 +278,38 @@ func (k kept) Accept() (net.Conn, error) {
 	}
 
 	return conn, err
+}
+
+// follow keeps track of which connections have ended.
+func (s *stand) follow(conn net.Conn, state http.ConnState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	address := conn.RemoteAddr().String()
+
+	if state == http.StateNew {
+		s.ends[address] = make(chan struct{})
+	}
+
+	if state == http.StateClosed {
+		close(s.ends[address])
+	}
+}
+
+// gone waits for the end of the connection from an address, well before the
+// client would close it for being idle.
+func (s *stand) gone(address string) {
+	s.t.Helper()
+
+	s.mu.Lock()
+	ended := s.ends[address]
+	s.mu.Unlock()
+
+	select {
+	case <-ended:
+	case <-time.After(30 * time.Second):
+		s.t.Error("the connection stays")
+	}
 }
 
 // cut closes every connection without a word of TLS.
@@ -350,6 +385,7 @@ func start(t *testing.T) *stand {
 	}
 	server.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, slog.LevelError)
 	server.ReadHeaderTimeout = time.Minute
+	server.ConnState = made.follow
 
 	go func() { _ = server.ServeTLS(kept{listener, made}, "", "") }()
 

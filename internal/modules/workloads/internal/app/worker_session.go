@@ -108,8 +108,10 @@ func (s *Session) URL() string { return s.address }
 
 // Run keeps the certificate current until ctx ends, and then returns nil. It
 // returns why the session has ended before that: [workloads.ErrRemoved], or
-// [ErrNoServer] after the worker left.
+// [ErrNoServer] after the worker left. At its end, it closes the kept connection.
 func (s *Session) Run(ctx context.Context) error {
+	defer s.hangUp()
+
 	for {
 		// A failure is in the log, and the session tries again.
 		_, _ = s.current(ctx)
@@ -158,6 +160,26 @@ func (s *Session) heed(ctx context.Context, used *connection, err error) {
 		s.end(ctx, workloads.ErrRemoved)
 	case errors.Is(err, ErrCertificateRefused) && s.present == used:
 		s.refused = true
+	}
+}
+
+// hangUp closes the kept connection. A request that's open on it finishes.
+//
+// The HTTP/2 transport lets go of a request that was given up only a moment after
+// the request has returned, and keeps its connection until then. So hangUp closes
+// once more after that moment.
+func (s *Session) hangUp() {
+	s.closePresent()
+	time.Sleep(lookAgain)
+	s.closePresent()
+}
+
+func (s *Session) closePresent() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.present != nil {
+		s.present.link.Close()
 	}
 }
 

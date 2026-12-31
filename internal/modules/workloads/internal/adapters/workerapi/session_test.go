@@ -264,6 +264,93 @@ func running(ctx context.Context, session *app.Session) <-chan error {
 	return ended
 }
 
+// connected is a worker whose session has a connection to the server.
+type connected struct {
+	server   *stand
+	computer *home
+	session  *app.Session
+	cancel   context.CancelFunc // Ends the context of Run.
+}
+
+func contextEnds(_ *testing.T, worker connected) { worker.cancel() }
+
+func contextEndsAfterAFailedRenewal(t *testing.T, worker connected) {
+	t.Helper()
+
+	worker.server.fail(renewPath, answers(http.StatusInternalServerError, "Internal"))
+	worker.server.sleep(afterRenewal)
+	mustReport(t, worker.session)
+	worker.cancel()
+}
+
+func contextEndsDuringARenewal(t *testing.T, worker connected) {
+	t.Helper()
+
+	arrived, release := make(chan struct{}, 1), make(chan struct{})
+
+	t.Cleanup(func() { close(release) })
+	worker.server.fail(renewPath, held(arrived, release))
+	worker.server.sleep(afterRenewal)
+
+	go func() {
+		<-arrived
+		worker.cancel()
+	}()
+}
+
+func workerIsRemoved(_ *testing.T, worker connected) {
+	worker.server.remove()
+	worker.server.sleep(afterRenewal)
+}
+
+func workerHasLeft(t *testing.T, worker connected) {
+	t.Helper()
+
+	err := app.NewJoiner(worker.computer.member(worker.server)).Leave(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	worker.server.sleep(afterRenewal)
+}
+
+// However Run ends, it closes the connection that the session kept.
+func TestRunClosesTheConnection(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		// ends makes Run return, by itself or with the worker's cancel.
+		ends func(t *testing.T, worker connected)
+		want error
+	}{
+		"its context ends":                        {contextEnds, nil},
+		"its context ends after a failed renewal": {contextEndsAfterAFailedRenewal, nil},
+		"its context ends during a renewal":       {contextEndsDuringARenewal, nil},
+		"the worker is removed":                   {workerIsRemoved, workloads.ErrRemoved},
+		"the worker has left":                     {workerHasLeft, app.ErrNoServer},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server := start(t)
+			computer, session := working(t, server)
+			kept := server.last(reportPath).connection
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			test.ends(t, connected{server, computer, session, cancel})
+
+			err := ran(t, running(ctx, session))
+			if !errors.Is(err, test.want) {
+				t.Fatal("Run returned", err)
+			}
+
+			server.gone(kept)
+		})
+	}
+}
+
 // sendsNothingMore checks a session whose worker is removed: Run has said so,
 // no request arrives, and the worker's file stays.
 func sendsNothingMore(t *testing.T, server *stand, computer *home, session *app.Session) {
