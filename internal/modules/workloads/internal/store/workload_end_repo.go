@@ -11,13 +11,15 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
 // SaveInstance writes a locked instance with its output streams, and raises its
 // revision. What a caller asked for when the instance began never changes, and
-// neither does how far a stream is stored.
+// neither does how far a stream is stored. An instance that has ended can only be
+// saved inside [Store.InTx], which then cuts its open requests.
 func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord) error {
 	key, keyErr := s.db.ID("workload_instance", instance.ID)
 	worker, workerErr := s.db.OptionalID("worker", instance.WorkerID)
@@ -30,6 +32,15 @@ func (s *Store) SaveInstance(ctx context.Context, instance domain.InstanceRecord
 	var grace sql.NullInt64
 	if instance.Grace != nil {
 		grace = sql.NullInt64{Int64: int64(*instance.Grace), Valid: true}
+	}
+
+	// Every end is written here, so no caller has to remember its requests. The
+	// note comes first: without a transaction that cuts, nothing is written.
+	if instance.State == workloads.InstanceEnded {
+		err = app.NoteEnd(ctx, instance.ID)
+		if err != nil {
+			return errors.Join(err)
+		}
 	}
 
 	const update = `UPDATE workload_instances SET state=$2, worker_id=$3, reservation_no=$4,

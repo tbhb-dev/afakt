@@ -15,7 +15,6 @@ require (
 	github.com/containerd/containerd/v2 v2.3.9
 	github.com/containerd/errdefs v1.0.0
 	github.com/creack/pty v1.1.24
-	github.com/danieljoos/wincred v1.2.3
 	github.com/distribution/reference v0.6.0
 	github.com/erofs/go-erofs v0.3.2
 	github.com/failsafe-go/failsafe-go v0.9.8
