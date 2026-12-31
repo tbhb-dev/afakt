@@ -580,8 +580,9 @@ jobs:
           //cmd/afakt-worker-next:afakt-worker-next_test
           //internal/modules/workloads/internal/adapters/workeridentity:workeridentity_test
           //internal/platform/testutil/cli:all //cmd/afakt-next:ownworker_test
-          ${{ runner.os == 'macOS' && '//cmd/afakt-next:afakt-next_test' || '' }}
+          //cmd/afakt-next:afakt-next_test
           ${{ runner.os == 'macOS' && '//test/integration/api:api_test' || '' }}
+          ${{ runner.os == 'Windows' && '//cmd/afakt-server-next:afakt-server-next_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           //internal/adapter/outbound/installation:installation_test

@@ -52,7 +52,6 @@ func comparableSentinels() []sentinel {
 			workloads.ErrFilesLeft,
 			"workload stopped, but not all its files were deleted",
 		},
-		{workloads.ErrNotStarted, "the main process didn't start"},
 		{
 			workloads.ErrManaged,
 			"it's a workload from the server, so " +

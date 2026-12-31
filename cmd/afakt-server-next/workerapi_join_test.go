@@ -11,11 +11,11 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/workloadstest"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/sdk/go/workers"
 	people "go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -31,10 +31,7 @@ const (
 func joinByCommand(t *testing.T, member *workerProgram, pasted, name string) (int, string) {
 	t.Helper()
 
-	path, err := filepath.Abs(os.Getenv("AFAKT_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := testutil.Binary(t, os.Getenv("AFAKT_NEXT_TEST_BIN"))
 
 	command := new(exec.Cmd)
 	command.Path, command.Env = path, []string{"SystemRoot=" + os.Getenv("SystemRoot")}
@@ -46,7 +43,7 @@ func joinByCommand(t *testing.T, member *workerProgram, pasted, name string) (in
 
 	command.Stdin, command.Stderr = strings.NewReader(pasted), &stderr
 
-	err = command.Run()
+	err := command.Run()
 
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {

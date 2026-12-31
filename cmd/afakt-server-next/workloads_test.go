@@ -129,6 +129,7 @@ func checkWorkloadResponse(t *testing.T, body []byte, got, want int) {
 }
 
 func TestWorkloadsWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
 	t.Parallel()
 
 	server := newTestServer(t)

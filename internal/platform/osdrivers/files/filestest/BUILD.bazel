@@ -10,6 +10,7 @@ go_library(
     name = "filestest",
     testonly = True,
     srcs = [
+        "filestest.go",
         "filestest_unix.go",
         "filestest_windows.go",
     ],

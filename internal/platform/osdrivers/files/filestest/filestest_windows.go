@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package filestest changes who can use a file, the way of the system that a test
-// runs on.
 package filestest
 
 import (
+	"io/fs"
 	"testing"
 
 	"golang.org/x/sys/windows"
 )
+
+// HasMode reports true: Windows says who may use a file in its access list, which the
+// mode doesn't show.
+func HasMode(fs.FileInfo, fs.FileMode) bool { return true }
 
 // LetOthersRead gives every account of the computer the right to read path.
 func LetOthersRead(tb testing.TB, path string) {

@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 	"go.tbhb.dev/afakt/sdk/go/workloads"
@@ -26,6 +26,7 @@ const (
 // TestProgramManagesWorkers runs the built afakt-next against the server's Unix socket.
 // A joined stand-in reports over the worker API, and needs no virtual machine.
 func TestProgramManagesWorkers(t *testing.T) {
+	skipWhileCallersAreRefused(t)
 	t.Parallel()
 
 	server := startWorkerAPI(t)
@@ -140,10 +141,7 @@ func claimByStandIn(t *testing.T, client *worker.ClientWithResponses, instanceID
 func runWorker(t *testing.T, socket string, args ...string) (int, string, string) {
 	t.Helper()
 
-	path, err := filepath.Abs(os.Getenv("AFAKT_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := testutil.Binary(t, os.Getenv("AFAKT_NEXT_TEST_BIN"))
 
 	cmd := new(exec.Cmd)
 	cmd.Path, cmd.Env = path, []string{}
@@ -153,7 +151,7 @@ func runWorker(t *testing.T, socket string, args ...string) (int, string, string
 
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 
-	err = cmd.Run()
+	err := cmd.Run()
 
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {

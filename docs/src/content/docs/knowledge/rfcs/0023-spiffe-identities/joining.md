@@ -6,6 +6,15 @@ x-afakt-id: 01mb478zgjfzcr5vq2n68fkwbm
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T20:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T20:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security, cli]
 sidebar: {label: Joining a worker, order: 2}
@@ -31,7 +40,7 @@ Later, an administrator can do the same on the web UI's page for workers.
 | Command | Does |
 | --- | --- |
 | `afakt worker token create` | Creates a token, and prints the command for the worker |
-| `afakt worker token list` | Shows each token with its ID, who created it, when it ends, and which worker used it. Never the token itself |
+| `afakt worker token list` | Shows each token with its ID, when it ends, and which worker used it. Never the token itself. It doesn't show a creator until people can sign in |
 | `afakt worker token delete ID` | Ends a token that nobody has used |
 
 The routes are in the REST API, in the group `workers`: `POST` and `GET /api/v1/worker-tokens`, and `DELETE /api/v1/worker-tokens/{id}`. Only the answer to the `POST` has the string.
@@ -107,7 +116,7 @@ The [worker API](tokens-and-routes.md#worker-api) uses Transport Layer Security 
 
 1. **First, the worker makes two keys.** One is for the certificate and stays in memory. A certificate request has its public half. The other is the lasting key, which the worker stores in the keychain before it sends anything. If that fails, the join ends here, and the token still works. A worker that has a lasting key already uses that one again.
 2. **Then it connects, and checks the server.** The server's certificate has to come from the bundle in the string, and to have the ID `spiffe://prod.example.com/server`. **A certificate of the trust domain isn't enough,** because each worker and each workload has one too. In a [trial](changes-and-plan.md#trial-results), a worker's certificate passed the weaker check. The worker sends the token only after this check.
-3. **`POST /v1/join` follows,** with the token in the `Authorization` header. Its body has the certificate request, the public half of the lasting key, a [statement](#the-signed-statement) signed with that key, and the worker's name.
+3. **`POST /v1/join` follows,** with the token in the `Authorization` header. Its body has the certificate request, the public half of the lasting key, a [statement](#the-signed-statement) signed with that key, and the worker's name. It also has the worker's version of afakt, and in `labels` its operating system, architecture, and hypervisor, because the server's record of a worker needs them.
 4. **The server uses the token up and creates the `Worker`,** in one transaction. It makes the worker's ID itself. After the transaction, it signs the certificate, and answers 201 with the `Worker`, an X.509-SVID for `spiffe://prod.example.com/worker/ID`, and the current trust bundle.
 5. **The worker connects again with its certificate** and sends `GET /v1/whoami`. The answer is the `Worker`, which completes the join.
 
@@ -145,7 +154,7 @@ For this, the worker connects without a certificate of its own, and checks the s
 | `iss` and `sub` | `spiffe://prod.example.com/worker/ID` |
 | `aud` | `spiffe://prod.example.com/service/worker-api` |
 | `exp` | Ten minutes from now, by the worker's clock |
-| `csr_sha256` | The SHA-256 of the certificate request in the same HTTP request |
+| `csr_sha256` | The SHA-256 of the text in the field `certificateRequest` of the same HTTP request, in base64url without padding. That's the field's text after JSON decoding, and nothing parses or encodes it again |
 
 The server finds the worker by `sub`, and checks the signature with the public key from the join.
 
@@ -169,7 +178,11 @@ It's a key for signatures (ECDSA with P-256), and it doesn't end by itself. The 
 | Linux without one, or a container | A file that only the worker's user can read (mode `0600`), in the worker's own folder. In a container, the folder is on a volume |
 | Any system, with `--key-in-file` or `AFAKT_NEXT_WORKER_KEY_IN_FILE=true` | The same file. On Windows, its access list lets only the worker's account, SYSTEM, and Administrators use it. A logon over SSH on Windows has no Credential Manager, so a worker that somebody starts that way needs this |
 
-**The file is for a worker without a keychain, or a person who chooses it.** RFC-0004 [encrypts the server's secrets](../0004-server-on-kubernetes/workers.md#a-store-for-secrets) in its database, with a key in a mounted file. A worker has no database, and only this one secret. Encrypting it with a second file beside it wouldn't keep anybody out who can read both. With `AFAKT_SECRET_KEY_FILE`, the worker does it anyway, because systemd can [seal that key to the machine](../../engineering/architecture/secrets/stores.md#linux-server). A copy of the disk is then useless elsewhere.
+**In the first version, Linux with a desktop uses the file too,** with mode `0600`. The Secret Service comes later.
+
+**The worker's item in a store has a name outside `afakt/`,** because the server's recovery deletes items there that it doesn't know.
+
+**After the first version, the file is only for a worker without a keychain, or a person who chooses it.** RFC-0004 [encrypts the server's secrets](../0004-server-on-kubernetes/workers.md#a-store-for-secrets) in its database, with a key in a mounted file. A worker has no database, and only this one secret. Encrypting it with a second file beside it wouldn't keep anybody out who can read both. With `AFAKT_SECRET_KEY_FILE`, the worker does it anyway, because systemd can [seal that key to the machine](../../engineering/architecture/secrets/stores.md#linux-server). A copy of the disk is then useless elsewhere.
 
 **The worker never picks another place by itself,** and a keychain that doesn't answer makes the join fail.
 

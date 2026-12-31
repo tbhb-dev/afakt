@@ -6,6 +6,15 @@ x-afakt-id: 01mb43qha0f9z8xsb7gdm293f4
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T20:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T20:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security, go]
 sidebar: {label: Changes and plan, order: 7}
@@ -54,7 +63,7 @@ Each step replaces the old way in one change, and removes its code, tests, and p
 | [C5](../../engineering/security/controls/one-connection-per-boot.md) | The guest checks the host's certificate, and shows none |
 | [`control-key`](../../../../../requirements/supervisor/control-key.yaml) and [C7](../../engineering/security/controls/control-key.md) | Nothing. The control socket keeps its key |
 
-The threat model has [14 new requirements](threat-model.md#requirements). New pages under `engineering/faults/` cover a worker token that somebody else has used, two workers with one key, a certificate that isn't on the server's list, and a worker that can't check its server anymore. Five more cover a supervisor that has renewed for 24 hours without its worker, a clock that the server refuses, a join that broke off, a signing that fails after the join's transaction, and a `reissue` that fails after a restart.
+The threat model has [14 new requirements](threat-model.md#requirements). New pages under `engineering/faults/` cover a worker token that somebody else has used, two workers with one key, a certificate that isn't on the server's list, and a worker that can't check its server anymore. Five more cover a supervisor that has renewed for 24 hours without its worker, a clock that the server refuses, a join that broke off, a signing that fails after the join's transaction, and a `reissue` that fails after a long outage.
 
 The page for each new route in `manual/reference/api` comes with the step that builds the route.
 
@@ -80,12 +89,14 @@ Step 1 can start beside [RFC-0019's first version](../0019-workload-trust-bounda
 | Step | Contains | Replaces | Done when |
 | --- | --- | --- | --- |
 | **1. A worker joins** | The authority, the token key, [each check](threat-model.md#each-pair) with its test, the worker API at its own address, worker tokens, the question, the join, renewal, the lasting key, and the records | The worker's ID in reports and claims, and `link.sock` for workers | A worker on a second computer joins with the pasted command and takes a workload. It goes on after three hours of sleep. A removed one fails with its next request |
-| **2. A supervisor has a token** | The workload API at its own address, both addresses and the token with a claim, renewal, and `reissue` | The worker's ID and claim in the address of the credentials | Workloads on a second computer can have `credentials`. An ended instance gets nothing. After a restart of the server, a supervisor has a new token within 10 seconds of its first request |
+| **2. A supervisor has a token** | The workload API at its own address, both addresses and the token with a claim, renewal, and `reissue` | The worker's ID and claim in the address of the credentials | Workloads on a second computer can have `credentials`. An ended instance gets nothing. After a restart of the server, a supervisor's token still works. After an outage longer than the token, it gets a new one. Both times, it has its values again within 5 seconds from the moment when the server answers again |
 | **3. Model requests with a token** | The audience `llm` | The header `Afakt-Workload-Id`, and `link.sock` | A token for another service, or of an ended instance, fails |
 | **4. `af` calls the API** | `afaktAPI`, the audience `api`, the launch of a request, and the kinds of caller on each route | The refusal of `api.afakt.internal` | `af` gets an answer from the API in a workload, and a refusal from every route for workers |
 | **5. The guest checks a certificate** | The guest's two files and its check | Both certificates of each boot, which sign themselves | A certificate of another workload fails on each system. The right one passes, also with a clock three hours behind |
 
 **In step 1, a worker opens a new connection after each renewal,** and opens its long requests again on it, because Transport Layer Security (TLS) checks a certificate only at the handshake.
+
+**In step 5, the guest's part comes first.** Until the proxy has the server's certificate, the host signs with an authority of that boot.
 
 **Some checks belong to these steps although nobody would miss them in ordinary use.** They're the exact names, the check at each request, and the list of issued certificates. The server also has to leave out session tickets, and a test has to search the logs for secrets. Otherwise, somebody could get another party's rights or credentials.
 
