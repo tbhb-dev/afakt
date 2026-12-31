@@ -969,6 +969,23 @@ func TestDefaultDialerUsesEgressPolicy(t *testing.T) {
 	}
 }
 
+// The proxy asks each name server of the handover on port 53, also one on the host itself.
+func TestEveryNameServerIsAsked(t *testing.T) {
+	t.Parallel()
+
+	got := nameServers(handover.Document{
+		NameServers: []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("198.51.100.1")},
+		Networks:    []netip.Prefix{netip.MustParsePrefix("198.51.100.1/24")},
+	})
+
+	want := []netip.AddrPort{
+		netip.MustParseAddrPort("127.0.0.1:53"), netip.MustParseAddrPort("198.51.100.1:53"),
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 // Safety: the default dialer refuses the networks that the handover names as the host's, public addresses too.
 func TestDefaultDialerKeepsTheHostsNetworksOut(t *testing.T) {
 	t.Parallel()
@@ -976,12 +993,7 @@ func TestDefaultDialerKeepsTheHostsNetworksOut(t *testing.T) {
 	module := buildWithPrivateTargets(t, nil)
 	module.document.Networks = []netip.Prefix{netip.MustParsePrefix("93.184.216.34/24")}
 
-	outside, err := sites(module.document)
-	if err != nil || outside == nil {
-		t.Fatal(err)
-
-		return
-	}
+	outside := sites(module.document)
 
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()

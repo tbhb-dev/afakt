@@ -8,6 +8,7 @@ package proxysandbox
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -33,9 +34,10 @@ func syscallSyscall(
 ) (result, unused uintptr, err syscall.Errno)
 
 // Apply shuts the process in, for the rest of its life. A link that isn't empty is the path of the server's socket,
-// which the process may still connect to.
-func Apply(link string) error {
-	text, err := profile(link)
+// which the process may still connect to, at the path that [Resolve] returns. It may also still ask each of
+// nameServers, over TCP and UDP, also one on this Mac. own holds the Mac's addresses, each with its network.
+func Apply(link string, nameServers []netip.AddrPort, own []netip.Prefix) error {
+	text, err := profile(link, nameServers, own)
 	if err != nil {
 		return err
 	}

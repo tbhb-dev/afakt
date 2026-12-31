@@ -166,7 +166,6 @@ The parts that these belong to aren't built. Whoever starts the workload or the 
 - [A program refuses the workload's certificate](../../faults/workload-certificate-refused.md)
 - [The workload proxy ends by itself](../../faults/workload-proxy-ends.md)
 - [The system can't shut the workload proxy in](../../faults/workload-proxy-sandbox-unavailable.md)
-- [A Mac lists name servers only on itself](../../faults/mac-name-servers-local.md)
 
 ## An alarm can't help
 

@@ -10,7 +10,10 @@ import "net/netip"
 const Sandboxed = false
 
 // Apply does nothing on Windows.
-func Apply(_ string) error { return nil }
+func Apply(_ string, _ []netip.AddrPort, _ []netip.Prefix) error { return nil }
+
+// LinkPath returns the path that the process dials for the server's socket.
+func LinkPath(link string) string { return link }
 
 // NameServers returns the listed name servers as they are.
-func NameServers(listed []netip.Addr, _ []netip.Prefix) ([]netip.Addr, error) { return listed, nil }
+func NameServers(listed []netip.Addr) []netip.Addr { return listed }

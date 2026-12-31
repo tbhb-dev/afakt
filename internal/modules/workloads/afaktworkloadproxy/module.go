@@ -111,6 +111,8 @@ func New(deps Deps) (*Module, error) {
 		return nil, err
 	}
 
+	document.ServerSocket = host.LinkPath(document.ServerSocket)
+
 	key, err := x509.ParsePKCS8PrivateKey(document.HostKey.Reveal())
 	if err != nil {
 		return nil, errKey // The parser's error says nothing that helps, and it saw the key.
@@ -141,10 +143,7 @@ func New(deps Deps) (*Module, error) {
 	}
 
 	if module.outside == nil {
-		module.outside, err = sites(document)
-		if err != nil {
-			return nil, err
-		}
+		module.outside = sites(document)
 	}
 
 	return module, nil
@@ -190,7 +189,7 @@ func (m *Module) ShutIn() error {
 
 // sites connects to sites with what the supervisor read on the host, so that the proxy needs nothing of the system
 // once it's shut in.
-func sites(document handover.Document) (*egress.Dialer, error) {
+func sites(document handover.Document) *egress.Dialer {
 	own := func() ([]netip.Prefix, error) { return document.Networks, nil }
 	config := egress.Config{
 		Policy:   egress.NewPolicy(own, document.AllowPrivate...),
@@ -198,21 +197,23 @@ func sites(document handover.Document) (*egress.Dialer, error) {
 		Timeout:  0,
 	}
 
-	listed, err := host.NameServers(document.NameServers, document.Networks)
-	if err != nil {
-		return nil, err
-	}
-
 	if host.Sandboxed {
-		servers := make([]netip.AddrPort, 0, len(listed))
-		for _, server := range listed {
-			servers = append(servers, netip.AddrPortFrom(server, dnsPort))
-		}
-
-		config.Resolver = egress.NewResolver(servers)
+		config.Resolver = egress.NewResolver(nameServers(document))
 	}
 
-	return egress.New(config), nil
+	return egress.New(config)
+}
+
+// nameServers are those that the proxy asks, which its sandbox lets it reach.
+func nameServers(document handover.Document) []netip.AddrPort {
+	listed := host.NameServers(document.NameServers)
+	servers := make([]netip.AddrPort, 0, len(listed))
+
+	for _, server := range listed {
+		servers = append(servers, netip.AddrPortFrom(server, dnsPort))
+	}
+
+	return servers
 }
 
 // Run serves the supervisor's orders, signs the guest in, and then carries the connections of the workload's programs.
@@ -323,7 +324,7 @@ func (m *Module) take() error {
 		return err
 	}
 
-	err = host.Apply(m.document.ServerSocket)
+	err = host.Apply(m.document.ServerSocket, nameServers(m.document), m.document.Networks)
 	if err != nil {
 		return fmt.Errorf("shut the workload proxy in: %w", err)
 	}

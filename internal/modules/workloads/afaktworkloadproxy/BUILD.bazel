@@ -35,6 +35,7 @@ go_library(
 go_test(
     name = "afaktworkloadproxy_test",
     srcs = [
+        "linkpath_internal_test.go",
         "module_internal_test.go",
         "signin_internal_test.go",
         "world_internal_test.go",
@@ -48,6 +49,7 @@ go_test(
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/handover",
+        "//internal/modules/workloads/internal/osdrivers/proxysandbox/host",
         "//internal/platform/egress",
         "//sdk/go/workloadproxy",
     ],

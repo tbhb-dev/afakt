@@ -37,4 +37,13 @@ go_test(
     # no-sandbox: the test starts a sandbox of its own, and sandboxes can't nest.
     tags = ["no-sandbox"],
     target_compatible_with = ["@platforms//os:macos"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/platform/egress",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/platform/egress",
+        ],
+        "//conditions:default": [],
+    }),
 )
