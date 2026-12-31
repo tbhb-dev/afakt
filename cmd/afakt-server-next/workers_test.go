@@ -49,7 +49,7 @@ func TestProgramManagesWorkers(t *testing.T) {
 
 	// The workload is there first, so that the report's answer comes at once, with it.
 	workload := createPlainWorkload(t, socket)
-	claimByStandIn(t, filepath.Join(dir, linkSocketFile), workload.FirstStartID)
+	claimByStandIn(t, filepath.Join(dir, linkSocketFile), workload.FirstInstanceID)
 
 	for _, step := range []struct {
 		args         string
@@ -134,9 +134,9 @@ func createPlainWorkload(t *testing.T, socket string) workloads.Workload {
 	return *created.JSON201
 }
 
-// claimByStandIn registers a ready worker, which the server reserves the start for, and
+// claimByStandIn registers a ready worker, which the server reserves the instance for, and
 // claims it, so that the server has the workload on the worker.
-func claimByStandIn(t *testing.T, socket, startID string) {
+func claimByStandIn(t *testing.T, socket, instanceID string) {
 	t.Helper()
 
 	client, err := worker.New(workloadSocket(socket))
@@ -146,8 +146,8 @@ func claimByStandIn(t *testing.T, socket, startID string) {
 		return
 	}
 
-	claimed, err := client.ClaimStartWithResponse(
-		t.Context(), startID, offerTestStart(t, client, startID),
+	claimed, err := client.ClaimInstanceWithResponse(
+		t.Context(), instanceID, offerTestInstance(t, client, instanceID),
 	)
 	if err != nil {
 		t.Fatal(workloadError(err))
