@@ -20,14 +20,14 @@ The private key of a worker's or workload's certificate stays in the process tha
 
 ## The start of a workload
 
-![With its certificate, the worker claims an instance on the worker API. It gets the receipt, a token for the workload API, the trust bundle, and the addresses of the workload API and the REST API. All but the receipt go to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, the trust bundle, and its own tokens. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent sends hello and opens the control stream. The proxy's first call on it sets the clock, and all others follow.](./issuing.d2)
+![With its certificate, the worker claims an instance on the worker API. It gets the receipt, a token for the workload API, the trust bundle, and the addresses of the workload API and the REST API. All but the receipt go to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, the trust bundle, and its own tokens. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent serves HTTP, and the proxy is its client. The proxy's first call is hello, its second sets the clock, and all others follow.](./issuing.d2)
 
 1. **The worker claims the instance** with `POST /v1/workload-instances/{id}/claim`. If the worker has the reservation, the answer has the receipt. Beside it are a token for the workload API, the trust bundle, and [two addresses](tokens-and-routes.md#services-and-addresses).
 2. **The worker starts the supervisor** and passes these three and the [control key](../../engineering/security/controls/control-key.md) through a pipe. The token and the control key are never in an argument or a variable. Only the control key is also in a file, in the workload's folder.
 3. **A new key comes next.** With it, the supervisor sends a certificate request to the workload API, and the server signs a certificate for the token's workload.
 4. **Then it starts the proxy** and passes it the certificate with its key, the trust bundle for checking the server, the two addresses, and the tokens for the API, the models, and signatures if the spec allows them. It deletes its own copy of the key.
 5. **The guest boots** with [two files that aren't secret](authority.md#the-guests-files). The guest agent dials the host and checks the certificate.
-6. **As [today](../../engineering/architecture/workloads/vm-control-api.md#setup), the guest agent sends `hello`** and opens the control stream. Then the port closes. The first call on the stream is `syncClock`, and all others follow.
+6. **Then the guest agent serves HTTP on this connection, and the proxy is the client.** Its first call is `hello`. Once that has its answer, the proxy reports the sign-in, and the supervisor [closes the port](../../engineering/security/controls/one-connection-per-boot.md). The second call, `syncClock`, sets the guest's clock, and all others follow.
 
 A repeated claim gets the same receipt with a new token. The server never stores the token beside the receipt, and neither the token nor the bundle goes through Temporal.
 
@@ -56,7 +56,7 @@ A resume continues the same instance with a new supervisor and a new proxy. The 
 1. With its claim of the resume, the worker gets a new token. The instance number is the same.
 2. As at a start, the new supervisor gets a new certificate, and passes its proxy everything in step 4 there, also the trust bundle.
 3. The guest agent loses its connection and dials again. It checks the new certificate with the files that it has.
-4. After `hello` and the control stream, the proxy's first call sets the guest's clock.
+4. The proxy calls `hello` first, and then `syncClock`, which sets the guest's clock.
 
 If the check fails, because [somebody replaced the authority](authority.md#a-guest-and-a-new-authority) in the meantime, the worker discards the memory and starts a new instance from the disks.
 
