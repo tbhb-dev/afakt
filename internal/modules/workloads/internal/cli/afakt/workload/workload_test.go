@@ -54,7 +54,7 @@ func runWorkload(t *testing.T, serverURL string, args ...string) (int, string) {
 		Process: process,
 		Output:  output,
 		// Nothing signals these runs.
-		Subscribe: func(context.Context) (run.Signals, func()) {
+		Subscribe: func() (run.Signals, func()) {
 			return run.Signals{Interrupts: nil, Gone: nil, TerminateMeansGone: false}, func() {}
 		},
 	}))
@@ -148,7 +148,7 @@ func executeWithStreams(t *testing.T, serverURL string, stdout, stderr io.Writer
 		Process: process,
 		Output:  output,
 		// Nothing signals these runs.
-		Subscribe: func(context.Context) (run.Signals, func()) {
+		Subscribe: func() (run.Signals, func()) {
 			return run.Signals{Interrupts: nil, Gone: nil, TerminateMeansGone: false}, func() {}
 		},
 	}))

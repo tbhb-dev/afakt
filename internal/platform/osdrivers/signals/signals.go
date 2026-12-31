@@ -73,6 +73,18 @@ func (Driver) Hangup(ctx context.Context) (context.Context, context.CancelFunc, 
 	return hangup(ctx)
 }
 
+// Gone returns a channel that closes at a SIGHUP, for a caller without a context
+// of its own, and what ends the watch. The channel is nil if SIGHUP can't close
+// it, as [Driver.Hangup] says.
+func (d Driver) Gone() (<-chan struct{}, func()) {
+	hung, stop, catches := d.Hangup(context.Background())
+	if !catches {
+		return nil, stop
+	}
+
+	return hung.Done(), stop
+}
+
 // Quit gets SIGQUIT, which otherwise ends the program, until the caller calls what it
 // returns. That also closes the channel. On Windows, nothing ever arrives.
 func (Driver) Quit() (<-chan os.Signal, func()) { return quit() }

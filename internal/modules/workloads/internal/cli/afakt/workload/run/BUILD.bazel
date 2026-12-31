@@ -11,7 +11,6 @@ go_library(
     srcs = [
         "attend.go",
         "run.go",
-        "subscribe.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run",
     visibility = ["//internal/modules/workloads:__subpackages__"],
@@ -19,7 +18,6 @@ go_library(
         "//internal/modules/workloads",
         "//internal/platform/cli",
         "//internal/platform/cli/serverfailure",
-        "//internal/platform/osdrivers/signals",
         "//sdk/go",
         "//sdk/go/workloads",
         "//vendor/github.com/spf13/cobra",

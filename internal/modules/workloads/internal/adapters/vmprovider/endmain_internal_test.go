@@ -8,7 +8,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -199,8 +198,10 @@ func trapping(t *testing.T) *exec.Cmd {
 func TestStopReachesACommandThatTrapsTheSignal(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows can't send a process INT or TERM")
+	// Windows has no such shell, and can't send a process INT or TERM.
+	_, err := os.Stat("/bin/sh")
+	if err != nil {
+		t.Skip(err)
 	}
 
 	for signal, status := range map[string]int{interrupt: 5, signalTerminate: 6} {

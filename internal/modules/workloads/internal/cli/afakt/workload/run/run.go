@@ -111,7 +111,7 @@ type Options struct {
 	Output  *cli.OutputFlags
 	Ops     Operations
 	// Subscribe starts to catch signals, until the caller calls what it returns.
-	Subscribe func(context.Context) (Signals, func())
+	Subscribe func() (Signals, func())
 }
 
 // Request is one workload run.
@@ -201,7 +201,7 @@ func (opts Options) execute(
 	}
 
 	// Before the first request, so that no signal is lost.
-	caught, release := opts.Subscribe(context.WithoutCancel(command.Context()))
+	caught, release := opts.Subscribe()
 	defer release()
 
 	request := Request{

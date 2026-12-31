@@ -27,9 +27,9 @@ type Options struct {
 	Client  func() (*sdk.Client, error)
 	Process cli.Process
 	Output  *cli.OutputFlags
-	// Subscribe instances to catch the signals of a run. The program has them.
+	// Subscribe starts to catch the signals of a run. The program has them.
 	//exhaustruct:optional
-	Subscribe func(context.Context) (run.Signals, func())
+	Subscribe func() (run.Signals, func())
 }
 
 // NewCmdWorkload builds the workload command group.
