@@ -38,7 +38,7 @@ const (
 	deadline = 90 * time.Second
 )
 
-// ready is a profile that a launch can instance with.
+// ready is a profile that a launch can start with.
 type ready struct{}
 
 func (ready) Get(context.Context, string, models.Lookup) (models.View, error) {
