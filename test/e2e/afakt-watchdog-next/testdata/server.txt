@@ -1,0 +1,26 @@
+# The new server names its process, writes a stack dump into its data folder at SIGQUIT
+# and goes on, and one check by the watchdog restarts nothing. Windows has no SIGQUIT.
+
+# Its own empty configuration, so that the test doesn't read the computer's.
+env AFAKT_NEXT_CONFIG=$devnull
+exec $SERVER --data-dir=$DATA --health-address=127.0.0.1:0 &server&
+waitmatch -stderr server '"address":"(127\.0\.0\.1:[0-9]+)"' HEALTH
+health $HEALTH
+stdout '^\{"status":"ok","pid":'$PID'\}$'
+
+[!windows] quit
+[!windows] awaitdump $DATA
+[!windows] grep '^main\.' $DATA/$DUMP
+health $HEALTH
+stdout '"pid":'$PID'\}'
+
+# A check that restarts nothing asks no service, and none has this name.
+afakt-watchdog-next --service=afakt-without-service --address=$HEALTH --folder=$DATA
+stderr '"event":"server-answers"'
+grep '"state":"answers","pid":'$PID',.*"misses":0,.*"restarted_at":"0001-' $DATA/watchdog.json
+health $HEALTH
+stdout '"pid":'$PID'\}'
+
+# It ends in order. Windows can't ask for that, so the end of the script kills it there.
+[!windows] kill -INT server
+[!windows] wait server

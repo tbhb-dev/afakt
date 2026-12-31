@@ -559,6 +559,7 @@ jobs:
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/app/watchdog:watchdog_test
           //internal/modules/watchdog/internal/app:app_test
+          //test/e2e/afakt-watchdog-next:afakt-watchdog-next_test
           //internal/bootstrap/localworkload:localworkload_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
@@ -589,7 +590,6 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/cmd/afakt-watchdog/afakt-watchdog:afakt-watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/modules/watchdog/afaktwatchdog:afaktwatchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/afakt-watchdog:afakt-watchdog_test' || '' }}
-          ${{ runner.os == 'macOS' && '//test/e2e/afakt-watchdog-next:afakt-watchdog-next_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           //internal/adapter/outbound/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test

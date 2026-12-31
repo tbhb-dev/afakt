@@ -675,6 +675,36 @@ func awaitStopping503(ctx context.Context, t *testing.T, apiSocket string) {
 	}
 }
 
+// askHealth asks /healthz as the watchdog does: it wants the status 200 and this process.
+func askHealth(ctx context.Context, address string) error {
+	url := "http://" + address + "/healthz"
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	resp, err := tcpClient().Do(req)
+	if err != nil || resp == nil {
+		return errors.Join(err, errUnexpectedResponse)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	var answer struct {
+		PID int `json:"pid"`
+	}
+
+	err = json.NewDecoder(resp.Body).Decode(&answer)
+	if err != nil || resp.StatusCode != http.StatusOK || answer.PID != os.Getpid() {
+		return errors.Join(
+			err,
+			fmt.Errorf("%w: %d, process %d", errUnexpectedResponse, resp.StatusCode, answer.PID),
+		)
+	}
+
+	return nil
+}
+
 func TestShutdownOrder(t *testing.T) {
 	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
 	t.Setenv("TMPDIR", "/tmp")
@@ -685,8 +715,10 @@ func TestShutdownOrder(t *testing.T) {
 	entered := make(chan struct{})
 
 	var (
-		lock  sync.Mutex
-		order []string
+		lock       sync.Mutex
+		order      []string
+		healthAddr string
+		atStop     error
 	)
 
 	record := func(event string) {
@@ -696,15 +728,19 @@ func TestShutdownOrder(t *testing.T) {
 
 		lock.Unlock()
 
-		if event == "slow-entered" {
+		switch event {
+		case "slow-entered":
 			close(entered)
+		case "module-stopped":
+			// A module saves here, so the watchdog must still get an answer.
+			atStop = askHealth(t.Context(), healthAddr)
 		}
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	_, done := startServer(ctx, t, dir, testModule(slowGate, record))
+	healthAddr, done := startServer(ctx, t, dir, testModule(slowGate, record))
 	slowErr := sendSlowRequest(t.Context(), apiSocket)
 
 	<-entered
@@ -717,8 +753,8 @@ func TestShutdownOrder(t *testing.T) {
 		t.Fatalf("open request failed during drain: %v", err)
 	}
 
-	if code := <-done; code != 0 {
-		t.Fatalf("server exit = %d", code)
+	if code := <-done; code != 0 || atStop != nil {
+		t.Fatalf("server exit = %d, health while the modules stop: %v", code, atStop)
 	}
 
 	lock.Lock()
