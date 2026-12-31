@@ -43,6 +43,7 @@ bazel() {
     [[ $* != *//internal/adapter/outbound/imagedisk:imagedisk_test* ]] ||
       echo //internal/adapter/outbound/imagedisk:disk_test.go
     [[ $* != *//test/e2e/af:af_test* ]] || echo //internal/app/kb:query.go
+    [[ $* != *"$TAGGED"* ]] || echo //internal/tagged:tagged_test.go
     printf '%s\n' "$*" >"$RUNNER_TEMP/binary-query"
     ;;
   *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
@@ -71,6 +72,9 @@ bazel() {
   esac
 }
 export -f bazel
+# What the query holds for the tests that a tag picks. Only Bazel can read it, so the
+# stand-in asks for these words.
+export TAGGED="attr(tags, '[\[ ]ci-(macos|windows)[,\]]', //ci/...+//cmd/...+//internal/...+//test/...)"
 
 checks=(binary mac amd64_image arm_image hostile boot agents)
 git init -q "$scratch/repo"
@@ -91,10 +95,10 @@ chosen() {
   bash "$script" "${checks[@]}" >/dev/null
   diff -u <(if (($#)); then printf '%s=true\n' "$@"; fi) <(grep '=true$' "$GITHUB_OUTPUT" || true)
 }
-# change PATH CHECK...: a change to PATH alone picks these checks.
+# change PATH CHECK...: a change to PATH alone picks these checks. It appends $line.
 change() {
   [[ $1 != */* ]] || mkdir -p "${1%/*}"
-  echo changed >>"$1"
+  echo "${line:-changed}" >>"$1"
   git add .
   git commit -qm change
   chosen "${@:2}"
@@ -115,6 +119,11 @@ while IFS= read -r test; do
   grep -Fq -- "$test" "$scratch/binary-query" || { echo "the query lacks $test" >&2 && exit 1; }
 done <<<"$tests"
 grep -Fq -- '//internal/platform/osdrivers/...' "$scratch/binary-query"
+# The step that picks tests by their tag names patterns alone. They go to the query
+# for tagged tests, and nowhere else, or the check would take every change.
+query=$(<"$scratch/binary-query")
+[[ $query == *"$TAGGED"* && ${query/"$TAGGED"/} != *//internal/...* ]]
+GITHUB_EVENT_NAME=merge_group change internal/tagged/tagged_test.go binary
 change internal/adapter/outbound/imagedisk/disk_test.go binary
 change internal/app/kb/query.go binary
 change internal/leaf/leaf.go
@@ -270,6 +279,8 @@ GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md
 GITHUB_EVENT_NAME=merge_group change internal/app/app.go binary
 GITHUB_EVENT_NAME=merge_group change images/vm-base/build.sh "${checks[@]}"
 GITHUB_EVENT_NAME=merge_group change internal/byname/shared.go mac
+# A merge group runs the Mac for a new tag too. Its query finds the BUILD file itself.
+line='    tags = ["ci-macos"],' GITHUB_EVENT_NAME=merge_group change internal/leaf/BUILD.bazel mac
 
 # Without the job in the workflow, the script can't rule it out.
 sed -i 's/^  binary:$/  programs:/' .github/workflows/ci.yml
@@ -311,6 +322,20 @@ change images/vm-base/build.sh arm_image
 change images/kernel/hyperv-amd64.config arm_image
 change images/base-alpine/BUILD.bazel agents
 change images/workload-agents/BUILD.bazel agents
+# A BUILD file that gains a line with a tag tries the test on that system at once.
+build=internal/leaf/BUILD.bazel
+line='    tags = ["ci-windows"],' change "$build" binary
+line='        "ci-macos",' change "$build" binary mac
+line='    tags = ["manual", "ci-windows-arm64"],' change "$build"
+line='    # A comment on ci-windows and ci-macos.' change "$build"
+change "$build"
+# A line with a tag that changes counts, and one that goes doesn't.
+sed -i 's/tags = \["ci-windows"\],/tags = ["ci-windows", "local"],/' "$build"
+git commit -qam edit
+chosen binary
+sed -i '/"ci-/d' "$build"
+git commit -qam remove
+chosen
 change .github/workflows/ci.yml "${checks[@]}"
 change ci/select/choose-jobs.sh "${checks[@]}"
 BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null

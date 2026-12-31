@@ -16,6 +16,10 @@ go_library(
 go_test(
     name = "capture_test",
     srcs = ["capture_test.go"],
+    tags = [
+        "ci-macos",
+        "ci-windows",
+    ],
     visibility = ["//:__pkg__"],
     deps = [":capture"],
 )

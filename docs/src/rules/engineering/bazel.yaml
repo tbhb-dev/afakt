@@ -100,6 +100,16 @@ x-afakt-rules:
       - method: test
         program: //ci/run:outside_growth_test
         shows: A pull request with a longer `own-jobs.yml` fails.
+  bazel-013:
+    level: must
+    rule: Give a new test that CI also has to run on macOS or Windows the tag `ci-macos` or `ci-windows` in its `BUILD.bazel` file, below `ci`, `cmd`, `internal`, or `test`, and don't add a line for it to the step `Test afakt` of `.github/workflows/ci.yml`.
+    reason: Pull requests that each add a line to one list conflict.
+    verification:
+      - method: test
+        program: //test/systems:systems_test
+        shows: Each tag that starts with `ci-` is one of the two, and no target with one of them is `manual`.
+      - method: inspection
+        shows: No changed line of the step `Test afakt` names a new test.
 x-afakt-retired-rules:
   - bazel-004
   - bazel-006

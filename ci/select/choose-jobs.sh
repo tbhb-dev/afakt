@@ -103,12 +103,26 @@ feeds() {
   return 1
 }
 
-# job_targets JOB: every target that the job's steps in ci.yml name, for a query. A
-# list of its own here would miss the tests that someone adds there. Without the job,
-# the query fails, so the job runs.
+# job_targets JOB TAGGED: every target that the job's steps in ci.yml name, for a
+# query. A list of its own here would miss the tests that someone adds there. TAGGED=1
+# gives the patterns of the step that picks tests by their tag, and 0 the other steps'
+# targets. Without the job, the query fails, so the job runs.
 job_targets() {
   sed -n "/^  $1:\$/,/^  [a-z-]*:\$/p" .github/workflows/ci.yml |
+    awk -v want="$2" 'function end() { if (tagged == want) printf "%s", step; step = ""; tagged = 0 }
+      /^ *#/ { next }
+      /^      - / { end() }
+      { step = step $0 "\n" }
+      /--test_tag_filters=/ { tagged = 1 }
+      END { end() }' |
     grep -oE "(^|[ '])//[a-z][^ '\"]*" | tr -d " '" | sort -u | paste -sd+ -
+}
+
+# adds_tag SYSTEMS: a changed BUILD file gains a line, or has a changed one, with the
+# tag ci-SYSTEM of one of these systems.
+adds_tag() {
+  git diff --no-ext-diff --no-renames -U0 "$BASE_SHA" HEAD -- ':(glob)**/BUILD.bazel' |
+    grep -E "^\+.*\"ci-($1)\"" >/dev/null
 }
 
 # mac_package DIR: before or after the change, DIR holds a Go file that macOS
@@ -183,14 +197,16 @@ needs() {
         'internal/modules/watchdog/afaktwatchdog/*' 'test/e2e/afakt-watchdog-next/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
         'internal/bootstrap/localworkload/*' ||
-      mac_rules || mac_driver || osdrivers_on_mac || mac_code || mac_signing
+      mac_rules || mac_driver || osdrivers_on_mac || mac_code || mac_signing || adds_tag macos
     ;;
   # The macOS and Windows jobs. No job of another system builds Linux's drivers for
-  # their own sake.
+  # their own sake. attr matches a part of the text of a target's tags, such as
+  # [manual, ci-macos], so the pattern takes a whole tag.
   binary)
     touches '.github/workflows/*' 'cmd/*' ||
-      feeds "$(job_targets binary || true) - //internal/driver/linux/... -
-        //internal/modules/workloads/internal/osdrivers/linux/..."
+      feeds "$(job_targets binary 0 || true) +
+        attr(tags, '[\[ ]ci-(macos|windows)[,\]]', $(job_targets binary 1 || true)) -
+        //internal/driver/linux/... - //internal/modules/workloads/internal/osdrivers/linux/..."
     ;;
   # What goes into one guest image.
   amd64_image) feeds //images/vm-base:amd64 ;;
@@ -226,11 +242,11 @@ own() {
   case $1 in
   mac)
     touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ||
-      osdrivers_on_mac
+      osdrivers_on_mac || adds_tag macos
     ;;
   binary)
     own mac || touches 'internal/driver/windows/*' '*/osdrivers/windows/*' \
-      '*_windows.*' '*_windows_*'
+      '*_windows.*' '*_windows_*' || adds_tag windows
     ;;
   arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
   agents) touches 'images/workload-agents/*' 'images/base-*' ;;

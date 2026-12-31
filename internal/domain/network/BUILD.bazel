@@ -22,6 +22,10 @@ go_test(
         "address_test.go",
         "network_test.go",
     ],
+    tags = [
+        "ci-macos",
+        "ci-windows",
+    ],
     visibility = ["//internal/domain:__pkg__"],
     deps = [":network"],
 )
