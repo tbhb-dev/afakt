@@ -66,10 +66,12 @@ func TestShareLife(t *testing.T) {
 
 	t.Cleanup(func() { _ = lock.Close() })
 
-	//nolint:gosec // This test's own program.
-	command := exec.CommandContext(t.Context(), self)
+	command := new(exec.Cmd)
+	command.Path, command.Args = self, []string{self}
+
 	command.Env = append(os.Environ(), lifeReader+"=1")
 	command.ExtraFiles = []*os.File{lock}
+
 	osdrivers.ShareLife(command, life)
 
 	_, err = lifeEnd.WriteString("from the worker\n")

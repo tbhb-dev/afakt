@@ -53,6 +53,7 @@ func TestNewLinksRefuses(t *testing.T) {
 	t.Parallel()
 
 	near, far := net.Pipe()
+
 	t.Cleanup(func() { _, _ = near.Close(), far.Close() })
 
 	closed := accepted(t)

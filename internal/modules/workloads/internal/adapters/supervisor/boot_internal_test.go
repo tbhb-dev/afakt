@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -30,10 +31,25 @@ const (
 
 var errRecord = errors.New("the server's record can't be written")
 
+// bootStandIn returns what the test binary does under the name that it has, or nil.
+func bootStandIn() func() error {
+	switch filepath.Base(os.Args[0]) {
+	case silentFixture:
+		return silentProxy
+	case dyingFixture:
+		return dyingProxy
+	default:
+		return nil
+	}
+}
+
 func silentProxy() error {
 	_, err := io.Copy(io.Discard, os.Stdin)
+	if err != nil {
+		return fmt.Errorf("read the handover: %w", err)
+	}
 
-	return err
+	return nil
 }
 
 func dyingProxy() error {

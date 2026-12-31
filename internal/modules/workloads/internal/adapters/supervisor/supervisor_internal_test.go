@@ -62,10 +62,8 @@ func TestMain(m *testing.M) {
 	switch {
 	case filepath.Base(os.Args[0]) == proxyFixture:
 		run = githubProxy
-	case filepath.Base(os.Args[0]) == silentFixture:
-		run = silentProxy
-	case filepath.Base(os.Args[0]) == dyingFixture:
-		run = dyingProxy
+	case bootStandIn() != nil:
+		run = bootStandIn()
 	case os.Getenv(proxyLifetimeMode) != "":
 		run = runFixtureParent
 	case filepath.Base(os.Args[0]) == restartFixture:

@@ -125,7 +125,7 @@ func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hyperv
 
 	var attached attachment
 
-	//coverage:ignore Only a supervisor that a worker started has the worker's pipe to take.
+	//coverage:ignore Only a supervisor that a worker started has the pipe.
 	if plan.Client != nil {
 		attached = attachClient(osdrivers.Life(), *plan.Client, stopping)
 	}

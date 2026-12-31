@@ -190,21 +190,16 @@ func (m *Module) Run(ctx context.Context) error {
 }
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.
-//
-//coverage:ignore Only a proxy that a supervisor started has both connections, and the supervisor's tests run it.
 func (m *Module) inherit() error {
 	if m.guest != nil && m.control != nil {
 		return nil
 	}
 
-	guest, control, err := proxyinherit.Inherit(m.document.Inherited)
-	if err != nil {
-		return err
-	}
+	var err error
 
-	m.guest, m.control = guest, control
+	m.guest, m.control, err = proxyinherit.Inherit(m.document.Inherited)
 
-	return nil
+	return err
 }
 
 // serve does the proxy's work on the guest's session until one of the two connections ends.
