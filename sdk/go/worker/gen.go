@@ -319,6 +319,15 @@ type InstanceStreamResult struct {
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
 
+// WorkerDeletion A workload whose files the worker has to remove. No instance of it is left to end.
+type WorkerDeletion struct {
+	// Number The deletion's control number. The worker's confirmation names it.
+	Number int `json:"number"`
+
+	// Workload The workload's ID.
+	Workload string `json:"workload"`
+}
+
 // WorkerMemory An amount of memory in B, KiB, MiB, GiB or TiB.
 type WorkerMemory = workers.WorkerMemory
 
@@ -369,8 +378,11 @@ type WorkerReport struct {
 
 // WorkerReportAnswer The server's answer to a report. It's empty for a report that a newer one has replaced, and the worker then keeps its stored control number. Every other answer to a worker that isn't removed has control, also when there's nothing else to say. A claimed instance is in neither reservations nor stops, unless it has to stop.
 type WorkerReportAnswer struct {
-	// Control The worker's newest control number, covering both reservations and stops, for its next report to repeat. It's 0 before the first reservation or stop.
+	// Control The worker's newest control number, covering reservations, stops and deletions, for its next report to repeat. It's 0 before the first of them.
 	Control *int `json:"control,omitempty"`
+
+	// Deletions The oldest workloads whose files the worker has to remove. Each stays in the answers until the worker confirms it, and the rest follow then.
+	Deletions *[]WorkerDeletion `json:"deletions,omitempty"`
 
 	// Removed Somebody removed the worker with this ID. It registers again only with a new one.
 	Removed *bool `json:"removed,omitempty"`
@@ -466,6 +478,24 @@ type WorkerStop struct {
 // WorkloadCommand The program and its arguments, without a shell.
 type WorkloadCommand = workloads.WorkloadCommand
 
+// WorkloadDeletionReport What became of a deletion on the worker's computer.
+type WorkloadDeletionReport struct {
+	// FilesLeft What the worker couldn't remove. Without it, no file of the workload is left.
+	FilesLeft *WorkloadFilesLeft `json:"filesLeft,omitempty"`
+
+	// Id The worker's ID.
+	Id string `json:"id"`
+
+	// Number The number of the deletion that the worker has tried.
+	Number int `json:"number"`
+
+	// Run The current run of the worker's program.
+	Run int `json:"run"`
+}
+
+// WorkloadFilesLeft Files of a workload that are still on its worker's computer.
+type WorkloadFilesLeft = workloads.WorkloadFilesLeft
+
 // WorkloadOutputAnswer The server's answer to a part of an output stream that a worker sends.
 type WorkloadOutputAnswer struct {
 	// NextOffset Where the stream goes on.
@@ -489,6 +519,9 @@ type Run = int
 
 // WorkerID defines model for WorkerID.
 type WorkerID = string
+
+// WorkloadID defines model for WorkloadID.
+type WorkloadID = string
 
 // Problem Why a request failed, as an RFC 9457 problem document.
 type Problem = Error
@@ -543,6 +576,9 @@ type ReportInstanceOutcomeJSONRequestBody = InstanceOutcomeReport
 
 // RefuseInstanceJSONRequestBody defines body for RefuseInstance for application/json ContentType.
 type RefuseInstanceJSONRequestBody = InstanceRefusal
+
+// ConfirmWorkloadDeletionJSONRequestBody defines body for ConfirmWorkloadDeletion for application/json ContentType.
+type ConfirmWorkloadDeletionJSONRequestBody = WorkloadDeletionReport
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -618,18 +654,18 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
-	// ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
+	// ReportWorkerWithBody Report a worker's state and wait for reservations, stops or deletions.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, the oldest deletions, and one number, control, that covers them all. A claimed instance is in neither of the complete lists, unless it has to stop.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /v1/worker-reports (the `ReportWorker` operationId).
 	ReportWorkerWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReportWorker Report a worker's state and wait for reservations or stops.
+	// ReportWorker Report a worker's state and wait for reservations, stops or deletions.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, the oldest deletions, and one number, control, that covers them all. A claimed instance is in neither of the complete lists, unless it has to stop.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -723,11 +759,29 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 	RefuseInstance(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmWorkloadDeletionWithBody Say what became of a deletion in the answer to a report.
+	//
+	// Sent once the worker has removed every file of the workload, or has found files that it can't remove. The deletion then leaves the answers to the worker's reports. A repeated or outdated message changes nothing, and gets the same acknowledgment.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workloads/{id}/deletion (the `ConfirmWorkloadDeletion` operationId).
+	ConfirmWorkloadDeletionWithBody(ctx context.Context, id WorkloadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmWorkloadDeletion Say what became of a deletion in the answer to a report.
+	//
+	// Sent once the worker has removed every file of the workload, or has found files that it can't remove. The deletion then leaves the answers to the worker's reports. A repeated or outdated message changes nothing, and gets the same acknowledgment.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workloads/{id}/deletion (the `ConfirmWorkloadDeletion` operationId).
+	ConfirmWorkloadDeletion(ctx context.Context, id WorkloadID, body ConfirmWorkloadDeletionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
-// ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
+// ReportWorkerWithBody Report a worker's state and wait for reservations, stops or deletions.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, the oldest deletions, and one number, control, that covers them all. A claimed instance is in neither of the complete lists, unless it has to stop.
 //
 // Takes any type of body and a specified content type.
 //
@@ -744,9 +798,9 @@ func (c *Client) ReportWorkerWithBody(ctx context.Context, contentType string, b
 	return c.Client.Do(req)
 }
 
-// ReportWorker Report a worker's state and wait for reservations or stops.
+// ReportWorker Report a worker's state and wait for reservations, stops or deletions.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, the oldest deletions, and one number, control, that covers them all. A claimed instance is in neither of the complete lists, unless it has to stop.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -941,6 +995,44 @@ func (c *Client) RefuseInstanceWithBody(ctx context.Context, id InstanceID, cont
 // Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 func (c *Client) RefuseInstance(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRefuseInstanceRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmWorkloadDeletionWithBody Say what became of a deletion in the answer to a report.
+//
+// Sent once the worker has removed every file of the workload, or has found files that it can't remove. The deletion then leaves the answers to the worker's reports. A repeated or outdated message changes nothing, and gets the same acknowledgment.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workloads/{id}/deletion (the `ConfirmWorkloadDeletion` operationId).
+func (c *Client) ConfirmWorkloadDeletionWithBody(ctx context.Context, id WorkloadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmWorkloadDeletionRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmWorkloadDeletion Say what became of a deletion in the answer to a report.
+//
+// Sent once the worker has removed every file of the workload, or has found files that it can't remove. The deletion then leaves the answers to the worker's reports. A repeated or outdated message changes nothing, and gets the same acknowledgment.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workloads/{id}/deletion (the `ConfirmWorkloadDeletion` operationId).
+func (c *Client) ConfirmWorkloadDeletion(ctx context.Context, id WorkloadID, body ConfirmWorkloadDeletionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmWorkloadDeletionRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1351,6 +1443,53 @@ func NewRefuseInstanceRequestWithBody(server string, id InstanceID, contentType 
 	return req, nil
 }
 
+// NewConfirmWorkloadDeletionRequest calls the generic ConfirmWorkloadDeletion builder with application/json body
+func NewConfirmWorkloadDeletionRequest(server string, id WorkloadID, body ConfirmWorkloadDeletionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewConfirmWorkloadDeletionRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewConfirmWorkloadDeletionRequestWithBody constructs an http.Request for the ConfirmWorkloadDeletion method, with any body, and a specified content type
+func NewConfirmWorkloadDeletionRequestWithBody(server string, id WorkloadID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/workloads/" + pathParam0 + "/deletion"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -1395,18 +1534,18 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
-	// ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
+	// ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations, stops or deletions.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, the oldest deletions, and one number, control, that covers them all. A claimed instance is in neither of the complete lists, unless it has to stop.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/worker-reports (the `ReportWorker` operationId).
 	ReportWorkerWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportWorkerResponse, error)
 
-	// ReportWorkerWithResponse Report a worker's state and wait for reservations or stops.
+	// ReportWorkerWithResponse Report a worker's state and wait for reservations, stops or deletions.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, the oldest deletions, and one number, control, that covers them all. A claimed instance is in neither of the complete lists, unless it has to stop.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1502,6 +1641,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/workload-instances/{id}/refusal (the `RefuseInstance` operationId).
 	RefuseInstanceWithResponse(ctx context.Context, id InstanceID, body RefuseInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*RefuseInstanceResponse, error)
+
+	// ConfirmWorkloadDeletionWithBodyWithResponse Say what became of a deletion in the answer to a report.
+	//
+	// Sent once the worker has removed every file of the workload, or has found files that it can't remove. The deletion then leaves the answers to the worker's reports. A repeated or outdated message changes nothing, and gets the same acknowledgment.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workloads/{id}/deletion (the `ConfirmWorkloadDeletion` operationId).
+	ConfirmWorkloadDeletionWithBodyWithResponse(ctx context.Context, id WorkloadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmWorkloadDeletionResponse, error)
+
+	// ConfirmWorkloadDeletionWithResponse Say what became of a deletion in the answer to a report.
+	//
+	// Sent once the worker has removed every file of the workload, or has found files that it can't remove. The deletion then leaves the answers to the worker's reports. A repeated or outdated message changes nothing, and gets the same acknowledgment.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workloads/{id}/deletion (the `ConfirmWorkloadDeletion` operationId).
+	ConfirmWorkloadDeletionWithResponse(ctx context.Context, id WorkloadID, body ConfirmWorkloadDeletionJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmWorkloadDeletionResponse, error)
 }
 
 type ReportWorkerResponse struct {
@@ -2036,9 +2193,85 @@ func (r RefuseInstanceResponse) ContentType() string {
 	return ""
 }
 
-// ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
+type ConfirmWorkloadDeletionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InstanceReportAnswer
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ConfirmWorkloadDeletionResponse) GetJSON200() *InstanceReportAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ConfirmWorkloadDeletionResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ConfirmWorkloadDeletionResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ConfirmWorkloadDeletionResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ConfirmWorkloadDeletionResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ConfirmWorkloadDeletionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ConfirmWorkloadDeletionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfirmWorkloadDeletionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfirmWorkloadDeletionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ConfirmWorkloadDeletionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations, stops or deletions.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, the oldest deletions, and one number, control, that covers them all. A claimed instance is in neither of the complete lists, unless it has to stop.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2051,9 +2284,9 @@ func (c *ClientWithResponses) ReportWorkerWithBodyWithResponse(ctx context.Conte
 	return ParseReportWorkerResponse(rsp)
 }
 
-// ReportWorkerWithResponse Report a worker's state and wait for reservations or stops.
+// ReportWorkerWithResponse Report a worker's state and wait for reservations, stops or deletions.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed instance is in neither list, unless it has to stop.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, the oldest deletions, and one number, control, that covers them all. A claimed instance is in neither of the complete lists, unless it has to stop.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2214,6 +2447,36 @@ func (c *ClientWithResponses) RefuseInstanceWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseRefuseInstanceResponse(rsp)
+}
+
+// ConfirmWorkloadDeletionWithBodyWithResponse Say what became of a deletion in the answer to a report.
+//
+// Sent once the worker has removed every file of the workload, or has found files that it can't remove. The deletion then leaves the answers to the worker's reports. A repeated or outdated message changes nothing, and gets the same acknowledgment.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workloads/{id}/deletion (the `ConfirmWorkloadDeletion` operationId).
+func (c *ClientWithResponses) ConfirmWorkloadDeletionWithBodyWithResponse(ctx context.Context, id WorkloadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmWorkloadDeletionResponse, error) {
+	rsp, err := c.ConfirmWorkloadDeletionWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmWorkloadDeletionResponse(rsp)
+}
+
+// ConfirmWorkloadDeletionWithResponse Say what became of a deletion in the answer to a report.
+//
+// Sent once the worker has removed every file of the workload, or has found files that it can't remove. The deletion then leaves the answers to the worker's reports. A repeated or outdated message changes nothing, and gets the same acknowledgment.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workloads/{id}/deletion (the `ConfirmWorkloadDeletion` operationId).
+func (c *ClientWithResponses) ConfirmWorkloadDeletionWithResponse(ctx context.Context, id WorkloadID, body ConfirmWorkloadDeletionJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmWorkloadDeletionResponse, error) {
+	rsp, err := c.ConfirmWorkloadDeletion(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmWorkloadDeletionResponse(rsp)
 }
 
 // ParseReportWorkerResponse parses an HTTP response from a ReportWorkerWithResponse call
@@ -2609,6 +2872,70 @@ func ParseRefuseInstanceResponse(rsp *http.Response) (*RefuseInstanceResponse, e
 	}
 
 	response := &RefuseInstanceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InstanceReportAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 503:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseConfirmWorkloadDeletionResponse parses an HTTP response from a ConfirmWorkloadDeletionWithResponse call
+func ParseConfirmWorkloadDeletionResponse(rsp *http.Response) (*ConfirmWorkloadDeletionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfirmWorkloadDeletionResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

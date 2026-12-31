@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "app",
     srcs = [
+        "claim_delete.go",
         "claim_ends.go",
         "claim_output.go",
         "claim_stop.go",
@@ -42,6 +43,7 @@ go_library(
         "workload.go",
         "workload_attend.go",
         "workload_create.go",
+        "workload_delete.go",
         "workload_dial.go",
         "workload_exec.go",
         "workload_killed.go",

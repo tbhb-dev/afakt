@@ -43,6 +43,7 @@ type Workloads interface {
 	ConfirmEnd(ctx context.Context, report workloads.EndReport) error
 	StoreOutput(ctx context.Context, part workloads.OutputPart, body io.Reader) (
 		workloads.OutputAnswer, error)
+	ConfirmDeletion(ctx context.Context, report workloads.DeletionReport) error
 }
 
 // Deps is what the handler calls.
@@ -68,6 +69,7 @@ func NewHandler(deps Deps) (*Handler, error) {
 	routes := make(map[string]apiwire.Route)
 
 	for pattern, schema := range map[string]string{
+		"POST /v1/workloads/{id}/deletion": "WorkloadDeletionReport",
 		ReportRoute:                                "WorkerReport",
 		"POST /v1/workload-instances/{id}/claim":   "InstanceClaimRequest",
 		"POST /v1/workload-instances/{id}/refusal": "InstanceRefusal",

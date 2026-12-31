@@ -12,3 +12,4 @@ paths:
   /v1/workload-instances/{id}/output: {$ref: ./paths/output.yaml}
   /v1/workload-instances/{id}/outcome: {$ref: ./paths/outcome.yaml}
   /v1/workload-instances/{id}/end: {$ref: ./paths/end.yaml}
+  /v1/workloads/{id}/deletion: {$ref: ./paths/deletion.yaml}

@@ -116,6 +116,17 @@ type Folders struct {
 // server has had its last word and the virtual machine is gone.
 func (f Folder) Listed() bool { return !f.Gone || f.Answer == "" }
 
+// FailedToStart says that the instance certainly never ran its command: no marker
+// is there, and it has no reason to end other than a boot that failed or never got
+// that far.
+func (f Folder) FailedToStart() bool {
+	if f.Marker || f.RecordedEnd() || f.Waits() {
+		return false
+	}
+
+	return f.Cause == nil || f.Cause.Reason == BootFailedReason || f.Cause.Reason == ImageReason
+}
+
 // Waits says whether the folder still needs its claim answered or its boot.
 func (f Folder) Waits() bool { return f.Unclaimed || f.Unbooted && f.Cause == nil }
 
@@ -225,6 +236,8 @@ type Answer struct {
 	Stops   []Stop
 	// Reserved stays in each answer until the instances are claimed or withdrawn.
 	Reserved []Offer
+	// Deletions stays in each answer until the worker has said what became of each.
+	Deletions []Deletion
 }
 
 // Offer is an instance that the worker must prepare and claim.
@@ -248,7 +261,41 @@ type Stop struct {
 	Unknown bool
 }
 
-// NewSince says whether a reservation or stop follows the worker's known control number.
+// MaxDeletions is the most deletions that one answer to a report has. The rest
+// follow once the worker has confirmed some.
+const MaxDeletions = 128
+
+// Deletion tells a worker to remove every file of a workload that has no
+// instance left to end.
+type Deletion struct {
+	WorkloadID string
+	// Number is the deletion's control number. The worker's confirmation names it,
+	// so that an old one says nothing about a later try.
+	Number int64
+}
+
+// FilesLeft is what a deletion couldn't remove: a folder or a file on the worker's
+// computer, and why it's still there.
+type FilesLeft struct{ Path, Reason string }
+
+// The longest path and reason that a confirmation of a deletion has.
+const (
+	MaxLeftPath   = 4096
+	MaxLeftReason = 1024
+)
+
+// DeletionReport is a worker's word that it has tried a deletion.
+type DeletionReport struct {
+	WorkerID   string
+	Run        int64
+	WorkloadID string
+	Number     int64
+	// Left is nil if no file of the workload is left.
+	Left *FilesLeft
+}
+
+// NewSince says whether a reservation, stop or deletion follows the worker's known
+// control number.
 func (a Answer) NewSince(control int64) bool {
 	for _, offer := range a.Reserved {
 		if offer.Number > control {
@@ -258,6 +305,12 @@ func (a Answer) NewSince(control int64) bool {
 
 	for _, stop := range a.Stops {
 		if stop.Number > control {
+			return true
+		}
+	}
+
+	for _, deletion := range a.Deletions {
+		if deletion.Number > control {
 			return true
 		}
 	}

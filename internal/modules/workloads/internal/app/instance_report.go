@@ -61,6 +61,9 @@ type Folders interface {
 		sizes []int64,
 	) error
 	Taking
+	// Delete removes every file of a workload. It fails while the workload's virtual
+	// machine isn't proven gone, and returns where files are left, if any are.
+	Delete(ctx context.Context, workloadID string) (*workloads.FilesLeft, error)
 }
 
 // Taking prepares an instance and boots it from its durable claim receipt.

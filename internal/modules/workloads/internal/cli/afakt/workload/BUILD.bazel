@@ -13,6 +13,7 @@ go_library(
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
         "//internal/modules/workloads/internal/cli/afakt/workload/create",
+        "//internal/modules/workloads/internal/cli/afakt/workload/delete",
         "//internal/modules/workloads/internal/cli/afakt/workload/list",
         "//internal/modules/workloads/internal/cli/afakt/workload/logs",
         "//internal/modules/workloads/internal/cli/afakt/workload/run",

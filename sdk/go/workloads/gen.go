@@ -202,6 +202,9 @@ type ServerStopping = common.ServerStopping
 
 // Workload One workload in the server's project, including one that has ended.
 type Workload struct {
+	// FilesLeft What the last try to delete the workload couldn't remove. It's only on a Terminating workload, until somebody asks again.
+	FilesLeft *WorkloadFilesLeft `json:"filesLeft,omitempty"`
+
 	// FirstInstanceID The permanent ID of the instance recorded when the workload was created. Use it to read output and the exit code.
 	FirstInstanceID string `json:"firstInstanceID"`
 
@@ -217,11 +220,11 @@ type Workload struct {
 	// Spec What the workload runs.
 	Spec WorkloadSpec `json:"spec"`
 
-	// State The current state. Only Terminated and Lost are final.
+	// State The current state. Terminated is final, and says that the workload is deleted. A Lost one can only be terminated.
 	State WorkloadState `json:"state"`
 }
 
-// WorkloadState The current state. Only Terminated and Lost are final.
+// WorkloadState The current state. Terminated is final, and says that the workload is deleted. A Lost one can only be terminated.
 type WorkloadState string
 
 // WorkloadCommand The program and its arguments, without a shell.
@@ -258,6 +261,15 @@ type WorkloadCredential struct {
 
 	// Name The name of this credential within the workload.
 	Name string `json:"name"`
+}
+
+// WorkloadFilesLeft Files of a workload that are still on its worker's computer.
+type WorkloadFilesLeft struct {
+	// Path The folder or file that's still there.
+	Path string `json:"path"`
+
+	// Reason Why it couldn't be removed, with the file that the system refused.
+	Reason string `json:"reason"`
 }
 
 // WorkloadInstance One instance of a workload: what it runs, its state and what became of it.
@@ -396,6 +408,9 @@ type WorkloadSpec struct {
 
 	// Credentials Credential references for the workload. Each name must be unique in this list.
 	Credentials *[]WorkloadCredential `json:"credentials,omitempty"`
+
+	// DeleteWhenEnded Whether the server deletes the workload once its instance has ended, however it ended.
+	DeleteWhenEnded *bool `json:"deleteWhenEnded,omitempty"`
 
 	// LlmProfile The name of an existing LLM profile, in the form PROVIDER:NAME.
 	LlmProfile *string `json:"llmProfile,omitempty"`
@@ -555,7 +570,7 @@ type ClientInterface interface {
 
 	// ListWorkloads List the workloads in the server's project.
 	//
-	// Includes finished workloads, in descending order by ID.
+	// Includes finished workloads, but no deleted one, in descending order by ID.
 	//
 	// Corresponds with GET /api/v1/workloads (the `ListWorkloads` operationId).
 	ListWorkloads(ctx context.Context, params *ListWorkloadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -615,11 +630,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
 	StopWorkloadInstance(ctx context.Context, id WorkloadID, instance InstanceID, body StopWorkloadInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerminateWorkload Delete a workload and every file that its worker holds for it.
+	//
+	// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
+	//
+	// Corresponds with POST /api/v1/workloads/{id}/terminate (the `TerminateWorkload` operationId).
+	TerminateWorkload(ctx context.Context, id WorkloadID, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ListWorkloads List the workloads in the server's project.
 //
-// Includes finished workloads, in descending order by ID.
+// Includes finished workloads, but no deleted one, in descending order by ID.
 //
 // Corresponds with GET /api/v1/workloads (the `ListWorkloads` operationId).
 func (c *Client) ListWorkloads(ctx context.Context, params *ListWorkloadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -760,6 +782,23 @@ func (c *Client) StopWorkloadInstanceWithBody(ctx context.Context, id WorkloadID
 // Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
 func (c *Client) StopWorkloadInstance(ctx context.Context, id WorkloadID, instance InstanceID, body StopWorkloadInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStopWorkloadInstanceRequest(c.Server, id, instance, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerminateWorkload Delete a workload and every file that its worker holds for it.
+//
+// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
+//
+// Corresponds with POST /api/v1/workloads/{id}/terminate (the `TerminateWorkload` operationId).
+func (c *Client) TerminateWorkload(ctx context.Context, id WorkloadID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerminateWorkloadRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1144,6 +1183,40 @@ func NewStopWorkloadInstanceRequestWithBody(server string, id WorkloadID, instan
 	return req, nil
 }
 
+// NewTerminateWorkloadRequest constructs an http.Request for the TerminateWorkload method
+func NewTerminateWorkloadRequest(server string, id WorkloadID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/workloads/" + pathParam0 + "/terminate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -1190,7 +1263,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListWorkloadsWithResponse List the workloads in the server's project.
 	//
-	// Includes finished workloads, in descending order by ID.
+	// Includes finished workloads, but no deleted one, in descending order by ID.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1258,6 +1331,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/workloads/{id}/instances/{instance}/stop (the `StopWorkloadInstance` operationId).
 	StopWorkloadInstanceWithResponse(ctx context.Context, id WorkloadID, instance InstanceID, body StopWorkloadInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*StopWorkloadInstanceResponse, error)
+
+	// TerminateWorkloadWithResponse Delete a workload and every file that its worker holds for it.
+	//
+	// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/workloads/{id}/terminate (the `TerminateWorkload` operationId).
+	TerminateWorkloadWithResponse(ctx context.Context, id WorkloadID, reqEditors ...RequestEditorFn) (*TerminateWorkloadResponse, error)
 }
 
 type ListWorkloadsResponse struct {
@@ -1899,9 +1981,99 @@ func (r StopWorkloadInstanceResponse) ContentType() string {
 	return ""
 }
 
+type TerminateWorkloadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Workload
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSON504 the response for an HTTP 504 `application/problem+json` response
+	ApplicationproblemJSON504 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerminateWorkloadResponse) GetJSON200() *Workload {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TerminateWorkloadResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r TerminateWorkloadResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerminateWorkloadResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r TerminateWorkloadResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerminateWorkloadResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSON504 returns the response for an HTTP 504 `application/problem+json` response
+func (r TerminateWorkloadResponse) GetApplicationproblemJSON504() *Problem {
+	return r.ApplicationproblemJSON504
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerminateWorkloadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerminateWorkloadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerminateWorkloadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerminateWorkloadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerminateWorkloadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ListWorkloadsWithResponse List the workloads in the server's project.
 //
-// Includes finished workloads, in descending order by ID.
+// Includes finished workloads, but no deleted one, in descending order by ID.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -2022,6 +2194,21 @@ func (c *ClientWithResponses) StopWorkloadInstanceWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseStopWorkloadInstanceResponse(rsp)
+}
+
+// TerminateWorkloadWithResponse Delete a workload and every file that its worker holds for it.
+//
+// The server stores the request before anything happens, and from then on no instance of the workload can be claimed and no credential is handed out for it. A running instance stops without a grace period. The workload is Terminating until its worker says that the files are gone, and then Terminated. A workload that no worker holds is Terminated at once. The record and the server's copy of the output stay. A repeated request changes nothing, except that it asks again after a try that left files.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/workloads/{id}/terminate (the `TerminateWorkload` operationId).
+func (c *ClientWithResponses) TerminateWorkloadWithResponse(ctx context.Context, id WorkloadID, reqEditors ...RequestEditorFn) (*TerminateWorkloadResponse, error) {
+	rsp, err := c.TerminateWorkload(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerminateWorkloadResponse(rsp)
 }
 
 // ParseListWorkloadsResponse parses an HTTP response from a ListWorkloadsWithResponse call
@@ -2538,6 +2725,84 @@ func ParseStopWorkloadInstanceResponse(rsp *http.Response) (*StopWorkloadInstanc
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest WorkloadInstance
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 504:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON504 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 503:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
+// ParseTerminateWorkloadResponse parses an HTTP response from a TerminateWorkloadWithResponse call
+func ParseTerminateWorkloadResponse(rsp *http.Response) (*TerminateWorkloadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerminateWorkloadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Workload
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

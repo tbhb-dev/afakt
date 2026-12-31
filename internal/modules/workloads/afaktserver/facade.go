@@ -72,6 +72,11 @@ func (m *Module) StopInstance(
 	return m.reports.StopInstance(ctx, m.project, workloadID, instanceID, grace)
 }
 
+// DeleteWorkload asks for a workload of the server's project to be deleted.
+func (m *Module) DeleteWorkload(ctx context.Context, id string) error {
+	return m.reports.DeleteWorkload(ctx, m.project, id)
+}
+
 // ReadOutput returns the stored bytes of one output stream of an instance.
 func (m *Module) ReadOutput(
 	ctx context.Context, query workloads.OutputQuery,
@@ -139,6 +144,11 @@ func (m *Module) RecordOutcome(ctx context.Context, report workloads.OutcomeRepo
 // ConfirmEnd ends a claimed instance whose virtual machine is gone.
 func (m *Module) ConfirmEnd(ctx context.Context, report workloads.EndReport) error {
 	return m.claims.ConfirmEnd(ctx, report)
+}
+
+// ConfirmDeletion takes a worker's word about the deletion of a workload.
+func (m *Module) ConfirmDeletion(ctx context.Context, report workloads.DeletionReport) error {
+	return m.claims.ConfirmDeletion(ctx, report)
 }
 
 // StoreOutput stores one part of an output stream of a claimed instance.

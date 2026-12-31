@@ -15,12 +15,25 @@ import (
 // [domain.RefuseInstance] says. A repeated refusal changes nothing, and one of a
 // claimed instance is [workloads.ErrClaimRefused].
 func (c Claims) Refuse(ctx context.Context, refusal workloads.Refusal) error {
-	return c.held(ctx, domain.RefusalMessage, refusal.Claim,
+	var notice workloads.Notice
+
+	err := c.held(ctx, domain.RefusalMessage, refusal.Claim,
 		func(ctx context.Context, worker domain.WorkerRow, workload workloads.WorkloadRecord,
 			instance domain.InstanceRecord,
 		) error {
-			return saveInstance(ctx, c.store, workload, domain.RefuseInstance(
+			var err error
+
+			notice, err = saveInstance(ctx, c.store, workload, domain.RefuseInstance(
 				instance, worker.Name, refusal.Reason, refusal.Message, time.Now(),
 			))
+
+			return err
 		})
+	if err != nil {
+		return err
+	}
+
+	c.wake(notice)
+
+	return nil
 }

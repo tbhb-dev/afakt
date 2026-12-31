@@ -31,6 +31,7 @@ go_library(
         "workload.go",
         "workload_answer.go",
         "workload_command.go",
+        "workload_deletion.go",
         "workload_local.go",
         "workload_refusal.go",
         "workload_removal.go",

@@ -7,6 +7,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Deps is what the use cases call. A program sets what its use cases need.
@@ -24,6 +26,9 @@ type Deps struct {
 	CredentialTokens CredentialTokens
 	//exhaustruct:optional
 	Images Images
+	// Notify ends the wait of a worker's open report for a new instruction.
+	//exhaustruct:optional
+	Notify func(workloads.Notice)
 
 	// The computer that runs workloads.
 	//exhaustruct:optional

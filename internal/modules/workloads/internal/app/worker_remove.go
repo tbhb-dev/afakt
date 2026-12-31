@@ -126,6 +126,11 @@ func (d *Directory) endInstances(
 		return nil
 	}
 
+	// No worker holds an unwanted workload anymore, so it's terminated at once.
+	if domain.Unwanted(record) {
+		return errors.Join(d.registry.SaveWorkload(ctx, domain.Abandon(record, time.Now())))
+	}
+
 	record.State, record.Reason, record.EndedAt = workloads.WorkloadLost, domain.Unconfirmed, time.Now()
 
 	return errors.Join(d.registry.SaveWorkload(ctx, record))
@@ -148,5 +153,8 @@ func (d *Directory) endOpen(
 		return errors.Join(d.registry.SaveInstance(ctx, ended))
 	}
 
-	return saveInstance(ctx, d.registry, record, ended)
+	// The removed worker gets no more instructions, so the notice wakes nobody.
+	_, err := saveInstance(ctx, d.registry, record, ended)
+
+	return err
 }

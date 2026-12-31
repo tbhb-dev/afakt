@@ -77,8 +77,10 @@ type Request struct {
 	LLMProfile  string
 	GitHubToken string // Name of a stored github-token secret, never a value.
 	Command     []string
-	Format      string // Of the output.
-	Out         io.Writer
+	// DeleteWhenEnded has the server delete the workload once it has ended.
+	DeleteWhenEnded bool
+	Format          string // Of the output.
+	Out             io.Writer
 }
 
 // Runner creates a workload and writes its ID.
@@ -235,8 +237,13 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 			Image:   request.Image,
 			Command: command,
 		}},
-		LlmProfile:  nil,
-		Credentials: nil,
+		LlmProfile:      nil,
+		Credentials:     nil,
+		DeleteWhenEnded: nil,
+	}
+
+	if request.DeleteWhenEnded {
+		spec.DeleteWhenEnded = new(true)
 	}
 
 	if request.LLMProfile != "" {

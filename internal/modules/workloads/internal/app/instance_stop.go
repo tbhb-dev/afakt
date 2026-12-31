@@ -99,7 +99,7 @@ func stopHeld(
 	case domain.StopEnds:
 		ended, _ := domain.End(instance, domain.StopUnclaimed(grace), time.Now())
 
-		return notice, saveInstance(ctx, store, workload, ended)
+		return saveInstance(ctx, store, workload, ended)
 	case domain.StopNothing:
 	}
 

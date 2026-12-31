@@ -35,6 +35,7 @@ type taken struct {
 	preparing map[workloads.Offer]*preparing
 	refused   map[workloads.Offer]bool // Ones that the worker doesn't take.
 	held      bool                     // A stop of the server isn't stored yet.
+	doomed    []workloads.Deletion     // Of the last answer.
 }
 
 // hold says whether a stop isn't stored yet.

@@ -60,7 +60,8 @@ func (p Provider) addInstance(ctx context.Context, entry os.DirEntry, found *wor
 	dir := filepath.Join(p.State, entry.Name())
 
 	switch {
-	case entry.IsDir() && strings.HasPrefix(entry.Name(), partFolder):
+	case entry.IsDir() && (strings.HasPrefix(entry.Name(), partFolder) ||
+		strings.HasPrefix(entry.Name(), deletedFolder)):
 		return
 	case entry.IsDir():
 	case entry.Type()&fs.ModeSymlink != 0:

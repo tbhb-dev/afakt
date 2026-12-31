@@ -10,6 +10,7 @@ go_library(
     name = "vmprovider",
     srcs = [
         "constants.go",
+        "delete.go",
         "discover.go",
         "disks.go",
         "doc.go",

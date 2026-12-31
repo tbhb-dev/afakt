@@ -93,7 +93,10 @@ func (w *Watcher) take(
 		instance = domain.RefuseInstance(instance, worker.Name, domain.NoProgress, "", now)
 	}
 
-	return saveInstance(ctx, w.store, workload, instance)
+	// A deletion that the end brings goes with the worker's next report.
+	_, err := saveInstance(ctx, w.store, workload, instance)
+
+	return err
 }
 
 // Watch looks at once and then every few seconds, until ctx ends or somebody

@@ -101,7 +101,8 @@ func readReport(reply worker.WorkerReportAnswer) (workloads.Answer, error) {
 		return answer, workloads.ErrRemoved
 	}
 
-	answer.Replaced = reply.Control == nil && reply.Reservations == nil && reply.Stops == nil
+	answer.Replaced = reply.Control == nil && reply.Reservations == nil && reply.Stops == nil &&
+		reply.Deletions == nil
 	if reply.Control != nil {
 		answer.Control = int64(*reply.Control)
 	}
@@ -110,6 +111,14 @@ func readReport(reply worker.WorkerReportAnswer) (workloads.Answer, error) {
 		for _, offer := range *reply.Reservations {
 			answer.Reserved = append(answer.Reserved, workloads.Offer{
 				InstanceID: offer.Instance, Reservation: int64(offer.Reservation), Number: 0,
+			})
+		}
+	}
+
+	if reply.Deletions != nil {
+		for _, deletion := range *reply.Deletions {
+			answer.Deletions = append(answer.Deletions, workloads.Deletion{
+				WorkloadID: deletion.Workload, Number: int64(deletion.Number),
 			})
 		}
 	}

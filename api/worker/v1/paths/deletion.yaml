@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: confirmWorkloadDeletion
+  summary: Say what became of a deletion in the answer to a report.
+  description: >-
+    Sent once the worker has removed every file of the workload, or has found files that it can't remove. The
+    deletion then leaves the answers to the worker's reports. A repeated or outdated message changes nothing, and
+    gets the same acknowledgment.
+  parameters:
+    - {$ref: ../../../workloads/v1/parameters/WorkloadID.yaml}
+  requestBody:
+    required: true
+    description: The deletion that the worker has tried, and what's left.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/WorkloadDeletionReport.yaml}
+  responses:
+    '200':
+      description: The message is acknowledged.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/InstanceReportAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the message is malformed or exceeds 64 KiB.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such workload.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'DeletionNotAccepted: the sender didn''t report last with this run.'
+    '503':
+      description: 'WorkersUnavailable or DatabaseUnavailable.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call updates a workload's state and returns no secret value or credential.

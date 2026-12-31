@@ -4,6 +4,7 @@
 package workloads
 
 import (
+	"encoding/json/v2"
 	"net/netip"
 	"strings"
 	"time"
@@ -26,16 +27,31 @@ type WorkloadRecord struct {
 	TerminationRequestedAt time.Time
 	TerminatedAt, EndedAt  time.Time
 	Revision               uint64
+	// DeletionWorkerID is the worker that has yet to say that it has removed the
+	// workload's files, and DeletionControl the number of that deletion among the
+	// worker's instructions. Both are empty without one.
+	DeletionWorkerID string
+	DeletionControl  int64
+	// FilesLeft is what the last deletion couldn't remove. Its zero value is none.
+	FilesLeft FilesLeft
 }
 
 // StoredSpec is the complete JSON document for one job. It includes private
 // commands and credential references.
 type StoredSpec string
 
+// DeleteWhenEnded says whether the workload was created to be deleted once its
+// instance has ended. A document that nobody can read says no.
+func (s StoredSpec) DeleteWhenEnded() bool {
+	var spec JobSpec
+
+	return json.Unmarshal([]byte(s), &spec) == nil && spec.DeleteWhenEnded
+}
+
 // State describes the whole workload, including the time between instances.
 type State string
 
-// Only WorkloadTerminated and WorkloadLost are final.
+// WorkloadTerminated is final. A lost workload can only be terminated.
 const (
 	WorkloadWaiting      State = "waiting"
 	WorkloadProvisioning State = "provisioning"

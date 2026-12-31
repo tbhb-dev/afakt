@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/create"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/delete"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/list"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/logs"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/run"
@@ -56,6 +57,9 @@ func NewCmdWorkload(opts Options) *cobra.Command {
 		stop.NewCmdStop(stop.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 		}, stop.Run),
+		delete.NewCmdDelete(delete.Options{
+			Client: opts.Client, Process: opts.Process, Output: opts.Output,
+		}, delete.Run),
 	)
 
 	return cmd
@@ -69,15 +73,19 @@ func runOps() run.Operations {
 			ctx context.Context, server run.Server, spec run.Spec,
 		) (*workloads.Workload, error) {
 			return create.Create(ctx, server, create.Request{
-				Image:       spec.Image,
-				VCPUs:       spec.VCPUs,
-				Memory:      spec.Memory,
-				LLMProfile:  spec.LLMProfile,
-				GitHubToken: spec.GitHubToken,
-				Command:     spec.Command,
-				Format:      "",
-				Out:         nil,
+				Image:           spec.Image,
+				VCPUs:           spec.VCPUs,
+				Memory:          spec.Memory,
+				LLMProfile:      spec.LLMProfile,
+				GitHubToken:     spec.GitHubToken,
+				Command:         spec.Command,
+				DeleteWhenEnded: spec.Remove,
+				Format:          "",
+				Out:             nil,
 			})
+		},
+		AwaitDeleted: func(ctx context.Context, server run.Server, workloadID string) error {
+			return delete.Await(ctx, server, workloadID, 0)
 		},
 		Screen: logs.Screen,
 		Follow: func(
@@ -124,6 +132,7 @@ func bindRunFlags(cmd *cobra.Command) func(*cobra.Command, []string) (run.Spec, 
 			LLMProfile:  req.LLMProfile,
 			GitHubToken: req.GitHubToken,
 			Command:     append([]string{}, args...),
+			Remove:      false,
 		}, nil
 	}
 }
