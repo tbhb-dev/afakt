@@ -259,10 +259,7 @@ func (p Provider) Received(instance workloads.Folder, answer workloads.ClaimAnsw
 		return err
 	}
 
-	if !stored.Deadline.Equal(record.Deadline) || !stored.ExpiresAt.Equal(record.ExpiresAt) ||
-		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) ||
-		!sameContent(stored.StdinContent, record.StdinContent) ||
-		!reflect.DeepEqual(stored.Workspace, record.Workspace) {
+	if !sameReceipt(stored, record) {
 		return fmt.Errorf("folder %s: %w", instance.Dir, errOtherReceipt)
 	}
 
@@ -273,6 +270,14 @@ func (p Provider) Received(instance workloads.Folder, answer workloads.ClaimAnsw
 	return p.Cause(instance, workloads.Cause{
 		Reason: reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace,
 	})
+}
+
+// sameReceipt says whether a stored receipt is the one that record has.
+func sameReceipt(stored, record claimed) bool {
+	return stored.Deadline.Equal(record.Deadline) && stored.ExpiresAt.Equal(record.ExpiresAt) &&
+		stored.LLMProfile == record.LLMProfile && slices.Equal(stored.Command, record.Command) &&
+		sameContent(stored.StdinContent, record.StdinContent) &&
+		reflect.DeepEqual(stored.Workspace, record.Workspace)
 }
 
 // sameContent says whether two receipts name the same input, or none.

@@ -25,8 +25,7 @@ const (
 func linkWorkspace(root string) error {
 	parent, err := fs.RootPath(root, filepath.Dir(workspaceLink))
 	if err == nil {
-		// The container's user has to get through.
-		err = os.MkdirAll(parent, 0o755) //nolint:gosec,mnd // As above.
+		err = os.MkdirAll(parent, 0o755) //nolint:gosec,mnd // Every user needs to pass.
 	}
 
 	link := filepath.Join(parent, filepath.Base(workspaceLink))
