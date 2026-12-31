@@ -63,7 +63,7 @@ type listeners struct {
 	api    *httpserver.Server
 	link   *httpserver.Server
 	health *httpserver.Server
-	web    *webserver.Module // It opens no listener without an origin.
+	web    *webserver.Module  // It opens no listener without an origin.
 	worker *httpserver.Server // Of the worker API. Nil without an origin.
 }
 
@@ -259,7 +259,7 @@ func startListeners(
 			PortAdvice: "choose another with --health-address",
 			Open:       []string{"GET /healthz", "GET /readyz"},
 		}),
-		web: webUI,
+		web: webUI, worker: nil,
 	}
 
 	if prog.workerAPI != nil {
@@ -342,6 +342,19 @@ func (srv listeners) start(ctx context.Context) error {
 	return nil
 }
 
+// forWorkers runs the listener of the worker API, or without one waits for the stop.
+func (srv listeners) forWorkers() runnerFunc {
+	if srv.worker != nil {
+		return srv.worker.Run
+	}
+
+	return func(ctx context.Context) error {
+		<-ctx.Done()
+
+		return nil
+	}
+}
+
 // closeStarted closes listeners opened by Start when a later Start fails.
 // Run closes a listener's ports immediately when given a canceled context.
 func closeStarted(ctx context.Context, started []listener) {
@@ -377,12 +390,7 @@ func runAndStop(
 	linkRunner := startRunner(linkCtx, "link", srv.link.Run, early)
 	healthRunner := startRunner(healthCtx, "health", srv.health.Run, early)
 	webRunner := startRunner(apiCtx, "web", srv.web.Run, early) // It drains with the API.
-	forWorkers := func(ctx context.Context) error { <-ctx.Done(); return nil }
-	if srv.worker != nil {
-		forWorkers = srv.worker.Run
-	}
-
-	workerRunner := startRunner(linkCtx, workerAPIListener, forWorkers, early)
+	workerRunner := startRunner(linkCtx, workerAPIListener, srv.forWorkers(), early)
 	workRunner := startRunner(workCtx, "temporal-worker", conn.workflows.worker.Run, early)
 
 	modRunners := make([]*runner, 0, len(prog.modules))

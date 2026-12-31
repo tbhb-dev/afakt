@@ -43,12 +43,12 @@ import (
 )
 
 const (
-	pastedOrigin   = "https://worker-api.example.test:9440"
+	pastedOrigin = "https://worker-api.example.test:9440"
 	testVersion  = "test"
 	joinPath     = "/v1/join"
 	renewPath    = "/v1/token"
 	whoamiPath   = "/v1/whoami"
-	tokensPath   = "/api/v1/worker-tokens"
+	grantsPath   = "/api/v1/worker-tokens"
 	workersPath  = "/api/v1/workers"
 	csrBlockType = "CERTIFICATE REQUEST"
 	startLimit   = 60 * time.Second
@@ -84,7 +84,9 @@ func (l *serverLog) Write(p []byte) (int, error) {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 
-	return l.text.Write(p)
+	count, _ := l.text.Write(p) // A buffer never fails.
+
+	return count, nil
 }
 
 func (l *serverLog) String() string {
@@ -124,22 +126,40 @@ type testServer struct {
 
 	address  string // Of the worker API, as https://host:port.
 	operator string // Of the stand-in for the API socket, on a system that needs one.
-	cancel  context.CancelFunc
-	done    chan int
-	code    int
-	ended   bool
+	cancel   context.CancelFunc
+	done     chan int
+	code     int
+	ended    bool
 
 	// Every answer of the server, apart from those that carry a pasted string.
 	answers []string
 	secrets []string // What no log, record or answer may have.
 }
 
+// makeShortFolder makes a folder with a short path, because a Unix socket takes no long
+// one. t.TempDir has the test's name in its path, and macOS has a long one for
+// temporary files, so it's in /tmp where there's one.
+func makeShortFolder() (string, error) {
+	base := os.TempDir()
+
+	info, err := os.Stat("/tmp")
+	if err == nil && info.IsDir() {
+		base = "/tmp"
+	}
+
+	folder, err := os.MkdirTemp(base, "wa")
+	if err != nil {
+		return "", fmt.Errorf("make a short folder: %w", err)
+	}
+
+	return folder, nil
+}
+
 // newTestServer makes the folder and the key file of a server, without starting it.
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
 
-	// A short path, because a Unix socket takes no long one.
-	dir, err := os.MkdirTemp("", "wa")
+	dir, err := makeShortFolder()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +169,11 @@ func newTestServer(t *testing.T) *testServer {
 	key := filepath.Join(t.TempDir(), "key")
 	writeKey(t, key, "k")
 
-	return &testServer{t: t, dir: dir, key: key, clock: new(testClock), log: new(serverLog)}
+	server := new(testServer)
+	server.t, server.dir, server.key = t, dir, key
+	server.clock, server.log = new(testClock), new(serverLog)
+
+	return server
 }
 
 // workerAPIArgs are the flags of a server with a worker API on a free port.
@@ -326,7 +350,11 @@ func newAnswer(status int, header http.Header, body []byte) answer {
 
 	_ = json.Unmarshal(body, &problem) // An answer that succeeds has no code.
 
-	return answer{status: status, code: problem.Code, body: body, header: header}
+	var got answer
+
+	got.status, got.code, got.body, got.header = status, problem.Code, body, header
+
+	return got
 }
 
 // namesCallers says whether this system can tell who is at the other end of a Unix
@@ -396,7 +424,12 @@ func (s *testServer) standIn() string {
 
 	go func() { done <- server.Run(s.t.Context()) }()
 
-	s.t.Cleanup(func() { <-done })
+	s.t.Cleanup(func() {
+		err := <-done
+		if err != nil {
+			s.t.Error(err)
+		}
+	})
 
 	line := regexp.MustCompile(`"address":"([^"]+)"`)
 
@@ -418,6 +451,8 @@ func (s *testServer) standIn() string {
 // admin sends a request of the operator, on the server's Unix socket. A system that
 // can't name a socket's caller sends it to the socket's routes on another listener.
 func (s *testServer) admin(method, path string, header ...string) answer {
+	var none answer
+
 	s.t.Helper()
 
 	client, base := unixClient(filepath.Join(s.dir, apiSocketFile)), "http://unix"
@@ -429,13 +464,13 @@ func (s *testServer) admin(method, path string, header ...string) answer {
 	if err != nil || request == nil {
 		s.t.Fatal(err)
 
-		return answer{}
+		return none
 	}
 
 	setHeaders(request, header)
 	got := s.do(client, request)
 
-	if method != http.MethodPost || path != tokensPath {
+	if method != http.MethodPost || path != grantsPath {
 		s.answers = append(s.answers, string(got.body))
 	}
 
@@ -450,13 +485,15 @@ func setHeaders(request *http.Request, pairs []string) {
 }
 
 func (s *testServer) do(client *http.Client, request *http.Request) answer {
+	var none answer
+
 	s.t.Helper()
 
 	response, err := client.Do(request)
 	if err != nil || response == nil {
 		s.t.Fatal(err)
 
-		return answer{}
+		return none
 	}
 
 	defer func() { _ = response.Body.Close() }()
@@ -485,7 +522,7 @@ type pasted struct {
 func (s *testServer) newToken() pasted {
 	s.t.Helper()
 
-	got := s.admin(http.MethodPost, tokensPath)
+	got := s.admin(http.MethodPost, grantsPath)
 
 	var created struct {
 		ID    string `json:"id"`
@@ -504,7 +541,9 @@ func (s *testServer) newToken() pasted {
 		s.t.Fatal(err)
 	}
 
-	read := pasted{id: created.ID}
+	var read pasted
+
+	read.id = created.ID
 
 	err = json.Unmarshal(data, &read)
 	if err != nil {
@@ -558,7 +597,9 @@ func newKey(t *testing.T) *ecdsa.PrivateKey {
 func (s *testServer) request(key *ecdsa.PrivateKey, names ...*url.URL) string {
 	s.t.Helper()
 
-	template := &x509.CertificateRequest{URIs: names}
+	template := new(x509.CertificateRequest)
+	template.URIs = names
+
 	if len(names) > 0 {
 		// The extension basicConstraints with CA true.
 		template.ExtraExtensions = []pkix.Extension{{
@@ -572,7 +613,8 @@ func (s *testServer) request(key *ecdsa.PrivateKey, names ...*url.URL) string {
 		s.t.Fatal(err)
 	}
 
-	text := string(pem.EncodeToMemory(&pem.Block{Type: csrBlockType, Bytes: der}))
+	block := &pem.Block{Type: csrBlockType, Headers: nil, Bytes: der}
+	text := string(pem.EncodeToMemory(block))
 	s.secrets = append(s.secrets, strings.Split(text, "\n")[1])
 
 	return text
@@ -581,9 +623,9 @@ func (s *testServer) request(key *ecdsa.PrivateKey, names ...*url.URL) string {
 func (s *testServer) newJoiner(token pasted, name string) *joiner {
 	s.t.Helper()
 
-	worker := &joiner{
-		server: s, token: token, name: name, key: newKey(s.t), lasting: newKey(s.t),
-	}
+	worker := new(joiner)
+	worker.server, worker.token, worker.name = s, token, name
+	worker.key, worker.lasting = newKey(s.t), newKey(s.t)
 	worker.csr = s.request(worker.key)
 
 	der, err := x509.MarshalPKIXPublicKey(&worker.lasting.PublicKey)
@@ -591,7 +633,8 @@ func (s *testServer) newJoiner(token pasted, name string) *joiner {
 		s.t.Fatal(err)
 	}
 
-	worker.public = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+	block := &pem.Block{Type: "PUBLIC KEY", Headers: nil, Bytes: der}
+	worker.public = string(pem.EncodeToMemory(block))
 
 	return worker
 }
@@ -645,7 +688,9 @@ func (w *joiner) joinBody(statement string) worker.JoinRequest {
 	return worker.JoinRequest{
 		Name: w.name, LastingKey: w.public, CertificateRequest: w.csr, Statement: statement,
 		Version: testVersion,
-		Labels:  worker.WorkerReportLabels{Os: "linux", Architecture: "amd64", Hypervisor: "kvm"},
+		Labels: worker.WorkerReportLabels{
+			Os: "windows", Architecture: "arm64", Hypervisor: "hcs",
+		},
 	}
 }
 
@@ -676,7 +721,10 @@ func (s *testServer) send(
 ) (answer, error) {
 	s.t.Helper()
 
-	var content []byte
+	var (
+		content []byte
+		none    answer
+	)
 
 	if body != nil {
 		var err error
@@ -693,7 +741,7 @@ func (s *testServer) send(
 	if err != nil || request == nil {
 		s.t.Fatal(err)
 
-		return answer{}, err
+		return none, fmt.Errorf("ask the worker API: %w", err)
 	}
 
 	request.Header.Set("Content-Type", "application/json")
@@ -704,14 +752,14 @@ func (s *testServer) send(
 
 	response, err := client.Do(request)
 	if err != nil || response == nil {
-		return answer{}, err
+		return none, fmt.Errorf("ask the worker API: %w", err)
 	}
 
 	defer func() { _ = response.Body.Close() }()
 
 	raw, err := io.ReadAll(response.Body)
 	if err != nil {
-		return answer{}, err
+		return none, fmt.Errorf("read the answer: %w", err)
 	}
 
 	got := newAnswer(response.StatusCode, response.Header, raw)
@@ -752,7 +800,15 @@ func (w *joiner) certificateOf(body []byte) *tls.Certificate {
 		w.server.t.Fatal(err)
 	}
 
-	return &tls.Certificate{Certificate: [][]byte{block.Bytes}, PrivateKey: w.key, Leaf: leaf}
+	return presented(block.Bytes, w.key, leaf)
+}
+
+// presented is a certificate with its key, as a client shows it.
+func presented(der []byte, key *ecdsa.PrivateKey, leaf *x509.Certificate) *tls.Certificate {
+	shown := new(tls.Certificate)
+	shown.Certificate, shown.PrivateKey, shown.Leaf = [][]byte{der}, key, leaf
+
+	return shown
 }
 
 // sendJoin sends the worker's join as it should be.
@@ -762,7 +818,7 @@ func (w *joiner) sendJoin(client *http.Client) (answer, error) {
 }
 
 // join joins, and keeps the ID and the certificate.
-func (w *joiner) join() answer {
+func (w *joiner) join() {
 	w.server.t.Helper()
 
 	got, err := w.sendJoin(w.server.client(w.token.bundle, nil))
@@ -782,8 +838,6 @@ func (w *joiner) join() answer {
 	}
 
 	w.id, w.certificate = joined.Worker.ID, w.certificateOf(got.body)
-
-	return got
 }
 
 // joined starts a worker token and a worker that has joined with it.

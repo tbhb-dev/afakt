@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/modules/web"
@@ -212,12 +213,7 @@ func resolveConfig(
 		return serverConfig{}, err
 	}
 
-	webUI, err := webSettings(file.Web, flags, lookup)
-	if err != nil {
-		return serverConfig{}, err
-	}
-
-	server, err := resolveServerSettings(file.Server, flags, lookup)
+	webUI, server, err := listenerSettings(file, flags, lookup)
 	if err != nil {
 		return serverConfig{}, err
 	}
@@ -245,6 +241,28 @@ func resolveConfig(
 	}
 
 	return cfg, nil
+}
+
+// listenerSettings returns the settings of the listeners that the files can set.
+func listenerSettings(
+	file configFile, flags *pflag.FlagSet, lookup func(string) (string, bool),
+) (web.Config, serverSettings, error) {
+	var (
+		noWeb    web.Config
+		noServer serverSettings
+	)
+
+	webUI, err := webSettings(file.Web, flags, lookup)
+	if err != nil {
+		return noWeb, noServer, err
+	}
+
+	server, err := resolveServerSettings(file.Server, flags, lookup)
+	if err != nil {
+		return noWeb, noServer, err
+	}
+
+	return webUI, server, nil
 }
 
 func resolveDataDir(

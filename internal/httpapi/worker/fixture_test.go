@@ -193,7 +193,7 @@ func (s *stand) Certificate(
 
 	_, err := chain[0].Verify(*options)
 	if err != nil || len(chain[0].URIs) != 1 {
-		return "", &worker.RefusalError{Rule: "certificate", WorkerID: "", Serial: ""}
+		return "", &worker.RefusalError{Rule: "chain", WorkerID: "", Serial: ""}
 	}
 
 	workerID, ok := strings.CutPrefix(chain[0].URIs[0].String(), trustDomain+"/worker/")

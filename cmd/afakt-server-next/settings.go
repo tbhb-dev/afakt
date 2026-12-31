@@ -35,10 +35,12 @@ const (
 
 var (
 	errWorkerAPIOrigin = errors.New(
-		"must be https, a host, and perhaps a port, and nothing else")
+		"must be https, a host, and perhaps a port, and nothing else",
+	)
 	errWorkerAPIAddress   = errors.New("must be an IP address")
 	errNoWorkerAPIAddress = errors.New(
-		"server.worker_api_addresses is empty, so the worker API would listen nowhere")
+		"server.worker_api_addresses is empty, so the worker API would listen nowhere",
+	)
 	errWorkerAPIPort = errors.New("must be a port in 0..65535")
 )
 

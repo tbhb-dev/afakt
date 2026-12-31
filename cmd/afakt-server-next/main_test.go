@@ -129,8 +129,9 @@ func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
 		cfg.github != github.DefaultConfig() ||
 		cfg.temporalAddress != "" || cfg.temporalNamespace != "" ||
-		!reflect.DeepEqual(cfg.web, defaultWebConfig()) ||
-		!reflect.DeepEqual(cfg.server, defaultServerSettings()) {
+		!reflect.DeepEqual(
+			[]any{cfg.web, cfg.server}, []any{defaultWebConfig(), defaultServerSettings()},
+		) {
 		t.Fatalf("old env leaked into config: %+v", cfg)
 	}
 }

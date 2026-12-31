@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: "The same search covers a launch and a failed one. Later changes give workloads their identities, and the worker and the supervisor need the same test."
+  core-dumps:
+    method: test
+    level: part
+    shows: "The server turns core dumps off. It doesn't do that yet, and a later change adds it."

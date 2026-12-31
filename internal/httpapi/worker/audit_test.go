@@ -71,7 +71,7 @@ func TestRecordsOfRefusedProofs(t *testing.T) {
 	world.unlisted = true
 
 	got := world.send(held, http.MethodGet, server.URL+"/v1/whoami", nil)
-	if got.String() != "401 InvalidCertificate" {
+	if got.status != http.StatusUnauthorized || got.code != "InvalidCertificate" {
 		t.Errorf("an unlisted certificate: got %s", got)
 	}
 

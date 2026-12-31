@@ -4,6 +4,7 @@
 package store_test
 
 import (
+	"fmt"
 	"io/fs"
 	"strings"
 	"testing"
@@ -61,20 +62,24 @@ func onlyFirst(t *testing.T) fs.FS {
 
 	files := fstest.MapFS{}
 
-	err := fs.WalkDir(store.Migrations(), ".", func(name string, entry fs.DirEntry, err error) error {
+	walk := func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.Contains(name, "_create_") {
 			return err
 		}
 
-		data, err := fs.ReadFile(store.Migrations(), name)
-
 		var file fstest.MapFile
 
-		file.Data = data
+		file.Data, err = fs.ReadFile(store.Migrations(), name)
 		files[name] = &file
 
-		return err
-	})
+		if err != nil {
+			return fmt.Errorf("read %s: %w", name, err)
+		}
+
+		return nil
+	}
+
+	err := fs.WalkDir(store.Migrations(), ".", walk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,11 +87,10 @@ func onlyFirst(t *testing.T) fs.FS {
 	return files
 }
 
-// A database with records keeps them when the log gets its new columns.
-func TestRecordsSurviveTheNewColumns(t *testing.T) {
-	t.Parallel()
-
-	path := sqlitetest.Path(t)
+// keepOneSecret opens a database with only the first migration, writes a record of a
+// secret into it, and closes it.
+func keepOneSecret(t *testing.T, path string) {
+	t.Helper()
 
 	before, err := sqlite.Open(t.Context(), path, onlyFirst(t))
 	if err != nil || before == nil {
@@ -96,7 +100,7 @@ func TestRecordsSurviveTheNewColumns(t *testing.T) {
 	}
 
 	querier, err := before.For("audit").Querier(t.Context())
-	if err != nil {
+	if err != nil || querier == nil {
 		t.Fatal(err)
 
 		return // For the nil analyzer.
@@ -113,6 +117,14 @@ func TestRecordsSurviveTheNewColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A database with records keeps them when the log gets its new columns.
+func TestRecordsSurviveTheNewColumns(t *testing.T) {
+	t.Parallel()
+
+	path := sqlitetest.Path(t)
+	keepOneSecret(t, path)
 
 	after, err := sqlite.Open(t.Context(), path, store.Migrations())
 	if err != nil || after == nil {
@@ -126,8 +138,14 @@ func TestRecordsSurviveTheNewColumns(t *testing.T) {
 	var query audit.Query
 
 	entries, err := store.New(after.For("audit")).Read(t.Context(), query)
-	if err != nil || len(entries) != 1 || entries[0].Actor != "uid:501" ||
-		entries[0].Version != 1 || entries[0].SecretID == "" || entries[0].WorkerID != "" {
-		t.Errorf("after the new columns: %+v, %v", entries, err)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("after the new columns: %+v, %v", entries, err)
+
+		return // For the nil analyzer.
+	}
+
+	kept := entries[0]
+	if kept.Actor != "uid:501" || kept.Version != 1 || kept.SecretID == "" || kept.WorkerID != "" {
+		t.Errorf("after the new columns: %+v", kept)
 	}
 }

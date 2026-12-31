@@ -161,17 +161,9 @@ func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 func (h *Handler) identify(request *http.Request) (string, error) {
 	now := h.join.Now()
 
-	var certified string
-
-	if request.TLS != nil && len(request.TLS.PeerCertificates) > 0 {
-		var err error
-
-		certified, err = h.join.Proofs.Certificate(
-			request.Context(), request.TLS.PeerCertificates, now,
-		)
-		if err != nil {
-			return "", refusal(err, invalidCertificate())
-		}
+	certified, err := h.certified(request, now)
+	if err != nil {
+		return "", err
 	}
 
 	needed := routeProofs()[request.Pattern]
@@ -192,6 +184,23 @@ func (h *Handler) identify(request *http.Request) (string, error) {
 	default:
 		return "", refuse(invalidCertificate(), "missing-certificate")
 	}
+}
+
+// certified checks the certificate of a connection, which fails on every route when
+// it isn't a worker's. It returns the worker's ID, or empty without a certificate.
+func (h *Handler) certified(request *http.Request, now time.Time) (string, error) {
+	if request.TLS == nil || len(request.TLS.PeerCertificates) == 0 {
+		return "", nil
+	}
+
+	workerID, err := h.join.Proofs.Certificate(
+		request.Context(), request.TLS.PeerCertificates, now,
+	)
+	if err != nil {
+		return "", refusal(err, invalidCertificate())
+	}
+
+	return workerID, nil
 }
 
 // identifyJoin checks the form of the request, then the token, then the statement.
@@ -400,28 +409,9 @@ func (h *Handler) gather(ctx context.Context, request *http.Request, body any) (
 
 	switch message := body.(type) {
 	case JoinWorkerRequestObject:
-		_, der, err := publicKey(message.Body.LastingKey)
-		if err != nil {
-			return who, err
-		}
-
-		sent := message.Body
-		who.request = secrets.NewBytes([]byte(sent.CertificateRequest))
-		who.joining = Joining{
-			TokenID: caller.ID, LastingKey: der, Name: sent.Name, Version: sent.Version,
-			OS: sent.Labels.Os, Architecture: sent.Labels.Architecture,
-			Hypervisor: sent.Labels.Hypervisor, Address: who.address,
-		}
+		return gatherJoin(who, caller.ID, message)
 	case RenewWorkerCertificateRequestObject:
-		who.workerID = caller.ID
-		who.byKey = request.TLS == nil || len(request.TLS.PeerCertificates) == 0
-		who.request = secrets.NewBytes([]byte(message.Body.CertificateRequest))
-
-		// Caller reads the body only for a statement.
-		csr, err := certificateRequest(message.Body.CertificateRequest)
-		if err != nil || !who.byKey && csr.CheckSignature() != nil {
-			return who, invalid()
-		}
+		return gatherRenewal(who, caller.ID, request, message)
 	default:
 		record, err := h.join.Records.Worker(ctx, caller.ID)
 		if err != nil {
@@ -429,6 +419,43 @@ func (h *Handler) gather(ctx context.Context, request *http.Request, body any) (
 		}
 
 		who.worker = record
+
+		return who, nil
+	}
+}
+
+// gatherJoin is what a join asks the records for, with the token of its caller.
+func gatherJoin(who proven, tokenID string, message JoinWorkerRequestObject) (proven, error) {
+	sent := message.Body
+
+	_, der, err := publicKey(sent.LastingKey)
+	if err != nil {
+		return who, err
+	}
+
+	who.request = secrets.NewBytes([]byte(sent.CertificateRequest))
+	who.joining = Joining{
+		TokenID: tokenID, LastingKey: der, Name: sent.Name, Version: sent.Version,
+		OS: sent.Labels.Os, Architecture: sent.Labels.Architecture,
+		Hypervisor: sent.Labels.Hypervisor, Address: who.address,
+	}
+
+	return who, nil
+}
+
+// gatherRenewal takes the certificate request of a renewal.
+func gatherRenewal(
+	who proven, workerID string, request *http.Request,
+	message RenewWorkerCertificateRequestObject,
+) (proven, error) {
+	who.workerID = workerID
+	who.byKey = request.TLS == nil || len(request.TLS.PeerCertificates) == 0
+	who.request = secrets.NewBytes([]byte(message.Body.CertificateRequest))
+
+	// Caller reads the body only for a statement.
+	csr, err := certificateRequest(message.Body.CertificateRequest)
+	if err != nil || !who.byKey && csr.CheckSignature() != nil {
+		return who, invalid()
 	}
 
 	return who, nil

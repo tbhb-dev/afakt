@@ -5,6 +5,7 @@ package storetest
 
 import (
 	"context"
+	"crypto/sha256"
 	"slices"
 	"strings"
 	"testing"
@@ -269,10 +270,13 @@ func joined() audit.Record {
 	record.Action = audit.Action{Name: "workers.join", Kind: audit.Change}
 	record.WorkerID, record.WorkerTokenID = newID("worker"), newID("worker_token")
 	record.Name, record.Address = "studio-2", "2001:db8::1"
-	record.KeySHA256 = strings.Repeat("0a", 32)
+	record.KeySHA256 = strings.Repeat("0a", sha256.Size)
 
 	return record
 }
+
+// longestSerial is the longest serial number of a certificate, of 20 bytes.
+const longestSerial = "ffffffffffffffffffffffffffffffffffffffff"
 
 // The record of an identity has no secret, and a refusal is written on its own, also
 // of an action whose record needs a transaction.
@@ -280,6 +284,7 @@ func checkIdentities(t *testing.T, env world) {
 	t.Helper()
 
 	join := joined()
+
 	must(t, inTx(t, env.caller, func(ctx context.Context) error {
 		return env.log.Write(ctx, join)
 	}))
@@ -287,7 +292,7 @@ func checkIdentities(t *testing.T, env world) {
 	var issued, refused audit.Record
 
 	issued.Action = audit.Action{Name: "certificates.issue", Kind: audit.HandOver}
-	issued.WorkerID, issued.Serial, issued.Address = join.WorkerID, strings.Repeat("f", 40), "127.0.0.1"
+	issued.WorkerID, issued.Serial, issued.Address = join.WorkerID, longestSerial, "127.0.0.1"
 
 	refused.Action, refused.Address = join.Action, "192.0.2.7"
 	refused.Rule, refused.Count = "certificate-request-hash", 3
@@ -334,6 +339,7 @@ func checkIdentityValues(t *testing.T, env world) {
 
 	counted := joined()
 	counted.Count = 2
+
 	wantText(t, inTx(t, env.caller, func(ctx context.Context) error {
 		return env.log.Write(ctx, counted)
 	}), "audit_events_refusal_check")

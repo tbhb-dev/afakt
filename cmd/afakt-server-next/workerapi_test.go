@@ -14,6 +14,8 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -100,10 +102,10 @@ func parseURL(t *testing.T, text string) *url.URL {
 }
 
 // checkWorkerCertificate has nothing but the worker's ID, and signs no certificate.
-func checkWorkerCertificate(t *testing.T, of *joiner, leaf *x509.Certificate) {
+func checkWorkerCertificate(t *testing.T, member *joiner, leaf *x509.Certificate) {
 	t.Helper()
 
-	if len(leaf.URIs) != 1 || leaf.URIs[0].String() != of.workerSubject().String() ||
+	if len(leaf.URIs) != 1 || leaf.URIs[0].String() != member.workerSubject().String() ||
 		leaf.IsCA || leaf.KeyUsage != x509.KeyUsageDigitalSignature || len(leaf.DNSNames) != 0 {
 		t.Errorf("a certificate for %v, authority %t, usage %d", leaf.URIs, leaf.IsCA,
 			leaf.KeyUsage)
@@ -127,7 +129,7 @@ func checkRenewalByStatement(t *testing.T, studio *joiner) {
 
 	records := server.recordsOf("certificates.issue")
 	if len(records) != 1 || records[0].worker != studio.id || records[0].serial != serial ||
-		records[0].address != "127.0.0.1" || records[0].rule != "" {
+		records[0].address != loopbackV4 || records[0].rule != "" {
 		t.Errorf("records of the use of the lasting key: %+v", records)
 	}
 }
@@ -143,7 +145,7 @@ func checkJoinRecords(t *testing.T, studio *joiner) {
 	sum := sha256.Sum256(der)
 	want := record{
 		action: "workers.join", actor: "", worker: studio.id, token: studio.token.id,
-		name: studio.name, address: "127.0.0.1", key: hex.EncodeToString(sum[:]),
+		name: studio.name, address: loopbackV4, key: hex.EncodeToString(sum[:]),
 		serial: "", rule: "", count: 0,
 	}
 
@@ -164,18 +166,18 @@ func checkTokensAndRemoval(t *testing.T, studio *joiner) {
 
 	server := studio.server
 
-	listed := server.admin(http.MethodGet, tokensPath)
+	listed := server.admin(http.MethodGet, grantsPath)
 	if !strings.Contains(string(listed.body), `"usedBy":"`+studio.id+`"`) {
 		t.Errorf("the list of tokens: %s", listed.body)
 	}
 
-	if got := server.admin(http.MethodDelete, tokensPath+"/"+studio.token.id); got.status !=
+	if got := server.admin(http.MethodDelete, grantsPath+"/"+studio.token.id); got.status !=
 		http.StatusConflict {
 		t.Errorf("delete a used token: %s", got)
 	}
 
 	unused := server.newToken()
-	if got := server.admin(http.MethodDelete, tokensPath+"/"+unused.id); got.status !=
+	if got := server.admin(http.MethodDelete, grantsPath+"/"+unused.id); got.status !=
 		http.StatusNoContent {
 		t.Errorf("delete an unused token: %s %s", got, got.body)
 	}
@@ -183,15 +185,25 @@ func checkTokensAndRemoval(t *testing.T, studio *joiner) {
 	server.remove(studio.id)
 
 	for action, want := range map[string]record{
-		"worker-tokens.delete": {token: unused.id},
-		"workers.remove":       {worker: studio.id},
+		"worker-tokens.delete": about("", unused.id),
+		"workers.remove":       about(studio.id, ""),
 	} {
 		records := server.recordsOf(action)
-		if len(records) != 1 || records[0].token != want.token || records[0].worker != want.worker ||
+		if len(records) != 1 || records[0].token != want.token ||
+			records[0].worker != want.worker ||
 			!strings.HasPrefix(records[0].actor, "uid:") {
 			t.Errorf("records of %s: %+v", action, records)
 		}
 	}
+}
+
+// about is a record with these IDs.
+func about(worker, token string) record {
+	var wanted record
+
+	wanted.worker, wanted.token = worker, token
+
+	return wanted
 }
 
 // remove does what "afakt worker remove" does.
@@ -213,7 +225,8 @@ func TestWorkerAPIEachPair(t *testing.T) {
 	t.Parallel()
 
 	server := startWorkerAPI(t)
-	pairs := &pairs{server: server, old: server.joined("old")}
+	pairs := new(pairs)
+	pairs.server, pairs.old = server, server.joined("old")
 
 	for _, row := range pairs.rows() {
 		for column, want := range row.want {
@@ -250,9 +263,10 @@ type pairs struct {
 type pairRow struct {
 	name string
 	// proof is the token or statement that's shown with the join of this worker.
-	proof func(of *joiner) string
+	proof func(member *joiner) string
 	// certificate is what the connection shows, or nil.
-	certificate func(of *joiner) *tls.Certificate
+	//exhaustruct:optional
+	certificate func(member *joiner) *tls.Certificate
 	want        [4]string
 }
 
@@ -270,9 +284,9 @@ func cell(got answer) string { return strconv.Itoa(got.status) + " " + got.code 
 
 func (p *pairs) workloadToken(audience identity.Audience) func(*joiner) string {
 	return func(*joiner) string {
-		wanted := identity.WorkloadToken{
-			WorkloadID: testInstance, Instance: 1, Audience: audience,
-		}
+		var wanted identity.WorkloadToken
+
+		wanted.WorkloadID, wanted.Instance, wanted.Audience = testInstance, 1, audience
 		if audience == identity.AudienceWorkloadAPI {
 			wanted.VouchedAt = time.Now()
 		}
@@ -286,30 +300,35 @@ func (p *pairs) workloadToken(audience identity.Audience) func(*joiner) string {
 	}
 }
 
+// rows are the table's rows: the tokens and statements, and then the certificates.
 func (p *pairs) rows() []pairRow {
+	return append(p.proofRows(), p.certificateRows()...)
+}
+
+func nothing(*joiner) string { return "" }
+
+func (p *pairs) proofRows() []pairRow {
 	refused := [4]string{refusedHeader, refusedStatement, refusedStatement, refusedCert}
-	handshake := [4]string{noHandshake, noHandshake, noHandshake, noHandshake}
 	words := func(word string) func(*joiner) string {
 		return func(*joiner) string { return word }
 	}
-	nothing := func(*joiner) string { return "" }
 
 	return []pairRow{
 		{
 			name:  "a join token",
-			proof: func(of *joiner) string { return of.token.JoinToken },
+			proof: func(member *joiner) string { return member.token.JoinToken },
 			want:  [4]string{createdCell, refusedStatement, refusedStatement, refusedCert},
 		},
 		{
 			name:  "the statement of a join",
-			proof: func(of *joiner) string { return of.joinStatement() },
+			proof: func(member *joiner) string { return member.joinStatement() },
 			want:  [4]string{refusedHeader, createdCell, refusedStatement, refusedCert},
 		},
 		{
 			name: "the statement of a renewal",
-			proof: func(of *joiner) string {
+			proof: func(member *joiner) string {
 				// Signed with the lasting key of the worker that it names.
-				return p.old.statement(p.old.workerSubject(), of.csr, time.Now())
+				return p.old.statement(p.old.workerSubject(), member.csr, time.Now())
 			},
 			want: [4]string{refusedHeader, refusedStatement, okCell, refusedCert},
 		},
@@ -317,10 +336,25 @@ func (p *pairs) rows() []pairRow {
 			name:  "a token for the workload API",
 			proof: p.workloadToken(identity.AudienceWorkloadAPI), want: refused,
 		},
-		{name: "a token for the models", proof: p.workloadToken(identity.AudienceModels), want: refused},
+		{
+			name:  "a token for the models",
+			proof: p.workloadToken(identity.AudienceModels),
+			want:  refused,
+		},
 		{name: "a token for the API", proof: p.workloadToken(identity.AudienceAPI), want: refused},
 		{name: "a person's access token", proof: words("afakt_at_made0up"), want: refused},
-		{name: "a placeholder of a guest", proof: words("afakt_placeholder_made0up"), want: refused},
+		{
+			name:  "a placeholder of a guest",
+			proof: words("afakt_placeholder_made0up"),
+			want:  refused,
+		},
+	}
+}
+
+func (p *pairs) certificateRows() []pairRow {
+	handshake := [4]string{noHandshake, noHandshake, noHandshake, noHandshake}
+
+	return []pairRow{
 		{
 			name: "a worker's certificate", proof: nothing,
 			certificate: func(*joiner) *tls.Certificate { return p.old.certificate },
@@ -345,9 +379,9 @@ func (p *pairs) rows() []pairRow {
 	}
 }
 
-func (p *pairs) workloadCertificate(of *joiner) *tls.Certificate {
+func (p *pairs) workloadCertificate(member *joiner) *tls.Certificate {
 	signed, err := p.server.issuer.WorkloadCertificate(
-		p.server.t.Context(), testInstance, secretBytes(of.csr),
+		p.server.t.Context(), testInstance, secretBytes(member.csr),
 	)
 	if err != nil || signed == nil {
 		p.server.t.Fatal(err)
@@ -355,7 +389,7 @@ func (p *pairs) workloadCertificate(of *joiner) *tls.Certificate {
 		return nil
 	}
 
-	return &tls.Certificate{Certificate: [][]byte{signed.Raw}, PrivateKey: of.key, Leaf: signed}
+	return presented(signed.Raw, member.key, signed)
 }
 
 // next is a worker with a token of its own, for one cell.
@@ -369,17 +403,17 @@ func (p *pairs) next() *joiner {
 func (p *pairs) cell(row pairRow, column int, want string) {
 	server := p.server
 	t, name := server.t, row.name+" as "+columns()[column]
-	of := p.next()
+	member := p.next()
 
 	t.Helper()
 
 	var certificate *tls.Certificate
 	if row.certificate != nil {
-		certificate = row.certificate(of)
+		certificate = row.certificate(member)
 	}
 
-	client := server.client(of.token.bundle, certificate)
-	proof := row.proof(of)
+	client := server.client(member.token.bundle, certificate)
+	proof := row.proof(member)
 
 	var header []string
 	if proof != "" {
@@ -394,16 +428,23 @@ func (p *pairs) cell(row pairRow, column int, want string) {
 	switch column {
 	case asJoinHeader:
 		got, err = server.send(client, http.MethodPost, joinPath,
-			of.joinBody(of.joinStatement()), header...)
+			member.joinBody(member.joinStatement()), header...)
 	case asJoinStatement:
-		got, err = server.send(client, http.MethodPost, joinPath, of.joinBody(proof),
-			"Bearer "+of.token.JoinToken)
+		got, err = server.send(client, http.MethodPost, joinPath, member.joinBody(proof),
+			"Bearer "+member.token.JoinToken)
 	case asRenewal:
 		got, err = server.send(client, http.MethodPost, renewPath,
-			worker.RenewalRequest{CertificateRequest: of.csr}, header...)
+			worker.RenewalRequest{CertificateRequest: member.csr}, header...)
 	default:
 		got, err = server.send(client, http.MethodGet, whoamiPath, nil, header...)
 	}
+
+	judge(t, name, want, got, err)
+}
+
+// judge compares what a cell got with what it wants.
+func judge(t *testing.T, name, want string, got answer, err error) {
+	t.Helper()
 
 	switch {
 	case want == noHandshake:
@@ -438,9 +479,9 @@ func (p *pairs) certificateBesideJoin() {
 	t := p.server.t
 	t.Helper()
 
-	of := p.next()
+	member := p.next()
 
-	got, err := of.sendJoin(p.old.held())
+	got, err := member.sendJoin(p.old.held())
 	if err != nil || got.status != http.StatusCreated {
 		t.Errorf("got %s, %v", got, err)
 	}
@@ -490,11 +531,11 @@ func TestWorkerAPIRightEnds(t *testing.T) {
 			func(*joiner) { server.clock.set(2 * time.Hour) }, "401 " + invalidCertificate,
 		},
 		"somebody removes the worker": {
-			func(of *joiner) { server.remove(of.id) }, "403 " + workerRemoved,
+			func(member *joiner) { server.remove(member.id) }, "403 " + workerRemoved,
 		},
 		"the certificate leaves the list": {
-			func(of *joiner) {
-				err := server.issuer.ForgetWorkerCertificates(t.Context(), of.id)
+			func(member *joiner) {
+				err := server.issuer.ForgetWorkerCertificates(t.Context(), member.id)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -503,16 +544,16 @@ func TestWorkerAPIRightEnds(t *testing.T) {
 	} {
 		server.clock.set(0)
 
-		of := server.joined("worker-" + strconv.Itoa(len(name)))
-		held, dials := counting(of.held())
-		body, _ := of.renewal()
+		member := server.joined("worker-" + strconv.Itoa(len(name)))
+		held, dials := counting(member.held())
+		body, _ := member.renewal()
 
 		before := server.must(held, http.MethodGet, whoamiPath, nil)
 		if before.status != http.StatusOK {
 			t.Fatalf("%s: before: %s %s", name, before, before.body)
 		}
 
-		end.end(of)
+		end.end(member)
 
 		for route, got := range map[string]answer{
 			"whoami":  server.must(held, http.MethodGet, whoamiPath, nil),
@@ -583,11 +624,11 @@ func TestWorkerAPIExpiredProofs(t *testing.T) {
 		t.Errorf("an expired worker token: %s %v", got, err)
 	}
 
-	of := server.joined("studio")
-	body, csr := of.renewal()
+	member := server.joined("studio")
+	body, csr := member.renewal()
 
-	got = server.must(server.client(of.token.bundle, nil), http.MethodPost, renewPath, body,
-		"Bearer "+of.statement(of.workerSubject(), csr, time.Now().Add(-20*time.Minute)))
+	got = server.must(server.client(member.token.bundle, nil), http.MethodPost, renewPath, body,
+		"Bearer "+member.statement(member.workerSubject(), csr, time.Now().Add(-20*time.Minute)))
 	if !got.is(http.StatusUnauthorized, invalidStatement) {
 		t.Errorf("an expired statement: %s", got)
 	}
@@ -599,10 +640,10 @@ func TestWorkerAPIExpiredProofs(t *testing.T) {
 }
 
 // forge signs a worker's certificate with a copy of the authority's key.
-func forge(t *testing.T, of *joiner, serial *big.Int, key *ecdsa.PrivateKey) *tls.Certificate {
+func forge(t *testing.T, member *joiner, serial *big.Int, key *ecdsa.PrivateKey) *tls.Certificate {
 	t.Helper()
 
-	kept, err := of.server.keys.ReadServerKey(t.Context(), "authority")
+	kept, err := member.server.keys.ReadServerKey(t.Context(), "authority")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -617,21 +658,22 @@ func forge(t *testing.T, of *joiner, serial *big.Int, key *ecdsa.PrivateKey) *tl
 		t.Fatal(err)
 	}
 
-	of.server.secrets = append(of.server.secrets, strings.Split(string(kept.Reveal()), "\n")[1])
+	member.server.secrets = append(
+		member.server.secrets,
+		strings.Split(string(kept.Reveal()), "\n")[1],
+	)
 
-	template := &x509.Certificate{
-		SerialNumber: serial,
-		URIs:         []*url.URL{parseURL(t, of.workerSubject().String())},
-		NotBefore:    time.Now().Add(-time.Minute),
-		NotAfter:     time.Now().Add(time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage: []x509.ExtKeyUsage{
-			x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth,
-		},
+	template := new(x509.Certificate)
+	template.SerialNumber = serial
+	template.URIs = []*url.URL{parseURL(t, member.workerSubject().String())}
+	template.NotBefore, template.NotAfter = time.Now().Add(-time.Minute), time.Now().Add(time.Hour)
+	template.KeyUsage = x509.KeyUsageDigitalSignature
+	template.ExtKeyUsage = []x509.ExtKeyUsage{
+		x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth,
 	}
 
 	der, err := x509.CreateCertificate(rand.Reader, template,
-		of.token.bundle.Authorities()[0], &key.PublicKey, authorityKey)
+		member.token.bundle.Authorities()[0], &key.PublicKey, authorityKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -641,7 +683,43 @@ func forge(t *testing.T, of *joiner, serial *big.Int, key *ecdsa.PrivateKey) *tl
 		t.Fatal(err)
 	}
 
-	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}
+	return presented(der, key, leaf)
+}
+
+// refusedEverywhere tries a certificate on each route of the worker API.
+func refusedEverywhere(
+	t *testing.T, member *joiner, name string, forged *http.Client,
+	body worker.RenewalRequest,
+) {
+	t.Helper()
+
+	server := member.server
+
+	for route, got := range map[string]answer{
+		"whoami":  server.must(forged, http.MethodGet, whoamiPath, nil),
+		"renewal": server.must(forged, http.MethodPost, renewPath, body),
+	} {
+		if !got.is(http.StatusUnauthorized, invalidCertificate) {
+			t.Errorf("%s, %s: got %s", name, route, got)
+		}
+	}
+
+	join, err := server.newJoiner(server.newToken(), "forger").sendJoin(forged)
+	if err != nil || !join.is(http.StatusUnauthorized, invalidCertificate) {
+		t.Errorf("%s, join: got %s, %v", name, join, err)
+	}
+}
+
+// checkFirstRefusal expects one record: repeated refusals of one rule from one address
+// count together.
+func checkFirstRefusal(t *testing.T, member *joiner, serials []string) {
+	t.Helper()
+
+	records := member.server.recordsOf("certificates.check")
+	if len(records) != 1 || records[0].rule != notIssued || records[0].worker != member.id ||
+		!slices.Contains(serials, records[0].serial) || records[0].address != loopbackV4 {
+		t.Errorf("records: %+v", records)
+	}
 }
 
 // Never: a certificate that the server didn't issue.
@@ -649,47 +727,28 @@ func TestWorkerAPICertificateNotIssued(t *testing.T) {
 	t.Parallel()
 
 	server := startWorkerAPI(t)
-	of := server.joined("studio")
-	listed := of.certificate.Leaf.SerialNumber
-	body, _ := of.renewal()
+	member := server.joined("studio")
+	listed := member.certificate.Leaf.SerialNumber
+	body, _ := member.renewal()
 
-	var serials []string
+	serials := make([]string, 0, 2)
 
 	for name, serial := range map[string]*big.Int{
 		"a serial number of its own": big.NewInt(424242), "a listed serial number": listed,
 	} {
-		forged := server.client(of.token.bundle, forge(t, of, serial, newKey(t)))
-
-		for route, got := range map[string]answer{
-			"whoami":  server.must(forged, http.MethodGet, whoamiPath, nil),
-			"renewal": server.must(forged, http.MethodPost, renewPath, body),
-		} {
-			if !got.is(http.StatusUnauthorized, invalidCertificate) {
-				t.Errorf("%s, %s: got %s", name, route, got)
-			}
-		}
-
-		join, err := server.newJoiner(server.newToken(), "forger").sendJoin(forged)
-		if err != nil || !join.is(http.StatusUnauthorized, invalidCertificate) {
-			t.Errorf("%s, join: got %s, %v", name, join, err)
-		}
-
+		refusedEverywhere(t, member, name, server.client(member.token.bundle,
+			forge(t, member, serial, newKey(t))), body)
 		serials = append(serials, serial.Text(16))
 	}
 
-	// Repeated refusals of one rule from one address count together.
-	records := server.recordsOf("certificates.check")
-	if len(records) != 1 || records[0].rule != notIssued || records[0].worker != of.id ||
-		!slices.Contains(serials, records[0].serial) || records[0].address != "127.0.0.1" {
-		t.Errorf("records: %+v", records)
-	}
+	checkFirstRefusal(t, member, serials)
 
 	server.clock.set(2 * time.Minute)
 
-	got := server.must(server.client(of.token.bundle, forge(t, of, listed, newKey(t))),
+	got := server.must(server.client(member.token.bundle, forge(t, member, listed, newKey(t))),
 		http.MethodGet, whoamiPath, nil)
 
-	records = server.recordsOf("certificates.check")
+	records := server.recordsOf("certificates.check")
 	if !got.is(http.StatusUnauthorized, invalidCertificate) || len(records) != 2 ||
 		records[1].count != 6 {
 		t.Errorf("after a while: %s, records %+v", got, records)
@@ -702,7 +761,12 @@ func TestWorkerAPICertificateNotIssued(t *testing.T) {
 
 	server.clock.set(0)
 
-	if got := server.must(of.held(), http.MethodGet, whoamiPath, nil); got.status != http.StatusOK {
+	if got := server.must(
+		member.held(),
+		http.MethodGet,
+		whoamiPath,
+		nil,
+	); got.status != http.StatusOK {
 		t.Errorf("the listed certificate: %s", got)
 	}
 }
@@ -712,12 +776,12 @@ func TestWorkerAPIJoinWithoutRecord(t *testing.T) {
 	t.Parallel()
 
 	server := startWorkerAPI(t)
-	of := server.newJoiner(server.newToken(), "studio")
+	member := server.newJoiner(server.newToken(), "studio")
 
 	server.execute("audit", `CREATE TRIGGER no_join_record BEFORE INSERT ON audit_events
 		WHEN NEW.action = 'workers.join' BEGIN SELECT RAISE(ABORT, 'no room'); END`)
 
-	got, err := of.sendJoin(server.client(of.token.bundle, nil))
+	got, err := member.sendJoin(server.client(member.token.bundle, nil))
 	if err != nil || got.status != http.StatusInternalServerError {
 		t.Fatalf("a join without its record: %s %s %v", got, got.body, err)
 	}
@@ -728,7 +792,7 @@ func TestWorkerAPIJoinWithoutRecord(t *testing.T) {
 	}
 
 	server.execute("audit", "DROP TRIGGER no_join_record")
-	of.join() // The token still works.
+	member.join() // The token still works.
 }
 
 // Never: two workers from one token.
@@ -748,8 +812,8 @@ func TestWorkerAPIOneTokenManyJoins(t *testing.T) {
 
 	requests := make([]prepared, joins)
 	for i := range requests {
-		of := server.newJoiner(token, "worker-"+strconv.Itoa(i))
-		requests[i] = prepared{of.joinBody(of.joinStatement()), "Bearer " + token.JoinToken}
+		member := server.newJoiner(token, "worker-"+strconv.Itoa(i))
+		requests[i] = prepared{member.joinBody(member.joinStatement()), "Bearer " + token.JoinToken}
 	}
 
 	// The first answer opens the connection that the others share.
@@ -795,17 +859,17 @@ func TestWorkerAPIWithoutOrigin(t *testing.T) {
 		t.Errorf("status: %s", got)
 	}
 
-	if got := server.admin(http.MethodGet, tokensPath); got.status != http.StatusOK {
+	if got := server.admin(http.MethodGet, grantsPath); got.status != http.StatusOK {
 		t.Errorf("list tokens: %s %s", got, got.body)
 	}
 
-	created := server.admin(http.MethodPost, tokensPath)
+	created := server.admin(http.MethodPost, grantsPath)
 	if !created.is(http.StatusConflict, "NoWorkerAPI") ||
 		!strings.Contains(string(created.body), "server.worker_api_origin") {
 		t.Errorf("create a token: %s %s", created, created.body)
 	}
 
-	gone := server.admin(http.MethodDelete, tokensPath+"/worker_token_01kc000000e008000000000001")
+	gone := server.admin(http.MethodDelete, grantsPath+"/worker_token_01kc000000e008000000000001")
 	if gone.status != http.StatusNotFound {
 		t.Errorf("delete a token: %s %s", gone, gone.body)
 	}
@@ -823,7 +887,7 @@ func TestWorkerAPIWithoutOrigin(t *testing.T) {
 func TestWorkerAPICannotStart(t *testing.T) {
 	t.Parallel()
 
-	busy, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	busy, err := new(net.ListenConfig).Listen(t.Context(), "tcp", net.JoinHostPort(loopbackV4, "0"))
 	if err != nil || busy == nil {
 		t.Fatal(err)
 
@@ -886,22 +950,47 @@ func TestWorkerAPIListener(t *testing.T) {
 	t.Parallel()
 
 	server := startWorkerAPI(t)
-	of := server.joined("studio")
+	member := server.joined("studio")
 	address := strings.TrimPrefix(server.address, "https://")
 
-	t.Run("no plain HTTP", func(t *testing.T) { checkNoPlainHTTP(t, address) })
-	t.Run("no HTTP/1.1 and no TLS 1.2", func(t *testing.T) { checkProtocols(t, of, address) })
-	t.Run("no resumed session", func(t *testing.T) { checkNoResumption(t, of) })
-	t.Run("nothing of link.sock", func(t *testing.T) { checkRoutesApart(t, of) })
-	t.Run("a body up to 64 KiB", func(t *testing.T) {
-		body := worker.RenewalRequest{CertificateRequest: strings.Repeat("a", 64<<10)}
+	for name, check := range map[string]func(*testing.T){
+		"no plain HTTP": func(t *testing.T) {
+			t.Helper()
+			checkNoPlainHTTP(t, address)
+		},
+		"no HTTP/1.1 and no TLS 1.2": func(t *testing.T) {
+			t.Helper()
+			checkProtocols(t, member, address)
+		},
+		"no resumed session": func(t *testing.T) {
+			t.Helper()
+			checkNoResumption(t, member)
+		},
+		"a body up to 64 KiB": func(t *testing.T) {
+			t.Helper()
+			checkBodyLimit(t, member)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			check(t)
+		})
+	}
 
-		got := server.must(of.held(), http.MethodPost, renewPath, body)
-		if got.status != http.StatusRequestEntityTooLarge {
-			t.Errorf("got %s", got)
-		}
-	})
-	t.Run("64 connections without a proof", func(t *testing.T) { checkUnproven(t, of, address) })
+	// These count connections and answers, so nothing runs beside them.
+	checkRoutesApart(t, member)
+	checkUnproven(t, member, address)
+}
+
+func checkBodyLimit(t *testing.T, member *joiner) {
+	t.Helper()
+
+	body := worker.RenewalRequest{CertificateRequest: strings.Repeat("a", workerAPIBody)}
+
+	got := member.server.must(member.held(), http.MethodPost, renewPath, body)
+	if got.status != http.StatusRequestEntityTooLarge {
+		t.Errorf("a long body: %s", got)
+	}
 }
 
 func checkNoPlainHTTP(t *testing.T, address string) {
@@ -936,11 +1025,12 @@ func dialAndAsk(t *testing.T, address string, config *tls.Config) error {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	dialer := &tls.Dialer{Config: config}
+	dialer := new(tls.Dialer)
+	dialer.Config = config
 
 	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
-		return err
+		return fmt.Errorf("shake hands: %w", err)
 	}
 
 	defer func() { _ = conn.Close() }()
@@ -948,20 +1038,22 @@ func dialAndAsk(t *testing.T, address string, config *tls.Config) error {
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 
 	_, err = conn.Write([]byte("GET /v1/whoami HTTP/1.1\r\nHost: worker-api\r\n\r\n"))
-	if err != nil {
-		return err
+	if err == nil {
+		_, err = conn.Read(make([]byte, 1))
 	}
 
-	_, err = conn.Read(make([]byte, 1))
+	if err != nil {
+		return fmt.Errorf("ask over HTTP/1.1: %w", err)
+	}
 
-	return err
+	return nil
 }
 
-func checkProtocols(t *testing.T, of *joiner, address string) {
+func checkProtocols(t *testing.T, member *joiner, address string) {
 	t.Helper()
 
 	config := func() *tls.Config {
-		return spiffe.ClientConfig(func() spiffe.Bundle { return of.token.bundle }, nil)
+		return spiffe.ClientConfig(func() spiffe.Bundle { return member.token.bundle }, nil)
 	}
 
 	old := config()
@@ -988,10 +1080,10 @@ func checkProtocols(t *testing.T, of *joiner, address string) {
 	}
 }
 
-func checkNoResumption(t *testing.T, of *joiner) {
+func checkNoResumption(t *testing.T, member *joiner) {
 	t.Helper()
 
-	config := spiffe.ClientConfig(func() spiffe.Bundle { return of.token.bundle }, nil)
+	config := spiffe.ClientConfig(func() spiffe.Bundle { return member.token.bundle }, nil)
 	config.SessionTicketsDisabled = false
 	config.ClientSessionCache = tls.NewLRUClientSessionCache(2)
 
@@ -1002,7 +1094,7 @@ func checkNoResumption(t *testing.T, of *joiner) {
 		client.Transport = transport
 
 		request, err := http.NewRequestWithContext(
-			t.Context(), http.MethodGet, of.server.address+whoamiPath, nil,
+			t.Context(), http.MethodGet, member.server.address+whoamiPath, nil,
 		)
 		if err != nil || request == nil {
 			t.Fatal(err)
@@ -1028,19 +1120,19 @@ func checkNoResumption(t *testing.T, of *joiner) {
 }
 
 // Each caller has one way at any time.
-func checkRoutesApart(t *testing.T, of *joiner) {
+func checkRoutesApart(t *testing.T, member *joiner) {
 	t.Helper()
 
-	server := of.server
+	server := member.server
 
 	for name, client := range map[string]*http.Client{
-		"a worker": of.held(), "a stranger": server.client(of.token.bundle, nil),
+		"a worker": member.held(), "a stranger": server.client(member.token.bundle, nil),
 	} {
 		for _, route := range []string{
 			"POST /v1/worker-reports",
 			"POST /v1/workload-instances/" + testInstance + "/claim",
 			"POST /v1/llm/requests",
-			"GET " + tokensPath,
+			"GET " + grantsPath,
 			"GET /api/v1/system/health",
 			"GET /healthz",
 		} {
@@ -1072,7 +1164,7 @@ func checkRoutesApart(t *testing.T, of *joiner) {
 }
 
 // A 65th connection waits until one of the 64 without a proof ends.
-func checkUnproven(t *testing.T, of *joiner, address string) {
+func checkUnproven(t *testing.T, member *joiner, address string) {
 	t.Helper()
 
 	idle := make([]net.Conn, 0, workerAPIUnproven)
@@ -1097,16 +1189,17 @@ func checkUnproven(t *testing.T, of *joiner, address string) {
 		ctx, cancel := context.WithTimeout(t.Context(), limit)
 		defer cancel()
 
-		dialer := &tls.Dialer{Config: spiffe.ClientConfig(
-			func() spiffe.Bundle { return of.token.bundle }, nil,
-		)}
+		dialer := new(tls.Dialer)
+		dialer.Config = spiffe.ClientConfig(
+			func() spiffe.Bundle { return member.token.bundle }, nil,
+		)
 
 		conn, err := dialer.DialContext(ctx, "tcp", address)
 		if err != nil {
-			return err
+			return fmt.Errorf("shake hands: %w", err)
 		}
 
-		return conn.Close()
+		return errors.Join(conn.Close())
 	}
 
 	if handshake(time.Second) == nil {
@@ -1126,26 +1219,26 @@ func TestWorkerAPINoSecretInARecord(t *testing.T) {
 	t.Parallel()
 
 	server := startWorkerAPI(t)
-	of := server.joined("studio")
-	bare := server.client(of.token.bundle, nil)
-	body, csr := of.renewal()
-	good := of.statement(of.workerSubject(), csr, time.Now())
+	member := server.joined("studio")
+	bare := server.client(member.token.bundle, nil)
+	body, csr := member.renewal()
+	good := member.statement(member.workerSubject(), csr, time.Now())
 
 	server.must(bare, http.MethodPost, renewPath, body, "Bearer "+good)
-	server.must(of.held(), http.MethodPost, renewPath, body)
+	server.must(member.held(), http.MethodPost, renewPath, body)
 
 	// A failure of each.
-	server.must(of.held(), http.MethodPost, renewPath, body, "Bearer "+good)
+	server.must(member.held(), http.MethodPost, renewPath, body, "Bearer "+good)
 	server.must(bare, http.MethodPost, renewPath, body, "Bearer "+good+"x")
-	server.must(bare, http.MethodPost, renewPath, body, "Bearer "+of.token.JoinToken)
+	server.must(bare, http.MethodPost, renewPath, body, "Bearer "+member.token.JoinToken)
 
-	_, another := of.renewal()
+	_, another := member.renewal()
 	server.must(bare, http.MethodPost, renewPath,
 		worker.RenewalRequest{CertificateRequest: another}, "Bearer "+good)
 	server.must(bare, http.MethodPost, renewPath,
 		map[string]string{"certificateRequest": csr, "more": good}, "Bearer "+good)
 
-	stranger := server.newJoiner(of.token, "stranger")
+	stranger := server.newJoiner(member.token, "stranger")
 
 	got, err := stranger.sendJoin(bare)
 	if err != nil || !got.is(http.StatusUnauthorized, "WorkerTokenUsed") {
@@ -1154,9 +1247,9 @@ func TestWorkerAPINoSecretInARecord(t *testing.T) {
 
 	bad := stranger.joinBody(stranger.joinStatement())
 	bad.CertificateRequest = strings.ReplaceAll(csr, "REQUEST", "REQUESTS")
-	server.must(bare, http.MethodPost, joinPath, bad, "Bearer "+of.token.JoinToken)
+	server.must(bare, http.MethodPost, joinPath, bad, "Bearer "+member.token.JoinToken)
 	server.must(bare, http.MethodPost, joinPath, stranger.joinBody(good),
-		"Bearer "+of.token.JoinToken+"x")
+		"Bearer "+member.token.JoinToken+"x")
 
 	if refused := server.recordsOf("workers.join"); len(refused) < 3 {
 		t.Errorf("records of the refused joins: %+v", refused)

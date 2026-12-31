@@ -58,7 +58,7 @@ func New(handle *database.Handle, actions SecretActions) (*Module, error) {
 
 // Logger claims the actions of another module, and returns what logs them. It refuses
 // an action that's claimed already.
-func (m *Module) Logger(actions ...audit.Action) (audit.Logger, error) {
+func (m *Module) Logger(actions ...audit.Action) (*audit.ActionLogger, error) {
 	logger, err := m.registry.Logger(actions...)
 	if err != nil {
 		return nil, fmt.Errorf("claim audit actions: %w", err)

@@ -48,7 +48,8 @@ const (
 )
 
 var errNoWorkerLock = errors.New(
-	"the worker API needs the lock on the database: unset server.worker_api_origin")
+	"the worker API needs the lock on the database: unset server.worker_api_origin",
+)
 
 // workerAPI is what the server opens at the address for workers.
 type workerAPI struct {
@@ -341,7 +342,7 @@ func (p proofs) Certificate(
 	if errors.Is(err, identity.ErrCertificateUnknown) {
 		return "", &workerapi.RefusalError{
 			Rule: workerapi.RuleNotIssued, WorkerID: worker.Part(),
-			Serial: chain[0].SerialNumber.Text(16),
+			Serial: chain[0].SerialNumber.Text(hexBase),
 		}
 	}
 
@@ -428,14 +429,14 @@ func (p proofs) Statement(
 	return worker.Part(), nil
 }
 
-// ruleName writes the name of a check in the words that an audit record keeps.
-var ruleName = strings.NewReplacer(",", "", " ", "-", "_", "-")
-
-// proofError makes a refusal of the checks one of the routes, which keeps its rule.
+// proofError makes a refusal of the checks one of the routes, which keeps its rule,
+// in the words that an audit record takes.
 func proofError(err error) error {
 	if refused, ok := errors.AsType[*spiffe.RefusalError](err); ok {
+		words := strings.NewReplacer(",", "", " ", "-", "_", "-")
+
 		return &workerapi.RefusalError{
-			Rule: ruleName.Replace(string(refused.Check)), WorkerID: "", Serial: "",
+			Rule: words.Replace(string(refused.Check)), WorkerID: "", Serial: "",
 		}
 	}
 

@@ -19,6 +19,8 @@ import (
 )
 
 const (
+	// A certificate's serial number in an audit record, in hexadecimal.
+	hexBase, maxSerial = 16, 40
 	// Repeated refusals of one rule from one address count together for this long,
 	// and all of them get at most this many records in it. A stranger can't fill
 	// the disk that way.
@@ -39,7 +41,7 @@ func (a *workerAudit) Issued(
 	var record audit.Record
 
 	record.Action, record.WorkerID = identityactions.CertificateIssued(), workerID
-	record.Serial, record.Address = certificate.SerialNumber.Text(16), address
+	record.Serial, record.Address = certificate.SerialNumber.Text(hexBase), address
 
 	return a.identities.Log(ctx, record)
 }
@@ -48,17 +50,20 @@ func (a *workerAudit) Issued(
 func (a *workerAudit) Refused(
 	ctx context.Context, route, address string, refusal workerapi.RefusalError,
 ) error {
-	record, logger := audit.Record{}, a.workers
+	var record audit.Record
+
+	logger := a.workers
 
 	switch {
 	case refusal.Rule == workerapi.RuleNotIssued:
 		record.Action, logger = identityactions.CertificateChecked(), a.identities
 		// A forged certificate can name anything.
-		if _, err := typeid.Parse("worker", refusal.WorkerID); err == nil {
+		_, err := typeid.Parse("worker", refusal.WorkerID)
+		if err == nil {
 			record.WorkerID = refusal.WorkerID
 		}
 
-		if len(refusal.Serial) <= 40 {
+		if len(refusal.Serial) <= maxSerial {
 			record.Serial = refusal.Serial
 		}
 	case route == "POST /v1/token":
@@ -95,7 +100,10 @@ type refusalSeen struct {
 }
 
 func newRefusalLimit(now func() time.Time) *refusalLimit {
-	return &refusalLimit{now: now, seen: map[string]*refusalSeen{}}
+	limit := new(refusalLimit)
+	limit.now, limit.seen = now, map[string]*refusalSeen{}
+
+	return limit
 }
 
 // take counts one refusal of a kind. It returns how many refusals the record of this
@@ -121,7 +129,7 @@ func (l *refusalLimit) take(kind string) uint64 {
 			return 0
 		}
 
-		seen = &refusalSeen{}
+		seen = new(refusalSeen)
 		l.seen[kind] = seen
 	}
 
