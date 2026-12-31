@@ -98,6 +98,16 @@ func (s Server) Stop(ctx context.Context, instance workloads.Folder) error {
 	return provider.Stop(ctx, instance, grace)
 }
 
+// Delete removes every file of a workload, or says which ones are left.
+func (s Server) Delete(ctx context.Context, workloadID string) (*workloads.FilesLeft, error) {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return provider.Delete(ctx, workloadID)
+}
+
 // OpenOutput opens a stream kept in the instance's folder.
 func (s Server) OpenOutput(
 	ctx context.Context, instance workloads.Folder, stream workloads.Stream,

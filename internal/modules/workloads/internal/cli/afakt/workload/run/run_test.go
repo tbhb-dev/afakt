@@ -53,6 +53,10 @@ type fakeServer struct {
 	stopCtxLive bool
 	stoppedID   string
 	stoppedRun  string
+
+	awaited    []string
+	awaitLive  bool
+	awaitErr   error
 }
 
 func newFakeServer() *fakeServer {
@@ -75,6 +79,9 @@ func newFakeServer() *fakeServer {
 		stopCtxLive:     false,
 		stoppedID:       "",
 		stoppedRun:      "",
+		awaited:         nil,
+		awaitLive:       false,
+		awaitErr:        nil,
 	}
 }
 
@@ -121,6 +128,12 @@ func (f *fakeServer) CreateWorkloadWithResponse(
 	}
 
 	return resp, nil
+}
+
+func (*fakeServer) GetWorkloadWithResponse(
+	context.Context, workloads.WorkloadID, ...workloads.RequestEditorFn,
+) (*workloads.GetWorkloadResponse, error) {
+	return new(workloads.GetWorkloadResponse), nil
 }
 
 func (f *fakeServer) ReadWorkloadOutput(
@@ -178,7 +191,15 @@ func fakeOps(fake *fakeServer) run.Operations {
 		ReadInstance: fakeReadInstance,
 		StopInstance: fakeStopInstance,
 		PollInterval: time.Millisecond,
+		AwaitDeleted: fake.awaitDeleted,
 	}
+}
+
+func (f *fakeServer) awaitDeleted(ctx context.Context, _ run.Server, id string) error {
+	f.awaited = append(f.awaited, id)
+	f.awaitLive = ctx.Err() == nil
+
+	return f.awaitErr
 }
 
 func fakeCreate(
@@ -581,5 +602,78 @@ func TestRunStopOnReadInstanceError(t *testing.T) {
 	if code != 125 || fake.stopCalls != 1 || !fake.stopCtxLive {
 		t.Errorf("code %d, stops %d, live %t, errs %q",
 			code, fake.stopCalls, fake.stopCtxLive, errs.String())
+	}
+}
+
+// With --rm, every end waits for the deletion, and keeps the command's status.
+func TestRunAwaitsDeletion(t *testing.T) {
+	t.Parallel()
+
+	const left = "files are left"
+
+	for _, test := range []struct {
+		name    string
+		remove  bool
+		set     func(*fakeServer, context.CancelFunc)
+		code    int
+		awaited int
+		warns   bool
+	}{
+		{name: "kept", remove: false, set: nil, code: 0, awaited: 0, warns: false},
+		{name: "succeeded", remove: true, set: nil, code: 0, awaited: 1, warns: false},
+		{
+			name: "failed with files left", remove: true,
+			set: func(fake *fakeServer, _ context.CancelFunc) {
+				fake.instances = []*workloads.WorkloadInstance{
+					endedInstance(workloads.WorkloadInstanceOutcomeFailed, 7, ""),
+				}
+				fake.awaitErr = cli.NewCodeError("failure", left)
+			},
+			code: 7, awaited: 1, warns: true,
+		},
+		{
+			name: "interrupted", remove: true,
+			set: func(fake *fakeServer, cancel context.CancelFunc) {
+				fake.onCreate = cancel
+			},
+			code: 2, awaited: 1, warns: false,
+		},
+		{
+			name: "not created", remove: true,
+			set: func(fake *fakeServer, _ context.CancelFunc) {
+				fake.createErr = errNoWorker
+			},
+			code: 125, awaited: 0, warns: false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			var stdout, stderr, errs strings.Builder
+
+			fake := newFakeServer()
+			if test.set != nil {
+				test.set(fake, cancel)
+			}
+
+			request := baseRequest(fake, &stdout, &stderr, &errs)
+			request.Spec.Remove = test.remove
+
+			err := run.Run(ctx, fake, request)
+			code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
+
+			if code != test.code || len(fake.awaited) != test.awaited ||
+				test.awaited > 0 && !fake.awaitLive {
+				t.Errorf("code %d, awaited %v, live %t, errs %q",
+					code, fake.awaited, fake.awaitLive, errs.String())
+			}
+
+			if test.warns != strings.Contains(errs.String(), "warning: "+left) {
+				t.Errorf("errs %q", errs.String())
+			}
+		})
 	}
 }

@@ -18,7 +18,8 @@ import (
 	api "go.tbhb.dev/afakt/sdk/go/worker"
 )
 
-// ReportWorker saves a worker's report, and answers with its reservations and stops.
+// ReportWorker saves a worker's report, and answers with its reservations, stops and
+// deletions.
 func (h *Handler) ReportWorker(
 	ctx context.Context, request ReportWorkerRequestObject,
 ) (ReportWorkerResponseObject, error) {
@@ -181,6 +182,40 @@ func (h *Handler) ConfirmInstanceEnd(
 	}
 
 	return ConfirmInstanceEnd200JSONResponse{}, nil
+}
+
+// ConfirmWorkloadDeletion stores what a worker says became of a deletion.
+func (h *Handler) ConfirmWorkloadDeletion(
+	ctx context.Context, request ConfirmWorkloadDeletionRequestObject,
+) (ConfirmWorkloadDeletionResponseObject, error) {
+	body := request.Body
+
+	workloadID, workloadErr := typeid.Parse("workload", request.Id)
+	workerID, workerErr := typeid.Parse("worker", body.Id)
+
+	if workloadErr != nil || workerErr != nil || workloadID != request.Id || workerID != body.Id ||
+		body.Run < 1 || body.Number < 1 {
+		return nil, invalid()
+	}
+
+	report := workloads.DeletionReport{
+		WorkerID: workerID, Run: int64(body.Run), WorkloadID: workloadID,
+		Number: int64(body.Number), Left: nil,
+	}
+	if left := body.FilesLeft; left != nil {
+		report.Left = &workloads.FilesLeft{Path: left.Path, Reason: left.Reason}
+	}
+
+	err := h.workloads.ConfirmDeletion(ctx, report)
+	if errors.Is(err, workloads.ErrWorkloadNotFound) {
+		return nil, problemdetails.New(http.StatusNotFound, "NotFound", "no such workload")
+	}
+
+	if err != nil {
+		return nil, failure(err, "DeletionNotAccepted")
+	}
+
+	return ConfirmWorkloadDeletion200JSONResponse{}, nil
 }
 
 // AppendInstanceOutput stores one part of an output stream of a claimed instance.
@@ -366,6 +401,17 @@ func answerOf(answer workloads.Answer) ReportWorker200JSONResponse {
 		}
 
 		message.Stops = &stops
+	}
+
+	if len(answer.Deletions) > 0 {
+		deletions := make([]api.WorkerDeletion, 0, len(answer.Deletions))
+		for _, deletion := range answer.Deletions {
+			deletions = append(deletions, api.WorkerDeletion{
+				Workload: deletion.WorkloadID, Number: int(deletion.Number),
+			})
+		}
+
+		message.Deletions = &deletions
 	}
 
 	return message

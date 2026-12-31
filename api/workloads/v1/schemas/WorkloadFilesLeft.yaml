@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Files of a workload that are still on its worker's computer.
+type: object
+additionalProperties: false
+required: [path, reason]
+properties:
+  path:
+    description: The folder or file that's still there.
+    type: string
+    minLength: 1
+    maxLength: 4096
+  reason:
+    description: Why it couldn't be removed, with the file that the system refused.
+    type: string
+    maxLength: 1024

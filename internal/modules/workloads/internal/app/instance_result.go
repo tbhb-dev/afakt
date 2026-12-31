@@ -32,7 +32,9 @@ func (c Claims) RecordOutcome(ctx context.Context, report workloads.OutcomeRepor
 // there's none yet, closes both output streams and ends the instance, which gives
 // its room back, and its workload has exited. A repeated end changes nothing.
 func (c Claims) ConfirmEnd(ctx context.Context, report workloads.EndReport) error {
-	return c.held(ctx, domain.ResultMessage, report.Claim,
+	var notice workloads.Notice
+
+	err := c.held(ctx, domain.ResultMessage, report.Claim,
 		func(ctx context.Context, _ domain.WorkerRow, workload workloads.WorkloadRecord,
 			instance domain.InstanceRecord,
 		) error {
@@ -43,6 +45,18 @@ func (c Claims) ConfirmEnd(ctx context.Context, report workloads.EndReport) erro
 				return nil
 			}
 
-			return saveInstance(ctx, c.store, workload, after)
+			var err error
+
+			notice, err = saveInstance(ctx, c.store, workload, after)
+
+			return err
 		})
+	if err != nil {
+		return err
+	}
+
+	// The end can bring a deletion, which the worker's open report waits for.
+	c.wake(notice)
+
+	return nil
 }

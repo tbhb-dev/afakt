@@ -44,6 +44,8 @@ func (noFolders) Cause(context.Context, workloads.Folder, workloads.Cause) error
 
 func (noFolders) Stop(context.Context, workloads.Folder) error { return nil }
 
+func (noFolders) Delete(context.Context, string) (*workloads.FilesLeft, error) { return nil, nil }
+
 func (noFolders) OpenOutput(
 	context.Context,
 	workloads.Folder,

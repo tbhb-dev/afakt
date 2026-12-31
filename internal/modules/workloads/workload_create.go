@@ -23,6 +23,8 @@ type JobSpec struct {
 	Containers  []JobContainer        `json:"containers"`
 	LLMProfile  string                `json:"llmProfile"`
 	Credentials []CredentialReference `json:"credentials"`
+	// DeleteWhenEnded has the server delete the workload once its instance ends.
+	DeleteWhenEnded bool `json:"deleteWhenEnded,omitempty"`
 }
 
 // JobResources is the size of the workload's virtual machine.

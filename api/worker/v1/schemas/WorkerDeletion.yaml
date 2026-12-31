@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A workload whose files the worker has to remove. No instance of it is left to end.
+type: object
+additionalProperties: false
+required: [workload, number]
+properties:
+  workload:
+    description: The workload's ID.
+    type: string
+    maxLength: 35
+    pattern: '^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$'
+  number:
+    description: The deletion's control number. The worker's confirmation names it.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991

@@ -21,7 +21,9 @@ properties:
     maxLength: 44
     pattern: ^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$
   state:
-    description: The current state. Only Terminated and Lost are final.
+    description: >-
+      The current state. Terminated is final, and says that the workload is deleted. A Lost one can only be
+      terminated.
     type: string
     enum: [Waiting, Provisioning, Created, Running, Exited, Terminating, Terminated, Quarantined, Lost]
     maxLength: 12
@@ -30,3 +32,8 @@ properties:
     type: string
     maxLength: 63
     pattern: ^[A-Z][A-Za-z]*$
+  filesLeft:
+    description: >-
+      What the last try to delete the workload couldn't remove. It's only on a Terminating workload, until somebody
+      asks again.
+    $ref: ./WorkloadFilesLeft.yaml

@@ -49,6 +49,7 @@ func New(deps Deps) *Module {
 			Sender:     deps.Server,
 			Instances:  deps.Server,
 			Ends:       deps.Server,
+			Deletions:  deps.Server,
 			Gate:       gate,
 			Busy:       nil,
 		},

@@ -19,10 +19,20 @@ import (
 type Claims struct {
 	store  ClaimStore
 	tokens CredentialTokens
+	notify func(workloads.Notice) // Can be nil.
 }
 
 // NewClaims changes the instances in d.Store.
-func NewClaims(d Deps) Claims { return Claims{store: d.Store, tokens: d.CredentialTokens} }
+func NewClaims(d Deps) Claims {
+	return Claims{store: d.Store, tokens: d.CredentialTokens, notify: d.Notify}
+}
+
+// wake tells an open report of the notice's worker, after the commit.
+func (c Claims) wake(notice workloads.Notice) {
+	if c.notify != nil && notice.Number > 0 {
+		c.notify(notice)
+	}
+}
 
 // Claim gives a reserved instance to the worker that asks with its current run,
 // which alone lets that worker boot it. A claim that the worker has already made

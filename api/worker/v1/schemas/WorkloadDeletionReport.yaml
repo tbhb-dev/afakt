@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What became of a deletion on the worker's computer.
+type: object
+additionalProperties: false
+required: [id, run, number]
+properties:
+  id:
+    description: The worker's ID.
+    type: string
+    maxLength: 33
+    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'
+  run:
+    description: The current run of the worker's program.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  number:
+    description: The number of the deletion that the worker has tried.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  filesLeft:
+    description: What the worker couldn't remove. Without it, no file of the workload is left.
+    $ref: ../../../workloads/v1/schemas/WorkloadFilesLeft.yaml

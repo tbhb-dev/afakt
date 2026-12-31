@@ -55,11 +55,17 @@ type Sender interface {
 	Report(ctx context.Context, report workloads.Report) (workloads.Answer, error)
 }
 
+// Deletions tells the server what became of the deletions in its answers.
+type Deletions interface {
+	ConfirmDeletion(ctx context.Context, report workloads.DeletionReport) error
+}
+
 // WorkerServer is the server port used by a named worker for its instances.
 type WorkerServer interface {
 	Sender
 	Instances
 	Ends
+	Deletions
 }
 
 // Computer measures the computer that the worker runs on.
@@ -85,6 +91,8 @@ type Reporter struct {
 
 	//exhaustruct:optional
 	Instances Instances
+	//exhaustruct:optional
+	Deletions Deletions
 	//exhaustruct:optional
 	Gate *Gate
 
@@ -203,6 +211,7 @@ func (r Reporter) send(
 
 		if removed {
 			r.taken.offer(nil)
+			r.taken.doom(nil)
 			r.taken.hold(true)
 			log.WarnContext(ctx, "the server removed this worker, so it registers with a new ID",
 				"id", identity.ID)
@@ -317,6 +326,7 @@ func (r Reporter) attempt(
 	case err != nil:
 	case answer.Replaced:
 		r.taken.offer(nil)
+		r.taken.doom(nil)
 		r.taken.hold(true)
 
 		err = errReportReplaced
@@ -337,6 +347,7 @@ func (r Reporter) acknowledge(
 
 	err := r.heed(ctx, log, answer.Stops)
 	r.taken.offer(answer.Reserved)
+	r.taken.doom(answer.Deletions)
 
 	if err != nil {
 		return fmt.Errorf("store stops from worker report: %w", err)

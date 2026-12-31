@@ -34,6 +34,7 @@ type Workloads interface {
 	GetWorkload(ctx context.Context, id string) (workloads.WorkloadRecord, error)
 	GetInstance(ctx context.Context, workloadID, instanceID string) (workloads.Instance, error)
 	StopInstance(ctx context.Context, workloadID, instanceID string, grace time.Duration) error
+	DeleteWorkload(ctx context.Context, id string) error
 	ReadOutput(ctx context.Context, query workloads.OutputQuery) (workloads.OutputSlice, error)
 }
 

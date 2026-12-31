@@ -29,3 +29,6 @@ properties:
     type: array
     maxItems: 32
     items: {$ref: ./WorkloadCredential.yaml}
+  deleteWhenEnded:
+    description: Whether the server deletes the workload once its instance has ended, however it ended.
+    type: boolean

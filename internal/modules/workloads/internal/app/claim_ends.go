@@ -76,6 +76,7 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 		d.clean(ctx, instance)
 		d.limit(ctx, instance)
 		d.halt(ctx, instance)
+		d.discard(ctx, instance)
 
 		if len(found.Unread) == 0 {
 			d.boot(ctx, sender, instance)
@@ -86,6 +87,8 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 			d.send(ctx, *sender, instance)
 		}
 	}
+
+	d.deleteDoomed(ctx, sender, found)
 
 	if sender != nil && d.Instances != nil && d.Gate != nil && !d.work.running(prepareKey) &&
 		!d.taken.holds() {

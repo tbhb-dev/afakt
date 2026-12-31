@@ -30,6 +30,7 @@ type Store interface {
 	ReportStore
 	ReservationStore
 	SchedulingStore
+	DeletionStore
 	WorkerStore
 	ContentRecords
 	RecordStore
@@ -55,7 +56,8 @@ type InstanceRows interface {
 	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
 }
 
-// ControlNumbers hands out a worker's control numbers that reservations, claims and stops share.
+// ControlNumbers hands out a worker's control numbers that reservations, claims,
+// stops and deletions share.
 type ControlNumbers interface {
 	// NextControl returns the next number of a locked worker.
 	NextControl(ctx context.Context, workerID string) (int64, error)
@@ -133,6 +135,7 @@ type ReportStore interface {
 // ReservationStore is what the job that takes reservations back reads and writes.
 type ReservationStore interface {
 	InstanceRows
+	ControlNumbers
 
 	// ReservedInstances returns every reserved instance, without a lock, in the order of
 	// their workloads' IDs.
@@ -186,6 +189,7 @@ type WorkerStore interface {
 // RemovalStore is what the removal of a worker reads and writes.
 type RemovalStore interface {
 	InstanceRows
+	ControlNumbers
 
 	// LockWorkerRevision locks a worker inside InTx. It fails with
 	// [workloads.ErrStale] like SetWorkerLabels.

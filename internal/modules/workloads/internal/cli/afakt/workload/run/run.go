@@ -47,6 +47,9 @@ type Server interface {
 		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
 		body workloads.StopWorkloadInstanceJSONRequestBody, editors ...workloads.RequestEditorFn,
 	) (*workloads.StopWorkloadInstanceResponse, error)
+	GetWorkloadWithResponse(
+		ctx context.Context, id workloads.WorkloadID, editors ...workloads.RequestEditorFn,
+	) (*workloads.GetWorkloadResponse, error)
 }
 
 // Spec describes the workload to create.
@@ -57,9 +60,10 @@ type Spec struct {
 	LLMProfile  string
 	GitHubToken string // Name of a stored github-token secret, never a value.
 	Command     []string
+	Remove      bool // The server deletes the workload once it has ended.
 }
 
-// Operations holds the workload actions reused from create, logs, view, and stop.
+// Operations holds the workload actions reused from create, logs, view, stop, and delete.
 // The parent workload package wires them to satisfy RFC 0018's M15 import rule.
 type Operations struct {
 	CheckArgs    func(*cobra.Command, []string) error
@@ -70,6 +74,8 @@ type Operations struct {
 	ReadInstance func(context.Context, Server, string, string) (*workloads.WorkloadInstance, error)
 	StopInstance func(context.Context, Server, string, string) (*workloads.WorkloadInstance, error)
 	PollInterval time.Duration
+	// AwaitDeleted waits, for a limited time, until the server has deleted a workload.
+	AwaitDeleted func(context.Context, Server, string) error
 }
 
 // Options is what the command gets from its program.
@@ -97,18 +103,20 @@ type Runner func(context.Context, Server, Request) error
 func NewCmdRun(opts Options, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = "run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] " +
-		"[--github-token SECRET] [-- COMMAND [ARG...]]"
+		"[--github-token SECRET] [--rm] [-- COMMAND [ARG...]]"
 	cmd.Short = "Run a command in a new workload"
 	cmd.Long = "Create a workload on the server, stream its standard output and standard error " +
 		"as they arrive, and exit with the command's exit status. A command after -- is the " +
 		"container's own main process, sent as typed with no wrapper. An interrupt, SIGTERM, " +
 		"a closed terminal, a closed output pipe, or a lost output stream asks the server to " +
 		"stop the workload. A closed pipe shows only at the next write to it. " +
+		"With --rm, the server deletes the workload once it has ended, also if run has " +
+		"gone, and run waits up to 15 seconds for that. " +
 		"A terminal shows control characters, control sequences and characters that turn the " +
 		"direction of text as text, other than line breaks, tabs and colors. A file or a " +
 		"pipe gets the bytes as they are.\n\n" +
 		"Exit status: the command's status when it runs, 2 on an interrupt, 125 for afakt's own failures."
-	cmd.Example = "  afakt workload run --image example.test/agent@sha256:0123... -- echo hello\n" +
+	cmd.Example = "  afakt workload run --rm --image example.test/agent@sha256:0123... -- echo hello\n" +
 		"  afakt workload run --image example.test/agent@sha256:0123... " +
 		"--llm-profile claude-code:primary --github-token work -- agent"
 	// A usage error is afakt's own failure too, or it would read as the command's.
@@ -119,7 +127,17 @@ func NewCmdRun(opts Options, run Runner) *cobra.Command {
 		return tool(cli.FlagErrorFunc(command, err))
 	})
 
-	readSpec := opts.Ops.BindFlags(cmd)
+	var remove bool
+
+	bound := opts.Ops.BindFlags(cmd)
+	readSpec := func(command *cobra.Command, args []string) (Spec, error) {
+		spec, err := bound(command, args)
+		spec.Remove = remove
+
+		return spec, err
+	}
+
+	cmd.Flags().BoolVar(&remove, "rm", false, "Delete the workload afterwards")
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		return opts.execute(command, args, readSpec, run)
 	}
@@ -206,6 +224,11 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return tool(err)
 	}
 
+	if request.Spec.Remove {
+		// After any end, also after a stop for an interrupt. The exit status stays.
+		defer request.awaitDeletion(ctx, server, created.Id)
+	}
+
 	if ctx.Err() != nil {
 		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
 
@@ -240,6 +263,15 @@ func Run(ctx context.Context, server Server, request Request) error {
 	}
 
 	return instanceResult(instance, followErr)
+}
+
+// awaitDeletion waits until the server has deleted the workload, and says if it
+// hasn't, or if files are left.
+func (request Request) awaitDeletion(ctx context.Context, server Server, workloadID string) {
+	err := request.Ops.AwaitDeleted(context.WithoutCancel(ctx), server, workloadID)
+	if err != nil && request.Errors != nil {
+		_, _ = fmt.Fprintf(request.Errors, "warning: %s\n", cli.Escape(err.Error()))
+	}
 }
 
 // unansweredCreateError is an interrupt while the create request waited for its answer.

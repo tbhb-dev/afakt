@@ -195,6 +195,23 @@ func (c Client) End(ctx context.Context, report workloads.EndReport) error {
 	return err
 }
 
+// ConfirmDeletion says what became of a deletion.
+func (c Client) ConfirmDeletion(ctx context.Context, report workloads.DeletionReport) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	body := worker.WorkloadDeletionReport{
+		Id: report.WorkerID, Run: int(report.Run), Number: int(report.Number), FilesLeft: nil,
+	}
+	if left := report.Left; left != nil {
+		body.FilesLeft = &worker.WorkloadFilesLeft{Path: left.Path, Reason: left.Reason}
+	}
+
+	_, err := receive(c.wire.ConfirmWorkloadDeletionWithResponse(ctx, report.WorkloadID, body))
+
+	return err
+}
+
 // AppendOutput sends the raw bytes of one output part.
 func (c Client) AppendOutput(
 	ctx context.Context, part workloads.OutputPart, body io.Reader,

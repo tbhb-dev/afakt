@@ -42,6 +42,9 @@ type ServerInterface interface {
 	// StopWorkloadInstance Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 	// (POST /api/v1/workloads/{id}/instances/{instance}/stop)
 	StopWorkloadInstance(w http.ResponseWriter, r *http.Request, id WorkloadID, instance InstanceID)
+	// TerminateWorkload Delete a workload and every file that its worker holds for it.
+	// (POST /api/v1/workloads/{id}/terminate)
+	TerminateWorkload(w http.ResponseWriter, r *http.Request, id WorkloadID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -328,6 +331,32 @@ func (siw *ServerInterfaceWrapper) StopWorkloadInstance(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// TerminateWorkload operation middleware
+func (siw *ServerInterfaceWrapper) TerminateWorkload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkloadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TerminateWorkload(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -446,6 +475,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads", wrapper.ListWorkloads)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads", wrapper.CreateWorkload)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads/{id}", wrapper.GetWorkload)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads/{id}/terminate", wrapper.TerminateWorkload)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads/{id}/instances/{instance}", wrapper.GetWorkloadInstance)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads/{id}/instances/{instance}/stop", wrapper.StopWorkloadInstance)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads/inputs", wrapper.CreateWorkloadInput)
@@ -1452,6 +1482,142 @@ func (response StopWorkloadInstancedefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type TerminateWorkloadRequestObject struct {
+	Id WorkloadID `json:"id"`
+}
+
+type TerminateWorkloadResponseObject interface {
+	VisitTerminateWorkloadResponse(w http.ResponseWriter) error
+}
+
+type TerminateWorkload200JSONResponse Workload
+
+func (response TerminateWorkload200JSONResponse) VisitTerminateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateWorkload400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response TerminateWorkload400ApplicationProblemPlusJSONResponse) VisitTerminateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateWorkload403ApplicationProblemPlusJSONResponse Error
+
+func (response TerminateWorkload403ApplicationProblemPlusJSONResponse) VisitTerminateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateWorkload404ApplicationProblemPlusJSONResponse Error
+
+func (response TerminateWorkload404ApplicationProblemPlusJSONResponse) VisitTerminateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateWorkload500ApplicationProblemPlusJSONResponse Error
+
+func (response TerminateWorkload500ApplicationProblemPlusJSONResponse) VisitTerminateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateWorkload503ApplicationProblemPlusJSONResponse Error
+
+func (response TerminateWorkload503ApplicationProblemPlusJSONResponse) VisitTerminateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateWorkload503TextResponse ServerStopping
+
+func (response TerminateWorkload503TextResponse) VisitTerminateWorkloadResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type TerminateWorkload504ApplicationProblemPlusJSONResponse Error
+
+func (response TerminateWorkload504ApplicationProblemPlusJSONResponse) VisitTerminateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TerminateWorkloaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response TerminateWorkloaddefaultApplicationProblemPlusJSONResponse) VisitTerminateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListWorkloads List the workloads in the server's project.
@@ -1475,6 +1641,9 @@ type StrictServerInterface interface {
 	// StopWorkloadInstance Stop one instance of a workload. The mark stays, so a second stop changes nothing. An instance that no worker has claimed ends at once. A claimed one ends when its worker confirms it.
 	// (POST /api/v1/workloads/{id}/instances/{instance}/stop)
 	StopWorkloadInstance(ctx context.Context, request StopWorkloadInstanceRequestObject) (StopWorkloadInstanceResponseObject, error)
+	// TerminateWorkload Delete a workload and every file that its worker holds for it.
+	// (POST /api/v1/workloads/{id}/terminate)
+	TerminateWorkload(ctx context.Context, request TerminateWorkloadRequestObject) (TerminateWorkloadResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1716,6 +1885,32 @@ func (sh *strictHandler) StopWorkloadInstance(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StopWorkloadInstanceResponseObject); ok {
 		if err := validResponse.VisitStopWorkloadInstanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TerminateWorkload operation middleware
+func (sh *strictHandler) TerminateWorkload(w http.ResponseWriter, r *http.Request, id WorkloadID) {
+	var request TerminateWorkloadRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TerminateWorkload(ctx, request.(TerminateWorkloadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TerminateWorkload")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TerminateWorkloadResponseObject); ok {
+		if err := validResponse.VisitTerminateWorkloadResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

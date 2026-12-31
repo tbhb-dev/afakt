@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -27,5 +27,40 @@ go_library(
         "//internal/platform/osdrivers/memory",
         "//internal/platform/osdrivers/programs",
         "//sdk/go/worker",
+    ],
+)
+
+go_test(
+    name = "afaktworker_test",
+    size = "medium",
+    srcs = ["deletion_test.go"],
+    data = ["//cmd/afakt-next"],
+    embed = [":afaktworker"],
+    env = {"AFAKT_NEXT_TEST_BIN": "$(rootpath //cmd/afakt-next)"},
+    rundir = ".",
+    deps = [
+        "//api/guest/v1",
+        "//internal/httpapi/worker",
+        "//internal/httpapi/workloads",
+        "//internal/modules/secrets",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/afaktserver",
+        "//internal/modules/workloads/internal/adapters/control",
+        "//internal/modules/workloads/internal/adapters/vmimage",
+        "//internal/modules/workloads/internal/adapters/vmprovider",
+        "//internal/modules/workloads/internal/adapters/vmprovider/local",
+        "//internal/modules/workloads/internal/adapters/workerapi",
+        "//internal/modules/workloads/internal/adapters/workeridentity",
+        "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/folders",
+        "//internal/platform/osdrivers/programs",
+        "//internal/platform/testutil/vmimagetest",
+        "//sdk/go",
+        "//sdk/go/worker",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
     ],
 )

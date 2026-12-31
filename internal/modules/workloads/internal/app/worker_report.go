@@ -17,11 +17,12 @@ import (
 type reportStore interface {
 	ReportStore
 	SchedulingStore
-	StopStore
+	DeletionStore
 }
 
 // ReportService registers workers, refreshes their reports, and tells them which
-// instances to prepare or stop, on the server that holds the database lock.
+// instances to prepare or stop and which workloads to delete, on the server that
+// holds the database lock.
 type ReportService struct {
 	store   reportStore
 	version string
@@ -75,8 +76,8 @@ func (s *ReportService) StopInstance(
 // Report saves the report. On success the caller releases its hold on the
 // database and calls the returned function, even if ctx ended during the save.
 // That function waits until the answer is due: when ctx ends, a newer report
-// arrives, or there is a reservation or stop that the worker does not know of. It says whether
-// somebody has removed the worker by then.
+// arrives, or there is a reservation, stop or deletion that the worker does not know
+// of. It says whether somebody has removed the worker by then.
 func (s *ReportService) Report(ctx context.Context, report workloads.Report) (func() bool, error) {
 	err := s.save(ctx, report)
 	if err != nil {
@@ -104,8 +105,9 @@ func (s *ReportService) Report(ctx context.Context, report workloads.Report) (fu
 }
 
 // Answer returns what the answer to a report says now, after its wait: every
-// reservation and stop of the worker, and a stop for each entry the server
-// does not know. It reads both lists and their control number under the worker lock.
+// reservation and stop of the worker, a stop for each entry the server
+// does not know, and the oldest deletions that the worker has yet to confirm. It
+// reads the lists and their control number under the worker lock.
 func (s *ReportService) Answer(
 	ctx context.Context, report workloads.Report,
 ) (workloads.Answer, error) {
@@ -130,8 +132,9 @@ func (s *ReportService) Answer(
 
 		answer.Control, answer.Stops = worker.Control, domain.AnswerStops(open, report.Instances)
 		answer.Reserved = domain.AnswerOffers(open)
+		answer.Deletions, err = s.store.Deletions(ctx, report.ID)
 
-		return nil
+		return errors.Join(err)
 	})
 	if err != nil {
 		return workloads.Answer{}, errors.Join(err)
@@ -224,7 +227,10 @@ func (s *ReportService) applyInstance(
 			return nil
 		}
 
-		return saveInstance(ctx, s.store, workload, ended)
+		// The answer to this report has a deletion that the end brings.
+		_, err = saveInstance(ctx, s.store, workload, ended)
+
+		return err
 	}
 
 	return s.applyEntries(ctx, workload, instance, entries)
@@ -294,6 +300,14 @@ func (s *ReportService) remove(identifier string) {
 	}
 
 	s.latest[identifier] = saved{last.run, last.sequence, last.control, nil, true}
+}
+
+// Notify ends the wait of a worker's open report for an instruction that another
+// use case has stored.
+func (s *ReportService) Notify(notice workloads.Notice) {
+	if notice.Number > 0 {
+		s.notify(notice)
+	}
 }
 
 // notify ends the wait of a worker's open report, unless the worker knows of the

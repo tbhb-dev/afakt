@@ -88,6 +88,7 @@ func New(server Deps) (*Module, error) {
 
 	stopped := make(chan struct{})
 	reports := app.NewReportService(deps, server.Version)
+	deps.Notify = reports.Notify
 
 	return &Module{
 		deps:    deps,

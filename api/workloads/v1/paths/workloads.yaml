@@ -63,7 +63,7 @@ post:
 get:
   operationId: listWorkloads
   summary: List the workloads in the server's project.
-  description: Includes finished workloads, in descending order by ID.
+  description: Includes finished workloads, but no deleted one, in descending order by ID.
   parameters:
     - name: limit
       in: query

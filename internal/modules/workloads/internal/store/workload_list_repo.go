@@ -13,13 +13,15 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
+// A terminated workload is a deleted one, which no list has.
 const selectWorkloadPage = `WITH page AS (
 		SELECT id, spec, state, created_at FROM workloads
-		WHERE project_id=$1 AND (id < $3 OR $3 IS NULL)
+		WHERE project_id=$1 AND state<>'terminated' AND (id < $3 OR $3 IS NULL)
 		ORDER BY id DESC LIMIT $2
 	)
 	SELECT page.id, page.spec, page.state, page.created_at, tally.total
-	FROM (SELECT COUNT(*) AS total FROM workloads WHERE project_id=$1) AS tally
+	FROM (SELECT COUNT(*) AS total FROM workloads
+		WHERE project_id=$1 AND state<>'terminated') AS tally
 	LEFT JOIN page ON true ORDER BY page.id DESC`
 
 // ListWorkloadRecords reads the page and its total in the same database snapshot.

@@ -230,6 +230,12 @@ func gone(ctx context.Context, dir string) (bool, error) {
 		return false, errors.Join(err)
 	}
 
+	return supervisorGone(ctx, dir)
+}
+
+// supervisorGone reports whether the process that the folder dir names no longer
+// runs. The caller knows that nobody holds the folder's lock.
+func supervisorGone(ctx context.Context, dir string) (bool, error) {
 	data, err := os.ReadFile(filepath.Clean(filepath.Join(dir, processRecord)))
 	if errors.Is(err, os.ErrNotExist) {
 		return true, nil // No supervisor started.

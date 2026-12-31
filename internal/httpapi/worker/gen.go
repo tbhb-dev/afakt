@@ -30,7 +30,7 @@ type ServerInterface interface {
 	// GetWhoami Show the worker of the certificate.
 	// (GET /v1/whoami)
 	GetWhoami(w http.ResponseWriter, r *http.Request)
-	// ReportWorker Report a worker's state and wait for reservations or stops.
+	// ReportWorker Report a worker's state and wait for reservations, stops or deletions.
 	// (POST /v1/worker-reports)
 	ReportWorker(w http.ResponseWriter, r *http.Request)
 	// ClaimInstance Claim a reserved instance.
@@ -51,6 +51,9 @@ type ServerInterface interface {
 	// RefuseInstance Refuse a reserved instance.
 	// (POST /v1/workload-instances/{id}/refusal)
 	RefuseInstance(w http.ResponseWriter, r *http.Request, id InstanceID)
+	// ConfirmWorkloadDeletion Say what became of a deletion in the answer to a report.
+	// (POST /v1/workloads/{id}/deletion)
+	ConfirmWorkloadDeletion(w http.ResponseWriter, r *http.Request, id WorkloadID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -397,6 +400,32 @@ func (siw *ServerInterfaceWrapper) RefuseInstance(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ConfirmWorkloadDeletion operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmWorkloadDeletion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkloadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmWorkloadDeletion(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -522,6 +551,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/output", wrapper.AppendInstanceOutput)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/outcome", wrapper.ReportInstanceOutcome)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/end", wrapper.ConfirmInstanceEnd)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workloads/{id}/deletion", wrapper.ConfirmWorkloadDeletion)
 
 	return m
 }
@@ -1567,6 +1597,115 @@ func (response RefuseInstancedefaultApplicationProblemPlusJSONResponse) VisitRef
 	return err
 }
 
+type ConfirmWorkloadDeletionRequestObject struct {
+	Id   WorkloadID `json:"id"`
+	Body *ConfirmWorkloadDeletionJSONRequestBody
+}
+
+type ConfirmWorkloadDeletionResponseObject interface {
+	VisitConfirmWorkloadDeletionResponse(w http.ResponseWriter) error
+}
+
+type ConfirmWorkloadDeletion200JSONResponse InstanceReportAnswer
+
+func (response ConfirmWorkloadDeletion200JSONResponse) VisitConfirmWorkloadDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmWorkloadDeletion400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ConfirmWorkloadDeletion400ApplicationProblemPlusJSONResponse) VisitConfirmWorkloadDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmWorkloadDeletion404ApplicationProblemPlusJSONResponse Error
+
+func (response ConfirmWorkloadDeletion404ApplicationProblemPlusJSONResponse) VisitConfirmWorkloadDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmWorkloadDeletion409ApplicationProblemPlusJSONResponse Error
+
+func (response ConfirmWorkloadDeletion409ApplicationProblemPlusJSONResponse) VisitConfirmWorkloadDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmWorkloadDeletion503ApplicationProblemPlusJSONResponse Error
+
+func (response ConfirmWorkloadDeletion503ApplicationProblemPlusJSONResponse) VisitConfirmWorkloadDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmWorkloadDeletion503TextResponse ServerStopping
+
+func (response ConfirmWorkloadDeletion503TextResponse) VisitConfirmWorkloadDeletionResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type ConfirmWorkloadDeletiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ConfirmWorkloadDeletiondefaultApplicationProblemPlusJSONResponse) VisitConfirmWorkloadDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// JoinWorker Join a worker with a worker token.
@@ -1578,7 +1717,7 @@ type StrictServerInterface interface {
 	// GetWhoami Show the worker of the certificate.
 	// (GET /v1/whoami)
 	GetWhoami(ctx context.Context, request GetWhoamiRequestObject) (GetWhoamiResponseObject, error)
-	// ReportWorker Report a worker's state and wait for reservations or stops.
+	// ReportWorker Report a worker's state and wait for reservations, stops or deletions.
 	// (POST /v1/worker-reports)
 	ReportWorker(ctx context.Context, request ReportWorkerRequestObject) (ReportWorkerResponseObject, error)
 	// ClaimInstance Claim a reserved instance.
@@ -1599,6 +1738,9 @@ type StrictServerInterface interface {
 	// RefuseInstance Refuse a reserved instance.
 	// (POST /v1/workload-instances/{id}/refusal)
 	RefuseInstance(ctx context.Context, request RefuseInstanceRequestObject) (RefuseInstanceResponseObject, error)
+	// ConfirmWorkloadDeletion Say what became of a deletion in the answer to a report.
+	// (POST /v1/workloads/{id}/deletion)
+	ConfirmWorkloadDeletion(ctx context.Context, request ConfirmWorkloadDeletionRequestObject) (ConfirmWorkloadDeletionResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1941,6 +2083,39 @@ func (sh *strictHandler) RefuseInstance(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RefuseInstanceResponseObject); ok {
 		if err := validResponse.VisitRefuseInstanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmWorkloadDeletion operation middleware
+func (sh *strictHandler) ConfirmWorkloadDeletion(w http.ResponseWriter, r *http.Request, id WorkloadID) {
+	var request ConfirmWorkloadDeletionRequestObject
+
+	request.Id = id
+
+	var body ConfirmWorkloadDeletionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmWorkloadDeletion(ctx, request.(ConfirmWorkloadDeletionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmWorkloadDeletion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmWorkloadDeletionResponseObject); ok {
+		if err := validResponse.VisitConfirmWorkloadDeletionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

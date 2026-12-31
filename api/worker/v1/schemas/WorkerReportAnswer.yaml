@@ -14,8 +14,8 @@ properties:
     type: boolean
   control:
     description: >-
-      The worker's newest control number, covering both reservations and stops, for its next report to repeat.
-      It's 0 before the first reservation or stop.
+      The worker's newest control number, covering reservations, stops and deletions, for its next report to repeat.
+      It's 0 before the first of them.
     type: integer
     minimum: 0
     maximum: 9007199254740991
@@ -32,3 +32,10 @@ properties:
     type: array
     maxItems: 10000
     items: {$ref: ./WorkerStop.yaml}
+  deletions:
+    description: >-
+      The oldest workloads whose files the worker has to remove. Each stays in the answers until the worker confirms
+      it, and the rest follow then.
+    type: array
+    maxItems: 128
+    items: {$ref: ./WorkerDeletion.yaml}
