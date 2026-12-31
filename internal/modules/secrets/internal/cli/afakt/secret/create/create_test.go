@@ -374,7 +374,7 @@ func TestAsksBeforeTheValue(t *testing.T) {
 	}{
 		{refused, 1, "error: secret-store-locked: the keychain is locked\n"},
 		{sdk.ErrUnknownResult, 1, "error: server-unreachable: The server didn't get the value"},
-		{&json.SyntaxError{}, 1, "error: server-answer: "},
+		{new(json.SyntaxError), 1, "error: server-answer: "},
 		{context.Canceled, 2, "error: interrupted: "},
 	} {
 		for _, typed := range []bool{false, true} {
@@ -388,7 +388,8 @@ func TestAsksBeforeTheValue(t *testing.T) {
 				asked.Prompter = user
 			}
 
-			server := &fake{refusal: test.refusal}
+			server := new(fake)
+			server.refusal = test.refusal
 			status := cli.Exit(create.Run(t.Context(), server, asked), &out,
 				cli.OutputMode{Format: "", Agent: false})
 
@@ -508,10 +509,13 @@ func TestAnswers(t *testing.T) {
 				`"id":"secret_1","name":"work","revision":0,"state":"","type":"github-token","version":0}}`,
 		},
 		{
-			&fake{err: refused, noAnswer: true}, cli.ModePlain, 1,
-			"error: secret-exists: another secret has this name\n",
+			&fake{got: nil, limited: false, err: refused, noAnswer: true, asked: nil, refusal: nil},
+			cli.ModePlain, 1, "error: secret-exists: another secret has this name\n",
 		},
-		{&fake{noAnswer: true}, cli.ModePlain, 1, "error: server-answer: "},
+		{
+			&fake{got: nil, limited: false, err: nil, noAnswer: true, asked: nil, refusal: nil},
+			cli.ModePlain, 1, "error: server-answer: ",
+		},
 	} {
 		var out strings.Builder
 

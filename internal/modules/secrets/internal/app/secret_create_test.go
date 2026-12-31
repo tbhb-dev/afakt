@@ -355,10 +355,9 @@ func TestCreatorSignInTooLarge(t *testing.T) {
 			fix.database, secretstest.NewFake(test.limit), fix.database, fix.lock,
 			slog.New(slog.DiscardHandler), "d1",
 		)
-		creator := app.NewCreator(
-			service, map[secrets.Type]app.Provider{test.kind: new(fakeProvider)},
-			new(fakeHomes), nil,
-		)
+		providers := make(map[secrets.Type]app.Provider, 1)
+		providers[test.kind] = new(fakeProvider)
+		creator := app.NewCreator(service, providers, new(fakeHomes), nil)
 
 		var record secrets.Secret
 
