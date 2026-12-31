@@ -132,7 +132,10 @@ func (o *orders) messages(ctx context.Context, late <-chan time.Time) (*inbox, e
 		return nil, errUnknown
 	}
 
-	received := &inbox{messages: make(chan workloads.ProxyMessage), err: nil}
+	received := &inbox{
+		messages: make(chan workloads.ProxyMessage), err: nil,
+		connect: make(chan struct{}, 1), refused: make(chan struct{}, 1),
+	}
 
 	go received.read(ctx, response.Body)
 
@@ -296,6 +299,13 @@ func (o *orders) input(ctx context.Context, data []byte) error {
 		return o.client.ReplaceContainerInputWithBody(
 			ctx, "application/octet-stream", bytes.NewReader(data),
 		)
+	})
+}
+
+// access gives the proxy what it needs to reach the server, in place of all that it had.
+func (o *orders) access(ctx context.Context, set api.Access) error {
+	return o.give(ctx, orderLimit, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.ReplaceAccess(ctx, set)
 	})
 }
 

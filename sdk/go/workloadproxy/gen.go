@@ -78,17 +78,21 @@ func (e MessageStream) Valid() bool {
 
 // Defines values for MessageType.
 const (
+	MessageTypeConnect      MessageType = "connect"
 	MessageTypeDisconnected MessageType = "disconnected"
 	MessageTypeExited       MessageType = "exited"
 	MessageTypeOutput       MessageType = "output"
 	MessageTypeOutputEnd    MessageType = "outputEnd"
 	MessageTypeOutputGap    MessageType = "outputGap"
+	MessageTypeRefused      MessageType = "refused"
 	MessageTypeSignedIn     MessageType = "signedIn"
 )
 
 // Valid indicates whether the value is a known member of the MessageType enum.
 func (e MessageType) Valid() bool {
 	switch e {
+	case MessageTypeConnect:
+		return true
 	case MessageTypeDisconnected:
 		return true
 	case MessageTypeExited:
@@ -98,6 +102,8 @@ func (e MessageType) Valid() bool {
 	case MessageTypeOutputEnd:
 		return true
 	case MessageTypeOutputGap:
+		return true
+	case MessageTypeRefused:
 		return true
 	case MessageTypeSignedIn:
 		return true
@@ -172,6 +178,33 @@ func (e SignalSignal) Valid() bool {
 	}
 }
 
+// Access What a proxy needs to reach the server. The token for the workload API isn't in it, because only the supervisor may have that one.
+type Access struct {
+	// Api The token for the REST API, if the workload may call it.
+	Api *AccessToken `json:"api,omitempty"`
+
+	// Llm The token for model requests, unless the workload has no model account.
+	Llm *AccessToken `json:"llm,omitempty"`
+
+	// Origin The server's address, such as https://workload-api.example.com:8443.
+	Origin string `json:"origin"`
+
+	// TrustBundle The certificates of the authority, as a SPIFFE trust bundle in JSON. It's not a secret.
+	TrustBundle string `json:"trustBundle"`
+
+	// TrustDomain The name of the deployment.
+	TrustDomain string `json:"trustDomain"`
+}
+
+// AccessToken The token for one service of the server.
+type AccessToken struct {
+	// ExpiresInMs How long the token works from the time that this arrives, so no clock has to agree with the server's.
+	ExpiresInMs int `json:"expiresInMs"`
+
+	// Token The token. It's a secret.
+	Token string `json:"token"`
+}
+
 // Container The main container of a workload. It has no terminal, and it ends with its command.
 type Container struct {
 	// Args The main process's whole argument list.
@@ -229,7 +262,7 @@ type Health struct {
 	UptimeMs int `json:"uptimeMs"`
 }
 
-// Message One message of the proxy. Each type has its own fields, and no other ones: signedIn has certificate, output has stream and data, outputGap has none, outputEnd may have problem, exited may have code or problem, and disconnected may have problem.
+// Message One message of the proxy. Each type has its own fields, and no other ones: signedIn has certificate, output has stream and data, outputGap has none, outputEnd may have problem, exited may have code or problem, disconnected may have problem, and connect and refused have none. connect asks for a connection to the server, and refused says that the server refused one of the proxy's tokens.
 type Message struct {
 	// Certificate The certificate of the workload's own authority in PEM, which the main container has to trust.
 	Certificate *string `json:"certificate,omitempty"`
@@ -285,6 +318,9 @@ type Signal struct {
 
 // SignalSignal The signal's name without SIG.
 type SignalSignal string
+
+// ReplaceAccessJSONRequestBody defines body for ReplaceAccess for application/json ContentType.
+type ReplaceAccessJSONRequestBody = Access
 
 // CreateContainerJSONRequestBody defines body for CreateContainer for application/json ContentType.
 type CreateContainerJSONRequestBody = Container
@@ -366,6 +402,24 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// ReplaceAccessWithBody Replace what the proxy needs to reach the server.
+	//
+	// The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one step. The proxy keeps them in memory only.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/access (the `ReplaceAccess` operationId).
+	ReplaceAccessWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceAccess Replace what the proxy needs to reach the server.
+	//
+	// The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one step. The proxy keeps them in memory only.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/access (the `ReplaceAccess` operationId).
+	ReplaceAccess(ctx context.Context, body ReplaceAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateContainerWithBody Set the guest's clock, and create the main container.
 	//
 	// The proxy sets the guest's clock and creates the container. It starts nothing. The answer comes once the container is there.
@@ -438,6 +492,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/save (the `SaveWorkspace` operationId).
 	SaveWorkspace(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ReplaceAccessWithBody Replace what the proxy needs to reach the server.
+//
+// The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one step. The proxy keeps them in memory only.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/access (the `ReplaceAccess` operationId).
+func (c *Client) ReplaceAccessWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceAccessRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceAccess Replace what the proxy needs to reach the server.
+//
+// The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one step. The proxy keeps them in memory only.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/access (the `ReplaceAccess` operationId).
+func (c *Client) ReplaceAccess(ctx context.Context, body ReplaceAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceAccessRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // CreateContainerWithBody Set the guest's clock, and create the main container.
@@ -601,6 +693,46 @@ func (c *Client) SaveWorkspace(ctx context.Context, reqEditors ...RequestEditorF
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewReplaceAccessRequest calls the generic ReplaceAccess builder with application/json body
+func NewReplaceAccessRequest(server string, body ReplaceAccessJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceAccessRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewReplaceAccessRequestWithBody constructs an http.Request for the ReplaceAccess method, with any body, and a specified content type
+func NewReplaceAccessRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/access"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewCreateContainerRequest calls the generic CreateContainer builder with application/json body
@@ -864,6 +996,24 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// ReplaceAccessWithBodyWithResponse Replace what the proxy needs to reach the server.
+	//
+	// The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one step. The proxy keeps them in memory only.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/access (the `ReplaceAccess` operationId).
+	ReplaceAccessWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceAccessResponse, error)
+
+	// ReplaceAccessWithResponse Replace what the proxy needs to reach the server.
+	//
+	// The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one step. The proxy keeps them in memory only.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/access (the `ReplaceAccess` operationId).
+	ReplaceAccessWithResponse(ctx context.Context, body ReplaceAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceAccessResponse, error)
+
 	// CreateContainerWithBodyWithResponse Set the guest's clock, and create the main container.
 	//
 	// The proxy sets the guest's clock and creates the container. It starts nothing. The answer comes once the container is there.
@@ -944,6 +1094,40 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/save (the `SaveWorkspace` operationId).
 	SaveWorkspaceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SaveWorkspaceResponse, error)
+}
+
+type ReplaceAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type CreateContainerResponse struct {
@@ -1240,6 +1424,36 @@ func (r SaveWorkspaceResponse) ContentType() string {
 	return ""
 }
 
+// ReplaceAccessWithBodyWithResponse Replace what the proxy needs to reach the server.
+//
+// The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one step. The proxy keeps them in memory only.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/access (the `ReplaceAccess` operationId).
+func (c *ClientWithResponses) ReplaceAccessWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceAccessResponse, error) {
+	rsp, err := c.ReplaceAccessWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceAccessResponse(rsp)
+}
+
+// ReplaceAccessWithResponse Replace what the proxy needs to reach the server.
+//
+// The server's address, its trust bundle, and the proxy's tokens. Each order replaces all of the last one, in one step. The proxy keeps them in memory only.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/access (the `ReplaceAccess` operationId).
+func (c *ClientWithResponses) ReplaceAccessWithResponse(ctx context.Context, body ReplaceAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceAccessResponse, error) {
+	rsp, err := c.ReplaceAccess(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceAccessResponse(rsp)
+}
+
 // CreateContainerWithBodyWithResponse Set the guest's clock, and create the main container.
 //
 // The proxy sets the guest's clock and creates the container. It starts nothing. The answer comes once the container is there.
@@ -1373,6 +1587,22 @@ func (c *ClientWithResponses) SaveWorkspaceWithResponse(ctx context.Context, req
 		return nil, err
 	}
 	return ParseSaveWorkspaceResponse(rsp)
+}
+
+// ParseReplaceAccessResponse parses an HTTP response from a ReplaceAccessWithResponse call
+func ParseReplaceAccessResponse(rsp *http.Response) (*ReplaceAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
 }
 
 // ParseCreateContainerResponse parses an HTTP response from a CreateContainerWithResponse call

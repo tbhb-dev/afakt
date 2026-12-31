@@ -201,7 +201,7 @@ func testGuestSocket(ctx context.Context, fixture *world) (*os.File, <-chan stru
 	}
 	defer func() { _ = accepted.Close() }()
 
-	parent, err := proxyproc.GuestFile(accepted)
+	parent, err := proxyproc.SocketFile(accepted)
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
@@ -293,9 +293,16 @@ func runFixtureParent() error {
 	defer func() { _ = guests.Close() }()
 	defer func() { _ = passed.Close() }()
 
+	servers, serversChild, err := proxyproc.SocketPair()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = servers.Close() }()
+	defer func() { _ = serversChild.Close() }()
+
 	cmd := exec.CommandContext(ctx, "./"+proxyFixtureName)
 
-	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{passed, child}
+	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{passed, child, serversChild}
 	if os.Getenv(proxyLifetimeMode) == "with parent-death enabled" {
 		proxyproc.KillWithParent(cmd)
 	}

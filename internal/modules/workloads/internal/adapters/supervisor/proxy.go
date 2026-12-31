@@ -54,9 +54,16 @@ type proxyProcess struct {
 	process *os.Process
 }
 
+// startProxy starts the proxy with its two sockets for passed connections, guests and servers, which it closes.
 func startProxy(
-	ctx context.Context, path string, log io.Writer, socket *os.File, document handover.Document,
+	ctx context.Context, path string, log io.Writer, guests, servers *os.File, document handover.Document,
 ) (*proxyProcess, error) {
+	// launchProxy closes them as soon as the proxy has them.
+	defer func() {
+		_ = guests.Close()
+		_ = servers.Close()
+	}()
+
 	control, child, err := proxyproc.SocketPair()
 	if err != nil {
 		return nil, err
@@ -66,7 +73,8 @@ func startProxy(
 
 	cmd := exec.CommandContext(ctx, path)
 	cmd.Env = []string{} // In particular, inherit no server or harness credentials.
-	cmd.ExtraFiles = []*os.File{socket, child}
+	// In the order of the descriptors in package handover.
+	cmd.ExtraFiles = []*os.File{guests, child, servers}
 
 	if log != nil {
 		cmd.Stderr = &cappedLog{log: log, left: keptLog}

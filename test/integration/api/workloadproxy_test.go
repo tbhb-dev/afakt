@@ -4,9 +4,13 @@
 package api_test
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -16,6 +20,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
+	"go.tbhb.dev/afakt/internal/platform/spiffe/spiffetest"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -75,7 +81,7 @@ func (c *containers) Save(context.Context) (bool, error) { return true, c.failur
 func ordersClient(t *testing.T, guest *containers) (string, *api.Client) {
 	t.Helper()
 
-	handler, err := workloadproxy.New(workloadproxy.Deps{Containers: guest})
+	handler, err := workloadproxy.New(workloadproxy.Deps{Containers: guest, Server: newLink()})
 	if err != nil || handler == nil {
 		t.Fatal(err)
 
@@ -244,8 +250,166 @@ func TestWorkloadProxyRefusesAnotherOrder(t *testing.T) {
 		}
 	}
 
-	_, err := workloadproxy.New(workloadproxy.Deps{Containers: nil})
-	if err == nil {
-		t.Error("a handler without containers was made")
+	for name, deps := range map[string]workloadproxy.Deps{
+		"containers": {Containers: nil, Server: newLink()},
+		"a link":     {Containers: guest, Server: nil},
+	} {
+		_, err := workloadproxy.New(deps)
+		if err == nil {
+			t.Error("a handler was made without", name)
+		}
+	}
+}
+
+// idle is a guest that says nothing, so that its stream of messages stays open.
+type idle struct{ *containers }
+
+func (idle) Messages() <-chan workloads.ProxyMessage { return nil }
+
+// link stands in for the proxy's link to the server.
+type link struct {
+	sets            []serverlink.Access
+	wanted, refused chan struct{}
+}
+
+func newLink() *link {
+	return &link{sets: nil, wanted: make(chan struct{}, 1), refused: make(chan struct{}, 1)}
+}
+
+func (l *link) Replace(access serverlink.Access) error {
+	err := access.Check()
+	if err != nil {
+		return fmt.Errorf("take the set: %w", err)
+	}
+
+	l.sets = append(l.sets, access)
+
+	return nil
+}
+
+func (l *link) Wanted() <-chan struct{}  { return l.wanted }
+func (l *link) Refused() <-chan struct{} { return l.refused }
+
+// A set reaches the link with each of its parts, and one with a wrong part doesn't. No answer quotes a token.
+func TestWorkloadProxyAccess(t *testing.T) {
+	t.Parallel()
+
+	bundle, err := spiffetest.NewAuthority(t, "prod.example.com").Bundle(t).Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	routes, taken := http.NewServeMux(), newLink()
+
+	handler, err := workloadproxy.New(workloadproxy.Deps{
+		Containers: idle{&containers{failure: nil, messages: nil, orders: nil}}, Server: taken,
+	})
+	if err != nil || handler == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	handler.RegisterHTTP(routes)
+
+	server := httptest.NewServer(routes)
+	t.Cleanup(server.Close)
+
+	client, err := api.NewClient(server.URL, api.WithHTTPClient(server.Client()))
+	if err != nil || client == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	good := api.Access{
+		Origin: "https://api.example.com:8443", TrustDomain: "prod.example.com", TrustBundle: string(bundle),
+		Llm: &api.AccessToken{Token: "secret-model-token", ExpiresInMs: 1500}, Api: nil,
+	}
+	replace := func(access api.Access) string {
+		return answerOf(t, func() (*http.Response, error) { return client.ReplaceAccess(t.Context(), access) })
+	}
+
+	if got := replace(good); got != orderDone || len(taken.sets) != 1 {
+		t.Fatalf("got %q and %d sets", got, len(taken.sets))
+	}
+
+	set := taken.sets[0]
+	if set.Origin != good.Origin || set.Bundle.TrustDomain().String() != good.TrustDomain ||
+		set.LLM == nil || set.LLM.Value.Reveal() != "secret-model-token" ||
+		set.LLM.Left != 1500*time.Millisecond || set.API != nil {
+		t.Errorf("the link got %+v", set)
+	}
+
+	for name, change := range map[string]func(*api.Access){
+		"trust domain": func(a *api.Access) { a.TrustDomain = "Not A Domain" },
+		"bundle":       func(a *api.Access) { a.TrustBundle = "{}" },
+		"origin":       func(a *api.Access) { a.Origin = "http://api.example.com" },
+	} {
+		wrong := good
+		change(&wrong)
+
+		if got := replace(wrong); got != "400 " || len(taken.sets) != 1 {
+			t.Errorf("a wrong %s got %q", name, got)
+		}
+	}
+
+	// There's no place for another service's token.
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPut, server.URL+"/v1/access",
+		strings.NewReader(`{"origin":"https://a","trustDomain":"b","trustBundle":"c","workloadApi":{}}`))
+	if err != nil || request == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	got := answerOf(t, func() (*http.Response, error) { return http.DefaultClient.Do(request) })
+	if got != "400 " || len(taken.sets) != 1 {
+		t.Errorf("a token for the workload API got %q", got)
+	}
+
+	taken.wanted <- struct{}{}
+
+	stream, err := client.GetMessages(t.Context())
+	if err != nil || stream == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = stream.Body.Close() }()
+
+	lines := bufio.NewReader(stream.Body)
+
+	for _, want := range []string{`{"type":"connect"}`, `{"type":"refused"}`} {
+		line, err := lines.ReadString('\n')
+		if err != nil || strings.TrimSpace(line) != want {
+			t.Errorf("got %q, %v, want %q", line, err, want)
+		}
+
+		if want == `{"type":"connect"}` {
+			taken.refused <- struct{}{}
+		}
+	}
+}
+
+// Nothing that prints a set or a token shows it.
+func TestWorkloadProxyAccessPrintsAMask(t *testing.T) {
+	t.Parallel()
+
+	token := api.AccessToken{Token: "secret-model-token", ExpiresInMs: 1}
+	access := api.Access{Llm: &token, Api: &token, Origin: "https://api.example.com", TrustBundle: "", TrustDomain: ""}
+
+	var logged bytes.Buffer
+
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("x", "access", access, "token", token, "pointer", &token)
+
+	for _, printed := range []string{
+		logged.String(), fmt.Sprint(access, token, &token, &access), fmt.Sprintf("%+v %#v %s", access, token, token),
+	} {
+		if strings.Contains(printed, "secret") && !strings.Contains(printed, "[secret]") ||
+			strings.Contains(printed, "secret-model-token") {
+			t.Errorf("a token shows in %q", printed)
+		}
 	}
 }

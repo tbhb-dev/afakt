@@ -39,6 +39,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 	api "go.tbhb.dev/afakt/sdk/go/workloadproxy"
 )
 
@@ -686,9 +687,14 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	supervisorEnd, controlEnd := socketPair(t.Context(), t)
 	w.control, w.guestEnd = supervisorEnd, guestEnd
 
+	log := slog.New(slog.NewJSONHandler(w.logs, nil))
+	link := serverlink.New(serverlink.Config{
+		Connect: modelproxy.ConnectServer, Clock: serverlink.SystemClock{}, Log: log,
+	})
+
 	module, err := New(Deps{
-		Handover: &sent, Log: slog.New(slog.NewJSONHandler(w.logs, nil)),
-		Guests: only(hostEnd), Control: controlEnd, Outside: w.outside, Roots: roots.pool(),
+		Handover: &sent, Log: log, Link: link, Guests: only(hostEnd), Control: controlEnd,
+		Servers: noSockets(), Outside: w.outside, Roots: roots.pool(),
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)
@@ -717,7 +723,7 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	module.RegisterModels(model)
 	module.programs = func(*guestclient.Session) connections.Programs { return w.programs }
 
-	err = module.RegisterSupervisor(serveOrders)
+	err = module.RegisterSupervisor(serveOrders(link))
 	if err != nil {
 		t.Fatal(err)
 
@@ -729,16 +735,18 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 }
 
 // serveOrders serves the supervisor's orders on the containers in the guest.
-func serveOrders(containers workloads.GuestContainers) (http.Handler, error) {
-	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers})
-	if err != nil {
-		return nil, err
+func serveOrders(link *serverlink.Link) func(workloads.GuestContainers) (http.Handler, error) {
+	return func(containers workloads.GuestContainers) (http.Handler, error) {
+		orders, err := workloadproxyapi.New(workloadproxyapi.Deps{Containers: containers, Server: link})
+		if err != nil {
+			return nil, err
+		}
+
+		routes := http.NewServeMux()
+		orders.RegisterHTTP(routes)
+
+		return routes, nil
 	}
-
-	routes := http.NewServeMux()
-	orders.RegisterHTTP(routes)
-
-	return routes, nil
 }
 
 // supervise connects as the supervisor, and reads the first message.
@@ -947,6 +955,15 @@ func only(conn net.Conn) net.Listener {
 	port := single{conn: make(chan net.Conn, 1)}
 
 	port.conn <- conn
+
+	close(port.conn)
+
+	return port
+}
+
+// noSockets is a listener for a supervisor that connects nothing.
+func noSockets() net.Listener {
+	port := single{conn: make(chan net.Conn)}
 
 	close(port.conn)
 

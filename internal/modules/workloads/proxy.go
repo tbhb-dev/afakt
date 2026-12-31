@@ -27,6 +27,10 @@ const (
 	// ProxyDisconnected says that the guest's connection has ended, and comes last. It has a Problem if the guest
 	// broke the protocol, or never signed in.
 	ProxyDisconnected ProxyMessageKind = "disconnected"
+	// ProxyConnect asks for a connection to the server.
+	ProxyConnect ProxyMessageKind = "connect"
+	// ProxyRefused says that the server has refused one of the proxy's tokens.
+	ProxyRefused ProxyMessageKind = "refused"
 )
 
 // The limits on a message.

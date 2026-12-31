@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -40,6 +41,9 @@ type Supervisor struct {
 	// SignInLimit bounds how long the guest has to sign in. Zero uses one minute.
 	//exhaustruct:optional
 	SignInLimit time.Duration
+	// Server gives the proxy the server. Without it, the proxy reaches the server over the server's Unix socket.
+	//exhaustruct:optional
+	Server *Server
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
@@ -57,6 +61,7 @@ func (s Supervisor) Supervise(
 
 	booted, err := s.connect(ctx, instance)
 	if err == nil {
+		s.serve(ctx, booted)
 		err = createAndStart(ctx, booted, instance)
 	}
 
@@ -69,6 +74,7 @@ func (s Supervisor) Supervise(
 
 		if booted.proxy != nil {
 			<-booted.proxy.done
+			_ = booted.servers.Close()
 		}
 
 		return nil, err
@@ -115,9 +121,29 @@ type booted struct {
 	proxy    *proxyProcess
 	orders   *orders
 	messages *inbox
+	// servers is the socket that the sockets connected to the server go over.
+	servers net.Conn
 	// certificate is the workload's authority, which the main container has to trust.
 	certificate string
 	github      bool
+}
+
+// serve gives the proxy of a boot the server, until the boot or the proxy ends.
+func (s Supervisor) serve(ctx context.Context, proxy booted) {
+	if s.Server == nil {
+		_ = proxy.servers.Close() // The proxy gets no socket.
+
+		return
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+
+	go func() {
+		<-proxy.proxy.done
+		cancel()
+	}()
+
+	s.Server.serve(ctx, proxy.orders, proxy.messages, proxy.servers, s.Stderr)
 }
 
 func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (booted, error) {
@@ -152,13 +178,23 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		return made, err
 	}
 
-	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, child, document)
+	servers, serversChild, err := proxyproc.SocketPair()
 	if err != nil {
 		_ = guests.Close()
 		_ = child.Close()
 
 		return made, err
 	}
+
+	made.proxy, err = startProxy(ctx, s.Proxy, s.Stderr, child, serversChild, document)
+	if err != nil {
+		_ = guests.Close()
+		_ = servers.Close()
+
+		return made, err
+	}
+
+	made.servers = servers
 
 	port.pass(first, guests)
 
