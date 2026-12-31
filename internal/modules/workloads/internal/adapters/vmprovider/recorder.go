@@ -133,13 +133,22 @@ func (r *recorder) claim() (string, workloads.Receipt, error) {
 // fail stores why the instance can't run, before any command may have run. A
 // reason that's there already stays.
 func (r *recorder) fail(reason string) error {
+	return r.recordCause(reason, workloads.DefaultTerminationGrace)
+}
+
+// failForce stores why the supervisor ended the instance without a grace period.
+func (r *recorder) failForce(reason string) error {
+	return r.recordCause(reason, 0)
+}
+
+func (r *recorder) recordCause(reason string, grace time.Duration) error {
 	if r == nil {
 		return nil
 	}
 
 	return writeFirst(r.writer, r.dir, causeRecord, caused{
 		ManagedInstance: r.boot.ManagedInstance, Reason: reason, At: r.now().UTC().Round(0),
-		Grace: workloads.DefaultTerminationGrace,
+		Grace: grace,
 	})
 }
 
@@ -197,7 +206,7 @@ func (r *recorder) watch(config *Boot) {
 	}
 
 	exited := config.Exited
-	config.Created, config.Ran = r.mark, r.ranNow
+	config.Created, config.Ran, config.Cause = r.mark, r.ranNow, r.failForce
 	config.Exited = func(code int) {
 		r.exitedNow()
 		exited(code)

@@ -438,6 +438,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 		Created:      nil,
 		Ran:          nil,
 		Exited:       nil,
+		Cause:        nil,
 		Receipt: workloads.Receipt{
 			Control:    0,
 			Run:        13,
