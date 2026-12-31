@@ -608,6 +608,7 @@ jobs:
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
           //internal/modules/workloads/internal/adapters/imagecache:imagecache_test
+          //internal/modules/workloads/internal/store:store_test
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/platform/httpserver:httpserver_test
           //internal/driver/... //internal/platform/osdrivers/...
