@@ -81,8 +81,9 @@ func family(domain uint32, types ...uint32) []unix.SockFilter {
 	count := uint8(len(types)) //nolint:gosec // There are two types at most.
 	body := []unix.SockFilter{jump(equal, domain, 0, count+rest), statement(load, arg1)}
 
-	for at, kind := range types {
-		body = append(body, jump(equal, kind|flags, count-uint8(at), 0)) //nolint:gosec // Below count.
+	for index, kind := range types {
+		toProtocol := count - uint8(index) //nolint:gosec // The index is below the count.
+		body = append(body, jump(equal, kind|flags, toProtocol, 0))
 	}
 
 	return append(body,
@@ -108,25 +109,73 @@ func socket(link bool) rule {
 	return rule{unix.SYS_SOCKET, append(body, statement(give, kill))}
 }
 
+// setOption allows every option of SOL_SOCKET and IPPROTO_TCP, and IPV6_V6ONLY alone of the others.
+func setOption() rule {
+	// How many instructions each jump passes: two levels to the one that allows, and another level to the last.
+	const fromSocket, fromTCP, toLast = 4, 3, 3
+
+	return rule{unix.SYS_SETSOCKOPT, []unix.SockFilter{
+		statement(load, arg1),
+		jump(equal, unix.SOL_SOCKET, fromSocket, 0),
+		jump(equal, unix.IPPROTO_TCP, fromTCP, 0),
+		jump(equal, unix.IPPROTO_IPV6, 0, toLast),
+		statement(load, arg2),
+		jump(equal, unix.IPV6_V6ONLY, 0, 1),
+		statement(give, allow),
+		statement(give, kill),
+	}}
+}
+
 // The calls that are allowed with any arguments.
 func plain() []uintptr {
-	return append(archCalls(),
+	return append(
+		archCalls(),
 		// Data.
-		unix.SYS_READ, unix.SYS_WRITE, unix.SYS_CLOSE, unix.SYS_FSTAT, unix.SYS_SPLICE, unix.SYS_RECVMSG,
-		unix.SYS_RECVFROM, unix.SYS_SHUTDOWN, unix.SYS_DUP, unix.SYS_DUP3, unix.SYS_PIPE2, unix.SYS_EVENTFD2,
+		unix.SYS_READ,
+		unix.SYS_WRITE,
+		unix.SYS_CLOSE,
+		unix.SYS_FSTAT,
+		unix.SYS_SPLICE,
+		unix.SYS_RECVMSG,
+		unix.SYS_RECVFROM,
+		unix.SYS_SHUTDOWN,
+		unix.SYS_DUP,
+		unix.SYS_DUP3,
+		unix.SYS_PIPE2,
+		unix.SYS_EVENTFD2,
 		unix.SYS_GETRANDOM,
 		// Waiting.
-		unix.SYS_EPOLL_CREATE1, unix.SYS_EPOLL_CTL, unix.SYS_EPOLL_PWAIT, unix.SYS_FUTEX, unix.SYS_NANOSLEEP,
-		unix.SYS_CLOCK_NANOSLEEP, unix.SYS_RESTART_SYSCALL,
+		unix.SYS_EPOLL_CREATE1,
+		unix.SYS_EPOLL_CTL,
+		unix.SYS_EPOLL_PWAIT,
+		unix.SYS_FUTEX,
+		unix.SYS_NANOSLEEP,
+		unix.SYS_CLOCK_NANOSLEEP,
+		unix.SYS_RESTART_SYSCALL,
 		// Time.
-		unix.SYS_CLOCK_GETTIME, unix.SYS_TIMER_CREATE, unix.SYS_TIMER_SETTIME, unix.SYS_TIMER_DELETE,
+		unix.SYS_CLOCK_GETTIME,
+		unix.SYS_TIMER_CREATE,
+		unix.SYS_TIMER_SETTIME,
+		unix.SYS_TIMER_DELETE,
 		unix.SYS_SETITIMER,
 		// Go's runtime.
-		unix.SYS_SCHED_YIELD, unix.SYS_SCHED_GETAFFINITY, unix.SYS_GETPID, unix.SYS_GETPPID, unix.SYS_GETTID,
-		unix.SYS_RT_SIGACTION, unix.SYS_RT_SIGPROCMASK, unix.SYS_RT_SIGRETURN, unix.SYS_SIGALTSTACK,
-		unix.SYS_MUNMAP, unix.SYS_MADVISE, unix.SYS_EXIT, unix.SYS_EXIT_GROUP,
+		unix.SYS_SCHED_YIELD,
+		unix.SYS_SCHED_GETAFFINITY,
+		unix.SYS_GETPID,
+		unix.SYS_GETPPID,
+		unix.SYS_GETTID,
+		unix.SYS_RT_SIGACTION,
+		unix.SYS_RT_SIGPROCMASK,
+		unix.SYS_RT_SIGRETURN,
+		unix.SYS_SIGALTSTACK,
+		unix.SYS_MUNMAP,
+		unix.SYS_MADVISE,
+		unix.SYS_EXIT,
+		unix.SYS_EXIT_GROUP,
 		// Socket details.
-		unix.SYS_GETSOCKOPT, unix.SYS_GETSOCKNAME, unix.SYS_GETPEERNAME,
+		unix.SYS_GETSOCKOPT,
+		unix.SYS_GETSOCKNAME,
+		unix.SYS_GETPEERNAME,
 		// The network. No sendto or sendmsg: Go's net uses read and write, and either call would give a UDP socket
 		// that anybody can send to.
 		unix.SYS_CONNECT,
@@ -135,7 +184,14 @@ func plain() []uintptr {
 
 // rules is the allow list. pid is the process that installs it.
 func rules(pid int, link bool) []rule {
-	list := []rule{
+	allowed := plain()
+	list := make([]rule, 0, len(allowed))
+
+	for _, number := range allowed {
+		list = append(list, answer(number, allow))
+	}
+
+	return append(list,
 		// Go's resolver looks at /etc/hosts, /etc/resolv.conf, /etc/nsswitch.conf and the host's name before it
 		// asks a name server, again and again. It goes on without them.
 		answer(unix.SYS_OPENAT, refuse),
@@ -145,7 +201,7 @@ func rules(pid int, link bool) []rule {
 		noExec(unix.SYS_MMAP),
 		noExec(unix.SYS_MPROTECT),
 		// A thread, never a process.
-		{unix.SYS_CLONE, []unix.SockFilter{
+		rule{unix.SYS_CLONE, []unix.SockFilter{
 			statement(load, arg0),
 			jump(hasBit, unix.CLONE_THREAD, 0, 1),
 			statement(give, allow),
@@ -155,27 +211,19 @@ func rules(pid int, link bool) []rule {
 		oneOf(unix.SYS_TGKILL, arg0, uint32(pid)), //nolint:gosec // A process ID fits in 32 bits.
 		socket(link),
 		// F_SETPIPE_SZ is for Go's copy from one connection to another, which goes through a pipe.
-		oneOf(unix.SYS_FCNTL, arg1,
-			unix.F_GETFL, unix.F_SETFL, unix.F_GETFD, unix.F_SETFD, unix.F_DUPFD_CLOEXEC, unix.F_SETPIPE_SZ),
-		// All of SOL_SOCKET and IPPROTO_TCP, and IPV6_V6ONLY alone.
-		{unix.SYS_SETSOCKOPT, []unix.SockFilter{
-			statement(load, arg1),
-			jump(equal, unix.SOL_SOCKET, 4, 0),
-			jump(equal, unix.IPPROTO_TCP, 3, 0),
-			jump(equal, unix.IPPROTO_IPV6, 0, 3),
-			statement(load, arg2),
-			jump(equal, unix.IPV6_V6ONLY, 0, 1),
-			statement(give, allow),
-			statement(give, kill),
-		}},
+		oneOf(
+			unix.SYS_FCNTL,
+			arg1,
+			unix.F_GETFL,
+			unix.F_SETFL,
+			unix.F_GETFD,
+			unix.F_SETFD,
+			unix.F_DUPFD_CLOEXEC,
+			unix.F_SETPIPE_SZ,
+		),
+		setOption(),
 		oneOf(unix.SYS_PRCTL, arg0, unix.PR_SET_VMA),
-	}
-
-	for _, number := range plain() {
-		list = append(list, answer(number, allow))
-	}
-
-	return list
+	)
 }
 
 // filter turns the rules into a program that ends the process on every other call, and on a call of another

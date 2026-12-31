@@ -28,7 +28,9 @@ var errRefused = errors.New("sandbox_init refused the workload proxy's sandbox")
 var sandboxInitAddress uintptr //nolint:gochecknoglobals // The assembler sets it.
 
 //go:linkname syscallSyscall syscall.syscall
-func syscallSyscall(function, first, second, third uintptr) (result, unused uintptr, err syscall.Errno)
+func syscallSyscall(
+	function, first, second, third uintptr,
+) (result, unused uintptr, err syscall.Errno)
 
 // Apply shuts the process in, for the rest of its life. A link that isn't empty is the path of the server's socket,
 // which the process may still connect to.

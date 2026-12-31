@@ -27,11 +27,14 @@ const (
 	everyFileRight = unix.LANDLOCK_ACCESS_FS_IOCTL_DEV<<1 - 1
 )
 
-var errLandlockABI = errors.New("the kernel's Landlock is too old for the sandbox, which needs Linux 7.0")
+var errLandlockABI = errors.New(
+	"the kernel's Landlock is too old for the sandbox, which needs Linux 7.0",
+)
 
-//coverage:ignore It shuts the process in, so the tries run it in child processes.
 // Apply shuts every thread of the process in, for the rest of its life. With link, the process may also connect to
 // Unix sockets.
+//
+//coverage:ignore It shuts the process in, so the tries run it in child processes.
 func Apply(link bool) error {
 	prepare()
 
@@ -53,8 +56,9 @@ func Apply(link bool) error {
 	return seccomp(filter(os.Getpid(), link))
 }
 
-//coverage:ignore It shuts the process in, so the tries run it in child processes.
 // prepare does what Go would otherwise do later with a system call outside the list.
+//
+//coverage:ignore It shuts the process in, so the tries run it in child processes.
 func prepare() {
 	// The first use of local time opens /etc/localtime.
 	_, _ = time.Now().Zone()
@@ -62,11 +66,17 @@ func prepare() {
 	runtime.GOMAXPROCS(runtime.GOMAXPROCS(0))
 }
 
-//coverage:ignore It shuts the process in, so the tries run it in child processes.
 // landlock handles every file right, TCP bind and both scopes, and grants nothing. TCP connect isn't handled, so
 // Landlock doesn't refuse it. The calling thread must have no_new_privs.
+//
+//coverage:ignore It shuts the process in, so the tries run it in child processes.
 func landlock() error {
-	abi, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, 0, 0, unix.LANDLOCK_CREATE_RULESET_VERSION)
+	abi, _, errno := unix.Syscall(
+		unix.SYS_LANDLOCK_CREATE_RULESET,
+		0,
+		0,
+		unix.LANDLOCK_CREATE_RULESET_VERSION,
+	)
 	if errno != 0 {
 		return fmt.Errorf("%w: %w", errLandlockABI, errno)
 	}
@@ -92,7 +102,12 @@ func landlock() error {
 
 	defer func() { _ = unix.Close(int(ruleset)) }()
 
-	_, _, errno = unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, ruleset, unix.LANDLOCK_RESTRICT_SELF_TSYNC, 0)
+	_, _, errno = unix.Syscall(
+		unix.SYS_LANDLOCK_RESTRICT_SELF,
+		ruleset,
+		unix.LANDLOCK_RESTRICT_SELF_TSYNC,
+		0,
+	)
 	if errno != 0 {
 		return fmt.Errorf("apply Landlock: %w", errno)
 	}
@@ -100,11 +115,13 @@ func landlock() error {
 	return nil
 }
 
-//coverage:ignore It shuts the process in, so the tries run it in child processes.
 // seccomp installs the filter on every thread.
+//
+//coverage:ignore It shuts the process in, so the tries run it in child processes.
 func seccomp(instructions []unix.SockFilter) error {
 	program := unix.SockFprog{
-		Len:    uint16(len(instructions)), //nolint:gosec // The filter has a few hundred instructions.
+		//nolint:gosec // The filter has a few hundred instructions.
+		Len:    uint16(len(instructions)),
 		Filter: &instructions[0],
 	}
 
@@ -118,7 +135,11 @@ func seccomp(instructions []unix.SockFilter) error {
 	}
 
 	if thread != 0 {
-		return fmt.Errorf("load the seccomp filter: thread %d can't take it: %w", thread, unix.ESRCH)
+		return fmt.Errorf(
+			"load the seccomp filter: thread %d can't take it: %w",
+			thread,
+			unix.ESRCH,
+		)
 	}
 
 	return nil

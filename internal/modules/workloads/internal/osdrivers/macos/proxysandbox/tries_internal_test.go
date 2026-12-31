@@ -35,7 +35,14 @@ const (
 
 func TestMain(m *testing.M) {
 	if name := os.Getenv(tryVariable); name != "" {
-		os.Exit(child(name, os.Getenv(sandboxVariable), os.Getenv(linkVariable), os.Getenv(targetVariable)))
+		os.Exit(
+			child(
+				name,
+				os.Getenv(sandboxVariable),
+				os.Getenv(linkVariable),
+				os.Getenv(targetVariable),
+			),
+		)
 	}
 
 	os.Exit(m.Run())
@@ -186,12 +193,12 @@ func TestTheSandboxRefuses(t *testing.T) {
 	}
 
 	for name, one := range map[string]struct{ try, target string }{
-		"open a file":            {"open", file},
-		"start a program":        {"program", "/usr/bin/true"},
-		"listen on TCP":          {"listen-tcp", "127.0.0.1:0"},
-		"listen on UDP":          {"listen-udp", "127.0.0.1:0"},
-		"another Unix socket":    {"unix", other},
-		"connect to loopback":    {"connect", tcp},
+		"open a file":         {"open", file},
+		"start a program":     {"program", "/usr/bin/true"},
+		"listen on TCP":       {"listen-tcp", "127.0.0.1:0"},
+		"listen on UDP":       {"listen-udp", "127.0.0.1:0"},
+		"another Unix socket": {"unix", other},
+		"connect to loopback": {"connect", tcp},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -200,7 +207,16 @@ func TestTheSandboxRefuses(t *testing.T) {
 				t.Fatalf("without the sandbox: %q", said)
 			}
 
-			if said := attempt(t, one.try, "full", link, one.target); !strings.Contains(said, refused) {
+			if said := attempt(
+				t,
+				one.try,
+				"full",
+				link,
+				one.target,
+			); !strings.Contains(
+				said,
+				refused,
+			) {
 				t.Errorf("with the sandbox: %q", said)
 			}
 		})
@@ -214,8 +230,8 @@ func TestTheSandboxLetsTheWorkOn(t *testing.T) {
 	_, link, _ := listeners(t)
 
 	for name, one := range map[string]struct{ try, target string }{
-		"nothing":        {"nothing", ""},
-		"the model link": {"unix", link},
+		"nothing":          {"nothing", ""},
+		"the model link":   {"unix", link},
 		"another computer": {"outside-tcp", "192.0.2.1:443"},
 	} {
 		if said := attempt(t, one.try, "full", link, one.target); said != done {
@@ -243,7 +259,16 @@ func TestASandboxThatCantBeApplied(t *testing.T) {
 		"sandbox_init refuses it": {"twice", "", errRefused.Error()},
 		"no folder of the link":   {"full", "/nowhere/link.sock", "find the folder of the server's socket"},
 	} {
-		if said := attempt(t, "nothing", one.sandbox, one.link, ""); !strings.Contains(said, one.why) {
+		if said := attempt(
+			t,
+			"nothing",
+			one.sandbox,
+			one.link,
+			"",
+		); !strings.Contains(
+			said,
+			one.why,
+		) {
 			t.Errorf("%s: %q", name, said)
 		}
 	}

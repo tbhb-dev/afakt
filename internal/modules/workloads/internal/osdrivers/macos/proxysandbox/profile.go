@@ -64,7 +64,10 @@ func Reachable(listed []netip.Addr, own []netip.Prefix) ([]netip.Addr, error) {
 		server = server.Unmap()
 
 		return server.IsLoopback() || server.IsUnspecified() ||
-			slices.ContainsFunc(own, func(network netip.Prefix) bool { return network.Addr().Unmap() == server })
+			slices.ContainsFunc(
+				own,
+				func(network netip.Prefix) bool { return network.Addr().Unmap() == server },
+			)
 	})
 
 	if len(listed) != 0 && len(kept) == 0 {

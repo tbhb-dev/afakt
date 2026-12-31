@@ -151,7 +151,7 @@ func verifyShutIn(t *testing.T, pid int) {
 	t.Helper()
 
 	filters := func(process string) int {
-		status, err := os.ReadFile("/proc/" + process + "/status")
+		status, err := fs.ReadFile(os.DirFS("/proc"), process+"/status")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -890,13 +890,18 @@ func githubProxy() error {
 	guest, guestErr := sockets.Inherited(handover.GuestDescriptor, "guest")
 	control, controlErr := sockets.Inherited(handover.ControlDescriptor, "supervisor")
 
-	if err := errors.Join(guestErr, controlErr); err != nil {
+	err = errors.Join(guestErr, controlErr)
+	if err != nil {
 		return err
 	}
 
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
-		Handover: os.Stdin, Log: slog.Default(),
-		Guest: guest, Control: control, Outside: fixtureDialer{address: string(address)}, Roots: roots,
+		Handover: os.Stdin,
+		Log:      slog.Default(),
+		Guest:    guest,
+		Control:  control,
+		Outside:  fixtureDialer{address: string(address)},
+		Roots:    roots,
 	})
 	if err != nil {
 		return err

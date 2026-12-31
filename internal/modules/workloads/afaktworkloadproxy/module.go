@@ -180,22 +180,12 @@ func (m *Module) Run(ctx context.Context) error {
 		return errSupervisor
 	}
 
-	// Only a caller in the same process can give the connections, and its own process can't be shut in.
-	inherited := m.guest == nil || m.control == nil
-
-	err := m.inherit()
+	err := m.take()
 	if err != nil {
 		return err
 	}
 
 	defer func() { _ = m.control.Close() }()
-
-	if inherited {
-		err = host.Apply(m.document.ServerSocket)
-		if err != nil {
-			return fmt.Errorf("shut the workload proxy in: %w", err)
-		}
-	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -275,6 +265,24 @@ func loss(session, reports error) error {
 	why := lossOf(session, reports)
 
 	return &lossError{why: why, tell: errors.Is(why, guestclient.ErrViolation)}
+}
+
+// take has the two connections ready, and shuts the process in if the supervisor left either one: nothing has read
+// from them yet. Only a caller in the same process can give both, and its own process can't be shut in.
+func (m *Module) take() error {
+	inherited := m.guest == nil || m.control == nil
+
+	err := m.inherit()
+	if err != nil || !inherited {
+		return err
+	}
+
+	err = host.Apply(m.document.ServerSocket)
+	if err != nil {
+		return fmt.Errorf("shut the workload proxy in: %w", err)
+	}
+
+	return nil
 }
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.

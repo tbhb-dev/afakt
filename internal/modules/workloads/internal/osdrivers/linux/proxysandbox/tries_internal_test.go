@@ -37,15 +37,26 @@ import (
 )
 
 const (
-	tryVariable    = "PROXYSANDBOX_TRY"
+	tryVariable     = "PROXYSANDBOX_TRY"
 	sandboxVariable = "PROXYSANDBOX_SANDBOX"
-	targetVariable = "PROXYSANDBOX_TARGET"
-	done           = "the try got done"
+	targetVariable  = "PROXYSANDBOX_TARGET"
+	done            = "the try got done"
+	loopback        = "127.0.0.1:0"
+	// The sandboxes that a try can ask for. None is "".
+	full, linked, onlyLandlock, oldKernel, noSeccomp = "full", "link", "landlock", "old-kernel", "no-seccomp"
+	// The tries that more than one test makes.
+	nothingTry, openTry, listenTry, unixTry = "nothing", "open", "listen-tcp", "unix"
+	workTry, copyTry, hostNameTry           = "work", "copy", "host name"
 	// program starts the built proxy, which its target names.
 	program = "the built proxy"
 	// everyThread makes the try that its target names, on each thread that was there before the sandbox.
 	everyThread = "on every thread"
 )
+
+var errNoSandbox = errors.New("no such sandbox")
+
+// The errortype lint asks how the error of a command is compared.
+var _ error = (*exec.ExitError)(nil)
 
 func TestMain(m *testing.M) {
 	if name := os.Getenv(tryVariable); name != "" {
@@ -73,10 +84,14 @@ func child(name, sandbox, target string) int {
 
 	var err error
 
-	if name == everyThread {
+	switch {
+	case name == everyThread:
 		err = everywhere(apply, func() error { return tries()[target]("/dev/null") })
-	} else if err = apply(); err == nil {
-		err = tries()[name](target)
+	default:
+		err = apply()
+		if err == nil {
+			err = tries()[name](target)
+		}
 	}
 
 	if err != nil {
@@ -94,26 +109,40 @@ func enter(sandbox string) error {
 	switch sandbox {
 	case "":
 		return nil
-	case "full":
+	case full:
 		return Apply(false)
-	case "link":
+	case linked:
 		return Apply(true)
-	case "landlock":
+	case onlyLandlock:
 		return alone()
-	case "old-kernel":
+	case oldKernel:
 		return after(unix.SYS_LANDLOCK_CREATE_RULESET, unix.ENOSYS)
-	case "no-seccomp":
+	case noSeccomp:
 		return after(unix.SYS_SECCOMP, unix.EPERM)
 	default:
-		return fmt.Errorf("no sandbox %q", sandbox)
+		return fmt.Errorf("%w: %s", errNoSandbox, sandbox)
 	}
+}
+
+// wrap says which step of a try failed. A nil error stays nil.
+func wrap(step string, err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return fmt.Errorf("%s: %w", step, err)
+}
+
+// locked keeps this goroutine on a thread that may gain no privileges, which both layers ask for.
+func locked() error {
+	runtime.LockOSThread()
+
+	return wrap("set no_new_privs", unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))
 }
 
 // alone applies Landlock without the filter, which would answer first.
 func alone() error {
-	runtime.LockOSThread()
-
-	err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
+	err := locked()
 	if err != nil {
 		return err
 	}
@@ -133,9 +162,7 @@ func after(call uint32, with syscall.Errno) error {
 
 // refusing makes one system call fail, for this process and what it executes.
 func refusing(call uint32, with syscall.Errno) error {
-	runtime.LockOSThread()
-
-	err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
+	err := locked()
 	if err != nil {
 		return err
 	}
@@ -143,6 +170,7 @@ func refusing(call uint32, with syscall.Errno) error {
 	return seccomp([]unix.SockFilter{
 		statement(load, offNumber),
 		jump(equal, call, 0, 1),
+		//nolint:gosec // An errno fits in 16 bits.
 		statement(give, unix.SECCOMP_RET_ERRNO|uint32(with)),
 		statement(give, allow),
 	})
@@ -195,82 +223,84 @@ func everywhere(apply, try func() error) error {
 
 func tries() map[string]func(string) error {
 	return map[string]func(string) error{
-		"nothing": func(string) error { return nil },
-		"open":    func(path string) error { _, err := os.ReadFile(path); return err },
-		"program": func(path string) error {
-			command := exec.Command(path, "-test.run=^$")
-			command.Env = []string{} // Not a try again.
-			// With all three set, Go opens no /dev/null, and gets as far as the new process.
-			command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stderr, os.Stderr
-
-			return command.Run()
-		},
-		"listen-tcp": func(address string) error {
-			// Landlock knows TCP and not MPTCP, which Go picks for a listener.
-			config := new(net.ListenConfig)
-			config.SetMultipathTCP(false)
-
-			_, err := config.Listen(context.Background(), "tcp", address)
-
-			return err
-		},
+		nothingTry: func(string) error { return nil },
+		openTry:    func(path string) error { _, err := os.ReadFile(path); return wrap("read", err) },
+		"program":  start,
+		listenTry:  listenTCP,
 		"listen-udp": func(address string) error {
 			_, err := new(net.ListenConfig).ListenPacket(context.Background(), "udp", address)
 
-			return err
+			return wrap("listen", err)
 		},
-		"unix":    func(path string) error { return dial("unix", path) },
+		unixTry:   func(path string) error { return dial("unix", path) },
 		"connect": func(address string) error { return dial("tcp", address) },
-		"send": func(address string) error {
-			to := netAddress(address)
-
-			descriptor, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, 0)
-			if err != nil {
-				return err
-			}
-
-			return unix.Sendto(descriptor, []byte("x"), 0, to)
-		},
+		"send":    send,
 		"signal": func(pid string) error {
 			number, err := strconv.Atoi(pid)
 			if err != nil {
-				return err
+				return wrap("read the process's number", err)
 			}
 
-			return unix.Kill(number, 0)
+			return wrap("signal", unix.Kill(number, 0))
 		},
 		"code": func(string) error {
 			_, err := unix.Mmap(-1, 0, os.Getpagesize(), unix.PROT_READ|unix.PROT_EXEC,
 				unix.MAP_PRIVATE|unix.MAP_ANONYMOUS)
 
-			return err
+			return wrap("map memory", err)
 		},
-		"work": work,
+		workTry: work,
 		// Landlock has no say in this one, so only the filter refuses it.
-		"host name": func(string) error { return unix.Uname(new(unix.Utsname)) },
-		"copy": relay,
+		hostNameTry: func(string) error { return wrap("uname", unix.Uname(new(unix.Utsname))) },
+		copyTry:     relay,
 	}
 }
 
-func netAddress(address string) *unix.SockaddrInet4 {
-	parsed, err := net.ResolveUDPAddr("udp", address)
+// start starts a program.
+func start(path string) error {
+	//nolint:gosec // The test's own file.
+	command := exec.CommandContext(context.Background(), path, "-test.run=^$")
+	command.Env = []string{} // Not a try again.
+	// With all three set, Go opens no /dev/null, and gets as far as the new process.
+	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stderr, os.Stderr
+
+	return wrap("start", command.Run())
+}
+
+func listenTCP(address string) error {
+	// Landlock knows TCP and not MPTCP, which Go picks for a listener.
+	config := new(net.ListenConfig)
+	config.SetMultipathTCP(false)
+
+	_, err := config.Listen(context.Background(), "tcp", address)
+
+	return wrap("listen", err)
+}
+
+// send sends a datagram from a socket that isn't connected, which anybody could answer.
+func send(address string) error {
+	parsed, err := netip.ParseAddrPort(address)
 	if err != nil {
-		return new(unix.SockaddrInet4)
+		return wrap("read the address", err)
 	}
 
-	to := &unix.SockaddrInet4{Port: parsed.Port, Addr: [4]byte{}}
-	copy(to.Addr[:], parsed.IP.To4())
+	descriptor, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM|flags, 0)
+	if err != nil {
+		return wrap("open a socket", err)
+	}
 
-	return to
+	to := &unix.SockaddrInet4{Port: int(parsed.Port()), Addr: parsed.Addr().As4()}
+
+	return wrap("send", unix.Sendto(descriptor, []byte("x"), 0, to))
 }
 
 func dial(network, address string) error {
 	conn, err := new(net.Dialer).DialContext(context.Background(), network, address)
 	if err != nil {
-		return err
+		return wrap("dial", err)
 	}
 
-	return conn.Close()
+	return wrap("close", conn.Close())
 }
 
 // work is what the proxy's runtime does all the time: new threads, memory, timers, and connections that carry bytes.
@@ -313,8 +343,9 @@ func work(address string) error {
 	runtime.GC()
 
 	for range cap(failed) {
-		if err := <-failed; err != nil {
-			return err
+		err := <-failed
+		if err != nil {
+			return wrap("work", err)
 		}
 	}
 
@@ -325,15 +356,15 @@ func work(address string) error {
 func relay(address string) error {
 	var conns [2]net.Conn
 
-	for at := range conns {
+	for index := range conns {
 		conn, err := new(net.Dialer).DialContext(context.Background(), "tcp", address)
 		if err != nil {
-			return err
+			return wrap("dial", err)
 		}
 
 		defer func() { _ = conn.Close() }()
 
-		conns[at] = conn
+		conns[index] = conn
 	}
 
 	go func() {
@@ -346,23 +377,26 @@ func relay(address string) error {
 	// The other end sends back what it gets.
 	moved, err := io.Copy(conns[1], conns[0])
 	if err == nil && moved != 1<<20 {
-		return io.ErrShortWrite
+		err = io.ErrShortWrite
 	}
 
-	return err
+	return wrap("copy", err)
 }
 
 // attempt is one try in a process of its own. It returns what the process said, and whether the filter ended it.
 func attempt(t *testing.T, name, sandbox, target string) (string, bool) {
 	t.Helper()
 
-	command := exec.CommandContext(t.Context(), os.Args[0])
-	command.Env = []string{tryVariable + "=" + name, sandboxVariable + "=" + sandbox, targetVariable + "=" + target}
+	command := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // The test's own file.
+	command.Env = []string{
+		tryVariable + "=" + name,
+		sandboxVariable + "=" + sandbox,
+		targetVariable + "=" + target,
+	}
 
 	said, err := command.Output()
 
-	var ended *exec.ExitError
-	if errors.As(err, &ended) {
+	if ended, exited := errors.AsType[*exec.ExitError](err); exited {
 		status, ok := ended.Sys().(syscall.WaitStatus)
 		if ok && status.Signaled() && status.Signal() == syscall.SIGSYS {
 			return string(said), true
@@ -376,14 +410,15 @@ func attempt(t *testing.T, name, sandbox, target string) (string, bool) {
 func listeners(t *testing.T) (string, string) {
 	t.Helper()
 
-	tcp, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	tcp, err := new(net.ListenConfig).Listen(t.Context(), "tcp", loopback)
 	if err != nil || tcp == nil {
 		t.Fatal(err)
 
 		return "", ""
 	}
 
-	folder, err := os.MkdirTemp("/tmp", "sandbox") // A socket's path is short.
+	//nolint:usetesting // A Unix socket's path is short.
+	folder, err := os.MkdirTemp("/tmp", "sandbox")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,11 +472,11 @@ func TestTheSandboxRefuses(t *testing.T) {
 		// refused is what a sandboxed process says. Empty means that the filter ends it.
 		refused string
 	}{
-		"open":       {file, "permission denied"},
+		openTry:      {file, "permission denied"},
 		"program":    {os.Args[0], ""},
-		"listen-tcp": {"127.0.0.1:0", ""},
-		"listen-udp": {"127.0.0.1:0", ""},
-		"unix":       {socket, ""},
+		listenTry:    {loopback, ""},
+		"listen-udp": {loopback, ""},
+		unixTry:      {socket, ""},
 		"send":       {"127.0.0.1:9", ""},
 		"signal":     {strconv.Itoa(os.Getpid()), ""},
 		"code":       {"", ""},
@@ -453,8 +488,9 @@ func TestTheSandboxRefuses(t *testing.T) {
 				t.Fatalf("without the sandbox: %q, ended %t", said, ended)
 			}
 
-			said, ended := attempt(t, name, "full", one.target)
-			if ended != (one.refused == "") || !strings.Contains(said, one.refused) || strings.Contains(said, done) {
+			said, ended := attempt(t, name, full, one.target)
+			if ended != (one.refused == "") || !strings.Contains(said, one.refused) ||
+				strings.Contains(said, done) {
 				t.Errorf("with the sandbox: %q, ended %t", said, ended)
 			}
 		})
@@ -469,11 +505,11 @@ func TestTheSandboxLetsTheWorkOn(t *testing.T) {
 	address, socket := listeners(t)
 
 	for name, one := range map[string]struct{ try, sandbox, target string }{
-		"nothing":        {"nothing", "full", ""},
-		"work":           {"work", "full", address},
-		"copy":           {"copy", "full", address},
-		"TCP to any":     {"connect", "full", address},
-		"the model link": {"unix", "link", socket},
+		nothingTry:       {nothingTry, full, ""},
+		workTry:          {workTry, full, address},
+		copyTry:          {copyTry, full, address},
+		"TCP to any":     {"connect", full, address},
+		"the model link": {unixTry, linked, socket},
 	} {
 		if said, ended := attempt(t, one.try, one.sandbox, one.target); said != done || ended {
 			t.Errorf("%s: %q, ended %t", name, said, ended)
@@ -486,9 +522,9 @@ func TestEveryThreadIsHeld(t *testing.T) {
 	t.Parallel()
 
 	for _, one := range []struct{ try, sandbox, target string }{
-		{everyThread, "landlock", "open"},
-		{everyThread, "full", "host name"},
-		{"listen-tcp", "landlock", "127.0.0.1:0"},
+		{everyThread, onlyLandlock, openTry},
+		{everyThread, full, hostNameTry},
+		{listenTry, onlyLandlock, loopback},
 	} {
 		said, ended := attempt(t, one.try, one.sandbox, one.target)
 		if !strings.Contains(said, "permission denied") || ended {
@@ -502,10 +538,10 @@ func TestASandboxThatCantBeApplied(t *testing.T) {
 	t.Parallel()
 
 	for sandbox, why := range map[string]string{
-		"old-kernel": "the kernel's Landlock is too old",
-		"no-seccomp": "load the seccomp filter",
+		oldKernel: "the kernel's Landlock is too old",
+		noSeccomp: "load the seccomp filter",
 	} {
-		said, ended := attempt(t, "nothing", sandbox, "")
+		said, ended := attempt(t, nothingTry, sandbox, "")
 		if !strings.Contains(said, why) || strings.Contains(said, done) || ended {
 			t.Errorf("%s: %q, ended %t", sandbox, said, ended)
 		}
@@ -517,7 +553,11 @@ func TestASandboxThatCantBeApplied(t *testing.T) {
 func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 	t.Parallel()
 
-	binary := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), os.Getenv("AFAKT_PROXY_TEST_BINARY"))
+	binary := filepath.Join(
+		os.Getenv("TEST_SRCDIR"),
+		os.Getenv("TEST_WORKSPACE"),
+		os.Getenv("AFAKT_PROXY_TEST_BINARY"),
+	)
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -532,10 +572,16 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 	var sent, said bytes.Buffer
 
 	document := handover.Document{
-		WorkloadID: "wl_1", LLMProfile: "", ServerSocket: "/nowhere/link.sock",
-		HostCertificate: []byte("host"), HostKey: handover.NewKey(der), GuestCertificate: []byte("guest"),
-		Credentials: nil, AllowPrivate: nil, NameServers: nil,
-		Networks: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
+		WorkloadID:       "wl_1",
+		LLMProfile:       "",
+		ServerSocket:     "/nowhere/link.sock",
+		HostCertificate:  []byte("host"),
+		HostKey:          handover.NewKey(der),
+		GuestCertificate: []byte("guest"),
+		Credentials:      nil,
+		AllowPrivate:     nil,
+		NameServers:      nil,
+		Networks:         []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")},
 	}
 
 	err = document.Encode(&sent)
@@ -546,7 +592,7 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 	guest, guestEnd := pair(t)
 	supervisor, supervisorEnd := pair(t)
 
-	command := exec.CommandContext(t.Context(), os.Args[0])
+	command := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // The test's own file.
 	command.Env = []string{tryVariable + "=" + program, targetVariable + "=" + binary}
 	command.Stdin, command.Stderr, command.Stdout = &sent, &said, &said
 	command.ExtraFiles = []*os.File{guestEnd, supervisorEnd}
@@ -555,7 +601,11 @@ func TestTheProxyEndsWithoutASandbox(t *testing.T) {
 	_ = guestEnd.Close()
 	_ = supervisorEnd.Close()
 
-	if err == nil || !strings.Contains(said.String(), "shut the workload proxy in: the kernel's Landlock is too old") {
+	if err == nil ||
+		!strings.Contains(
+			said.String(),
+			"shut the workload proxy in: the kernel's Landlock is too old",
+		) {
 		t.Errorf("the proxy said %q and ended with %v", said.String(), err)
 	}
 

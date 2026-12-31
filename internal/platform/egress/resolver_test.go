@@ -5,6 +5,7 @@ package egress_test
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
@@ -80,7 +81,12 @@ func lookup(t *testing.T, servers ...netip.AddrPort) ([]netip.Addr, error) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	return egress.NewResolver(servers).LookupNetIP(ctx, "ip4", "name.example.test.")
+	found, err := egress.NewResolver(servers).LookupNetIP(ctx, "ip4", "name.example.test.")
+	if err != nil {
+		return nil, fmt.Errorf("look up: %w", err)
+	}
+
+	return found, nil
 }
 
 // A name is looked up at the given name server, whatever this computer's own settings say.
@@ -98,7 +104,7 @@ func TestResolverWithoutAUsableServer(t *testing.T) {
 	t.Parallel()
 
 	for name, servers := range map[string][]netip.AddrPort{
-		"none": nil,
+		"none":        nil,
 		"with a zone": {netip.AddrPortFrom(netip.MustParseAddr("fe80::1%eth0"), 53)},
 	} {
 		_, err := lookup(t, servers...)

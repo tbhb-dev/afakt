@@ -116,8 +116,8 @@ func TestDecodeRefuses(t *testing.T) {
 		"no workload":        strings.Replace(good.String(), `"wl_1"`, `""`, 1),
 		// Without the host's networks, the workload could reach the host.
 		"no networks": strings.Replace(good.String(), `["192.168.1.7/24"]`, `[]`, 1),
-		"no token":           strings.Replace(good.String(), `"`+madeUp+`"`, `""`, 1),
-		"cut off":            good.String()[:len(good.String())/2],
+		"no token":    strings.Replace(good.String(), `"`+madeUp+`"`, `""`, 1),
+		"cut off":     good.String()[:len(good.String())/2],
 	} {
 		_, err := handover.Decode(strings.NewReader(text))
 		if err == nil || strings.Contains(err.Error(), madeUp) ||
