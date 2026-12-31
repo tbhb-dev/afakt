@@ -30,13 +30,18 @@ import (
 )
 
 const (
-	token    = "not-a-real-join-token"
-	tokenID  = "token_7"
-	address  = "https://worker-api.example.com:8443"
-	domain   = "prod.example.com"
-	wait     = 30 * time.Second
-	joinPath = "/api/v1/admin/join"
+	planted    = "not-a-real-join-token"
+	tokenID    = "token_7"
+	address    = "https://worker-api.example.com:8443"
+	domain     = "prod.example.com"
+	computer   = "studio"
+	wait       = 30 * time.Second
+	serverPath = "/api/v1/admin/server"
+	joinPath   = "/api/v1/admin/join"
+	leavePath  = "/api/v1/admin/leave"
 )
+
+var errBroken = errors.New("broken")
 
 // lines is a log that a test can read while the server writes it.
 type lines struct {
@@ -48,7 +53,9 @@ func (l *lines) Write(data []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	return l.text.Write(data)
+	count, err := l.text.Write(data)
+
+	return count, errors.Join(err)
 }
 
 func (l *lines) String() string {
@@ -65,20 +72,6 @@ type fake struct {
 	mu    sync.Mutex
 	calls []string
 	has   bool
-}
-
-func (f *fake) note(call string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	f.calls = append(f.calls, call)
-}
-
-func (f *fake) called() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	return append([]string(nil), f.calls...)
 }
 
 func (f *fake) Server(context.Context) (workloads.WorkerServer, bool, error) {
@@ -111,6 +104,28 @@ func (f *fake) Leave(_ context.Context, newKey bool) error {
 	return nil
 }
 
+func (f *fake) note(call string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.calls = append(f.calls, call)
+}
+
+func (f *fake) called() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return append([]string(nil), f.calls...)
+}
+
+// joining is a worker's program whose join goes as join says.
+func joining(join func(context.Context, workloads.JoinString) error) *fake {
+	worker := new(fake)
+	worker.join = join
+
+	return worker
+}
+
 func joined() workloads.WorkerServer {
 	return workloads.WorkerServer{Address: address, TrustDomain: domain, WorkerID: "worker_1"}
 }
@@ -136,11 +151,7 @@ func routes(t *testing.T, log *slog.Logger, worker server.Worker) *http.ServeMux
 func newFolder(t *testing.T) string {
 	t.Helper()
 
-	root, err := filepath.Abs("/tmp")
-	must(t, errors.Join(err, os.MkdirAll(root, 0o700)))
-
-	//nolint:usetesting // A test's own folder is too long for a socket.
-	parent, err := os.MkdirTemp(root, "a")
+	parent, err := folderstest.Absolute()
 	must(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(parent) })
 
@@ -164,14 +175,15 @@ func serve(
 	if !folderstest.ListDecides {
 		// The server has to make a folder private that it finds open to others.
 		must(t, os.Mkdir(folder, 0o750))
-		must(t, os.Chmod(folder, 0o750))
 	}
 
-	on := &served{folder: folder, socket: filepath.Join(folder, workloads.WorkerSocket)}
-	log := slog.New(slog.NewTextHandler(&on.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	api := new(served)
+	api.folder, api.socket = folder, filepath.Join(folder, workloads.WorkerSocket)
+	log := slog.New(slog.NewTextHandler(&api.log,
+		&slog.HandlerOptions{AddSource: false, Level: slog.LevelDebug, ReplaceAttr: nil}))
 
 	listening := httpserver.New(log, routes(t, log, worker), httpserver.Options{
-		Socket: on.socket, Runtime: folder, Caller: caller,
+		Socket: api.socket, Runtime: folder, Caller: caller,
 	})
 	must(t, listening.Start(t.Context()))
 
@@ -185,16 +197,24 @@ func serve(
 		must(t, <-ended)
 	})
 
-	config := sdk.Config{Socket: on.socket, CheckPeer: func(*net.UnixConn) error { return nil }}
+	config := reaches(api.socket)
 	through, err := sdk.New(config)
 	must(t, err)
 
 	client, err := admin.New(config)
 	must(t, err)
 
-	on.through, on.client = through, client
+	api.through, api.client = through, client
 
-	return on
+	return api
+}
+
+// reaches is how a client gets to the socket, whoever listens there.
+func reaches(socket string) sdk.Config {
+	return sdk.Config{
+		Address: "", Socket: socket, CheckPeer: func(*net.UnixConn) error { return nil },
+		Timeout: 0, MaxAnswer: 0,
+	}
 }
 
 func must(t *testing.T, err error) {
@@ -206,7 +226,9 @@ func must(t *testing.T, err error) {
 }
 
 // anybody stands for the server's own user, on systems that can't say who connects.
-func anybody(*http.Request) (httpserver.Caller, error) { return httpserver.Caller{}, nil }
+func anybody(*http.Request) (httpserver.Caller, error) {
+	return httpserver.Caller{Actor: "uid:0"}, nil
+}
 
 func pasted(t *testing.T) string {
 	t.Helper()
@@ -214,7 +236,7 @@ func pasted(t *testing.T) string {
 	text, err := workloads.JoinString{
 		Address: address, TrustDomain: domain,
 		TrustBundle: jsontext.Value(`{"keys":[{"kty":"EC"}]}`),
-		JoinToken:   workloads.NewCredentialToken(token),
+		JoinToken:   workloads.NewCredentialToken(planted),
 	}.Encode()
 	must(t, err)
 
@@ -257,34 +279,45 @@ func (s *served) call(t *testing.T, method, path, body string) (int, string) {
 	return answer.StatusCode, string(text)
 }
 
-func request(text string) string { return `{"joinString":"` + text + `","name":"studio"}` }
+func request(text string) string {
+	return `{"joinString":"` + text + `","name":"` + computer + `"}`
+}
 
 func TestOperations(t *testing.T) {
 	t.Parallel()
 
-	worker := &fake{}
-	on := serve(t, worker, anybody)
+	worker := new(fake)
+	api := serve(t, worker, anybody)
 
 	for _, step := range []struct {
 		method, path, body string
 		status             int
 		answer             string
 	}{
-		{http.MethodGet, "/api/v1/admin/server", "", 200, "{}"},
-		{http.MethodPost, joinPath, request(pasted(t)), 200,
-			`{"address":"` + address + `","trustDomain":"` + domain + `","workerID":"worker_1"}`},
-		{http.MethodGet, "/api/v1/admin/server", "", 200,
+		{http.MethodGet, serverPath, "", 200, "{}"},
+		{
+			http.MethodPost, joinPath, request(pasted(t)), 200,
+			`{"address":"` + address + `","trustDomain":"` + domain + `","workerID":"worker_1"}`,
+		},
+		{
+			http.MethodGet, serverPath, "", 200,
 			`{"server":{"address":"` + address + `","trustDomain":"` + domain +
-				`","workerID":"worker_1"}}`},
-		{http.MethodPost, "/api/v1/admin/leave", `{"newKey":true}`, 204, ""},
+				`","workerID":"worker_1"}}`,
+		},
+		{http.MethodPost, leavePath, `{"newKey":true}`, 204, ""},
 	} {
-		status, answer := on.call(t, step.method, step.path, step.body)
+		status, answer := api.call(t, step.method, step.path, step.body)
 		if status != step.status || strings.TrimSpace(answer) != step.answer {
 			t.Errorf("%s %s: %d %s", step.method, step.path, status, answer)
 		}
 	}
 
-	want := []string{"server", "join studio " + address + " " + domain, "server", "leave true"}
+	want := []string{
+		"server",
+		"join " + computer + " " + address + " " + domain,
+		"server",
+		"leave true",
+	}
 	if got := worker.called(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("the worker got %q", got)
 	}
@@ -294,8 +327,8 @@ func TestOperations(t *testing.T) {
 func TestRefusedRequests(t *testing.T) {
 	t.Parallel()
 
-	worker := &fake{}
-	on := serve(t, worker, anybody)
+	worker := new(fake)
+	api := serve(t, worker, anybody)
 	text := pasted(t)
 
 	for name, step := range map[string]struct{ path, body string }{
@@ -307,10 +340,10 @@ func TestRefusedRequests(t *testing.T) {
 		"the name twice":   {joinPath, `{"joinString":"` + text + `","name":"a","name":"b"}`},
 		"a query":          {joinPath + "?dryRun=true", request(text)},
 		"a wrong string":   {joinPath, request(text[:len(text)-9])},
-		"leave, no member": {"/api/v1/admin/leave", `{}`},
-		"leave, null":      {"/api/v1/admin/leave", `{"newKey":null}`},
+		"leave, no member": {leavePath, `{}`},
+		"leave, null":      {leavePath, `{"newKey":null}`},
 	} {
-		status, answer := on.call(t, http.MethodPost, step.path, step.body)
+		status, answer := api.call(t, http.MethodPost, step.path, step.body)
 		if status != http.StatusBadRequest || strings.Contains(answer, text[:40]) {
 			t.Errorf("%s: %d %s", name, status, answer)
 		}
@@ -320,8 +353,8 @@ func TestRefusedRequests(t *testing.T) {
 		t.Errorf("the worker got %q", got)
 	}
 
-	if strings.Contains(on.log.String(), text[:40]) {
-		t.Errorf("the log has the string: %s", on.log.String())
+	if strings.Contains(api.log.String(), text[:40]) {
+		t.Errorf("the log has the string: %s", api.log.String())
 	}
 }
 
@@ -332,7 +365,7 @@ func TestFailures(t *testing.T) {
 
 	text := pasted(t)
 	quoting := func(cause error) error {
-		return fmt.Errorf("with %s and %s: %w", text, token, cause)
+		return fmt.Errorf("with %s and %s: %w", text, planted, cause)
 	}
 	has := &workloads.WorkerHasServerError{Server: joined()}
 	used := &workloads.WorkerTokenUsedError{TokenID: tokenID}
@@ -350,40 +383,47 @@ func TestFailures(t *testing.T) {
 		"keychain":     {workloads.ErrWorkerKeychain, 503, []string{`"KeychainUnavailable"`}},
 		"no key store": {workloads.ErrWorkerNoKeyStore, 503, []string{`"NoKeyStore"`}},
 		"server away":  {workloads.ErrWorkerServerAway, 503, []string{`"ServerUnavailable"`}},
-		"anything":     {errors.New("broken"), 500, []string{`"InternalError"`}},
+		"anything":     {errBroken, 500, []string{`"InternalError"`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			worker := &fake{join: func(context.Context, workloads.JoinString) error {
-				return quoting(test.err)
-			}}
 			// The handler finds the two typed errors behind the text around them.
-			on := serve(t, worker, anybody)
-			status, answer := on.call(t, http.MethodPost, joinPath, request(text))
+			worker := joining(func(context.Context, workloads.JoinString) error {
+				return quoting(test.err)
+			})
+			api := serve(t, worker, anybody)
+			status, answer := api.call(t, http.MethodPost, joinPath, request(text))
 
 			if status != test.status {
 				t.Errorf("status %d: %s", status, answer)
 			}
 
+			has := func(part string) bool { return strings.Contains(answer, part) }
 			for _, part := range test.parts {
-				if !strings.Contains(answer, part) {
+				if !has(part) {
 					t.Errorf("%s lacks %s", answer, part)
 				}
 			}
 
-			said := answer + on.log.String()
-			for _, secret := range []string{text, strings.TrimPrefix(text, "afakt_wt_"), token} {
-				if strings.Contains(said, secret) {
-					t.Errorf("a secret is in %s", said)
-				}
-			}
-
-			// A failure of the server's side reaches the log, without the secrets.
-			if status >= 500 && !strings.Contains(on.log.String(), "[secret]") {
-				t.Errorf("the log lacks the failure: %s", on.log.String())
-			}
+			noSecret(t, status, answer+api.log.String(), text)
 		})
+	}
+}
+
+// noSecret fails if said, an answer and the log, has a secret of the string. A failure of
+// the server's side also has to reach the log.
+func noSecret(t *testing.T, status int, said, text string) {
+	t.Helper()
+
+	for _, secret := range []string{text, strings.TrimPrefix(text, "afakt_wt_"), planted} {
+		if strings.Contains(said, secret) {
+			t.Errorf("a secret is in %s", said)
+		}
+	}
+
+	if status >= http.StatusInternalServerError && !strings.Contains(said, "[secret]") {
+		t.Errorf("the log lacks the failure: %s", said)
 	}
 }
 
@@ -392,12 +432,12 @@ func TestPanic(t *testing.T) {
 	t.Parallel()
 
 	text := pasted(t)
-	worker := &fake{join: func(context.Context, workloads.JoinString) error { panic(text) }}
-	on := serve(t, worker, anybody)
-	status, answer := on.call(t, http.MethodPost, joinPath, request(text))
+	worker := joining(func(context.Context, workloads.JoinString) error { panic(text) })
+	api := serve(t, worker, anybody)
+	status, answer := api.call(t, http.MethodPost, joinPath, request(text))
 
-	if status != http.StatusInternalServerError || strings.Contains(answer+on.log.String(), text) {
-		t.Errorf("%d %s %s", status, answer, on.log.String())
+	if status != http.StatusInternalServerError || strings.Contains(answer+api.log.String(), text) {
+		t.Errorf("%d %s %s", status, answer, api.log.String())
 	}
 }
 
@@ -405,17 +445,18 @@ func TestPanic(t *testing.T) {
 func TestOtherUser(t *testing.T) {
 	t.Parallel()
 
-	worker := &fake{has: true}
-	on := serve(t, worker, func(*http.Request) (httpserver.Caller, error) {
+	worker := new(fake)
+	worker.has = true
+	api := serve(t, worker, func(*http.Request) (httpserver.Caller, error) {
 		return httpserver.Caller{}, problemdetails.New(http.StatusForbidden, "NotAllowed", "no")
 	})
 
 	for _, step := range []struct{ method, path, body string }{
-		{http.MethodGet, "/api/v1/admin/server", ""},
+		{http.MethodGet, serverPath, ""},
 		{http.MethodPost, joinPath, request(pasted(t))},
-		{http.MethodPost, "/api/v1/admin/leave", `{"newKey":true}`},
+		{http.MethodPost, leavePath, `{"newKey":true}`},
 	} {
-		status, answer := on.call(t, step.method, step.path, step.body)
+		status, answer := api.call(t, step.method, step.path, step.body)
 		if status != http.StatusForbidden || strings.Contains(answer, domain) {
 			t.Errorf("%s: %d %s", step.path, status, answer)
 		}
@@ -431,13 +472,13 @@ func TestOtherUser(t *testing.T) {
 func TestOwnUser(t *testing.T) {
 	t.Parallel()
 
-	on := serve(t, &fake{}, nil)
+	api := serve(t, new(fake), nil)
 
-	if got, want := folderstest.Rules(t, on.folder), folderstest.Private(t); got != want {
+	if got, want := folderstest.Rules(t, api.folder), folderstest.Private(t); got != want {
 		t.Errorf("who can open the folder: %s, want %s", got, want)
 	}
 
-	info, err := os.Lstat(on.socket)
+	info, err := os.Lstat(api.socket)
 	if err != nil || info == nil {
 		t.Fatal(err)
 
@@ -448,7 +489,7 @@ func TestOwnUser(t *testing.T) {
 		t.Errorf("the socket has mode %o", got)
 	}
 
-	status, answer := on.call(t, http.MethodGet, "/api/v1/admin/server", "")
+	status, answer := api.call(t, http.MethodGet, serverPath, "")
 	if status != http.StatusOK {
 		t.Errorf("%d %s", status, answer)
 	}
@@ -460,7 +501,7 @@ func TestCallerGoesAway(t *testing.T) {
 
 	began, release := make(chan struct{}), make(chan struct{})
 	finished := make(chan error, 1)
-	worker := &fake{join: func(ctx context.Context, _ workloads.JoinString) error {
+	worker := joining(func(ctx context.Context, _ workloads.JoinString) error {
 		close(began)
 
 		select {
@@ -471,22 +512,23 @@ func TestCallerGoesAway(t *testing.T) {
 		finished <- ctx.Err()
 
 		return nil
-	}}
-	on := serve(t, worker, anybody)
+	})
+	api := serve(t, worker, anybody)
 
 	ctx, leave := context.WithCancel(t.Context())
 	gone := make(chan error, 1)
 
 	go func() {
-		_, err := on.client.JoinServerWithResponse(ctx,
-			admin.JoinRequest{JoinString: pasted(t), Name: "studio"})
+		_, err := api.client.JoinServerWithResponse(ctx,
+			admin.JoinRequest{JoinString: pasted(t), Name: computer})
 		gone <- err
 	}()
 
 	<-began
 	leave()
 
-	if err := <-gone; err == nil {
+	err := <-gone
+	if err == nil {
 		t.Fatal("the caller got an answer")
 	}
 
@@ -499,7 +541,8 @@ func TestCallerGoesAway(t *testing.T) {
 
 	close(release)
 
-	if err := <-finished; err != nil {
+	err = <-finished
+	if err != nil {
 		t.Errorf("the join's context ended: %v", err)
 	}
 }
@@ -508,18 +551,18 @@ func TestCallerGoesAway(t *testing.T) {
 func TestSlowJoin(t *testing.T) {
 	t.Parallel()
 
-	worker := &fake{join: func(context.Context, workloads.JoinString) error {
+	worker := joining(func(context.Context, workloads.JoinString) error {
 		time.Sleep(httpserver.Timeout + time.Second)
 
 		return nil
-	}}
-	on := serve(t, worker, anybody)
+	})
+	api := serve(t, worker, anybody)
 
 	ctx, cancel := context.WithTimeout(t.Context(), wait)
 	defer cancel()
 
-	answer, err := on.client.JoinServerWithResponse(ctx,
-		admin.JoinRequest{JoinString: pasted(t), Name: "studio"})
+	answer, err := api.client.JoinServerWithResponse(ctx,
+		admin.JoinRequest{JoinString: pasted(t), Name: computer})
 	if err != nil || answer.JSON200 == nil {
 		t.Fatalf("got %v", err)
 	}
@@ -531,12 +574,12 @@ func TestProgramEnds(t *testing.T) {
 
 	folder := newFolder(t)
 	began := make(chan struct{})
-	worker := &fake{join: func(ctx context.Context, _ workloads.JoinString) error {
+	worker := joining(func(ctx context.Context, _ workloads.JoinString) error {
 		close(began)
 		<-ctx.Done()
 
 		return ctx.Err()
-	}}
+	})
 	log := slog.New(slog.DiscardHandler)
 	socket := filepath.Join(folder, workloads.WorkerSocket)
 	listening := httpserver.New(log, routes(t, log, worker),
@@ -548,9 +591,7 @@ func TestProgramEnds(t *testing.T) {
 
 	go func() { ended <- listening.Run(ctx) }()
 
-	client, err := admin.New(sdk.Config{
-		Socket: socket, CheckPeer: func(*net.UnixConn) error { return nil },
-	})
+	client, err := admin.New(reaches(socket))
 	must(t, err)
 
 	calling, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), wait)
@@ -562,12 +603,13 @@ func TestProgramEnds(t *testing.T) {
 		defer close(answered)
 
 		_, _ = client.JoinServerWithResponse(calling,
-			admin.JoinRequest{JoinString: pasted(t), Name: "studio"})
+			admin.JoinRequest{JoinString: pasted(t), Name: computer})
 	}()
 
 	<-began
 
 	start := time.Now()
+
 	stop()
 	must(t, <-ended)
 	<-answered
@@ -581,7 +623,7 @@ func TestNewHandler(t *testing.T) {
 	t.Parallel()
 
 	for _, deps := range []server.Deps{
-		{Log: slog.New(slog.DiscardHandler)}, {Worker: &fake{}},
+		{Log: slog.New(slog.DiscardHandler), Worker: nil}, {Log: nil, Worker: new(fake)},
 	} {
 		_, err := server.NewHandler(deps)
 		if err == nil {

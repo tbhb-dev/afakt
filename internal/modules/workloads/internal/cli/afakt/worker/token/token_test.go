@@ -758,7 +758,7 @@ func TestMisspelledCommand(t *testing.T) {
 		ofTokens = `unknown command for "afakt worker token", which has these commands: ` +
 			"create, delete, list"
 		ofWorkers = `unknown command for "afakt worker", which has these commands: ` +
-			"cordon, label, list, remove, token, uncordon"
+			"cordon, join, label, leave, list, remove, token, uncordon"
 	)
 
 	for line, want := range map[string]string{

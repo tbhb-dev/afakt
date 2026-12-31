@@ -54,7 +54,7 @@ Whoever runs that server can then start virtual machines on your computer and us
 
 An agent, a CI job, and a script without a terminal can't answer, and neither can a run with JSON or plain output. There, the command does nothing unless `--yes` says to join.
 
-While the worker joins, the command waits. If you press Ctrl+C then, the worker goes on with the join, so run the command again to see whether it has joined.
+While the worker joins, the command waits. Ctrl+C at that point stops the command and not the join. Run the command again to see whether the worker has joined.
 
 A worker has one server. If yours has one already, the command names it, and the worker keeps it. [`afakt-next worker leave`](afakt-next-worker-leave.1.md) makes the worker forget it.
 

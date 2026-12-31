@@ -6,7 +6,6 @@
 package terminal_test
 
 import (
-	"context"
 	"errors"
 	"io"
 	"os"
@@ -14,7 +13,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/creack/pty"
 
@@ -45,6 +43,23 @@ func open(t *testing.T) {
 	must(t, errors.Join(err, terminal.Check(int(keyboard.Fd()))))
 }
 
+// child is [TestOpen] in a process of its own, which ends itself after a minute. It isn't
+// made with exec.Command, which the linter refuses for a path in a variable.
+func child(t *testing.T) *exec.Cmd {
+	t.Helper()
+
+	program, err := os.Executable()
+	must(t, err)
+
+	cmd := new(exec.Cmd)
+	cmd.Path = program
+	cmd.Args = []string{program, "-test.run=^TestOpen$", "-test.timeout=1m"}
+
+	cmd.Env = append(os.Environ(), opensEnv+"=1")
+
+	return cmd
+}
+
 // Open finds the terminal that the program runs at, also with pipes as input and output,
 // and fails for a program that runs at none.
 func TestOpen(t *testing.T) {
@@ -56,21 +71,9 @@ func TestOpen(t *testing.T) {
 		return
 	}
 
-	program, err := os.Executable()
-	must(t, err)
-
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-
-	child := func() *exec.Cmd {
-		cmd := exec.CommandContext(ctx, program, "-test.run=^TestOpen$") //nolint:gosec // This test binary.
-		cmd.Env = append(os.Environ(), opensEnv+"=1")
-
-		return cmd
-	}
-
-	alone := child()
-	alone.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // A session without a terminal.
+	alone := child(t)
+	alone.SysProcAttr = new(syscall.SysProcAttr)
+	alone.SysProcAttr.Setsid = true // A session without a terminal.
 	out, err := alone.Output()
 	must(t, err)
 
@@ -78,8 +81,9 @@ func TestOpen(t *testing.T) {
 		t.Errorf("without a terminal: %q", out)
 	}
 
-	at := child()
+	attached := child(t)
 	master, tty, err := pty.Open()
+
 	if errors.Is(err, pty.ErrUnsupported) {
 		t.Skip("this system has no pseudo-terminal")
 	}
@@ -91,10 +95,13 @@ func TestOpen(t *testing.T) {
 	var piped strings.Builder
 
 	// Its input and output are pipes, and the terminal is only its controlling one.
-	at.Stdin, at.Stdout = strings.NewReader(""), &piped
-	at.ExtraFiles = []*os.File{tty}
-	at.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 3}
-	must(t, at.Start())
+	attached.Stdin, attached.Stdout = strings.NewReader(""), &piped
+	attached.ExtraFiles = []*os.File{tty}
+	attached.SysProcAttr = new(syscall.SysProcAttr)
+	attached.SysProcAttr.Setsid, attached.SysProcAttr.Setctty = true, true
+	attached.SysProcAttr.Ctty = 3 // The first of the extra files.
+
+	must(t, attached.Start())
 	must(t, tty.Close())
 
 	screen := make(chan string, 1)
@@ -104,7 +111,7 @@ func TestOpen(t *testing.T) {
 		screen <- string(data)
 	}()
 
-	must(t, at.Wait())
+	must(t, attached.Wait())
 
 	if got := <-screen; !strings.Contains(got, opened) || strings.Contains(piped.String(), none) {
 		t.Errorf("at a terminal, it showed %q and said %q", got, piped.String())

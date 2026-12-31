@@ -12,17 +12,19 @@ import (
 
 // Open opens the terminal that the program runs at, to read a person's answer and to
 // show them the question. It's theirs also while the program's input and output are
-// files or pipes. It fails for a program without one. Close both files, which can be
-// the same one.
-func Open() (keyboard, screen *os.File, err error) { return open() }
+// files or pipes. It returns the file of the keyboard and then the one of the screen,
+// and fails for a program without a terminal. On Windows, it also fails if none of the
+// program's standard input, output and error is a console, because nobody may see the
+// console that such a program has. Close both, which can be the same file.
+func Open() (*os.File, *os.File, error) { return open() }
 
 // Check returns an error if [Read] can't wait for fd. On Linux and macOS, fd can be too
 // high for select. On Windows, it has to be a console.
 func Check(fd int) error { return check(fd) }
 
-// Read waits for input at fd for a limited time and reads once. It returns 0 bytes when
-// none came or a signal arrived, and [io.EOF] at the end of the input. Call [Check]
-// first.
+// Read waits for input at fd for a limited time and reads once. With a wait of 0, it takes
+// what's there and returns at once. It returns 0 bytes when none came or a signal arrived,
+// and [io.EOF] at the end of the input. Call [Check] first.
 //
 // On Windows, it reads the characters of the queued key presses, in UTF-8, each as often
 // as its repeat count says, but at most len(buf)/[utf8.UTFMax] times. What doesn't fit

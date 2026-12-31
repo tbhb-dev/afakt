@@ -34,6 +34,9 @@ type Options struct {
 	// Ask shows text at the person's terminal and asks the question there.
 	Ask            func(ctx context.Context, text, question string) (bool, error)
 	FolderVariable string
+	// Process and Output say in which format an error is written.
+	Process cli.Process
+	Output  *cli.OutputFlags
 }
 
 // Request is one request to leave the server.
@@ -69,9 +72,20 @@ func NewCmdLeave(opts Options, run Runner) *cobra.Command {
 		"Absolute folder of the running worker ("+opts.FolderVariable+")")
 
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
+		// Before anything is sent, so that wrong output flags stop the command.
+		mode, err := opts.Process.ReadOutput(opts.Output, command.OutOrStdout())
+		if err != nil {
+			return cli.FlagErrorFunc(command, err)
+		}
+
 		request.Out = command.OutOrStdout()
 
-		return run(command.Context(), opts, request)
+		err = run(command.Context(), opts, request)
+		if err != nil {
+			return &cli.ModeError{Err: err, Mode: mode.OutputMode}
+		}
+
+		return nil
 	}
 
 	return cmd
