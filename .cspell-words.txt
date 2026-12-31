@@ -797,6 +797,7 @@ tonumber
 toolu
 topo
 TPROXY
+Tracecat
 tracepoint
 traceql
 Tretmans
@@ -886,6 +887,7 @@ xoxp
 xsession
 xtbhb
 ZDOTDIR
+Zigflow
 zizmor
 zqxw
 ziglang
