@@ -22,6 +22,18 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
+// IssuedPlaceholder The generated substitute and the names that the supervisor sets in the main container.
+type IssuedPlaceholder struct {
+	// EnvNames The names of the main container's variables for a credential placeholder.
+	EnvNames PlaceholderEnvNames `json:"envNames"`
+
+	// Value The substitute to put in each variable.
+	Value string `json:"value"`
+}
+
+// PlaceholderEnvNames The names of the main container's variables for a credential placeholder.
+type PlaceholderEnvNames = common.PlaceholderEnvNames
+
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
 
