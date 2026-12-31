@@ -6,6 +6,15 @@ x-afakt-id: 01mb38ej2beqh8wf50smgddn63
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T10:38:04Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T10:38:04Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security]
 sidebar: {label: Steps, order: 10}
@@ -121,7 +130,7 @@ Each later step replaces the old way in one change, and removes the old code. **
 
 ## Trials
 
-**Trials on Linux, macOS, and Windows have run the supervisor, the proxy, and the guest in this design,** with real virtual machines, also one on Cloud Hypervisor. Their programs were throwaway ones instead of `main`'s, with stand-ins for the server. On Windows, the supervisor handed a Hyper-V socket to a process in the sandbox, and that works. Still untried are a release's signed programs, the built-in list of authorities against real sites, the way back through the worker after a long outage, and limits, clones, and taking a credential back. Nobody has tried the guest's name lookups through the proxy, the SSH agent, published ports, terminals, more than one container, a second session, a quarantine, or on Windows a name lookup from the proxy's sandbox.
+**Trials on Linux, macOS, and Windows have run the supervisor, the proxy, and the guest in this design,** with real virtual machines, also one on Cloud Hypervisor. Their programs were throwaway ones instead of `main`'s, with stand-ins for the server. On Windows, the supervisor handed a Hyper-V socket to a process in the sandbox, and that works. Still untried are a release's signed programs, the built-in list of authorities against real sites, and limits, clones, and taking a credential back. Nobody has tried the guest's name lookups through the proxy, the SSH agent, published ports, terminals, more than one container, a second session, a quarantine, or on Windows a name lookup from the proxy's sandbox.
 
 **The first version doesn't wait for a trial.** Each trial in the table belongs to the step that needs it.
 
@@ -132,10 +141,10 @@ Each later step replaces the old way in one change, and removes the old code. **
 | Does taking a credential back end a running clone? | Remove an entry in the middle of a clone. Repeat it without the supervisor-server connection | Within 1 second with the connection, and within 5 minutes and 10 seconds without it | More kinds |
 | How fast is a clone that the proxy decrypts? | A repository with 1 GiB of history, once directly, once through the proxy, and then with eight clones at a time | At most 1.5 times as long as a direct one, and less than 256 MiB of memory for the proxy | More kinds |
 | Do sites pass with the built-in list of authorities? | Connect to GitHub, npm, PyPI, crates.io, the Go proxy, and Docker Hub on each system | Each site passes | Sandbox |
-| Do the connections to the server come back, also after an outage longer than a token lasts? | Restart the server 20 times. Let a laptop sleep for longer than a token lasts, and keep the server away for that long too | Within 5 seconds after the server is ready, both connections are back with the values, each time | Encrypted connections |
+| Do the connections to the server come back, also after an outage longer than a token lasts? | Restart the server 20 times. Let a laptop sleep for longer than a token lasts, and keep the server away for that long too | Within 5 seconds from the moment when the server answers again, both connections are back with the values, each time | Encrypted connections |
 | Can the proxy look a name up in its sandbox on Windows? | Look a name up from the proxy, with the three capabilities | The name's addresses come back | Sandbox |
 
-**After an outage longer than the remaining life of a certificate or token, both connections stay down,** as a trial showed. The renewal needs the connection that they can't open any more. The way back goes through the worker, and nobody has tried it. That stays the open question of the trial on connections that come back.
+**After an outage longer than the remaining life of a certificate or token, both connections stay down,** as a trial showed. The renewal needs the connection that they can't open any more. The way back goes through the worker. Later trials took it, with stand-ins for the server and the worker. `main`'s programs still have to pass the trial on connections that come back.
 
 **A hostile HTTP/2 server** had a trial already, with 42 cases in virtual machines on Linux. With Go's settings alone, most floods never ended. With a frame counter and limits on calls, writes, and sizes, each flood of frames ended within 42 milliseconds, and an endless answer within 88. It didn't cover macOS or Windows. The step for denial of service adopts those limits.
 

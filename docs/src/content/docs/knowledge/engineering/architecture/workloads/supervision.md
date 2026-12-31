@@ -12,6 +12,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T03:39:33Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 x-afakt-paths:
@@ -48,7 +52,7 @@ Each running instance of a [workload](instances.md) has a process on the host th
 
 A hostile guest attacks the program that reads its messages first. For that reason, the supervisor has a child for that, the **workload proxy**, `afakt-workload-proxy`. The proxy reads the guest, and connects to sites with the credentials that the workload names. It's on the trusted side.
 
-**On Linux and macOS, both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and on Windows in a later step. The proxy's sandbox comes in a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** It then keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor also still reads answers from the guest, because it starts the containers through the proxy. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
+**Both processes come with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and the proxy's sandbox with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps).** Each step is for Linux, macOS, and Windows, and can be on `main` for Linux and macOS while its Windows part is still open. The sandbox keeps files and programs from a proxy that has the network and the credentials of its own workload. Until then, a guest that takes over its proxy has the rights of the user's account. The supervisor also still reads answers from the guest, because it starts the containers through the proxy. Today's `afakt-workload` has no proxy yet, as [In the first iteration](#in-the-first-iteration) says.
 
 [Workload model](model.md) defines the other terms.
 
