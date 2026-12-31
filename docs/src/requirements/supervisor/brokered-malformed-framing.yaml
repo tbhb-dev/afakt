@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7qeeghty8hrn72541dg
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a request to a destination with a credential has a folded line, a bare line end, a space before a colon, or two lengths"
+  system: supervisor
+  shall: "refuse it before the site hears of it"
+x-afakt-reason: "A program and a site can read such framing in different ways, and a length with chunks counts as two lengths. The site's reading might not be the one that the proxy checked."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  forms:
+    method: test
+    level: part
+    shows: "Each of these forms gets a refusal, and the site receives nothing of it."

@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7f5e8ctfmx7evdgkh0p
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy sends on a request to a destination with an entry of `credentials`"
+  system: supervisor
+  shall: "send its path and query byte for byte as the program wrote them"
+x-afakt-reason: "The proxy compares the path that it sends on. If it decoded or cleaned it, the site could get another path than the one that it compared."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  unchanged:
+    method: test
+    level: part
+    shows: "The site receives the path and the query of each request byte for byte as the program sent them, also unusual ones."

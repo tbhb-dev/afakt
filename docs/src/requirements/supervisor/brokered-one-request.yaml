@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7p0f3383n81ss5re343
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: supervisor
+  shall: "take one request at a time from each connection to a destination with a credential"
+x-afakt-reason: "A second request hidden in the first could otherwise reach the site with the credential of the first one."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  hidden:
+    method: test
+    level: part
+    shows: "A program sends a second request inside the body of a first one, or right behind it. The site counts the same requests as the proxy's log, and none gets a credential without its own match."

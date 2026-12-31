@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb4yp7bee5sscc4j54acp7zh
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - "the supervisor's connection to the server has been down for less than 5 minutes (proposed)"
+  system: supervisor
+  shall: "go on adding the values that it has to matching requests"
+x-afakt-reason: "A restart of the server takes less than that, and a clone goes on through it."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  restart:
+    method: test
+    level: whole
+    shows: "The server restarts during a clone. The clone finishes, and a new matching request gets the credential."

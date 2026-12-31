@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb4yp7e7e1nvwg6gcp0jjx0q
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy sends a request to a service of the server"
+  system: supervisor
+  shall: "send the workload's token for that service as the proof, in place of any credential that a program sent"
+x-afakt-reason: "A token works for one service, and the guest has none. A credential that a program chose must not decide what the server allows."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  models:
+    method: test
+    level: part
+    shows: "Each model request reaches the server with the token for models in its own `Authorization` header, and the guest's request inside it doesn't have that token."
+  api:
+    method: test
+    level: part
+    shows: "A program sends a request to the server's API with an `Authorization` header and a cookie of its own. The server receives the token for the API, without either of them."

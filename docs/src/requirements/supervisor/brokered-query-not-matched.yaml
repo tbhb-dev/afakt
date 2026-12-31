@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7gwe8dbrhgbtxtzjsmg
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy compares a request with an `http` entry"
+  system: supervisor
+  shall: "leave the query out of the match"
+x-afakt-reason: "A program can then neither get nor lose a right through the query, and the next pages of a list still work. Only the kinds for Git and GitHub compare a query, the one of Git's first request."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  any-query:
+    method: test
+    level: part
+    shows: "A request that an entry covers gets the credential with any query, and one that no entry covers gets none with any query."

@@ -1,0 +1,30 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb28bbbdfaq9sdgb70w3dfzc
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy receives a new version of the value of an entry"
+  system: supervisor
+  shall: "use it from the next request on"
+x-afakt-reason: "A person rotates a secret without stopping work, often because the old value leaked. Only a request that already runs may finish with the old one."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  next:
+    method: test
+    level: part
+    shows: "After a rotation, the next matching request of a running instance has the new value, without a restart, also from a program that keeps its connection open."
+  running:
+    method: test
+    level: part
+    shows: "A clone that runs during the rotation finishes with the old value."
+  apart:
+    method: test
+    level: part
+    shows: "No connection to the site has requests with two versions of the value."

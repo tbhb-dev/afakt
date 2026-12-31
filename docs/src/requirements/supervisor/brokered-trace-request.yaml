@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7taeyta2ncbz2a96hsx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a request uses `TRACE`, or another method outside the six that an entry can allow"
+  system: supervisor
+  shall: "not add a credential to it"
+x-afakt-reason: "A site that answers `TRACE` sends the headers back to the program, and nobody thought of what other methods do. This also holds for the whole API of a `githubPersonalAccessToken`."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  each-kind:
+    method: test
+    level: part
+    shows: "A `TRACE` request and one with a made-up method, to a destination with an `http` entry and to `api.github.com` with a `githubPersonalAccessToken`, reach the site without the credential."

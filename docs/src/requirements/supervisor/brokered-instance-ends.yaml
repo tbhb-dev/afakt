@@ -7,15 +7,16 @@ x-afakt-id: 01mb28bbcaej18431jtjr3p63n
 x-afakt-requirement-status: draft
 x-afakt-ears:
   when: "an instance ends"
-  system: server
-  shall: "end its brokered requests within one second"
-x-afakt-reason: "Nothing may go on acting with a person's secret for a workload that's gone."
+  system: supervisor
+  shall: "end its requests with a credential within one second"
+x-afakt-reason: "Nothing may go on acting with a person's secret for a workload that's gone. The proxy ends with its instance, and the server revokes the tokens that it requested from a GitHub App."
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
     - "../../needs/stop-anything.yaml"
 x-afakt-verification:
   running:
     method: test
-    level: part
+    level: whole
     shows: "A person ends a workload during a long clone, and the request to the site ends within one second."

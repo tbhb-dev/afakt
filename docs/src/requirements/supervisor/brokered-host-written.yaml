@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7kte9ws2jah4qr9nqj7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy sends a request with a credential"
+  system: supervisor
+  shall: "write `Host` itself, from the entry's host name"
+x-afakt-reason: "A site that serves more than one host picks by `Host`, so a program's text mustn't choose it."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  own-host:
+    method: test
+    level: part
+    shows: "The site receives one `Host` header, which the proxy built from the entry, and not a copy of the program's."

@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7mffjmrfrx3f3xydm3d
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a program opens an encrypted session to a destination with a credential"
+  system: supervisor
+  shall: "speak only HTTP/1.1 with both the program and the site"
+x-afakt-reason: "Over HTTP/2, one connection can serve a second host, and `:authority` and `Host` can differ. One protocol is easier to get right. HTTP/2 may come later."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  forced:
+    method: test
+    level: part
+    shows: "A guest starts HTTP/2 without asking, and no request of it reaches a site."
+  fallback:
+    method: test
+    level: part
+    shows: "A program that offers HTTP/2 and HTTP/1.1 gets HTTP/1.1, and its request works."

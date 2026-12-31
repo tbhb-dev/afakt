@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp7wtffj9zwh0prs55e92
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a workload starts more new connections, name lookups, and requests with a credential in a second than its limit allows"
+  system: supervisor
+  shall: "make the next one wait"
+x-afakt-reason: "An honest program can go over the rate by accident, so it sees a slow network and not an error. Connections, lookups, and such requests share one limit. By default, it's 64 a second (proposed)."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  waits:
+    method: test
+    level: part
+    shows: "A script opens 200 short connections at once. Each one works, and no more than the limit start in each second."
+  shared:
+    method: test
+    level: part
+    shows: "Connections, name lookups, and requests with a credential count toward the same limit."

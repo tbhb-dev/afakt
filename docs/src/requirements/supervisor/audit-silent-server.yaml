@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - audit
 x-afakt-id: 01mayhfx36fagr8tf9eav1ddm5
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: retired
 x-afakt-ears:
   if: an audit record has waited 5 minutes for the server's confirmation
   system: supervisor

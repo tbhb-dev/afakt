@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb4yp76pf8zacxjth380wfxd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: supervisor
+  shall: "never put the value of an entry of `credentials` into the guest"
+x-afakt-reason: "Programs in a workload could otherwise copy it and use the account from anywhere. This doesn't promise that nothing secret gets there, because a site can repeat a credential in its answer, or give the guest a short-lived one of its own."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  search:
+    method: test
+    level: whole
+    shows: "After clones, signatures, and a push with made-up secrets, against sites that don't repeat them, no file, variable, or log in the guest has a value."

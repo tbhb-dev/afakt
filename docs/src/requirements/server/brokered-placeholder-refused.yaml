@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb4yp7vce6597414scmz8cqz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a spec has a `placeholder` in a `gitSigning` or `gitPush` entry"
+  system: server
+  shall: "refuse to create the workload"
+x-afakt-reason: "A `gitSigning` entry adds nothing to a request, and a `gitPush` entry only covers a push over Git. A placeholder there would promise a check that never happens."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  each-kind:
+    method: test
+    level: part
+    shows: "A spec with a placeholder in a `gitPush` entry, and one with it in a `gitSigning` entry, each get a refusal, and the server doesn't create a workload."

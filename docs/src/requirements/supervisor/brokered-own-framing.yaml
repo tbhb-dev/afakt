@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7phfvpaweydeshkz6db
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy sends on a request to a destination with a credential"
+  system: supervisor
+  shall: "write the head anew from what it has parsed, and the chunks of the body itself"
+x-afakt-reason: "Bytes that a program framed could mean one request to the proxy, and two to the site."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  one-form:
+    method: test
+    level: part
+    shows: "Unusual but valid heads and chunks arrive at the site in one form, and the site counts one request for each."

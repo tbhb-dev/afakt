@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp7ygemv8vn54qfwag38y
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a workload's spec sets one of the limits under `proxy.limits` or `logs.limits`"
+  system: supervisor
+  shall: "apply that value to this workload alone, in place of the default in the server's configuration"
+x-afakt-reason: "Honest work differs, such as a large push or a program that keeps 100 connections open."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  spec:
+    method: test
+    level: whole
+    shows: "A workload whose spec allows 128 open connections opens 128, and another workload still gets the default."
+  default:
+    method: test
+    level: whole
+    shows: "With another default in the server's configuration, a workload without a value in its spec gets that one."

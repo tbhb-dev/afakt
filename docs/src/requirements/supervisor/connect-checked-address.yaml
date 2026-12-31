@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp7w9e4gs7dpjzmqtsy2z
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy connects to a name for a workload"
+  system: supervisor
+  shall: "connect only to an address that it checked against the built-in deny list, without looking the name up again"
+x-afakt-reason: "A name server can give a public address for the check and a private one right after."
+x-afakt-relations:
+  derived-from:
+    - "refused-connection.yaml"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  rebinding:
+    method: test
+    level: part
+    shows: "A name server returns a public address first and a private one after, each with a time to live of zero. In 1,000 tries, the private listener doesn't see a connection."

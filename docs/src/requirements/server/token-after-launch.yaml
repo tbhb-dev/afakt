@@ -5,19 +5,32 @@ tags:
 x-afakt-id: 01maynsh5sep49cmnkgb2bsdh1
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a stream has the token of a launch that has ended, or that runs in another workload than the one the stream's certificate proves
+  if: "a request has a token of an ended instance or for another workload or service, or needs a launch that has ended"
   system: server
-  shall: refuse the stream, whatever the token's expiry
-x-afakt-reason: A token that still works after its launch, or over another workload's connection, would give the launch's access to whoever holds it.
+  shall: "refuse it, whatever the token's expiry"
+x-afakt-reason: "An instance in quarantine counts as ended, and so does one that a newer instance replaced. A token that still worked afterward, or at another service, would give its access to whoever holds it. A token doesn't say which launch it's for, so the server looks that up in its records of the instance, at each request. Without that, a program would keep the rights of a launch that has ended. An instance of a workload without an agent has no launch, and keeps the rights from the workload's spec."
 x-afakt-relations:
   derived-from:
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   ended-launch:
     method: test
     level: part
-    shows: The server refuses a stream with the token of an ended launch, before the token's expiry.
+    shows: "An agent's launch ends while its instance still runs. A model request with that instance's token gets a refusal, before the token's expiry."
+  without-launch:
+    method: test
+    level: part
+    shows: "In a workload without an agent, with an LLM profile, a model request with the token of its running instance goes through."
+  old-instance:
+    method: test
+    level: part
+    shows: "The server refuses the token of an ended instance, of one in quarantine, and of one that a newer instance replaced, before its expiry."
+  other-service:
+    method: test
+    level: part
+    shows: "A token for one service of the server gets a refusal at each other one."
   other-workload:
     method: test
     level: part
-    shows: The server refuses a stream with a valid token over the certificate of another workload.
+    shows: "A token of one workload gets nothing that belongs to another, such as the values of another start."

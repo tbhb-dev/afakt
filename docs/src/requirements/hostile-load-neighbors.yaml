@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp7z6fbc9ybempavywesx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - "a hostile guest runs an attack of denial of service in one workload"
+  system: afakt
+  shall: "answer each command in another workload within one second"
+x-afakt-reason: "A hostile guest may ruin its own workload, but not another one."
+x-afakt-relations:
+  derived-from:
+    - "../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  attacks:
+    method: test
+    level: whole
+    shows: "Each command in a second workload answers within 1 second while a hostile guest runs each attack for 60 seconds. The test only counts an attack that has an effect without its limit."

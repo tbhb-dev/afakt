@@ -4,7 +4,7 @@ tags:
   - credentials
   - workloads
 x-afakt-id: 01mb28bbddf2zbzs9s625gdx3y
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: retired
 x-afakt-ears:
   if: "a brokered request comes without the key of a running instance"
   system: server
@@ -14,6 +14,8 @@ x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
     - "../../needs/unattended-without-risk.yaml"
+  superseded-by:
+    - "brokered-values-need-proof.yaml"
 x-afakt-verification:
   other-program:
     method: test

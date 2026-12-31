@@ -19,6 +19,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: "A test requests the value of a secret that no entry of the instance names. The server doesn't give it out."
+  no-selector:
+    method: test
+    level: part
+    shows: "The request for the values doesn't have a field or a part of its address for a secret or an entry."
   matching:
     method: test
     level: whole

@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7k9fpethjgg2tpfzexb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy connects to a destination with a credential"
+  system: supervisor
+  shall: "check the site's certificate for the entry's host name before it sends a byte of a request"
+x-afakt-reason: "Somebody who changes the answer for a name, or an old address that now belongs to another machine, could otherwise get the credential."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  false-site:
+    method: test
+    level: part
+    shows: "A stand-in with a valid certificate for another name gets a handshake, and no request."

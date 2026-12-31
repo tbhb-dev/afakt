@@ -1,0 +1,26 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb4yp7c7e9ps3k250tasfra2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "the supervisor's connection to the server has been down for 5 minutes (proposed)"
+  system: supervisor
+  shall: "have the workload proxy forget every value, and close each connection that used one"
+x-afakt-reason: "A right that somebody takes away has to end, also when the server can't say so."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  cut:
+    method: test
+    level: whole
+    shows: "Somebody cuts the connection during a long clone. Within 5 minutes and 10 seconds, the clone breaks off, and a new matching request gets `503`."
+  silent:
+    method: test
+    level: part
+    shows: "An open connection without an answer to the supervisor's `PING` counts as down."

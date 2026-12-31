@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7r0enqvvjyjd2fcpj4t
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy adds a credential to a request"
+  system: supervisor
+  shall: "remove every `Authorization`, `Proxy-Authorization`, and header of the entry's name that the program sent, before it writes its own"
+x-afakt-reason: "A site might read a program's copy of the header in place of the proxy's, or both."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  repeated:
+    method: test
+    level: part
+    shows: "A program sends the entry's header three times, also in other capitals. The site receives it once, with the value that the proxy wrote."
+  others:
+    method: test
+    level: part
+    shows: "The site receives neither a `Proxy-Authorization` header nor a second `Authorization` header from the program."

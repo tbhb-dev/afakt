@@ -1,0 +1,30 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb4yp79fe8182e7rfrxz7ayp
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the server withdraws an entry, or its value"
+  system: supervisor
+  shall: "end every use of the value, also in requests that run, within one second after the withdrawal arrives"
+x-afakt-reason: "A clone can run for a long time, and a person who takes a right away expects it to end at once. The proxy forgets the value and closes each connection that used it."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  running:
+    method: test
+    level: part
+    shows: "Somebody removes the entry in the middle of a clone. The site sees the connection close within one second."
+  idle:
+    method: test
+    level: part
+    shows: "A connection that waits for its next request closes within one second too."
+  later:
+    method: test
+    level: part
+    shows: "With open egress, a later request that the entry covered gets to the site without a credential."

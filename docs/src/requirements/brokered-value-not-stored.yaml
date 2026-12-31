@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb4yp780efertzd4r1d9s60e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: afakt
+  shall: "keep the value of an entry out of Temporal, and out of every database apart from the encrypted secret itself"
+x-afakt-reason: "Temporal and the databases keep what they get, long after the workload ends."
+x-afakt-relations:
+  derived-from:
+    - "../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  search:
+    method: test
+    level: whole
+    shows: "After a workload used a made-up token, a search for it, as plain text and in base64, finds it in no record of Temporal, and in no record of the server's database apart from the encrypted secret."

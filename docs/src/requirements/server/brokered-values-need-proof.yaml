@@ -1,0 +1,35 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb4yp762f9b8drwzpzs485zf
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a request for an instance's values comes without its proof, or the instance has ended or isn't the newest"
+  system: server
+  shall: "refuse it, and give out no value"
+x-afakt-reason: "Anything else that reaches the server could otherwise get a workload's values. At first, the proof is the worker's claim on the start. It goes over the server's Unix socket, which only programs of the server's user can open. Later, a token is the proof."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  claim:
+    method: test
+    level: part
+    shows: "In the first version, a request for a start without a claim, with an old claim, or after a stop gets a refusal."
+  ended:
+    method: test
+    level: part
+    shows: "The proof of an ended instance, or of one that a newer instance replaced, gets a refusal."
+  other-instance:
+    method: test
+    level: part
+    shows: "The proof of one instance doesn't get a value of another."
+  other-service:
+    method: test
+    level: part
+    shows: "Once the proof is a token, one for another service gets a refusal, also from the right workload."

@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb4yp82af53r79ckrnymwrf3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - "a hostile guest runs an attack of denial of service"
+  when: "a person destroys that workload"
+  system: supervisor
+  shall: "end it within one second"
+x-afakt-reason: "An attack mustn't delay the one thing that always stops it."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  destroy:
+    method: test
+    level: whole
+    shows: "A destroy of the hostile workload during each attack takes less than 1 second."

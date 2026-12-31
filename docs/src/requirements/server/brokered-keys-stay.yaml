@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb4yp78fe0js2t87nz6syepy
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: server
+  shall: "send a workload's host neither a signing key nor the private key of a GitHub App"
+x-afakt-reason: "A program that takes over the proxy would otherwise get a key that still works after the workload ends, and that opens far more than the workload needs."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  app:
+    method: test
+    level: whole
+    shows: "With a `githubAppInstallationToken` entry, the supervisor receives only a token that runs out, and never the App's key."
+  signing:
+    method: test
+    level: whole
+    shows: "With a `gitSigning` entry, the supervisor doesn't receive a key, and a commit in the workload still has a signature."

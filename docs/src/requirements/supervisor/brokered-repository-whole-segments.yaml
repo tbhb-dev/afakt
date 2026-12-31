@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7gcexvr1z5fzek908dr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the workload proxy compares a request with the repositories of a kind for GitHub"
+  system: supervisor
+  shall: "match the owner and the repository each as one whole segment of the path"
+x-afakt-reason: "An entry for one repository or one owner must not open another one whose name only starts the same. The same kinds treat a path with anything unusual as the kind `http` does."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  longer-name:
+    method: test
+    level: part
+    shows: "An entry for `acme/widgets` doesn't give its credential to `acme/widgets-private`, and one for `acme/*` doesn't give it to `acme-labs/widgets`."
+  climbing:
+    method: test
+    level: part
+    shows: "An entry for `acme/*` doesn't give its credential to `acme/../other/x`."

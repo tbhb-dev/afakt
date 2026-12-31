@@ -6,7 +6,7 @@ x-afakt-id: 01mb28bbqfet99ckn5a7n9g39f
 x-afakt-requirement-status: draft
 x-afakt-ears:
   when: "a workload with a `gitPush` entry without `oldCommit` sends a push"
-  system: server
+  system: supervisor
   shall: "send it to the forge with the credential only if it creates the entry's branch at the entry's new commit"
 x-afakt-reason: "An entry for a new branch must never change a branch that somebody else made."
 x-afakt-relations:
@@ -17,8 +17,12 @@ x-afakt-verification:
   existing:
     method: test
     level: part
-    shows: "A push that moves an existing branch gets `403`, and the forge receives nothing."
+    shows: "Each push that moves an existing branch gets `403`, as does each one for another branch or commit. The forge receives nothing."
   new:
     method: test
     level: whole
-    shows: "The forge receives a push that creates the branch."
+    shows: "The forge receives a push that creates the branch, whose old commit is all zeros."
+  shallow:
+    method: test
+    level: whole
+    shows: "The forge receives such a push from a shallow clone."

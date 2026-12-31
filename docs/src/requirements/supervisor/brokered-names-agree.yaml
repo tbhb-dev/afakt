@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb4yp7jrfamtte6c1yyb8whw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "at a destination with an entry of `credentials`, the name in the encrypted handshake or in `Host` differs from the name that the guest looked up"
+  system: supervisor
+  shall: "refuse the request before any site hears of it"
+x-afakt-reason: "A program could otherwise get the credential for a request that another site behind the same address reads."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  each-pair:
+    method: test
+    level: part
+    shows: "Each pair of different names, also with another port, a final dot, and capitals, ends in a failed handshake or `400`, and no site receives the request."

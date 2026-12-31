@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb4yp77eevg8548g6sds80wj
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the supervisor has passed a value on to the workload proxy"
+  system: supervisor
+  shall: "drop its own copy of it"
+x-afakt-reason: "Only the proxy needs the value. The promise is about the supervisor's variables, and not about each byte of freed memory."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  released:
+    method: test
+    level: part
+    shows: "A test passes a made-up value through the supervisor. Afterward, the supervisor has overwritten its buffer, and nothing that it keeps has the value."

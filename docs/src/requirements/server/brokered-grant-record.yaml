@@ -6,20 +6,25 @@ tags:
 x-afakt-id: 01mb28bb89e7t9acrtq1w59vqb
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: "an instance is about to use a version of a secret for an entry for the first time since the server started"
+  when: "the server is about to send the value of a secret for an entry to a supervisor, also a version that it sent before"
   system: server
-  shall: "store an audit record of this grant before the value leaves the secret store, and refuse the request if it can't"
-x-afakt-reason: "The record is how a person finds out later which workload could use which secret."
+  shall: "store an audit record of this grant, with the instance, entry, host name, secret, and version, and keep the value back if it can't"
+x-afakt-reason: "The record is how a person finds out later which workload could use which secret, and when the server gave it out again."
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
     - "../../needs/see-whats-going-on.yaml"
 x-afakt-verification:
   record:
     method: test
     level: part
-    shows: "After a matching request, the audit log has a grant with the instance, entry, host, secret, and version."
+    shows: "After the proxy gets a value, the audit log has a grant with the instance, entry, host name, secret, and version."
+  again:
+    method: test
+    level: part
+    shows: "The connection between the supervisor and the server breaks and comes back. The server sends the same version again, and the audit log has a second grant."
   failing-log:
     method: test
     level: part
-    shows: "With an audit log that fails, the request gets `503`, and the site receives nothing."
+    shows: "With an audit log that fails, the server doesn't send the value. A matching request gets `503`, and the site receives nothing."
