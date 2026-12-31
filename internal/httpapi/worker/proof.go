@@ -4,19 +4,25 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+	api "go.tbhb.dev/afakt/sdk/go/worker"
 )
 
 const (
@@ -38,8 +44,27 @@ var (
 	errNotProven      = errors.New("a route to join ran without its proof")
 )
 
+// RuleNotIssued is the rule that refuses a certificate that the server didn't issue.
+const RuleNotIssued = "certificate-not-issued"
+
+// RefusalError says which rule refused a proof. It's an [ErrProofRefused].
+type RefusalError struct {
+	// Rule is in lowercase words with dashes, for the audit record.
+	Rule string
+	// A certificate that the server didn't issue also has these, from the
+	// certificate itself.
+	WorkerID, Serial string
+}
+
+// Error names the rule.
+func (e *RefusalError) Error() string { return ErrProofRefused.Error() + ": " + e.Rule }
+
+// Unwrap makes a RefusalError an [ErrProofRefused].
+func (e *RefusalError) Unwrap() error { return ErrProofRefused }
+
 // Proofs checks what a caller of the worker API shows. A proof that it doesn't
-// accept is an [ErrProofRefused]. Any other error is a failure of the server.
+// accept is a [RefusalError]. Any other error is a failure of the server. A
+// certificate request is the text of the request's field, as it was sent.
 type Proofs interface {
 	// Certificate checks the certificates of a connection at now: that the
 	// authority signed them, that the server knows the first one, that it hasn't
@@ -53,15 +78,27 @@ type Proofs interface {
 	// and that it's for this certificate request.
 	JoinStatement(
 		ctx context.Context, statement, tokenID string, lastingKey crypto.PublicKey,
-		certificateRequest []byte, now time.Time,
+		certificateRequest secrets.Bytes, now time.Time,
 	) error
 	// Statement checks the statement of a renewal in the same way, with the key
 	// that lastingKey returns for the worker in its subject. It returns that
 	// worker's ID.
 	Statement(
-		ctx context.Context, statement string, certificateRequest []byte, now time.Time,
+		ctx context.Context, statement string, certificateRequest secrets.Bytes, now time.Time,
 		lastingKey func(workerID string) (crypto.PublicKey, error),
 	) (string, error)
+}
+
+// Audit writes the audit records of the routes to join.
+type Audit interface {
+	// Issued records a certificate that a worker's lasting key got, before it
+	// leaves the server.
+	Issued(
+		ctx context.Context, workerID string, certificate *x509.Certificate, address string,
+	) error
+	// Refused records a refused proof on a route, which is named by its pattern.
+	// The request is refused whatever happens to the record.
+	Refused(ctx context.Context, route, address string, refusal RefusalError) error
 }
 
 // routeProof is what a route takes as its caller's proof.
@@ -73,203 +110,200 @@ const (
 	certificateOnly
 )
 
-// routeProofs has the proof of each route to join, by the name of its operation.
-// A route takes only its own proof and ignores any other, but a certificate that
-// isn't a worker's fails on each of them.
+// routeProofs has the proof of each route, by its pattern. A route takes only its
+// own proof and ignores any other, but a certificate that isn't a worker's fails on
+// each of them.
 func routeProofs() map[string]routeProof {
-	return map[string]routeProof{
-		"JoinWorker":             tokenAndStatement,
-		"RenewWorkerCertificate": certificateOrStatement,
-		"GetWhoami":              certificateOnly,
+	proofs := map[string]routeProof{
+		joinRoute:    tokenAndStatement,
+		renewalRoute: certificateOrStatement,
 	}
-}
-
-// proven is what the proof of a request says. The methods take the identity of
-// their caller from here, and from nothing else in the request.
-type proven struct {
-	// worker is the caller, after a certificate or a renewal's statement.
-	worker workloads.WorkerRecord
-	// joining is what a join asks the records for.
-	joining Joining
-	// request is the certificate request in PEM, whose signature fits.
-	request secrets.Bytes
-}
-
-type provenKey struct{}
-
-// prove checks the proof of a route to join, before its method. It checks at each
-// request, because a certificate can end, and a worker can be removed, while a
-// connection stays open.
-func (h *Handler) prove(next StrictHandlerFunc, operation string) StrictHandlerFunc {
-	needed, known := routeProofs()[operation]
-	if !known {
-		return next
+	for _, pattern := range []string{
+		whoamiRoute, ReportRoute, outputRoute,
+		"GET /v1/workload-instances/{id}/preparation",
+		"GET /v1/workload-instances/{id}/input",
+		"POST /v1/workload-instances/{id}/claim",
+		"POST /v1/workload-instances/{id}/refusal",
+		"POST /v1/workload-instances/{id}/outcome",
+		"POST /v1/workload-instances/{id}/end",
+	} {
+		proofs[pattern] = certificateOnly
 	}
 
-	return func(
-		ctx context.Context, writer http.ResponseWriter, request *http.Request, body any,
-	) (any, error) {
-		who, err := h.check(ctx, needed, request, body)
-		if err != nil {
-			return nil, err
-		}
-
-		return next(context.WithValue(ctx, provenKey{}, who), writer, request, body)
-	}
+	return proofs
 }
 
-func (h *Handler) check(
-	ctx context.Context, needed routeProof, request *http.Request, body any,
-) (proven, error) {
-	var (
-		who      proven
-		workerID string
-		err      error
-	)
+// refused is the answer to a proof that isn't accepted, with what its record says.
+type refused struct {
+	answer  error
+	refusal RefusalError
+}
 
+func (r *refused) Error() string { return r.answer.Error() }
+
+// Unwrap returns the answer.
+func (r *refused) Unwrap() error { return r.answer }
+
+func refuse(answer error, rule string) error {
+	return &refused{answer: answer, refusal: RefusalError{Rule: rule, WorkerID: "", Serial: ""}}
+}
+
+// Caller says who makes a request on a mux with the routes. It's the one
+// check of a caller: the server of the mux has it as its Options.Caller, so it
+// runs at each request, because a certificate can end, and a worker can be
+// removed, while a connection stays open. The ID that it returns is the worker's,
+// or at a join the join token's.
+//
+// Where a part of a proof is in the body, it reads the body, up to its limit, and
+// leaves the same bytes for the handler.
+func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
+	var caller httpserver.Caller
+
+	found, err := h.identify(request)
+	if err != nil {
+		return caller, h.record(request.Context(), request.Pattern, address(request), err)
+	}
+
+	caller.ID = found
+
+	return caller, nil
+}
+
+// identify checks the proof that the route takes, and returns the ID of its owner.
+func (h *Handler) identify(request *http.Request) (string, error) {
 	now := h.join.Now()
 
-	if request.TLS != nil && len(request.TLS.PeerCertificates) > 0 {
-		workerID, err = h.join.Proofs.Certificate(ctx, request.TLS.PeerCertificates, now)
-		if err != nil {
-			return who, refusal(err, invalidCertificate())
-		}
+	certified, err := h.certified(request, now)
+	if err != nil {
+		return "", err
 	}
 
-	switch message := body.(type) {
-	case JoinWorkerRequestObject:
-		if needed == tokenAndStatement {
-			return h.checkJoin(ctx, request, message, now)
-		}
-	case RenewWorkerCertificateRequestObject:
-		if needed == certificateOrStatement {
-			return h.checkRenewal(ctx, request, message, workerID, now)
-		}
-	case GetWhoamiRequestObject:
-		if needed == certificateOnly {
-			who.worker, err = h.workerOfCertificate(ctx, workerID)
+	needed := routeProofs()[request.Pattern]
 
-			return who, err
-		}
+	switch {
+	case needed == tokenAndStatement:
+		return h.identifyJoin(request, now)
+	case needed == certificateOrStatement && certified == "":
+		return h.identifyRenewal(request, now)
+	case needed == certificateOrStatement && len(request.Header.Values("Authorization")) > 0:
+		return "", refuse(problemdetails.New(http.StatusUnauthorized, "TooManyProofs",
+			"send the certificate or the statement, and not both"), "two-proofs")
+	case certified != "":
+		return certified, h.checkWorker(request.Context(), certified, invalidCertificate())
+	case needed == 0:
+		// A path without a route gets the same answer from any caller.
+		return "", problemdetails.New(http.StatusNotFound, "NotFound", "no such route")
+	default:
+		return "", refuse(invalidCertificate(), "missing-certificate")
 	}
-
-	return who, errNotProven
 }
 
-// checkJoin checks the form of the request, then the token, then the statement.
-func (h *Handler) checkJoin(
-	ctx context.Context, request *http.Request, message JoinWorkerRequestObject, now time.Time,
-) (proven, error) {
-	var who proven
+// certified checks the certificate of a connection, which fails on every route when
+// it isn't a worker's. It returns the worker's ID, or empty without a certificate.
+func (h *Handler) certified(request *http.Request, now time.Time) (string, error) {
+	if request.TLS == nil || len(request.TLS.PeerCertificates) == 0 {
+		return "", nil
+	}
 
-	body := message.Body
+	workerID, err := h.join.Proofs.Certificate(
+		request.Context(), request.TLS.PeerCertificates, now,
+	)
+	if err != nil {
+		return "", refusal(err, invalidCertificate())
+	}
 
+	return workerID, nil
+}
+
+// identifyJoin checks the form of the request, then the token, then the statement.
+func (h *Handler) identifyJoin(request *http.Request, now time.Time) (string, error) {
 	token, ok := bearer(request)
 	if !ok {
-		return who, invalidToken()
+		return "", refuse(invalidToken(), "form")
+	}
+
+	var body api.JoinRequest
+
+	err := peek(request, &body)
+	if err != nil {
+		return "", err
 	}
 
 	csr, csrErr := certificateRequest(body.CertificateRequest)
-	lastingKey, der, keyErr := publicKey(body.LastingKey)
+	lastingKey, _, keyErr := publicKey(body.LastingKey)
 
 	if csrErr != nil || keyErr != nil {
-		return who, invalid()
+		return "", invalid()
 	}
 
-	tokenID, err := h.join.Proofs.JoinToken(ctx, token, now)
+	tokenID, err := h.join.Proofs.JoinToken(request.Context(), token, now)
 	if err != nil {
-		return who, refusal(err, invalidToken())
+		return "", refusal(err, invalidToken())
 	}
 
 	if csr.CheckSignature() != nil {
-		return who, invalid()
+		return "", invalid()
 	}
 
 	if !compactJWT(body.Statement) {
-		return who, invalidStatement()
+		return "", refuse(invalidStatement(), "form")
 	}
 
-	err = h.join.Proofs.JoinStatement(ctx, body.Statement, tokenID, lastingKey, csr.Raw, now)
+	err = h.join.Proofs.JoinStatement(request.Context(), body.Statement, tokenID, lastingKey,
+		secrets.NewBytes([]byte(body.CertificateRequest)), now)
 	if err != nil {
-		return who, refusal(err, invalidStatement())
+		return "", refusal(err, invalidStatement())
 	}
 
-	who.request = secrets.NewBytes([]byte(body.CertificateRequest))
-	who.joining = Joining{
-		TokenID:      tokenID,
-		LastingKey:   der,
-		Name:         body.Name,
-		Version:      body.Version,
-		OS:           body.Labels.Os,
-		Architecture: body.Labels.Architecture,
-		Hypervisor:   body.Labels.Hypervisor,
-	}
-
-	return who, nil
+	return tokenID, nil
 }
 
-// checkRenewal takes the certificate of workerID, or without one a statement.
-func (h *Handler) checkRenewal(
-	ctx context.Context, request *http.Request, message RenewWorkerCertificateRequestObject,
-	workerID string, now time.Time,
-) (proven, error) {
-	var who proven
-
-	if workerID != "" && len(request.Header.Values("Authorization")) > 0 {
-		return who, problemdetails.New(http.StatusUnauthorized, "TooManyProofs",
-			"send the certificate or the statement, and not both")
+// identifyRenewal checks the statement of a renewal without a certificate.
+func (h *Handler) identifyRenewal(request *http.Request, now time.Time) (string, error) {
+	statement, ok := bearer(request)
+	if !ok {
+		return "", refuse(invalidStatement(), "form")
 	}
 
-	csr, csrErr := certificateRequest(message.Body.CertificateRequest)
+	var body api.RenewalRequest
 
-	var err error
-
-	if workerID != "" {
-		who.worker, err = h.workerOfCertificate(ctx, workerID)
-	} else {
-		statement, ok := bearer(request)
-		if !ok || csrErr != nil {
-			return who, invalidStatement()
-		}
-
-		who.worker, err = h.workerOfStatement(ctx, statement, csr.Raw, now)
-	}
-
+	err := peek(request, &body)
 	if err != nil {
-		return who, err
+		return "", err
 	}
 
-	if csrErr != nil || csr.CheckSignature() != nil {
-		return who, invalid()
+	csr, err := certificateRequest(body.CertificateRequest)
+	if err != nil {
+		return "", refuse(invalidStatement(), "certificate-request")
 	}
 
-	who.request = secrets.NewBytes([]byte(message.Body.CertificateRequest))
+	workerID, err := h.workerOfStatement(request.Context(), statement,
+		secrets.NewBytes([]byte(body.CertificateRequest)), now)
+	if err != nil {
+		return "", err
+	}
 
-	return who, nil
+	if csr.CheckSignature() != nil {
+		return "", invalid()
+	}
+
+	return workerID, nil
 }
 
-func (h *Handler) workerOfCertificate(
-	ctx context.Context, workerID string,
-) (workloads.WorkerRecord, error) {
-	if workerID == "" {
-		return workloads.WorkerRecord{}, invalidCertificate()
-	}
-
-	record, err := h.join.Records.Worker(ctx, workerID)
+// checkWorker refuses a worker that the records don't have, or no longer.
+func (h *Handler) checkWorker(ctx context.Context, workerID string, unknown error) error {
+	_, err := h.join.Records.Worker(ctx, workerID)
 	if err != nil {
-		return record, recordFailure(err, invalidCertificate())
+		return recordFailure(err, unknown)
 	}
 
-	return record, nil
+	return nil
 }
 
 func (h *Handler) workerOfStatement(
-	ctx context.Context, statement string, csr []byte, now time.Time,
-) (workloads.WorkerRecord, error) {
-	var (
-		lookup error
-		none   workloads.WorkerRecord
-	)
+	ctx context.Context, statement string, csr secrets.Bytes, now time.Time,
+) (string, error) {
+	var lookup error
 
 	workerID, err := h.join.Proofs.Statement(ctx, statement, csr, now,
 		func(id string) (crypto.PublicKey, error) {
@@ -292,17 +326,237 @@ func (h *Handler) workerOfStatement(
 
 	switch {
 	case lookup != nil:
-		return none, recordFailure(lookup, invalidStatement())
+		return "", recordFailure(lookup, invalidStatement())
 	case err != nil:
-		return none, refusal(err, invalidStatement())
+		return "", refusal(err, invalidStatement())
 	}
 
-	record, err := h.join.Records.Worker(ctx, workerID)
+	// Only after the signature, so that only the key's owner learns of a removal.
+	return workerID, h.checkWorker(ctx, workerID, invalidStatement())
+}
+
+// record writes the audit record of a refused proof: each one at the join and at a
+// renewal, and on any route one of a certificate that the server didn't issue,
+// which the log also warns about. It returns the answer to the request: err, or
+// that the server can't write the record, which also refuses it.
+func (h *Handler) record(ctx context.Context, route, from string, err error) error {
+	found, ok := errors.AsType[*refused](err)
+	if !ok {
+		return err
+	}
+
+	switch {
+	case found.refusal.Rule == RuleNotIssued:
+		h.problems.Log.WarnContext(ctx, "refused a certificate of a worker that this server "+
+			"didn't issue: somebody else may have the authority's key",
+			"worker", found.refusal.WorkerID, "serial", found.refusal.Serial, "address", from)
+	case route != joinRoute && route != renewalRoute:
+		return err
+	}
+
+	failed := h.join.Audit.Refused(ctx, route, from, found.refusal)
+	if failed != nil {
+		return fmt.Errorf("%w: %w", unrecorded(), failed)
+	}
+
+	return err
+}
+
+// unrecorded answers a request whose audit record the server can't write.
+func unrecorded() error {
+	return problemdetails.New(http.StatusServiceUnavailable, "AuditUnavailable",
+		"the server can't write its audit record for now: send the same request again")
+}
+
+// proven is what a method of a route to join gets about its request, whose caller
+// Caller has proven.
+type proven struct {
+	// worker is the caller of a whoami.
+	worker workloads.WorkerRecord
+	// workerID is the caller of a renewal, and byKey says that its lasting key
+	// proved it.
+	workerID string
+	byKey    bool
+	// joining is what a join asks the records for.
+	joining Joining
+	// request is the certificate request in PEM.
+	request secrets.Bytes
+	// address is the caller's IP address.
+	address string
+}
+
+type provenKey struct{}
+
+// errCertificateEnded ends what a request waits for once its certificate has ended.
+var errCertificateEnded = errors.New("the caller's certificate has ended")
+
+// prove gives the method of a route to join what the request and its caller say. It
+// checks no proof again. The method of any other route runs only while the caller's
+// certificate and worker last.
+func (h *Handler) prove(next StrictHandlerFunc, _ string) StrictHandlerFunc {
+	return func(
+		ctx context.Context, writer http.ResponseWriter, request *http.Request, body any,
+	) (any, error) {
+		switch body.(type) {
+		case JoinWorkerRequestObject, RenewWorkerCertificateRequestObject, GetWhoamiRequestObject:
+		default:
+			return h.whileProven(ctx, next, writer, request, body)
+		}
+
+		who, err := h.gather(ctx, request, body)
+		if err != nil {
+			return nil, err
+		}
+
+		return next(context.WithValue(ctx, provenKey{}, who), writer, request, body)
+	}
+}
+
+// whileProven runs next, and ends what it waits for when the caller's certificate
+// ends. A request that fails once the caller's certificate or worker has ended gets the
+// answer that says so, and the worker then asks again.
+func (h *Handler) whileProven(
+	ctx context.Context, next StrictHandlerFunc, writer http.ResponseWriter,
+	request *http.Request, body any,
+) (any, error) {
+	caller, _ := httpserver.CallerFrom(ctx)
+	if caller.ID == "" {
+		return nil, errNotProven
+	}
+
+	if request.TLS != nil && len(request.TLS.PeerCertificates) > 0 {
+		left := request.TLS.PeerCertificates[0].NotAfter.Sub(h.join.Now())
+
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithTimeoutCause(ctx, left, errCertificateEnded)
+		defer cancel()
+	}
+
+	answer, err := next(ctx, writer, request, body)
+	if err == nil {
+		return answer, nil
+	}
+
+	_, gone := h.join.Records.Worker(context.WithoutCancel(ctx), caller.ID)
+
+	switch {
+	case errors.Is(gone, workloads.ErrRemoved):
+		return nil, removedWorker()
+	case errors.Is(context.Cause(ctx), errCertificateEnded):
+		return nil, invalidCertificate()
+	default:
+		return answer, err
+	}
+}
+
+func removedWorker() error {
+	return problemdetails.New(http.StatusForbidden, "WorkerRemoved", "somebody removed this worker")
+}
+
+func (h *Handler) gather(ctx context.Context, request *http.Request, body any) (proven, error) {
+	var who proven
+
+	// A server that didn't ask Caller has no ID for its caller.
+	caller, _ := httpserver.CallerFrom(ctx)
+	if caller.ID == "" {
+		return who, errNotProven
+	}
+
+	who.address = address(request)
+
+	switch message := body.(type) {
+	case JoinWorkerRequestObject:
+		return gatherJoin(who, caller.ID, message)
+	case RenewWorkerCertificateRequestObject:
+		return gatherRenewal(who, caller.ID, request, message)
+	default:
+		record, err := h.join.Records.Worker(ctx, caller.ID)
+		if err != nil {
+			return who, recordFailure(err, invalidCertificate())
+		}
+
+		who.worker = record
+
+		return who, nil
+	}
+}
+
+// gatherJoin is what a join asks the records for, with the token of its caller.
+func gatherJoin(who proven, tokenID string, message JoinWorkerRequestObject) (proven, error) {
+	sent := message.Body
+
+	_, der, err := publicKey(sent.LastingKey)
 	if err != nil {
-		return none, recordFailure(err, invalidStatement())
+		return who, err
 	}
 
-	return record, nil
+	who.request = secrets.NewBytes([]byte(sent.CertificateRequest))
+	who.joining = Joining{
+		TokenID: tokenID, LastingKey: der, Name: sent.Name, Version: sent.Version,
+		OS: sent.Labels.Os, Architecture: sent.Labels.Architecture,
+		Hypervisor: sent.Labels.Hypervisor, Address: who.address,
+	}
+
+	return who, nil
+}
+
+// gatherRenewal takes the certificate request of a renewal.
+func gatherRenewal(
+	who proven, workerID string, request *http.Request,
+	message RenewWorkerCertificateRequestObject,
+) (proven, error) {
+	who.workerID = workerID
+	who.byKey = request.TLS == nil || len(request.TLS.PeerCertificates) == 0
+	who.request = secrets.NewBytes([]byte(message.Body.CertificateRequest))
+
+	// Caller reads the body only for a statement.
+	csr, err := certificateRequest(message.Body.CertificateRequest)
+	if err != nil || !who.byKey && csr.CheckSignature() != nil {
+		return who, invalid()
+	}
+
+	return who, nil
+}
+
+// peek reads the body of a request whose proof is partly in it, up to its limit, and
+// leaves the request with the same bytes for what comes after.
+func peek(request *http.Request, into any) error {
+	tooLarge := problemdetails.New(http.StatusRequestEntityTooLarge, "RequestTooLarge",
+		"the request is too large")
+
+	// Before it reads, so that a client that waits for "100 Continue" sends nothing.
+	if request.ContentLength > bodyLimit {
+		return tooLarge
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(request.Body, bodyLimit+1))
+
+	switch {
+	case err != nil:
+		return invalid()
+	case len(raw) > bodyLimit:
+		return tooLarge
+	}
+
+	request.Body, request.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
+
+	// The handler's decoder reads the first value of the body too.
+	if json.NewDecoder(bytes.NewReader(raw)).Decode(into) != nil {
+		return invalid()
+	}
+
+	return nil
+}
+
+// address is the IP address of a request's caller, or empty.
+func address(request *http.Request) string {
+	from, err := netip.ParseAddrPort(request.RemoteAddr)
+	if err != nil {
+		return ""
+	}
+
+	return from.Addr().WithZone("").Unmap().String()
 }
 
 // bearer reads the one Authorization header of a request. It refuses one that
@@ -364,11 +618,15 @@ func publicKey(text string) (crypto.PublicKey, []byte, error) {
 	return key, der, nil
 }
 
-// refusal answers an error of a check: refused for a proof that isn't accepted,
+// refusal answers an error of a check: answer for a proof that isn't accepted,
 // and otherwise a failure of the server.
-func refusal(err, refused error) error {
+func refusal(err, answer error) error {
+	if found, ok := errors.AsType[*RefusalError](err); ok {
+		return &refused{answer: answer, refusal: *found}
+	}
+
 	if errors.Is(err, ErrProofRefused) {
-		return refused
+		return refuse(answer, "proof")
 	}
 
 	return errProofUnchecked

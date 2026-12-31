@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01mb1br4e8f84b072vjmn6brgv
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a named worker starts
+  when: a worker joins, or a named `afakt worker` sends its first report
   system: server
-  shall: list it among the workers once its first report arrives
+  shall: list it among the workers
 x-afakt-reason: A person who sets up a computer has to see that the server knows it.
 x-afakt-relations:
   derived-from:
@@ -17,3 +17,8 @@ x-afakt-verification:
     method: test
     level: whole
     shows: "`TestWorkerList` starts a server and a named worker on macOS and Linux, and `afakt worker list` then shows the worker."
+  join:
+    method: test
+    level: part
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestProgramManagesWorkers` of `cmd/afakt-server-next` joins a stand-in worker, and `afakt-next worker list` shows it. Reports never create a worker: `TestSQLite/never_joined` in `internal/modules/workloads/internal/store`."

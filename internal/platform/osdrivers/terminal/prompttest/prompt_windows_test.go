@@ -24,6 +24,7 @@ import (
 	console "github.com/charmbracelet/x/windows"
 
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	terminaldriver "go.tbhb.dev/afakt/internal/platform/osdrivers/terminal"
 )
 
 const (
@@ -99,6 +100,7 @@ func usePrompts(t *testing.T) {
 
 	screen.secrets(t)
 	screen.confirmations(t)
+	screen.opened(t)
 	screen.whileWorking(t)
 	screen.afterPanic(t)
 	screen.refusals(t)
@@ -313,6 +315,39 @@ func (v *visit) end(t *testing.T, name, shown string) error {
 	}
 
 	return err
+}
+
+// opened asks a question at the console that the program opens by itself, as a command does
+// whose standard input has something else. Only y answers it with yes.
+func (c *winConsole) opened(t *testing.T) {
+	t.Helper()
+
+	keyboard, output, err := terminaldriver.Open()
+	check(t, err)
+
+	defer func() { _, _ = keyboard.Close(), output.Close() }()
+
+	own := *c
+	own.input, own.output = keyboard, output
+
+	for keys, want := range map[string]string{"y": "y", "x": "n", "\r": "n"} {
+		var yes bool
+
+		visit := own.visit(t, plainOutput, func(ctx context.Context, s *cliprompt.Session) error {
+			var err error
+
+			yes, err = s.Agree(ctx, question)
+
+			return err
+		})
+		own.shows(t, visit.row, question)
+		own.send(t, typed(keys))
+
+		err = visit.end(t, keys, question+" [y/N] "+want)
+		if err != nil || yes != (want == "y") {
+			t.Errorf("%q: got %t, %v", keys, yes, err)
+		}
+	}
 }
 
 // record returns the event of one key with its virtual key code, going down or up.

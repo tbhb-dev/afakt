@@ -153,6 +153,10 @@ func (s *ContentService) place(ctx context.Context, part workloads.OutputPart) (
 	)
 
 	instance, err := s.records.LockInstance(ctx, part.InstanceID)
+	if err == nil && instance.WorkerID != part.WorkerID {
+		err = workloads.ErrWorkloadNotFound
+	}
+
 	if err == nil {
 		worker, err = s.records.ReadWorkerRow(ctx, part.WorkerID)
 	}

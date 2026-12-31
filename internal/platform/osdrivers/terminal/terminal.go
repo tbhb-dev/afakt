@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+// Open opens the terminal that the program runs at, to read a person's answer and to
+// show them the question. It's theirs also while the program's input and output are
+// files or pipes. It fails for a program without one. Close both files, which can be
+// the same one.
+func Open() (keyboard, screen *os.File, err error) { return open() }
+
 // Check returns an error if [Read] can't wait for fd. On Linux and macOS, fd can be too
 // high for select. On Windows, it has to be a console.
 func Check(fd int) error { return check(fd) }

@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// The worker API: the authority, its routes and the ones for worker tokens, and what
+// they call of the modules.
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+
+	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
+	workersapi "go.tbhb.dev/afakt/internal/httpapi/workers"
+	"go.tbhb.dev/afakt/internal/modules/audit"
+	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	identityactions "go.tbhb.dev/afakt/internal/modules/identity/actions"
+	identityserver "go.tbhb.dev/afakt/internal/modules/identity/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/spiffe"
+)
+
+const (
+	workerAPIListener = "worker-api"
+	// The most connections that have proven nothing yet. RFC 0023, "Limits".
+	workerAPIUnproven = 64
+
+	pastedPrefix = "afakt_wt_"
+)
+
+var errNoWorkerLock = errors.New(
+	"the worker API needs the lock on the database: unset server.worker_api_origin",
+)
+
+// workerAPI is what the server opens at the address for workers.
+type workerAPI struct {
+	mux       *http.ServeMux
+	caller    func(*http.Request) (httpserver.Caller, error)
+	trust     authority // What TLS shows, and checks a caller's certificate with.
+	addresses []string
+}
+
+// listener builds the server of the worker API, over TLS.
+func (w *workerAPI) listener(log *slog.Logger) *httpserver.Server {
+	return httpserver.New(log, w.mux, httpserver.Options{
+		Addresses:   w.addresses,
+		PortAdvice:  "choose another with --" + workerAPIPortFlag,
+		TLS:         spiffe.WorkerAPIConfig(w.trust.current, w.trust.certificate),
+		Caller:      w.caller,
+		MaxUnproven: workerAPIUnproven,
+		BodyLimits:  workerapi.Limits(),
+		// A report waits for news, so it has no time limit and doesn't delay the end.
+		Streams:   []string{workerapi.ReportRoute},
+		Uncounted: []string{workerapi.ReportRoute},
+	})
+}
+
+// registerWorkerAPI adds the routes for worker tokens to the API socket, and with an
+// origin, builds the worker API and has the authority start before any listener.
+// Without one, the server never starts the authority, and reads or writes no key.
+func registerWorkerAPI(
+	deps moduleDeps,
+	keys secrets.ServerKeys,
+	records *workloadsserver.Module,
+	auditLog *auditserver.Module,
+	workers audit.Logger,
+	hooks *moduleHooks,
+) error {
+	open := deps.server.WorkerAPIOrigin != ""
+
+	if !deps.hold.Sole {
+		if open {
+			return errNoWorkerLock
+		}
+
+		return nil // Without the lock on its database, a server has no workers.
+	}
+
+	identityMod, err := identityserver.New(identityserver.Deps{
+		Config:       identity.Config{TrustDomain: deps.server.TrustDomain},
+		DB:           deps.db.For("identity"),
+		DeploymentID: deps.db.DeploymentID,
+		Keys:         keys,
+		Hold:         deps.hold,
+		Log:          deps.log.With("module", "identity"),
+		Now:          deps.now,
+	})
+	if err != nil {
+		return fmt.Errorf("build identity module: %w", err)
+	}
+
+	trust := authority{issuer: identityMod.Issuer()}
+
+	err = registerTokenRoutes(deps, records.Joins(), trust)
+	if err != nil || !open {
+		return err
+	}
+
+	hooks.starts = append(hooks.starts, moduleStarter{
+		start: func(ctx context.Context) error {
+			return startFailure(identityMod.Start(ctx))
+		},
+		stop: nil,
+	})
+
+	hooks.workerAPI, err = newWorkerAPI(deps, records, auditLog, workers, trust)
+
+	return err
+}
+
+// startFailure says what helps when the authority can't start.
+func startFailure(err error) error {
+	var advice string
+
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, identity.ErrNoKeyStore):
+		advice = "set --secrets-key-file or " + secretKeyFileEnv
+	case errors.Is(err, identity.ErrKeyLocked):
+		advice = "unlock the keychain, then start the server again"
+	case errors.Is(err, identity.ErrTrustDomain):
+		advice = "set server.trust_domain to the database's name, or unset it"
+	case errors.Is(err, identity.ErrKeyMissing), errors.Is(err, identity.ErrKeyBroken):
+		advice = "start with the secret store and the key file that the server had before"
+	default:
+		advice = "check the server's secret store"
+	}
+
+	return fmt.Errorf("start the authority for the worker API (server.worker_api_origin): "+
+		"%w; %s, or unset server.worker_api_origin to start without the worker API",
+		err, advice)
+}
+
+func registerTokenRoutes(deps moduleDeps, joins workerJoins, trust authority) error {
+	origin := deps.server.WorkerAPIOrigin
+
+	handler, err := workersapi.NewTokenHandler(workersapi.TokenDeps{
+		Log:       deps.log.With("api", "workers"),
+		Tokens:    workerTokens{joins: joins, open: origin != ""},
+		Authority: trust,
+		Paste:     trust.paste(origin),
+	})
+	if err != nil {
+		return fmt.Errorf("build worker token routes: %w", err)
+	}
+
+	handler.RegisterHTTP(deps.apiMux)
+
+	return nil
+}
+
+// newWorkerAPI builds the routes of the worker API, with their proofs, and what TLS shows.
+func newWorkerAPI(
+	deps moduleDeps,
+	records *workloadsserver.Module,
+	auditLog *auditserver.Module,
+	workers audit.Logger,
+	trust authority,
+) (*workerAPI, error) {
+	identities, err := auditLog.Logger(identityactions.All()...)
+	if err != nil {
+		return nil, fmt.Errorf("build worker API: %w", err)
+	}
+
+	log := deps.log.With("api", "worker")
+
+	handler, err := workerapi.NewHandler(workerapi.Deps{
+		Workloads: workerReports{Module: records},
+		Log:       log,
+		Join: &workerapi.Join{
+			Records:   workerRecords{joins: records.Joins()},
+			Authority: trust,
+			Proofs:    proofs{authority: trust},
+			Audit: &workerAudit{
+				identities: identities, workers: workers,
+				limit: newRefusalLimit(deps.now),
+			},
+			Now:     deps.now,
+			Version: deps.version,
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build worker API: %w", err)
+	}
+
+	mux := http.NewServeMux()
+	handler.RegisterHTTP(mux)
+
+	addresses := make([]string, 0, len(deps.server.WorkerAPIAddresses))
+	for _, address := range deps.server.WorkerAPIAddresses {
+		addresses = append(addresses,
+			net.JoinHostPort(address, strconv.Itoa(int(deps.server.WorkerAPIPort))))
+	}
+
+	return &workerAPI{
+		mux:       mux,
+		caller:    handler.Caller,
+		trust:     trust,
+		addresses: addresses,
+	}, nil
+}

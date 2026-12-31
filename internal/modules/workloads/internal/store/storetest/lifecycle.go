@@ -139,9 +139,8 @@ func checkReportedInstances(t *testing.T, fixture *lifecycle) {
 	old := mine.next(running(untouched, workloads.PhaseRunning, atHour(third)))
 	fixture.send(ctx, t, mine)
 
-	for _, report := range []workloads.Report{old, older(old)} {
-		must(t, fixture.records.SaveWorkerReport(ctx, report))
-	}
+	must(t, fixture.records.SaveWorkerReport(ctx, old))
+	wantError(t, fixture.records.SaveWorkerReport(ctx, older(old)), workloads.ErrRunSuperseded)
 
 	fixture.send(
 		ctx,
