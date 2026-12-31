@@ -827,11 +827,15 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         run.index(command)
         for command in (
             "sign-test-vm-base.sh key",
-            "bazel build //images/vm-base:arm64 ",
+            "bazel build //images/vm-base:arm64 //images/vm-base:next-arm64 ",
             "sign-test-vm-base.sh sign",
         )
     )
     assert key < build < sign
+    # Signing deletes its key, so each image needs a key folder of its own.
+    signed = re.findall(r'sign-test-vm-base\.sh sign \\\n *"([^"]+)" "([^"]+)"', run)
+    assert [Path(tar).name for _, tar in signed] == ["arm64.tar", "next-arm64.tar"]
+    assert len({key for key, _ in signed}) == len(signed)
 
 
 def test_only_main_image_publishers_can_sign() -> None:

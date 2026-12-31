@@ -97,5 +97,6 @@ storybook-latest.yml:
 vz.yml:
   Build vm-base, the workspace disk and the workload image: Prepares the boot's inputs and signs them with a test key.
   Boot vm-base and run the limits test: Boots on the Mac's hypervisor, outside Bazel's sandbox.
+  Boot next-arm64 and run its limits test: Boots on the Mac's hypervisor, outside Bazel's sandbox.
   Run the workload supervisor tests: Boots on the Mac's hypervisor, outside Bazel's sandbox.
   Boot vm-base through the Mac VM driver alone: Boots on the Mac's hypervisor, outside Bazel's sandbox.

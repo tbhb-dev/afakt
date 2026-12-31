@@ -58,7 +58,7 @@ jobs:
           ci/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
           # The kernel embeds that key's certificate, so only the rest is in the
           # cache, from ci.yml's build before the merge. Upload nothing.
-          bazel build //images/vm-base:arm64 \
+          bazel build //images/vm-base:arm64 //images/vm-base:next-arm64 \
             --config=ci --remote_download_outputs=toplevel --noremote_upload_local_results
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           # All supervisor tests but one boot the image that people boot.
@@ -68,10 +68,14 @@ jobs:
           # copies_repository boots the default image with Git offline.
           crane pull --platform linux/arm64 --format=oci \
             ghcr.io/tbhb-dev/afakt-base-alpine:latest "$RUNNER_TEMP/vz-inputs/oci-git"
-          cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
+          cp .bazel-bin/images/vm-base/{arm64,next-arm64}.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(ci/release/openssl4.sh "$RUNNER_TEMP/openssl")
+          # Signing deletes the key that it used, so the next image gets a copy.
+          cp -R "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/next-test-key"
           PATH=$openssl:$PATH ci/release/sign-test-vm-base.sh sign \
             "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/vz-inputs/arm64.tar"
+          PATH=$openssl:$PATH ci/release/sign-test-vm-base.sh sign \
+            "$RUNNER_TEMP/next-test-key" "$RUNNER_TEMP/vz-inputs/next-arm64.tar"
       - name: Upload the guest inputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -104,6 +108,17 @@ jobs:
           limits=$(bash images/vm-base/built.sh //images/vm-base/limits:limits_test)
           bash images/vm-base/boot.sh images/vm-base/vz.plist \
             "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift "$limits"
+      - name: Boot next-arm64 and run its limits test
+        # A failed boot of the image above must not hide what this one finds.
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          VZ_INPUTS: ${{ runner.temp }}/vz-inputs
+        run: |
+          limits=$(bash images/vm-base/built.sh \
+            //internal/modules/workloads/internal/entrypoint/limits:limits_test)
+          bash images/vm-base/boot.sh images/vm-base/vz.plist \
+            "$VZ_INPUTS/next-arm64.tar" images/vm-base/boot.swift "$limits"
       - name: Run the workload supervisor tests
         # A failed boot step must not hide what these tests find.
         if: ${{ !cancelled() }}
