@@ -35,7 +35,10 @@ post:
       description: 'SigningFailed: the server has no certificate for now. Send the same request again.'
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
-    records: []
-    why: >-
-      The server writes no audit record yet. An ordinary renewal gets none. Planned: a record of each use of a
-      lasting key, with the network address.
+    records: [certificates.issue]
+    when: >-
+      Before a certificate for a lasting key leaves the server. A renewal with a certificate records nothing. A
+      refused proof has a record too.
+    holds: The worker's ID, the certificate's serial number, and the caller's network address.
+    never_holds: The statement, a key, or the certificate request.
+    on_failure: The request gets AuditUnavailable, and no certificate.

@@ -134,6 +134,10 @@ type pairRow struct {
 	// atWorkload is what the workload API answers, or empty for a refused proof.
 	//exhaustruct:optional
 	atWorkload string
+	// oldKey has the join register the lasting key of the worker that has joined, so
+	// that the signature of its statement fits, and only the subject doesn't.
+	//exhaustruct:optional
+	oldKey bool
 }
 
 func cell(got answer) string { return strconv.Itoa(got.status) + " " + got.code }
@@ -195,6 +199,8 @@ func (p *pairs) proofRows() []pairRow {
 			want: [workerColumns]string{
 				refusedHeader, refusedStatement, okCell, refusedCert, refusedCert,
 			},
+			// Else the other lasting key would refuse it in a join too.
+			oldKey: true,
 		},
 		{
 			name:  "a token for the workload API",
@@ -293,6 +299,10 @@ func (p *pairs) cell(row pairRow, column int, want string) {
 	member := p.next()
 
 	t.Helper()
+
+	if row.oldKey {
+		member.lasting, member.public = p.old.lasting, p.old.public
+	}
 
 	var certificate *tls.Certificate
 	if row.certificate != nil {

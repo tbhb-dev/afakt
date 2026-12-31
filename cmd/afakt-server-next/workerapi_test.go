@@ -593,7 +593,7 @@ func TestWorkerAPIWithoutOrigin(t *testing.T) {
 	}
 
 	created := server.admin(http.MethodPost, grantsPath)
-	if !created.is(http.StatusConflict, "NoWorkerAPI") ||
+	if !created.is(http.StatusConflict, "WorkerAPIOriginNotSet") ||
 		!strings.Contains(string(created.body), "server.worker_api_origin") {
 		t.Errorf("create a token: %s %s", created, created.body)
 	}
