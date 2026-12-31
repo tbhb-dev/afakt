@@ -127,3 +127,123 @@ func TestWorkloadAPIProxyRestarts(t *testing.T) {
 
 	proxy.checkNoToken()
 }
+
+// Never: a provider's 401 that the proxy takes for its own, or the server's own 401 that reaches a program as if it
+// were a provider's. A problem with the LLM profile is a 403, which needs no new token.
+func TestWorkloadAPIProxyWhoRefused(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	proxy := rig.proxy()
+
+	proxy.passesOn401()
+	rig.removeProfile()
+
+	if got := proxy.ask(); !got.is(http.StatusForbidden, "profile-not-found") || proxy.refused() {
+		t.Errorf("without the profile: %s", got)
+	}
+
+	// The server takes the supervisor's token on no route for models.
+	proxy.give(proxy.own)
+
+	got := proxy.ask()
+	away := got.is(http.StatusServiceUnavailable, "server-unavailable") &&
+		got.header.Get("Retry-After") == "5"
+
+	if !away || !proxy.refused() {
+		t.Errorf("the server's 401: %s %v", got, got.header)
+	}
+
+	proxy.renew()
+
+	if got := proxy.ask(); !got.is(http.StatusForbidden, "profile-not-found") {
+		t.Errorf("with a new token: %s", got)
+	}
+
+	proxy.checkNoToken()
+}
+
+// passesOn401 expects a provider's 401 to reach the program as it is, also one that's marked as the server marks its
+// own, and to cost no token.
+func (p *workloadProxy) passesOn401() {
+	t := p.rig.t
+	t.Helper()
+
+	refusing := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set(gatewayCode, tokenInvalid)
+		writer.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(writer, "bad key")
+	})
+	p.rig.provider.instead.Store(&refusing)
+
+	defer p.rig.provider.instead.Store(nil)
+
+	got := p.ask()
+	marked := got.header.Get(gatewayCode) != ""
+
+	if got.status != http.StatusUnauthorized || got.body != "bad key" || marked || p.refused() {
+		t.Errorf("the provider's 401: %s", got)
+	}
+}
+
+// removeProfile deletes the primary LLM profile.
+func (r *modelRig) removeProfile() {
+	r.t.Helper()
+
+	const profile = "/api/v1/models/llm-profiles/" + primary
+
+	tag := r.adminWith(http.MethodGet, profile, nil).header.Get("ETag")
+
+	gone := r.adminWith(http.MethodDelete, profile, nil, "If-Match", tag)
+	if gone.status != http.StatusNoContent {
+		r.t.Fatalf("delete the profile: %s %s", gone, gone.body)
+	}
+}
+
+// Never: a sign-in that a program chooses. Whatever it sends, the provider gets the sign-in of its own workload's
+// profile or none of the server's, or the proxy refuses.
+func TestWorkloadAPIProxyNoChosenSignIn(t *testing.T) {
+	t.Parallel()
+
+	rig := startModels(t)
+	proxy := rig.proxy()
+	other := rig.claims(secondary)
+
+	const own = "Bearer a-credential-of-the-program"
+
+	old := func(request *http.Request) {
+		request.Header.Set("Afakt-Workload-Id", other.workload)
+		request.Header.Set("Afakt-Profile", secondary)
+		request.Header.Set("X-Forwarded-Host", "api.openai.com")
+	}
+	ownToo := func(request *http.Request) {
+		old(request)
+		request.Header.Set("Authorization", own)
+	}
+
+	for want, change := range map[string]func(*http.Request){"Bearer " + signInOne: old, own: ownToo} {
+		got := proxy.ask(change)
+		if got.status != http.StatusOK || got.body != wholeAnswer {
+			t.Fatalf("with old headers: %s", got)
+		}
+
+		if call := rig.provider.next(t); call.authorization != want {
+			t.Errorf("the provider got %q, want %q", call.authorization, want)
+		}
+	}
+
+	calls := rig.provider.calls.Load()
+
+	for name, change := range map[string]func(*http.Request){
+		"another name":   func(request *http.Request) { request.Host = "api.anthropic.com" },
+		"another target": func(request *http.Request) { request.URL.Opaque = "//api.anthropic.com/v1/messages" },
+	} {
+		got := proxy.ask(change)
+		if got.status != http.StatusBadRequest || got.header.Get(gatewayCode) == "" ||
+			rig.provider.calls.Load() != calls {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+
+	proxy.checkNoToken()
+}

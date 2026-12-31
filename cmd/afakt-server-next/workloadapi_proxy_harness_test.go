@@ -390,6 +390,16 @@ func (p *workloadProxy) restart() {
 	p.network.cut(rig.workloads)
 }
 
+// refused says whether the link has asked for new tokens, because the server refused one.
+func (p *workloadProxy) refused() bool {
+	select {
+	case <-p.link.Refused():
+		return true
+	default:
+		return false
+	}
+}
+
 // checkNoToken searches what reached the programs, the proxy's log, which has each of its errors, and the server's
 // log, records and answers for every token and sign-in. The proxy writes no file.
 func (p *workloadProxy) checkNoToken() {
