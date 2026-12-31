@@ -24,7 +24,7 @@ cat >bin/gh <<'STUB'
 #!/usr/bin/env bash
 set -eu
 echo "$*" >>"$DIR/requests"
-[[ $* =~ ^"api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-vm-base-"(amd64|arm64)"/versions?per_page=100"$ ]]
+[[ $* =~ ^"api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-vm-base-"(amd64|arm64|hyperv-amd64)"/versions?per_page=100"$ ]]
 cat "$DIR/registry/${BASH_REMATCH[1]}"
 ! grep -q '"status"' "$DIR/registry/${BASH_REMATCH[1]}"
 STUB
@@ -182,6 +182,27 @@ case_name="newest-next fails without a next tag"
 both latest "$v3"
 refuses "no version of amd64 has the tag next" newest-next
 
+selects_next_hyperv() {
+  local out
+  out=$("$script" newest-next-hyperv 2>"$dir/error")
+  diff -u <(printf 'version=%s\nhyperv_amd64_digest=%s\n' "$1" "$(digest hyperv-amd64 "$2")") - <<<"$out"
+}
+signed hyperv-amd64 2 "$c2"
+case_name="newest-next-hyperv ignores latest, the pair and a newer build above next"
+# The pair's lists are still those of the case before, without a next tag.
+list hyperv-amd64 "$(version hyperv-amd64 3 latest "$v3"),$(version hyperv-amd64 2 next "next-$v2")" \
+  "$(version hyperv-amd64 1 "next-$v1"),$(version hyperv-amd64 4 "next-$v3")"
+: >"$dir/requests"
+selects_next_hyperv "next-$v2" 2
+requests=$(<"$dir/requests")
+[[ $requests == *afakt-vm-base-hyperv-amd64/* && $requests != *$'\n'* ]]
+case_name="newest-next-hyperv fails without a next tag"
+list hyperv-amd64 "$(version hyperv-amd64 3 latest "$v3")"
+refuses "no version of hyperv-amd64 has the tag next" newest-next-hyperv
+case_name="newest-next-hyperv refuses an unsigned build"
+list hyperv-amd64 "$(version hyperv-amd64 3 next "next-$v3")"
+refuses "No valid signature for .*hyperv-amd64@$(digest hyperv-amd64 3), version next-$v3" newest-next-hyperv
+
 case_name="a signed pair, without a look at the registry"
 both latest "$v3"
 : >"$dir/requests"
@@ -226,7 +247,6 @@ case_name="no pin file"
 refuses "No pin file" check "$dir/absent"
 
 command=check-hyperv
-signed hyperv-amd64 2 "$c2"
 case_name="a signed Hyper-V pin"
 pins "# A comment." "$header" "$hyperv"
 "$script" check-hyperv "$dir/images.txt"
