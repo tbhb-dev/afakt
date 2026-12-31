@@ -64,35 +64,36 @@ func NewLinks() (*Links, net.Conn, error) {
 func (*Links) Attach(*exec.Cmd) {}
 
 // Describe moves the proxy's ends of both pipes into the running proxy. It returns what the handover has to say about
-// them, and where the guest's connections go. Nothing is ever inheritable.
-func (l *Links) Describe(proxy *os.Process) ([]byte, *Guests, error) {
+// them, and where the guest's connections go. Windows passes no sockets to the server yet, so the third connection is
+// nil. Nothing is ever inheritable.
+func (l *Links) Describe(proxy *os.Process) ([]byte, *Guests, net.Conn, error) {
 	if l.guests == nil {
-		return nil, nil, errLinksUsed
+		return nil, nil, nil, errLinksUsed
 	}
 
 	var said proxyinherit.Handed
 
 	guests, err := move(proxy, &l.theirGuests)
 	if err != nil {
-		return nil, nil, fmt.Errorf("give the proxy the pipe for the guest's connections: %w", err)
+		return nil, nil, nil, fmt.Errorf("give the proxy the pipe for the guest's connections: %w", err)
 	}
 
 	control, err := move(proxy, &l.theirControl)
 	if err != nil {
-		return nil, nil, fmt.Errorf("give the proxy the control pipe: %w", err)
+		return nil, nil, nil, fmt.Errorf("give the proxy the control pipe: %w", err)
 	}
 
 	said.Guests, said.Control = uint64(guests), uint64(control)
 
 	described, err := json.Marshal(said)
 	if err != nil {
-		return nil, nil, fmt.Errorf("describe the proxy's pipes: %w", err)
+		return nil, nil, nil, fmt.Errorf("describe the proxy's pipes: %w", err)
 	}
 
 	passer := &Guests{Conn: l.guests, proxy: proxy}
 	l.guests = nil
 
-	return described, passer, nil
+	return described, passer, nil, nil
 }
 
 // move gives the handle at held to the running proxy, and returns its value there. It closes the supervisor's one,

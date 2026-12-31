@@ -103,13 +103,14 @@ func (p *proxyProcess) run(cmd *exec.Cmd, started chan<- error) {
 	p.overMemory, _ = limit.Close()
 }
 
-// startProxy starts the proxy, and hands it the document. It returns where the guest's connections go to it.
+// startProxy starts the proxy, and hands it the document. It returns where the guest's connections go to it, and where
+// connections to the server go (nil on Windows, which passes none yet).
 func startProxy(
 	ctx context.Context, path string, log io.Writer, document handover.Document,
-) (*proxyProcess, *proxyproc.Guests, error) {
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
 	links, control, err := proxyproc.NewLinks()
 	if err != nil {
-		return nil, nil, fmt.Errorf("open the workload proxy's connections: %w", err)
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's connections: %w", err)
 	}
 
 	defer func() { _ = links.Close() }()
@@ -124,14 +125,14 @@ func startProxy(
 	links.Attach(cmd)
 	proxyproc.KillWithParent(cmd)
 
-	proxy, guests, err := launchProxy(cmd, links, control, document)
+	proxy, guests, servers, err := launchProxy(cmd, links, control, document)
 	if err != nil {
 		_ = control.Close()
 
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	return proxy, guests, nil
+	return proxy, guests, servers, nil
 }
 
 func launchProxy(
@@ -139,10 +140,10 @@ func launchProxy(
 	links *proxyproc.Links,
 	control net.Conn,
 	document handover.Document,
-) (*proxyProcess, *proxyproc.Guests, error) {
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
 	toChild, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, nil, fmt.Errorf("open the workload proxy's input: %w", err)
+		return nil, nil, nil, fmt.Errorf("open the workload proxy's input: %w", err)
 	}
 
 	defer func() { _ = toChild.Close() }()
@@ -156,26 +157,30 @@ func launchProxy(
 
 	err = <-started
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	described, guests, err := links.Describe(proxy.process)
+	described, guests, servers, err := links.Describe(proxy.process)
 	if err == nil {
 		document.Inherited = described
 
 		err = handOver(toChild, document)
 		if err != nil {
 			_ = guests.Close()
+
+			if servers != nil {
+				_ = servers.Close()
+			}
 		}
 	}
 
 	if err != nil {
 		_ = proxy.process.Kill()
 
-		return nil, nil, proxy.why(err)
+		return nil, nil, nil, proxy.why(err)
 	}
 
-	return proxy, guests, nil
+	return proxy, guests, servers, nil
 }
 
 func handOver(input io.WriteCloser, document handover.Document) error {

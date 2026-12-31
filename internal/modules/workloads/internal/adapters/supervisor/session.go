@@ -369,6 +369,7 @@ func (f *follower) take(said workloads.ProxyMessage) error {
 	case workloads.ProxySignedIn:
 		return errUnknown // It came first, and comes once.
 	case workloads.ProxyDisconnected: // It ends [follower.run].
+	case workloads.ProxyConnect, workloads.ProxyRefused: // [inbox.read] keeps these back.
 	default:
 		return errUnknown
 	}

@@ -58,13 +58,14 @@ func DisableCoreDumps() error {
 	return nil
 }
 
-// Inherit opens the guest's connections and the supervisor's pipe in the proxy, from what the handover says.
-func Inherit(described []byte) (net.Listener, net.Conn, error) {
+// Inherit opens the guest's connections and the supervisor's pipe in the proxy, from what the handover says. Windows
+// passes no sockets to the server yet, so the third connection is nil.
+func Inherit(described []byte) (net.Listener, net.Conn, net.Listener, error) {
 	var said Handed
 
 	if len(described) == 0 || json.Unmarshal(described, &said) != nil || said.Guests == 0 ||
 		said.Control == 0 {
-		return nil, nil, fmt.Errorf("the guest's connections: %w", errNoLinks)
+		return nil, nil, nil, fmt.Errorf("the guest's connections: %w", errNoLinks)
 	}
 
 	guests := Pipe(windows.Handle(said.Guests), "guests")
@@ -74,12 +75,12 @@ func Inherit(described []byte) (net.Listener, net.Conn, error) {
 
 	err := windows.WSAStartup(winsockVersion, &data)
 	if err != nil {
-		return nil, nil, errors.Join(
+		return nil, nil, nil, errors.Join(
 			fmt.Errorf("the guest's connections: %w", err), guests.Close(), control.Close(),
 		)
 	}
 
-	return passed{guests}, control, nil
+	return passed{guests}, control, nil, nil
 }
 
 // passed are the guest's connections that the supervisor sends over its pipe.

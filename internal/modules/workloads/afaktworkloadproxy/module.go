@@ -4,6 +4,9 @@
 // Package afaktworkloadproxy is what the module workloads gives afakt-workload-proxy, the process that holds the
 // connection of one boot of one workload's guest.
 //
+// The supervisor connects each socket to the server and passes it on, with the server's address, trust bundle, and the
+// proxy's tokens. Package serverlink has the proxy's side of that.
+//
 // The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, and
 // reads everything that the guest sends. It starts and watches the containers on the supervisor's orders, and gives
 // each connection that a program of the workload makes its way. A request to api.github.com gets the workload's token.
@@ -31,6 +34,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
 const (
@@ -46,6 +50,7 @@ var (
 		"the module models isn't registered, so the workload has no certificate authority",
 	)
 	errSupervisor = errors.New("nothing serves the supervisor's orders")
+	errLink       = errors.New("the workload proxy has no link to the server")
 )
 
 // Deps is what a Module needs.
@@ -57,6 +62,10 @@ type Deps struct {
 	// both means what the supervisor left.
 	Guests  net.Listener
 	Control net.Conn
+	// Link is the proxy's link to the server, which the supervisor's orders give what it needs.
+	Link *serverlink.Link
+	// Servers gives the sockets that are connected to the server. Nil means those that the supervisor passes on.
+	Servers net.Listener
 	// Outside connects to sites. Nil means the egress dialer with the policy and AllowPrivate targets.
 	Outside connections.Dialer
 	// Roots are the authorities of api.github.com. Nil means the system's.
@@ -71,6 +80,8 @@ type Module struct {
 	guests  net.Listener
 	control net.Conn
 	outside connections.Dialer
+	link    *serverlink.Link
+	servers net.Listener
 
 	document handover.Document
 	identity guestclient.Identity
@@ -116,6 +127,8 @@ func New(deps Deps) (*Module, error) {
 		guests:   deps.Guests,
 		control:  deps.Control,
 		outside:  deps.Outside,
+		link:     deps.Link,
+		servers:  deps.Servers,
 		document: document,
 		identity: guestclient.Identity{Certificate: certificate, Guest: document.GuestCertificate},
 		brokered: map[string]http.Handler{},
@@ -162,6 +175,10 @@ func (m *Module) Run(ctx context.Context) error {
 		return errSupervisor
 	}
 
+	if m.link == nil {
+		return errLink
+	}
+
 	err := m.inherit()
 	if err != nil {
 		return err
@@ -171,6 +188,8 @@ func (m *Module) Run(ctx context.Context) error {
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+
+	defer m.serveLink(ctx)()
 
 	supervisor := serveOne(m.control, m.supervisor)
 	defer supervisor.stop(context.WithoutCancel(ctx))
@@ -209,6 +228,25 @@ func (m *Module) Run(ctx context.Context) error {
 	}
 
 	return err
+}
+
+// serveLink serves the link to the server on a goroutine of its own, so that a server that hangs holds nothing else
+// back. It returns what ends it.
+func (m *Module) serveLink(ctx context.Context) func() {
+	if m.servers == nil {
+		return func() {}
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+
+	var linked sync.WaitGroup
+
+	linked.Go(func() { m.link.Serve(ctx, m.servers) })
+
+	return func() {
+		cancel()
+		linked.Wait()
+	}
 }
 
 // lossError is the end of the guest's connection. It isn't a failure of the proxy.
@@ -257,7 +295,7 @@ func (m *Module) inherit() error {
 
 	var err error
 
-	m.guests, m.control, err = proxyinherit.Inherit(m.document.Inherited)
+	m.guests, m.control, m.servers, err = proxyinherit.Inherit(m.document.Inherited)
 
 	return err
 }

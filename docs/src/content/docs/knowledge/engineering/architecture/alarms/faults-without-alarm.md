@@ -104,6 +104,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 The new guest API detects [an incomplete connection report](../../faults/guest-connection-report-incomplete.md) and [an unavailable trust bundle](../../faults/guest-trust-bundle-unavailable.md). The supervisor still uses the current guest API.
 
+The guest's DNS server doesn't pass queries to its relay yet, so [a lookup that the host doesn't answer](../../faults/name-lookup-unanswered.md) affects nobody.
+
 [The API answer doesn't arrive in full](../../faults/api-answer-incomplete.md). Whoever called the TypeScript client sees the error once afakt uses the client.
 
 [NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): signed webhooks get 503. That stops no work today, as afakt has yet to read the stream. An alarm has to come with the first reader, because otherwise nobody would notice that afakt misses changes on GitHub.

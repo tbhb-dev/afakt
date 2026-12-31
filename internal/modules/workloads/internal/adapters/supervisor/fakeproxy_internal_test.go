@@ -211,7 +211,7 @@ func serveBroken(how string) error {
 	}
 
 	// The guest's connections stay unread, so no guest of this proxy signs in by itself.
-	_, conn, err := proxyinherit.Inherit(document.Inherited)
+	_, conn, _, err := proxyinherit.Inherit(document.Inherited)
 	if err != nil {
 		return err
 	}
@@ -288,7 +288,7 @@ func newBrokenWorld(t *testing.T, how string) (context.Context, *world) {
 		}
 
 		authority := pem.EncodeToMemory(&pem.Block{
-			Type: "CERTIFICATE", Headers: nil,
+			Type: certificatePEM, Headers: nil,
 			Bytes: certificate(t, "authority.test", 0).Certificate[0],
 		})
 

@@ -6,6 +6,11 @@ package faults
 
 import "go.tbhb.dev/afakt/internal/modules/faults"
 
+// CredentialDeliveryBreaks is a workload's credentials that don't arrive.
+func CredentialDeliveryBreaks() faults.FailureMode {
+	return faults.NewFailureMode("credential-delivery-breaks")
+}
+
 // CachedImageDamaged is a cached part of an image that doesn't match its digest.
 func CachedImageDamaged() faults.FailureMode { return faults.NewFailureMode("cached-image-damaged") }
 
@@ -21,6 +26,7 @@ func ImageRegistryUnreachable() faults.FailureMode {
 func All() []faults.FailureMode {
 	return []faults.FailureMode{
 		CachedImageDamaged(),
+		CredentialDeliveryBreaks(),
 		ImageDownloadSlow(),
 		ImageRegistryUnreachable(),
 	}

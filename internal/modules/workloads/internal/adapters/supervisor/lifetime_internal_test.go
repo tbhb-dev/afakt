@@ -293,11 +293,15 @@ func runFixtureParent() error {
 		proxyproc.KillWithParent(cmd)
 	}
 
-	proxy, guests, err := launchProxy(cmd, links, control, document)
+	proxy, guests, servers, err := launchProxy(cmd, links, control, document)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = guests.Close() }()
+
+	if servers != nil {
+		_ = servers.Close()
+	}
 
 	err = signInThrough(ctx, guests, guest, control)
 	if err != nil {

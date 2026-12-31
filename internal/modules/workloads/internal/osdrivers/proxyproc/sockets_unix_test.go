@@ -78,11 +78,11 @@ func TestExportWithoutDescriptors(t *testing.T) {
 	_ = syscall.Close(again)
 }
 
-// A supervisor without descriptors for both connections keeps neither. It's not
+// A supervisor without descriptors for all connections keeps none. It's not
 // parallel, because it takes the descriptors of this program.
 func TestNewLinksWithoutDescriptors(t *testing.T) {
-	// The first pair fails with one free descriptor, and the second with three.
-	for _, free := range []int{1, 3} {
+	// The first pair fails with one free descriptor, the second with three, and the third with five.
+	for _, free := range []int{1, 3, 5} {
 		t.Run(strconv.Itoa(free), func(t *testing.T) {
 			// Setenv keeps other tests from running beside this one.
 			t.Setenv("AFAKT_TEST_ALONE", "1")
@@ -122,24 +122,29 @@ func TestLinksAreHandedOverOnce(t *testing.T) {
 
 	t.Cleanup(func() { _ = control.Close() })
 
-	described, guests, err := links.Describe(nil)
-	if err != nil || described != nil || guests == nil {
-		t.Fatalf("got %q, %v and %v", described, guests, err)
+	described, guests, servers, err := links.Describe(nil)
+	if err != nil || described != nil || guests == nil || servers == nil {
+		t.Fatalf("got %q, %v, %v and %v", described, guests, servers, err)
 
 		return
 	}
 
-	t.Cleanup(func() { _ = guests.Close() })
+	t.Cleanup(func() {
+		_ = guests.Close()
+		_ = servers.Close()
+	})
 
-	// Nothing has started with the proxy's ends, so both connections have ended.
-	for name, conn := range map[string]net.Conn{"guests": guests, "control": control} {
+	// Nothing has started with the proxy's ends, so all three connections have ended.
+	for name, conn := range map[string]net.Conn{
+		"guests": guests, "control": control, "servers": servers,
+	} {
 		_, err = conn.Read(make([]byte, 1))
 		if !errors.Is(err, io.EOF) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
 
-	_, _, err = links.Describe(nil)
+	_, _, _, err = links.Describe(nil)
 	if err == nil {
 		t.Error("the links were handed over twice")
 	}

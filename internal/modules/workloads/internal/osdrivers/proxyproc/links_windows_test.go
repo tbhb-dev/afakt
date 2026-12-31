@@ -64,7 +64,7 @@ func copyBetween() error {
 		return err
 	}
 
-	guests, control, err := proxyinherit.Inherit(described)
+	guests, control, _, err := proxyinherit.Inherit(described)
 	if err != nil {
 		return err
 	}
@@ -333,7 +333,7 @@ func TestHandover(t *testing.T) {
 			cmd, input, output := helper(t, "copy")
 			links.Attach(cmd) // It adds nothing, so it may come late.
 
-			described, guests, err := links.Describe(cmd.Process)
+			described, guests, _, err := links.Describe(cmd.Process)
 			if err != nil || guests == nil {
 				t.Fatal(err)
 
@@ -378,7 +378,7 @@ func TestHandover(t *testing.T) {
 			check(t, <-sent)
 			check(t, <-sent)
 
-			_, _, err = links.Describe(cmd.Process)
+			_, _, _, err = links.Describe(cmd.Process)
 			if err == nil {
 				t.Error("the links were handed over twice")
 			}
@@ -406,7 +406,7 @@ func TestExportNeedsASocket(t *testing.T) {
 		t.Error("took a connection without a socket")
 	}
 
-	_, _, err = proxyinherit.Inherit(nil)
+	_, _, _, err = proxyinherit.Inherit(nil)
 	if err == nil {
 		t.Error("opened connections that nothing names")
 	}
