@@ -18,6 +18,7 @@ import (
 	"time"
 
 	server "go.tbhb.dev/afakt/internal/httpapi/workers"
+	"go.tbhb.dev/afakt/internal/modules/audit/audittest"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
@@ -422,7 +423,7 @@ func stored(t *testing.T) (*sdk.Client, string) {
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
 		Content: noContent{nil}, Project: project, Version: version,
-		Log: slog.New(slog.DiscardHandler),
+		Audit: new(audittest.Logger), Log: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test

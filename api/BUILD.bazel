@@ -137,6 +137,7 @@ go_library(
         "//api/common/v1:files",
         "//api/worker/v1:files",
         "//api/workers/v1:files",
+        "//api/workload/v1:files",
         "//api/workloads/v1:files",
     ],
     importpath = "go.tbhb.dev/afakt/api",
