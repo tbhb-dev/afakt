@@ -96,7 +96,7 @@ When the server creates a workload, it [saves whether the workspace has a reposi
 | [Hydration](#hydration) | The first instance starts with an empty folder. It doesn't clone or check out anything, and no image or commit goes to the guest |
 | [Workspace images](#workspace-images) | Nothing. afakt doesn't pick one, and never builds one from the files or from a clone in them |
 | [The setup script](#the-setup-script) | Nothing. afakt doesn't run a script that turned up in the files, also when a clone has an `.afakt/setup.sh`. The agent can run it, like any other program |
-| [Reading from the forge](trust.md#reading-from-the-forge) | Nothing to fetch for the workspace. The agent can clone public repositories over the [workload's own network](../workloads/network-egress.md). For a private one, the workload needs an entry of [`credentials`](../workloads/network-credentials.md#git) |
+| [Reading from the forge](trust.md#reading-from-the-forge) | Nothing to fetch for the workspace. The agent can clone public repositories over the [workload's own network](../workloads/network-egress.md). For a private one, the workload needs an entry of [`credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-volumes) |
 | [`git.run`](../workloads/vm-control-api.md#files-and-repository-operations) | [An error](../../../../../../requirements/server/no-git-without-repository.yaml), `no-repository`. It comes from the host, after a look at the record, and the guest doesn't see the call. Git in the container works as always |
 | [The patch](#the-patch) from a start commit, and commits as patches | Nothing. The [archive of the files](#the-archive-of-the-files) takes their place, and afakt doesn't make a commit from it |
 
@@ -120,7 +120,7 @@ A **workspace image** is one read-only ext4 file system with a checkout of the r
 ### The build
 
 1. The server queues a build for each new commit that afakt records on a branch of the repository, once for each CPU architecture of its workers (proposed). It ignores late or repeated notices.
-2. A [builder](../workloads/model.md) clones the repository through the [forge proxy](../workloads/network-credentials.md#git). It's a workload without an agent and without a home disk. For a private repository, its entry of `credentials` allows requests for as long as the instance has it.
+2. A [builder](../workloads/model.md) clones the repository. It's a workload without an agent and without a home disk. For a private repository, it has an entry of [`credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-volumes), and its workload proxy adds the token. The entry allows its requests for as long as the instance has it.
 3. Next, the builder runs the repository's setup script, `.afakt/setup.sh`, if there is one.
 4. With `workspace.export`, the guest prepares the image:
    1. First it removes the remote and the hooks, and resets `.git/config`.
@@ -161,7 +161,7 @@ A repository can have an executable `.afakt/setup.sh` at its root. It's for what
 - **It runs at a build.** It has to work when its own results are already there. Whether it runs again at a start from an older image is part of the design of [prebuilt workspaces](volume.md#prebuilt-workspaces-later).
 - **It may change only files that Git doesn't track.** The build checks that, and the report of a hydration says whether it held.
 - **It runs as the run user,** in `/workspace` (proposed). `AFAKT_SETUP_PHASE` is `build` in a builder, and `hydrate` otherwise (proposed).
-- **It has no forge credential.** Its network follows the rules of the workload.
+- **It doesn't get a real secret, but it can use every active entry** of the workload, also the one for a builder's clone. Its network follows the rules of the workload.
 - **At a hydration, the report gets the last 4 KiB of its output.** But first, that needs the design of [prebuilt workspaces](volume.md#prebuilt-workspaces-later), so until then an init container of the spec has to do such work.
 
 ## The toolchain of a build

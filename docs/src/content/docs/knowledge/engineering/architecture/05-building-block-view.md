@@ -6,7 +6,7 @@ generated:
     model: anthropic:claude-opus-5-6
     at: "2026-12-25T04:53:12Z"
 status: draft
-updated: "2026-12-30"
+updated: "2026-12-31"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
@@ -17,7 +17,7 @@ sidebar: {order: 5}
 
 ## Containers (level 1)
 
-Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores inside afakt. The diagrams on this page show the planned design. In the tables, (proposed) marks a part that nobody has built yet.
+Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores inside afakt. The diagrams on this page show the planned design. In the tables, (proposed) or (planned) marks a part that nobody has built yet.
 
 ![Containers](diagrams/structurizr-containers.svg)
 
@@ -31,10 +31,10 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 | --- | --- |
 | Command-line tool | `afakt` calls the API over a local socket, or through the ingress gateway (proposed). `afakt server start` and `afakt worker start` start their respective programs from the same directory. On `main`, `--local` commands start workloads directly. In the design, even workloads on the server's computer go through the API and a worker |
 | Web UI | (Proposed) The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
-| Server | `afakt-server` serves the API and accepts supervisor-server connections. It runs the LLM gateway and the secrets service, and never starts a worker. It takes the reports of named workers and what they say about their instances, and records a stop from the owner. Claims and refusals of reserved instances go to it too. With the database lock, it also takes back reservations without progress. The design also gives it worker-server connections over mutual Transport Layer Security (TLS), the web UI, the Model Context Protocol (MCP) gateway, session owners, the fault manager, and the telemetry collector (proposed). |
+| Server | `afakt-server` serves the API and accepts supervisor-server connections. It runs the LLM gateway and the secrets service, and never starts a worker. It takes the reports of named workers and what they say about their instances, and records a stop from the owner. Claims and refusals of reserved instances go to it too. With the database lock, it also takes back reservations without progress. The design also gives it worker-server connections over mutual Transport Layer Security (TLS), proxy-server connections, the web UI, the Model Context Protocol (MCP) gateway, session owners, the fault manager, and the telemetry collector (proposed). |
 | Worker | `afakt-worker` runs workloads on its host, whether an agent runs in one or not. It prepares disks and starts supervisors. A worker on the server's computer runs as its own program. The design also has it adopt running supervisors and enroll with the server (proposed). |
-| Workload supervisor | `afakt-workload` holds the VM and keys and makes every connection. It continues running during a worker restart, but a crash of a named worker ends its current agent run. It also parses the guest's data until the workload proxy exists. See [Workload supervision](workloads/supervision.md). |
-| Workload proxy | (Proposed) `afakt-workload-proxy` parses data from the guest. The supervisor copies its bytes to and from the outside. The proxy can't open files, sockets, or programs. See [Workload supervision](workloads/supervision.md). |
+| Workload supervisor | `afakt-workload` holds the VM and keys. In the design, it passes the guest's connection to the proxy. The values of the workload's [entries](../../rfcs/0009-credential-brokering/index.md) go from the server through it to the proxy, without a copy that stays. It also stores and sends the audit records. In the programs in use today, it reads the guest's data and makes every connection itself. The new tree on `main` has a proxy, `cmd/afakt-workload-proxy-next`. It continues running during a worker restart, but a crash of a named worker ends its current agent run. See [Workload supervision](workloads/supervision.md). |
+| Workload proxy | (Planned) `afakt-workload-proxy` reads the guest. It resolves and checks names before it connects to sites, and it adds the credentials of the entries. It has its own connection to the server, and later [tokens of its own](../../rfcs/0023-spiffe-identities/index.md#parties-and-identities). The first version has [no sandbox](../../rfcs/0019-workload-trust-boundary/steps.md#gaps), so a guest that takes over the proxy has the rights of the user's account. A later step refuses it files and programs. See [the processes](../../rfcs/0019-workload-trust-boundary/processes.md). |
 | Workload guest | An untrusted Linux microVM that has one container while the workload runs, or more by design (proposed). A workload without an instance has no VM, and [keeps its disks](workloads/storage.md#stored-copies). |
 | Watchdog | On the server's computer, `afakt-watchdog` can end a hung server once an hour. The service manager starts it again. Today, a person starts each check, and the restart works on a Mac. Nobody has built the rest of this row yet. If the server stays down or hangs again within the hour, the watchdog alarms the operator and attempts to start one Claude agent outside a workload. The agent runs under a dedicated user account with fixed commands, and shares the watchdog's restart limit. If the server runs but isn't ready, such as without its database, the fault manager directs recovery, and the watchdog only raises an alarm. Later, the watchdog could also start the agent at the server's request (proposed). The design proposes a watchdog for every computer with a worker. See [The watchdog](fdir/watchdog.md). |
 | Observer | (Proposed) On a separate computer, `afakt-observer` alarms the operator if the watchdog's signal stops. It has no access to the server's computer. It replies to each signal so the watchdog can also detect its absence. See [The observer](fdir/observer.md). |
@@ -72,15 +72,14 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | API server | REST under `/api/v1`. The design adds attach and exec streams and the event watch. It also has the server admit each operation with Cedar. Each one states its [audit records](audit/adding-an-action.md#statement-of-an-api-operation), and the package behind it writes them (proposed). |
 | Webhook receiver | Takes GitHub's webhooks on a port of its own and checks each signature. For a signed one, it publishes an external event. See [GitHub webhooks](github-webhooks/index.md). |
 | Session owner | (Proposed) The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
-| LLM gateway | Binds each request to its workload and logs it. The design binds it to a launch and stores a record (proposed). An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger (proposed). |
+| LLM gateway | Binds each request to its workload and logs it. The design binds it to the instance and looks up the launch if there is one. It stores a record too (proposed). An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile, or of the one in the spec of a workload without an agent, and forwards the request. It keeps the spend ledger (proposed). |
 | MCP gateway | (Proposed) Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides on every call, and writes it into [a table of its own](audit/actions.md#what-gets-in-and-what-doesnt). |
-| Connection endpoint | Accepts supervisor-server connections. The design adds worker-server connections over mutual TLS, and binds each stream to a running launch by its certificate and launch token (proposed). It also takes the supervisors' signed [audit records](audit/writing.md#from-a-supervisor-to-the-server), and answers with a signed receipt (proposed). |
-| Certificate authority | (Proposed) Issues and renews SPIFFE X.509 SVIDs. |
-| Secrets service | Creates, refreshes, and lends secrets. See [Secrets](secrets/index.md). |
+| Connection endpoint | Accepts supervisor-server connections. In the design, it also accepts connections from proxies, and from workers over mutual TLS. At first, both processes of a workload use the server's Unix socket, and the supervisor shows the worker's claim. Later, each shows a [token for one service](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#audiences), and the server checks that the instance is current and looks up its launch in its own records (planned). It also takes the supervisors' [audit records](audit/writing.md#from-a-supervisor-to-the-server) and acknowledges them (proposed). |
+| Certificate authority | (Planned) Issues and renews SPIFFE X.509 SVIDs, and short tokens for one service each. |
+| Secrets service | Creates, refreshes, and lends secrets. For a workload's entry, it checks the right and records the grant before it gives out a value (planned). Signing keys stay here, and it signs commits for workloads (planned). See [Secrets](secrets/index.md). |
 | Content service | Stores the inputs that the owner uploads and the output that workers send. It returns output to the owner, and a claimed instance's input to its worker. It keeps a record in the database for each object, and sweeps what nothing refers to. It's in `internal/app/workload/content`. |
 | Fault manager | (Proposed) Correlates fault reports and starts recovery. New work needs its permit. See [Fault management](fdir/index.md). |
 | Telemetry collector | Collects telemetry from commands, the web UI, workers, supervisors, and the server (proposed). See [Observability](observability/index.md). |
-| Forge proxy | Adds a token to the Git requests that an entry in the workload's `credentials` allows (proposed). See [Network credentials](workloads/network-credentials.md). |
 | Scheduler | (Proposed) Chooses the worker for each workload that waits, and reserves its room there. See [Workload scheduling](workloads/scheduling.md). |
 | Server workflows | (Proposed) The agent dispatcher, the [Workload workflow](workloads/workflows/workload/index.md), the session workflows, the outbox relay, alarm response, and scheduled sweeps. All run on the server's own Temporal worker. Today the server starts `AgentLauncher` on the queue of an `afakt-worker` |
 
@@ -105,8 +104,7 @@ A named worker has one slot, guarded by the gate in `internal/app/workload`. Its
 
 | Component | Responsibility |
 | --- | --- |
-| Workload control | Uses the control socket to manage the VM and proxy. It writes the logs, and holds the lease and quarantine flag (proposed). |
-| [Egress mediator](../../terms/egress-mediator.md) | Resolves names and checks them against the built-in deny list before applying Cedar policy (proposed). The supervisor dials an address it checked. |
+| Workload control | Uses the control socket to manage the VM and proxy. It passes the proxy its sockets, its keys, and the values of the entries. It also stores and sends the audit records. It writes the logs, and holds the lease and quarantine flag (proposed). |
 | macOS driver | Runs the VM with the Virtualization framework (`vz`). |
 | Linux driver | Runs the VM with `cloud-hypervisor` without root. |
 | Windows driver | (Proposed) Runs the VM with Host Compute Service (`hcs`) through a privileged VM service. Today, a driver for `hcs` exists that no program uses. |
@@ -117,7 +115,9 @@ A named worker has one slot, guarded by the gate in `internal/app/workload`. Its
 
 | Component | Responsibility |
 | --- | --- |
-| Guest endpoint | Ends the guest's Transport Layer Security (TLS) 1.3 session, and shows the certificate of that workload, which the guest checks. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
+| Guest endpoint | Ends the guest-proxy connection, which the guest dials. In Transport Layer Security (TLS) 1.3, the guest checks the proxy's certificate. Then the guest serves HTTP/2, and the proxy is the client, for egress, control, and tunnels. The guest [checks the workload's certificate](../../rfcs/0019-workload-trust-boundary/processes.md#needs-of-the-guests-http-api) and doesn't show one of its own. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
+| [Egress mediator](../../terms/egress-mediator.md) | (Planned) Resolves names and checks them against the built-in deny list before applying Cedar policy. Connects only to an address that it checked. Today the supervisor does this, without a policy. |
+| Credential entries | (Planned) Matches each request at a destination with a credential against the workload's [entries](../../rfcs/0009-credential-brokering/requests.md), and adds the value, which stays only in memory. A request that doesn't match goes on without it. |
 | Reconcile loop | (Proposed) Compares the workload specification with its containers and decides start order, restarts, probes, and completion. |
 | Proxy endpoints | The [model endpoint](../../terms/model-endpoint.md) receives connections to `llm.afakt.internal`. Separate endpoints (proposed) receive tool calls to `mcp.afakt.internal` and API calls to `api.afakt.internal`. They end the harness’s TLS. The model endpoint preserves the placeholder for the gateway to check, and the others remove guest credentials. The proxy passes requests to the server over the [proxy-server connection](../../terms/proxy-server-connection.md). |
 
@@ -134,7 +134,7 @@ A named worker has one slot, guarded by the gate in `internal/app/workload`. Its
 | Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code, Codex, or Antigravity, headless. |
 | `af` | The command for agents. Calls the REST API through `api.afakt.internal` without holding a credential (proposed). The server authenticates the launch, which also identifies its agent, and authorizes each request. |
 
-The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API can authenticate requests. It opens the MCP name only once the MCP gateway is available too. See [Workload identity](workloads/identity.md#who-may-use-a-workload) and [Internal names](workloads/network-egress.md#internal-names).
+The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API can authenticate requests. After that, the API name opens only for a workload with an [`afaktAPI` entry](../../rfcs/0023-spiffe-identities/tokens-and-routes.md#a-program-in-the-workload). It opens the MCP name only once the MCP gateway is available too. See [Workload identity](workloads/identity.md#who-may-use-a-workload) and [Internal names](workloads/network-egress.md#internal-names).
 
 ## Packages (level 3)
 

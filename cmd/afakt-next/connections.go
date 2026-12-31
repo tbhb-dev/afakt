@@ -6,7 +6,6 @@ package main
 import (
 	"fmt"
 	"net"
-	"os"
 
 	"github.com/spf13/pflag"
 
@@ -39,7 +38,7 @@ func connections(process cli.Process, flags *pflag.FlagSet) func() (*sdk.Client,
 // sameUser refuses a socket whose process runs as another user, because a request can hold
 // a secret.
 func sameUser(conn *net.UnixConn) error {
-	return sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
+	return sockets.CheckPeer(conn)
 }
 
 // invocation returns the start of a command line that runs this program against the same

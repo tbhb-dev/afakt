@@ -111,7 +111,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 
 | Part | Who sets it | Contents |
 | --- | --- | --- |
-| `id` | The worker, at its first start | Stays the same through restarts and a change of the name. It's in the worker's own folder, beside the workloads |
+| `id` | The server, at the [join](../../../rfcs/0023-spiffe-identities/joining.md) | Stays the same through restarts and a change of the name. It's in the worker's own folder, beside the workloads |
 | `labels` | The worker sets `os`, `architecture`, and `hypervisor`. A person adds others on the server, and can't change those three | What `workerSelector` compares with |
 | `spec` | A person | `unschedulable` stops new workloads on this worker, and leaves the running ones alone |
 | `status.capacity` | The worker | What the host has. `workloads` is the largest number at a time, like `pods` of a node |
@@ -123,7 +123,7 @@ On `main`, the condition values are still `true`, `false`, and `unknown`.
 
 ### Reports
 
-**The first report registers the worker.** Each report includes the worker's part of the object and an entry for each instance from preparation until the server confirms its end. Within 10 seconds the server answers, and the worker sends another report. After a failed request, it waits 10 seconds to retry.
+**A [join](../../../rfcs/0023-spiffe-identities/joining.md) creates the worker, and not its first report.** Because the join doesn't exist on `main` yet, a worker there makes its own ID, its first report registers it, and after a removal it does both again by itself. Each report includes the worker's part of the object and an entry for each instance from preparation until the server confirms its end. Within 10 seconds the server answers, and the worker sends another report. After a failed request, it waits 10 seconds to retry.
 
 - **Reports have an order.** Each has a number for the current run of the worker's program, which goes up at every start, and a number within that run. The server ignores a report that's older than the last one it took.
 - **A worker only gets work with the server's own version.** With another one, `Ready` is `False` with the reason `VersionMismatch`. After an update of the server, new instances wait until a worker has the update too. Running workloads go on.
@@ -168,7 +168,7 @@ Except for `remove`, these are the words of `kubectl`.
 
 **`remove` is for a host that doesn't come back.** If the server still has workloads on it, the command only lists them and ends with an error. That includes finished ones, because their disks are there. With `--force`, it goes on: each instance there that hasn't ended becomes [`Lost`](lifecycle.md#lost), and its room is free. [Crashes](instances.md#crashes) says what becomes of the workloads. The server keeps the worker's ID as removed, and the name is free again.
 
-If the host comes back, the first answer tells it that somebody removed it and names the old instances on `stops`. The worker destroys those virtual machines and keeps their disks. After that, it makes itself a new ID and registers as a new worker, without its cordon and the labels that people had given it. A name can't belong to two workers at once. The server refuses a report with a name in use, both from a new worker and from a registered one that wants to change its name.
+If the host comes back, its worker gets 403 with `WorkerRemoved`. The worker then ends its virtual machines and keeps their disks. It needs a new token to [join again](../../../rfcs/0023-spiffe-identities/joining.md#after-a-join), and gets a new ID, without its cordon and the labels that people had given it. A name can't belong to two workers at once. The server refuses a join with a name in use, and also a report that renames a worker to such a name.
 
 ## A spec that fits nowhere
 
@@ -241,8 +241,8 @@ An instance that doesn't fit now stays on the list with the reason. The pass goe
 1. The report answer gives the worker the reservation number.
 2. To prepare, the worker gets the workload ID as `workloadID` from `GET /v1/starts/{id}/preparation` (the route name on `main`) on `link.sock`. While checking disk space and downloading missing images, the worker reports progress with the phase `preparing`. Each preparation step gets three tries. After the last failure, the worker [refuses the reservation](#a-worker-that-cant-take-a-workload) with the reason.
 3. Before sending the claim, the worker writes its intent to disk, including the instance ID and reservation number. It includes that number in `POST /v1/starts/{id}/claim` (on `main`) and retries every 10 seconds until the server answers. On retry the server returns its original receipt.
-4. Before starting the supervisor, the worker stores the receipt with the deadline and container `command`. If the spec uses an LLM profile, the receipt also includes `llmProfile`. After claiming, the worker fetches any standard input from `GET /v1/workload-instances/{id}/input` and checks its size and digest. It boots only with the whole input, and keeps it until the virtual machine is gone. An input that's gone or damaged ends the instance with `InputUnavailable`.
-5. The supervisor boots the virtual machine, and the command runs as PID 1 of its container. To get credentials, the supervisor sends the instance ID and claim to the server. Only the supervisor gets those credentials.
+4. Before starting the supervisor, the worker stores the receipt with the deadline and container `command`. If the spec uses an LLM profile, the receipt also includes `llmProfile`. After claiming, the worker fetches any standard input from `GET /v1/workload-instances/{id}/input` and checks its size and digest. It boots only with the whole input, and keeps it until the virtual machine is gone. An input that's gone or damaged ends the instance with `InputUnavailable`. It gives the supervisor the claim, with the worker's ID and run.
+5. The supervisor boots the virtual machine. To get the values of the workload's [`credentials`](../../../rfcs/0009-credential-brokering/rules.md), it sends the instance ID and the claim to `/v1/starts/{id}/credentials` (the route name on `main`). It passes each value to the [workload proxy](supervision.md) without keeping a copy, and none goes to the worker. Containers start only after the proxy has every value, and the start fails if the values don't arrive. After that, the command runs as PID 1 of its container. A [later step](../../../rfcs/0023-spiffe-identities/changes-and-plan.md#steps) replaces the claim in this request with a token of the workload.
 
 **A worker that restarts before the boot keeps its reservation.** It gets the input again if it needs it, and the supervisor sends the worker's new run. The server gives the credentials to that run, and refuses an earlier one and a stopped instance.
 
@@ -400,7 +400,7 @@ On a computer that somebody also works on, the number can stay at 1 until step 6
 - **The Workload workflow fails.** Its replacement follows the same workload, and the caller still gets the result of the same instance.
 - **An unreachable workload that a person ends:** after its return, the worker destroys only this virtual machine and deletes its disks. Its ID and labels are still the same.
 - **A worker with another version than the server** doesn't get a workload, and gets one after its update.
-- **A removed worker comes back** while its virtual machine still runs: the worker destroys the machine but keeps its disks, and registers anew.
+- **A removed worker comes back** while its virtual machine still runs: the worker destroys the machine but keeps its disks, and needs a new token to join again.
 - **A second scheduler on the same database:** the same room never goes to two workloads, and no workload goes to two workers.
 - **A restart of the worker** at each point between the claim and the end: the main process starts at most once, and its outcome arrives. Its room is free afterwards.
 - **A restart of the server** while workloads wait: they start in the same order as without it.

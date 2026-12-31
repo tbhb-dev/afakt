@@ -66,7 +66,7 @@ Before it listens, the server tries to connect to the socket, for at most one se
 
 It never deletes a normal file or a symbolic link.
 
-On Windows, the server doesn't check the file, and exits.
+On Windows, the server doesn't check the file, and exits. `afakt-server-next` does replace a socket there that a killed server left, if its folder has the access list that afakt sets.
 
 ### What to do
 

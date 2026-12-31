@@ -14,17 +14,13 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
-	"time"
 )
 
-// Tells the errortype analyzer that syscall.Errno is compared by value.
-var _ error = syscall.Errno(0)
-
 const (
-	unixNetwork  = "unix"
-	socketMode   = 0o600
-	folderMode   = 0o700
-	probeTimeout = time.Second
+	socketMode = 0o600
+	folderMode = 0o700
+	// What ErrKept says that afakt deletes.
+	deletable = "yours, in a folder of yours with mode 0700"
 )
 
 // A refused connection shows that nobody has the socket open, on Linux and macOS.
@@ -42,7 +38,9 @@ func owned(info fs.FileInfo) bool {
 func listenOwned(
 	ctx context.Context, path string, owned func(fs.FileInfo) bool,
 ) (net.Listener, error) {
-	err := clearPath(ctx, path, owned)
+	err := clearPath(ctx, path, syscall.ECONNREFUSED, func(refused fs.FileInfo) error {
+		return remove(path, refused, owned)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -72,39 +70,6 @@ func secure(listener net.Listener, path string) error {
 	return nil
 }
 
-//nolint:forbidigo // The dial is local, and probeTimeout limits it.
-func clearPath(ctx context.Context, path string, owned func(fs.FileInfo) bool) error {
-	found, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-
-	if err != nil {
-		return fmt.Errorf("inspect the socket: %w", err)
-	}
-
-	// Linux also refuses a connection to a normal file, so check the type first.
-	if found.Mode().Type() != fs.ModeSocket {
-		return ErrNotSocket
-	}
-
-	dialer := net.Dialer{Timeout: probeTimeout} //nolint:exhaustruct_v5 // Defaults fit a probe.
-
-	conn, err := dialer.DialContext(ctx, unixNetwork, path)
-	if err == nil {
-		_ = conn.Close()
-
-		return ErrInUse
-	}
-
-	// Any other error, such as a timeout, doesn't show that the program is gone.
-	if !errors.Is(err, syscall.ECONNREFUSED) {
-		return fmt.Errorf("check if a program answers: %w", err)
-	}
-
-	return remove(path, found, owned)
-}
-
 // remove deletes the refused socket only where no other user can have put something
 // else in its place.
 func remove(path string, refused fs.FileInfo, owned func(fs.FileInfo) bool) error {
@@ -116,10 +81,7 @@ func remove(path string, refused fs.FileInfo, owned func(fs.FileInfo) bool) erro
 	}
 
 	private := folder.IsDir() && folder.Mode().Perm() == folderMode && owned(folder)
-	// A new file can get the inode of a deleted one, but not its time.
-	same := os.SameFile(refused, current) && refused.ModTime().Equal(current.ModTime())
-
-	if !private || !same || !owned(current) {
+	if !private || !unchanged(refused, current) || !owned(current) {
 		return ErrKept
 	}
 
