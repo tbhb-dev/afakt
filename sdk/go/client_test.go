@@ -61,13 +61,19 @@ func refuse(*net.UnixConn) error { return errRefused }
 
 // shortFolder is for a socket, whose path has a limit that the one of t.TempDir passes under Bazel.
 func shortFolder() (string, error) {
+	// On Windows, /tmp has no drive, and a socket's path has to be absolute.
+	tmp, err := filepath.Abs("/tmp")
+	if err != nil {
+		return "", fmt.Errorf("make /tmp absolute: %w", err)
+	}
+
 	// Windows has no /tmp until something makes one.
-	err := os.MkdirAll("/tmp", 0o700)
+	err = os.MkdirAll(tmp, 0o700)
 	if err != nil {
 		return "", fmt.Errorf("make /tmp: %w", err)
 	}
 
-	return os.MkdirTemp("/tmp", "sdk")
+	return os.MkdirTemp(tmp, "sdk")
 }
 
 // send does one request with a client of config, and returns the answer's body. A
