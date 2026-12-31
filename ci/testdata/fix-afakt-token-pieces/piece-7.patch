@@ -1,0 +1,348 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "tbhb.dev Agent" <agent@tonyburns.net>
+Date: Thu, 31 Dec 2026 19:00:16 +0000
+Subject: [PATCH] fix(workloads): use the shared retries to ask for a
+ supervisor's token
+
+The loop that asks the server for the token had no limit on its tries,
+and its waits had no random part. retry.Retry now limits the tries and
+the time of the boot, and names every failed try that another one may
+get past as credential-delivery-breaks. The faults go into the launch's
+log. An answer that forbids the boot, a reason to end, and a stop of the
+worker still end the wait as before.
+
+Issue: tbhb-dev/afakt#3119
+---
+ internal/modules/workloads/faults/faults.go   |   6 +
+ .../modules/workloads/faults/faults_test.go   |   5 +-
+ .../internal/adapters/vmprovider/BUILD.bazel  |   2 +
+ .../internal/adapters/vmprovider/access.go    |  60 ++++----
+ .../vmprovider/access_retry_internal_test.go  | 137 ++++++++++++++++++
+ .../adapters/vmprovider/managedboot.go        |  12 +-
+ 6 files changed, 186 insertions(+), 36 deletions(-)
+ create mode 100644 internal/modules/workloads/internal/adapters/vmprovider/access_retry_internal_test.go
+
+diff --git a/internal/modules/workloads/faults/faults.go b/internal/modules/workloads/faults/faults.go
+index afb0d5e1e..d6301e16b 100644
+--- a/internal/modules/workloads/faults/faults.go
++++ b/internal/modules/workloads/faults/faults.go
+@@ -6,6 +6,11 @@ package faults
+ 
+ import "go.tbhb.dev/afakt/internal/modules/faults"
+ 
++// CredentialDeliveryBreaks is a workload's credentials that don't arrive.
++func CredentialDeliveryBreaks() faults.FailureMode {
++	return faults.NewFailureMode("credential-delivery-breaks")
++}
++
+ // CachedImageDamaged is a cached part of an image that doesn't match its digest.
+ func CachedImageDamaged() faults.FailureMode { return faults.NewFailureMode("cached-image-damaged") }
+ 
+@@ -21,6 +26,7 @@ func ImageRegistryUnreachable() faults.FailureMode {
+ func All() []faults.FailureMode {
+ 	return []faults.FailureMode{
+ 		CachedImageDamaged(),
++		CredentialDeliveryBreaks(),
+ 		ImageDownloadSlow(),
+ 		ImageRegistryUnreachable(),
+ 	}
+diff --git a/internal/modules/workloads/faults/faults_test.go b/internal/modules/workloads/faults/faults_test.go
+index 22dd6d34b..836df1f80 100644
+--- a/internal/modules/workloads/faults/faults_test.go
++++ b/internal/modules/workloads/faults/faults_test.go
+@@ -21,7 +21,10 @@ func TestAll(t *testing.T) {
+ 		names = append(names, fault.String())
+ 	}
+ 
+-	want := []string{"cached-image-damaged", "image-download-slow", "image-registry-unreachable"}
++	want := []string{
++		"cached-image-damaged", "credential-delivery-breaks", "image-download-slow",
++		"image-registry-unreachable",
++	}
+ 	if !slices.Equal(names, want) {
+ 		t.Errorf("faults %q, want %q", names, want)
+ 	}
+diff --git a/internal/modules/workloads/internal/adapters/vmprovider/BUILD.bazel b/internal/modules/workloads/internal/adapters/vmprovider/BUILD.bazel
+index 7b8746cdd..5167a811d 100644
+--- a/internal/modules/workloads/internal/adapters/vmprovider/BUILD.bazel
++++ b/internal/modules/workloads/internal/adapters/vmprovider/BUILD.bazel
+@@ -42,6 +42,7 @@ go_library(
+         "//api/guest/v1",
+         "//internal/modules/faults",
+         "//internal/modules/workloads",
++        "//internal/modules/workloads/faults",
+         "//internal/modules/workloads/internal/adapters/bootfiles",
+         "//internal/modules/workloads/internal/adapters/control",
+         "//internal/modules/workloads/internal/adapters/cow",
+@@ -67,6 +68,7 @@ go_library(
+ go_test(
+     name = "vmprovider_test",
+     srcs = [
++        "access_retry_internal_test.go",
+         "disks_test.go",
+         "images_internal_test.go",
+         "input_internal_test.go",
+diff --git a/internal/modules/workloads/internal/adapters/vmprovider/access.go b/internal/modules/workloads/internal/adapters/vmprovider/access.go
+index 7f0f8f58d..d5562c7f8 100644
+--- a/internal/modules/workloads/internal/adapters/vmprovider/access.go
++++ b/internal/modules/workloads/internal/adapters/vmprovider/access.go
+@@ -11,17 +11,17 @@ import (
+ 	"context"
+ 	"errors"
+ 	"fmt"
+-	"time"
+ 
++	"go.tbhb.dev/afakt/internal/modules/faults"
+ 	"go.tbhb.dev/afakt/internal/modules/workloads"
++	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
+ 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
++	"go.tbhb.dev/afakt/internal/platform/retry"
+ )
+ 
+-const (
+-	// The first wait after a try for a token that failed. Each one that follows is
+-	// twice as long, up to the longest.
+-	firstPause, longestPause = time.Second, 8 * time.Second
+-)
++// More tries than fit into the time for a boot, even with the shortest waits, so that
++// the time ends them and not their number.
++const accessTries = 40
+ 
+ var errNoAccess = errors.New("the server gave no token for the supervisor in the time of the boot")
+ 
+@@ -37,39 +37,41 @@ type Reissue func(ctx context.Context) (handover.Access, error)
+ // that has one.
+ func (p Provider) access(
+ 	ctx context.Context, instance workloads.Folder, claim claimed, reissue Reissue,
++	reporter faults.Reporter,
+ ) (handover.Access, error) {
+-	var none handover.Access
++	var none, given handover.Access
+ 
+-	until := time.Now().Add(cmp.Or(p.launch, launchLimit))
++	away := workloadfaults.CredentialDeliveryBreaks()
++	limits := retry.Options{
++		Operation: "vmprovider.reissue", Subject: instance.InstanceID,
++		Limit: cmp.Or(p.launch, launchLimit), Tries: accessTries,
++		Again: []faults.FailureMode{away}, Reporter: reporter,
++	}
+ 
+-	for pause := firstPause; ; pause = min(pause+pause, longestPause) {
++	err := retry.Retry(ctx, limits, func(ctx context.Context) error {
+ 		err := p.lastCheck(instance, claim)
+ 		if err != nil {
+-			return none, err
++			return err
+ 		}
+ 
+-		try, cancel := context.WithDeadline(ctx, until)
+-		given, err := reissue(try)
+-
+-		cancel()
+-
+-		switch {
+-		case err == nil:
+-			return given, p.lastCheck(instance, claim)
+-		case ctx.Err() != nil:
+-			return none, errors.Join(context.Cause(ctx))
+-		case mustNotBoot(err):
+-			return none, fmt.Errorf("%w: %w", errNotDue, err)
+-		case !time.Now().Add(pause).Before(until):
+-			return none, fmt.Errorf("%w: %w", errNoAccess, err)
++		given, err = reissue(ctx)
++		if mustNotBoot(err) {
++			return fmt.Errorf("%w: %w", errNotDue, err)
+ 		}
+ 
+-		select {
+-		case <-ctx.Done():
+-			return none, errors.Join(context.Cause(ctx))
+-		case <-time.After(pause):
+-		}
++		return faults.Wrap(away, instance.InstanceID, err)
++	})
++
++	switch fault, _ := faults.Of(err); {
++	case err == nil:
++		return given, p.lastCheck(instance, claim)
++	case ctx.Err() != nil:
++		return none, errors.Join(context.Cause(ctx))
++	case fault == away:
++		err = fmt.Errorf("%w: %w", errNoAccess, err)
+ 	}
++
++	return none, err
+ }
+ 
+ // mustNotBoot says whether an answer to [Reissue] forbids the boot. The worker's next
+diff --git a/internal/modules/workloads/internal/adapters/vmprovider/access_retry_internal_test.go b/internal/modules/workloads/internal/adapters/vmprovider/access_retry_internal_test.go
+new file mode 100644
+index 000000000..c4cafa759
+--- /dev/null
++++ b/internal/modules/workloads/internal/adapters/vmprovider/access_retry_internal_test.go
+@@ -0,0 +1,137 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright Tony Burns
++
++package vmprovider
++
++import (
++	"context"
++	"errors"
++	"os"
++	"path/filepath"
++	"testing"
++	"testing/synctest"
++	"time"
++
++	"go.tbhb.dev/afakt/internal/modules/faults"
++	"go.tbhb.dev/afakt/internal/modules/workloads"
++	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
++)
++
++var errServerAway, errWorkerEnds = errors.New("the server is away"), errors.New("the worker ends")
++
++// asked asks for a token in a boot of ten seconds. answer gets the number of the try.
++// A minute after the end, it counts the tries, so that a late one shows.
++func asked(
++	ctx context.Context, dir string, answer func(context.Context, int) error,
++) (handover.Access, int, time.Duration, error) {
++	var (
++		provider Provider
++		instance workloads.Folder
++		claim    claimed
++		access   handover.Access
++		tries    int
++	)
++
++	provider.launch, instance.Dir, access.Origin = 10*time.Second, dir, "server"
++	start := time.Now()
++	given, err := provider.access(ctx, instance, claim,
++		func(ctx context.Context) (handover.Access, error) {
++			tries++
++
++			return access, answer(ctx, tries)
++		}, nil)
++	took := time.Since(start)
++
++	time.Sleep(time.Minute)
++
++	return given, tries, took, err
++}
++
++func TestAccessAfterServerAway(t *testing.T) {
++	t.Parallel()
++	synctest.Test(t, func(t *testing.T) {
++		answers := []error{errServerAway, errServerAway, nil}
++
++		given, tries, _, err := asked(t.Context(), t.TempDir(),
++			func(_ context.Context, try int) error { return answers[min(try, len(answers))-1] })
++		if err != nil || tries != 3 || given.Origin != "server" {
++			t.Errorf("%d tries gave %q and %v, want the third to work", tries, given.Origin, err)
++		}
++	})
++}
++
++func TestAccessEndsWithBootTime(t *testing.T) {
++	t.Parallel()
++
++	for name, answer := range map[string]func(context.Context, int) error{
++		"away": func(context.Context, int) error { return errServerAway },
++		"silent": func(ctx context.Context, _ int) error {
++			<-ctx.Done()
++
++			return context.Cause(ctx)
++		},
++	} {
++		t.Run(name, func(t *testing.T) {
++			t.Parallel()
++			synctest.Test(t, func(t *testing.T) {
++				_, _, took, err := asked(t.Context(), t.TempDir(), answer)
++
++				fault, _ := faults.Of(err)
++				if !errors.Is(err, errNoAccess) || fault.String() != "credential-delivery-breaks" ||
++					took != 10*time.Second {
++					t.Errorf("ended after %v with %v, want no token after 10s", took, err)
++				}
++			})
++		})
++	}
++}
++
++// An answer that forbids the boot ends it at once. So does a reason to end that
++// arrives during a try, whether the server then answers or not.
++func TestAccessEndsAtOnce(t *testing.T) {
++	t.Parallel()
++
++	for name, test := range map[string]struct {
++		answer error
++		record string // What the worker records during the try. instanceRecord is no reason to end.
++	}{
++		"refused":         {workloads.RefusalError{Answer: "NotFound"}, instanceRecord},
++		"ended":           {workloads.ErrInstanceEnded, instanceRecord},
++		"superseded":      {workloads.ErrRunSuperseded, instanceRecord},
++		"removed":         {workloads.ErrRemoved, instanceRecord},
++		"reason, answer":  {nil, causeRecord},
++		"reason, no word": {errServerAway, causeRecord},
++	} {
++		t.Run(name, func(t *testing.T) {
++			t.Parallel()
++			synctest.Test(t, func(t *testing.T) {
++				dir := t.TempDir()
++
++				_, tries, took, err := asked(t.Context(), dir, func(context.Context, int) error {
++					written := os.WriteFile(filepath.Join(dir, test.record), nil, 0o600)
++
++					return errors.Join(written, test.answer)
++				})
++				// A reason that comes with no answer is found before the next try, after one wait.
++				if !errors.Is(err, errNotDue) || tries != 1 || took > time.Second {
++					t.Errorf("%d tries over %v ended with %v, want one try", tries, took, err)
++				}
++			})
++		})
++	}
++}
++
++func TestAccessStopDuringWait(t *testing.T) {
++	t.Parallel()
++	synctest.Test(t, func(t *testing.T) {
++		ctx, stop := context.WithCancelCause(t.Context())
++
++		time.AfterFunc(3*time.Second, func() { stop(errWorkerEnds) })
++
++		_, _, took, err := asked(ctx, t.TempDir(),
++			func(context.Context, int) error { return errServerAway })
++		if !errors.Is(err, errWorkerEnds) || took != 3*time.Second {
++			t.Errorf("ended after %v with %v, want the stop after 3s", took, err)
++		}
++	})
++}
+diff --git a/internal/modules/workloads/internal/adapters/vmprovider/managedboot.go b/internal/modules/workloads/internal/adapters/vmprovider/managedboot.go
+index d4001ad9b..2324bb56f 100644
+--- a/internal/modules/workloads/internal/adapters/vmprovider/managedboot.go
++++ b/internal/modules/workloads/internal/adapters/vmprovider/managedboot.go
+@@ -264,17 +264,17 @@ func (p Provider) launchInstance(
+ 	client := Client{Remove: false}
+ 	p.client, p.life = &client, life
+ 
+-	if p.reissue != nil {
+-		p.vouch = func(ctx context.Context) (handover.Access, error) {
+-			return p.access(ctx, instance, ready.claim, p.reissue)
+-		}
+-	}
+-
+ 	handle := new(guest)
+ 	handle.dir, handle.done = instance.Dir, make(chan struct{})
+ 	handle.logPath, handle.failedLog = p.supervisorLog(instance.Dir), p.failedLog(instance.Dir)
+ 	handle.managed, handle.life = true, lifeEnd
+ 
++	if p.reissue != nil {
++		p.vouch = func(ctx context.Context) (handover.Access, error) {
++			return p.access(ctx, instance, ready.claim, p.reissue, launchLog{handle})
++		}
++	}
++
+ 	err = p.startLocked(ctx, handle, lock, p.plan(handle, spec, ready.claim.LLMProfile))
+ 	if err != nil {
+ 		return errors.Join(err, lifeEnd.Close())
