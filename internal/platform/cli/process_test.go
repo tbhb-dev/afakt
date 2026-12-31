@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/shell"
 )
 
 // environment returns a process that has only these variables.
@@ -48,20 +47,5 @@ func TestGetenvUnset(t *testing.T) {
 
 	if got := environment(nil).Getenv("HOME"); got != "" {
 		t.Errorf("Getenv of an unset variable = %q", got)
-	}
-}
-
-// A printed command is written for the system's shell.
-func TestShellWordAndProgram(t *testing.T) {
-	t.Parallel()
-
-	const path = "/a folder/afakt-next"
-
-	if got, want := cli.ShellWord(path), shell.Word(path); got != want {
-		t.Errorf("word: got %s, want %s", got, want)
-	}
-
-	if got, want := cli.ShellProgram(path), shell.Program(path); got != want {
-		t.Errorf("program: got %s, want %s", got, want)
 	}
 }

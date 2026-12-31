@@ -6,8 +6,6 @@ package cli
 import (
 	"io"
 	"os"
-
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/shell"
 )
 
 // Process is what a program gets from the system that runs it. A program's main passes
@@ -41,12 +39,3 @@ func (p Process) Getenv(key string) string {
 
 	return value
 }
-
-// ShellWord writes word so that the system's shell reads it back as one word, for a
-// command that a person pastes. That's a POSIX shell on Linux and macOS, and PowerShell
-// on Windows.
-func ShellWord(word string) string { return shell.Word(word) }
-
-// ShellProgram writes the name or path of a program as the first word of such a command.
-// PowerShell reads a quoted word there as a string, so the call operator goes before it.
-func ShellProgram(program string) string { return shell.Program(program) }

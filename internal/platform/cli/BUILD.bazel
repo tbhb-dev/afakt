@@ -22,7 +22,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/platform/errs",
-        "//internal/platform/osdrivers/shell",
         "//vendor/github.com/spf13/cobra",
         "//vendor/golang.org/x/term",
     ],
@@ -45,7 +44,6 @@ go_test(
     deps = [
         ":cli",
         "//internal/platform/errs",
-        "//internal/platform/osdrivers/shell",
         "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",
     ],
