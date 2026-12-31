@@ -10,13 +10,19 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
-const madeUp = "a-made-up-value"
+const (
+	madeUp        = "a-made-up-value"
+	childVariable = "AFAKT_PROXY_TEST_CHILD"
+)
 
 func started(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
@@ -75,14 +81,56 @@ func TestWrongFlag(t *testing.T) {
 func TestStartFails(t *testing.T) {
 	t.Parallel()
 
-	for stdin, want := range map[string]string{
-		"not a document": "the handover isn't a valid document",
-		handover(t):      "the guest's connection",
-	} {
-		status, out, errs := started(t, stdin)
-		if status != 1 || out != "" || !strings.Contains(errs, want) ||
-			strings.Contains(errs, madeUp) {
-			t.Errorf("want %q, got %d, %q and %q", want, status, out, errs)
-		}
+	status, out, errs := started(t, "not a document")
+	if status != 1 || out != "" || !strings.Contains(errs, "the handover isn't a valid document") {
+		t.Errorf("got %d, %q and %q", status, out, errs)
+	}
+}
+
+// The proxy takes the descriptors that the supervisor left, and closes them. In a test's own
+// process, another file can have such a number, so the start without a guest runs in a process
+// of its own, where the guest's descriptor is the null device. Windows has no such number.
+func TestStartWithoutGuest(t *testing.T) {
+	t.Parallel()
+
+	if os.Getenv(childVariable) == "" && runtime.GOOS != "windows" {
+		runAsChild(t)
+
+		return
+	}
+
+	status, out, errs := started(t, handover(t))
+	if status != 1 || out != "" || !strings.Contains(errs, "the guest's connection") ||
+		strings.Contains(errs, madeUp) {
+		t.Errorf("got %d, %q and %q", status, out, errs)
+	}
+}
+
+// runAsChild runs the test again in a process whose first descriptor after the standard ones
+// is the null device.
+func runAsChild(t *testing.T) {
+	t.Helper()
+
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = null.Close() }()
+
+	var out bytes.Buffer
+
+	// Not exec.Command, which the linter refuses for a path in a variable.
+	cmd := new(exec.Cmd)
+	cmd.Path = os.Args[0]
+	cmd.Args = []string{os.Args[0], "-test.run=^" + t.Name() + "$", "-test.v"}
+
+	cmd.Env = append(os.Environ(), childVariable+"=1")
+	cmd.ExtraFiles = []*os.File{null}
+	cmd.Stdout, cmd.Stderr = &out, &out
+
+	err = cmd.Run()
+	if err != nil || !strings.Contains(out.String(), "--- PASS: "+t.Name()) {
+		t.Fatalf("the child: %v\n%s", err, out.String())
 	}
 }
