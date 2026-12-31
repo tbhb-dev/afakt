@@ -21,6 +21,8 @@ const (
 	testWorker = "worker_x"
 	notStarted = "workload-not-started"
 	timeLimit  = "time-limit"
+	answered   = "done"
+	failedRun  = "harness-failed"
 )
 
 var errBusy = errors.New("the database is busy")
@@ -120,7 +122,7 @@ func TestConcludeUnfinished(t *testing.T) {
 		false: agents.Succeeded, true: agents.Failed,
 	} {
 		got := domain.Conclude(record(), instance, domain.Report{
-			Stdout: "done", Stderr: "", Truncated: false, Unfinished: unfinished,
+			Stdout: answered, Stderr: "", Truncated: false, Unfinished: unfinished,
 		}, false)
 		if got.Outcome != want {
 			t.Errorf("unfinished %t: %+v", unfinished, got)
@@ -143,6 +145,54 @@ func TestConcludeBlankAnswer(t *testing.T) {
 		}, false)
 		if got.Outcome != agents.Failed || got.Reason != "answer-missing" {
 			t.Errorf("%q: %+v", answer, got)
+		}
+	}
+}
+
+// A run whose standard output didn't all reach the server has failed.
+func TestConcludeOutputMissing(t *testing.T) {
+	t.Parallel()
+
+	var never time.Time
+
+	instance := instanceAt(workloads.InstanceEnded, created(), never)
+	instance.ExitCode = new(0)
+
+	got := domain.Conclude(record(), instance, domain.Report{
+		Stdout: answered, Stderr: "", Truncated: false, Unfinished: false,
+	}, true)
+	if got.Outcome != agents.Failed || got.Reason != "output-missing" {
+		t.Errorf("%+v", got)
+	}
+}
+
+// An exit status of 0 doesn't help a run whose answer is too long, whose workload isn't
+// gone, or whose harness failed.
+func TestConcludeFailedStatus(t *testing.T) {
+	t.Parallel()
+
+	var never time.Time
+
+	ended, open := workloads.InstanceEnded, workloads.InstanceClaimed
+
+	for _, test := range []struct {
+		state     workloads.InstanceState
+		code      int
+		truncated bool
+		reason    string
+	}{
+		{ended, 0, true, "output-too-large"},
+		{open, 0, false, "workload-not-removed"},
+		{ended, 1, false, failedRun},
+	} {
+		instance := instanceAt(test.state, created(), never)
+		instance.ExitCode = &test.code
+
+		got := domain.Conclude(record(), instance, domain.Report{
+			Stdout: answered, Stderr: "", Truncated: test.truncated, Unfinished: false,
+		}, false)
+		if got.Outcome != agents.Failed || got.Reason != test.reason {
+			t.Errorf("%s: %+v", test.reason, got)
 		}
 	}
 }
@@ -180,11 +230,11 @@ func TestConcludeStatus(t *testing.T) {
 		case !ended:
 			outcome, reason = agents.Failed, "workload-not-removed"
 		case code != 0:
-			outcome, reason = agents.Failed, "harness-failed"
+			outcome, reason = agents.Failed, failedRun
 		case missing:
 			outcome, reason = agents.Failed, "output-missing"
 		case unfinished:
-			outcome, reason = agents.Failed, "harness-failed"
+			outcome, reason = agents.Failed, failedRun
 		case strings.TrimSpace(answer) == "":
 			outcome, reason = agents.Failed, "answer-missing"
 		}
