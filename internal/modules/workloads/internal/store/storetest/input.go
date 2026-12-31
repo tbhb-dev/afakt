@@ -29,11 +29,20 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 	request := createRequest("with-input")
 	request.Spec.Containers[0].StdinContent = &ref
 
+	// Other checks leave rows that can't be read, and a create reads every worker first.
+	// So they're out of the way until it's done.
+	const aside = "'2026-01-01T00:00:00.000000Z'"
+
+	_, err := fixture.database.ExecContext(ctx,
+		"UPDATE workers SET removed_at="+aside+" WHERE removed_at IS NULL")
+	must(t, err)
+
 	created, err := fixture.records.reports.CreateWorkload(ctx, request)
-	if created.WorkloadID == "" {
-		// The offer to a worker can fail on rows of other checks, after the creation.
-		t.Fatal(err)
-	}
+	must(t, err)
+
+	_, err = fixture.database.ExecContext(ctx,
+		"UPDATE workers SET removed_at=NULL WHERE removed_at="+aside)
+	must(t, err)
 
 	member := life.worker(t)
 	life.reserve(ctx, t, created.InstanceID, member, claimNumber)

@@ -73,7 +73,7 @@ func (s Supervisor) Supervise(
 		}
 
 		if booted.proxy != nil {
-			<-booted.proxy.done
+			err = booted.proxy.why(err)
 			_ = booted.servers.Close()
 		}
 
@@ -179,7 +179,7 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 		}
 	}()
 
-	var guests net.Conn
+	var guests *proxyproc.Guests
 
 	made.proxy, guests, made.servers, err = s.start(ctx, document)
 	if err != nil {
@@ -208,27 +208,18 @@ func (s Supervisor) connect(ctx context.Context, instance vmprovider.Boot) (boot
 	return made, nil
 }
 
-// start starts the proxy with its two sockets for passed connections, and returns the supervisor's ends of them: the
-// one for the guest's connections, and the one for those to the server.
+// start starts the proxy, and returns the supervisor's ends of its two sockets for passed connections: the one for the
+// guest's connections, and the one for those to the server.
 func (s Supervisor) start(
 	ctx context.Context, document handover.Document,
-) (*proxyProcess, net.Conn, net.Conn, error) {
-	guests, child, err := proxyproc.SocketPair()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
+) (*proxyProcess, *proxyproc.Guests, net.Conn, error) {
 	servers, serversChild, err := proxyproc.SocketPair()
 	if err != nil {
-		_ = guests.Close()
-		_ = child.Close()
-
 		return nil, nil, nil, err
 	}
 
-	proxy, err := startProxy(ctx, s.Proxy, s.Stderr, child, serversChild, document)
+	proxy, guests, err := startProxy(ctx, s.Proxy, s.Stderr, serversChild, document)
 	if err != nil {
-		_ = guests.Close()
 		_ = servers.Close()
 
 		return nil, nil, nil, err
@@ -342,6 +333,7 @@ func describe(instance vmprovider.Boot) (handover.Document, error) {
 		GuestCertificate: instance.Identity.Guest,
 		AllowPrivate:     nil,
 		Credentials:      nil,
+		Inherited:        nil,
 	}, nil
 }
 

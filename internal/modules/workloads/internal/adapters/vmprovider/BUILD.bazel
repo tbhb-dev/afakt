@@ -70,6 +70,7 @@ go_test(
         "input_internal_test.go",
         "lifecycle_internal_test.go",
         "managed_internal_test.go",
+        "slot_internal_test.go",
         "supervise_test.go",
     ],
     args = [

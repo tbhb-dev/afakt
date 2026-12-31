@@ -22,6 +22,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
@@ -141,9 +142,11 @@ func checkWorkloadResponse(t *testing.T, body []byte, got, want int) {
 }
 
 func TestWorkloadsWholeProgram(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+
 	t.Setenv("TMPDIR", "/tmp")
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 	apiSocket, linkSocket := filepath.Join(dir, apiSocketFile), filepath.Join(dir, linkSocketFile)
 	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
 
@@ -186,9 +189,7 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	}
 
 	record := createTestWorkload(t, people)
-	claim := claimTestInstance(t, work, record.FirstInstanceID)
-	checkInstanceToken(t, supervisor, record.FirstInstanceID, claim)
-	finishTestInstance(t, work, record.FirstInstanceID, claim)
+	runTestInstance(t, work, supervisor, record.FirstInstanceID)
 	checkFinishedWorkload(t, people, record)
 	cancel()
 	checkWorkloadShutdown(t, done, logs, dir)
@@ -200,6 +201,21 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	checkFinishedWorkload(t, people, record)
 	stop()
 	checkWorkloadShutdown(t, done, logs, dir)
+}
+
+// runTestInstance claims a workload's instance as its worker, reads its token as its
+// supervisor, and finishes it.
+func runTestInstance(
+	t *testing.T,
+	work *worker.ClientWithResponses,
+	supervisor *workload.ClientWithResponses,
+	instanceID string,
+) {
+	t.Helper()
+
+	claim := claimTestInstance(t, work, instanceID)
+	checkInstanceToken(t, supervisor, instanceID, claim)
+	finishTestInstance(t, work, instanceID, claim)
 }
 
 func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
@@ -401,7 +417,7 @@ func offerTestInstance(
 		Name:     "stand-in",
 		Run:      1,
 		Sequence: 1,
-		Version:  "test",
+		Version:  "test", IsolationLevel: nil,
 		Labels: worker.WorkerReportLabels{
 			Os:           "linux",
 			Architecture: "amd64",

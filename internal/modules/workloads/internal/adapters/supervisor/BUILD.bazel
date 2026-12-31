@@ -40,6 +40,7 @@ go_library(
 go_test(
     name = "supervisor_test",
     srcs = [
+        "boot_internal_test.go",
         "certificate_internal_test.go",
         "control_internal_test.go",
         "credentials_internal_test.go",
@@ -55,6 +56,7 @@ go_test(
         "serverworld_internal_test.go",
         "standinmodels_internal_test.go",
         "supervisor_internal_test.go",
+        "world_internal_test.go",
     ],
     data = ["//cmd/afakt-workload-proxy-next"] + glob(["testdata/fuzz/**"]),
     embed = [":supervisor"],
@@ -74,6 +76,7 @@ go_test(
         "//internal/modules/workloads/internal/handover",
         "//internal/modules/workloads/internal/osdrivers/hypervisor",
         "//internal/modules/workloads/internal/osdrivers/hypervisor/hypervisortest",
+        "//internal/modules/workloads/internal/osdrivers/proxyinherit",
         "//internal/modules/workloads/internal/osdrivers/proxyproc",
         "//internal/modules/workloads/internal/store",
         "//internal/modules/workloads/internal/store/storetest",
@@ -84,6 +87,7 @@ go_test(
         "//internal/platform/serverlink/serverlinktest",
         "//internal/platform/spiffe",
         "//internal/platform/spiffe/spiffetest",
+        "//internal/platform/testutil",
         "//internal/platform/testutil/sqlitetest",
         "//internal/platform/testutil/vmimagetest",
         "//sdk/go/workloadproxy",

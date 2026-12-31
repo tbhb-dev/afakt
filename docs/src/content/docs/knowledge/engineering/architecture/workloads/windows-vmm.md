@@ -87,7 +87,11 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 ### Proxy
 
-The split into supervisor and proxy comes with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and the proxy's sandbox with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). Each step is for Linux, macOS, and Windows, and can be on `main` for Linux and macOS while its Windows part is still open. With the sandbox, the proxy runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
+The split into supervisor and proxy comes with the [first version](../../../rfcs/0019-workload-trust-boundary/steps.md#the-first-version) of RFC-0019, and the proxy's sandbox with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps). Each step is for Linux, macOS, and Windows, and can be on `main` for Linux and macOS while its Windows part is still open.
+
+Windows now has the two processes in the new module tree, without a sandbox yet. A job object limits the proxy. Once that process runs, it gets two pipes without a name from the supervisor, so it inherits neither. Each connection of the guest goes over one of them with `WSADuplicateSocket`, and the supervisor's orders go over the other. No workload starts there yet, as [In the first iteration](#in-the-first-iteration) says.
+
+With the sandbox, the proxy runs in a [less privileged AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer), the strictest sandbox that Windows offers to programs, with the capabilities for a network. The supervisor sets the sandbox up when it starts the proxy:
 
 | Part | Setting |
 | --- | --- |
@@ -135,7 +139,13 @@ Windows refused to attach a file as a disk that the account can't open.
 
 **This applies to every program of that account,** and not to afakt alone. In the first iteration, the worker on Windows uses the group, by the operator's decision. The service replaces the group later.
 
-The worker reports the isolation level `Hyper-V group` to the server, and records it at each start. At every start on such a worker, `create` knows from that reported level and says that the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
+The worker reports the isolation level `Hyper-V group` to the server, which keeps it with the worker. `create` and `run` of `afakt-next` then warn on standard error:
+
+```text
+warning: weaker isolation (Hyper-V group): the worker's account controls every virtual machine on its computer, and in effect any file on the computer
+```
+
+Workers on Linux or macOS don't report a level, and the commands print nothing for them. Each workload instance keeps the level that its worker had reported when it claimed the instance. No command or route shows that record yet. Because a warning comes before any claim, it reads the levels of all workers. With more than one worker, it appears as soon as any of them reports the level, even for a workload that another one takes. Until such a worker sends its first report, the server can't warn.
 
 ### The service
 
@@ -157,7 +167,13 @@ A prototype on Windows created, paused, and destroyed virtual machines, and work
 
 ### Elevated shells
 
-A worker refuses to run with an administrator's rights, because its supervisors would inherit them. It ignores `AFAKT_ALLOW_ELEVATED`.
+A worker refuses to run with an administrator's rights, because its supervisors would inherit them. It ignores `AFAKT_ALLOW_ELEVATED`. `afakt-worker-next` checks its own access token before it makes its data folder, and fails:
+
+```text
+error: afakt-worker doesn't run as an administrator, because the processes that it starts for workloads would inherit the rights. Start it from a shell that isn't elevated: this process has an administrator's rights
+```
+
+`afakt-next` doesn't start a worker of its own, and none of the new programs reads the variable.
 
 ## Boot
 
@@ -289,7 +305,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 | Failure | Result |
 | --- | --- |
 | The proxy's sandbox doesn't start | No virtual machine starts. There's no weaker mode |
-| The proxy goes over its memory limit | The job object refuses more memory. On the job's message, the supervisor ends the proxy and destroys the virtual machine |
+| The proxy goes over its memory limit | The job object refuses more memory, and the proxy may hang. On the job's message, the supervisor ends the proxy and destroys the virtual machine |
 | The hypervisor process crashes | HCS reports the exit. The supervisor records the reason and exits |
 | The supervisor crashes | HCS ends the virtual machine, and the job object ends the proxy |
 | The proxy crashes during a pause | A lock in the supervisor puts the two in order. [Supervision](supervision.md) has the rule |
@@ -310,17 +326,21 @@ With the service, the isolation level is `full`, because the system confines eac
 - a service that's only in the group and doesn't run as LocalSystem
 - a crash of the supervisor under the service. In a prototype without the tie, the virtual machine ran on
 - a person who signs in at the desktop, and an administrator's shell that isn't elevated. The tests ran over SSH
-- name lookups in the proxy's sandbox
+- the handover of the guest's connection to the proxy in a sandbox, and ordinary sockets and name lookups there
 - a supervisor that a real service of Windows started
 - any edition other than Windows 11 Pro
-- the proxy's own test, and the end of the proxy after a crash of the supervisor
+- the proxy's own test of its sandbox
 
 ## In the first iteration
 
-On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
+On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. Windows can't run a workload with the present `afakt`. Both new programs, `afakt-worker-next` and `afakt-workload-next`, include this driver. A worker uses it at its start to check whether the computer can run virtual machines, and a supervisor would use it to start them. Each console goes to the file `console` in the folder of its virtual machine, up to 1 MiB.
+
+No workload boots on Windows yet, because the disks and the boot files aren't ready for HCS. Disks need their footer. Each virtual machine needs copies of its own, of the kernel too, and the new programs still pass the same shared kernel to each.
+
+The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
-- **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.
+- **The proxy has no sandbox.** A guest that takes it over gets the rights of the account, with those of the group.
 - **The control socket is a Unix socket,** which Windows supports too, and not a named pipe.
 - **Disks only attach at boot,** and there's no pause.
 - **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end. The boot test does both.
@@ -329,7 +349,7 @@ On `main`, the first iteration is `--local`. Windows follows macOS and Linux the
 
 - **How does the service learn the size of a machine, and add a disk?** A verb and an ID aren't enough for either. Recommendation: `create` gets two numbers for CPUs and memory, with an upper limit in the service. `attach` gets the name of a disk from a fixed list, and the service builds the path from it.
 - **What happens to the virtual machines when the service crashes?** A machine keeps running after the crash only if somebody else has a handle or if the setting that ends it with its last handle is off. If the supervisor has a handle, the account still controls the machine, which the service should prevent. If nobody has one, the machine of a dead supervisor runs on until the service is back. Recommendation: only the service has a handle, and the machines end with it. A test has to show that. The alternative is a list of the machines on disk, where only the service can write, so that it takes them back after a restart.
-- **What may run on Windows before the proxy exists?** Recommendation: only code that the person trusts. A guest that takes over the supervisor controls the whole computer until then.
+- **What may run on Windows before the proxy has its sandbox?** Recommendation: only code that the person trusts. A guest that takes over the proxy controls the whole computer until then.
 - **Can two accounts use one service?** For example, two workers or an account for administration could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
 - **When does the service have to be there?** Recommendation: after the first iteration. By the operator's decision, the worker uses the group in the first iteration, and the service replaces it later.
 - **What's the name of the service?** Recommendation: `afakt-vm-service`. The name shows in the list of services and in the event log.
