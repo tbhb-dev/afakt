@@ -13,11 +13,17 @@ go_library(
     name = "domain",
     srcs = [
         "command.go",
+        "harness.go",
         "launch_outcome.go",
+        "launch_state.go",
+        "output.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/agents/internal/domain",
     visibility = ["//internal/modules/agents:__subpackages__"],
-    deps = ["//internal/modules/agents"],
+    deps = [
+        "//internal/modules/agents",
+        "//internal/modules/workloads",
+    ],
 )
 
 go_test(

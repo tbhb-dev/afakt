@@ -4,13 +4,8 @@
 package agents
 
 import (
-	"bytes"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"fmt"
 	"regexp"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,9 +13,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
-
-// maxFieldName is how many bytes of an unknown field's name an error repeats.
-const maxFieldName = 64
 
 var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
@@ -34,11 +26,12 @@ const (
 	Agy    = "agy"
 )
 
-// Launch asks a worker to run a coding agent once, in a new workload.
+// Launch asks for one run of a coding agent, in a new workload. Its JSON is the request
+// that the server keeps.
 type Launch struct {
-	// LaunchID is an agent_launch TypeID.
-	LaunchID    string `json:"launchID"` //nolint:tagliatelle // The server's API writes ID in capitals.
-	Worker      string `json:"worker"`
+	// LaunchID is an agent_launch TypeID. It isn't part of the request.
+	//exhaustruct:optional
+	LaunchID    string `json:"-"`
 	Harness     string `json:"harness"`
 	LLMProfile  string `json:"llmProfile"` // As PROVIDER:NAME.
 	ImageDigest string `json:"imageDigest"`
@@ -48,7 +41,7 @@ type Launch struct {
 
 	// RepositoryCommit is the commit that /workspace gets. Empty means an empty workspace.
 	//exhaustruct:optional
-	RepositoryCommit string `json:"repositoryCommit,omitempty"`
+	RepositoryCommit string `json:"repositoryCommit,omitzero"`
 	// Model and Effort say which model the harness uses, and how hard it reasons. An
 	// empty one is left to the harness.
 	//exhaustruct:optional
@@ -58,73 +51,12 @@ type Launch struct {
 
 	// A nil list allows everything. An empty list allows nothing.
 	//exhaustruct:optional
-	HarnessSettings struct {
-		AllowedCommands []AllowedCommand `json:"allowedCommands,omitzero"`
-	} `json:"harnessSettings,omitzero"`
-
-	// invalidField keeps what the typed decode would lose.
-	//exhaustruct:optional
-	invalidField string
+	HarnessSettings HarnessSettings `json:"harnessSettings,omitzero"`
 }
 
-// UnmarshalJSON decodes the fields that it knows, and keeps the name of the first
-// other one for [Launch.Validate]. It doesn't fail for that one, because Temporal
-// decodes a launch before any code here can say what's wrong with it.
-func (l *Launch) UnmarshalJSON(data []byte) error {
-	type fields Launch // Without this method.
-
-	// A name counts only as it's spelled, so another spelling is an unknown field.
-	options := jsontext.AllowDuplicateNames(true)
-
-	err := json.Unmarshal(data, (*fields)(l), options)
-	if err != nil {
-		return fmt.Errorf("decode launch: %w", err)
-	}
-
-	l.invalidField = unknownField(data, options)
-
-	return nil
-}
-
-// unknownField reads names in order, so a replay gives the same error. The typed
-// decode already checked the shape. Only the settings and their list have children
-// with names. A null for either mustn't turn into an absent list.
-func unknownField(data []byte, options jsontext.Options) string {
-	known := map[int][]string{
-		1: {
-			"launchID", "worker", "harness", "llmProfile", "imageDigest", "prompt",
-			"timeLimitSeconds", "repositoryCommit", "model", "effort", "harnessSettings",
-		},
-		2: {"allowedCommands"},
-		4: {"command", "refusedOptions"},
-	}
-	decoder := jsontext.NewDecoder(bytes.NewReader(data), options)
-	_, _ = decoder.ReadToken() // The object's brace, or a null.
-
-	var invalid string
-
-	for decoder.StackDepth() > 0 {
-		token, _ := decoder.ReadToken()
-		if token.Kind() != jsontext.KindString {
-			continue
-		}
-
-		name := token.String()
-		if !slices.Contains(known[decoder.StackDepth()], name) {
-			return "unknown field " + strconv.QuoteToASCII(name[:min(len(name), maxFieldName)])
-		}
-
-		switch name {
-		case "harnessSettings", "allowedCommands":
-			if decoder.PeekKind() == jsontext.KindNull {
-				invalid = AllowedCommandsField
-			}
-		default:
-			_ = decoder.SkipValue()
-		}
-	}
-
-	return invalid
+// HarnessSettings are what a launch sets of its harness.
+type HarnessSettings struct {
+	AllowedCommands []AllowedCommand `json:"allowedCommands,omitzero"`
 }
 
 // CommandList returns the JSON for the hook, or nothing without a list.
@@ -145,29 +77,42 @@ func commandList(list []AllowedCommand) string {
 	return string(data)
 }
 
-// Result is how a [Launch] ended.
-type Result struct {
-	LaunchID   string  `json:"launchID"` //nolint:tagliatelle // A result names its launch with a capital ID.
-	Worker     string  `json:"worker"`
-	WorkloadID string  `json:"workloadID"` //nolint:tagliatelle // The API of afakt spells this abbreviation in capitals.
-	Outcome    Outcome `json:"outcome"`
-	ExitCode   *int    `json:"exitCode"` // Nil if nobody knows it.
-	Stdout     string  `json:"stdout"`
-	Stderr     string  `json:"stderr"`
-	Reason     string  `json:"reason"` // Why it didn't succeed, in kebab case.
+// LaunchRecord is what the server keeps of one launch.
+type LaunchRecord struct {
+	ProjectID string
+	Launch    Launch
+	CreatedAt time.Time
+	// WorkloadID and StartID are empty until the launch has a workload.
+	//exhaustruct:optional
+	WorkloadID, StartID string
+	// Result has an empty outcome until the launch ends.
+	//exhaustruct:optional
+	Result Result
 }
 
-// Validate returns an [ErrInvalidLaunch] that names a field that this afakt doesn't
-// know, or else the first field outside its limit, or [ErrPromptTooLarge]. The error
-// doesn't repeat what's in a field.
+// Ended says whether the launch has its result.
+func (r LaunchRecord) Ended() bool { return r.Result.Outcome != "" }
+
+// Result is how a [Launch] ended.
+type Result struct {
+	LaunchID string
+	// Worker is the ID of the worker that ran the launch. It's empty if none claimed it.
+	Worker     string
+	WorkloadID string
+	Outcome    Outcome
+	ExitCode   *int // Nil if nobody knows it.
+	Stdout     string
+	Stderr     string
+	Reason     string // Why it didn't succeed, in kebab case.
+}
+
+// Validate returns an [ErrInvalidLaunch] that names the first field outside its limit,
+// or [ErrPromptTooLarge]. The error doesn't repeat what's in a field.
 func (l Launch) Validate() error {
 	launchID, idErr := typeid.Parse("agent_launch", l.LaunchID)
 
 	err := firstInvalid([]fieldCheck{
-		// First: an older afakt can't tell what the rest means.
-		{l.invalidField == "", l.invalidField},
 		{idErr == nil && launchID == l.LaunchID, "launchID"},
-		{workloads.ValidWorkerName(l.Worker), "worker name"},
 	})
 	if err != nil {
 		return err
@@ -217,30 +162,15 @@ const (
 )
 
 const (
-	takeLimit = time.Hour // For a worker to take the launch, from its submission.
-	// cleanupLimit covers the removal, which takes up to 30 seconds after the work, and the
-	// look at what's left, which takes up to 5 more.
-	cleanupLimit = time.Minute
-	recordLimit  = time.Minute // For the workflow to record how the activity ended.
+	// TakeLimit is how long a launch waits for a worker to claim it, from its submission.
+	TakeLimit = time.Hour
+	// CleanupLimit is how long a launch waits for its worker to confirm that its
+	// workload is gone, after its main process ended or a stop.
+	CleanupLimit = time.Minute
 )
 
-// Limits are the times that one launch gets.
-type Limits struct {
-	Work     time.Duration // For the run, with the boot and a repository's copy.
-	Activity time.Duration // For the work and the cleanup after it.
-	Wait     time.Duration // For a worker to take the launch. Zero means that no time is left.
-	Workflow time.Duration // For the whole launch, from its submission.
-}
-
-// Limits returns the times of a valid launch, with passed gone since its submission.
-func (l Launch) Limits(passed time.Duration) Limits {
-	work := time.Duration(l.TimeLimitSeconds) * time.Second
-
-	return Limits{
-		Work: work, Activity: work + cleanupLimit, Wait: max(takeLimit-passed, 0),
-		Workflow: takeLimit + work + cleanupLimit + recordLimit,
-	}
-}
+// Work is the longest that a launch's run may take from its claim, with the boot.
+func (l Launch) Work() time.Duration { return time.Duration(l.TimeLimitSeconds) * time.Second }
 
 // Outcome is how a run ended.
 type Outcome string

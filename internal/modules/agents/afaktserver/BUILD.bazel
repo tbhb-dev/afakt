@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "afaktserver",
+    srcs = ["module.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/agents/afaktserver",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/agents",
+        "//internal/modules/agents/internal/activities",
+        "//internal/modules/agents/internal/adapters/temporal",
+        "//internal/modules/agents/internal/app",
+        "//internal/modules/agents/internal/store",
+        "//internal/modules/agents/internal/workflows",
+        "//internal/platform/database",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
+    ],
+)

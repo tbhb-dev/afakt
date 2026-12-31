@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/agents"
+	"go.tbhb.dev/afakt/internal/modules/agents/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+)
+
+// The size of the virtual machine of a launch.
+const (
+	launchCPUs   = 4
+	launchMemory = "6GiB"
+)
+
+// lookPause is how long [Runner.Follow] waits between two looks at a start.
+const lookPause = time.Second
+
+var errNoWorkload = errors.New("the launch has no workload yet")
+
+// Workloads is what agents needs of the module of workloads.
+type Workloads interface {
+	// CreateWorkload creates a workload whose main process reads input on its standard
+	// input. A second call with the same request key makes no second workload. It fails
+	// with [agents.ErrWorkloadInputUnsupported] if it can't pass the input on.
+	CreateWorkload(
+		ctx context.Context, request workloads.CreateWorkloadRequest, input []byte,
+	) (workloads.WorkloadRecord, error)
+	GetStart(ctx context.Context, workloadID, startID string) (workloads.Start, error)
+	ReadOutput(ctx context.Context, query workloads.OutputQuery) (workloads.OutputSlice, error)
+	StopStart(ctx context.Context, workloadID, startID string, grace time.Duration) error
+}
+
+// Runner takes a recorded launch to its result. Each of its methods is safe to repeat,
+// because it keeps what it has done in the store.
+type Runner struct {
+	ProjectID string
+	Store     Store
+	Workloads Workloads
+	Log       *slog.Logger
+}
+
+// Create gives a launch its workload. A refusal of the workload ends the launch.
+func (r Runner) Create(ctx context.Context, launchID string) error {
+	record, err := r.Store.GetLaunch(ctx, r.ProjectID, launchID)
+	if errors.Is(err, agents.ErrLaunchNotFound) {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("read the launch: %w", err)
+	}
+
+	if record.Ended() || record.StartID != "" {
+		return nil
+	}
+
+	created, err := r.Workloads.CreateWorkload(
+		ctx, workloadOf(record.Launch), domain.Input(record.Launch),
+	)
+	reason := domain.Refusal(err)
+
+	switch {
+	case reason != "":
+		r.Log.WarnContext(ctx, "no workload for an agent launch",
+			"launch_id", launchID, "reason", err)
+
+		return r.end(ctx, unstarted(launchID, agents.Failed, reason))
+	case err != nil && !time.Now().Before(record.CreatedAt.Add(agents.TakeLimit)):
+		return r.end(ctx, unstarted(launchID, agents.TimedOut, domain.NotTaken))
+	case err != nil:
+		return fmt.Errorf("create the launch's workload: %w", err)
+	}
+
+	err = r.Store.SetLaunchWorkload(ctx, launchID, created.ID, created.FirstStartID)
+	if err != nil {
+		return fmt.Errorf("record the launch's workload: %w", err)
+	}
+
+	return nil
+}
+
+// workloadOf is the workload of a launch. Its request key is the launch's ID, and every
+// call for one launch returns the same request.
+func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
+	return workloads.CreateWorkloadRequest{
+		ProjectID: "", Name: "", RequestKey: launch.LaunchID,
+		// It outlives the waits of the launch, which end it sooner.
+		TTL: agents.TakeLimit + launch.Work() + 2*agents.CleanupLimit,
+		Spec: workloads.JobSpec{
+			Type:      "job",
+			Resources: workloads.JobResources{VCPUs: launchCPUs, Memory: launchMemory},
+			Containers: []workloads.JobContainer{{
+				Name:    "main",
+				Image:   workloads.PrivateImage + "@" + launch.ImageDigest,
+				Command: domain.Command(launch),
+			}},
+			LLMProfile: launch.LLMProfile, Credentials: nil,
+		},
+	}
+}
+
+// unstarted is the result of a launch that no workload ran.
+func unstarted(launchID string, outcome agents.Outcome, reason string) agents.Result {
+	return agents.Result{
+		LaunchID: launchID, Worker: "", WorkloadID: "", Outcome: outcome, ExitCode: nil,
+		Stdout: "", Stderr: "", Reason: reason,
+	}
+}
+
+func (r Runner) end(ctx context.Context, result agents.Result) error {
+	err := r.Store.EndLaunch(ctx, result)
+	if err != nil {
+		return fmt.Errorf("record the launch's result: %w", err)
+	}
+
+	return nil
+}
+
+// Follow watches the start of a launch's workload until the launch has its result, and
+// stops the workload when the launch's time is over. It calls beat while it works.
+func (r Runner) Follow(ctx context.Context, launchID string, beat func()) error {
+	var outcomeSeen time.Time
+
+	for {
+		beat()
+
+		ended, err := r.look(ctx, launchID, &outcomeSeen, beat)
+		if ended || err != nil {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("follow the launch: %w", ctx.Err())
+		case <-time.After(lookPause):
+		}
+	}
+}
+
+// look does what's due for a launch now, and says whether the launch has ended.
+func (r Runner) look(
+	ctx context.Context, launchID string, outcomeSeen *time.Time, beat func(),
+) (bool, error) {
+	record, err := r.Store.GetLaunch(ctx, r.ProjectID, launchID)
+	if errors.Is(err, agents.ErrLaunchNotFound) {
+		return true, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("read the launch: %w", err)
+	}
+
+	if record.Ended() {
+		return true, nil
+	}
+
+	if record.StartID == "" {
+		return false, errNoWorkload
+	}
+
+	start, err := r.Workloads.GetStart(ctx, record.WorkloadID, record.StartID)
+	if errors.Is(err, workloads.ErrWorkloadNotFound) {
+		lost := unstarted(launchID, agents.Lost, domain.ExitUnknown+domain.MayStillRun)
+		lost.WorkloadID = record.WorkloadID
+
+		return true, r.end(ctx, lost)
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("read the launch's start: %w", err)
+	}
+
+	now := time.Now()
+	if start.Outcome != "" && outcomeSeen.IsZero() {
+		*outcomeSeen = now
+	}
+
+	switch domain.Next(record, start, *outcomeSeen, now) {
+	case domain.Stop:
+		err = r.Workloads.StopStart(
+			ctx, record.WorkloadID, record.StartID, workloads.DefaultTerminationGrace,
+		)
+		if err != nil {
+			return false, fmt.Errorf("stop the launch's workload: %w", err)
+		}
+	case domain.Finish:
+		return r.finish(ctx, record, start, beat)
+	case domain.Wait:
+	}
+
+	return false, nil
+}
+
+// finish reads the output of a launch's start, and records the launch's result.
+func (r Runner) finish(
+	ctx context.Context, record agents.LaunchRecord, start workloads.Start, beat func(),
+) (bool, error) {
+	reader := domain.NewOutputReader(record.Launch.Harness)
+
+	missing, err := r.read(ctx, record, workloads.Stdout, reader.Stdout(), beat)
+	if err != nil {
+		return false, err
+	}
+
+	// Diagnostics that are missing don't change the outcome.
+	_, err = r.read(ctx, record, workloads.Stderr, reader.Stderr(), beat)
+	if err != nil {
+		return false, err
+	}
+
+	err = r.end(ctx, domain.Conclude(record, start, reader.Report(), missing))
+
+	return err == nil, err
+}
+
+// read writes what the server has of one output stream to into, and says whether some
+// of the stream is gone for good.
+func (r Runner) read(
+	ctx context.Context, record agents.LaunchRecord, stream workloads.Stream,
+	into io.Writer, beat func(),
+) (bool, error) {
+	query := workloads.OutputQuery{
+		ProjectID: r.ProjectID, WorkloadID: record.WorkloadID, StartID: record.StartID,
+		Stream: stream, Offset: 0, Size: workloads.MaxOutputReadSize,
+	}
+
+	for {
+		beat()
+
+		slice, err := r.Workloads.ReadOutput(ctx, query)
+		if errors.Is(err, workloads.ErrContentDamaged) {
+			return true, nil
+		}
+
+		if err != nil {
+			return false, fmt.Errorf("read the launch's %s: %w", stream, err)
+		}
+
+		_, _ = into.Write(slice.Data) // A reader of output takes every write.
+
+		if slice.End <= query.Offset {
+			return slice.State == workloads.StreamMissing, nil
+		}
+
+		query.Offset = slice.End
+	}
+}
