@@ -45,25 +45,19 @@ type orders struct {
 
 // openOrders starts HTTP/2 on conn, without TLS. It dials nothing.
 func openOrders(ctx context.Context, conn net.Conn) (*orders, error) {
-	var protocols http.Protocols
-
-	protocols.SetUnencryptedHTTP2(true)
-
 	accepted := make(chan net.Conn, 1)
 	accepted <- conn
 
-	dialer := new(http.Transport) //nolint:forbidigo // It dials nothing, so no fault can apply.
-	dialer.Protocols, dialer.DisableCompression = &protocols, true
-	dialer.DialContext = func(context.Context, string, string) (net.Conn, error) {
+	transport := localTransport(func(context.Context) (net.Conn, error) {
 		select {
 		case conn := <-accepted:
 			return conn, nil
 		default:
 			return nil, errDialed
 		}
-	}
+	})
 
-	started, err := dialer.NewClientConn(ctx, "http", "proxy:80")
+	started, err := transport.NewClientConn(ctx, "http", "proxy:80")
 	if err != nil {
 		return nil, fmt.Errorf("start the workload proxy's connection: %w", err)
 	}

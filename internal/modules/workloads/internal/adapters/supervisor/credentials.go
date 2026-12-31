@@ -45,7 +45,8 @@ func credentials(
 		return nil, errLinkPath
 	}
 
-	transport := credentialsTransport(socket)
+	transport := localTransport(dialLink(socket))
+	transport.DisableKeepAlives = true
 	defer transport.CloseIdleConnections()
 
 	client, err := workload.NewClient(
@@ -104,15 +105,25 @@ func decodeCredentialResponse(answer *http.Response) ([]handover.Credential, err
 	return takeCredentials(buffer[:count])
 }
 
-//nolint:forbidigo // One Unix socket request with explicit lifecycle limits.
-func credentialsTransport(socket string) *http.Transport {
+// localTransport speaks HTTP/2 without TLS on what dial returns, which is a socket of this computer. It has none of
+// net/http's defaults.
+//
+//nolint:forbidigo // Only sockets of this computer, which have no faults.
+func localTransport(dial func(context.Context) (net.Conn, error)) *http.Transport {
 	transport := new(http.Transport)
 	transport.Protocols = new(http.Protocols)
 	transport.Protocols.SetUnencryptedHTTP2(true)
-	transport.DisableKeepAlives = true
 	transport.DisableCompression = true
-
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return dial(ctx)
+	}
+
+	return transport
+}
+
+// dialLink connects to the server's socket, if the server there is this user's.
+func dialLink(socket string) func(context.Context) (net.Conn, error) {
+	return func(ctx context.Context) (net.Conn, error) {
 		conn, err := sockets.Dial(ctx, socket)
 		if err != nil {
 			return nil, fmt.Errorf("connect to link.sock: %w", err)
@@ -127,8 +138,6 @@ func credentialsTransport(socket string) *http.Transport {
 
 		return conn, nil
 	}
-
-	return transport
 }
 
 // socketRequest uses the generated client's request without following redirects
