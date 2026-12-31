@@ -111,7 +111,7 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 func Run(ctx context.Context, server Server, request Request) error {
 	response, err := server.CreateWorkerTokenWithResponse(ctx)
 	if err != nil {
-		return failed(ctx, request.Program, err)
+		return failed(request.Program, err)
 	}
 
 	created := response.JSON201
@@ -181,14 +181,11 @@ func doubt(program, what string, cause func(message string) error) error {
 }
 
 // failed reports a request for a token that didn't end with an answer.
-func failed(ctx context.Context, program string, err error) error {
+func failed(program string, err error) error {
 	switch {
-	case errors.Is(err, sdk.ErrUnknownResult) && ctx.Err() != nil:
-		return doubt(program, "interrupted before the answer came", func(string) error {
-			return new(cli.CancelError)
-		})
 	case errors.Is(err, sdk.ErrUnknownResult):
-		return doubt(program, "the server's answer was lost", func(message string) error {
+		// Restate leaves an interrupt as it is, so that one still ends with status 2.
+		return doubt(program, "the server's answer didn't arrive", func(message string) error {
 			return serverfailure.Restate(serverfailure.ServerError(err), message)
 		})
 	case serverfailure.Unreadable(err):
