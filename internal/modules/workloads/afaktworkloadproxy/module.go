@@ -32,8 +32,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit"
 	"go.tbhb.dev/afakt/internal/platform/egress"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 	"go.tbhb.dev/afakt/internal/platform/serverlink"
 )
 
@@ -58,9 +58,9 @@ type Deps struct {
 	// Handover has the supervisor's document.
 	Handover io.Reader
 	Log      *slog.Logger
-	// Guests gives the guest's connections, one for each Accept. Nil means those that the supervisor passes on.
-	Guests net.Listener
-	// Control is the supervisor's socket. Nil means the descriptor that the supervisor left.
+	// Guests gives the guest's connections, one for each Accept, and Control is the supervisor's socket. Nil for
+	// both means what the supervisor left.
+	Guests  net.Listener
 	Control net.Conn
 	// Link is the proxy's link to the server, which the supervisor's orders give what it needs.
 	Link *serverlink.Link
@@ -70,6 +70,8 @@ type Deps struct {
 	Outside connections.Dialer
 	// Roots are the authorities of api.github.com. Nil means the system's.
 	Roots *x509.CertPool
+	// Shield keeps this process's memory out of crash reports. Nil means the system's way.
+	Shield func() error
 }
 
 // Module is the workload proxy of one boot of one workload.
@@ -93,8 +95,19 @@ type Module struct {
 	programs func(*guestclient.Session) connections.Programs
 }
 
-// New reads the supervisor's handover, and builds the proxy of that workload.
+// New reads the supervisor's handover, and builds the proxy of that workload. The handover has the credentials, so
+// New keeps the process's memory out of crash reports first, and reads nothing if that fails.
 func New(deps Deps) (*Module, error) {
+	shield := deps.Shield
+	if shield == nil {
+		shield = proxyinherit.DisableCoreDumps
+	}
+
+	err := shield()
+	if err != nil {
+		return nil, fmt.Errorf("keep the handover out of crash reports: %w", err)
+	}
+
 	document, err := handover.Decode(deps.Handover)
 	if err != nil {
 		return nil, err
@@ -110,20 +123,12 @@ func New(deps Deps) (*Module, error) {
 	certificate.Certificate, certificate.PrivateKey = [][]byte{document.HostCertificate}, key
 
 	module := &Module{
-		log:      deps.Log,
-		guests:   deps.Guests,
-		control:  deps.Control,
-		outside:  deps.Outside,
-		link:     deps.Link,
-		servers:  deps.Servers,
+		log: deps.Log, guests: deps.Guests, control: deps.Control,
+		outside: deps.Outside, link: deps.Link, servers: deps.Servers,
 		document: document,
 		identity: guestclient.Identity{Certificate: certificate},
-		brokered: map[string]http.Handler{},
-		models:   nil,
-		programs: nil,
-
-		containers: newContainers(),
-		supervisor: nil,
+		brokered: map[string]http.Handler{}, models: nil, programs: nil,
+		containers: newContainers(), supervisor: nil,
 	}
 
 	if module.outside == nil {
@@ -220,6 +225,10 @@ func (m *Module) Run(ctx context.Context) error {
 // serveLink serves the link to the server on a goroutine of its own, so that a server that hangs holds nothing else
 // back. It returns what ends it.
 func (m *Module) serveLink(ctx context.Context) func() {
+	if m.servers == nil {
+		return func() {}
+	}
+
 	ctx, cancel := context.WithCancel(ctx)
 
 	var linked sync.WaitGroup
@@ -272,51 +281,15 @@ func loss(session, reports error) error {
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.
 func (m *Module) inherit() error {
-	if m.guests == nil {
-		guests, err := passed(handover.GuestsDescriptor, "guests")
-		if err != nil {
-			return fmt.Errorf("the guest's connections: %w", err)
-		}
-
-		m.guests = guests
+	if m.guests != nil && m.control != nil {
+		return nil
 	}
 
-	if m.control == nil {
-		control, err := sockets.Inherited(handover.ControlDescriptor, "supervisor")
-		if err != nil {
-			return fmt.Errorf("the supervisor's socket: %w", err)
-		}
+	var err error
 
-		m.control = control
-	}
+	m.guests, m.control, m.servers, err = proxyinherit.Inherit(m.document.Inherited)
 
-	if m.servers == nil {
-		servers, err := passed(handover.ServersDescriptor, "servers")
-		if err != nil {
-			return fmt.Errorf("the server's connections: %w", err)
-		}
-
-		m.servers = servers
-	}
-
-	return nil
-}
-
-// passed returns the connections that the supervisor passes on over the socket that it left as descriptor.
-func passed(descriptor uintptr, name string) (net.Listener, error) {
-	from, err := sockets.Inherited(descriptor, name)
-	if err != nil {
-		return nil, err
-	}
-
-	connections, err := sockets.Passed(from)
-	if err != nil {
-		_ = from.Close()
-
-		return nil, err
-	}
-
-	return connections, nil
+	return err
 }
 
 // serve does the proxy's work on the guest's session. It returns a [*lossError] once the guest's connection has ended,

@@ -7,6 +7,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/audit"
 )
 
 // Deps is what the use cases call. A program sets what its use cases need.
@@ -24,6 +26,8 @@ type Deps struct {
 	CredentialTokens CredentialTokens
 	//exhaustruct:optional
 	Images Images
+	//exhaustruct:optional
+	Audit audit.Logger // Of the actions of workers.
 
 	// The computer that runs workloads.
 	//exhaustruct:optional
@@ -33,7 +37,7 @@ type Deps struct {
 	//exhaustruct:optional
 	Cache Cache
 
-	// A named worker.
+	// A worker.
 	//exhaustruct:optional
 	Open Open
 	//exhaustruct:optional
@@ -51,6 +55,8 @@ type Hypervisor interface {
 	Name() string
 	// RunsWorkloads says whether a worker on this computer takes launches.
 	RunsWorkloads() bool
+	// IsolationLevel is empty unless the isolation is weaker than afakt gives by default.
+	IsolationLevel() string
 }
 
 // Faults names the faults of what a person sees, and reports the ones that last.

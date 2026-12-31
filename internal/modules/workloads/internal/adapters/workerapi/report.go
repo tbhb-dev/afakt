@@ -36,9 +36,14 @@ func wireReport(report workloads.Report) worker.WorkerReport {
 		})
 	}
 
+	var level *worker.IsolationLevel
+	if report.IsolationLevel != "" {
+		level = new(worker.IsolationLevel(report.IsolationLevel))
+	}
+
 	return worker.WorkerReport{
-		Id:       report.ID,
-		Name:     report.Name,
+		IsolationLevel: level,
+
 		Version:  report.Version,
 		Run:      int(report.Run),
 		Sequence: report.Sequence,
@@ -96,10 +101,6 @@ func stamp(at time.Time) *string {
 
 func readReport(reply worker.WorkerReportAnswer) (workloads.Answer, error) {
 	var answer workloads.Answer
-
-	if reply.Removed != nil && *reply.Removed {
-		return answer, workloads.ErrRemoved
-	}
 
 	answer.Replaced = reply.Control == nil && reply.Reservations == nil && reply.Stops == nil
 	if reply.Control != nil {

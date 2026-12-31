@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -293,7 +292,7 @@ func TestRefusalsOfTheRecords(t *testing.T) {
 type sentSecrets struct {
 	*stand
 
-	server                    *httptest.Server
+	server                    *listener
 	using                     *http.Client
 	token, statement, renewal string
 	csr                       request
@@ -368,12 +367,14 @@ func (s *sentSecrets) badForms() []badJoin {
 	raw := func(name string, body []byte) badJoin {
 		return badJoin{name: name, want: badRequest, body: body, authorization: bearer}
 	}
+	tooLarge := raw("over 64 KiB", append(bytes.Repeat([]byte(" "), 64<<10), text...))
+	tooLarge.want = "413 RequestTooLarge"
 
 	return []badJoin{
 		raw("not JSON", text[:len(text)-1]),
 		raw("an empty body", nil),
 		raw("a member too many", append([]byte(`{"more":1,`), text[1:]...)),
-		raw("over 64 KiB", append(bytes.Repeat([]byte(" "), 64<<10), text...)),
+		tooLarge,
 		change("no request", func(b *api.JoinRequest) { b.CertificateRequest = s.token }),
 		change(
 			"text before the request",
@@ -516,33 +517,29 @@ func (s *sentSecrets) renewalsWithBadBodies() {
 	}
 }
 
-// Without their dependencies, the routes to join don't exist, and today's do.
+// Without what its callers join and prove themselves with, there's no handler: each
+// route of the worker API needs to know its caller. It never has the routes for
+// worker tokens.
 func TestRoutesNeedTheirDependencies(t *testing.T) {
 	t.Parallel()
 
 	world := newStand(t)
-	server := world.serve(nil)
-	using := client(t, server, nil)
+	server := world.serve(world.deps())
 
-	for _, test := range []struct {
-		method, path string
-		exists       bool
-	}{
-		{http.MethodPost, "/v1/join", false},
-		{http.MethodPost, "/v1/token", false},
-		{http.MethodGet, "/v1/whoami", false},
-		{http.MethodPost, "/v1/worker-reports", true},
-		// The worker API never has the routes for tokens.
-		{http.MethodPost, "/api/v1/worker-tokens", false},
-	} {
-		got := world.send(using, test.method, server.URL+test.path, []byte(`{}`))
-		if (got.status != http.StatusNotFound) != test.exists {
-			t.Errorf("%s %s: got %s", test.method, test.path, got)
-		}
+	got := world.send(client(t, server, nil), http.MethodPost,
+		server.URL+"/api/v1/worker-tokens", []byte(`{}`))
+	if got.status != http.StatusNotFound {
+		t.Errorf("the worker API has a route for tokens: %s", got)
 	}
 
 	for _, join := range []*worker.Join{
-		new(worker.Join), {Records: world, Authority: world, Proofs: world, Now: world.clock, Version: ""},
+		nil,
+		new(worker.Join),
+		{
+			Records: world, Authority: world, Proofs: world, Audit: world, Now: world.clock,
+			Instances: world, WorkloadAPIOrigin: supervisorsOrigin, VouchClock: world.clock,
+			Version: "",
+		},
 	} {
 		_, err := worker.NewHandler(worker.Deps{
 			Workloads: unused{Workloads: nil}, Log: slog.New(slog.DiscardHandler), Join: join,
@@ -558,13 +555,8 @@ func TestNoCacheKeepsACertificate(t *testing.T) {
 	t.Parallel()
 
 	world := newStand(t)
-	address := listen(t, world.mux(worker.Deps{
-		Workloads: unused{Workloads: nil}, Log: slog.New(slog.DiscardHandler), Join: world.deps(),
-	}))
-	transport := new(http.Transport)
-	transport.DisableKeepAlives = true
-	using := new(http.Client)
-	using.Transport = transport
+	server := world.serve(world.deps())
+	address, using := server.URL, client(t, server, nil)
 	key, csr := world.lasting(), world.request()
 	old := world.known(oldWorker)
 	joined := world.send(

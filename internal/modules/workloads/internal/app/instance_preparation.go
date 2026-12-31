@@ -12,8 +12,10 @@ import (
 )
 
 // Preparation returns what a worker needs to prepare the instance that it holds with
-// this reservation, reserved or claimed. Every other sender, and an instance with a
-// stop, gets [workloads.ErrClaimRefused] before anything of the workload counts.
+// this reservation, reserved or claimed. Another worker's instance is
+// [workloads.ErrWorkloadNotFound], as one that doesn't exist. Every other sender, and
+// an instance with a stop, gets [workloads.ErrClaimRefused] before anything of the
+// workload counts.
 func (c Claims) Preparation(
 	ctx context.Context, claim workloads.Claim,
 ) (workloads.Preparation, error) {
@@ -24,6 +26,8 @@ func (c Claims) Preparation(
 	switch {
 	case err != nil:
 		return none, errors.Join(err)
+	case row.Instance.WorkerID != claim.WorkerID:
+		return none, workloads.ErrWorkloadNotFound
 	case domain.Hold(domain.PreparationMessage, row.Instance, row.Worker, claim) != domain.Holds:
 		return none, workloads.ErrClaimRefused
 	case row.Needs.ImageDigest == "":

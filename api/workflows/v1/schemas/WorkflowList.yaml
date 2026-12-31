@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The workflows available to the caller.
+type: object
+additionalProperties: false
+required: [workflows]
+properties:
+  workflows:
+    description: The workflows.
+    type: array
+    maxItems: 0
+    items:
+      type: object
+      additionalProperties: false
+      properties: {}

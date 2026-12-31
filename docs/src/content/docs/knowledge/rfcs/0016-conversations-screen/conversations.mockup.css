@@ -1,0 +1,105 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+/* Layout only. Colors, type and controls come from the design system. */
+.shell > .shell-content.shell-content:has(> .conversations) { padding: 0; overflow: hidden; }
+.conversations { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; }
+.conversations[data-list] { grid-template-columns: 16rem minmax(0, 1fr); }
+.conversations :is(h1, h2, h3, p, dl, dd), .linked :is(h2, h3, p, dl, dd) { margin: 0; }
+.conversations h1 { font: var(--afakt-text-heading-medium); }
+.nav a, .title button { display: flex; align-items: center; gap: var(--afakt-space-8); }
+.quiet { color: var(--afakt-color-fg-muted); font: var(--afakt-text-label-small); }
+.grow { flex: 1; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-space-8); }
+.nav { display: grid; gap: var(--afakt-space-2); }
+.nav a { padding: var(--afakt-space-8) var(--afakt-space-12); color: var(--afakt-color-fg-default); text-decoration: none; }
+.nav a[aria-current], .list [aria-current] { background: var(--afakt-color-surface-selected); font-weight: var(--afakt-font-weight-semibold); }
+
+.list { overflow: auto; display: grid; align-content: start; gap: var(--afakt-space-16); padding: var(--afakt-space-12); border-inline-end: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
+.list section, .linked section { display: grid; gap: var(--afakt-space-2); }
+.list h2, .linked h3 { font: var(--afakt-text-label-medium); color: var(--afakt-color-fg-muted); padding-inline: var(--afakt-space-8); }
+.list section button, .link { display: grid; gap: var(--afakt-space-2); padding: var(--afakt-space-8); text-align: start; }
+
+.main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.title { padding: var(--afakt-space-8) var(--afakt-space-16); }
+.main > [data-orientation] { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.main .tabs { margin: 0; padding-inline: var(--afakt-space-16); }
+.main [role='tabpanel'] { min-height: 0; overflow: auto; }
+.main [role='tabpanel'][hidden] { display: none; }
+
+.chat { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
+.thread { overflow: auto; padding: var(--afakt-space-24) var(--afakt-space-16); }
+.thread > *, .foot > * { width: min(100%, 46rem); margin-inline: auto !important; }
+.thread > * + * { margin-block-start: var(--afakt-space-24) !important; }
+.said { display: grid; gap: var(--afakt-space-4); }
+.said > div { display: grid; gap: var(--afakt-space-12); }
+.said[data-you] { padding: var(--afakt-space-12); background: var(--afakt-color-surface-level-1); border-radius: var(--afakt-shape-panel-corner); }
+.said summary { color: var(--afakt-color-fg-muted); cursor: pointer; }
+.card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-space-4) var(--afakt-space-12); padding: var(--afakt-space-12); text-align: start; border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
+.card strong { flex: 1; min-width: 12rem; font-weight: var(--afakt-font-weight-semibold); }
+.ask { display: grid; gap: var(--afakt-space-12); padding: var(--afakt-space-16); background: var(--afakt-color-surface-level-1); border: var(--afakt-stroke-rule-width) solid var(--afakt-color-state-decision-border); border-radius: var(--afakt-shape-panel-corner); }
+.foot { display: grid; gap: var(--afakt-space-8); padding: var(--afakt-space-12) var(--afakt-space-16); border-block-start: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-subtle); }
+/* The attention line stays above the composer while the messages scroll, and is one row also on a phone. */
+.attention { display: flex; align-items: center; gap: var(--afakt-space-8); padding: var(--afakt-space-8) var(--afakt-space-12); background: var(--afakt-color-surface-level-1); border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); border-radius: var(--afakt-shape-panel-corner); }
+.attention[data-quiet] { justify-content: end; padding-block: 0; background: none; border: 0; }
+.attention .what { display: grid; flex: 1; min-width: 0; }
+.attention strong, .attention .from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attention .meta { display: flex; align-items: center; gap: var(--afakt-space-12); min-width: 0; white-space: nowrap; }
+.attention .from { min-width: 0; }
+.attention .late { min-height: var(--afakt-space-24); padding: 0; border: 0; background: none; color: var(--afakt-color-fg-muted); font: var(--afakt-text-label-small); text-decoration: underline; }
+.attention button:not(.late) { flex: none; }
+.said-once { position: absolute; clip-path: inset(50%); }
+/* The number on the Work tab, which the design system's tabs can't show yet. */
+.main .tabs > :last-child button::after { content: var(--work-count) / var(--work-count-name); margin-inline-start: var(--afakt-space-8); padding-inline: var(--afakt-space-4); border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default); }
+.composer { display: grid; gap: var(--afakt-space-8); }
+.composer textarea { width: 100%; }
+.switcher { display: flex; gap: var(--afakt-space-8); overflow-x: auto; padding: var(--afakt-space-4); }
+.switcher button { display: grid; align-content: center; flex: none; text-align: start; padding: var(--afakt-space-4) var(--afakt-space-12); border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-subtle); }
+
+.new { align-self: center; justify-self: center; display: grid; gap: var(--afakt-space-16); width: min(100%, 42rem); padding: var(--afakt-space-16); }
+.work { display: grid; gap: var(--afakt-space-8); padding: var(--afakt-space-16); container-type: inline-size; }
+.work h2 { font: var(--afakt-text-heading-small); }
+.work ul { list-style: none; margin: 0; padding: 0; }
+.name { padding: 0; min-height: 0; border: 0; background: none; text-align: start; font-weight: var(--afakt-font-weight-semibold); }
+.stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--afakt-space-4); padding-block: var(--afakt-space-8) var(--afakt-space-16); }
+.stages > * { display: grid; align-content: start; justify-items: start; gap: var(--afakt-space-4); padding: var(--afakt-space-8); border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-subtle); font-weight: var(--afakt-font-weight-regular); }
+.stages strong { font: var(--afakt-text-heading-small); }
+.item { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 4fr) minmax(0, 4fr) 7rem; column-gap: var(--afakt-space-16); }
+.item > span:not(.wait) { display: grid; align-content: center; justify-items: start; gap: var(--afakt-space-2); padding-block: var(--afakt-space-4); }
+li.item { border-block-start: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-subtle); }
+.item[data-after] > span:first-child { padding-inline-start: var(--afakt-space-24); }
+.item[data-after] .name { font-weight: var(--afakt-font-weight-regular); }
+/* The limit is the same line in every row, so a wait that is past it stands out. */
+.wait { position: relative; display: grid; align-items: center; }
+.wait::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 66.67%; border-inline-start: 2px dashed var(--afakt-color-chart-reference-setpoint); }
+.wait i { height: var(--afakt-space-12); background: var(--afakt-color-chart-series-context); }
+.item[data-over] .wait i { background: var(--afakt-color-state-watch-fg); }
+.head .wait span { position: absolute; inset-inline-start: 66.67%; translate: -50% 0; background: var(--afakt-color-surface-canvas); z-index: 1; }
+@container (max-width: 44rem) {
+  .stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .head { display: none; }
+  .stages > * { padding: var(--afakt-space-4); }
+  .item { grid-template-columns: minmax(0, 1fr); padding-block: var(--afakt-space-8); }
+  .item > span:not(.wait) { padding-block: 0; }
+  .item[data-after] { padding-inline-start: var(--afakt-space-24); }
+  .item[data-after] > span:first-child { padding: 0; }
+  .item[data-after] > .wait { display: none; }
+  .wait { height: var(--afakt-space-24); }
+}
+
+.linked { display: grid; align-content: start; gap: var(--afakt-space-16); padding: var(--afakt-space-8); }
+.facts { display: grid; gap: var(--afakt-space-8); }
+.facts dt { color: var(--afakt-color-fg-muted); font: var(--afakt-text-label-small); }
+
+@media (max-width: 42rem) {
+  .conversations[data-list] { grid-template-columns: minmax(0, 1fr); }
+  .conversations[data-list] .main { display: none; }
+  .list { border: 0; }
+  .settings:not([data-first]) { display: none; }
+  /* The line keeps to one row. The chip keeps its mark, and its word for a screen reader. The panel has the sender. */
+  .attention { padding-inline: var(--afakt-space-8); }
+  .attention .chip { font-size: 0; gap: 0; padding: 0; }
+  .attention .chip b { font: var(--afakt-text-label-small); }
+  .attention .from, .attention .wide { display: none; }
+  .attention .meta { gap: var(--afakt-space-8); }
+}

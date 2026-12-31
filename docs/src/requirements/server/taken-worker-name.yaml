@@ -5,23 +5,20 @@ tags:
 x-afakt-id: 01mb0k2mm4egsbm7hnwzx5pdfs
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a worker's first report or a newer report gives the name of another registered worker
+  if: a worker joins with the name of another registered worker, or a report of today's `afakt worker` gives one
   system: server
-  shall: refuse the report and leave both workers unchanged
+  shall: refuse it and leave both workers unchanged
 x-afakt-reason: A person who looks up a worker by name needs to know which computer has that name.
 x-afakt-relations:
   derived-from:
     - "../../needs/desktop-and-commodity-compute.yaml"
 x-afakt-verification:
-  first-reports:
+  join:
     method: test
     level: part
-    shows: "In `TestStore/first_reports` on SQLite and PostgreSQL, two workers ask for one name at once. Only one gets it."
-  rename:
+    platforms: [macOS, Linux, Windows]
+    shows: "`TestJoinsSQLite` and `TestJoinsPostgres` in `internal/modules/workloads/internal/store` refuse a join with a taken name, and leave the token unused. A report of the new worker API has no name, so it can't take one."
+  reports-of-old-programs:
     method: test
     level: part
-    shows: "`TestStore` checks both records after a refused rename. `TestStore/sequences` checks the names and report numbers after each report."
-  answer:
-    method: test
-    level: part
-    shows: "`TestReportRefusals` gets 409 with `name-in-use` when the records refuse a rename, and `TestStore/sequences` saves an older report with the same name without an error."
+    shows: "`TestStore` in `internal/adapter/outbound/store/sqlite` and `internal/adapter/outbound/store/postgres` checks both records after a refused rename by a report of today's `afakt worker`."

@@ -36,7 +36,6 @@ import (
 	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
@@ -45,7 +44,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store/storetest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
-	"go.tbhb.dev/afakt/internal/platform/spiffe/guestcheck"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
@@ -83,6 +81,7 @@ type restartCase struct {
 // refused, and no command runs for them.
 func TestSuperviseAfterWorkerRestart(t *testing.T) {
 	t.Parallel()
+	needsUnixPaths(t)
 
 	for name, test := range map[string]restartCase{
 		"the new run with a token":     {token: true, stopped: false, run: 2, ran: true},
@@ -164,7 +163,14 @@ func newRestart(ctx context.Context, t *testing.T, token bool) *restart {
 
 	var deps app.Deps
 
-	deps.Store = storetest.NewServer(opened).Store
+	server := storetest.NewServer(opened)
+	deps.Store = server.Store
+	// As every worker does before it reports.
+	err = server.Enroll(ctx, restartWorker, "studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	deps.Content = &inputObjects{mu: sync.Mutex{}, stored: map[string][]byte{}}
 	deps.CredentialTokens = fixtureTokens{}
 
@@ -312,7 +318,7 @@ func (world *restart) image() string {
 	return named.Digest.String()
 }
 
-// create stores the prompt, registers the worker's first run, and makes a
+// create stores the prompt, reports the worker's first run, and makes a
 // workload whose instance the server reserves for it.
 func (world *restart) create(ctx context.Context, token bool) {
 	world.t.Helper()
@@ -709,11 +715,7 @@ func runRestartSupervisor() error {
 func standInGuest(
 	ctx context.Context, folder *os.Root, machine *restartMachine, boot *vmprovider.Boot,
 ) error {
-	identity, files, errBoot := bootfiles.New("wl_1")
-
-	host, errHost := guestcheck.Parse(files.Authorities, files.WorkloadID)
-
-	err := errors.Join(errBoot, errHost)
+	identity, host, err := newLinkIdentities()
 	if err != nil {
 		return err
 	}

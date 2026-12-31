@@ -4,6 +4,7 @@ title: problem
 x-afakt-id: 01mayqnsz8f2qvmp163061x5av
 description: What's behind failures that have happened or could happen, until evidence shows that the cause no longer exists.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [health]
 x-afakt-relations:
   distinct-from: [fault.md, alarm.md]

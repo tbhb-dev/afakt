@@ -16,10 +16,11 @@ post:
           schema: {$ref: ../schemas/NewWorkerToken.yaml}
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
-    records: []
-    why: >-
-      The server writes no audit record yet. Planned: worker-tokens.create, with the token's ID and who created
-      it.
+    records: [worker-tokens.create]
+    when: In the transaction that creates the token.
+    holds: The token's ID, and who created it, as the caller's user ID.
+    never_holds: The token itself, or the string to paste.
+    on_failure: The request fails, and the server creates no token.
 get:
   operationId: listWorkerTokens
   summary: List the worker tokens.

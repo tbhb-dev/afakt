@@ -16,30 +16,30 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-// creator checks a workspace as the module does, and keeps the specs that it
+// creator checks a workspace as the module does, and keeps the requests that it
 // takes.
 type creator struct {
 	workloadapi.Workloads
 
-	created chan workloads.JobSpec
+	created chan workloads.CreateWorkloadRequest
 }
 
 func (c creator) CreateWorkload(
 	_ context.Context, request workloads.CreateWorkloadRequest,
-) (workloads.WorkloadRecord, error) {
+) (workloads.WorkloadRecord, string, error) {
 	var record workloads.WorkloadRecord
 
 	err := workloads.CheckWorkspace(request.Spec.Workspace)
 	if err != nil {
-		return record, err
+		return record, "", err
 	}
 
 	spec, err := json.Marshal(request.Spec)
 	if err != nil {
-		return record, workloads.ErrInvalidWorkload
+		return record, "", workloads.ErrInvalidWorkload
 	}
 
-	c.created <- request.Spec
+	c.created <- request
 
 	record.ID, record.FirstInstanceID = cursor, "workload_instance_01kc000000e008000000000002"
 	record.Spec, record.State = workloads.StoredSpec(spec), workloads.WorkloadWaiting
@@ -47,7 +47,7 @@ func (c creator) CreateWorkload(
 		Commit: strings.Repeat("a", 40), Branch: "agent/fix",
 	}
 
-	return record, nil
+	return record, "", nil
 }
 
 // The fields that the refusals name.
@@ -59,10 +59,12 @@ const (
 )
 
 // create sends a spec with this workspace, and returns the answer.
-func create(t *testing.T, workspace string) (*httptest.ResponseRecorder, chan workloads.JobSpec) {
+func create(
+	t *testing.T, workspace string,
+) (*httptest.ResponseRecorder, chan workloads.CreateWorkloadRequest) {
 	t.Helper()
 
-	module := creator{Workloads: nil, created: make(chan workloads.JobSpec, 1)}
+	module := creator{Workloads: nil, created: make(chan workloads.CreateWorkloadRequest, 1)}
 
 	handler, err := workloadapi.New(workloadapi.Deps{
 		Log: slog.New(slog.DiscardHandler), Workloads: module,
@@ -161,7 +163,7 @@ func TestCreateWithRepository(t *testing.T) {
 		t.Fatalf("status %d, body %s", answer.Code, answer.Body)
 	}
 
-	spec := <-created
+	spec := (<-created).Spec
 	want := workloads.JobGit{
 		Repository: "https://example.test/widgets.git", Ref: "v1", Branch: "agent/fix",
 		CreateBranch: true,
@@ -191,7 +193,7 @@ func TestCreateWithoutWorkspace(t *testing.T) {
 		t.Fatalf("status %d, body %s", answer.Code, answer.Body)
 	}
 
-	if spec := <-created; spec.Workspace != nil {
+	if spec := (<-created).Spec; spec.Workspace != nil {
 		t.Errorf("the module got %+v", spec.Workspace)
 	}
 

@@ -3,12 +3,12 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3zhf0hbk02kvbaqvs2h
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
   where: a person leaves out `-t`
-  when: a person interrupts `exec` with Ctrl-C or ends it with a `SIGTERM`
+  when: a person interrupts `exec` with Ctrl-C, or ends it with a `SIGTERM` that isn't a closing console on Windows
   system: exec command
-  shall: pass the signal to the command, and 3 seconds later end the command and the programs that it started
+  shall: pass the signal to the command, and if the command still runs 3 seconds later, end it and the programs that it started, except for those with a session of their own
 x-afakt-reason: Someone who presses Ctrl-C expects the work to stop, not to go on out of sight.
 x-afakt-relations:
   derived-from:
@@ -26,7 +26,11 @@ x-afakt-verification:
   started-programs:
     method: test
     level: whole
-    shows: Programs that the command started end too.
+    shows: When the command still runs 3 seconds later, programs that it started end too, except for those with a session of their own.
+  background-program:
+    method: test
+    level: whole
+    shows: When a script starts a program with `&` and ends at once on Ctrl-C, the background program, which ignores Ctrl-C, still runs four seconds later.
   full-workload:
     method: test
     level: part
@@ -38,4 +42,7 @@ x-afakt-verification:
   terminate:
     method: test
     level: whole
+    platforms:
+      - macOS
+      - Linux
     shows: A script writes a file one second after it gets a `SIGTERM`, and goes on. The script still runs two seconds after a `SIGTERM` to `exec`. After four, the file is there, and neither the script nor a program that it started runs any more.

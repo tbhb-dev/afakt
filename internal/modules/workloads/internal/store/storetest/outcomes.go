@@ -44,6 +44,21 @@ func exited(code int) workloads.Result {
 	}
 }
 
+// notHeldWith says how a claim of notHeld is refused. Another worker's instance, and
+// one without a worker, is one that doesn't exist.
+func notHeldWith(name string) error {
+	if name == foreignWorker || name == unclaimedInstance {
+		return workloads.ErrWorkloadNotFound
+	}
+
+	return workloads.ErrClaimRefused
+}
+
+const (
+	foreignWorker     = "a foreign worker"
+	unclaimedInstance = "an instance before a claim"
+)
+
 // notHeld returns claims that don't hold a claimed instance of the worker: each has
 // one value that's wrong.
 func notHeld(mine, other *testWorker, instance, waiting string) map[string]workloads.Claim {
@@ -55,16 +70,16 @@ func notHeld(mine, other *testWorker, instance, waiting string) map[string]workl
 	}
 
 	return map[string]workloads.Claim{
-		"a foreign worker": change(func(c *workloads.Claim) {
+		foreignWorker: change(func(c *workloads.Claim) {
 			c.WorkerID, c.Run = other.id, other.report.Run
 		}),
 		"an unknown worker": change(func(c *workloads.Claim) {
 			c.WorkerID = typeid.New("worker", time.Now(), idbytes.New())
 		}),
-		"an old run":                 change(func(c *workloads.Claim) { c.Run-- }),
-		"a later run":                change(func(c *workloads.Claim) { c.Run++ }),
-		"a wrong reservation":        change(func(c *workloads.Claim) { c.Reservation++ }),
-		"an instance before a claim": change(func(c *workloads.Claim) { c.InstanceID = waiting }),
+		"an old run":          change(func(c *workloads.Claim) { c.Run-- }),
+		"a later run":         change(func(c *workloads.Claim) { c.Run++ }),
+		"a wrong reservation": change(func(c *workloads.Claim) { c.Reservation++ }),
+		unclaimedInstance:     change(func(c *workloads.Claim) { c.InstanceID = waiting }),
 	}
 }
 
@@ -84,7 +99,7 @@ func checkOutcomes(t *testing.T, fixture *lifecycle) {
 
 	for name, claim := range notHeld(mine, other, instance, waiting) {
 		err := record(claim, exited(0))
-		if !errors.Is(err, workloads.ErrClaimRefused) {
+		if !errors.Is(err, notHeldWith(name)) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}

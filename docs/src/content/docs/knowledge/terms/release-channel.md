@@ -4,6 +4,7 @@ title: release channel
 x-afakt-id: 01mayqgbx2etzvcnkfvnr6qhs6
 description: A name for the releases that a certain group of users gets, such as beta or stable.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [deployment]
 x-afakt-synonyms:
   - label: channel

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mayfstq0e8vsjwg6aw1zg2cj
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   where: a person gives `run` the `-t` flag
   when: "`run` ends"
@@ -21,6 +21,9 @@ x-afakt-verification:
   second-signal:
     method: test
     level: part
+    platforms:
+      - macOS
+      - Linux
     shows: The settings are the same after a second `SIGTERM` stops the wait.
   internal-error:
     method: test

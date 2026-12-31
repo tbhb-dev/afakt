@@ -4,6 +4,7 @@ title: environment
 x-afakt-id: 01mayqej10e7n825rnw3p964ps
 description: A place where a product runs, and where the project picks the release.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [deployment]
 generated:
   by: claude-code/claude-opus-5-6

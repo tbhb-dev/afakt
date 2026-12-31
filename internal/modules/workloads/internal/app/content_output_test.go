@@ -145,7 +145,7 @@ func TestOutputRefused(t *testing.T) {
 	other.WorkerID = "x"
 
 	_, err := sendPart(t, service, other, sentData)
-	if !errors.Is(err, workloads.ErrOutputRefused) || len(store.content) != 0 {
+	if !errors.Is(err, workloads.ErrWorkloadNotFound) || len(store.content) != 0 {
 		t.Errorf("another worker: %v, %d records", err, len(store.content))
 	}
 

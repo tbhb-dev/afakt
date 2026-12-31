@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workload
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/identity"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+)
+
+// renewRoute is the pattern of the route that renews what a supervisor has.
+const renewRoute = "POST /v1/token"
+
+// Routes returns the audience of the token of each route of the workload API, by its
+// pattern. A handler with an [API] can't register a route that isn't here, and no
+// caller gets past [Handler.Caller] to one. The two routes about a claimed
+// instance, for its credentials and its workspace, take no proof of the caller, so
+// neither is here.
+func Routes() map[string]identity.Audience {
+	return map[string]identity.Audience{renewRoute: identity.AudienceWorkloadAPI}
+}
+
+// ErrProofRefused means that a token fails a check of its form, its signature, its
+// end, its audience or its subject.
+var ErrProofRefused = errors.New("the token isn't accepted")
+
+// Proof is what a workload's token says.
+type Proof struct {
+	WorkloadID string
+	// Instance is the number of the workload's instance, from 1 up.
+	Instance uint64
+	// VouchedAt is when a worker last vouched for the supervisor. It's zero in a
+	// token without that time.
+	VouchedAt time.Time
+}
+
+// Proofs checks what a caller of the workload API shows.
+type Proofs interface {
+	// Token checks a workload's token in the value of an Authorization header, for
+	// the one audience of a route. A token that it doesn't accept is an
+	// [ErrProofRefused], and any other error is a failure of the server.
+	Token(
+		ctx context.Context, authorization secrets.Bytes, audience identity.Audience,
+	) (Proof, error)
+}
+
+// Instances is what the server's records say about the instance of a token.
+type Instances interface {
+	// Current fails with [workloads.ErrInstanceNotCurrent] unless the instance with
+	// this number is the workload's newest, it hasn't ended, and a worker that
+	// nobody has removed has claimed it.
+	Current(ctx context.Context, workloadID string, number int64) (
+		workloads.CurrentInstance, error)
+}
+
+// Authority is what the authority does for the workload API.
+type Authority interface {
+	// WorkloadToken signs one token of a workload's instance.
+	WorkloadToken(ctx context.Context, wanted identity.WorkloadToken) (identity.Token, error)
+	// WorkloadCertificate signs a certificate with the ID of this workload for the
+	// public key of the request, which is in PEM. It takes nothing else from the
+	// request, and fails with [identity.ErrRequest] for one that it refuses.
+	WorkloadCertificate(
+		ctx context.Context, workloadID string, request secrets.Bytes,
+	) (*x509.Certificate, error)
+	// TrustBundle returns the current trust bundle in the SPIFFE format.
+	TrustBundle(ctx context.Context) ([]byte, error)
+}
+
+// API is what the workload API needs.
+type API struct {
+	Proofs    Proofs
+	Instances Instances
+	Authority Authority
+	// VouchClock is the clock that says how long ago a worker vouched.
+	VouchClock func() time.Time
+}
+
+func (a *API) complete() bool {
+	return a.Proofs != nil && a.Instances != nil && a.Authority != nil && a.VouchClock != nil
+}
+
+// instance is what Caller found out about the instance of a request's token.
+type instance struct {
+	id, projectID string
+	vouchedAt     time.Time
+	// profile is the LLM profile that the instance started with, or empty.
+	profile string
+}
+
+// Caller says who makes a request on the workload API. It's the one check of a
+// caller: the server of the mux has it as its Options.Caller, so it runs at each
+// request, because an instance can end while a connection stays open. It checks the
+// token, and then the server's record of the instance that the token names. The ID
+// that it returns is the workload's. Nothing else in the request says who calls.
+// Only a handler with an [API] has it.
+func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
+	var caller httpserver.Caller
+
+	audience, known := Routes()[request.Pattern]
+	if !known {
+		// A path without a route gets the same answer from any caller.
+		return caller, problemdetails.New(http.StatusNotFound, "NotFound", "no such route")
+	}
+
+	values := request.Header.Values("Authorization")
+	if len(values) != 1 {
+		return caller, invalidToken()
+	}
+
+	ctx := request.Context()
+
+	proof, err := h.api.Proofs.Token(ctx, secrets.NewBytes([]byte(values[0])), audience)
+
+	switch {
+	case errors.Is(err, ErrProofRefused):
+		return caller, invalidToken()
+	case err != nil:
+		return caller, unavailable(err)
+	case proof.Instance > math.MaxInt64:
+		return caller, invalidToken()
+	}
+
+	current, err := h.api.Instances.Current(ctx, proof.WorkloadID, int64(proof.Instance))
+
+	switch {
+	case errors.Is(err, workloads.ErrInstanceNotCurrent):
+		return caller, problemdetails.New(http.StatusForbidden, "InstanceNotCurrent",
+			"the token's instance has ended, a newer one has its place, or no worker holds it")
+	case err != nil:
+		return caller, unavailable(err)
+	}
+
+	caller.ID, caller.Instance = proof.WorkloadID, proof.Instance
+	caller.Detail = instance{
+		id: current.ID, projectID: current.ProjectID,
+		vouchedAt: proof.VouchedAt, profile: current.LLMProfile,
+	}
+
+	return caller, nil
+}
+
+func invalidToken() error {
+	return problemdetails.New(http.StatusUnauthorized, "InvalidToken",
+		"the request needs one token of a workload that this route accepts now")
+}
+
+// unavailable answers a request whose caller the server can't check. cause goes to
+// the log, and has no token in it.
+func unavailable(cause error) error {
+	answer := problemdetails.New(http.StatusServiceUnavailable, "DatabaseUnavailable",
+		"the server can't check the request for now: send the same request again")
+
+	return fmt.Errorf("%w: %w", answer, cause)
+}

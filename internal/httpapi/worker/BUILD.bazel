@@ -22,7 +22,10 @@ go_library(
         "gen.go",
         "handler.go",
         "join.go",
+        "pem.go",
         "proof.go",
+        "proof_read.go",
+        "reissue.go",
         "worker.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/worker",
@@ -34,6 +37,7 @@ go_library(
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/platform/bytesize",
+        "//internal/platform/httpserver",
         "//internal/platform/problemdetails",
         "//internal/platform/typeid",
         "//sdk/go/worker",
@@ -45,9 +49,11 @@ go_library(
 go_test(
     name = "worker_test",
     srcs = [
+        "audit_test.go",
         "fixture_test.go",
         "join_test.go",
         "proof_test.go",
+        "reissue_test.go",
     ],
     deps = [
         ":worker",

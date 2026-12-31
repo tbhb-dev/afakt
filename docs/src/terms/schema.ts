@@ -16,6 +16,7 @@ export const term = z.object({
   ...page,
   type: z.literal("Term"),
   "x-afakt-term-status": state,
+  "x-afakt-everyday-word": z.boolean().default(false),
   tags: z.array(z.string()),
   sources: z.array(z.object({ resource: z.string(), title: z.string() })).default([]),
   "x-afakt-synonyms": z.array(z.object({

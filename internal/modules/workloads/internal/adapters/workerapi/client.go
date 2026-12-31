@@ -30,7 +30,8 @@ type Client struct{ wire *worker.ClientWithResponses }
 
 var _ app.WorkerServer = Client{wire: nil}
 
-// New uses the caller's transport, which verifies the server on its Unix socket.
+// New uses the caller's transport, which verifies the server and shows the worker's
+// certificate, as [SessionClient] does.
 func New(wire *worker.ClientWithResponses) Client { return Client{wire: wire} }
 
 // Report sends the whole worker report. Its context gives the server time to
@@ -76,6 +77,10 @@ func readProblem[T any](reply response[T]) *worker.Problem {
 	switch reply.StatusCode() {
 	case http.StatusBadRequest:
 		return reply.GetApplicationproblemJSON400()
+	case http.StatusForbidden:
+		if removed, ok := reply.(interface{ GetApplicationproblemJSON403() *worker.Problem }); ok {
+			return removed.GetApplicationproblemJSON403()
+		}
 	case http.StatusNotFound:
 		if instance, ok := reply.(interface{ GetApplicationproblemJSON404() *worker.Problem }); ok {
 			return instance.GetApplicationproblemJSON404()
@@ -101,8 +106,9 @@ type rejection struct {
 func problemError(status int, problem *worker.Problem) error {
 	if problem != nil {
 		rejections := map[string]rejection{
-			"NameInUse": {http.StatusConflict, workloads.ErrNameInUse},
-			"NotFound":  {http.StatusNotFound, workloads.RefusalError{Answer: "NotFound"}},
+			"WorkerRemoved": {http.StatusForbidden, workloads.ErrRemoved},
+			"RunSuperseded": {http.StatusConflict, workloads.ErrRunSuperseded},
+			"NotFound":      {http.StatusNotFound, workloads.RefusalError{Answer: "NotFound"}},
 			"PreparationNotAccepted": {
 				http.StatusConflict,
 				workloads.RefusalError{Answer: "PreparationNotAccepted"},

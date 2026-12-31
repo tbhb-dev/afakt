@@ -187,7 +187,7 @@ func (l reservations) wantCurrent(t *testing.T, workload string, number int64, i
 
 	got, err := l.records.Current(t.Context(), workload, number)
 
-	want := workloads.CurrentInstance{ID: instance, ProjectID: defaultProject}
+	want := workloads.CurrentInstance{ID: instance, ProjectID: defaultProject, LLMProfile: ""}
 	if err != nil || got != want {
 		t.Errorf("number %d: got %+v and %v, want %+v", number, got, err, want)
 	}

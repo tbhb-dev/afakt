@@ -78,5 +78,8 @@ delete:
           schema: {$ref: ../schemas/WorkerHasWorkloads.yaml}
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
-    records: []
-    why: The server writes no audit record for the removal of a worker.
+    records: [workers.remove]
+    when: In the transaction of the removal.
+    holds: The worker's ID, and who removed it.
+    never_holds: Anything about the worker's keys.
+    on_failure: The request fails, and the worker stays.
