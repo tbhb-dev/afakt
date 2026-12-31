@@ -96,9 +96,10 @@ type exitRecord struct {
 type caused struct {
 	ManagedInstance
 
-	Reason string        `json:"reason"`
-	At     time.Time     `json:"at"`
-	Grace  time.Duration `json:"grace"`
+	Reason  string        `json:"reason"`
+	At      time.Time     `json:"at"`
+	Grace   time.Duration `json:"grace"`
+	Message string        `json:"message,omitempty"`
 }
 
 // claimed is the server's answer to the claim of an instance: the receipt that lets

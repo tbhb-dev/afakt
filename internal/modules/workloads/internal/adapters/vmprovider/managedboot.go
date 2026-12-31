@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
@@ -107,6 +108,7 @@ func (p Provider) bootFailed(instance workloads.Folder, failure error) error {
 
 	return p.Cause(instance, workloads.Cause{
 		Reason: reason, At: time.Now(), Grace: workloads.DefaultTerminationGrace,
+		Message: domain.ShortText(failure.Error()),
 	})
 }
 

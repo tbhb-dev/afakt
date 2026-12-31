@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworker"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/service"
 	"go.tbhb.dev/afakt/internal/platform/config"
@@ -239,6 +240,11 @@ func resolvePaths(
 		return "", "", fmt.Errorf("%w: %q", errRelativeDataDir, dataDir)
 	}
 
+	err := afaktworker.CheckDataDir(filepath.Clean(dataDir))
+	if err != nil {
+		return "", "", fmt.Errorf("pass a shorter --data-dir or %s: %w", dataDirEnv, err)
+	}
+
 	linkSocket := pickValue(linkChanged, raw.linkSocket, linkSocketEnv, lookup, "")
 	if linkSocket == "" {
 		return "", "", errMissingLinkSocket
@@ -250,7 +256,7 @@ func resolvePaths(
 
 	cleanedSocket := filepath.Clean(linkSocket)
 
-	err := config.CheckSocket(cleanedSocket)
+	err = config.CheckSocket(cleanedSocket)
 	if err != nil {
 		return "", "", fmt.Errorf(
 			"validate link socket (set --link-socket or %s to a shorter absolute path): %w",

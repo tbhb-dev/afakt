@@ -231,6 +231,7 @@ func wireResult(result workloads.Result) worker.InstanceResult {
 	return worker.InstanceResult{
 		ExitCode:   result.ExitCode,
 		Reason:     optionalText(wireReason(result.Reason)),
+		Message:    optionalText(result.Message),
 		StartedAt:  stamp(result.StartedAt),
 		FinishedAt: stamp(result.FinishedAt),
 		Stdout: worker.InstanceStreamResult{

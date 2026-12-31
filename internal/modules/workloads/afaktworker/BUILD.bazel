@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -28,4 +28,10 @@ go_library(
         "//internal/platform/osdrivers/programs",
         "//sdk/go/worker",
     ],
+)
+
+go_test(
+    name = "afaktworker_test",
+    srcs = ["host_test.go"],
+    deps = [":afaktworker"],
 )

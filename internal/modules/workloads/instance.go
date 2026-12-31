@@ -102,6 +102,9 @@ type Cause struct {
 	At     time.Time
 	// Grace is the time between TERM and KILL of the main process.
 	Grace time.Duration
+	// Message says why a boot failed, with the path of its log on the worker's
+	// host. It's empty for every other reason.
+	Message string
 }
 
 // Folders is one look at the folders of the workloads from the server.
@@ -172,7 +175,7 @@ func (f Folder) Result() (Result, bool) {
 
 	switch {
 	case f.causePrecedesEnd():
-		result.ExitCode, result.Reason = nil, f.Cause.Reason
+		result.ExitCode, result.Reason, result.Message = nil, f.Cause.Reason, f.Cause.Message
 	case f.ExitCode != nil:
 	case f.Marker || f.RecordedEnd():
 		result.Reason = LostReason

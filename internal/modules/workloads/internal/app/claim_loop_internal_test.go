@@ -431,6 +431,7 @@ func TestWorkerRefusesFailedPreparation(t *testing.T) {
 	workerPass(t, loop, &claim)
 
 	if server.refusal.Claim != claim || server.refusal.Reason != workloads.ImageReason ||
+		server.refusal.Message != errWorkerFixture.Error() ||
 		len(disk.Scan(t.Context()).Instances) != 0 || len(server.claims) != 0 {
 		t.Fatalf("refusal %+v, claims %v", server.refusal, server.claims)
 	}

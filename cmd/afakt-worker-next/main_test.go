@@ -67,6 +67,7 @@ func cliCases() []cliCase {
 	badFmt := "--log-format=yaml"
 	badHealth := "--health-address=nope"
 	tooLongLink := "--link-socket=/tmp/" + strings.Repeat("a", 120) + "/link.sock"
+	tooDeepData := "--data-dir=/tmp/" + strings.Repeat("d", 80)
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, nil, 0, "v1.2.3\n", ""},
@@ -74,6 +75,7 @@ func cliCases() []cliCase {
 		{"unknown flag", "", []string{"--bad"}, nil, 1, "", "error: usage: unknown flag: --bad"},
 		{"missing data dir", "", []string{link, name}, nil, 1, "", "AFAKT_NEXT_STORAGE_ASSETS"},
 		{"relative data dir", "", []string{"--data-dir=rel", link, name}, nil, 1, "", "absolute"},
+		{"too long data dir", "", []string{tooDeepData, link, name}, nil, 1, "", "control socket"},
 		{"missing link socket", "", []string{dir, name}, nil, 1, "", "AFAKT_NEXT_LINK_SOCKET"},
 		{"relative link socket", "", []string{dir, relLink, name}, nil, 1, "", "absolute"},
 		{"too long link socket", "", []string{dir, tooLongLink, name}, nil, 1, "", "link-socket"},

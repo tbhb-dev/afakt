@@ -11,8 +11,11 @@ import (
 	"io"
 	"net/http"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -26,6 +29,9 @@ const (
 	stopTimeout = 10 * time.Second
 	// defaultPollInterval is the wait between polls while waiting for the instance to end.
 	defaultPollInterval = 200 * time.Millisecond
+	// killedStatus is the exit status of a process that a kill ended: 128 and the
+	// number of SIGKILL.
+	killedStatus = 128 + 9
 )
 
 // Server is what the command asks the server. The client of the API group workloads has it.
@@ -194,7 +200,8 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 }
 
 // Run creates the workload, streams its output, stops it if interrupted or disconnected,
-// and returns the command's exit status.
+// and returns the command's exit status. Until a worker has claimed the instance, it
+// says why one didn't take it.
 func Run(ctx context.Context, server Server, request Request) error {
 	created, err := request.Ops.Create(ctx, server, request.Spec)
 	if err != nil {
@@ -212,34 +219,99 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return tool(interruptError(ctx))
 	}
 
-	followErr := request.Ops.Follow(
+	err = stream(ctx, server, request, created)
+	if err != nil && !isOutputMissing(err) {
+		return abandon(ctx, server, request, created, err)
+	}
+
+	followErr := err
+
+	instance, err := waitFor(
+		ctx, server, request, created, func(found *workloads.WorkloadInstance) bool {
+			return found.State == workloads.WorkloadInstanceStateEnded
+		},
+	)
+	if err != nil {
+		return abandon(ctx, server, request, created, err)
+	}
+
+	return instanceResult(instance, created.Spec.Resources.Memory, followErr)
+}
+
+// abandon stops the first instance of created after err ended the wait for it.
+func abandon(
+	ctx context.Context, server Server, request Request, created *workloads.Workload, err error,
+) error {
+	stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
+
+	if ctx.Err() != nil {
+		return tool(interruptError(ctx))
+	}
+
+	return tool(err)
+}
+
+// stream writes the output of the first instance of created once a worker has claimed
+// it. Its error can say that some output is missing.
+func stream(
+	ctx context.Context, server Server, request Request, created *workloads.Workload,
+) error {
+	// No output exists before the claim, and a worker that can't take the instance
+	// would otherwise leave this command silent.
+	said := ""
+
+	_, err := waitFor(ctx, server, request, created, func(found *workloads.WorkloadInstance) bool {
+		line := refusalLine(found)
+		if line != "" && line != said && request.Errors != nil {
+			_, _ = fmt.Fprintf(request.Errors, "warning: %s\n", line)
+			said = line
+		}
+
+		return found.State == workloads.WorkloadInstanceStateClaimed ||
+			found.State == workloads.WorkloadInstanceStateEnded
+	})
+	if err != nil {
+		return err
+	}
+
+	return request.Ops.Follow(
 		ctx, server, created.Id, created.FirstInstanceID,
 		request.PollInterval, request.Out, request.ErrOut,
 	)
-	if followErr != nil && !isOutputMissing(followErr) {
-		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
+}
 
-		if ctx.Err() != nil {
-			return tool(interruptError(ctx))
-		}
-
-		return tool(followErr)
+// refusalLine says why a worker didn't take an instance that waits for another try. It
+// is empty for every other instance.
+func refusalLine(instance *workloads.WorkloadInstance) string {
+	refusal := instance.Refusal
+	if instance.State != workloads.WorkloadInstanceStateWaiting || refusal == nil {
+		return ""
 	}
 
-	instance, err := waitEnded(
-		ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.PollInterval,
-	)
-	if err != nil {
-		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
-
-		if ctx.Err() != nil {
-			return tool(interruptError(ctx))
-		}
-
-		return tool(err)
+	line := fmt.Sprintf("worker %s didn't take the instance (%s)",
+		visible(refusal.WorkerName), visible(refusal.Reason))
+	if refusal.Message != nil && *refusal.Message != "" {
+		line += ": " + visible(*refusal.Message)
 	}
 
-	return instanceResult(instance, followErr)
+	return line + "; the server tries again"
+}
+
+// visible spells out each control and formatting character of text, so that a terminal
+// shows it and doesn't act on it. A backslash of a Windows path stays one.
+func visible(text string) string {
+	var out strings.Builder
+
+	for _, char := range text {
+		if unicode.IsGraphic(char) {
+			out.WriteRune(char)
+		} else {
+			quoted := strconv.QuoteRune(char)
+			out.WriteString(quoted[1 : len(quoted)-1])
+		}
+	}
+
+	return out.String()
 }
 
 // unansweredCreateError is an interrupt while the create request waited for its answer.
@@ -254,21 +326,23 @@ func (e *unansweredCreateError) Unwrap() error { return e.interrupt }
 // Hint is the command that shows whether the workload exists.
 func (*unansweredCreateError) Hint() string { return "afakt-next workload list" }
 
-func waitEnded(
-	ctx context.Context, server Server, ops Operations,
-	workloadID, instanceID string, interval time.Duration,
+// waitFor reads the first instance of created until done says that it's the one to return.
+func waitFor(
+	ctx context.Context, server Server, request Request, created *workloads.Workload,
+	done func(*workloads.WorkloadInstance) bool,
 ) (*workloads.WorkloadInstance, error) {
+	interval := request.PollInterval
 	if interval <= 0 {
 		interval = defaultPollInterval
 	}
 
 	for {
-		instance, err := ops.ReadInstance(ctx, server, workloadID, instanceID)
+		instance, err := request.Ops.ReadInstance(ctx, server, created.Id, created.FirstInstanceID)
 		if err != nil {
 			return nil, err
 		}
 
-		if instance.State == workloads.WorkloadInstanceStateEnded {
+		if done(instance) {
 			return instance, nil
 		}
 
@@ -291,9 +365,18 @@ func waitPoll(ctx context.Context, interval time.Duration) error {
 	}
 }
 
-func instanceResult(instance *workloads.WorkloadInstance, followErr error) error {
+// instanceResult is what the command returns for an ended instance of a workload with
+// memory of this size.
+func instanceResult(
+	instance *workloads.WorkloadInstance, memory string, followErr error,
+) error {
 	if instance.ExitCode != nil && *instance.ExitCode != 0 {
-		return errors.Join(cli.ChildExit(*instance.ExitCode, followErr))
+		why := followErr
+		if ranOut(instance) {
+			why = memoryError(memory, followErr)
+		}
+
+		return errors.Join(cli.ChildExit(*instance.ExitCode, why))
 	}
 
 	if followErr != nil {
@@ -306,10 +389,44 @@ func instanceResult(instance *workloads.WorkloadInstance, followErr error) error
 			message += " (reason: " + cli.Escape(*instance.Reason) + ")"
 		}
 
+		message += workerWords(instance)
+
 		return tool(cli.NewCodeError("workload-failed", message))
 	}
 
 	return nil
+}
+
+// ranOut says whether a kill that nobody asked afakt for ended the main process, which
+// is what the system does in a workload without memory left.
+func ranOut(instance *workloads.WorkloadInstance) bool {
+	return *instance.ExitCode == killedStatus && instance.Outcome != nil &&
+		*instance.Outcome == workloads.WorkloadInstanceOutcomeFailed
+}
+
+// memoryError says that the workload may have run out of memory. One error reaches the
+// person, so it keeps what followErr says about missing output.
+func memoryError(memory string, followErr error) error {
+	words := "if nobody killed the command, the workload may have run out of memory: it has " +
+		visible(memory)
+	if followErr != nil {
+		return cli.NewCodeError("output-missing", followErr.Error()+" Also, "+words+".")
+	}
+
+	return cli.NewCodeError("command-killed", words)
+}
+
+// workerWords is what the worker said about why the instance failed, such as where the
+// log of a failed boot is. A refusal for another reason is of an earlier try.
+func workerWords(instance *workloads.WorkloadInstance) string {
+	refusal := instance.Refusal
+	if refusal == nil || refusal.Message == nil || *refusal.Message == "" ||
+		instance.Reason == nil || refusal.Reason != *instance.Reason {
+		return ""
+	}
+
+	return fmt.Sprintf(" on the host of worker %s: %s",
+		visible(refusal.WorkerName), visible(*refusal.Message))
 }
 
 func stopWorkload(

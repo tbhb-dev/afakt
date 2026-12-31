@@ -71,8 +71,11 @@ const (
 // Result is how one instance ran. A missing time is zero.
 type Result struct {
 	// ExitCode is nil if there's none, and Reason then says why.
-	ExitCode              *int
-	Reason                string
+	ExitCode *int
+	Reason   string
+	// Message is the worker's own words for why, such as where the log of a
+	// failed boot is. It's often empty.
+	Message               string
 	StartedAt, FinishedAt time.Time
 	Stdout, Stderr        ResultStream
 }

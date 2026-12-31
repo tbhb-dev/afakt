@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"runtime"
 	"slices"
 	"strconv"
@@ -387,6 +388,16 @@ func TestFailedSupervisorKeepsBootLog(t *testing.T) {
 
 	if reason := storedCause(t, instance.Dir); reason != workloads.BootFailedReason {
 		t.Errorf("cause = %q, want %q", reason, workloads.BootFailedReason)
+	}
+
+	// The worker's report has where the log is, for the person who ran the command.
+	ended := onlyInstance(t, provider)
+	ended.Gone = true
+
+	result, decided := ended.Result()
+	if !decided || result.Reason != workloads.BootFailedReason ||
+		!strings.HasSuffix(result.Message, filepath.Base(provider.failedLog(instance.Dir))) {
+		t.Errorf("result = %+v, decided %t", result, decided)
 	}
 }
 

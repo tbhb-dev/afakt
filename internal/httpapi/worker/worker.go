@@ -390,6 +390,10 @@ func resultOf(message api.InstanceResult) (workloads.Result, error) {
 		result.Reason = apiwire.Reason(*message.Reason)
 	}
 
+	if message.Message != nil {
+		result.Message = *message.Message
+	}
+
 	result.StartedAt, startedErr = timeOf(message.StartedAt)
 	result.FinishedAt, finishedErr = timeOf(message.FinishedAt)
 

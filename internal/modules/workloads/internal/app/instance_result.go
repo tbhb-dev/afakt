@@ -33,7 +33,7 @@ func (c Claims) RecordOutcome(ctx context.Context, report workloads.OutcomeRepor
 // its room back, and its workload has exited. A repeated end changes nothing.
 func (c Claims) ConfirmEnd(ctx context.Context, report workloads.EndReport) error {
 	return c.held(ctx, domain.ResultMessage, report.Claim,
-		func(ctx context.Context, _ domain.WorkerRow, workload workloads.WorkloadRecord,
+		func(ctx context.Context, worker domain.WorkerRow, workload workloads.WorkloadRecord,
 			instance domain.InstanceRecord,
 		) error {
 			after, changed := domain.End(
@@ -43,6 +43,8 @@ func (c Claims) ConfirmEnd(ctx context.Context, report workloads.EndReport) erro
 				return nil
 			}
 
-			return saveInstance(ctx, c.store, workload, after)
+			return saveInstance(
+				ctx, c.store, workload, domain.Explain(after, worker.Name, report.Result),
+			)
 		})
 }
