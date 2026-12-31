@@ -545,6 +545,7 @@ jobs:
           //cmd/afakt-release:afakt-release_test //cmd/afakt-release:deps_test
           //cmd/afakt-server-next:afakt-server-next_test
           //cmd/afakt-watchdog-next:afakt-watchdog-next_test
+          //cmd/afakt-worker-next:afakt-worker-next_test
           //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
           //cmd/afakt-workload-proxy-next:linked_test
           //cmd/afaktup-next:afaktup-next_test //cmd/afaktup-next:deps_test
@@ -617,6 +618,7 @@ jobs:
           //cmd/af-next:af-next_test //cmd/afakt-next:afakt-next_test
           //cmd/afakt-server-next:afakt-server-next_test
           //cmd/afakt-watchdog-next:afakt-watchdog-next_test
+          //cmd/afakt-worker-next:afakt-worker-next_test
           //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
           //cmd/afaktup-next:afaktup-next_test
           //internal/modules/afaktdistrib/internal/adapters/installation:installation_test
