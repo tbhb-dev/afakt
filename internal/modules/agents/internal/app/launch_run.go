@@ -97,7 +97,7 @@ func workloadOf(launch agents.Launch) workloads.CreateWorkloadRequest {
 				Name:    "main",
 				Image:   workloads.PrivateImage + "@" + launch.ImageDigest,
 				Command: domain.Command(launch),
-				// A launch has no stored input yet.
+				// The server stores the input, and sets this to it.
 				StdinContent: nil,
 			}},
 			LLMProfile: launch.LLMProfile, Credentials: nil, Workspace: launch.Workspace,
