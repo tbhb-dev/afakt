@@ -221,6 +221,9 @@ func TestPromptOrPipe(t *testing.T) {
 	}
 }
 
+// errEmpty makes the fake answer a dry run with a success that has nothing in it.
+var errEmpty = errors.New("an empty answer")
+
 // fake is a server that stores what it gets.
 type fake struct {
 	got      []string
@@ -246,6 +249,10 @@ func (f *fake) CreateSecretWithResponse(
 		response := new(secrets.CreateSecretResponse)
 		if f.refusal == nil {
 			response.JSON200 = new(secrets.NewSecretDryRun)
+		}
+
+		if errors.Is(f.refusal, errEmpty) {
+			return response, nil
 		}
 
 		return response, f.refusal
@@ -375,6 +382,7 @@ func TestAsksBeforeTheValue(t *testing.T) {
 		{refused, 1, "error: secret-store-locked: the keychain is locked\n"},
 		{sdk.ErrUnknownResult, 1, "error: server-unreachable: The server didn't get the value"},
 		{new(json.SyntaxError), 1, "error: server-answer: "},
+		{errEmpty, 1, "error: server-answer: "},
 		{context.Canceled, 2, "error: interrupted: "},
 	} {
 		for _, typed := range []bool{false, true} {
