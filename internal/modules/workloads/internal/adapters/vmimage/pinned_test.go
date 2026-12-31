@@ -26,8 +26,11 @@ func TestPinned(t *testing.T) {
 		}
 	}
 
-	got, err := vmimage.Pinned("riscv64")
-	if !errors.Is(err, errors.ErrUnsupported) {
-		t.Errorf("riscv64: %q, %v", got, err)
+	// Windows on arm64 asks for hyperv-arm64.
+	for _, target := range []string{"riscv64", "hyperv-arm64"} {
+		got, err := vmimage.Pinned(target)
+		if !errors.Is(err, errors.ErrUnsupported) {
+			t.Errorf("%s: %q, %v", target, got, err)
+		}
 	}
 }

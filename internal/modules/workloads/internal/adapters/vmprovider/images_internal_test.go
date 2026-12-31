@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,9 +18,12 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"oras.land/oras-go/v2/errdef"
+
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagecache"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
 
@@ -115,6 +120,43 @@ func TestManagedPrivateImageReadsCache(t *testing.T) {
 			t.Fatalf("unmanaged fetchContainer without PullImage: %v", err)
 		}
 	})
+}
+
+// roundTrip answers the requests of a test's registry client.
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (answer roundTrip) RoundTrip(request *http.Request) (*http.Response, error) {
+	return answer(request)
+}
+
+// Without a reference of its own, a workload gets the image that this system
+// boots. CI also runs this on Windows.
+func TestFetchVMPinnedImage(t *testing.T) {
+	t.Parallel()
+
+	want, err := vmimage.Pinned(osdrivers.VMImageName(runtime.GOARCH))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var fetcher vmimage.Fetcher
+
+	fetcher.Cache = t.TempDir()
+	// The registry has nothing, so the error names what was asked for.
+	fetcher.Transport = roundTrip(func(request *http.Request) (*http.Response, error) {
+		recorder := httptest.NewRecorder()
+		recorder.WriteHeader(http.StatusNotFound)
+
+		response := recorder.Result()
+		response.Request = request
+
+		return response, nil
+	})
+
+	err = fetchVM(t.Context(), t.TempDir(), "", "", fetcher)
+	if !errors.Is(err, errdef.ErrNotFound) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("fetchVM = %v; want the registry's refusal of %s", err, want)
+	}
 }
 
 func TestFetchVMLocalFile(t *testing.T) {
