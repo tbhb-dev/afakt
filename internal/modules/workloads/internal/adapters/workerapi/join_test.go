@@ -514,8 +514,7 @@ func TestJoinFailures(t *testing.T) {
 	t.Parallel()
 
 	server := start(t)
-	away := listen(t)
-	_ = away.Close()
+	away := hangingUp(t)
 
 	for name, test := range map[string]struct {
 		pasted workloads.CredentialToken
@@ -538,7 +537,7 @@ func TestJoinFailures(t *testing.T) {
 			"a", app.ErrTokenEnded,
 		},
 		"a server that's away": {
-			invitationTo(t, "https://"+away.Addr().String(), server.ca.bundle(t, 1),
+			invitationTo(t, away, server.ca.bundle(t, 1),
 				server.tokens.JoinToken(t, "away")),
 			"a", app.ErrServerAway,
 		},
@@ -548,6 +547,28 @@ func TestJoinFailures(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, err, test.want)
 		}
 	}
+}
+
+// hangingUp is an address where no server answers. It keeps its port, which
+// another test's server could otherwise take.
+func hangingUp(t *testing.T) string {
+	t.Helper()
+
+	listener := listen(t)
+	t.Cleanup(func() { _ = listener.Close() })
+
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+
+			_ = conn.Close()
+		}
+	}()
+
+	return "https://" + listener.Addr().String()
 }
 
 // A wrong clock is named with the worker's own time, which nothing sets.

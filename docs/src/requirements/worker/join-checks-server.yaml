@@ -23,4 +23,4 @@ x-afakt-verification:
     method: test
     level: part
     platforms: [macOS, Linux, Windows]
-    shows: "`TestTokenOnlyForTheServerOfTheString` answers at the address with another worker's certificate, a workload's, one for the host name, and the server's of another trust domain or authority. Neither a join nor a renewal sends a byte of a request. The join gets its first caller in W7, which switches all workers at once; no program uses it before that."
+    shows: "`TestTokenOnlyForTheServerOfTheString` answers at the address with another worker's certificate, a workload's, one for the host name, and the server's of another trust domain or authority. Neither a join nor a renewal sends a byte of a request. The join gets its first caller in W7, which switches all workers at once. No program uses it before that."

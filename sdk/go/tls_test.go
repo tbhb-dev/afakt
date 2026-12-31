@@ -166,12 +166,22 @@ func TestTLSKeepsOneHTTP2Connection(t *testing.T) {
 			requests[0], requests[len(requests)-1])
 	}
 
-	through.CloseIdleConnections()
+	// The last stream may still be closing, and only then is the connection idle.
+	for range 100 {
+		time.Sleep(10 * time.Millisecond)
+		through.CloseIdleConnections()
 
-	_, err := ask(t, through, http.MethodGet, server.address, "")
-	if err != nil || server.seen()[3] == requests[0] {
-		t.Error("the idle connection stayed", err)
+		_, err := ask(t, through, http.MethodGet, server.address, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if seen := server.seen(); seen[len(seen)-1] != requests[0] {
+			return
+		}
 	}
+
+	t.Error("the idle connection stayed")
 }
 
 func TestTLSFollowsNoRedirect(t *testing.T) {
