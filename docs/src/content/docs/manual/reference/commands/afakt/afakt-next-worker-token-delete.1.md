@@ -35,7 +35,7 @@ afakt-next --socket PATH worker token delete ID [--dry-run]
 
 `delete` ends a token while it's still unused, and prints its ID.
 
-A used token stays. The error has the worker's ID, and says that `afakt-next worker remove` ends that worker. No change has brought that command to `afakt-next` yet.
+A used token stays. The error has the worker's ID, and says that [`afakt-next worker remove`](afakt-worker-remove.1.md) ends that worker.
 
 An ID is at most 64 characters long. The command refuses anything longer without repeating it or sending it, because it can be a pasted token.
 
