@@ -34,6 +34,8 @@ func (s *stubPrograms) Point(link, target string) error {
 	return nil
 }
 
+func (s *stubPrograms) Explain(err error) error { return err }
+
 func (s *stubPrograms) Sync(folder string) error {
 	s.synced = folder
 
@@ -132,6 +134,15 @@ func TestNextDriverIsolatesFolders(t *testing.T) {
 			returnErr: nil,
 		},
 		{
+			name: "commands inside the root",
+			base: programs.Folders{
+				Root: "/local/Programs/afakt", Commands: "/local/Programs/afakt/current",
+			},
+			wantRoot:  "/local/Programs/afakt-next",
+			wantBin:   "/local/Programs/afakt-next/current",
+			returnErr: nil,
+		},
+		{
 			name:      "missing home",
 			base:      none,
 			wantRoot:  "",
@@ -151,7 +162,7 @@ func TestNextDriverAgainstHostDriver(t *testing.T) {
 
 	home := t.TempDir()
 	lookup := func(name string) (string, bool) {
-		if name == "HOME" {
+		if name == "HOME" || name == "LOCALAPPDATA" {
 			return home, true
 		}
 
@@ -169,7 +180,12 @@ func TestNextDriverAgainstHostDriver(t *testing.T) {
 		t.Fatalf("next %+v shares a folder with present %+v", next, present)
 	}
 
-	if next.Commands != filepath.Join(next.Root, "bin") {
-		t.Fatalf("next.Commands = %q, want %q", next.Commands, filepath.Join(next.Root, "bin"))
+	inside := "bin"
+	if filepath.Dir(present.Commands) == present.Root {
+		inside = filepath.Base(present.Commands)
+	}
+
+	if want := filepath.Join(next.Root, inside); next.Commands != want {
+		t.Fatalf("next.Commands = %q, want %q", next.Commands, want)
 	}
 }

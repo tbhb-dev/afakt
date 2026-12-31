@@ -85,17 +85,15 @@ func standingAnswer(
 		return answer, nil
 	}
 
-	var profile struct {
-		LLMProfile string `json:"llmProfile"`
-	}
+	var spec workloads.Spec
 
 	receipt := instance.Receipt()
 	if json.Unmarshal([]byte(instance.Command), &receipt.Command) != nil ||
-		json.Unmarshal([]byte(workload.Spec), &profile) != nil {
+		json.Unmarshal([]byte(workload.Spec), &spec) != nil {
 		return answer, errClaimSpec
 	}
 
-	receipt.LLMProfile = profile.LLMProfile
+	receipt.LLMProfile, receipt.StdinContent = spec.LLMProfile, stdinContent(spec)
 	if workload.TTL > 0 {
 		receipt.ExpiresAt = workload.FirstClaimedAt.Add(workload.TTL).UTC()
 	}
@@ -103,6 +101,15 @@ func standingAnswer(
 	answer.Receipt = receipt
 
 	return answer, nil
+}
+
+// stdinContent is the stored input of the main container, or nil.
+func stdinContent(spec workloads.Spec) *workloads.ContentRef {
+	if len(spec.Containers) == 0 {
+		return nil
+	}
+
+	return spec.Containers[0].StdinContent
 }
 
 var errClaimSpec = errors.New("the stored workload command or LLM profile is invalid")

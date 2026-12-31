@@ -18,6 +18,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],

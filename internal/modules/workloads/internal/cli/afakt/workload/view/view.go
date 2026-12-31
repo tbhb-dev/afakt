@@ -164,6 +164,10 @@ func writeText(
 		row("Exit status", strconv.Itoa(*instance.ExitCode))
 	}
 
+	if refusal := instance.Refusal; refusal != nil && refusal.Message != nil {
+		row("Refused by "+cli.Escape(refusal.WorkerName), cli.Escape(*refusal.Message))
+	}
+
 	writeSpec(row, found.Spec)
 	row("Stdout", cli.Escape(string(instance.Stdout)))
 	row("Stderr", cli.Escape(string(instance.Stderr)))

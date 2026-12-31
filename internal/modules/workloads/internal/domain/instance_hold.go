@@ -17,6 +17,7 @@ const (
 	OutputMessage
 	CredentialsMessage
 	PreparationMessage
+	InputMessage
 )
 
 // Standing says what the sender of a message can do with its instance.
@@ -44,7 +45,8 @@ const (
 //   - A refusal, a result and a claim get their answer again after the instance has
 //     moved on, also from a removed worker. So does a part of the output that's
 //     stored, but not from a removed worker.
-//   - Credentials require the same worker run that committed the claim.
+//   - Credentials require the run that committed the claim, or a later one of the
+//     same worker, so that a worker that has started again can still boot.
 //   - A stop ends what a claim, credentials and the preparation get.
 func Hold(
 	message Message, instance InstanceRecord, worker WorkerRow, claim workloads.Claim,
@@ -75,7 +77,7 @@ func holdNamed(message Message, instance InstanceRecord, removed bool, run int64
 		return holdForOutput(instance, removed)
 	}
 
-	if message == CredentialsMessage || message == PreparationMessage {
+	if message == CredentialsMessage || message == PreparationMessage || message == InputMessage {
 		return holdForWork(message, instance, removed, run)
 	}
 
@@ -101,10 +103,10 @@ func holdForOutput(instance InstanceRecord, removed bool) Standing {
 	return standing(sent && instance.State == workloads.InstanceClaimed, sent)
 }
 
-// holdForWork authorizes preparation before or after a claim, and
-// credentials only after a claim. A stop ends both.
+// holdForWork authorizes preparation before or after a claim, and credentials
+// and the input only after a claim. A stop ends all three.
 func holdForWork(message Message, instance InstanceRecord, removed bool, run int64) Standing {
-	authorizedRun := message == PreparationMessage || instance.ClaimRun == run
+	authorizedRun := message != CredentialsMessage || instance.ClaimRun <= run
 	open := instance.State == workloads.InstanceClaimed ||
 		message == PreparationMessage && instance.State == workloads.InstanceReserved
 

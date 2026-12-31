@@ -284,6 +284,8 @@ func creationSpec() workloads.WorkloadSpec {
 				Name:    "main",
 				Image:   workloadImage + "@" + digest,
 				Command: []string{"/bin/echo", "hello world"},
+
+				StdinContent: nil,
 			},
 		},
 		LlmProfile:  nil,

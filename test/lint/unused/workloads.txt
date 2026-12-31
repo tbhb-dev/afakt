@@ -275,8 +275,7 @@ internal/modules/workloads/credential.go CredentialToken.String
 internal/modules/workloads/credential.go NewCredentialToken
 internal/modules/workloads/internal/domain/claim.go ClaimInstance
 internal/modules/workloads/internal/domain/claim.go Claimable
-internal/modules/workloads/internal/domain/claim.go ExitWorkload
-internal/modules/workloads/internal/domain/claim.go RunWorkload
+internal/modules/workloads/internal/domain/claim.go FinishWorkload
 internal/modules/workloads/internal/domain/content.go Digest
 internal/modules/workloads/internal/domain/disk.go ParseDisks
 internal/modules/workloads/internal/domain/disk.go binaryUnitExponent
