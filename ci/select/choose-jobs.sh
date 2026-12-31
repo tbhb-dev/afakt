@@ -73,6 +73,10 @@ unlisted() {
     rules/*.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/*) ;;
     # Only design/ loads these, and no job builds anything there.
     rules/design/* | rules/agent_use/*) ;;
+    # The root BUILD.bazel loads .vale/packages.bzl, so a .bzl file below .vale/ can break every build.
+    .vale/*.bzl) return 0 ;;
+    # Only the prose and spelling checks read these, and those don't depend on this script.
+    .cspell-words.txt | .vale/*) ;;
     .go-arch-lint.yml) ;;
     */*) return 0 ;;
     *.md) ;;
