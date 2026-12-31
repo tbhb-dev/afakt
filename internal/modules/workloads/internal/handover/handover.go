@@ -17,6 +17,8 @@ const (
 	// GuestsDescriptor is the socket that the connections of the guest come over, one at a time.
 	GuestsDescriptor  = 3
 	ControlDescriptor = 4
+	// ServersDescriptor is the socket that the sockets connected to the server come over, one at a time.
+	ServersDescriptor = 5
 )
 
 // The errors have no part of the document, which holds secrets.

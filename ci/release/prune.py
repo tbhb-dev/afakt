@@ -25,6 +25,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from graphlib import TopologicalSorter
@@ -46,6 +47,9 @@ CEILING = 20_000_000_000
 # The most leftovers that one run deletes. The job has 20 minutes, and its token
 # 1,000 REST requests an hour, which the whole repository shares.
 MAX_LEFTOVERS = 100
+# ghcr.io can answer "not found" for some minutes for a manifest that it has.
+# These are the pauses before each further try, about a minute in all.
+PAUSES = (2, 4, 8, 16, 32)
 # Git tags have a + before the commit and registry tags a _.
 RELEASE = re.compile(r"v\d+\.\d+\.0-dev\.(\d+)[+_]([0-9a-f]{7,40})")
 
@@ -53,8 +57,8 @@ type Version = dict[str, Any]
 type Manifests = dict[str, dict[str, Any]]  # By digest.
 
 
-def output(*args: str) -> str:
-    return subprocess.check_output(args, text=True)  # noqa: S603 - fixed executables and validated tags
+def output(*args: str, stderr: int | None = None) -> str:
+    return subprocess.check_output(args, text=True, stderr=stderr)  # noqa: S603 - fixed executables and validated tags
 
 
 def versions(path: str) -> list[dict]:
@@ -102,7 +106,17 @@ def read_manifests(package: str, digests: Iterable[str]) -> Manifests:
 
     def read(digest: str) -> dict[str, Any]:
         ref = f"ghcr.io/tbhb-dev/{package}@{digest}"
-        return json.loads(output("oras", "manifest", "fetch", ref))
+        command = ("oras", "manifest", "fetch", ref)
+        pauses = iter(PAUSES)
+        while True:
+            try:
+                return json.loads(output(*command, stderr=subprocess.PIPE))
+            except subprocess.CalledProcessError as error:
+                sys.stderr.write(error.stderr or "")
+                pause = next(pauses, None)
+                if pause is None or "not found" not in (error.stderr or ""):
+                    raise
+                time.sleep(pause)
 
     digests = list(digests)
     with ThreadPoolExecutor(16) as pool:
