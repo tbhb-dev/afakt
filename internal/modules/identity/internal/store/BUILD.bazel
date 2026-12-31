@@ -36,6 +36,7 @@ go_library(
 go_test(
     name = "store_test",
     srcs = ["store_test.go"],
+    args = ["-test.v"],
     visibility = [
         "//:__pkg__",
         "//ci/run:__pkg__",

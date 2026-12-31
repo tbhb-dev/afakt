@@ -68,6 +68,7 @@ go_test(
         "ordinary_use_test.go",
         "store_test.go",
     ],
+    args = ["-test.v"],
     visibility = [
         "//:__pkg__",
         "//ci/run:__pkg__",
