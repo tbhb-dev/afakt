@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -55,6 +56,15 @@ func (*Channel) RemoteAddr() net.Addr { return address("pipe") }
 // Pass passes a copy of a socket to the program at the other end of to, a [*Channel] that names it. It returns once
 // that program has the socket, so the caller may close file.
 func Pass(to net.Conn, file *os.File) error {
+	err := PassHandle(to, windows.Handle(file.Fd()))
+	runtime.KeepAlive(file)
+
+	return err
+}
+
+// PassHandle passes a copy of socket to the program at the other end of to, a [*Channel] that names it. It returns
+// once that program has the socket, so the caller may close its own socket.
+func PassHandle(to net.Conn, socket windows.Handle) error {
 	channel, ok := to.(*Channel)
 	if !ok || channel.peer.Load() == nil {
 		return fmt.Errorf("pass a socket: %w", os.ErrInvalid)
@@ -69,7 +79,7 @@ func Pass(to net.Conn, file *os.File) error {
 
 	// The open handle keeps the other program's ID from going to another process meanwhile.
 	err := peer.WithHandle(func(uintptr) {
-		failed = windows.WSADuplicateSocket(windows.Handle(file.Fd()), uint32(peer.Pid), &info)
+		failed = windows.WSADuplicateSocket(socket, uint32(peer.Pid), &info)
 	})
 
 	err = errors.Join(err, failed)

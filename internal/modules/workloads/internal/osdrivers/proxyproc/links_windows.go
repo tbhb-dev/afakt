@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -175,51 +176,38 @@ func (l *Links) Close() error {
 	return failed
 }
 
-// Socket is a guest's accepted connection on its way to the proxy. The caller closes it.
-type Socket struct{ *os.File }
+// Socket is a guest's accepted connection on its way to the proxy. It stays this process's until the caller closes
+// it.
+type Socket struct {
+	io.Closer
 
-// Export takes over conn, the guest's connection, without reading it. It closes conn, also when it fails.
+	handle windows.Handle // The connection's own.
+}
+
+// Export takes over conn, the guest's connection, without reading it. It closes conn if it fails.
 func Export(conn net.Conn) (*Socket, error) {
-	defer func() { _ = conn.Close() }() // The file is a copy.
-
-	file, err := SocketFile(conn)
+	handle, err := socketOf(conn)
 	if err != nil {
-		return nil, fmt.Errorf("export the guest's socket: %w", err)
+		return nil, errors.Join(fmt.Errorf("export the guest's socket: %w", err), conn.Close())
 	}
 
-	return &Socket{File: file}, nil
+	return &Socket{Closer: conn, handle: handle}, nil
 }
 
 // Guests is the supervisor's end of the pipe that the guest's connections go to the proxy over.
 type Guests struct{ net.Conn }
 
 // Pass sends socket to the proxy, and returns once the proxy has it. Only then may the caller close its own.
-func (g *Guests) Pass(socket *Socket) error { return sockets.Pass(g.Conn, socket.File) }
+func (g *Guests) Pass(socket *Socket) error { return sockets.PassHandle(g.Conn, socket.handle) }
 
-// SocketFile duplicates a connected socket, of the guest or of the server, without reading it. The caller closes the
-// copy, which no child inherits. The connection stays the caller's.
+// SocketFile duplicates a connected socket, such as a TCP connection to the server, without reading it. The caller
+// closes the copy, which no child inherits. The connection stays the caller's.
 func SocketFile(conn net.Conn) (*os.File, error) {
-	socket, err := socketOf(conn)
-	if err != nil {
-		return nil, fmt.Errorf("export the socket: %w", err)
+	if socket, ok := conn.(interface{ File() (*os.File, error) }); ok {
+		return socket.File()
 	}
 
-	var copied windows.Handle
-
-	err = windows.DuplicateHandle(
-		windows.CurrentProcess(),
-		socket,
-		windows.CurrentProcess(),
-		&copied,
-		0,
-		false,
-		windows.DUPLICATE_SAME_ACCESS,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("export the socket: %w", err)
-	}
-
-	return os.NewFile(uintptr(copied), "socket"), nil
+	return nil, fmt.Errorf("export the socket: %w", os.ErrInvalid)
 }
 
 // socketOf returns the socket of conn, which stays conn's.
