@@ -30,28 +30,25 @@ type supervisedFolder struct {
 	silent int // How many adoptions still fail.
 }
 
-func (r *supervisedFolder) note(call string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.calls = append(r.calls, call)
-}
-
 func (r *supervisedFolder) Scan(context.Context) workloads.Folders {
 	var found workloads.Folders
 
-	instance := workloads.Folder{
-		Dir: "folder", WorkloadID: "workload", InstanceID: loopInstanceID, Reservation: 7,
-		Held: true, Claimed: true, Marker: true,
-		// The server has asked for a stop.
-		Cause: &workloads.Cause{Reason: workloads.StoppedReason, At: time.Now(), Grace: 0},
-	}
+	var instance workloads.Folder
+
+	instance.Dir, instance.WorkloadID = "folder", "workload"
+	instance.InstanceID, instance.Reservation = loopInstanceID, 7
+	instance.Held, instance.Claimed, instance.Marker = true, true, true
+	// The server has asked for a stop.
+	instance.Cause = &workloads.Cause{Reason: workloads.StoppedReason, At: time.Now(), Grace: 0}
+
 	found.Instances = []workloads.Folder{instance}
 
 	return found
 }
 
-func (r *supervisedFolder) Adopt(_ context.Context, _ workloads.Folder, worker workloads.Claim) error {
+func (r *supervisedFolder) Adopt(
+	_ context.Context, _ workloads.Folder, worker workloads.Claim,
+) error {
 	r.note(fmt.Sprintf("adopt %d", worker.Run))
 
 	r.mu.Lock()
@@ -66,16 +63,27 @@ func (r *supervisedFolder) Adopt(_ context.Context, _ workloads.Folder, worker w
 	return nil
 }
 
-func (r *supervisedFolder) Stop(_ context.Context, _ workloads.Folder, worker workloads.Claim) error {
+func (r *supervisedFolder) Stop(
+	_ context.Context, _ workloads.Folder, worker workloads.Claim,
+) error {
 	r.note(fmt.Sprintf("stop %d", worker.Run))
 
 	return nil
 }
 
-func (r *supervisedFolder) Report(ctx context.Context, report workloads.Report) (workloads.Answer, error) {
+func (r *supervisedFolder) Report(
+	ctx context.Context, report workloads.Report,
+) (workloads.Answer, error) {
 	r.note(fmt.Sprintf("report %d", len(report.Instances)))
 
 	return r.Sender.Report(ctx, report)
+}
+
+func (r *supervisedFolder) note(call string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.calls = append(r.calls, call)
 }
 
 // Safety: a new worker says its run to a supervisor before the server knows the
@@ -90,7 +98,8 @@ func TestNewWorkerAdoptsTheSupervisor(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				accepted := answer{after: time.Second, err: nil}
 				host := serving(accepted, accepted, accepted)
-				folders := &supervisedFolder{silent: silent}
+				folders := new(supervisedFolder)
+				folders.silent = silent
 				reporter := host.reporter()
 				folders.Sender = reporter.Sender
 				reporter.Folders, reporter.Sender = folders, folders

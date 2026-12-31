@@ -135,15 +135,15 @@ func (p Provider) reach(instance workloads.Folder) (*guest, error) {
 	return handle, nil
 }
 
-// call sends op with who calls, and waits for the supervisor to take it. It fails
+// call sends opcode with who calls, and waits for the supervisor to take it. It fails
 // with errRefused if the supervisor doesn't, and with another error if it's silent.
-func (handle *guest) call(ctx context.Context, op byte, sender caller) error {
+func (handle *guest) call(ctx context.Context, opcode byte, sender caller) error {
 	data, err := json.Marshal(sender)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	conn, err := handle.connect(ctx, op)
+	conn, err := handle.connect(ctx, opcode)
 	if err != nil {
 		return err
 	}
@@ -162,7 +162,7 @@ func (handle *guest) call(ctx context.Context, op byte, sender caller) error {
 	switch {
 	case errors.Is(err, os.ErrDeadlineExceeded):
 		return fmt.Errorf("the supervisor didn't answer: %w", err)
-	case err != nil || ack[0] != op:
+	case err != nil || ack[0] != opcode:
 		return errRefused
 	}
 

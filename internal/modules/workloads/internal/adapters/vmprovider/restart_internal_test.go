@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -49,10 +50,8 @@ func supervise3(t *testing.T) supervised {
 	t.Helper()
 
 	provider, instance := claimedInstance(t, time.Time{})
-
-	// A whole path can be too long for a socket, so this one is relative.
-	t.Chdir(t.TempDir())
-
+	// A whole path can be too long for a socket, so this one is relative to the
+	// folder that the test is in.
 	provider.Sockets = "sockets"
 
 	var plan boot
@@ -64,7 +63,7 @@ func supervise3(t *testing.T) supervised {
 	err := errors.Join(
 		writeBoot(instance.Dir, plan),
 		writeRecord(atomicfile.Writer{Fail: nil}, instance.Dir, attemptRecord, attempted{
-			marked: marked{ManagedInstance: anInstance(), Boot: "b"}, Run: 3,
+			ManagedInstance: anInstance(), Boot: "b", Run: 3,
 		}),
 	)
 	if err != nil {
@@ -107,6 +106,8 @@ func supervise3(t *testing.T) supervised {
 // Safety: the instance of a supervisor that runs keeps the worker's slot. Liveness:
 // a new worker finds it and its control socket from the folders alone.
 func TestNewWorkerFindsTheSupervisor(t *testing.T) {
+	t.Chdir(t.TempDir())
+
 	running := supervise3(t)
 
 	// The new worker has only its folders: nothing from the run that booted.
@@ -122,6 +123,13 @@ func TestNewWorkerFindsTheSupervisor(t *testing.T) {
 	if !instance.Held || !instance.TakesRoom() || instance.Unbooted {
 		t.Errorf("a new worker sees a free slot: %+v", instance)
 	}
+
+	checkAdoption(t, later, running, instance)
+}
+
+// checkAdoption has the worker's run 4 take the workload over, twice.
+func checkAdoption(t *testing.T, later Provider, running supervised, instance workloads.Folder) {
+	t.Helper()
 
 	err := later.Adopt(t.Context(), instance, aWorker(4))
 	if err != nil {
@@ -146,6 +154,8 @@ func TestNewWorkerFindsTheSupervisor(t *testing.T) {
 // Safety: an earlier run, or another worker, never takes a workload over, stops
 // it, or ends its supervisor. Liveness: the newest run stops it.
 func TestEarlierRunCannotStop(t *testing.T) {
+	t.Chdir(t.TempDir())
+
 	running := supervise3(t)
 	provider, instance := running.provider, running.instance
 
@@ -194,7 +204,8 @@ func TestStoppedWorkerLeavesTheBootAlone(t *testing.T) {
 	// A kill would be a request to the supervisor, which counts itself here.
 	err := handle.ready(ctx, time.Minute)
 	if !errors.Is(err, context.Canceled) || handle.kills.Load() != 0 || handle.stops.Load() != 0 {
-		t.Fatalf("ready() = %v with %d kills, %d stops", err, handle.kills.Load(), handle.stops.Load())
+		kills, stops := handle.kills.Load(), handle.stops.Load()
+		t.Fatalf("ready() = %v with %d kills, %d stops", err, kills, stops)
 	}
 }
 
@@ -205,7 +216,10 @@ func limited(t *testing.T, deadline, expires time.Time) *recorder {
 	provider := managedProvider(t)
 	rec := recorderOf(managedFolder(t, provider, profileOwner))
 
-	record := claimed{ManagedInstance: rec.boot.ManagedInstance, Deadline: deadline, ExpiresAt: expires}
+	var record claimed
+
+	record.ManagedInstance = rec.boot.ManagedInstance
+	record.Deadline, record.ExpiresAt = deadline, expires
 
 	data := filepath.Join(rec.dir, claimRecord)
 
@@ -217,16 +231,19 @@ func limited(t *testing.T, deadline, expires time.Time) *recorder {
 	return rec
 }
 
+// limitCase is a workload with limits, from its start, and what ends it.
+type limitCase struct {
+	deadline, expires time.Duration // Zero is no limit.
+	ends              time.Duration
+	reason            string // Empty if nothing ends it.
+}
+
 // Safety: without a worker, a workload never ends before its limit. Liveness: at
 // its deadline or time to live, the supervisor stores why, and ends it.
 func TestSupervisorEndsAtItsLimit(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range map[string]struct {
-		deadline, expires time.Duration
-		ends              time.Duration
-		reason            string
-	}{
+	for name, test := range map[string]limitCase{
 		"a deadline":     {time.Minute, 0, time.Minute, workloads.DeadlineReason},
 		"a time to live": {0, 2 * time.Minute, 2 * time.Minute, workloads.ExpiredReason},
 		"the earlier":    {time.Hour, time.Minute, time.Minute, workloads.ExpiredReason},
@@ -234,46 +251,49 @@ func TestSupervisorEndsAtItsLimit(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			synctest.Test(t, func(t *testing.T) {
-				start := time.Now()
-				at := func(after time.Duration) time.Time {
-					if after == 0 {
-						return time.Time{}
-					}
-
-					return start.Add(after).UTC().Round(0)
-				}
-
-				rec := limited(t, at(test.deadline), at(test.expires))
-
-				var ended []time.Duration
-
-				done := make(chan struct{})
-				defer close(done)
-
-				go endAtLimit(done, rec, func(grace time.Duration) {
-					if grace == workloads.DefaultTerminationGrace {
-						ended = append(ended, time.Since(start))
-					}
-				})
-
-				time.Sleep(3 * time.Hour)
-				synctest.Wait()
-
-				var record caused
-
-				_, err := readRecord(rec.dir, causeRecord, &record)
-
-				switch {
-				case err != nil:
-					t.Fatal(err)
-				case test.reason == "" && len(ended) == 0 && record.Reason == "":
-				case len(ended) != 1 || ended[0] != test.ends || record.Reason != test.reason:
-					t.Errorf("ended %v for %q; want once after %v for %q",
-						ended, record.Reason, test.ends, test.reason)
-				}
-			})
+			synctest.Test(t, test.run)
 		})
+	}
+}
+
+func (test limitCase) run(t *testing.T) {
+	start := time.Now()
+	from := func(after time.Duration) time.Time {
+		if after == 0 {
+			return time.Time{}
+		}
+
+		return start.Add(after).UTC().Round(0)
+	}
+
+	rec := limited(t, from(test.deadline), from(test.expires))
+
+	var ended []time.Duration
+
+	done := make(chan struct{})
+	defer close(done)
+
+	go endAtLimit(done, rec, func(grace time.Duration) {
+		if grace == workloads.DefaultTerminationGrace {
+			ended = append(ended, time.Since(start))
+		}
+	})
+
+	time.Sleep(3 * time.Hour)
+	synctest.Wait()
+
+	var record caused
+
+	_, err := readRecord(rec.dir, causeRecord, &record)
+
+	var want []time.Duration
+	if test.reason != "" {
+		want = []time.Duration{test.ends}
+	}
+
+	if err != nil || !slices.Equal(ended, want) || record.Reason != test.reason {
+		t.Errorf("ended %v for %q, %v; want %v for %q",
+			ended, record.Reason, err, want, test.reason)
 	}
 }
 
