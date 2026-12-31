@@ -98,6 +98,7 @@ func landlock() error {
 		Quiet_access_fs: 0, Quiet_access_net: 0, Quiet_scoped: 0,
 	}
 
+	//nolint:gosec // Landlock reads the attributes through the pointer it gets.
 	ruleset, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET,
 		uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr), 0)
 	if errno != 0 {
@@ -132,6 +133,7 @@ func seccomp(instructions []unix.SockFilter) error {
 		Filter: &instructions[0],
 	}
 
+	//nolint:gosec // Seccomp reads the filter through the pointer it gets.
 	thread, _, errno := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER,
 		unix.SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(&program)))
 

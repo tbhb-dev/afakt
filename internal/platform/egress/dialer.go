@@ -180,10 +180,9 @@ func (d *Dialer) dialTCP(ctx context.Context, addr netip.AddrPort) (*net.TCPConn
 }
 
 // newDialer returns the dialer of what a workload's connections need.
-func newDialer() *net.Dialer {
-	//nolint:forbidigo // A workload's own traffic, which has no faults to report.
-	return new(net.Dialer)
-}
+//
+//nolint:forbidigo // A workload's own traffic, which has no faults to report.
+func newDialer() *net.Dialer { return new(net.Dialer) }
 
 // control checks the address that a socket is about to connect to.
 func (d *Dialer) control(_ context.Context, family, address string, _ syscall.RawConn) error {

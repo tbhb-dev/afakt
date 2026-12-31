@@ -99,7 +99,8 @@ func serve(t *testing.T, handler http.HandlerFunc) *host {
 func serveOn(t *testing.T, l net.Listener, handler http.HandlerFunc) *host {
 	t.Helper()
 
-	served := &host{Listener: l} //nolint:exhaustruct_v5 // no guard yet
+	served := new(host)
+	served.Listener = l
 
 	//nolint:exhaustruct_v5 // the fields that matter
 	server := &http.Server{
