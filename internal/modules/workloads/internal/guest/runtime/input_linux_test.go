@@ -11,6 +11,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -137,7 +138,7 @@ func openReader(path string, sent int) shimReader {
 	reader := shimReader{make(chan error, 1), make(chan []byte, 1), make(chan []byte, 1)}
 
 	go func() {
-		pipe, err := os.Open(path) //nolint:gosec // The test's own pipe.
+		pipe, err := os.Open(filepath.Clean(path))
 		reader.opened <- err
 
 		if err != nil {

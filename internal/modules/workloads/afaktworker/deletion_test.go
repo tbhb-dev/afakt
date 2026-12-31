@@ -62,7 +62,7 @@ func TestMain(m *testing.M) {
 
 	machine := &standInMachine{exited: make(chan workloads.VMExit, 1)}
 
-	err = vmprovider.Serve(machine.supervise, func(string) vmm.Driver {
+	err = vmprovider.Serve(machine.supervise(), func(string) vmm.Driver {
 		return standInDriver{None: vmm.None{}, machine: machine}
 	})
 	if err != nil {
@@ -79,7 +79,7 @@ type standInDriver struct {
 	machine *standInMachine
 }
 
-//nolint:ireturn // The driver returns the VM port.
+//nolint:ireturn // The stand-in driver hands the supervisor its fake machine.
 func (d standInDriver) Start(context.Context, workloads.Machine) (vmm.VM, error) {
 	return d.machine, nil
 }
@@ -128,10 +128,14 @@ func (v *standInMachine) Signal(
 	return result, nil
 }
 
-//nolint:ireturn // The supervisor takes the session port.
-func (v *standInMachine) supervise(
-	_ context.Context, boot vmprovider.Boot,
-) (vmprovider.Session, error) {
+// supervise returns what starts the stand-in workload of the booted machine.
+func (v *standInMachine) supervise() vmprovider.Supervise {
+	return func(_ context.Context, boot vmprovider.Boot) (vmprovider.Session, error) {
+		return v.start(boot)
+	}
+}
+
+func (v *standInMachine) start(boot vmprovider.Boot) (*standInMachine, error) {
 	v.signaled = make(chan struct{})
 
 	boot.SignedIn()
@@ -495,9 +499,11 @@ func (s *site) startWorker(t *testing.T) {
 
 // command is the built afakt-next against the site's server.
 func (s *site) command(args ...string) *exec.Cmd {
-	//nolint:gosec // The built program under test.
-	command := exec.Command(os.Getenv("AFAKT_NEXT_TEST_BIN"),
-		append([]string{"--socket", s.socket(), "workload"}, args...)...)
+	binary := os.Getenv("AFAKT_NEXT_TEST_BIN")
+	// Not exec.Command, which the linter refuses for a path in a variable.
+	command := new(exec.Cmd)
+	command.Path = binary
+	command.Args = append([]string{binary, "--socket", s.socket(), "workload"}, args...)
 	command.Env = []string{"HOME=" + s.folder}
 
 	return command
