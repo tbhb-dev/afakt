@@ -104,9 +104,8 @@ jobs:
           printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
           sudo rm -f /usr/local/bin/swiftc
           sudo loginctl enable-linger "$USER"
-          # The inner bash expands $(id -u).
-          # shellcheck disable=SC2016
-          timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
+          uid=$(id -u)
+          timeout 30 bash -c "until [[ -S /run/user/$uid/bus ]]; do sleep 1; done"
       # //images/kernel:virtio-amd64_boot_test and the guest tests below boot VMs.
       # They fail without /dev/kvm, so they never pass by skipping.
       - name: Allow the runner user to open /dev/kvm

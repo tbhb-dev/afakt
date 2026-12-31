@@ -143,10 +143,10 @@ func TestForeignTaskStays(t *testing.T) {
 	t.Parallel()
 
 	for name, theirs := range map[string]struct{ task, listed string }{
-		"without the marker": {`<Task><RegistrationInfo/></Task>`, `\afakt\it`},
+		"without the marker":   {`<Task><RegistrationInfo/></Task>`, `\afakt\it`},
 		"with it in a comment": {"<!-- " + service.Marker + " --><Task/>", `\afakt\it`},
-		"with another case": {`<Task/>`, `\Afakt\IT`},
-		"that can't be read": {service.Marker, `\afakt\it`},
+		"with another case":    {`<Task/>`, `\Afakt\IT`},
+		"that can't be read":   {service.Marker, `\afakt\it`},
 	} {
 		driver, system := fake("it")
 		system.name, system.task = theirs.listed, theirs.task
