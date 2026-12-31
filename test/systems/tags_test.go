@@ -4,6 +4,7 @@
 package systems_test
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -42,10 +43,17 @@ func tagFaults(repository fs.FS) ([]string, error) {
 			found = append(found, name+": "+fault)
 		}
 
-		return err //nolint:wrapcheck // It names the file.
-	})
+		if err != nil {
+			return fmt.Errorf("read the tags: %w", err)
+		}
 
-	return found, err //nolint:wrapcheck // Each error names its file.
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("walk the repository: %w", err)
+	}
+
+	return found, nil
 }
 
 // targetFaults reads one file, a target at a time: each ends with a ) of its own.
