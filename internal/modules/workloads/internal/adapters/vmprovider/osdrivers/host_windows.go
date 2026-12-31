@@ -11,3 +11,6 @@ import (
 
 // checkWorkloads is the driver's own check, which names what's missing.
 func checkWorkloads() error { return host.New("", "").CheckHost(context.Background()) }
+
+// Only an image for Hyper-V has its drivers.
+func vmImageName(arch string) string { return "hyperv-" + arch }

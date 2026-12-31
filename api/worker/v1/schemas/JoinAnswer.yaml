@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The worker that joined, with what it needs from then on.
+type: object
+additionalProperties: false
+required: [worker, certificate, trustBundle]
+properties:
+  worker: {$ref: ../../../workers/v1/schemas/Worker.yaml}
+  certificate:
+    description: The worker's certificate in PEM, followed by any that lead from it to the trust bundle.
+    type: string
+    maxLength: 16384
+  trustBundle: {$ref: ./TrustBundle.yaml}

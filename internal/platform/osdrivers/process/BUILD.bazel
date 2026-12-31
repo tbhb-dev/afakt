@@ -29,6 +29,7 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:windows": [
+            "//internal/platform/osdrivers/jobobject/host",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
@@ -40,14 +41,14 @@ go_test(
     srcs = [
         "elevated_test.go",
         "process_darwin_test.go",
+        "process_internal_windows_test.go",
         "process_linux_test.go",
         "process_test.go",
         "process_unix_test.go",
         "process_windows_test.go",
     ],
-    deps = [
-        ":process",
-    ] + select({
+    embed = [":process"],
+    deps = select({
         "@rules_go//go/platform:windows": [
             "//vendor/golang.org/x/sys/windows",
         ],

@@ -331,7 +331,6 @@ No workload boots on Windows yet:
 - **The programs can't talk to each other.** `afakt-next` and the worker check which account is at the other end of the server's Unix socket, and Windows doesn't say it through these calls. Until that changes, `afakt-next` fails with `server-unreachable`, and the worker logs `server link unreachable`.
 - **The supervisor uses functions that Windows lacks,** such as the socket pair for the proxy.
 - **The disks and the boot files aren't ready for HCS.** Disks need their footer. Each virtual machine needs copies of its own, of the kernel too, and the new programs still pass the same shared kernel to each.
-- **The image for Hyper-V** is part of the boot work that's still open.
 
 The driver's own test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
 

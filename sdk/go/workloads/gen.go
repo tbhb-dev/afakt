@@ -258,6 +258,9 @@ type WorkloadContainer struct {
 
 	// Name The container's name.
 	Name string `json:"name"`
+
+	// StdinContent A stored input that the main process gets as its whole standard input, complete before it starts. Without it, the main process has no standard input.
+	StdinContent *WorkloadContentRef `json:"stdinContent,omitempty"`
 }
 
 // WorkloadContentRef A reference to stored content of a workload.

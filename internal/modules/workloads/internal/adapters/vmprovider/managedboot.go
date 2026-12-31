@@ -29,11 +29,12 @@ type due struct {
 
 // bootOnce boots the instance with launch, unless it isn't due. It holds the
 // folder's lock from the checks on, and launch takes that over. Before launch,
-// it stores the attempt, so that the instance never boots again. A boot that fails
+// it stores the attempt, with the run of the worker's program that boots, so that
+// the instance never boots again. A boot that fails
 // before the marker ends the instance as failed, unless ctx has ended: then the
 // worker stops, and the instance ends without another boot.
 func (p Provider) bootOnce(
-	ctx context.Context, instance workloads.Folder, room func(context.Context) bool,
+	ctx context.Context, instance workloads.Folder, run int64, room func(context.Context) bool,
 	launch func(context.Context, workloads.Folder, *files.Lock, due) error,
 ) error {
 	lock, taken, err := takeFolder(instance.Dir)
@@ -59,7 +60,7 @@ func (p Provider) bootOnce(
 	}
 
 	err = writeRecord(p.records, instance.Dir, attemptRecord,
-		marked{ManagedInstance: ready.intent.ManagedInstance, Boot: rand.Text()})
+		attempted{ManagedInstance: ready.intent.ManagedInstance, Boot: rand.Text(), Run: run})
 	if err != nil {
 		return err
 	}

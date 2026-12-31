@@ -20,3 +20,13 @@ func TestCheckWorkloads(t *testing.T) {
 		t.Fatalf("CheckWorkloads() = %v; want the driver's %v", got, want)
 	}
 }
+
+func TestVMImageName(t *testing.T) {
+	t.Parallel()
+
+	for arch, want := range map[string]string{"amd64": "hyperv-amd64", "arm64": "hyperv-arm64"} {
+		if got := osdrivers.VMImageName(arch); got != want {
+			t.Errorf("VMImageName(%q) = %q; want %q", arch, got, want)
+		}
+	}
+}

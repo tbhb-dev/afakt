@@ -6,6 +6,15 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
+# vm_pins_test checks the pins.
+exports_files(
+    [
+        "hyperv/images.txt",
+        "images.txt",
+    ],
+    visibility = ["//ci/release:__pkg__"],
+)
+
 go_library(
     name = "vmimage",
     srcs = [

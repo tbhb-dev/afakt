@@ -31,6 +31,8 @@ func group(command *exec.Cmd) {
 	command.Cancel = func() error { return killGroup(command.Process.Pid) }
 }
 
+func start(command *exec.Cmd) error { return errors.Join(command.Start()) }
+
 func killGroup(pid int) error {
 	err := syscall.Kill(-pid, syscall.SIGKILL)
 	if errors.Is(err, syscall.ESRCH) || errors.Is(err, syscall.EPERM) && allEnded(pid) {

@@ -4,28 +4,20 @@
 package memory
 
 import (
+	"errors"
 	"fmt"
-	"unsafe"
 
-	"golang.org/x/sys/windows"
+	"github.com/nats-io/nats-server/v2/server/sysmem"
 )
 
-// status is Windows' MEMORYSTATUSEX.
-type status struct {
-	length, load                                                             uint32
-	physical, free, pageFile, freePageFile, virtual, freeVirtual, extendedVM uint64
-}
+var errNoAnswer = errors.New("the system didn't answer")
 
 func total() (uint64, error) {
-	var memory status
-
-	memory.length = uint32(unsafe.Sizeof(memory))
-	read := windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
-
-	done, _, err := read.Call(uintptr(unsafe.Pointer(&memory)))
-	if done == 0 {
-		return 0, fmt.Errorf("GlobalMemoryStatusEx: %w", err)
+	// It asks GlobalMemoryStatusEx, and answers 0 if that fails.
+	size := sysmem.Memory()
+	if size <= 0 {
+		return 0, fmt.Errorf("GlobalMemoryStatusEx: %w", errNoAnswer)
 	}
 
-	return memory.physical, nil
+	return uint64(size), nil
 }
