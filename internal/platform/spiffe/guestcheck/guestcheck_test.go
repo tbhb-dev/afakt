@@ -389,31 +389,19 @@ func TestRead(t *testing.T) {
 	}
 }
 
-// Whatever Parse accepts is exactly certificates of authorities and one workload's ID.
-func FuzzParse(f *testing.F) {
-	ours := authority(f)
-	good, id := encode(ours), workloadID+"\n"
+// Whatever Parse accepts as the authorities is certificates of authorities, and nothing else.
+func FuzzAuthorities(f *testing.F) {
+	good := encode(authority(f))
 
-	f.Add(good, []byte(id))
-	f.Add(append(bytes.Clone(good), good...), []byte(id))
-	f.Add(good[:len(good)/2], []byte(id[:len(id)/2]))
-	f.Add([]byte("-----BEGIN CERTIFICATE-----\n"), []byte(domain+"/workload/a/b\n"))
+	f.Add(good)
+	f.Add(append(bytes.Clone(good), good...))
+	f.Add(good[:len(good)/2])
+	f.Add([]byte("-----BEGIN CERTIFICATE-----\n"))
 
-	f.Fuzz(func(t *testing.T, authorities, workload []byte) {
-		_, err := guestcheck.Parse(authorities, workload)
+	f.Fuzz(func(t *testing.T, authorities []byte) {
+		_, err := guestcheck.Parse(authorities, []byte(workloadID+"\n"))
 		if err != nil {
 			return
-		}
-
-		if len(authorities) > 4<<10 || len(workload) > 4<<10 {
-			t.Fatal("larger than a page")
-		}
-
-		line, ended := strings.CutSuffix(string(workload), "\n")
-		uri, err := url.Parse(line)
-		if !ended || strings.ContainsAny(line, " \r\n") || err != nil || uri.Scheme != "spiffe" || uri.Host == "" ||
-			strings.Count(uri.Path, "/") != 2 || !strings.HasPrefix(uri.Path, "/workload/") {
-			t.Fatalf("an ID of %q", workload)
 		}
 
 		var rebuilt []byte
@@ -424,6 +412,8 @@ func FuzzParse(f *testing.F) {
 			block, rest = pem.Decode(rest)
 			if block == nil {
 				t.Fatalf("authorities of %q", authorities)
+
+				return
 			}
 
 			certificate, err := x509.ParseCertificate(block.Bytes)
@@ -434,8 +424,38 @@ func FuzzParse(f *testing.F) {
 			rebuilt = append(rebuilt, pem.EncodeToMemory(block)...)
 		}
 
-		if len(rebuilt) == 0 || !bytes.Equal(rebuilt, authorities) {
-			t.Fatalf("more than certificates in %q", authorities)
+		if len(rebuilt) == 0 || len(rebuilt) > 4<<10 || !bytes.Equal(rebuilt, authorities) {
+			t.Fatalf("more than certificates in a page: %q", authorities)
+		}
+	})
+}
+
+// Whatever Parse accepts as the ID is one line with the ID of one workload.
+func FuzzWorkloadID(f *testing.F) {
+	good := encode(authority(f))
+
+	for _, id := range []string{workloadID + "\n", workloadID, domain + "/workload/a/b\n", domain + "/server\n"} {
+		f.Add([]byte(id))
+	}
+
+	f.Fuzz(func(t *testing.T, workload []byte) {
+		_, err := guestcheck.Parse(good, workload)
+		if err != nil {
+			return
+		}
+
+		line, ended := strings.CutSuffix(string(workload), "\n")
+
+		uri, err := url.Parse(line)
+		if err != nil {
+			t.Fatalf("an ID of %q", workload)
+
+			return
+		}
+
+		if len(workload) > 4<<10 || !ended || strings.ContainsAny(line, " \r\n?#%@") || uri.Scheme != "spiffe" ||
+			uri.Host == "" || strings.Count(uri.Path, "/") != 2 || !strings.HasPrefix(uri.Path, "/workload/") {
+			t.Fatalf("an ID of %q", workload)
 		}
 	})
 }
