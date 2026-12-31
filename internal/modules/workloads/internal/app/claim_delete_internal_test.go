@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -126,14 +127,15 @@ func TestDeletionWaitsForTheEnd(t *testing.T) {
 		server := &dooming{standInServer: newStandIn(instance)}
 		server.out = []workloads.Deletion{{WorkloadID: doomedWorkload, Number: 4}}
 
-		away := make(chan struct{})
-		server.hold = func(ctx context.Context, _ string) error {
-			select {
-			case <-away:
+		// The server answers, but takes no message about the instance yet.
+		var takes atomic.Bool
+
+		server.hold = func(context.Context, string) error {
+			if takes.Load() {
 				return nil
-			case <-ctx.Done():
-				return ctx.Err()
 			}
+
+			return errAway
 		}
 
 		cancel, done := deletingWorker(t, folders, server)
@@ -153,7 +155,7 @@ func TestDeletionWaitsForTheEnd(t *testing.T) {
 			t.Fatalf("deleted %v before the server took the end", got)
 		}
 
-		close(away)
+		takes.Store(true)
 		time.Sleep(time.Minute)
 
 		got := server.confirmations()
