@@ -19,7 +19,7 @@ var (
 	errAddress   = errors.New("must be an IP address")
 )
 
-const defaultPort = 8082 // Beside 8080 and 8081.
+const defaultPort = 8093 // The present server has 8082.
 
 // Config is what the web UI's listener reads at start.
 type Config struct {

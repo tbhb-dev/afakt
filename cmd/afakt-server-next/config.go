@@ -185,20 +185,16 @@ func resolveConfig(
 ) (serverConfig, error) {
 	flags := cmd.Flags()
 
-	dataDir := pickValue(flags.Changed("data-dir"), rawDataDir, dataDirEnv, lookup, "")
-	if dataDir == "" {
-		return serverConfig{}, errMissingDataDir
-	}
-
-	if !filepath.IsAbs(dataDir) {
-		return serverConfig{}, fmt.Errorf("%w: %q", errRelativeDataDir, dataDir)
+	dataDir, err := resolveDataDir(flags.Changed("data-dir"), rawDataDir, lookup)
+	if err != nil {
+		return serverConfig{}, err
 	}
 
 	healthAddress := pickValue(
 		flags.Changed("health-address"), rawHealth, healthAddressEnv, lookup, defaultHealthAddress,
 	)
 
-	err := validateHealthAddress(healthAddress)
+	err = validateHealthAddress(healthAddress)
 	if err != nil {
 		return serverConfig{}, err
 	}
@@ -219,7 +215,7 @@ func resolveConfig(
 	}
 
 	cfg := serverConfig{
-		dataDir:       filepath.Clean(dataDir),
+		dataDir:       dataDir,
 		healthAddress: healthAddress,
 		secretKeyFile: pickValue(
 			flags.Changed("secrets-key-file"), rawSecretKeyFile, secretKeyFileEnv, lookup, "",
@@ -243,12 +239,26 @@ func resolveConfig(
 	return cfg, nil
 }
 
+func resolveDataDir(
+	changed bool, rawDataDir string, lookup func(string) (string, bool),
+) (string, error) {
+	dataDir := pickValue(changed, rawDataDir, dataDirEnv, lookup, "")
+	if dataDir == "" {
+		return "", errMissingDataDir
+	}
+
+	if !filepath.IsAbs(dataDir) {
+		return "", fmt.Errorf("%w: %q", errRelativeDataDir, dataDir)
+	}
+
+	return filepath.Clean(dataDir), nil
+}
+
 func loadConfigFile(lookup folders.Lookup) (configFile, error) {
 	file := configFile{
 		GitHub: github.DefaultConfig(),
 		Web:    web.DefaultConfig(),
 	}
-	file.Web.Port = defaultWebPort
 
 	loader := config.Loader{Folders: folders.Resolver{}}
 

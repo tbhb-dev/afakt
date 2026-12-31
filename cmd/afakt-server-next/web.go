@@ -22,9 +22,6 @@ import (
 )
 
 const (
-	// Not the module's default of 8082, which is the present server's.
-	defaultWebPort uint16 = 8093
-
 	webOriginFlag  = "web-origin"
 	webAddressFlag = "web-address"
 	webPortFlag    = "web-port"
@@ -51,7 +48,7 @@ func addWebFlags(cmd *cobra.Command) {
 		"IP address of the web UI's listener, once for each, instead of 127.0.0.1 and ::1 ("+
 			webAddressesEnv+")",
 	)
-	flags.Uint16(webPortFlag, defaultWebPort, "Port of the web UI ("+webPortEnv+")")
+	flags.Uint16(webPortFlag, web.DefaultConfig().Port, "Port of the web UI ("+webPortEnv+")")
 }
 
 // webSettings returns what the web UI's listener reads: the file's values (over the
