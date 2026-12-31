@@ -56,7 +56,7 @@ A resume continues the same instance with a new supervisor and a new proxy. The 
 1. With its claim of the resume, the worker gets a new token. The instance number is the same.
 2. As at a start, the new supervisor gets a new certificate, and passes its proxy everything in step 4 there, also the trust bundle.
 3. The guest agent loses its connection and dials again. It checks the new certificate with the files that it has.
-4. The proxy calls `hello` first, and then `syncClock`, which sets the guest's clock.
+4. First, the proxy calls `hello`, and then `syncClock`, which sets the guest's clock.
 
 If the check fails, because [somebody replaced the authority](authority.md#a-guest-and-a-new-authority) in the meantime, the worker discards the memory and starts a new instance from the disks.
 
