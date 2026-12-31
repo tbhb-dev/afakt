@@ -124,22 +124,22 @@ func copyData(ctx context.Context, source, target *os.File) error {
 	}
 }
 
-// Blank reports whether file reads as zeros. It doesn't read what lies before the
-// first data.
+// Blank reports whether file reads as zeros. It reads only the data, because a
+// hole reads as zeros, and a disk that was grown can be nearly all holes.
 func Blank(file *os.File) (bool, error) {
-	offset, err := files.NextData(file, 0)
-	if errors.Is(err, io.EOF) {
-		return true, nil
-	}
-
-	if err != nil {
-		return false, errors.Join(err)
-	}
-
 	buffer, zeros := make([]byte, block), make([]byte, block)
 
-	for {
-		count, err := file.ReadAt(buffer, offset)
+	for offset := int64(0); ; {
+		next, err := files.NextData(file, offset)
+		if errors.Is(err, io.EOF) {
+			return true, nil
+		}
+
+		if err != nil {
+			return false, errors.Join(err)
+		}
+
+		count, err := file.ReadAt(buffer, next)
 		if !bytes.Equal(buffer[:count], zeros[:count]) {
 			return false, nil
 		}
@@ -152,6 +152,6 @@ func Blank(file *os.File) (bool, error) {
 			return false, errors.Join(err)
 		}
 
-		offset += int64(count)
+		offset = next + int64(count)
 	}
 }

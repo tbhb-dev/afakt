@@ -5,24 +5,41 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
-	"errors"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
-const (
-	madeUp        = "a-made-up-value"
-	childVariable = "AFAKT_PROXY_TEST_CHILD"
-)
+const madeUp = "a-made-up-value"
+
+// played makes a copy of this test stand for the proxy.
+const played = "PROXY_TEST_PLAYED"
+
+// A copy never runs the tests again. The tests set the variable for themselves too, so
+// a copy that wrongly gets their environment also ends here.
+func TestMain(m *testing.M) {
+	_, copied := os.LookupEnv(played)
+	if copied {
+		os.Exit(run(context.Background(), cli.Current("v1.2.3")))
+	}
+
+	err := os.Setenv(played, "tests")
+	if err != nil {
+		os.Exit(1)
+	}
+
+	os.Exit(m.Run())
+}
 
 func started(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
@@ -35,6 +52,45 @@ func started(t *testing.T, stdin string, args ...string) (int, string, string) {
 	})
 
 	return status, out.String(), errs.String()
+}
+
+// startedAlone is started in a process of its own, with descriptors 3 and 4 taken, as
+// the supervisor leaves them. The proxy closes them, and in the test's own process they
+// can belong to the Go runtime, which then ends the tests. Two shared locks on the
+// test's own file take them, because a lock can be handed down on every system.
+func startedAlone(t *testing.T, stdin string) (int, string, string) {
+	t.Helper()
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errs bytes.Buffer
+
+	command := exec.CommandContext(t.Context(), self) //nolint:gosec // The test's own copy.
+	command.Env = []string{played + "=proxy"}
+	command.Stdin, command.Stdout, command.Stderr = strings.NewReader(stdin), &out, &errs
+
+	for range 2 {
+		lock, err := files.TryLock(self, files.Shared)
+		if err != nil {
+			t.Fatal(err)
+
+			return 0, "", "" // nilaway needs it.
+		}
+
+		defer func() { _ = lock.Close() }()
+
+		lock.ShareWith(command)
+	}
+
+	err = command.Run()
+	if command.ProcessState == nil {
+		t.Fatal(err)
+	}
+
+	return command.ProcessState.ExitCode(), out.String(), errs.String()
 }
 
 // handover is a document as the supervisor writes it.
@@ -81,61 +137,14 @@ func TestWrongFlag(t *testing.T) {
 func TestStartFails(t *testing.T) {
 	t.Parallel()
 
-	status, out, errs := started(t, "not a document")
-	if status != 1 || out != "" || !strings.Contains(errs, "the handover isn't a valid document") {
-		t.Errorf("got %d, %q and %q", status, out, errs)
+	for stdin, want := range map[string]string{
+		"not a document": "the handover isn't a valid document",
+		handover(t):      "the guest's connection",
+	} {
+		status, out, errs := startedAlone(t, stdin)
+		if status != 1 || out != "" || !strings.Contains(errs, want) ||
+			strings.Contains(errs, madeUp) {
+			t.Errorf("want %q, got %d, %q and %q", want, status, out, errs)
+		}
 	}
-}
-
-// The proxy takes the descriptors that the supervisor left, and closes them. In a test's own
-// process, another file can have such a number, so the start without a guest runs in a process
-// of its own, where the guest's descriptor is the null device.
-func TestStartWithoutGuest(t *testing.T) {
-	t.Parallel()
-
-	if os.Getenv(childVariable) == "" && ranAsChild(t) {
-		return
-	}
-
-	status, out, errs := started(t, handover(t))
-	if status != 1 || out != "" || !strings.Contains(errs, "the guest's connection") ||
-		strings.Contains(errs, madeUp) {
-		t.Errorf("got %d, %q and %q", status, out, errs)
-	}
-}
-
-// ranAsChild runs the test again in a process whose first descriptor after the standard ones
-// is the null device. It reports false where a system passes no such descriptor on, and has
-// no number for one that another file could have.
-func ranAsChild(t *testing.T) bool {
-	t.Helper()
-
-	null, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = null.Close() }()
-
-	var out bytes.Buffer
-
-	// Not exec.Command, which the linter refuses for a path in a variable.
-	cmd := new(exec.Cmd)
-	cmd.Path = os.Args[0]
-	cmd.Args = []string{os.Args[0], "-test.run=^" + t.Name() + "$", "-test.v"}
-
-	cmd.Env = append(os.Environ(), childVariable+"=1")
-	cmd.ExtraFiles = []*os.File{null}
-	cmd.Stdout, cmd.Stderr = &out, &out
-
-	err = cmd.Run()
-	if errors.Is(err, errors.ErrUnsupported) {
-		return false
-	}
-
-	if err != nil || !strings.Contains(out.String(), "--- PASS: "+t.Name()) {
-		t.Fatalf("the child: %v\n%s", err, out.String())
-	}
-
-	return true
 }
