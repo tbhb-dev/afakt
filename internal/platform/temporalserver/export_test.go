@@ -17,7 +17,12 @@ func StartInMemory(t *testing.T, version string) *Server {
 		panic(err) // The analyzer needs a terminating path.
 	}
 
-	t.Cleanup(server.Stop)
+	t.Cleanup(func() {
+		err := server.Stop()
+		if err != nil {
+			t.Error(err)
+		}
+	})
 
 	return server
 }

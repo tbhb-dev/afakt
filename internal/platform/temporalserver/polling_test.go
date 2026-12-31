@@ -33,7 +33,12 @@ func TestLastPoll(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stop := sync.OnceFunc(run.Stop)
+	stop := sync.OnceFunc(func() {
+		err := run.Stop()
+		if err != nil {
+			t.Error(err)
+		}
+	})
 	defer stop()
 
 	const queue, identity = "workloads/worker_1", "worker_1"

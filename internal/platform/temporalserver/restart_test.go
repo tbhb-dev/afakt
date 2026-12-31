@@ -51,7 +51,11 @@ func TestMain(m *testing.M) {
 	_, _ = os.Stdout.WriteString("serving " + run.Address() + "\n")
 	_, _ = io.Copy(io.Discard, os.Stdin)
 
-	run.Stop()
+	err = run.Stop()
+	if err != nil {
+		panic(err)
+	}
+
 	os.Exit(0)
 }
 
