@@ -212,7 +212,7 @@ The worker talks to the supervisor through the control socket. A request starts 
 
 **A [suspension](instances.md#idle-conversations) saves the memory.** The guest writes everything to its disks and freezes their file systems, and the worker pauses the virtual machine and saves its memory. Its process then ends. The worker stores the disks once the memory goes.
 
-**A resume starts a new supervisor,** which requests each value of a credential again. Programs in the saved guest still accept the certificate authority of the boot. For that reason, the key of that authority goes into the encrypted file with the saved memory, and nowhere else. The new supervisor reads it once, and the worker deletes the file. The guest-proxy connection needs no key there, because [the guest has none](identity.md#from-the-guest-to-the-host). A value of a credential never goes into the file. A reader gets nothing from the key that the memory itself doesn't give.
+**A resume starts a new supervisor,** which requests each value of a credential again. Programs in the saved guest still accept the certificate authority of the boot. For that reason, the key of that authority goes into the encrypted file with the saved memory, and nowhere else. The new supervisor reads it once, and the worker deletes the file. A value of a credential never goes into the file. A reader gets nothing from the key that the memory itself doesn't give.
 
 **A destroy doesn't wait for anyone.** The supervisor kills the hypervisor process and the proxy, and then answers. A guest, a proxy, or a boot in progress can't delay it.
 

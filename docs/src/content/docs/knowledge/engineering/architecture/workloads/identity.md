@@ -73,7 +73,7 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 
 A worker can only vouch for workloads that the server placed on it. A stolen worker certificate doesn't open the workloads of another host.
 
-**A resume from memory continues the same boot with a new supervisor.** Programs in the guest still accept the certificate authority of the workload, so its key waits in the encrypted file with the [saved memory](kept-files.md#saved-memory), and nowhere else. The new supervisor reads it once, and the worker deletes the file. The key gives a reader nothing that the memory itself doesn't. The guest-proxy connection needs no key in that file, because a resumed guest [checks its new host](../../../rfcs/0023-spiffe-identities/authority.md#a-guest-and-a-new-authority) as at the boot.
+**A resume from memory continues the same boot with a new supervisor.** The guest still accepts certificates from the certificate authority of the boot, so the key of that authority waits in the encrypted file with the [saved memory](kept-files.md#saved-memory), and nowhere else. The new supervisor reads it once, and the worker deletes the file. This key gives a reader nothing that the memory itself doesn't. For the guest-proxy connection, a resumed guest [checks its new host](../../../rfcs/0023-spiffe-identities/authority.md#a-guest-and-a-new-authority) in the same way as at the boot, and that check works without a saved key.
 
 **When a supervisor gets a new worker,** it keeps its key and certificate. If a second connection claims to be the supervisor of the same instance, the server closes the older one before the newer one may do anything. It refuses one from an instance with a lower [number](instances.md#counters).
 
@@ -94,7 +94,7 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 
 - **None of them is in an argument, the environment, or a log.**
 - **The hypervisor process can't read any of them** except the certificate and key for `dns.afakt.internal`, which are in the boot files of its own guest.
-- **The server's authority doesn't sign the host certificate yet.** Until the supervisor gets its certificate from the server, it makes an authority for each boot in memory, signs that one certificate, and drops the authority's key.
+- **The server's authority doesn't sign the host certificate yet.** Until the supervisor gets its certificate from the server, it makes an authority for each boot in memory and signs that one certificate with it. The authority's key then goes.
 - **Credentials for models, forges, and other services are never on this list.** They don't enter the workload. People store them on the server with `afakt secret`. [Network credentials](network-credentials.md) has the details.
 
 ## From the guest to the host
@@ -103,10 +103,10 @@ Connections always start in the guest, which dials the host. It has no listener 
 
 **The socket identifies the virtual machine.** The hypervisor gives each machine one of its own, and a connection on it can only come from that machine. On macOS that's a socket device, on Linux a Unix socket, and on Windows a Hyper-V socket with the machine's ID.
 
-**The guest checks its host, and shows nothing itself,** as [RFC-0023](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-check) has it:
+**The guest checks its host, and doesn't show a certificate of its own,** as [RFC-0023](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-check) has it:
 
-1. The supervisor puts two files into what the guest boots from: the certificates of the authorities, and the SPIFFE ID of the workload. Neither is a secret. They're never on the kernel's command line.
-2. The guest agent connects with Transport Layer Security (TLS) 1.3. It accepts only a certificate that one of these authorities signed and that has exactly this ID. The guest's clock can be wrong then, so the time of the check is the certificate's own start.
+1. The supervisor puts two files into what the guest boots from: the certificates of the authorities, and the SPIFFE ID of the workload. These files aren't secrets, and they're never on the kernel's command line.
+2. The guest agent connects with Transport Layer Security (TLS) 1.3. It accepts only a certificate that one of these authorities signed and that has this ID and no other. The guest's clock can be wrong then, so the time of the check is the certificate's own start.
 3. The proxy shows its certificate, and requests none. It takes one connection for each boot.
 4. HTTP/2 starts after the handshake.
 

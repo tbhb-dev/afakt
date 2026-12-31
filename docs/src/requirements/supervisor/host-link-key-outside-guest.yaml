@@ -8,7 +8,7 @@ x-afakt-ears:
   when: it boots a workload
   system: supervisor
   shall: give the guest no private key of the connection between them
-x-afakt-reason: Nothing in a workload is trusted, and whoever had such a key could pass for one end of the connection.
+x-afakt-reason: The host trusts nothing in a workload, and whoever had such a key could pass for one end of the connection.
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0023-spiffe-identities/index.md"

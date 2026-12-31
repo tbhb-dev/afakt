@@ -67,7 +67,7 @@ x-afakt-requirements:
   - id: one-connection-without-proof
     text: In the new programs, the port takes one connection, also before the handshake has ended.
     evidence:
-      - test: internal/modules/workloads/internal/adapters/supervisor/supervisor_internal_test.go#TestASecondConnectionGetsNothing
+      - test: internal/modules/workloads/internal/adapters/supervisor/connection_internal_test.go#TestASecondConnectionGetsNothing
         shows: stand-in
   - id: closes-without-guest
     text: The supervisor closes the port when no guest signs in within one minute.
@@ -113,20 +113,20 @@ x-afakt-requirements:
 
 ## How it works
 
-For each boot, the supervisor listens on a port of the virtual machine and takes one connection. Both sides use Transport Layer Security (TLS) 1.3. As soon as the guest has connected, or signed in, the supervisor closes the port. The session goes on, and there's no second one.
+For each boot, the supervisor listens on a port of the virtual machine and takes one connection. Both sides use Transport Layer Security (TLS) 1.3. As soon as the guest has connected, or signed in, the supervisor closes the port. After that, the session goes on, and it's the only one for this boot.
 
-The present programs and the new ones differ in the proofs, until the [new ones replace them](../../../rfcs/0018-module-layout/index.md).
+Until the [new programs replace the present ones](../../../rfcs/0018-module-layout/index.md), the two differ in their proofs.
 
 | | `afakt` | `afakt-next` |
 | --- | --- | --- |
 | The supervisor shows | A certificate that signs itself. The guest has a copy | A certificate with the workload's SPIFFE ID, from an authority of this boot |
 | The guest shows | A certificate of its own, with its key | Nothing |
 | The guest boots from | Both certificates, and the guest's key | The authority's certificate and the ID. Neither is a secret |
-| The guest accepts | That one certificate | A certificate from that authority with exactly that ID, whatever its clock says |
+| The guest accepts | That one certificate | A certificate from that authority with that ID and no other, whatever its clock says |
 
-In the new programs, the authority's key is gone once it has signed the one certificate. That holds until the server signs the certificate of a workload, as [RFC-0023](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-check) has it. The guest's files then don't change their form.
+A new supervisor drops the authority's key once that key has signed the one certificate. It works this way until the server signs the certificate of a workload, as [RFC-0023](../../../rfcs/0023-spiffe-identities/authority.md#the-guests-check) has it. At that point, the guest's files keep their form.
 
-The boot fails if no guest connects within one minute, or if the handshake fails.
+A boot fails if no guest connects within one minute, or if the handshake fails.
 
 **In the present programs,** the guest's key is in a file with mode `0600` on the computer, in the workload's private folder. The supervisor empties and deletes that file at the sign-in. If the boot fails, it does so at the end. What if something kills it before that? Then the next command for the workload does it.
 
@@ -149,13 +149,13 @@ The boot fails if no guest connects within one minute, or if the handshake fails
 
 ## Limits
 
-- No proof shows what runs in the guest. Whoever takes over the guest's program has its session.
-- In the new programs, the supervisor takes whatever connects first. On Linux, that's a Unix socket in the workload's private folder, so a program of the same user could connect before the guest. On macOS and Windows, the port belongs to the virtual machine.
-- In the present programs, the key works only for its own boot. Nobody can use it once that boot's session exists.
-- Emptying and deleting the file doesn't erase the data from the computer's storage.
+- A sign-in doesn't show what runs in the guest. Whoever takes over the guest's program has its session.
+- In the new programs, the supervisor takes whatever connects first. Who can that be? On Linux, the port is a Unix socket in the workload's private folder, and so a program of the same user could connect there before the guest does. No such program reaches the port on macOS or Windows, because it belongs to the virtual machine.
+- In the present programs, the key works only for its own boot. Once that boot's session exists, it's useless.
+- Deleting isn't erasing: the data can stay in the computer's storage.
 
 ## Source files
 
 `Start` in [`guest.go`](../../../../../../../../internal/adapter/supervisor/guest.go) waits for the sign-in, and `settle` closes the port. [`bootfiles.go`](../../../../../../../../internal/support/guestconn/bootfiles.go) writes and discards the file with the key. The supervisor calls it in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and other commands do in [`lost.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost.go).
 
-In the new programs, `acceptFile` in [`supervisor.go`](../../../../../../../../internal/modules/workloads/internal/adapters/supervisor/supervisor.go) takes the connection and closes the port. `New` in [`credentials.go`](../../../../../../../../internal/modules/workloads/internal/adapters/bootfiles/credentials.go) makes the boot's certificates, and the guest checks its host with [`guestcheck.go`](../../../../../../../../internal/platform/spiffe/guestcheck/guestcheck.go).
+In the new programs, `acceptFile` in [`supervisor.go`](../../../../../../../../internal/modules/workloads/internal/adapters/supervisor/supervisor.go) takes the connection and closes the port. Then comes the check. `New` in [`credentials.go`](../../../../../../../../internal/modules/workloads/internal/adapters/bootfiles/credentials.go) makes the boot's certificates, and the guest checks its host with [`guestcheck.go`](../../../../../../../../internal/platform/spiffe/guestcheck/guestcheck.go).

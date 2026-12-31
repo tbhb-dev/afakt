@@ -21,7 +21,7 @@ x-afakt-relations:
 
 The private key that the guest shows its certificate with when it signs in to its supervisor. It works only for its own boot, and only until the guest has signed in.
 
-Only the present programs have this key. In the new ones, `afakt-next` and the programs that go with it, the guest has no key and shows no certificate. It [checks its host](../controls/one-connection-per-boot.md) instead, so this asset goes when they replace the present ones.
+Only the present programs have this key. In the new ones, `afakt-next` and the programs that go with it, the guest doesn't have a key or show a certificate. It [checks its host](../controls/one-connection-per-boot.md) instead, so this asset goes when they replace the present ones.
 
 | Class | Crosses |
 | --- | --- |

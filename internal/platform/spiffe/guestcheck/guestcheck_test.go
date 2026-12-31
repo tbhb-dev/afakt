@@ -363,17 +363,19 @@ func TestParse(t *testing.T) {
 func TestHalfAFile(t *testing.T) {
 	t.Parallel()
 
-	good, line := encode(authority(t)), []byte(workloadID+"\n")
+	one, line := encode(authority(t)), []byte(workloadID+"\n")
+	two := append(bytes.Clone(one), encode(authority(t))...)
 
-	for length := range good {
-		_, err := guestcheck.Parse(good[:length], line)
-		if err == nil {
-			t.Errorf("%d of %d bytes of the authorities", length, len(good))
+	for length := range two {
+		// Cut between the certificates, it's the good file of the first authority alone.
+		_, err := guestcheck.Parse(two[:length], line)
+		if err == nil && length != len(one) {
+			t.Errorf("%d of %d bytes of the authorities", length, len(two))
 		}
 	}
 
 	for length := range line {
-		_, err := guestcheck.Parse(good, line[:length])
+		_, err := guestcheck.Parse(one, line[:length])
 		if err == nil {
 			t.Errorf("%d of %d bytes of the ID", length, len(line))
 		}
