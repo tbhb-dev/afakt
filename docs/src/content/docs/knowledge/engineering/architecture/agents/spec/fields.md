@@ -39,6 +39,9 @@ A task or conversation has these beside it:
 | `spec.agent.llmProfile` | One of the profile's `llmProfiles` | The server [picks one](../tasks-and-conversations.md#llm-profiles) |
 | `spec.prompt` of a task, or a message's `text` | Text, up to 256 KiB, or 184 KiB for `agy`, not empty, without NUL | Refused |
 | `spec.timeLimit` of a task, or `spec.turnTimeLimit` of a conversation | A duration from `1m` to `2h` | `30m` |
+| `spec.interruptionLimit` of a task | How often the task [continues after a crash](../tasks-and-conversations.md#after-a-crash) | 1 |
+| `spec.idleTimeout` of a conversation | When the [idle conversation gives up its slot](../tasks-and-conversations.md#fields) | `5m` |
+| `spec.root` of a task, or a message's `root` | A request to [run as root](../tasks-and-conversations.md#root), which needs a `max` of `Standard` or higher | The run user |
 | `spec.workload.template` | A whole [`WorkloadTemplate`](../../workloads/instances.md#the-template). The first build accepts only the keys below | The defaults of the agent |
 | `spec.continuationPolicy` | `Session`, `Memory`, or `None`. A task and a conversation [apply it on different occasions](../tasks-and-conversations.md#continuation-policy) | `Session` |
 

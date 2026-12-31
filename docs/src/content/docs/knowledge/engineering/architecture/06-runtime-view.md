@@ -115,7 +115,7 @@ A late or repeated end doesn't change anything, so a newer instance of the same 
 
 ### Stop
 
-On `main`, to stop an instance, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `terminationGrace` of up to 60 seconds in place of the default 10. In the design, callers stop a one-off workload, cancel a task, or interrupt a conversation instead of stopping an instance directly. Internal stops sent to workers still identify the instance and reservation. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the instance ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
+On `main`, to stop an instance, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `terminationGrace` of up to 60 seconds in place of the default 10. In the design, callers stop a one-off workload, cancel a task, or interrupt a conversation instead of stopping an instance directly. Internal stops sent to workers still identify the instance and reservation. On `main`, the server records the stop as a mark on the instance. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the instance ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
 
 ### Stops in the answer
 
@@ -157,7 +157,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 The guest [fills the workspace](workspaces/volume.md#the-first-instance-only) once, before the workload's first container starts.
 
-On `main`, nothing claims a workload yet. A start checks the free disk space first, and then fetches the images and checks each part by its digest, before the supervisor runs.
+On `main`, nothing claims a workload yet. To start a workload, afakt checks the free disk space first, and then fetches the images and checks each part by its digest, before the supervisor runs.
 
 ## Idle conversations
 

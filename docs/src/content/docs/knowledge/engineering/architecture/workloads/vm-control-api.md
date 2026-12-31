@@ -320,7 +320,7 @@ Before passing on a request, the proxy checks where it comes from. Callers look 
 | `top` | Whoever may see the workload |
 | `fs.*` that read | Whoever has `workspaces.files.read`. The worker too, to get files from `/mnt/workload/output` |
 | `fs.*` that write | Whoever has `workspaces.files.write`. While a launcher [uses the workload alone](launchers.md#exclusive-use), also `workspaces.write-busy` |
-| `git.run` | Whoever has `workspaces.git.read`, `workspaces.git.write`, or `workspaces.git.fetch`. The worker, for `format-patch` and to update the branch after a push |
+| `git.run` | Whoever has `workspaces.git.read`, `workspaces.git.write`, or `workspaces.git.fetch`. The worker, for `format-patch`, and for `update-ref` after a push |
 | `shutdown` | The supervisor, at the end of an instance |
 
 The dotted names that start with `workloads` and `workspaces` are permissions on the server. [Command execution](command-execution.md) has the routes.
@@ -778,13 +778,13 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 - **When the time runs out,** Git gets `TERM`, and `KILL` after 5 seconds.
 
-`fetch`, `format-patch`, and the operations after a push have rules of their own:
+`fetch`, `format-patch`, and `update-ref` have rules of their own:
 
 | Operation | Fields | Rules |
 | --- | --- | --- |
 | `fetch` | `refspecs`: each is `refs/heads/B:refs/remotes/origin/B`, or a full commit ID | The host supplies the address on the command line instead of having the guest read or write a remote in the Git configuration. Like every other fetch in the workload, it gets a token only from an [entry of `credentials`](../../../rfcs/0009-credential-brokering/rules.md#git-over-https), and the call itself doesn't open any access |
 | `format-patch` | `base` (a commit that the server recorded), `head`, `squash` | It sends one patch for each commit between the two, and a merge commit fails with `merge_in_range`. With `squash`, it's one patch with the last commit's message. Only commits count, and never the files or the index |
-| `update-ref`, `reset` | | After the one-off workload made from the maker's [snapshot](snapshots.md#the-build-workflow) has pushed the branch, the worker sets `refs/remotes/origin/B` in the maker's workload to the pushed commit, and then does a `reset --soft` to it there |
+| `update-ref` | | After the one-off workload made from the maker's [snapshot](snapshots.md#the-build-workflow) has pushed the branch, the worker sets `refs/remotes/origin/B` in the maker's workload to the pushed commit |
 
 | Error of `git.run` | Code |
 | --- | --- |

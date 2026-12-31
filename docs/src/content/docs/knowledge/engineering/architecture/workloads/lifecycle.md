@@ -90,7 +90,7 @@ The phase is a column of the record. Each change is an update that also checks t
 
 **Each instance has a record of its own.** A workload has at most one instance that hasn't ended. [The placement states of an instance](scheduling.md#the-placement-states-of-an-instance) has the details of its placement.
 
-On `main`, that record is a row for each start. It has the request key of the start, so that a repeated request can find it. Keys belong to a project and to one of two namespaces: `api` for those that a caller sends, and `internal` for those that the server makes up. One key in both gives two starts, and neither namespace can reach the other's. No route creates a start yet.
+On `main`, that record is a row for each instance. It has the request key of the instance, so that a repeated request can find it. Keys belong to a project and to one of two namespaces: `api` for those that a caller sends, and `internal` for those that the server makes up. One key in both gives two instances, and neither namespace can reach the other's. No route creates one yet.
 
 A transaction that touches a workload and its instance updates the workload first. With the same order everywhere, two of them can't block each other.
 
@@ -391,7 +391,7 @@ On `main`, [local workloads](../../../../manual/explanation/workloads/index.md) 
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Suspending and launches** come later.
-- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The server has a table for its own workloads and can show one by ID, but it can't create one yet. For a start, it takes a stop from the owner, and a claim, the outcome, and the end from a worker. No worker sends a claim yet. A claim moves a workload to `provisioning`, and the server doesn't move it on at the end of the start yet. A [removal of a worker](../../../../manual/reference/commands/afakt/afakt-worker-remove.1.md) with `--force` marks its workloads as `lost`, with the reason `unconfirmed`.
+- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The server has a table for its own workloads and can show one by ID, but it can't create one yet. For an instance, it takes a stop from the owner, and a claim, the outcome, and the end from a worker. No worker sends a claim yet. A claim moves a workload to `provisioning`, and the server doesn't move it on at the end of the instance yet. A [removal of a worker](../../../../manual/reference/commands/afakt/afakt-worker-remove.1.md) with `--force` marks its workloads as `lost`, with the reason `unconfirmed`.
 
 ## Open questions
 

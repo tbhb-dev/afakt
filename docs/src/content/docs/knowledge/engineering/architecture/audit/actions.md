@@ -156,7 +156,7 @@ afakt writes on GitHub for an agent with its own token. Commits and pulls follow
 
 | Action | When | Kind | Holds |
 | --- | --- | --- | --- |
-| `forge.push` | afakt pushes the commits that it has signed | `act` | Branch, the old commit, and each new one |
+| `forge.push` | A one-off workload from the maker's [snapshot](../workloads/snapshots.md#the-build-workflow) pushes the commits that the maker made | `act` | Branch, the old commit, and each new one |
 | `forge.open-pull-request`, `forge.comment`, `forge.review` | afakt writes on GitHub for an agent | `act` | Repository, kind, and the number |
 | `forge.merge` | afakt asks the forge to merge a pull | `act` | Repository, pull, head, and the verdicts and checks that allowed it |
 | `forge.withdraw-merge` | afakt takes a pull out of the merge queue | `after` | Repository, pull, and the reason |
