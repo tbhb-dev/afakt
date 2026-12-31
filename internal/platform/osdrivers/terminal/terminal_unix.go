@@ -63,6 +63,8 @@ func keepLines(terminal int) error {
 	return errors.Join(err)
 }
 
+func obeyEscapes(int) (func() error, error) { return func() error { return nil }, nil }
+
 func childSignal() os.Signal { return unix.SIGCHLD }
 
 func resizeSignal() os.Signal { return unix.SIGWINCH }

@@ -44,22 +44,22 @@ func (s *workloadCredentialsServer) answer(
 		_ *http.Request,
 		request any,
 	) (any, error) {
-		req, ok := request.(workloadhttp.GetStartCredentialsRequestObject)
+		req, ok := request.(workloadhttp.GetInstanceCredentialsRequestObject)
 		if !ok {
 			return nil, errWrongRequest
 		}
 
-		if req.Id != startID || req.Params.Id != testWorkerID || req.Params.Run != 3 ||
+		if req.Id != instanceID || req.Params.Id != testWorkerID || req.Params.Run != 3 ||
 			req.Params.Reservation != 2 {
 			return nil, errWrongRequest
 		}
 
 		if s.refuse {
-			var problem workloadhttp.GetStartCredentials409ApplicationProblemPlusJSONResponse
+			var problem workloadhttp.GetInstanceCredentials409ApplicationProblemPlusJSONResponse
 
 			problem.Code = "CredentialsNotAccepted"
 			problem.Status = http.StatusConflict
-			problem.Detail = "start claim is not active"
+			problem.Detail = "instance claim is not active"
 
 			return problem, nil
 		}
@@ -73,9 +73,11 @@ func (s *workloadCredentialsServer) answer(
 			}}
 		}
 
-		return workloadhttp.GetStartCredentials200JSONResponse{
-			Body:    workload.Credentials{Credentials: creds},
-			Headers: workloadhttp.GetStartCredentials200ResponseHeaders{CacheControl: cacheNoStore},
+		return workloadhttp.GetInstanceCredentials200JSONResponse{
+			Body: workload.Credentials{Credentials: creds},
+			Headers: workloadhttp.GetInstanceCredentials200ResponseHeaders{
+				CacheControl: cacheNoStore,
+			},
 		}, nil
 	}
 }
@@ -109,7 +111,7 @@ func workloadCredentialsClient(
 	server.Start()
 	t.Cleanup(server.Close)
 
-	client, err := workload.New(sdk.Config{
+	client, err := workload.NewFromConfig(sdk.Config{
 		Address:   "",
 		Socket:    socket,
 		CheckPeer: func(*net.UnixConn) error { return nil },
@@ -132,7 +134,7 @@ func TestWorkloadCredentialsOperations(t *testing.T) {
 		refuse:    false,
 	}
 	client := workloadCredentialsClient(t, handlers)
-	params := &workload.GetStartCredentialsParams{
+	params := &workload.GetInstanceCredentialsParams{
 		Id:          testWorkerID,
 		Run:         3,
 		Reservation: 2,
@@ -142,7 +144,7 @@ func TestWorkloadCredentialsOperations(t *testing.T) {
 	assertTokenRedacted(t, resp)
 
 	handlers.empty = true
-	emptyResp, err := client.GetStartCredentialsWithResponse(t.Context(), startID, params)
+	emptyResp, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, params)
 
 	if err != nil || emptyResp == nil || emptyResp.JSON200 == nil ||
 		len(emptyResp.JSON200.Credentials) != 0 {
@@ -151,7 +153,7 @@ func TestWorkloadCredentialsOperations(t *testing.T) {
 
 	handlers.empty = false
 	handlers.refuse = true
-	_, err = client.GetStartCredentialsWithResponse(t.Context(), startID, params)
+	_, err = client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, params)
 
 	refused, ok := errors.AsType[*sdk.Error](err)
 	if !ok || refused.Status != http.StatusConflict ||
@@ -163,11 +165,11 @@ func TestWorkloadCredentialsOperations(t *testing.T) {
 func mustGetCredentials(
 	t *testing.T,
 	client *workload.ClientWithResponses,
-	params *workload.GetStartCredentialsParams,
-) *workload.GetStartCredentialsResponse {
+	params *workload.GetInstanceCredentialsParams,
+) *workload.GetInstanceCredentialsResponse {
 	t.Helper()
 
-	resp, err := client.GetStartCredentialsWithResponse(t.Context(), startID, params)
+	resp, err := client.GetInstanceCredentialsWithResponse(t.Context(), instanceID, params)
 	if err != nil || resp == nil || resp.JSON200 == nil || len(resp.JSON200.Credentials) != 1 ||
 		resp.HTTPResponse == nil ||
 		resp.HTTPResponse.Header.Get("Cache-Control") != cacheNoStore ||
@@ -179,14 +181,14 @@ func mustGetCredentials(
 	return resp
 }
 
-func assertTokenRedacted(t *testing.T, resp *workload.GetStartCredentialsResponse) {
+func assertTokenRedacted(t *testing.T, resp *workload.GetInstanceCredentialsResponse) {
 	t.Helper()
 
 	creds := *resp.JSON200
 	cred := creds.Credentials[0]
-	serverResp := workloadhttp.GetStartCredentials200JSONResponse{
+	serverResp := workloadhttp.GetInstanceCredentials200JSONResponse{
 		Body:    creds,
-		Headers: workloadhttp.GetStartCredentials200ResponseHeaders{CacheControl: cacheNoStore},
+		Headers: workloadhttp.GetInstanceCredentials200ResponseHeaders{CacheControl: cacheNoStore},
 	}
 
 	for name, value := range map[string]any{

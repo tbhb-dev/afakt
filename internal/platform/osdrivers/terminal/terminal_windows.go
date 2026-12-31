@@ -40,6 +40,28 @@ func read(terminal int, wait time.Duration, buf []byte) (int, error) {
 
 func keepLines(int) error { return nil }
 
+func obeyEscapes(terminal int) (func() error, error) {
+	const wanted = windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING
+
+	var before uint32
+
+	handle := windows.Handle(terminal)
+
+	err := windows.GetConsoleMode(handle, &before)
+	if err == nil {
+		err = windows.SetConsoleMode(handle, before|wanted)
+	}
+
+	if err != nil {
+		return func() error { return nil }, fmt.Errorf(
+			"turn on the console's escape codes: %w",
+			err,
+		)
+	}
+
+	return func() error { return windows.SetConsoleMode(handle, before) }, nil
+}
+
 func childSignal() os.Signal { return nil }
 
 func resizeSignal() os.Signal { return nil }

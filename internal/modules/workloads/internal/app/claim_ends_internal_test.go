@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"reflect"
 	"slices"
@@ -24,25 +25,25 @@ import (
 
 var errAway = errors.New("the server is away")
 
-// The messages about a start, and the events of a test.
+// The messages about an instance, and the events of a test.
 const (
-	sentEnd    = "end"
-	goesAway   = "away"
-	cantWrite  = "can't write"
-	stuckClean = "stuck"
-	firstStart = "start-0"
+	sentEnd       = "end"
+	goesAway      = "away"
+	cantWrite     = "can't write"
+	stuckClean    = "stuck"
+	firstInstance = "instance-0"
 )
 
-// row is one claimed start on the stand-in server.
+// row is one claimed instance on the stand-in server.
 type row struct {
 	outcome, ended *workloads.Result
 	marker         bool
 	messages       []string
 }
 
-// standInServer keeps the server's rules for claimed starts: it takes messages
+// standInServer keeps the server's rules for claimed instances: it takes messages
 // only of the run whose report it has saved, the first outcome and the first end
-// of a start stay, and a complete report without a claimed start loses it.
+// of an instance stay, and a complete report without a claimed instance loses it.
 type standInServer struct {
 	mu     sync.Mutex
 	rows   map[string]*row
@@ -51,16 +52,21 @@ type standInServer struct {
 	lose   int // How many answers get lost.
 	broken []string
 	// hold, if set, runs before the server takes a message.
-	hold func(ctx context.Context, startID string) error
+	hold func(ctx context.Context, instanceID string) error
 }
 
-func newStandIn(starts ...workloads.Folder) *standInServer {
+func newStandIn(instances ...workloads.Folder) *standInServer {
 	server := &standInServer{
 		mu: sync.Mutex{}, rows: map[string]*row{}, run: 0, away: false, lose: 0, broken: nil,
 		hold: nil,
 	}
-	for _, start := range starts {
-		server.rows[start.StartID] = &row{outcome: nil, ended: nil, marker: false, messages: nil}
+	for _, instance := range instances {
+		server.rows[instance.InstanceID] = &row{
+			outcome:  nil,
+			ended:    nil,
+			marker:   false,
+			messages: nil,
+		}
 	}
 
 	return server
@@ -82,11 +88,11 @@ func (s *standInServer) Report(
 	s.run = report.Run
 	answer.Control = 1
 
-	for id, start := range s.rows {
-		listed := slices.ContainsFunc(report.Starts, func(entry workloads.StartReport) bool {
+	for id, instance := range s.rows {
+		listed := slices.ContainsFunc(report.Instances, func(entry workloads.InstanceReport) bool {
 			return entry.ID == id
 		})
-		if report.Complete && !listed && start.ended == nil {
+		if report.Complete && !listed && instance.ended == nil {
 			s.broken = append(s.broken, id+" left out before its end")
 		}
 	}
@@ -95,26 +101,37 @@ func (s *standInServer) Report(
 }
 
 func (s *standInServer) Outcome(ctx context.Context, report workloads.OutcomeReport) error {
-	return s.take(ctx, report.Claim, func(start *row) {
-		start.messages = append(start.messages, "outcome")
-		s.same(report.StartID, start.outcome, report.Result)
+	return s.take(ctx, report.Claim, func(instance *row) {
+		instance.messages = append(instance.messages, "outcome")
+		s.same(report.InstanceID, instance.outcome, report.Result)
 
-		if start.outcome == nil && start.ended == nil {
-			start.outcome = &report.Result
+		if instance.outcome == nil && instance.ended == nil {
+			instance.outcome = &report.Result
 		}
 	})
 }
 
 func (s *standInServer) End(ctx context.Context, report workloads.EndReport) error {
-	return s.take(ctx, report.Claim, func(start *row) {
-		start.messages = append(start.messages, sentEnd)
-		s.same(report.StartID, start.outcome, report.Result)
-		s.same(report.StartID, start.ended, report.Result)
+	return s.take(ctx, report.Claim, func(instance *row) {
+		instance.messages = append(instance.messages, sentEnd)
+		if instance.outcome != nil {
+			outcome := report.Result
+			outcome.Stdout, outcome.Stderr = instance.outcome.Stdout, instance.outcome.Stderr
+			s.same(report.InstanceID, instance.outcome, outcome)
+		}
 
-		if start.ended == nil {
-			start.ended, start.marker = &report.Result, report.CreationMarker
+		s.same(report.InstanceID, instance.ended, report.Result)
+
+		if instance.ended == nil {
+			instance.ended, instance.marker = &report.Result, report.CreationMarker
 		}
 	})
+}
+
+func (*standInServer) AppendOutput(
+	context.Context, workloads.OutputPart, io.Reader,
+) (workloads.OutputAnswer, error) {
+	return workloads.OutputAnswer{}, errWorkerFixture
 }
 
 func (s *standInServer) set(change func()) {
@@ -124,14 +141,14 @@ func (s *standInServer) set(change func()) {
 	change()
 }
 
-// look returns what the server has of the first start, while the worker may
+// look returns what the server has of the first instance, while the worker may
 // still run.
 func (s *standInServer) look() row {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	var found row
-	if known := s.rows[firstStart]; known != nil {
+	if known := s.rows[firstInstance]; known != nil {
 		found = *known
 		found.messages = slices.Clone(known.messages)
 	}
@@ -139,7 +156,7 @@ func (s *standInServer) look() row {
 	return found
 }
 
-// take applies one message about a start, and may lose the answer.
+// take applies one message about an instance, and may lose the answer.
 func (s *standInServer) take(
 	ctx context.Context, claim workloads.Claim, apply func(*row),
 ) error {
@@ -148,7 +165,7 @@ func (s *standInServer) take(
 	s.mu.Unlock()
 
 	if hold != nil {
-		err := hold(ctx, claim.StartID)
+		err := hold(ctx, claim.InstanceID)
 		if err != nil {
 			return err
 		}
@@ -157,18 +174,18 @@ func (s *standInServer) take(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	start := s.rows[claim.StartID]
+	instance := s.rows[claim.InstanceID]
 
 	switch {
 	case s.away:
 		return errAway
-	case start == nil:
+	case instance == nil:
 		return workloads.RefusalError{Answer: "not-found"}
 	case claim.Run != s.run || claim.Reservation != 1:
 		return workloads.RefusalError{Answer: "end-not-accepted"}
 	}
 
-	apply(start)
+	apply(instance)
 
 	if s.lose > 0 {
 		s.lose--
@@ -186,43 +203,44 @@ func (s *standInServer) same(id string, first *workloads.Result, next workloads.
 	}
 }
 
-// disksOf has the folders of these starts.
-func disksOf(starts ...workloads.Folder) *disks {
+// disksOf has the folders of these instances.
+func disksOf(instances ...workloads.Folder) *disks {
 	made := new(disks)
-	made.starts = starts
+	made.instances = instances
 
 	return made
 }
 
-// running is a start whose supervisor runs its command.
+// running is an instance whose supervisor runs its command.
 func running(number int) workloads.Folder {
-	start := folder(number)
-	start.Held, start.Marker, start.StartedAt = true, true, time.Unix(int64(number), 0).UTC()
+	instance := folder(number)
+	instance.Held, instance.Marker, instance.StartedAt = true, true, time.Unix(int64(number), 0).
+		UTC()
 
-	return start
+	return instance
 }
 
-// change alters the folder of one start.
+// change alters the folder of one instance.
 func (d *disks) change(number int, alter func(*workloads.Folder)) {
-	d.set(func() { alter(&d.starts[number]) })
+	d.set(func() { alter(&d.instances[number]) })
 }
 
 func (d *disks) look(number int) workloads.Folder {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	return d.starts[number]
+	return d.instances[number]
 }
 
-// exits has the command of a running start end with code.
+// exits has the command of a running instance end with code.
 func exits(code int) func(*workloads.Folder) {
-	return func(start *workloads.Folder) {
-		start.ExitCode, start.FinishedAt = &code, start.StartedAt.Add(time.Minute)
+	return func(instance *workloads.Folder) {
+		instance.ExitCode, instance.FinishedAt = &code, instance.StartedAt.Add(time.Minute)
 	}
 }
 
-// ends has the supervisor of a start end, with its virtual machine.
-func ends(start *workloads.Folder) { start.Held, start.Gone = false, true }
+// ends has the supervisor of an instance end, with its virtual machine.
+func ends(instance *workloads.Folder) { instance.Held, instance.Gone = false, true }
 
 // worker is a run of the worker's program, which a test can end.
 type runningWorker struct {
@@ -267,13 +285,13 @@ func (w runningWorker) stop() {
 }
 
 // Liveness: a server that's away for an hour gets the end within 70 seconds of
-// its return, and the start stays in the reports until then.
+// its return, and the instance stays in the reports until then.
 func TestServerAway(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		folders := disksOf(running(0))
-		server := newStandIn(folders.starts...)
+		server := newStandIn(folders.instances...)
 		run := startWorker(t, 1, folders, server)
 
 		time.Sleep(time.Minute)
@@ -318,11 +336,11 @@ func TestOutcomeBeforeProof(t *testing.T) {
 
 			return nil
 		}
-		server := newStandIn(folders.starts...)
+		server := newStandIn(folders.instances...)
 		run := startWorker(t, 1, folders, server)
 
 		folders.change(0, exits(0))
-		folders.change(0, func(start *workloads.Folder) { start.Held = false })
+		folders.change(0, func(instance *workloads.Folder) { instance.Held = false })
 		time.Sleep(time.Hour)
 
 		early := server.look().messages
@@ -351,23 +369,23 @@ func TestNoWaiting(t *testing.T) {
 		folders := new(disks)
 
 		for number := range count {
-			start := running(number)
+			instance := running(number)
 			if number > 0 {
-				ends(&start)
+				ends(&instance)
 			}
 
-			folders.starts = append(folders.starts, start)
+			folders.instances = append(folders.instances, instance)
 		}
 
-		server := newStandIn(folders.starts...)
+		server := newStandIn(folders.instances...)
 
 		var (
 			waiting int
 			most    int
 		)
 
-		server.hold = func(ctx context.Context, startID string) error {
-			if startID == firstStart {
+		server.hold = func(ctx context.Context, instanceID string) error {
+			if instanceID == firstInstance {
 				return nil
 			}
 
@@ -398,7 +416,7 @@ func TestNoWaiting(t *testing.T) {
 }
 
 // Safety: a refusal is the last word: the worker stores it, sends nothing more,
-// deletes nothing, and leaves the start out once its machine is gone.
+// deletes nothing, and leaves the instance out once its machine is gone.
 func TestRefused(t *testing.T) {
 	t.Parallel()
 
@@ -414,15 +432,15 @@ func TestRefused(t *testing.T) {
 func checkRefused(t *testing.T, gone bool) {
 	t.Helper()
 
-	start := running(0)
-	exits(3)(&start)
+	instance := running(0)
+	exits(3)(&instance)
 
 	if gone {
-		ends(&start)
+		ends(&instance)
 	}
 
-	folders := disksOf(start)
-	server := newStandIn() // It knows no start.
+	folders := disksOf(instance)
+	server := newStandIn() // It knows no instance.
 
 	var sends int
 
@@ -442,7 +460,7 @@ func checkRefused(t *testing.T, gone bool) {
 	run.stop()
 
 	if sends != 1 || kept.Answer != "not-found" || kept.Listed() == gone ||
-		folders.look(0).Listed() || len(folders.starts) != 1 {
+		folders.look(0).Listed() || len(folders.instances) != 1 {
 		t.Errorf("%d messages, %+v", sends, kept)
 	}
 }
@@ -457,12 +475,12 @@ func TestAnswerNotWritten(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
-				start := running(0)
-				exits(3)(&start)
-				ends(&start)
+				instance := running(0)
+				exits(3)(&instance)
+				ends(&instance)
 
-				folders := disksOf(start)
-				server := newStandIn(folders.starts...)
+				folders := disksOf(instance)
+				server := newStandIn(folders.instances...)
 
 				if !gone {
 					server = newStandIn()
@@ -501,12 +519,12 @@ func TestAnswerNotWritten(t *testing.T) {
 
 // event is one thing that happens to a worker.
 type event struct {
-	what  string
-	start int
-	wait  time.Duration
+	what     string
+	instance int
+	wait     time.Duration
 }
 
-const startCount = 3
+const instanceCount = 3
 
 func drawEvents(run *rapid.T) []event {
 	kinds := []string{
@@ -516,9 +534,9 @@ func drawEvents(run *rapid.T) []event {
 
 	return rapid.SliceOfN(rapid.Custom(func(run *rapid.T) event {
 		return event{
-			what:  rapid.SampledFrom(kinds).Draw(run, "what"),
-			start: rapid.IntRange(0, startCount-1).Draw(run, "start"),
-			wait:  time.Duration(rapid.IntRange(0, 90).Draw(run, "wait")) * time.Second,
+			what:     rapid.SampledFrom(kinds).Draw(run, "what"),
+			instance: rapid.IntRange(0, instanceCount-1).Draw(run, "instance"),
+			wait:     time.Duration(rapid.IntRange(0, 90).Draw(run, "wait")) * time.Second,
 		}
 	}), 0, 30).Draw(run, "events")
 }
@@ -538,12 +556,12 @@ func newWorld(t *testing.T) *world {
 	var made world
 
 	made.folders = new(disks)
-	for number := range startCount {
-		made.folders.starts = append(made.folders.starts, running(number))
+	for number := range instanceCount {
+		made.folders.instances = append(made.folders.instances, running(number))
 	}
 
-	made.server = newStandIn(made.folders.starts...)
-	made.folders.clean = func(_ context.Context, start workloads.Folder) error {
+	made.server = newStandIn(made.folders.instances...)
+	made.folders.clean = func(_ context.Context, instance workloads.Folder) error {
 		var stuck bool
 
 		made.folders.set(func() { stuck = made.stuck })
@@ -552,8 +570,8 @@ func newWorld(t *testing.T) *world {
 			return errUnreadable
 		}
 
-		for number := range startCount {
-			if made.folders.look(number).Dir == start.Dir {
+		for number := range instanceCount {
+			if made.folders.look(number).Dir == instance.Dir {
 				made.folders.change(number, ends)
 			}
 		}
@@ -588,11 +606,11 @@ func (w *world) happen(t *testing.T, what event) {
 
 	switch what.what {
 	case "exit":
-		w.exit(what.start)
+		w.exit(what.instance)
 	case "kill": // The supervisor dies, and leaves its boot files.
-		w.folders.change(what.start, func(start *workloads.Folder) { start.Held = false })
+		w.folders.change(what.instance, func(instance *workloads.Folder) { instance.Held = false })
 	case sentEnd: // The supervisor ends, and nothing of it stays.
-		w.folders.change(what.start, ends)
+		w.folders.change(what.instance, ends)
 	case goesAway, "back":
 		w.server.set(func() { w.server.away = what.what == goesAway })
 	case "lose an answer":
@@ -606,10 +624,10 @@ func (w *world) happen(t *testing.T, what event) {
 	time.Sleep(what.wait)
 }
 
-// exit has the command of a start end, if it still runs.
+// exit has the command of an instance end, if it still runs.
 func (w *world) exit(number int) {
-	start := w.folders.look(number)
-	if start.Held && start.ExitCode == nil {
+	instance := w.folders.look(number)
+	if instance.Held && instance.ExitCode == nil {
 		w.folders.change(number, exits(number))
 	}
 }
@@ -631,17 +649,17 @@ func (w *world) heal() {
 	w.folders.set(func() { w.stuck, w.broken = false, false })
 	w.server.set(func() { w.server.away, w.server.lose = false, 0 })
 
-	for number := range startCount {
-		w.folders.change(number, func(start *workloads.Folder) { start.Held = false })
+	for number := range instanceCount {
+		w.folders.change(number, func(instance *workloads.Folder) { instance.Held = false })
 	}
 
 	time.Sleep(5 * time.Minute)
 	w.worker.stop()
 }
 
-// Safety and liveness, against a server that keeps the rules of claimed starts:
+// Safety and liveness, against a server that keeps the rules of claimed instances:
 // each end arrives, none says something else than an earlier message of its
-// start, and no start leaves the reports before the server has taken its end.
+// instance, and no instance leaves the reports before the server has taken its end.
 func TestEveryEndArrives(t *testing.T) {
 	t.Parallel()
 
@@ -664,12 +682,12 @@ func TestEveryEndArrives(t *testing.T) {
 			run.Fatalf("%v", made.server.broken)
 		}
 
-		for number := range startCount {
-			start := made.folders.look(number)
+		for number := range instanceCount {
+			instance := made.folders.look(number)
 
-			claimed := made.server.rows[start.StartID]
-			if claimed.ended == nil || start.Answer != domain.EndedAnswer || start.Listed() {
-				run.Fatalf("%s didn't end: %+v, %+v", start.StartID, claimed, start)
+			claimed := made.server.rows[instance.InstanceID]
+			if claimed.ended == nil || instance.Answer != domain.EndedAnswer || instance.Listed() {
+				run.Fatalf("%s didn't end: %+v, %+v", instance.InstanceID, claimed, instance)
 			}
 		}
 	})

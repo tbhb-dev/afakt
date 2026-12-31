@@ -25,12 +25,19 @@ var errInternal = errors.New("store failure")
 
 type workloadList func(context.Context, string, int) (workloads.WorkloadPage, error)
 
-func (list workloadList) ListWorkloads(
+// listOnly is the module for a test that only lists.
+type listOnly struct {
+	workloadapi.Workloads
+
+	list workloadList
+}
+
+func (l listOnly) ListWorkloads(
 	ctx context.Context,
 	after string,
 	limit int,
 ) (workloads.WorkloadPage, error) {
-	return list(ctx, after, limit)
+	return l.list(ctx, after, limit)
 }
 
 func TestListWorkloads(t *testing.T) {
@@ -102,7 +109,10 @@ func recordList(t *testing.T, list workloadList, query string) *httptest.Respons
 	t.Helper()
 
 	handler, err := workloadapi.New(
-		workloadapi.Deps{Log: slog.New(slog.DiscardHandler), Workloads: list},
+		workloadapi.Deps{
+			Log:       slog.New(slog.DiscardHandler),
+			Workloads: listOnly{Workloads: nil, list: list},
+		},
 	)
 	if err != nil || handler == nil {
 		t.Fatalf("make workload handler: %v", err)

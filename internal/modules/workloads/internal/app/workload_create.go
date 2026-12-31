@@ -6,7 +6,6 @@ package app
 import (
 	"context"
 	"encoding/json/v2"
-	"regexp"
 	"strings"
 	"time"
 
@@ -16,9 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-var imageWithDigest = regexp.MustCompile(`^[^@\s]+@(sha256:[0-9a-f]{64})$`)
-
-// CreateWorkload records the workload and its first start, then offers waiting
+// CreateWorkload records the workload and its first instance, then offers waiting
 // work to an available worker. The IDs are present after creation commits, even
 // if the scheduling attempt fails. A retry with the same key recovers the IDs.
 func (s *ReportService) CreateWorkload(
@@ -31,12 +28,12 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
-	record, start, err := waitingWorkload(request, time.Now().UTC())
+	record, instance, err := waitingWorkload(request, time.Now().UTC())
 	if err != nil {
 		return none, err
 	}
 
-	created, err := s.store.CreateWorkload(ctx, record, start, imageDigest)
+	created, err := s.store.CreateWorkload(ctx, record, instance, imageDigest)
 	if err != nil {
 		return none, err
 	}
@@ -67,8 +64,8 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrInvalidWorkload
 	}
 
-	image := imageWithDigest.FindStringSubmatch(request.Spec.Containers[0].Image)
-	if image == nil {
+	digest, pinned := workloads.ImageDigest(request.Spec.Containers[0].Image)
+	if !pinned {
 		return "", workloads.ErrImageNotResolved
 	}
 
@@ -76,14 +73,19 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrInvalidWorkload
 	}
 
-	return image[1], nil
+	return digest, nil
 }
 
+// validCredentialReferences says whether each reference names a secret, under
+// a name that no other one of the workload has.
 func validCredentialReferences(refs []workloads.CredentialReference) bool {
+	names := make(map[string]bool, len(refs))
 	for _, ref := range refs {
-		if ref.Name == "" || ref.GitHubPersonalAccessToken.SecretName == "" {
+		if ref.Name == "" || names[ref.Name] || ref.GitHubPersonalAccessToken.SecretName == "" {
 			return false
 		}
+
+		names[ref.Name] = true
 	}
 
 	return true
@@ -91,10 +93,10 @@ func validCredentialReferences(refs []workloads.CredentialReference) bool {
 
 func waitingWorkload(
 	request workloads.CreateWorkloadRequest, now time.Time,
-) (workloads.WorkloadRecord, workloads.Start, error) {
+) (workloads.WorkloadRecord, workloads.Instance, error) {
 	var (
-		record workloads.WorkloadRecord
-		start  workloads.Start
+		record   workloads.WorkloadRecord
+		instance workloads.Instance
 	)
 
 	spec, specErr := json.Marshal(request.Spec)
@@ -107,7 +109,7 @@ func waitingWorkload(
 	}{Name: request.Name, TTL: int64(request.TTL), Spec: string(spec)})
 	if specErr != nil || commandErr != nil || envelopeErr != nil {
 		// A decoder or encoder error can quote a command or credential reference.
-		return record, start, workloads.ErrInvalidWorkload
+		return record, instance, workloads.ErrInvalidWorkload
 	}
 
 	record.ID = typeid.New("workload", now, idbytes.New())
@@ -116,12 +118,12 @@ func waitingWorkload(
 		spec,
 	), now, workloads.WorkloadWaiting, 1
 
-	start.ID = typeid.New("workload_start", now, idbytes.New())
-	start.WorkloadID, start.ProjectID = record.ID, record.ProjectID
-	start.RequestNamespace, start.RequestKey = workloads.APIRequests, request.RequestKey
-	start.RequestDigest = strings.TrimPrefix(domain.Digest(envelope), "sha256:")
-	start.CreatedAt, start.Age, start.Command = now, now, string(command)
-	start.State, start.Revision = workloads.StartWaiting, 1
+	instance.ID = typeid.New("workload_instance", now, idbytes.New())
+	instance.WorkloadID, instance.ProjectID = record.ID, record.ProjectID
+	instance.RequestNamespace, instance.RequestKey = workloads.APIRequests, request.RequestKey
+	instance.RequestDigest = strings.TrimPrefix(domain.Digest(envelope), "sha256:")
+	instance.CreatedAt, instance.Age, instance.Command = now, now, string(command)
+	instance.State, instance.Revision = workloads.InstanceWaiting, 1
 
-	return record, start, nil
+	return record, instance, nil
 }

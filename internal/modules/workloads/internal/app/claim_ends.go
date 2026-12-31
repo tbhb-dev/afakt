@@ -3,12 +3,13 @@
 
 package app
 
-// The worker tells the server how each start from it ran, from the folders of the
+// The worker tells the server how each instance from it ran, from the folders of the
 // workloads, and needs no workflow for that.
 
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"time"
 
@@ -16,14 +17,19 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// Ends tells the server how claimed starts ran. A [workloads.RefusalError] is its last
-// word about a start, and after any other error the message goes again.
+// Ends tells the server how claimed instances ran. A [workloads.RefusalError] is its last
+// word about an instance, and after any other error the message goes again.
 type Ends interface {
 	Outcome(ctx context.Context, report workloads.OutcomeReport) error
 	End(ctx context.Context, report workloads.EndReport) error
+	AppendOutput(
+		ctx context.Context,
+		part workloads.OutputPart,
+		body io.Reader,
+	) (workloads.OutputAnswer, error)
 }
 
-// delivery does the work that the folders of the starts call for.
+// delivery does the work that the folders of the instances call for.
 type delivery struct {
 	Reporter
 
@@ -31,6 +37,8 @@ type delivery struct {
 	work attempts
 	// told has the folders whose outcome the server has taken in this run.
 	told marks
+	// sent has how far the output of each stream is sent.
+	sent progresses
 }
 
 // deliver does that work from the first report on, until ctx ends. It sends to
@@ -51,15 +59,7 @@ func (r Reporter) deliver(
 	defer work.work.wait()
 
 	for ctx.Err() == nil {
-		sender := claim()
-
-		for _, start := range work.Folders.Scan(ctx).Starts {
-			work.clean(ctx, start)
-
-			if sender != nil && start.Answer == "" {
-				work.send(ctx, *sender, start)
-			}
-		}
+		work.pass(ctx, claim())
 
 		select {
 		case <-ctx.Done():
@@ -68,80 +68,131 @@ func (r Reporter) deliver(
 	}
 }
 
-// clean has a dead start's virtual machine proven gone.
-func (d *delivery) clean(ctx context.Context, start workloads.Folder) {
-	if start.Held || start.Gone {
+// pass follows each durable instance before taking a fresh offer.
+func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
+	found := d.Folders.Scan(ctx)
+
+	for _, instance := range found.Instances {
+		d.clean(ctx, instance)
+		d.limit(ctx, instance)
+		d.halt(ctx, instance)
+
+		if len(found.Unread) == 0 {
+			d.boot(ctx, sender, instance)
+		}
+
+		if sender != nil && instance.Answer == "" {
+			d.claim(ctx, *sender, instance)
+			d.send(ctx, *sender, instance)
+		}
+	}
+
+	if sender != nil && d.Instances != nil && d.Gate != nil && !d.work.running(prepareKey) &&
+		!d.taken.holds() {
+		d.take(ctx, *sender, found)
+	}
+}
+
+// clean has a dead instance's virtual machine proven gone.
+func (d *delivery) clean(ctx context.Context, instance workloads.Folder) {
+	if instance.Held || instance.Gone || instance.Waits() {
 		return
 	}
 
-	d.work.start(ctx, "clean "+start.Dir,
-		func() error { return d.Folders.Clean(ctx, start) },
+	d.work.start(ctx, "clean "+instance.Dir,
+		func() error { return d.Folders.Clean(ctx, instance) },
 		func(err error) {
 			d.log.WarnContext(ctx, "virtual machine not proven gone",
-				"folder", start.Dir, "error", err)
+				"folder", instance.Dir, "error", err)
 		})
 }
 
-// send sends what's due for a start: its end once the virtual machine is gone,
-// and before that its outcome, once. Each message has a turn of its own, so
-// that none waits behind one that the server doesn't answer.
-func (d *delivery) send(ctx context.Context, sender workloads.Claim, start workloads.Folder) {
-	result, decided := start.Result()
-	if !decided || !start.Gone && d.told.has(start.Dir) {
+// send sends what's due for an instance: its end once the virtual machine is gone,
+// and before that its output as it grows, and its outcome, once. Each message has
+// a turn of its own, so that none waits behind one that the server doesn't
+// answer. The output and the end share theirs, so that two never send one part.
+func (d *delivery) send(ctx context.Context, sender workloads.Claim, instance workloads.Folder) {
+	sender.InstanceID, sender.Reservation = instance.InstanceID, instance.Reservation
+	failed := func(err error) {
+		d.log.WarnContext(ctx, "the server didn't take a message about an instance",
+			"instance", instance.InstanceID, "error", err)
+	}
+	turn := "output and end " + instance.Dir
+	d.sendLive(ctx, sender, instance, turn, failed)
+
+	result, decided := instance.Result()
+	if !decided || !instance.Gone && d.told.has(instance.Dir) {
 		return
 	}
 
-	sender.StartID, sender.Reservation = start.StartID, start.Reservation
-	failed := func(err error) {
-		d.log.WarnContext(ctx, "the server didn't take a message about a start",
-			"start", start.StartID, "error", err)
-	}
-
-	if !start.Gone {
-		d.work.start(ctx, "outcome "+start.Dir, func() error {
+	if !instance.Gone {
+		d.work.start(ctx, "outcome "+instance.Dir, func() error {
+			// The supervisor can still be draining output. The end reports its size.
 			err := d.Ends.Outcome(ctx, workloads.OutcomeReport{Claim: sender, Result: result})
 			if err == nil {
-				d.told.add(start.Dir)
+				d.told.add(instance.Dir)
 
 				return nil
 			}
 
-			return d.refused(ctx, start, err)
+			return d.refused(ctx, instance, err)
 		}, failed)
 
 		return
 	}
 
-	d.work.start(ctx, "end "+start.Dir, func() error {
-		end := workloads.EndReport{Claim: sender, Result: result, CreationMarker: start.Marker}
-
-		err := d.Ends.End(ctx, end)
+	d.work.start(ctx, turn, func() error {
+		err := d.sendOutput(ctx, sender, instance, &result)
 		if err != nil {
-			return d.refused(ctx, start, err)
+			return d.refused(ctx, instance, err)
+		}
+
+		end := workloads.EndReport{Claim: sender, Result: result, CreationMarker: instance.Marker}
+
+		err = d.Ends.End(ctx, end)
+		if err != nil {
+			return d.refused(ctx, instance, err)
 		}
 
 		// Without this record, the same end goes again.
-		err = d.Folders.Answered(ctx, start, domain.EndedAnswer)
+		err = d.Folders.Answered(ctx, instance, domain.EndedAnswer)
 		if err == nil {
-			d.log.InfoContext(ctx, "the server took the end of a start", "start", start.StartID)
+			d.log.InfoContext(
+				ctx,
+				"the server took the end of an instance",
+				"instance",
+				instance.InstanceID,
+			)
 		}
 
 		return errors.Join(err)
 	}, failed)
 }
 
-// refused records a refusal, after which nothing about the start goes to the
+// sendLive sends the output of an instance that may still run, in the instance's turn.
+func (d *delivery) sendLive(
+	ctx context.Context, sender workloads.Claim, instance workloads.Folder,
+	turn string, failed func(error),
+) {
+	if instance.Gone || !instance.Claimed {
+		return
+	}
+
+	d.work.start(ctx, turn, func() error { return d.liveOutput(ctx, sender, instance) }, failed)
+}
+
+// refused records a refusal, after which nothing about the instance goes to the
 // server anymore. It returns any other error.
-func (d *delivery) refused(ctx context.Context, start workloads.Folder, err error) error {
+func (d *delivery) refused(ctx context.Context, instance workloads.Folder, err error) error {
 	refusal, final := errors.AsType[workloads.RefusalError](err)
 	if !final {
 		return err
 	}
 
-	err = d.Folders.Answered(ctx, start, refusal.Answer)
+	err = d.Folders.Answered(ctx, instance, refusal.Answer)
 	if err == nil {
-		d.log.WarnContext(ctx, "the server takes nothing about a start, and its files stay",
-			"start", start.StartID, "answer", refusal.Answer, "folder", start.Dir)
+		d.log.WarnContext(ctx, "the server takes nothing about an instance, and its files stay",
+			"instance", instance.InstanceID, "answer", refusal.Answer, "folder", instance.Dir)
 	}
 
 	return errors.Join(err)

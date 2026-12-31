@@ -28,7 +28,7 @@ The [threat model](threat-model.md) has the tables behind this page.
 | A check [takes one proof for another](#one-proof-passes-for-another) | Exact names, one audience, and a test for each pair | A pair that nobody has thought of |
 | The server [signs a name for the wrong party](#the-wrong-party-gets-a-name) | Names come from the server's records only | A mistake in that code |
 | A misled agent [uses afakt's API](#a-misled-agent-uses-the-api) | It can never add a worker, and the policies limit the rest | Whatever the policies allow |
-| A guest compromises the proxy | The proxy can't renew anything or request a credential | It has the workload's tokens for the API and the models while it runs |
+| A guest compromises the proxy | The proxy can't renew anything or request a credential | It has the proxy's tokens while it runs, for the API, the models, and signatures |
 | Somebody else uses the pasted command first | It works once, for 5 minutes | Their worker gets work until the operator removes it |
 | The operator pastes a stranger's command | [The command asks first](joining.md#the-question-before-a-join) | A stranger's server that somebody accepts can run virtual machines on that computer |
 | Somebody takes over a worker's computer | It has no rights beyond its own workloads | Everything that these workloads have |
@@ -94,7 +94,7 @@ An agent that runs outside a workload, in the operator's own account, can use th
 4. Look through the records for certificates that the server refused, and for workers that you don't know.
 5. Replace the credentials of each workload that ran in the meantime, at their sites. If somebody was in the server's account, replace every secret in its store.
 
-**What it costs:** one pasted command for each worker. Workloads go on running. Between steps 2 and 3, they have no models and no API. A guest that loses its connection in that time ends, and its workload starts again from its disks.
+**What it costs:** one pasted command for each worker. Workloads go on running. Between steps 2 and 3, they have no models and no API. A guest that loses its connection in that time ends, and its workload gets a new instance from its disks.
 
 A stolen token key needs only a restart of the server, which makes a new one.
 

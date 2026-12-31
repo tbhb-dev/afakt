@@ -864,6 +864,7 @@ def test_only_main_image_publishers_can_sign() -> None:
             "arm64",
             "hyperv-amd64",
             "next-amd64",
+            "next-hyperv-amd64",
             "next-arm64",
         ]
 
