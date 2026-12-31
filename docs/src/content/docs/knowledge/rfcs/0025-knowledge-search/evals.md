@@ -1,0 +1,155 @@
+---
+type: RFC Page
+title: Evaluation harness
+description: Specifies the model-free Bazel regression test, the five-setup agent evaluation suite, the three task groups, blind cross-provider grading, sample-size math, and governance.
+x-afakt-id: 01mb75ev1repzrb3f38hq2by1j
+generated:
+  by: antigravity/gemini-4-neon
+  at: "2026-12-31T23:15:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: antigravity
+      model: gcp.gemini:gemini-4-neon
+      at: "2026-12-31T23:15:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [knowledge-base, search, evals]
+sidebar: {label: Evaluation harness, order: 5}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Evaluation harness
+
+**Decided.** The knowledge base gets a standing evaluation harness with a clear process around it. Agent comparisons include a control with built-in search only and no `af`, and gains in design, planning, or review count as a win even when finished code only breaks even.
+
+The harness runs in two tiers: a fast deterministic Go test in Bazel on every code change, and a scheduled agent suite that measures end-to-end work.
+
+## Tier 1: model-free Bazel regression test
+
+Every pull request that changes search, indexing, or `af kb assemble` runs a deterministic offline Go test through Bazel (for example `//internal/modules/knowledge/evals:retrieval_eval_test`). Using only local CPU and a checked-in fixture corpus of saved queries and replayed pull requests, it exercises the real indexing, relation-walking, and ranking code.
+
+### Measures
+
+Because retrieval results enter an agent's context window directly, noise hurts almost as much as missing pages. The test computes three complementary metrics at fixed cutoff `k = 10`:
+
+| Metric | Formula and meaning | Why this metric |
+| --- | --- | --- |
+| **Recall@10** | Fraction of relevant pages (grade ≥ 1) present in the top 10 results | Measures whether retrieval actually finds the pages that relations missed |
+| **Precision-weighted F0.5@10** | `1.25 × (P@10 × R@10) / (0.25 × P@10 + R@10)`, weighting precision four times as heavily as recall, reported alongside raw Precision@10 | Guards against flooding context with irrelevant hits (as in the 71-PR replay where 629 of 710 added pages weren't cited) |
+| **Condensed nDCG@10 (and binary preference)** | Computes normalized discounted cumulative gain (gain `2^grade - 1` divided by `log2(rank + 1)`) after dropping ungraded documents from the ranked list, reported beside binary preference | Ignores ungraded pages instead of counting newly discovered relevant pages as wrong before grading catches up |
+
+The test also reports the **ungraded rate@10** (share of top-10 results lacking a judgment). If ungraded rate@10 exceeds 20%, the test emits a warning so the evaluation maintainer queues those pages for grading.
+
+### Setting the regression threshold
+
+Because Tier 1 runs deterministically on pinned inputs, metric variance between identical runs is zero. The suite stores a baseline JSON file beside the test containing the per-stratum scores (exact terms, facet queries, natural-language questions, and replayed PRs) from the last accepted baseline.
+
+- A change **fails the Bazel test** if any stratum drops below its baseline limit by more than a small tie tolerance: `0.005` on condensed nDCG@10, `0.01` on F0.5@10, or `0.01` on Recall@10, or if any mandatory regression case (an earlier fixed retrieval bug) drops out of the top 10.
+- A change **never lowers a limit in the same pull request** that changes search code. Raising the baseline after an improvement happens in a dedicated baseline-update commit owned by the evaluation maintainer.
+
+## Tier 2: scheduled agent suite
+
+Before any major change to ranking, embedding models, re-rankers, or code-graph features (and otherwise weekly), the harness runs full agent tasks across **five setups** on identical pinned cases. Tier 2 writes a report and doesn't block merges.
+
+| Setup | What the agent receives | What it isolates |
+| --- | --- | --- |
+| **1. Control (decided)** | Built-in file search only (grep, glob, read), without the `af` binary | True baseline showing what frontier models do on their own |
+| **2. Passive index** | Control plus a small compressed index of knowledge base titles and paths in the prompt, with no `af` search | Tests whether a static overview captures most of the lift cheaply (see [Research](research.md#vercel-agentsmd-against-skills)) |
+| **3. Current `af kb assemble`** | Today's relation-only `af kb assemble` output, plus built-in tools | Isolates the marginal value of adding search over existing relations |
+| **4. New search** | Relation-backed `af kb assemble` with appended search results and `af kb` search commands | The system under test |
+| **5. Oracle (ceiling)** | The exact right pages supplied up front | Establishes the upper bound of what retrieval can improve. If Oracle doesn't beat Control on a task set, retrieval isn't the bottleneck |
+
+Comparing Setup 4 against both Setup 1 (Control) and Setup 5 (Oracle) prevents chasing noise on saturated tasks, a failure mode highlighted by the [Evidence-Ladder audit](research.md#evidence-ladder-audit-of-multi-hop-benchmarks).
+
+## Task groups, never averaged
+
+Agent evaluations split finished work into three distinct groups. Reports present each group separately and **never combine them into one composite score**.
+
+| Task group | Primary measures | Success bar |
+| --- | --- | --- |
+| **Code** | Hidden test pass rate (merge-ready), wall-clock time, and token count | Break-even on outcome, time, and tokens is enough (decided) |
+| **Design and planning** | Contradicted prior rulings, cited use of earlier trials, and questions re-asked after an earlier ruling decided them | Fewer contradicted rulings and repeated questions than Control and Setup 3 |
+| **Review (validation and verification)** | Confirmed real faults caught (recall), false alarms and false blocks on clean changes, and citing the right rule or requirement | Higher confirmed-fault recall and accurate rule citations without raising false blocks |
+
+### Why review starts first
+
+Tier 2 starts with the **review** group because review answers check cleanly against ground truth:
+
+- **Faulty cases** come from real merged or reviewed pull requests that contained a concrete fault later confirmed and fixed (such as a violated requirement, a missed security control, a broken edge case, or a rule contradiction).
+- **Clean controls** come from verified changes with no confirmed fault, mixed into the same blind batch to measure false-block rate.
+- **Vague blocks don't score as hits.** A review that merely outputs `block` without identifying the confirmed fault and its mechanism misses on recall and counts as a false alarm if it flags an unrelated area.
+
+Code and design/planning suites join after the review harness passes calibration and runs steadily.
+
+## Ground truth, pooling, and grading
+
+**Pooling across all methods.** Earlier embedding trials showed that judging only one retriever's outputs penalizes other retrievers for finding valid ungraded pages. To build relevance judgments for Tier 1 and oracle sets for Tier 2, the harness pools the top candidates returned by every method (relation traversal, BM25, semantic search, hybrid merge, and pages cited by agents during runs). It then deduplicates the pool by `x-afakt-id` and grades each item.
+
+**Blind cross-provider agent grading.**
+
+1. Grading agents from **two different model providers** read each candidate page alongside the task prompt and diff, without seeing which method retrieved the page or which setup produced a review.
+2. Each grader assigns a graded relevance score (`0` = irrelevant, `1` = useful context, `2` = directly governs or answers the task). For review traces, it checks whether the confirmed fault and governing rule appear accurately.
+3. Ungraded pages discovered in later runs enter a grading queue and stay excluded from denominator penalties (via condensed metrics) until graded.
+4. The operator spot-checks a small sample of each batch, focusing on cases where the two graders disagree.
+5. Every report and dataset labels these grades explicitly as **agent-judged**, never human-judged.
+
+## Case construction and anti-leakage
+
+- **Pinned to the parent commit.** Every case checks out the exact Git commit right before the original pull request or design task, inside an isolated clone stripped of Git remotes, later commit history, later knowledge base pages, and pull request comments. An agent can't look up the answer in Git log or newer docs.
+- **Permanent identifiers.** Ground-truth page lists store each page's permanent `x-afakt-id`, never fragile paths, so later documentation moves don't break historical cases.
+- **Tuning split and held-out split.** Cases divide into a tuning set (used during ranking and prompt iteration) and a locked held-out set (at least one third of cases, never inspected during tuning and run only before promotion decisions).
+- **Continuous case intake.** Whenever a real reviewer cites a knowledge base page that the task brief omitted, that pull request enters a candidate queue for new Tier 1 and Tier 2 cases.
+
+## Sample size and statistical arithmetic
+
+Every evaluation report states the number of cases (`n`), the 95% confidence interval for each paired difference, and the **smallest detectable gap** at 80% power. Any observed gap smaller than that threshold doesn't rank setups.
+
+An earlier informal estimate suggested that 45 pull requests across 5 setups detect differences of 8 to 10 percentage points, and 15 pull requests detect 15 to 18 points. Checking the paired-test arithmetic shows that those numbers depend heavily on whether the outcome is **continuous** or **binary**:
+
+### Assumptions checked
+
+Each setup runs on the same `n` cases (paired design), tested with a two-sided paired test at `alpha = 0.05` and 80% power (`t` critical sum `t_{n-1, 0.975} + t_{n-1, 0.80}` = `3.01` at `n = 15`, `2.90` at `n = 30`, `2.87` at `n = 45`, `2.85` at `n = 60`). Because 5 setups yield 4 comparisons against Control, a four-way correction across comparisons (dividing `alpha` by 4) uses `alpha = 0.0125` (`z` sum `3.34` instead of `2.80`).
+
+- **Continuous paired score** (such as retrieval nDCG@10 for each PR or a multi-item rubric where the paired-difference standard deviation `sigma_d` is `0.20` to `0.22`):
+  - `n = 15` (75 runs): `3.01 × (0.20..0.22) / sqrt(15)` = **15.6 to 17.1 points**.
+  - `n = 45` (225 runs): `2.87 × (0.20..0.22) / sqrt(45)` = **8.5 to 9.4 points**.
+  - The earlier estimate matches this continuous case without correcting across the four comparisons.
+- **Binary paired outcome** (such as catching one confirmed fault in a PR, or triggering a false block on a clean PR): each paired difference is `-1`, `0`, or `+1`, so its standard deviation is `sqrt(p_d - delta^2) ≈ sqrt(p_d)`, where `p_d` is the share of cases where two setups disagree. For a realistic disagreement rate `p_d = 0.20` to `0.25` (`sigma_d = 0.45` to `0.50`):
+
+| Cases `n` | Total runs (5 setups) | Continuous smallest gap (`sigma_d = 0.20..0.22`, unadjusted) | Binary paired smallest gap (`p_d = 0.20..0.25`, `alpha = 0.05`) | Binary paired smallest gap (`p_d = 0.20..0.25`, 4-way corrected) |
+| --- | --- | --- | --- | --- |
+| 15 | 75 | 15.6 to 17.1 pts | 34.8 to 38.9 pts | 38.6 to 43.1 pts |
+| 30 | 150 | 10.6 to 11.6 pts | 23.7 to 26.5 pts | 27.3 to 30.5 pts |
+| 45 | 225 | 8.5 to 9.4 pts | 19.1 to 21.4 pts | 22.3 to 24.9 pts |
+| 60 | 300 | 7.4 to 8.1 pts | 16.4 to 18.4 pts | 19.3 to 21.6 pts |
+
+Detecting a 10-point binary gap at `p_d = 0.20..0.25` with 80% power (`alpha = 0.05`) requires **155 to 194 faulty cases** (775 to 970 runs across 5 setups), which exceeds what one weekly batch can afford.
+
+### Recommended case counts
+
+1. **Routine weekly review suite: 45 pull requests** (30 faulty cases plus 15 clean controls, 225 agent runs). On single-fault binary outcomes, this detects large shifts (about 24 to 27 points on recall and 35 to 39 points on false blocks). On multi-item continuous rubric scores (`sigma_d ≈ 0.22`), it detects about 11 points.
+2. **Promotion gate before major ranking, model, or code-graph changes: 60 pull requests** (45 faulty cases plus 15 clean controls, 300 agent runs including the held-out split). This narrows the binary recall threshold to about 19 to 21 points (unadjusted) and the continuous threshold to about 8 points.
+3. **Never average across groups or claim wins below the threshold.** Smaller shifts wait until evidence accumulates across repeated runs or larger case pools rather than guiding tuning on noise.
+
+## Process and governance
+
+![The evaluation loop showing real pull requests feeding case curation, Tier 1 Bazel checks on every change, scheduled Tier 2 agent runs with blind grading, and separated governance over baselines and private reports.](./eval-loop.d2)
+
+### Separation of duties
+
+The person or agent whose work an evaluation scores never alters that evaluation:
+
+- **Search implementers** change indexing, retrieval, ranking, and `af kb` code, and may read summary reports and tuning-set failures. They can't change Tier 1 baseline limits, grading rubrics, or the held-out case set in the same pull request. A pull request changing search code never edits evaluation cases.
+- **The evaluation maintainer** (a separate duty or independent reviewer who didn't author the search change) curates new cases from missed reviewer citations and retires obsolete or ceiling-saturated cases (cases every setup solves identically twice in a row). That maintainer also updates Tier 1 baseline files after verified improvements and audits grader agreement.
+
+### Cadence, cost caps, and priority
+
+- **Cost budget.** Tier 2 runs stay within a fixed weekly session cap (proposed: at most 5% of each provider account's weekly quota window). Runs stop right away if any shared account exceeds 60% of its seven-day window or signals quota pressure, adopting the lesson from earlier factory evaluation runs that paused after 32 of 384 runs under quota pressure.
+- **Yielding to urgent work.** Weekly agent evaluations run in spare headroom (for example Sunday morning UTC after weekly windows reset) at lower scheduler priority than live builds, reviews, and incident response. Active production work preempts queued evaluation jobs.
+- **Reading and acting on reports.** The evaluation maintainer and the search owner review each weekly or pre-promotion report. A bad report (a statistically detectable drop below Control or Setup 3, or a spike in false blocks on clean changes) halts promotion of the candidate change, opens a follow-up investigation task, and never triggers a silent threshold relaxation.
+
+### Private storage and public visibility
+
+- **Private repository.** Full Tier 2 run logs, agent transcripts, per-case grading records, held-out case definitions, and private-repository tasks live in a private evaluation repository.
+- **Public readers (this repository).** Public readers see the evaluation harness code, metric definitions, the Tier 1 model-free Bazel test over public repository pages, and high-level method and status updates. They don't see private run traces, private repository diffs, or private case identifiers.

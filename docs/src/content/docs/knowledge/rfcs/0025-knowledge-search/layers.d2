@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The three index layers of a worktree and how tombstones mask lower entries.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 20
+  }
+}
+
+direction: down
+
+classes: {
+  layer: {
+    style.border-radius: 8
+    style.stroke-dash: 4
+    style.font-size: 16
+  }
+  store: {
+    shape: cylinder
+  }
+  process: {
+    style.border-radius: 16
+  }
+}
+
+sources: Index layers {
+  class: layer
+  label.near: top-left
+  direction: right
+
+  central: "1. Central main layer\n(fragments from afakt-server)" {
+    class: store
+    width: 280
+  }
+  branch: "2. Branch commits\n(main..HEAD diffs)" {
+    class: store
+    width: 250
+  }
+  worktree: "3. Uncommitted edits\n(staged, unstaged, untracked,\nplus tombstones)" {
+    class: store
+    width: 300
+  }
+}
+
+cache: "Shared local fragment cache\n(keyed by repo, blob ID, indexer version;\nno paths inside)" {
+  class: store
+  width: 390
+}
+
+resolver: "Per-worktree overlay and link join\n(uncommitted > branch > main;\ntombstones hide lower entries)" {
+  class: process
+  width: 390
+}
+
+index: "Per-worktree SQLite index\n(FTS5 text, section vectors,\njoined relations and symbols)" {
+  class: store
+  width: 390
+}
+
+answer: "af kb query / af kb assemble\n(relations + ranked search + provenance)" {
+  class: process
+  width: 390
+}
+
+sources.central -> cache: "fetched fragments"
+sources.branch -> cache: "fetched or parsed"
+sources.worktree -> cache: "locally parsed"
+
+cache -> resolver: "pathless fragments\nby active blob ID"
+sources.worktree -> resolver: "active paths and\ntombstones"
+resolver -> index: "writes active docs,\ndrops tombstoned paths"
+index -> answer: "queries all layers together"
