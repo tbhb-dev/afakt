@@ -72,6 +72,8 @@ type Authority interface {
 	) (*x509.Certificate, error)
 	// TrustBundle returns the current trust bundle in the SPIFFE format.
 	TrustBundle(ctx context.Context) ([]byte, error)
+	// WorkloadToken signs one token of a workload's instance.
+	WorkloadToken(ctx context.Context, wanted identity.WorkloadToken) (identity.Token, error)
 }
 
 // JoinWorker creates the worker of a join token, and signs its certificate.

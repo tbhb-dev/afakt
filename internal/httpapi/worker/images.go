@@ -21,9 +21,9 @@ import (
 const ImageFileRoute = "GET /v1/workload-instances/{id}/image/files/{digest}"
 
 const (
-	noImageFile = "no such file"
-	notFound    = "NotFound" // The code of each answer about what the sender can't see.
-	noInstance  = "no such instance"
+	noImageFile     = "no such file"
+	notFound        = "NotFound" // The code of each answer about what the sender can't see.
+	unknownInstance = "no such instance"
 )
 
 var errStops = errors.New("the server stops, or the caller has left")
@@ -70,8 +70,8 @@ func pullFailure(err error) error {
 		code   string
 		detail string
 	}{
-		{workloads.ErrClaimRefused, http.StatusNotFound, notFound, noInstance},
-		{workloads.ErrWorkloadNotFound, http.StatusNotFound, notFound, noInstance},
+		{workloads.ErrClaimRefused, http.StatusNotFound, notFound, unknownInstance},
+		{workloads.ErrWorkloadNotFound, http.StatusNotFound, notFound, unknownInstance},
 		{workloads.ErrImageNotResolved, http.StatusConflict, "ImageNotResolved", err.Error()},
 		{
 			workloads.ErrNoImageToken, http.StatusBadGateway, "ImageTokenMissing",

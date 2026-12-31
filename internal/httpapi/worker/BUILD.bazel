@@ -23,7 +23,9 @@ go_library(
         "handler.go",
         "images.go",
         "join.go",
+        "pem.go",
         "proof.go",
+        "reissue.go",
         "worker.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/worker",
@@ -52,6 +54,7 @@ go_test(
         "images_internal_test.go",
         "join_test.go",
         "proof_test.go",
+        "reissue_test.go",
     ],
     embed = [":worker"],
     deps = [

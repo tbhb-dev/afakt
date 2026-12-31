@@ -71,6 +71,10 @@ type moduleDeps struct {
 	server        serverSettings
 	// now is the clock of the authority, of joins and of the worker API's proofs.
 	now func() time.Time
+	// vouchClock is the clock of the 24 hours for which a supervisor renews without
+	// its worker. A test moves it alone, because the check of a token's own times
+	// reads the computer's clock, so a token can't be signed hours away from it.
+	vouchClock func() time.Time
 	// standIn replaces what the module of workloads reaches on the internet, in a test of
 	// the whole program. Nil replaces nothing.
 	standIn func(*workloadsserver.Deps)
@@ -92,8 +96,10 @@ type moduleHooks struct {
 	linkWatches []string //exhaustruct:optional
 	// apiLimits has the API routes whose bodies can be over the usual limit.
 	apiLimits map[string]int64 //exhaustruct:optional
-	// workerAPI is what the address for workers serves. Nil without an origin.
-	workerAPI *workerAPI //exhaustruct:optional
+	// workerAPI and workloadAPI are what the addresses for workers and for
+	// supervisors serve. Both are nil without the origins.
+	workerAPI   *remoteAPI //exhaustruct:optional
+	workloadAPI *remoteAPI //exhaustruct:optional
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -378,7 +384,8 @@ type program struct {
 	linkStreams []string
 	linkWatches []string
 	apiLimits   map[string]int64
-	workerAPI   *workerAPI // Nil without an origin.
+	workerAPI   *remoteAPI // Nil without the origins.
+	workloadAPI *remoteAPI
 }
 
 func build(
@@ -418,6 +425,7 @@ func build(
 			version:       version,
 			server:        cfg.server,
 			now:           time.Now,
+			vouchClock:    time.Now,
 			standIn:       nil,
 		})
 		if err != nil {
@@ -438,5 +446,6 @@ func build(
 		linkWatches: hooks.linkWatches,
 		apiLimits:   hooks.apiLimits,
 		workerAPI:   hooks.workerAPI,
+		workloadAPI: hooks.workloadAPI,
 	}, nil
 }

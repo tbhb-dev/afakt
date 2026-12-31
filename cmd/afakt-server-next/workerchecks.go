@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The module of identity and the checks of internal/platform/spiffe, as the worker
-// API's routes call them.
+// The module of identity and the checks of internal/platform/spiffe, as the routes of
+// the worker API and the workload API call them.
 
 package main
 
@@ -19,6 +19,7 @@ import (
 	"time"
 
 	workerapi "go.tbhb.dev/afakt/internal/httpapi/worker"
+	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/httpserver"
@@ -37,6 +38,10 @@ type issuer interface {
 	) error
 	JoinToken(ctx context.Context, workerTokenID string) (identity.Token, error)
 	TokenKeys(ctx context.Context) (map[string]crypto.PublicKey, error)
+	WorkloadToken(ctx context.Context, wanted identity.WorkloadToken) (identity.Token, error)
+	WorkloadCertificate(
+		ctx context.Context, workloadID string, request secrets.Bytes,
+	) (*x509.Certificate, error)
 }
 
 // authority is the module of identity as the routes call it.
@@ -52,6 +57,20 @@ func (a authority) WorkerCertificate(
 // JoinToken signs the join token of a worker token.
 func (a authority) JoinToken(ctx context.Context, tokenID string) (identity.Token, error) {
 	return a.issuer.JoinToken(ctx, tokenID)
+}
+
+// WorkloadToken signs one token of a workload's instance.
+func (a authority) WorkloadToken(
+	ctx context.Context, wanted identity.WorkloadToken,
+) (identity.Token, error) {
+	return a.issuer.WorkloadToken(ctx, wanted)
+}
+
+// WorkloadCertificate signs a workload's certificate.
+func (a authority) WorkloadCertificate(
+	ctx context.Context, workloadID string, request secrets.Bytes,
+) (*x509.Certificate, error) {
+	return a.issuer.WorkloadCertificate(ctx, workloadID, request)
 }
 
 // TrustBundle returns the bundle in the SPIFFE format.
@@ -231,6 +250,46 @@ func (p proofs) Statement(
 	}
 
 	return worker.Part(), nil
+}
+
+// workloadProofs are the checks of a workload's token, with the authority's keys.
+type workloadProofs struct{ authority authority }
+
+// Token runs steps 1 to 5 of the checks on a workload's token.
+func (p workloadProofs) Token(
+	ctx context.Context, authorization secrets.Bytes, audience identity.Audience,
+) (workloadapi.Proof, error) {
+	var none workloadapi.Proof
+
+	bundle, err := p.authority.bundle()
+	if err != nil {
+		return none, err
+	}
+
+	keys, err := p.authority.issuer.TokenKeys(ctx)
+	if err != nil {
+		return none, fmt.Errorf("read the token keys: %w", err)
+	}
+
+	// The check of the token reads the computer's clock, as the library does.
+	checked, err := spiffe.CheckWorkloadToken(
+		spiffe.NewSecret(string(authorization.Reveal())), bundle.TrustDomain(),
+		spiffe.Service(audience),
+		func(keyID string) (crypto.PublicKey, bool) {
+			key, found := keys[keyID]
+
+			return key, found
+		},
+	)
+	if err != nil {
+		// A refusal of the checks quotes nothing of the token.
+		return none, fmt.Errorf("%w: %w", workloadapi.ErrProofRefused, err)
+	}
+
+	return workloadapi.Proof{
+		WorkloadID: checked.Subject.Part(), Instance: checked.Instance,
+		VouchedAt: checked.VouchedAt,
+	}, nil
 }
 
 // proofError makes a refusal of the checks one of the routes, which keeps its rule,
