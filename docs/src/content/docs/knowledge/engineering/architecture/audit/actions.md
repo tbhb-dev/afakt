@@ -42,7 +42,7 @@ These stay out:
 
 - **Ordinary reads,** such as `list` and `view`. They show names and states, and no question needs them.
 - **What afakt does alone and nobody decided,** such as a retry, a health check, or a circuit breaker that opens. If a breaker refuses a connection, the refusal says so.
-- **Requests inside a connection.** They're encrypted, so afakt can't see them unless a rule says [`inspect`](../workloads/network-policies.md#traffic-that-afakt-decrypts).
+- **Requests inside a connection.** afakt sees them only where the proxy decrypts: at a destination with an entry of [`credentials`](../../../rfcs/0009-credential-brokering/rules.md), or where a rule says [`inspect`](../workloads/network-policies.md#traffic-that-afakt-decrypts). Even there, they don't get an audit record. For each request that gets a credential, the proxy's [ordinary log has a line](../../../rfcs/0009-credential-brokering/requests.md#records).
 - **Single model requests and tool calls.** Each has a row in the table of its gateway, which the gateway writes before it sends anything on. The row has the launch. It also has the [grant](record.md#the-grant-of-a-credential) and the record of the approval, if the call needed them. The gateway first checks that the grant is still valid. A row stays for [30 days](../08-crosscutting-concepts.md).
 
 ## By area
@@ -62,7 +62,9 @@ The server writes everything, except where the table says supervisor.
 | `secrets.delete` | Somebody deletes a secret | `after` | Secret, and the number of grants that ended |
 | `secrets.grant` | A part of afakt may use a secret for one [purpose](record.md#the-grant-of-a-credential) | `hand-over` | Secret, version, purpose, grant ID, and for whom |
 | `secrets.reveal` | A person wants to see a value | `hand-over` | How they proved that they're there, and terminal or pipe |
-| `certificates.issue` | A supervisor gets its first certificate | `hand-over` | Workload, serial number, and the public key of its [chain](integrity.md#the-chain). A renewal has no record |
+| `certificates.issue` | A workload's instance gets its first certificate, or a worker proves its [lasting key](../../../rfcs/0023-spiffe-identities/security.md#records) | `hand-over` | Party, serial number, network address, and run. A renewal has no record |
+
+**For an entry of `credentials`, each time that the server gives its value out is a new grant,** also when it sends the value again after a broken connection. The record has the [instance, entry, host name, secret, and version](../../../rfcs/0009-credential-brokering/requests.md#records). These records come with a [later step](../../../rfcs/0019-workload-trust-boundary/steps.md#the-steps) than the first version of brokering.
 
 ### Operations of the API
 
@@ -108,7 +110,7 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 | `agent-tasks.cancel` (proposed) | Somebody cancels a [task](../agents/tasks-and-conversations.md#routes) | `after` | Task, internal agent, the instance and launch that ended, and the reason |
 | `agent-conversations.interrupt` (proposed) | Somebody interrupts a [conversation](../agents/tasks-and-conversations.md#routes) | `after` | Conversation, internal agent, the instance and launch that ended, and the reason |
 | `agent-tasks.delete`, `agent-conversations.delete` (proposed) | Somebody [deletes a task or conversation](../agents/execution.md#launches-in-the-servers-database), with the internal agent behind it | `change` | Task or conversation, internal agent, the IDs of its launches and sessions, and its workspace. A long list has more than one part |
-| `workloads.create`, `workloads.start`, `workloads.unpause` | A workload begins or goes on | `act` | Image digest, [security level](../workloads/security-presets.md), agent |
+| `workloads.create`, `workloads.start`, `workloads.unpause` | A workload begins or goes on | `act` | Image digest, [security level](../workloads/security-presets.md), agent. For `workloads.create` of a workload [from a snapshot](../workloads/snapshots.md#starting-from-one), also the snapshot, and the workload and instance that it came from |
 | `workloads.stop`, `workloads.kill`, `workloads.pause`, `workloads.delete` | It ends or stands still | `after` | The reason |
 | `workloads.violate-protocol` | The guest [breaks the rules of its connection](../workloads/vm-control-api.md#mistakes-and-attacks). Written by the supervisor | `after` | Kind of violation, and the count |
 | `workloads.block-egress`, `workloads.quarantine` | [Containment](../workloads/containment.md) has cut the workload off | `after` | The reason, and which steps worked |
@@ -145,25 +147,27 @@ A person can edit the server's configuration file with any editor. afakt can't r
 | --- | --- | --- | --- |
 | `sessions.create`, `tokens.create` | A person signs in, or makes a token | `change` | Method, computer, for what, and until when |
 | `sessions.delete`, `tokens.delete` | A sign-in ends, or somebody withdraws a token | `after` | Session or token ID |
-| `workers.create-grant`, `workers.join` | Somebody lets a worker join, and it does | `change` | Worker, address, version |
-| `workers.delete` | Somebody removes a worker | `after` | Worker |
+| `worker-tokens.create` | Somebody creates a [worker token](../../../rfcs/0023-spiffe-identities/joining.md#the-worker-token) | `change` | Token's ID, and who did it |
+| `worker-tokens.delete` | Somebody ends a worker token | `after` | Token's ID, and who did it |
+| `workers.join` | A worker joins | `change` | Token's ID, worker, name, network address, and a hash of the lasting public key |
+| `workers.remove` | Somebody removes a worker | `after` | Worker, and who did it |
 
 ### GitHub
 
-Agents never act on GitHub themselves, and they can't have a pull merged. afakt does it with its own token. Commits and pulls follow a launch, and questions and comments can go out while it runs.
+afakt writes on GitHub for an agent with its own token. Commits and pulls follow a launch, and questions and comments can go out while it runs. An agent whose workload has a [`githubPersonalAccessToken`](../../../rfcs/0009-credential-brokering/rules.md#githubs-api) entry can also call GitHub's API itself, with all rights of that token. The audit log then has the grant of the token, and not each request.
 
 | Action | When | Kind | Holds |
 | --- | --- | --- | --- |
-| `forge.fetch` | afakt opens the way to a private repository | `act` | Repository, and the bytes |
 | `forge.push` | A one-off workload from the maker's [snapshot](../workloads/snapshots.md#the-build-workflow) pushes the commits that the maker made | `act` | Branch, the old commit, and each new one |
 | `forge.open-pull-request`, `forge.comment`, `forge.review` | afakt writes on GitHub for an agent | `act` | Repository, kind, and the number |
 | `forge.merge` | afakt asks the forge to merge a pull | `act` | Repository, pull, head, and the verdicts and checks that allowed it |
 | `forge.withdraw-merge` | afakt takes a pull out of the merge queue | `after` | Repository, pull, and the reason |
 
-- **For a fetch, a push, or something that afakt writes for an agent, the actor is the launch.** `afakt.grant_uid` leads to the credential.
+- **For something that afakt writes for an agent, the actor is the launch.** `afakt.grant_uid` leads to the credential.
+- **For a push, the actor is the workload that pushes,** because [no launch runs](record.md#the-actor) in it. `afakt.grant_uid` leads to the credential, and `cause_uid` to the `workloads.create` of this workload, where the record also has the snapshot and its origin.
 - **For a merge, the actor is [the server](record.md#the-actor),** which decides about it by its rules. No launch has a part in that. If the operator takes a pull out of the queue, they're the actor, and otherwise the server is.
-- **A push has its commits as objects,** so a search for one of them finds it. With more than 50, it only has the latest 50, and the number of all. Otherwise, the record would get [too large](writing.md#limits). For an older one, search for the branch, which is an object too.
-- **GitHub's own log, where there's one, shows afakt's app as the actor.** Only afakt knows the launch behind a push.
+- **A push changes one branch once, even if it has more than one new commit.** The record has these commits as objects, so a search for one of them finds it. With more than 50, it only has the latest 50, and the number of all. Otherwise, the record would get [too large](writing.md#limits). For an older one, search for the branch, which is an object too.
+- **GitHub's own log, where there's one, shows afakt's app, or the owner of a stored token, as the actor.** Only afakt knows the workload behind a push, and the maker behind that one.
 
 ### Changes, releases, and incidents
 
@@ -229,27 +233,29 @@ A program can try the same forbidden address 64 times a second, all day. One rec
 
 ## A normal day
 
-These numbers are assumptions about one operator, with 100 launches a day of half an hour each, and each in a workload of its own. Nobody has measured a real day.
+These numbers are assumptions about one operator, with 100 launches a day of half an hour each, and each in a workload of its own. Each launch is the maker of a [build](../workloads/snapshots.md#the-build-workflow) that ends in a push. The numbers leave out the [record of each signature](../../../rfcs/0009-credential-brokering/signing.md#meaning-of-a-signature). Nobody has measured a real day.
 
 **One launch, in the server's chain:**
 
 | What | Records |
 | --- | --- |
-| `agent-tasks.create` or `agent-conversations.message` (proposed), and `certificates.issue` for its supervisor | 2 |
-| The workload: create with its outcome, and delete | 3 |
-| Grants for the model, the fetch, and the push | 3 |
-| GitHub: fetch, push, and pull request, with an outcome each | 6 |
-| **Sum** | **14** |
+| `agent-tasks.create` or `agent-conversations.message` (proposed), and `certificates.issue` for its workload | 2 |
+| The maker's workload: create with its outcome, and delete | 3 |
+| For the hooks, and for the push, a workload from its snapshot: create with its outcome, delete, and `certificates.issue`, each | 8 |
+| Grants of the secrets for the model, the maker's reading, and the push | 3 |
+| GitHub: push and pull request, with an outcome each | 4 |
+| **Sum** | **20** |
 
-**One launch, in its supervisor's chain:**
+**One launch, in the chains of its supervisors:**
 
 | What | Records |
 | --- | --- |
-| 30 names, looked up for the first time | 30 |
-| 60 connections, with an outcome each | 120 |
-| 5 different refusals, and 2 records for repeated ones | 7 |
-| The end of the chain | 1 |
-| **Sum** | **158** |
+| The maker: 30 names, looked up for the first time | 30 |
+| The maker: 60 connections, with an outcome each | 120 |
+| The maker: 5 different refusals, and 2 records for repeated ones | 7 |
+| The other two workloads: 10 names, and 10 connections with an outcome each | 30 |
+| The end of each of the three chains | 3 |
+| **Sum** | **190** |
 
 **Everything else in a day, in the server's chain:**
 
@@ -260,20 +266,21 @@ These numbers are assumptions about one operator, with 100 launches a day of hal
 | Looks at files, transcripts, and output | 200 |
 | Refreshes of two sign-ins, 24 each: a grant, and `secrets.rotate` with its outcome | 144 |
 | A grant for each usage report: two accounts, 24 each | 48 |
+| Values sent again after 5 restarts of the server, to 2 running workloads with one entry each | 10 |
 | Previews and port forwards: 20, with an outcome each | 40 |
 | Updates: 5 of the server (`afakt.update` with its outcome, `afakt.start`, `configuration.load`), and `workers.update` 5 times on 3 workers | 35 |
 | Sign-ins, policies, settings, and queries of the log | 55 |
 | Expiry | 1 |
-| **Sum** | **773** |
+| **Sum** | **783** |
 
 **Together:**
 
 | | Calculation | Records a day |
 | --- | --- | --- |
-| Supervisors | 100 × 158 | 15,800 |
-| Launches | 100 × 14 | 1,400 |
-| Everything else | | 773 |
-| **Sum** | | **17,973** |
+| Supervisors | 100 × 190 | 19,000 |
+| Launches | 100 × 20 | 2,000 |
+| Everything else | | 783 |
+| **Sum** | | **21,783** |
 
 Nearly nine of ten records come from supervisors. [Storage](storage.md#growth) turns this into gigabytes.
 

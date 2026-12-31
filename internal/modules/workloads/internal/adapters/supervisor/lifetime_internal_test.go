@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 const (
@@ -244,11 +245,30 @@ func fixtureParent(t *testing.T, dir, proxy string) {
 	}
 }
 
+// signInThrough passes the guest's socket to the fixture proxy, and waits for the proxy to report the sign-in.
+func signInThrough(
+	ctx context.Context, guests net.Conn, socket *os.File, control net.Conn,
+) error {
+	err := sockets.Pass(guests, socket)
+	if err != nil {
+		return err
+	}
+
+	orders, err := openOrders(ctx, control)
+	if err != nil {
+		return err
+	}
+
+	_, _, err = signedIn(ctx, orders, time.After(testLimit))
+
+	return err
+}
+
 func runFixtureParent() error {
 	ctx, cancel := context.WithTimeout(context.Background(), testLimit)
 	defer cancel()
 
-	socket := os.NewFile(handover.GuestDescriptor, "guest")
+	socket := os.NewFile(handover.GuestsDescriptor, "guest")
 	if socket == nil {
 		return errFixtureSocket
 	}
@@ -266,9 +286,16 @@ func runFixtureParent() error {
 	defer func() { _ = control.Close() }()
 	defer func() { _ = child.Close() }()
 
+	guests, passed, err := proxyproc.SocketPair()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = guests.Close() }()
+	defer func() { _ = passed.Close() }()
+
 	cmd := exec.CommandContext(ctx, "./"+proxyFixtureName)
 
-	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{socket, child}
+	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{passed, child}
 	if os.Getenv(proxyLifetimeMode) == "with parent-death enabled" {
 		proxyproc.KillWithParent(cmd)
 	}
@@ -278,12 +305,7 @@ func runFixtureParent() error {
 		return err
 	}
 
-	orders, err := openOrders(ctx, control)
-	if err != nil {
-		return err
-	}
-
-	_, _, err = signedIn(ctx, orders)
+	err = signInThrough(ctx, guests, socket, control)
 	if err != nil {
 		return err
 	}

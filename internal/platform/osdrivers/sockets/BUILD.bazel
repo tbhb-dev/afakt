@@ -14,9 +14,13 @@ go_library(
         "hangup_unix.go",
         "hangup_windows.go",
         "inherited.go",
+        "leftover.go",
         "listen_unix.go",
+        "pass_unix.go",
+        "pass_windows.go",
         "peer_darwin.go",
         "peer_linux.go",
+        "peer_unix.go",
         "sockets.go",
         "sockets_windows.go",
     ],
@@ -56,6 +60,10 @@ go_library(
         "@rules_go//go/platform:solaris": [
             "//vendor/golang.org/x/sys/unix",
         ],
+        "@rules_go//go/platform:windows": [
+            "//internal/platform/osdrivers/files",
+            "//vendor/golang.org/x/sys/windows",
+        ],
         "//conditions:default": [],
     }),
 )
@@ -67,9 +75,53 @@ go_test(
         "hangup_windows_test.go",
         "inherited_unix_test.go",
         "listen_internal_unix_test.go",
+        "listen_internal_windows_test.go",
+        "pass_unix_test.go",
+        "peer_internal_unix_test.go",
         "peer_unix_test.go",
         "sockets_test.go",
         "sockets_windows_test.go",
     ],
     embed = [":sockets"],
+    deps = select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//internal/platform/osdrivers/files",
+            "//internal/platform/osdrivers/folders",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )

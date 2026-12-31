@@ -151,7 +151,7 @@ func TestTheDialerAsksTheNameServers(t *testing.T) {
 
 	module, err := New(Deps{
 		Handover: &sent, Log: slog.New(slog.DiscardHandler),
-		Guest: nil, Control: nil, Outside: nil, Roots: nil,
+		Guests: nil, Control: nil, Outside: nil, Roots: nil,
 	})
 	if err != nil || module == nil {
 		t.Fatal(err)

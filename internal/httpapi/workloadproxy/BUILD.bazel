@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -27,5 +27,14 @@ go_library(
     deps = [
         "//internal/modules/workloads",
         "//sdk/go/workloadproxy",
+    ],
+)
+
+go_test(
+    name = "workloadproxy_test",
+    srcs = ["handler_test.go"],
+    deps = [
+        ":workloadproxy",
+        "//internal/modules/workloads",
     ],
 )

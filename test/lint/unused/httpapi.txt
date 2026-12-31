@@ -3,7 +3,7 @@
 
 # These methods redact credential responses when the RFC 0018 server serves the supervisor API.
 # Remove these entries at the switch: tbhb-dev/afakt#3013.
-internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.Format
-internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.GoString
-internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.LogValue
-internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.String
+internal/httpapi/workload/credentials.go GetInstanceCredentials200JSONResponse.Format
+internal/httpapi/workload/credentials.go GetInstanceCredentials200JSONResponse.GoString
+internal/httpapi/workload/credentials.go GetInstanceCredentials200JSONResponse.LogValue
+internal/httpapi/workload/credentials.go GetInstanceCredentials200JSONResponse.String

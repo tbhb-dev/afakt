@@ -34,7 +34,8 @@ type session struct {
 	cancel     context.CancelFunc
 	ended      chan struct{}
 	outputDone chan struct{}
-	err        error // published by closing ended
+	err        error         // published by closing ended
+	exited     chan struct{} // closes once the container has ended
 }
 
 var _ vmprovider.Session = (*session)(nil)
@@ -144,6 +145,9 @@ const (
 	outputMode = 0o600
 	// drainLimit is how long output may still arrive after the command's exit.
 	drainLimit = 5 * time.Second
+	// inputGrace is how long the end of a command may take to show, after a
+	// write of its input has failed.
+	inputGrace = 2 * time.Second
 )
 
 type outputFile struct {
@@ -245,6 +249,24 @@ func (o *mainOutput) close(log io.Writer) {
 func logLine(log io.Writer, line ...any) {
 	if log != nil {
 		_, _ = fmt.Fprintln(log, line...)
+	}
+}
+
+// feed has the workload proxy give the main process its whole standard input, and then the end of it. A process that
+// can't get all of it never sees that end, and the boot ends, unless the command has ended without reading the rest.
+func (s *session) feed(ctx context.Context, data []byte, log io.Writer) {
+	err := s.orders.input(ctx, data)
+	if err == nil {
+		return
+	}
+
+	select {
+	case <-s.exited:
+	case <-ctx.Done():
+	case <-time.After(inputGrace):
+		// The text can have the guest's words.
+		logLine(log, "the main process didn't get its whole input:", strconv.Quote(err.Error()))
+		s.cancel()
 	}
 }
 
@@ -374,6 +396,7 @@ func (f *follower) end(said workloads.ProxyMessage) error {
 	}
 
 	f.code = said.Code
+	close(f.session.exited)
 
 	if f.closed {
 		f.report()

@@ -48,11 +48,19 @@ func (h *Handler) GetInstanceCredentials(
 func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResponse {
 	list := make(api.CredentialList, 0, len(credentials))
 	for _, credential := range credentials {
-		list = append(list, api.Credential{
-			Name:  credential.Name,
-			Kind:  credential.Kind,
-			Token: api.Token(credential.Token.Reveal()),
-		})
+		entry := api.Credential{
+			Name:        credential.Name,
+			Kind:        credential.Kind,
+			Token:       api.Token(credential.Token.Reveal()),
+			Placeholder: nil,
+		}
+		if credential.Placeholder != nil {
+			entry.Placeholder = &api.IssuedPlaceholder{
+				EnvNames: credential.Placeholder.EnvNames, Value: credential.Placeholder.Value,
+			}
+		}
+
+		list = append(list, entry)
 	}
 
 	return GetInstanceCredentials200JSONResponse{
@@ -115,7 +123,7 @@ func (r GetInstanceCredentials200JSONResponse) String() string {
 // GoString formats the server response as Go syntax without revealing any token.
 func (r GetInstanceCredentials200JSONResponse) GoString() string {
 	return fmt.Sprintf(
-		"workload.GetStartCredentials200JSONResponse{Body:%s, Headers:%#v}",
+		"workload.GetInstanceCredentials200JSONResponse{Body:%s, Headers:%#v}",
 		r.Body.GoString(),
 		r.Headers,
 	)

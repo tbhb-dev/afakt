@@ -9,6 +9,7 @@ import (
 
 	workloadproxyapi "go.tbhb.dev/afakt/internal/httpapi/workloadproxy"
 	models "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
@@ -17,7 +18,7 @@ import (
 func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) {
 	proxy, err := afaktworkloadproxy.New(afaktworkloadproxy.Deps{
 		Handover: p.Stdin, Log: log,
-		Guest: nil, Control: nil, Outside: nil, Roots: nil,
+		Guests: nil, Control: nil, Outside: nil, Roots: nil,
 	})
 	if err != nil {
 		return nil, err
@@ -34,8 +35,21 @@ func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) 
 
 	proxy.RegisterModels(model)
 
+	err = proxy.RegisterSupervisor(serveOrders)
+	if err != nil {
+		return nil, err
+	}
+
+	return proxy, nil
+}
+
+// serveOrders serves the supervisor's orders on the containers in the guest, and on the name servers that the
+// guest's lookups go to.
+func serveOrders(
+	containers workloads.GuestContainers, servers workloads.HostNameServers,
+) (http.Handler, error) {
 	orders, err := workloadproxyapi.New(workloadproxyapi.Deps{
-		Containers: proxy.Containers(), NameServers: proxy.NameServers(),
+		Containers: containers, NameServers: servers,
 	})
 	if err != nil {
 		return nil, err
@@ -43,7 +57,6 @@ func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) 
 
 	mux := http.NewServeMux()
 	orders.RegisterHTTP(mux)
-	proxy.RegisterSupervisor(mux)
 
-	return proxy, nil
+	return mux, nil
 }

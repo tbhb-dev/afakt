@@ -149,7 +149,12 @@ func TestOutsideTemporal(t *testing.T) {
 		return
 	}
 
-	t.Cleanup(outside.Stop)
+	t.Cleanup(func() {
+		err := outside.Stop()
+		if err != nil {
+			t.Error(err)
+		}
+	})
 
 	dir := t.TempDir()
 

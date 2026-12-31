@@ -54,9 +54,8 @@ func recorderOf(dir string) *recorder {
 
 	err := errors.Join(
 		writeRecord(writer, dir, claimRecord, claim),
-		writeRecord(writer, dir, attemptRecord, marked{
-			ManagedInstance: record.ManagedInstance,
-			Boot:            "b",
+		writeRecord(writer, dir, attemptRecord, attempted{
+			ManagedInstance: record.ManagedInstance, Boot: "b", Run: 1,
 		}),
 	)
 	if err != nil {
@@ -197,16 +196,16 @@ func TestContradictingRecords(t *testing.T) {
 		record, data string
 		want         int
 	}{
-		"all good":               {markerRecord, good[markerRecord], 0},
-		"another boot":           {finishedRecord, instance + `"boot":"b","code":3,` + moment, 1},
-		"an impossible code":     {finishedRecord, instance + `"boot":"a","code":256,` + moment, 1},
-		"an exit of no time":     {finishedRecord, instance + `"boot":"a","code":3}`, 1},
-		"an exit of nothing":     {finishedRecord, instance + `"boot":"a",` + moment, 1},
-		"a lost exit":            {finishedRecord, instance + `"boot":"a","lost":true,` + moment, 0},
-		"a lost exit status":     {finishedRecord, instance + `"boot":"a","lost":true,"code":0,` + moment, 1},
-		"an instance of no time": {startedRecord, instance + `"boot":"a"}`, 1},
-		"an instance of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
-		"no boot record":         {bootRecord, "", 1},
+		"all good":           {markerRecord, good[markerRecord], 0},
+		"another boot":       {finishedRecord, instance + `"boot":"b","code":3,` + moment, 1},
+		"an impossible code": {finishedRecord, instance + `"boot":"a","code":256,` + moment, 1},
+		"an exit of no time": {finishedRecord, instance + `"boot":"a","code":3}`, 1},
+		"an exit of nothing": {finishedRecord, instance + `"boot":"a",` + moment, 1},
+		"a lost exit":        {finishedRecord, instance + `"boot":"a","lost":true,` + moment, 0},
+		"a lost exit status": {finishedRecord, instance + `"boot":"a","lost":true,"code":0,` + moment, 1},
+		"a start of no time": {startedRecord, instance + `"boot":"a"}`, 1},
+		"a start of another": {startedRecord, instance + `"boot":"b",` + moment, 1},
+		"no boot record":     {bootRecord, "", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -440,10 +439,14 @@ func TestRecorderClaim(t *testing.T) {
 
 	rec.worker = "worker_01kc000000e008000000000001"
 
+	// A boot after a restart of the worker names the run that boots, and the
+	// receipt keeps the run that claimed.
+	rec.run = 2
+
 	got, receipt, err := rec.claim()
 	if err != nil || got.InstanceID != instance.InstanceID ||
 		got.Reservation != instance.Reservation ||
-		got.WorkerID != rec.worker || got.Run != 1 || receipt.Run != got.Run ||
+		got.WorkerID != rec.worker || got.Run != 2 || receipt.Run != 1 ||
 		!receipt.Deadline.Equal(deadline) ||
 		receipt.LLMProfile != fixtureProfile {
 		t.Errorf("claim = %+v, receipt = %+v, err = %v", got, receipt, err)

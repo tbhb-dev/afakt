@@ -18,6 +18,7 @@ exports_files(
 go_library(
     name = "workloads",
     srcs = [
+        "credentials.go",
         "doc.go",
         "gen.go",
         "handler.go",
@@ -39,7 +40,10 @@ go_library(
 
 go_test(
     name = "workloads_test",
-    srcs = ["handler_test.go"],
+    srcs = [
+        "handler_test.go",
+        "input_test.go",
+    ],
     deps = [
         ":workloads",
         "//internal/modules/workloads",

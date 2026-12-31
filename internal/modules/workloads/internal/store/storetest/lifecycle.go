@@ -115,7 +115,7 @@ func running(instance string, phase workloads.Phase, started time.Time) workload
 	}
 }
 
-// The first time that a worker gives for the instance of a main process stays. An old
+// The first time that a worker gives for the start of a main process stays. An old
 // report, another worker, another reservation and an instance without a claim change
 // nothing, and don't make the report invalid.
 func checkReportedInstances(t *testing.T, fixture *lifecycle) {

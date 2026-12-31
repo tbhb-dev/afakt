@@ -15,6 +15,7 @@ go_library(
         "module.go",
         "programs.go",
         "register.go",
+        "signin.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy",
     visibility = ["//:__subpackages__"],
@@ -35,6 +36,7 @@ go_test(
     srcs = [
         "lookups_internal_test.go",
         "module_internal_test.go",
+        "signin_internal_test.go",
         "world_internal_test.go",
     ],
     embed = [":afaktworkloadproxy"],

@@ -56,6 +56,12 @@ func (c *containers) Start(context.Context) error {
 	return c.failure
 }
 
+func (c *containers) SendInput(_ context.Context, data []byte) error {
+	c.orders = append(c.orders, "input "+string(data))
+
+	return c.failure
+}
+
 func (c *containers) Signal(_ context.Context, signal workloads.GuestSignal) error {
 	c.orders = append(c.orders, "signal "+string(signal))
 
@@ -130,10 +136,19 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 
 	ctx := t.Context()
 	container := api.Container{
-		Name: "main", Disk: "image", Digest: "sha256:ab", User: "0", Args: nil, Env: nil,
-		ImageEnv: nil, Names: nil, WorkingDir: nil, CaCertificate: nil,
-		ExecLandlock: api.ContainerExecLandlockNone,
-		MainLandlock: new(api.ContainerMainLandlockWide),
+		Name:          "main",
+		Disk:          "image",
+		Digest:        "sha256:ab",
+		User:          "0",
+		Stdin:         true,
+		Args:          nil,
+		Env:           nil,
+		ImageEnv:      nil,
+		Names:         nil,
+		WorkingDir:    nil,
+		CaCertificate: nil,
+		ExecLandlock:  api.ContainerExecLandlockNone,
+		MainLandlock:  new(api.ContainerMainLandlockWide),
 	}
 
 	return []string{
@@ -142,6 +157,13 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 			func() (*http.Response, error) { return client.CreateContainer(ctx, container) },
 		),
 		answerOf(t, func() (*http.Response, error) { return client.StartContainer(ctx) }),
+		answerOf(t, func() (*http.Response, error) {
+			return client.SendInputWithBody(
+				ctx,
+				"application/octet-stream",
+				strings.NewReader("prompt"),
+			)
+		}),
 		answerOf(t, func() (*http.Response, error) {
 			return client.SignalContainer(ctx, api.Signal{Signal: api.SignalSignalINT})
 		}),
@@ -163,7 +185,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 	_, client := ordersClient(t, guest)
 
 	want := []string{
-		orderDone, orderDone, orderDone,
+		orderDone, orderDone, orderDone, orderDone,
 		`200 {"containerdReady":true,"uptimeMs":1000}`,
 		`200 {"workspace":true}`,
 	}
@@ -175,7 +197,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 		}
 	}
 
-	if strings.Join(guest.orders, ",") != "create main wide,start,signal INT" {
+	if strings.Join(guest.orders, ",") != "create main wide,start,input prompt,signal INT" {
 		t.Errorf("the guest was asked %q", guest.orders)
 	}
 
