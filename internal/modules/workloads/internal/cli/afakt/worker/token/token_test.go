@@ -703,3 +703,27 @@ func TestDeleteUsedWithoutItsRecord(t *testing.T) {
 		t.Errorf("exit %d, %q", status, stderr)
 	}
 }
+
+// An agent gets JSON without a flag, as ux-cli-agent-001 has it for each command.
+func TestCreateForAnAgent(t *testing.T) {
+	t.Parallel()
+
+	server := serve(t, map[string]answer{http.MethodPost: made(pasted(), 5*time.Minute)})
+
+	var process cli.Process
+
+	process.LookupEnv = func(key string) (string, bool) { return "1", key == "CLAUDECODE" }
+
+	root := newRoot(t, server.address, process)
+
+	var stdout strings.Builder
+
+	root.command.SetArgs([]string{"worker", "token", create})
+	root.command.SetOut(&stdout)
+
+	err := root.command.ExecuteContext(t.Context())
+	if err != nil || !strings.HasPrefix(stdout.String(), `{"expiresAt":`) ||
+		!strings.Contains(stdout.String(), `"token":"`+pasted()+`"`) {
+		t.Errorf("%v, %q", err, stdout.String())
+	}
+}
