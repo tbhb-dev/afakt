@@ -1,0 +1,5 @@
+go test fuzz v1
+byte('\x01')
+string("{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"ok\"}}\n{\"type\":\"turn.completed\"}\n")
+string("")
+uint(30)
