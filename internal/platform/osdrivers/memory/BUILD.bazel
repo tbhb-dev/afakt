@@ -31,7 +31,7 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:windows": [
-            "//vendor/golang.org/x/sys/windows",
+            "//vendor/github.com/nats-io/nats-server/v2/server/sysmem",
         ],
         "//conditions:default": [],
     }),
