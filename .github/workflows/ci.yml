@@ -600,6 +600,7 @@ jobs:
           //internal/modules/workloads/internal/adapters/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/driver/... //internal/platform/osdrivers/...
+          ${{ runner.os == 'Windows' && '//internal/platform/httpserver:httpserver_test' || '' }}
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/workloads/internal/adapters/vmprovider/osdrivers:osdrivers_test
           //internal/modules/identity:identity_test //internal/modules/identity/afaktserver:afaktserver_test

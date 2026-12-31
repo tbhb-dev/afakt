@@ -25,6 +25,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
@@ -70,12 +71,7 @@ func requireOK(t *testing.T, err error) {
 func socketPath(t *testing.T) string {
 	t.Helper()
 
-	//nolint:usetesting // A path below Bazel's own folder is too long for a socket.
-	folder, err := os.MkdirTemp("/tmp", "afakt")
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
-
-	return filepath.Join(folder, "api.sock")
+	return filepath.Join(folderstest.Short(t), "api.sock")
 }
 
 // running is a server that the test has started, and runs until it calls stop.
@@ -195,8 +191,8 @@ func routes(calls *atomic.Int32, patterns ...string) *http.ServeMux {
 
 			size, err := io.Copy(io.Discard, request.Body)
 			caller, known := CallerFrom(request.Context())
-			_, _ = fmt.Fprintf(writer, "uid=%d known=%t size=%d err=%v",
-				caller.UID, known, size, err)
+			_, _ = fmt.Fprintf(writer, "actor=%s known=%t size=%d err=%v",
+				caller.Actor, known, size, err)
 		})
 	}
 
@@ -260,8 +256,11 @@ func TestKnownCaller(t *testing.T) {
 
 	server := whoCanCall(t, new(atomic.Int32))
 
+	self, err := sockets.Self()
+	requireOK(t, err)
+
 	got := ask(t, "unix", server.socket, closedRoute, body)
-	want := fmt.Sprintf("uid=%d known=true size=%d err=<nil>", os.Geteuid(), len(body))
+	want := fmt.Sprintf("actor=%s known=true size=%d err=<nil>", self, len(body))
 
 	wrong := got.status != http.StatusOK || got.body != want
 	if wrong || got.header.Get("Cache-Control") != "no-store" {
@@ -269,7 +268,7 @@ func TestKnownCaller(t *testing.T) {
 	}
 
 	open := ask(t, "tcp", server.tcp, openRoute, "")
-	if open.status != http.StatusOK || !strings.HasPrefix(open.body, "uid=0 known=false") {
+	if open.status != http.StatusOK || !strings.HasPrefix(open.body, "actor= known=false") {
 		t.Errorf("open route over TCP: %d %q", open.status, open.body)
 	}
 
@@ -307,14 +306,14 @@ func TestCallerOption(t *testing.T) {
 	calls := new(atomic.Int32)
 	server := start(t, routes(calls, "GET /api/closed"), Options{
 		Caller: func(request *http.Request) (Caller, bool) {
-			return Caller{UID: 7}, request.Header.Get("Known") != ""
+			return Caller{Actor: "seven"}, request.Header.Get("Known") != ""
 		},
 	})
 
 	known := send(dial(t, "tcp", server.tcp), "GET /api/closed", "", "Known: yes")
 	stranger := ask(t, "unix", server.socket, "GET /api/closed", "")
 
-	if !strings.HasPrefix(known.body, "uid=7 known=true") ||
+	if !strings.HasPrefix(known.body, "actor=seven known=true") ||
 		stranger.status != http.StatusForbidden || calls.Load() != 1 {
 		t.Errorf("got %q and %d", known.body, stranger.status)
 	}
@@ -606,6 +605,11 @@ func TestRelativeSocket(t *testing.T) {
 // where another user could have put something in its place.
 func TestFoldersAndKeptSocket(t *testing.T) {
 	t.Parallel()
+
+	if folderstest.ListDecides {
+		t.Skip("a link and /tmp are about modes; TestChangedFolder and TestSocketElsewhere " +
+			"cover a list")
+	}
 
 	folder := filepath.Dir(socketPath(t))
 	link := filepath.Join(folder, "link")

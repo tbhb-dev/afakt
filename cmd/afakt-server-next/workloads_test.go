@@ -88,7 +88,7 @@ func workloadSocket(path string) sdk.Config {
 		Address: "",
 		Socket:  path,
 		CheckPeer: func(conn *net.UnixConn) error {
-			return sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
+			return sockets.CheckPeer(conn)
 		},
 		Timeout: 15 * time.Second, MaxAnswer: 0,
 	}
@@ -220,18 +220,11 @@ func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
 			t.Fatal("expected a Unix connection")
 		}
 
-		uid := os.Geteuid()
-		same := sockets.CheckPeer(socket, uid, sockets.Peer)
-		different := sockets.CheckPeer(socket, uid+1, sockets.Peer)
+		same := sockets.CheckPeer(socket)
 		_ = conn.Close()
 
-		if same != nil || !errors.Is(different, os.ErrPermission) {
-			t.Fatalf(
-				"socket peer check for %s: same user %v, different user %v",
-				path,
-				same,
-				different,
-			)
+		if same != nil {
+			t.Fatalf("socket peer check for %s: %v", path, same)
 		}
 	}
 }
