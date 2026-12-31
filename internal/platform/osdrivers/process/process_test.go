@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,6 +30,8 @@ const (
 	starter     = "starter"     // Starts a grandparent's group, and ends when its input does.
 	detach      = "detacher"    // Starts a detached sleeper, and prints its ID or why it can't.
 	denied      = "denied"      // A job on Windows forbids a detached start.
+	catcher     = "catcher"     // Says when it waits for an interrupt, and ends when one arrives.
+	waiting     = "waiting"
 )
 
 // TestMain is also the child.
@@ -51,6 +54,10 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	case detach:
 		startDetached()
+	case catcher:
+		catchInterrupt()
+
+		return
 	}
 
 	// An empty select would end at once: Go calls it a deadlock.
@@ -101,6 +108,38 @@ func startDetached() {
 		fmt.Println(denied)
 	} else if child.Process != nil {
 		fmt.Println(child.Process.Pid)
+	}
+}
+
+func catchInterrupt() {
+	caught := make(chan os.Signal, 1)
+	signal.Notify(caught, os.Interrupt)
+	fmt.Println(waiting)
+	<-caught
+}
+
+// An interrupt reaches a child that catches it, which then ends by itself.
+func TestInterrupt(t *testing.T) {
+	t.Parallel()
+
+	child := itself(t.Context(), catcher)
+	process.Interruptible(child)
+
+	output, err := child.StdoutPipe()
+	check(t, err)
+	check(t, child.Start())
+
+	line, err := bufio.NewReader(output).ReadString('\n')
+	if strings.TrimSpace(line) != waiting {
+		t.Fatalf("the child said %q: %v", line, err)
+	}
+
+	check(t, process.Interrupt(t.Context(), child.Process))
+
+	// The end of the test's context would kill a child that didn't get it.
+	err = child.Wait()
+	if err != nil {
+		t.Errorf("the interrupted child: %v", err)
 	}
 }
 
