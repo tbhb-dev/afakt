@@ -75,7 +75,7 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrInvalidWorkload
 	}
 
-	return digest, nil
+	return digest, workloads.CheckWorkspace(request.Spec.Workspace)
 }
 
 // validCredentialReferences says whether each reference names a secret, under

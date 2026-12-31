@@ -168,6 +168,20 @@ func (m *memory) SaveWorkload(ctx context.Context, record workloads.WorkloadReco
 	return err
 }
 
+func (m *memory) SaveWorkspace(
+	ctx context.Context, workload string, status workloads.WorkspaceStatus,
+) error {
+	err := m.call(ctx, "SaveWorkspace", 0)
+	if err == nil {
+		record := m.workloads[workload]
+		record.Workspace = status
+		record.Revision++
+		m.workloads[workload] = record
+	}
+
+	return err
+}
+
 func (m *memory) NextControl(ctx context.Context, key string) (int64, error) {
 	err := m.call(ctx, "NextControl", 0)
 	row := m.rows[key]

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+post:
+  operationId: "hydrateWorkspace"
+  summary: >-
+    Puts the files into the workspace before the first container. A workspace that has them already stays as it is, and
+    the answer repeats what it started with.
+  requestBody:
+    required: true
+    content:
+      "application/json":
+        schema:
+          $ref: "../schemas/Hydrate.yaml"
+  responses:
+    "200":
+      description: "The workspace has its files."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Hydrated.yaml"
+    default:
+      description: >-
+        The call failed. The reasons of a repository are repository_refused, ref_not_found, branch_not_found,
+        commit_not_found, and workspace_full. After any of them, no container starts.
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

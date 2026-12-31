@@ -160,6 +160,17 @@ type GuestCheckout struct {
 	Size               int64
 }
 
+// GuestHydration is what the workspace gets before the first container, and
+// whose it is.
+type GuestHydration struct {
+	// UID and GID are those of the main process.
+	UID, GID int
+	// Names are those of the container, which the network starts with.
+	Names []string
+	// Git is the repository to clone. Nil leaves the workspace empty.
+	Git *JobGit
+}
+
 // GuestDiff says what a patch of the workspace doesn't have.
 type GuestDiff struct {
 	NestedRepositories []string

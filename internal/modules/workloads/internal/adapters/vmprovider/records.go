@@ -116,9 +116,11 @@ type claimed struct {
 	LLMProfile string    `json:"llmProfile,omitempty"`
 	// StdinContent is the stored input that the input file has to have.
 	StdinContent *workloads.ContentRef `json:"stdinContent,omitempty"`
-	Stopped      bool                  `json:"stopped,omitempty"`
-	Ended        string                `json:"ended,omitempty"` // The outcome of an instance that has ended.
-	Reason       string                `json:"reason,omitempty"`
+	// Workspace is where the workspace's files come from. Nil starts empty.
+	Workspace *workloads.JobWorkspace `json:"workspace,omitempty"`
+	Stopped   bool                    `json:"stopped,omitempty"`
+	Ended     string                  `json:"ended,omitempty"` // The outcome of an instance that has ended.
+	Reason    string                  `json:"reason,omitempty"`
 }
 
 // answered is what the server said last about an instance.

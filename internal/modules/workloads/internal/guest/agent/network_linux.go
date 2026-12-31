@@ -22,25 +22,35 @@ const resolvConf = "/etc/resolv.conf"
 
 var errCutOff = errors.New("the setup of the network didn't finish")
 
-// CreateContainer makes the workload's container, behind the network. The first call sets that up, and the others
-// wait for it. If it fails, each call gets the same error, and there's no container.
+// CreateContainer makes the workload's container, behind the network.
 func (g *guest) CreateContainer(
 	ctx context.Context, params workloads.GuestContainer,
 ) (workloads.GuestSecurity, error) {
+	err := g.online(params.Names)
+	if err != nil {
+		return workloads.GuestSecurity{}, err
+	}
+
+	return g.Workload.CreateContainer(ctx, params)
+}
+
+// online sets the network up with names. The first call does it, and the others wait for it. If it fails, each call
+// gets the same error.
+func (g *guest) online(names []string) error {
 	g.once.Do(func() {
 		g.failed = errCutOff // It stays if start panics.
-		g.failed = g.start(params.Names)
+		g.failed = g.start(names)
 	})
 
 	if g.failed == nil {
-		return g.Workload.CreateContainer(ctx, params)
+		return nil
 	}
 
 	if _, known := errors.AsType[*workloads.GuestError](g.failed); known {
-		return workloads.GuestSecurity{}, g.failed
+		return g.failed
 	}
 
-	return workloads.GuestSecurity{}, failure(workloads.GuestInternal, "network_setup", g.failed)
+	return failure(workloads.GuestInternal, "network_setup", g.failed)
 }
 
 // network is the guest's own network. Without lo, lookups over UDP time out, so

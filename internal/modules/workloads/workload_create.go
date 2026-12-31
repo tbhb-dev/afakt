@@ -24,6 +24,8 @@ type JobSpec struct {
 	Containers  []JobContainer        `json:"containers"`
 	LLMProfile  string                `json:"llmProfile"`
 	Credentials []CredentialReference `json:"credentials"`
+	// Workspace is where the files of /workspace come from. Nil starts empty.
+	Workspace *JobWorkspace `json:"workspace,omitempty"`
 }
 
 // JobResources is the size of the workload's virtual machine.
