@@ -539,6 +539,21 @@ jobs:
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/platform/osdrivers/...
           //test/e2e/bundle:bundle_test
+          //cmd/af-next:af-next_test
+          //cmd/afakt-guest-init-next:linked_test
+          //cmd/afakt-next:afakt-next_test //cmd/afakt-next:deps_test
+          //cmd/afakt-release:afakt-release_test //cmd/afakt-release:deps_test
+          //cmd/afakt-server-next:afakt-server-next_test
+          //cmd/afakt-watchdog-next:afakt-watchdog-next_test
+          //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
+          //cmd/afakt-workload-proxy-next:linked_test
+          //cmd/afaktup-next:afaktup-next_test //cmd/afaktup-next:deps_test
+          //internal/modules/web:web_test
+          //internal/modules/workloads/internal/domain:domain_test
+          //internal/platform/atomicfile:atomicfile_test //internal/platform/capture:capture_test
+          //internal/platform/cli/... //internal/platform/config:config_test
+          //internal/platform/egress:egress_test //internal/platform/program:program_test
+          //internal/platform/testutil/cli:cli_test
       # Room for two attempts and two minutes for diagnostics and restart. Without a
       # disk cache, the job compiles everything, so each attempt gets longer.
       - name: Test afakt
@@ -599,6 +614,26 @@ jobs:
           //internal/driver/... //internal/platform/osdrivers/...
           //internal/modules/workloads/internal/osdrivers/...
           //internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret:secret_test
+          //cmd/af-next:af-next_test //cmd/afakt-next:afakt-next_test
+          //cmd/afakt-server-next:afakt-server-next_test
+          //cmd/afakt-watchdog-next:afakt-watchdog-next_test
+          //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
+          //cmd/afaktup-next:afaktup-next_test
+          //internal/modules/afaktdistrib/internal/adapters/installation:installation_test
+          //internal/modules/web:web_test
+          //internal/modules/workloads/internal/adapters/vmimage:vmimage_test
+          //internal/modules/workloads/internal/domain:domain_test
+          //internal/platform/atomicfile:atomicfile_test //internal/platform/capture:capture_test
+          //internal/platform/cli/... //internal/platform/cliprompt:cliprompt_test
+          //internal/platform/config:config_test //internal/platform/egress:egress_test
+          //internal/platform/program:program_test //internal/platform/testutil/cli:cli_test
+          ${{ runner.os == 'macOS' && '//internal/modules/models/internal/adapters/llmlink:llmlink_test' || '' }}
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test' || '' }}
+          ${{ runner.os == 'macOS' &&
+          '//internal/modules/workloads/internal/adapters/vmprovider/local:local_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/modules/workloads/internal/app:app_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/platform/dropwriter:dropwriter_test' || '' }}
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4

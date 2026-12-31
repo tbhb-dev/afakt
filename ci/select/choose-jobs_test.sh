@@ -222,6 +222,14 @@ change internal/modules/watchdog/internal/adapters/watchdogrecord/watchdogrecord
 change internal/modules/watchdog/internal/cli/afaktwatchdog/afaktwatchdog.go mac
 change internal/modules/watchdog/afaktwatchdog/writer.go mac
 change test/e2e/afakt-watchdog-next/testdata/check.txt mac
+# The moved code picks what the code that it came from did.
+for path in platform/{atomicfile,capture,egress,dropwriter,temporalworker}/x.go \
+  modules/models/internal/adapters/llmlink/x.go \
+  modules/workloads/internal/adapters/vmprovider/{,local/}x.go \
+  modules/workloads/internal/app/x.go modules/workloads/internal/domain/workload_route.go; do
+  change "internal/$path" mac
+done
+change internal/modules/workloads/internal/domain/workload.go
 change internal/app/watchdog/watchdog.go
 change internal/modules/watchdog/internal/app/watchdog.go
 change internal/driver/linux/programs/programs_linux.go

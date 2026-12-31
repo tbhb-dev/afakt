@@ -183,6 +183,13 @@ needs() {
         'internal/modules/watchdog/afaktwatchdog/*' 'test/e2e/afakt-watchdog-next/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
         'internal/bootstrap/localworkload/*' ||
+      touches 'internal/platform/atomicfile/*' 'internal/platform/capture/*' \
+        'internal/platform/egress/*' 'internal/platform/dropwriter/*' \
+        'internal/platform/temporalworker/*' \
+        'internal/modules/models/internal/adapters/llmlink/*' \
+        'internal/modules/workloads/internal/adapters/vmprovider/*' \
+        'internal/modules/workloads/internal/app/*' \
+        'internal/modules/workloads/internal/domain/workload_route*' ||
       mac_rules || mac_driver || osdrivers_on_mac || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. No job of another system builds Linux's drivers for

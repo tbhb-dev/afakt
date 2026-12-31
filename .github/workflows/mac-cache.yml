@@ -95,6 +95,24 @@ jobs:
             //internal/support/program:program_test \
             //internal/driver/... //internal/platform/osdrivers/... \
             //internal/modules/workloads/internal/osdrivers/... \
+            //cmd/af-next:af-next_test //cmd/afakt-next:afakt-next_test \
+            //cmd/afakt-server-next:afakt-server-next_test \
+            //cmd/afakt-watchdog-next:afakt-watchdog-next_test \
+            //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test \
+            //cmd/afaktup-next:afaktup-next_test \
+            //internal/modules/afaktdistrib/internal/adapters/installation:installation_test \
+            //internal/modules/web:web_test \
+            //internal/modules/workloads/internal/adapters/vmimage:vmimage_test \
+            //internal/modules/workloads/internal/domain:domain_test \
+            //internal/platform/atomicfile:atomicfile_test //internal/platform/capture:capture_test \
+            //internal/platform/cli/... //internal/platform/cliprompt:cliprompt_test \
+            //internal/platform/config:config_test //internal/platform/egress:egress_test \
+            //internal/platform/program:program_test //internal/platform/testutil/cli:cli_test \
+            //internal/modules/models/internal/adapters/llmlink:llmlink_test \
+            //internal/modules/workloads/internal/adapters/vmprovider:vmprovider_test \
+            //internal/modules/workloads/internal/adapters/vmprovider/local:local_test \
+            //internal/modules/workloads/internal/app:app_test \
+            //internal/platform/dropwriter:dropwriter_test \
             //ci/release:macos_sign_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() }}
@@ -142,6 +160,19 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/driver/... //internal/platform/osdrivers/...
           //internal/modules/workloads/internal/osdrivers/...
+          //cmd/af-next:af-next_test //cmd/afakt-next:afakt-next_test
+          //cmd/afakt-server-next:afakt-server-next_test
+          //cmd/afakt-watchdog-next:afakt-watchdog-next_test
+          //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
+          //cmd/afaktup-next:afaktup-next_test
+          //internal/modules/afaktdistrib/internal/adapters/installation:installation_test
+          //internal/modules/web:web_test
+          //internal/modules/workloads/internal/adapters/vmimage:vmimage_test
+          //internal/modules/workloads/internal/domain:domain_test
+          //internal/platform/atomicfile:atomicfile_test //internal/platform/capture:capture_test
+          //internal/platform/cli/... //internal/platform/cliprompt:cliprompt_test
+          //internal/platform/config:config_test //internal/platform/egress:egress_test
+          //internal/platform/program:program_test //internal/platform/testutil/cli:cli_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() }}
         uses: ./.github/actions/save-disk-cache
