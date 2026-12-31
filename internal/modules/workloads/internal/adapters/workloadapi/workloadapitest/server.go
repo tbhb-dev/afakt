@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 	"go.tbhb.dev/afakt/internal/platform/spiffe"
@@ -21,6 +22,8 @@ import (
 
 // Domain is the trust domain of the stand-ins.
 const Domain = "prod.example.com"
+
+const defaultAccessLifetime = 15 * time.Minute
 
 // Token is the made-up token that [Serve] gives a supervisor.
 const Token = "made-up.supervisor.token"
@@ -47,8 +50,8 @@ func AccessTo(tb testing.TB, authority *spiffetest.Authority, origin string) han
 	}
 
 	return handover.Access{
-		Token: handover.NewToken(Token), TrustDomain: Domain, TrustBundle: bundle,
-		Origin: origin,
+		Token: handover.NewToken(Token), ExpiresIn: defaultAccessLifetime,
+		TrustDomain: Domain, TrustBundle: bundle, Origin: origin,
 	}
 }
 

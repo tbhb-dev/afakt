@@ -36,6 +36,8 @@ type session struct {
 	outputDone chan struct{}
 	err        error         // published by closing ended
 	exited     chan struct{} // closes once the container has ended
+	identity   *runningIdentity
+	cause      func(reason string) error
 }
 
 var _ vmprovider.Session = (*session)(nil)
@@ -58,6 +60,11 @@ func (s *session) Close() {
 	<-s.ended
 	<-s.outputDone
 	<-s.proxy.done
+
+	if s.identity != nil {
+		s.identity.wait()
+	}
+
 	s.orders.close()
 }
 
@@ -317,32 +324,24 @@ func (s *session) follow(
 
 // run takes each message until no more come, and returns why the session failed, or nil.
 func (f *follower) run(ctx context.Context, received *inbox) error {
+	var identityEnded <-chan struct{}
+	if f.session.identity != nil {
+		identityEnded = f.session.identity.ended()
+	}
+
 	for {
 		select {
+		case <-identityEnded:
+			return f.identityOver()
 		case said, open := <-received.messages:
-			if !open {
-				return f.lost(ctx, received.err)
-			}
-
-			if said.Kind == workloads.ProxyDisconnected {
-				return f.disconnected(said.Problem)
-			}
-
-			err := f.take(said)
-			if err != nil {
+			done, err := f.handleMessage(ctx, received, identityEnded, said, open)
+			if done {
 				return err
 			}
 		case err := <-f.session.orders.broken:
-			return err
+			return f.identityOr(identityEnded, err)
 		case <-f.drain:
-			f.closeOutput()
-			logLine(
-				f.log,
-				"main output is incomplete: it didn't end within",
-				f.limit,
-				"of the exit",
-			)
-			f.report()
+			f.drainExpired()
 		case <-ctx.Done():
 			return f.lost(ctx, nil)
 		}

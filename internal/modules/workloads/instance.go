@@ -44,6 +44,12 @@ const (
 // ExpiredReason is the reason of an end at the workload's time to live.
 const ExpiredReason = "ttl-expired"
 
+// The reasons of an end that the supervisor's own renewal triggers.
+const (
+	TokenExpiredReason  = "token-expired"
+	InstanceEndedReason = "instance-ended"
+)
+
 // Expired says which limit of an instance is over at now: its deadline, or its
 // workload's time to live. A zero time is no limit, and the earlier one counts.
 // It returns "" while neither is over.

@@ -66,6 +66,10 @@ func SocketPair() (net.Conn, *os.File, error) {
 	return conn, child, nil
 }
 
+// PassesServerSockets reports whether this system passes connected server sockets
+// to the workload proxy.
+func PassesServerSockets() bool { return true }
+
 // SocketFile duplicates a connected socket, of the guest or of the server, without reading it.
 func SocketFile(conn net.Conn) (*os.File, error) {
 	if socket, ok := conn.(interface{ File() (*os.File, error) }); ok {

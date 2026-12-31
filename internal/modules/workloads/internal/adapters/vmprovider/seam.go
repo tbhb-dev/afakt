@@ -63,6 +63,8 @@ type Boot struct {
 	Created      func() error
 	Ran          func()
 	Exited       func(code int)
+	// Cause stores why the supervisor ended the instance without a grace period.
+	Cause func(reason string) error
 }
 
 // Supervise starts the workload of a booted machine.

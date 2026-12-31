@@ -152,3 +152,11 @@ func descriptorsOf(file unix.Stat_t) int {
 
 	return count
 }
+
+func TestPassesServerSockets(t *testing.T) {
+	t.Parallel()
+
+	if !proxyproc.PassesServerSockets() {
+		t.Error("Unix passes connected server sockets to the workload proxy")
+	}
+}

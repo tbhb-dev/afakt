@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
 )
@@ -20,7 +21,8 @@ func TestTheDocumentGoesOverThePipe(t *testing.T) {
 	t.Parallel()
 
 	given := handover.Access{
-		Token: handover.NewToken("made-up-token"), TrustDomain: "prod.example.com",
+		Token: handover.NewToken("made-up-token"), ExpiresIn: 15 * time.Minute,
+		TrustDomain: "prod.example.com",
 		TrustBundle: []byte(`{"keys":[]}`), Origin: "https://workload-api.example.test:8444",
 	}
 

@@ -5,6 +5,7 @@ package handover_test
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ const accessLimit = 10 * time.Second
 func access() handover.Access {
 	return handover.Access{
 		Token:       handover.NewToken(madeUp),
+		ExpiresIn:   15 * time.Minute,
 		TrustDomain: "prod.example.com",
 		TrustBundle: []byte(`{"keys":[]}`),
 		Origin:      "https://workload-api.example.com:8444",
@@ -129,6 +131,8 @@ func TestReceiveAccessRefuses(t *testing.T) {
 		"an unknown member":  strings.Replace(whole, `{`, `{"`+madeUp+`":1,`, 1),
 		"a number for token": strings.Replace(whole, `"`+madeUp+`"`, "123456789", 1),
 		"no token":           strings.Replace(whole, madeUp, "", 1),
+		"zero lifetime":      strings.Replace(whole, `"expiresInMs":900000`, `"expiresInMs":0`, 1),
+		"overlong lifetime":  strings.Replace(whole, `"expiresInMs":900000`, `"expiresInMs":86400001`, 1),
 		"no trust domain":    strings.Replace(whole, "prod.example.com", "", 1),
 		"no trust bundle":    strings.Replace(whole, `"trustBundle":{"keys":[]},`, "", 1),
 		"no address":         strings.Replace(whole, "https://workload-api.example.com:8444", "", 1),
@@ -160,13 +164,24 @@ func TestAccessKeepsItsToken(t *testing.T) {
 		t.Errorf("a document of %d bytes: %v", document.Len(), err)
 	}
 
+	zero := access()
+	zero.ExpiresIn = 0
+
+	err = zero.Encode(&document)
+	if err == nil || document.Len() != 0 {
+		t.Errorf("zero lifetime wrote %d bytes: %v", document.Len(), err)
+	}
+
 	var logs bytes.Buffer
 
 	slog.New(slog.NewJSONHandler(&logs, nil)).Info("made", "access", access())
 	slog.New(slog.NewTextHandler(&logs, nil)).Info("made", "access", access())
 	fmt.Fprintf(&logs, "%v %+v %#v %s", access(), access(), access(), access().Token)
 
-	marshaled, err := json.Marshal(access(), json.Deterministic(true))
+	marshaled, err := json.Marshal(access(), json.Deterministic(true),
+		json.WithMarshalers(json.MarshalToFunc(func(enc *jsontext.Encoder, d time.Duration) error {
+			return enc.WriteToken(jsontext.Int(int64(d)))
+		})))
 	if err != nil {
 		t.Fatal(err)
 	}

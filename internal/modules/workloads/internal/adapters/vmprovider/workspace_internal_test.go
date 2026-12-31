@@ -91,3 +91,36 @@ func TestRefusedWorkspaceWithoutRecords(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A supervisor's immediate end records its reason without grace, where the worker reads it.
+func TestSupervisorCauseRecordsReasonWithoutGrace(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	wanted := anIntent()
+
+	err := provider.Intend(wanted)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var config Boot
+
+	recorderOf(provider.Folder(wanted.WorkloadID)).watch(&config)
+
+	err = config.Cause(workloads.TokenExpiredReason)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Only the first reason stays.
+	err = config.Cause(workloads.InstanceEndedReason)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cause := only(t, provider).Cause
+	if cause == nil || cause.Reason != workloads.TokenExpiredReason || cause.Grace != 0 {
+		t.Errorf("cause = %+v, want %s with no grace", cause, workloads.TokenExpiredReason)
+	}
+}

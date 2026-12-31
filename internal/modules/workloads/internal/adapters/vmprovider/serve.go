@@ -281,6 +281,7 @@ func (plan boot) runGuest(
 		Created:      nil,
 		Ran:          nil,
 		Exited:       exit.report,
+		Cause:        nil,
 	}
 
 	plan.records.watch(&bootCfg)

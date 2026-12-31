@@ -580,8 +580,6 @@ jobs:
           //cmd/afakt-workload-proxy-next:afakt-workload-proxy-next_test
           ${{ runner.os == 'macOS' && '//internal/modules/models/internal/adapters/llmlink:llmlink_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/modules/workloads/afaktworkloadproxy:afaktworkloadproxy_test' || '' }}
-          ${{ runner.os == 'macOS' &&
-          '//internal/modules/workloads/internal/adapters/supervisor:supervisor_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/integration/api:api_test' || '' }}
           //internal/httpapi/workers:workers_test //internal/modules/workloads/internal/cli/afakt/worker/...
           //internal/httpapi/admin:admin_test //internal/platform/cli:cli_test
@@ -674,6 +672,13 @@ jobs:
           //internal/modules/workloads/afaktserver:afaktserver_test
           //internal/modules/workloads/internal/app:app_test
           //internal/modules/workloads/internal/store:store_test
+      # The package's other tests were never tried on Windows.
+      - name: Test the supervisor's identity
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        run: >-
+          bazel test --config=ci --test_filter=Identity
+          //internal/modules/workloads/internal/adapters/supervisor:supervisor_test
       # Verbose, so that the log names each test of installing and updating that
       # ran or skipped.
       - name: Test installing and updating

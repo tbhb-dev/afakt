@@ -31,3 +31,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: "`TestNoTokenCanBeFoundInALogAnErrorOrAMessage` and `TestTheProgramsKeepNoToken` in `internal/modules/workloads/internal/adapters/supervisor` search both processes of a workload for its proxy's tokens: their logs, errors, printed values, and the proxy's messages, and for the built proxy its arguments, variables, and the workload's files. The other three secrets, and each trace, crash report, and Temporal, still need their tests."
+  running-supervisor:
+    method: test
+    level: part
+    shows: "`TestNoTokenInLogsErrorsRecordsOrFiles` in `internal/modules/workloads/internal/adapters/supervisor` runs a supervisor and proxy through renewals, an ended instance, and an expired token over encrypted loopback connections, then searches the server, supervisor, and proxy logs, errors, and every file in the worker's state folder for every issued supervisor token, proxy token, and brokered credential. `TestAccessKeepsItsToken` in `internal/modules/workloads/internal/handover` checks that formatting or encoding `handover.Access` keeps its token masked."

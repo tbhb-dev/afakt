@@ -75,7 +75,7 @@ If the check fails, because [somebody replaced the authority](authority.md#a-gue
 
 ## Restarts
 
-**The worker restarts.** Meanwhile, supervisors run on, and renew their tokens by themselves.
+**The worker restarts.** In the design below, supervisors run on and renew their tokens by themselves. In the new programs today, a supervisor ends when its worker's program ends, so nobody has to adopt a running one.
 
 1. At its start, the new process raises the [run number](tokens-and-routes.md#the-run-of-a-worker).
 2. With the lasting key, it gets a certificate.

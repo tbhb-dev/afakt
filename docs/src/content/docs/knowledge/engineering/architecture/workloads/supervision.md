@@ -307,7 +307,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | **containerd** | s6 starts it again. The containers run on, and the guest agent connects to it again |
 | **The first process of a container** | The kernel ends all other processes in that container. For a main process, that's the normal end, and the restart policy decides. For `catatonit`, the proxy starts the container again (proposed) |
 | **Worker** | Nothing, for the workload. The next worker adopts it |
-| **Server** | The containers run on. Model requests and signatures fail. Once the server can renew and withdraw values, requests with a credential [go on for a limited time](../../../rfcs/0019-workload-trust-boundary/credentials.md#while-the-server-is-away). The supervisor dials both connections again. Launches and new commands wait |
+| **Server** | The containers run on while the supervisor's token still works. Model requests and signatures fail until the server returns. If the server stays away until the supervisor's token runs out, or answers that the instance has ended, `afakt-workload-next` kills the proxy at once and ends the virtual machine without grace. It then records `token-expired` or `instance-ended`. Launches and new commands wait |
 
 **A supervisor that doesn't answer within 1 second** counts as dead when the worker requests a destroy. The worker kills the supervisor, and the virtual machine ends with it. That's the last resort everywhere. It has to work on each system:
 
@@ -366,7 +366,7 @@ Log text comes from the guest. A program that prints it to a terminal has to rem
 
 On `main`, the first iteration is `--local` on macOS and Linux. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
-- **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. A proxy is in `afakt-workload-proxy-next`, which belongs to the [new tree of RFC-0018](../../../rfcs/0018-module-layout/index.md). That tree isn't the one in use yet.
+- **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The [new tree of RFC-0018](../../../rfcs/0018-module-layout/index.md) has the proxy in `afakt-workload-proxy-next` and the supervisor in `afakt-workload-next`, which renews its own token and gives the proxy fresh token sets while running. When the instance ends or its token runs out, `afakt-workload-next` kills the proxy and ends the virtual machine without grace.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them. `attach` accepts an optional `tty_size` for a main process with a terminal that starts with that call, and refuses it with `invalid_params` if the container has no terminal. If the caller disconnects, a main process with a terminal receives `HUP` instead of `TERM`, followed by `KILL` after 10 seconds.
 - **The guest signs in to its supervisor once,** over the [connection of the design](vm-control-api.md#in-the-first-iteration). `internal/adapter/supervisor` has the supervisor's end, from the sign-in to the save of the disks. A test boots a real virtual machine with it on a Mac.
 - **A stop during the boot** cancels it. Once the guest has signed in, the workload's command may run already. The supervisor then gives the boot 2 seconds to finish, because only a guest that's ready can save. Without a save, the caller hears that the stop is unsaved, and the disks stay.
