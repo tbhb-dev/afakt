@@ -27,6 +27,7 @@ _GROUPS = [
     "common",
     "system",
     "workers",
+    "workflows",
 ]
 
 [
