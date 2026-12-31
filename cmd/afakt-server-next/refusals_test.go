@@ -44,4 +44,15 @@ func TestRefusalLimit(t *testing.T) {
 	if counted := limit.take("b"); counted != 1 || len(limit.seen) != 1 {
 		t.Errorf("after three: %d, and %d kinds kept", counted, len(limit.seen))
 	}
+
+	// A repeat that no record has yet doesn't keep its kind forever.
+	limit.take("b")
+
+	now = now.Add(refusalKept)
+
+	limit.take("c")
+
+	if len(limit.seen) != 1 {
+		t.Errorf("after an hour: %d kinds kept", len(limit.seen))
+	}
 }

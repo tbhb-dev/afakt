@@ -26,6 +26,9 @@ const (
 	// the disk that way.
 	refusalWindow  = time.Minute
 	refusalRecords = 100
+	// A count that no later refusal has written is dropped after this long, so that
+	// a stranger can't fill the server's memory either.
+	refusalKept = time.Hour
 )
 
 // workerAudit writes the audit records of the routes to join.
@@ -128,7 +131,8 @@ func (l *refusalLimit) take(kind string) uint64 {
 		l.since, l.written = now, 0
 
 		for old, seen := range l.seen {
-			if now.Sub(seen.written) >= refusalWindow && seen.counted == 0 {
+			idle := now.Sub(seen.written)
+			if idle >= refusalKept || idle >= refusalWindow && seen.counted == 0 {
 				delete(l.seen, old)
 			}
 		}
