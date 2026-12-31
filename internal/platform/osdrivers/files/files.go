@@ -7,7 +7,6 @@ package files
 
 import (
 	"errors"
-	"fmt"
 	"os"
 )
 
@@ -42,11 +41,3 @@ func CloneFile(source *os.File, dest string) error { return cloneFile(source, de
 
 // MarkSparse lets file have holes, for a system that stores every byte without it.
 func MarkSparse(file *os.File) error { return markSparse(file) }
-
-func wrap(what string, err error) error {
-	if err != nil {
-		return fmt.Errorf("%s: %w", what, err)
-	}
-
-	return nil
-}

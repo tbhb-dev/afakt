@@ -13,7 +13,6 @@ go_library(
     srcs = [
         "doc.go",
         "files.go",
-        "folders.go",
         "program.go",
         "scripts.go",
         "server.go",
@@ -26,9 +25,6 @@ go_library(
 
 go_test(
     name = "testutil_test",
-    srcs = [
-        "folders_internal_test.go",
-        "service_test.go",
-    ],
-    embed = [":testutil"],
+    srcs = ["service_test.go"],
+    deps = [":testutil"],
 )

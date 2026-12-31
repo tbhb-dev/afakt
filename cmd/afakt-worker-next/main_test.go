@@ -23,9 +23,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders/folderstest"
-	"go.tbhb.dev/afakt/internal/platform/testutil"
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
@@ -34,10 +32,9 @@ func absolute(path string) string {
 	return filepath.VolumeName(os.TempDir()) + filepath.FromSlash(path)
 }
 
-var (
-	testDataDirFlag = "--data-dir=" + absolute("/tmp/afw")
-	testLinkFlag    = "--link-socket=" + absolute("/tmp/afw/link.sock")
-)
+func testDataDirFlag() string { return "--data-dir=" + absolute("/tmp/afw") }
+
+func testLinkFlag() string { return "--link-socket=" + absolute("/tmp/afw/link.sock") }
 
 const (
 	testNameFlag    = "--name=worker-1"
@@ -48,11 +45,9 @@ const (
 const testWorkerName = "worker-1"
 
 // The made-up paths that the tests put into the environment.
-var (
-	envDir   = absolute("/tmp/env-dir")
-	envLink  = absolute("/tmp/env-dir/link.sock")
-	envImage = absolute("/tmp/env-vm.tar")
-)
+func envDir() string   { return absolute("/tmp/env-dir") }
+func envLink() string  { return absolute("/tmp/env-dir/link.sock") }
+func envImage() string { return absolute("/tmp/env-vm.tar") }
 
 // The other made-up settings.
 const (
@@ -73,14 +68,14 @@ type cliCase struct {
 }
 
 func cliCases() []cliCase {
-	dir := testDataDirFlag
-	link := testLinkFlag
+	dir := testDataDirFlag()
+	link := testLinkFlag()
 	name := testNameFlag
 	relLink := "--link-socket=link.sock"
 	badLvl := "--log-level=verbose"
 	badFmt := "--log-format=yaml"
 	badHealth := "--health-address=nope"
-	tooLongLink := testLinkFlag + strings.Repeat("a", 120)
+	tooLongLink := testLinkFlag() + strings.Repeat("a", 120)
 
 	return []cliCase{
 		{"explicit version", "v1.2.3", []string{"--version"}, nil, 0, "v1.2.3\n", ""},
@@ -181,10 +176,10 @@ func TestConfigPrecedence(t *testing.T) {
 	t.Parallel()
 
 	env := map[string]string{
-		dataDirEnv:       envDir,
-		linkSocketEnv:    envLink,
+		dataDirEnv:       envDir(),
+		linkSocketEnv:    envLink(),
 		workerNameEnv:    "env-worker",
-		vmImageEnv:       envImage,
+		vmImageEnv:       envImage(),
 		healthAddressEnv: envHealth,
 		logLevelEnv:      "debug",
 		logFormatEnv:     envFormat,
@@ -192,7 +187,7 @@ func TestConfigPrecedence(t *testing.T) {
 
 	cfg := loadNamed(t, env)
 
-	if cfg.dataDir != envDir || cfg.linkSocket != envLink {
+	if cfg.dataDir != envDir() || cfg.linkSocket != envLink() {
 		t.Errorf("paths = (%q, %q)", cfg.dataDir, cfg.linkSocket)
 	}
 
@@ -200,8 +195,8 @@ func TestConfigPrecedence(t *testing.T) {
 		t.Errorf("name = %q, want flag-worker", cfg.name)
 	}
 
-	if cfg.vmImage != envImage {
-		t.Errorf("vmImage = %q, want %q", cfg.vmImage, envImage)
+	if cfg.vmImage != envImage() {
+		t.Errorf("vmImage = %q, want %q", cfg.vmImage, envImage())
 	}
 
 	if cfg.healthAddress != envHealth || cfg.logFormat != envFormat {
@@ -214,23 +209,23 @@ func TestIgnoresNamesWithoutNext(t *testing.T) {
 	t.Parallel()
 
 	old := map[string]string{
-		"AFAKT_STORAGE_ASSETS": envDir,
-		"AFAKT_LINK_SOCKET":    envLink,
+		"AFAKT_STORAGE_ASSETS": envDir(),
+		"AFAKT_LINK_SOCKET":    envLink(),
 		"AFAKT_WORKER_NAME":    "env-worker",
-		"AFAKT_VM_IMAGE":       envImage,
+		"AFAKT_VM_IMAGE":       envImage(),
 		"AFAKT_HEALTH_ADDRESS": envHealth,
 		"AFAKT_LOG_LEVEL":      "debug",
 		"AFAKT_LOG_FORMAT":     envFormat,
 	}
 
-	cfg := loadNamed(t, old, testDataDirFlag, testLinkFlag)
+	cfg := loadNamed(t, old, testDataDirFlag(), testLinkFlag())
 	if cfg.vmImage != "" || cfg.healthAddress != defaultHealthAddress ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat {
 		t.Errorf("an old name changed an optional setting: %+v", cfg)
 	}
 
 	// Each of the three required settings, with the other two as flags.
-	required := []string{testDataDirFlag, testLinkFlag, testNameFlag}
+	required := []string{testDataDirFlag(), testLinkFlag(), testNameFlag}
 	for i, flag := range required {
 		var stdout, stderr bytes.Buffer
 
@@ -248,9 +243,9 @@ func TestVMImageFlag(t *testing.T) {
 	t.Parallel()
 
 	env := map[string]string{
-		dataDirEnv:    envDir,
-		linkSocketEnv: envLink,
-		vmImageEnv:    envImage,
+		dataDirEnv:    envDir(),
+		linkSocketEnv: envLink(),
+		vmImageEnv:    envImage(),
 	}
 
 	for _, test := range []struct{ flag, want string }{
@@ -575,38 +570,11 @@ func assertServerTransitions(
 	}
 }
 
-// socketFolder returns a new folder for a link socket: with a path that's short enough,
-// and private, as a server's data folder is.
-func socketFolder(t *testing.T) string {
-	t.Helper()
-
-	short, err := testutil.ShortFolder("w")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() {
-		err := os.RemoveAll(short)
-		if err != nil {
-			t.Error(err)
-		}
-	})
-
-	folder := filepath.Join(short, "r")
-
-	err = folders.PrepareDirectory(folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return folder
-}
-
 func TestWorkerLifecycle(t *testing.T) {
 	t.Parallel()
 
-	dataDir := filepath.Join(socketFolder(t), "d")
-	linkSocket := filepath.Join(socketFolder(t), "link.sock")
+	dataDir := filepath.Join(folderstest.ShortAbsolute(t), "d")
+	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
 
 	var gotLink sdk.Config
 
@@ -702,7 +670,7 @@ func TestShutdownOrder(t *testing.T) {
 	t.Parallel()
 
 	dataDir := t.TempDir()
-	linkSocket := filepath.Join(socketFolder(t), "link.sock")
+	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
 	stub := startStubLinkServer(t, linkSocket)
 
 	defer stub.stop()
@@ -762,7 +730,7 @@ func TestModuleErrorStopsWorker(t *testing.T) {
 	t.Parallel()
 
 	dataDir := t.TempDir()
-	linkSocket := filepath.Join(socketFolder(t), "link.sock")
+	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
 	stub := startStubLinkServer(t, linkSocket)
 
 	defer stub.stop()
@@ -814,7 +782,7 @@ func TestModuleStopTimeout(t *testing.T) {
 	t.Parallel()
 
 	dataDir := t.TempDir()
-	linkSocket := filepath.Join(socketFolder(t), "link.sock")
+	linkSocket := filepath.Join(folderstest.ShortAbsolute(t), "link.sock")
 
 	release := make(chan struct{})
 	defer close(release)
@@ -913,7 +881,7 @@ func emptyEnv(string) (string, bool) { return "", false }
 func TestLinkClientRefusesNonSocketAndSymlink(t *testing.T) {
 	t.Parallel()
 
-	dir := socketFolder(t)
+	dir := folderstest.ShortAbsolute(t)
 	regularFile := filepath.Join(dir, "not-a-socket")
 
 	err := os.WriteFile(regularFile, []byte("x"), 0o600)

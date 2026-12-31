@@ -134,3 +134,11 @@ func rules(descriptor *windows.SECURITY_DESCRIPTOR) []string {
 
 	return found
 }
+
+func wrap(what string, err error) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+
+	return nil
+}
