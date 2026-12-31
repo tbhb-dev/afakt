@@ -28,3 +28,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: After a task's creation, nobody can raise its `max`, not even whoever created it. Each request for that fails.
+  conversation-raises-max:
+    method: test
+    level: part
+    shows: The operator changes a conversation's profile to raise `max` from `Strict` to `Standard`. The server retains the new profile version, and the running instance keeps its original limit. A later instance can run the agent as root when a message requests it.
