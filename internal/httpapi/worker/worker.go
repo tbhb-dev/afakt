@@ -43,10 +43,10 @@ func (h *Handler) ReportWorker(
 	}
 }
 
-// GetStartPreparation says what a worker needs to prepare a reserved start.
-func (h *Handler) GetStartPreparation(
-	ctx context.Context, request GetStartPreparationRequestObject,
-) (GetStartPreparationResponseObject, error) {
+// GetInstancePreparation says what a worker needs to prepare a reserved instance.
+func (h *Handler) GetInstancePreparation(
+	ctx context.Context, request GetInstancePreparationRequestObject,
+) (GetInstancePreparationResponseObject, error) {
 	claim, err := claimOf(request.Id, request.Params.Id, request.Params.Run,
 		request.Params.Reservation)
 	if err != nil {
@@ -58,23 +58,23 @@ func (h *Handler) GetStartPreparation(
 		return nil, failure(err, "PreparationNotAccepted")
 	}
 
-	var answer GetStartPreparation200JSONResponse
+	var answer GetInstancePreparation200JSONResponse
 
 	answer.WorkloadID, answer.Image, answer.ImageDigest = needs.WorkloadID, needs.Image,
 		needs.ImageDigest
 	answer.Resources.Vcpus, answer.Resources.Memory = needs.VCPUs, needs.Memory
-	answer.Disks = []api.StartDisk{
-		{Name: api.StartDiskNameWorkspace, Size: bytesize.FormatBytes(disks.Workspace)},
-		{Name: api.StartDiskNameScratch, Size: bytesize.FormatBytes(disks.Scratch)},
+	answer.Disks = []api.InstanceDisk{
+		{Name: api.InstanceDiskNameWorkspace, Size: bytesize.FormatBytes(disks.Workspace)},
+		{Name: api.InstanceDiskNameScratch, Size: bytesize.FormatBytes(disks.Scratch)},
 	}
 
 	return answer, nil
 }
 
-// ClaimStart gives a reserved start to its worker.
-func (h *Handler) ClaimStart(
-	ctx context.Context, request ClaimStartRequestObject,
-) (ClaimStartResponseObject, error) {
+// ClaimInstance gives a reserved instance to its worker.
+func (h *Handler) ClaimInstance(
+	ctx context.Context, request ClaimInstanceRequestObject,
+) (ClaimInstanceResponseObject, error) {
 	body := request.Body
 
 	claim, err := claimOf(request.Id, body.Id, body.Run, body.Reservation)
@@ -87,11 +87,11 @@ func (h *Handler) ClaimStart(
 		return nil, failure(err, "ClaimNotAccepted")
 	}
 
-	var answer ClaimStart200JSONResponse
+	var answer ClaimInstance200JSONResponse
 
 	if ended := claimed.Ended; ended != nil {
-		answer.Ended = &api.StartDisposition{
-			Outcome: api.StartDispositionOutcome(apiwire.Code(ended.Outcome)),
+		answer.Ended = &api.InstanceDisposition{
+			Outcome: api.InstanceDispositionOutcome(apiwire.Code(ended.Outcome)),
 			Reason:  optional(apiwire.Code(ended.Reason)),
 		}
 
@@ -99,7 +99,7 @@ func (h *Handler) ClaimStart(
 	}
 
 	receipt := claimed.Receipt
-	answer.Receipt = &api.StartClaimReceipt{
+	answer.Receipt = &api.InstanceClaimReceipt{
 		Control: int(receipt.Control), Run: int(receipt.Run),
 		ClaimedAt: receipt.ClaimedAt.UTC().Format(time.RFC3339Nano),
 		Deadline:  stamp(receipt.Deadline), ExpiresAt: stamp(receipt.ExpiresAt),
@@ -117,10 +117,10 @@ func (h *Handler) ClaimStart(
 	return answer, nil
 }
 
-// RefuseStart takes a worker's word that it doesn't take a reserved start.
-func (h *Handler) RefuseStart(
-	ctx context.Context, request RefuseStartRequestObject,
-) (RefuseStartResponseObject, error) {
+// RefuseInstance takes a worker's word that it doesn't take a reserved instance.
+func (h *Handler) RefuseInstance(
+	ctx context.Context, request RefuseInstanceRequestObject,
+) (RefuseInstanceResponseObject, error) {
 	body := request.Body
 
 	claim, err := claimOf(request.Id, body.Id, body.Run, body.Reservation)
@@ -138,13 +138,13 @@ func (h *Handler) RefuseStart(
 		return nil, failure(err, "RefusalNotAccepted")
 	}
 
-	return RefuseStart200JSONResponse{}, nil
+	return RefuseInstance200JSONResponse{}, nil
 }
 
-// ReportStartOutcome stores how the main process of a claimed start ended.
-func (h *Handler) ReportStartOutcome(
-	ctx context.Context, request ReportStartOutcomeRequestObject,
-) (ReportStartOutcomeResponseObject, error) {
+// ReportInstanceOutcome stores how the main process of a claimed instance ended.
+func (h *Handler) ReportInstanceOutcome(
+	ctx context.Context, request ReportInstanceOutcomeRequestObject,
+) (ReportInstanceOutcomeResponseObject, error) {
 	body := request.Body
 
 	claim, err := claimOf(request.Id, body.Id, body.Run, body.Reservation)
@@ -162,13 +162,13 @@ func (h *Handler) ReportStartOutcome(
 		return nil, failure(err, "OutcomeNotAccepted")
 	}
 
-	return ReportStartOutcome200JSONResponse{}, nil
+	return ReportInstanceOutcome200JSONResponse{}, nil
 }
 
-// ConfirmStartEnd ends a claimed start whose virtual machine is gone.
-func (h *Handler) ConfirmStartEnd(
-	ctx context.Context, request ConfirmStartEndRequestObject,
-) (ConfirmStartEndResponseObject, error) {
+// ConfirmInstanceEnd ends a claimed instance whose virtual machine is gone.
+func (h *Handler) ConfirmInstanceEnd(
+	ctx context.Context, request ConfirmInstanceEndRequestObject,
+) (ConfirmInstanceEndResponseObject, error) {
 	body := request.Body
 
 	claim, err := claimOf(request.Id, body.Id, body.Run, body.Reservation)
@@ -188,13 +188,13 @@ func (h *Handler) ConfirmStartEnd(
 		return nil, failure(err, "EndNotAccepted")
 	}
 
-	return ConfirmStartEnd200JSONResponse{}, nil
+	return ConfirmInstanceEnd200JSONResponse{}, nil
 }
 
-// AppendStartOutput stores one part of an output stream of a claimed start.
-func (h *Handler) AppendStartOutput(
-	ctx context.Context, request AppendStartOutputRequestObject,
-) (AppendStartOutputResponseObject, error) {
+// AppendInstanceOutput stores one part of an output stream of a claimed instance.
+func (h *Handler) AppendInstanceOutput(
+	ctx context.Context, request AppendInstanceOutputRequestObject,
+) (AppendInstanceOutputResponseObject, error) {
 	params := request.Params
 
 	claim, err := claimOf(request.Id, params.Id, params.Run, params.Reservation)
@@ -207,7 +207,7 @@ func (h *Handler) AppendStartOutput(
 	}
 
 	answer, err := h.workloads.StoreOutput(ctx, workloads.OutputPart{
-		StartID: claim.StartID, WorkerID: claim.WorkerID,
+		InstanceID: claim.InstanceID, WorkerID: claim.WorkerID,
 		Run: claim.Run, Reservation: claim.Reservation,
 		Stream: workloads.Stream(apiwire.Reason(string(params.Stream))),
 		Offset: int64(params.Offset), Size: 0, Digest: params.Digest,
@@ -216,7 +216,7 @@ func (h *Handler) AppendStartOutput(
 		return nil, failure(err, "")
 	}
 
-	return AppendStartOutput200JSONResponse{
+	return AppendInstanceOutput200JSONResponse{
 		NextOffset: int(answer.NextOffset), Stop: answer.Stop,
 	}, nil
 }
@@ -248,16 +248,16 @@ func (h *Handler) ReadWorkloadInstanceInput(
 }
 
 // claimOf reads the claim that a request names. Each ID needs its prefix.
-func claimOf(start, sender string, run, reservation int) (workloads.Claim, error) {
-	startID, startErr := typeid.Parse("workload_start", start)
+func claimOf(instance, sender string, run, reservation int) (workloads.Claim, error) {
+	instanceID, instanceErr := typeid.Parse("workload_instance", instance)
 	workerID, workerErr := typeid.Parse("worker", sender)
 
 	claim := workloads.Claim{
-		StartID: startID, WorkerID: workerID,
+		InstanceID: instanceID, WorkerID: workerID,
 		Run: int64(run), Reservation: int64(reservation),
 	}
 
-	if startErr != nil || workerErr != nil || startID != start || workerID != sender ||
+	if instanceErr != nil || workerErr != nil || instanceID != instance || workerID != sender ||
 		run < 1 || reservation < 1 {
 		return claim, invalid()
 	}
@@ -271,7 +271,7 @@ func invalid() error {
 }
 
 // failure answers an error of the module. refused is the code for a sender that
-// doesn't hold the start. An error without an answer here is a failure of the
+// doesn't hold the instance. An error without an answer here is a failure of the
 // server.
 func failure(err error, refused string) error {
 	for _, known := range []struct {
@@ -280,10 +280,10 @@ func failure(err error, refused string) error {
 		code, detail string
 	}{
 		{workloads.ErrClaimRefused, http.StatusConflict, refused, err.Error()},
-		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such start"},
+		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such instance"},
 		{workloads.ErrImageNotResolved, http.StatusConflict, "ImageNotResolved", err.Error()},
 		{workloads.ErrNameInUse, http.StatusConflict, "NameInUse", "another worker has this name"},
-		{workloads.ErrOutputRefused, http.StatusConflict, "OutputNotAccepted", "not this start's output"},
+		{workloads.ErrOutputRefused, http.StatusConflict, "OutputNotAccepted", "not this instance's output"},
 		{workloads.ErrOutputConflict, http.StatusConflict, "OutputConflict", "the offset doesn't fit"},
 		{workloads.ErrContentSize, http.StatusBadRequest, "ContentSizeMismatch", "the part has no bytes"},
 		{workloads.ErrContentDigest, http.StatusBadRequest, "ContentDigestMismatch", "not the digest"},
@@ -327,8 +327,8 @@ func reportOf(message api.WorkerReport) (workloads.Report, error) {
 		report.Control = new(int64(*message.Control))
 	}
 
-	starts, err := startsOf(message.Starts)
-	report.Starts = starts
+	instances, err := instancesOf(message.Instances)
+	report.Instances = instances
 
 	// A worker that isn't ready says why, and a ready one has no reason.
 	if (ready.Status == api.WorkerReportConditionStatusTrue) != (ready.Reason == "") {
@@ -338,32 +338,32 @@ func reportOf(message api.WorkerReport) (workloads.Report, error) {
 	return report, errors.Join(err, total, available, reserve)
 }
 
-func startsOf(entries *[]api.WorkerReportStart) ([]workloads.StartReport, error) {
+func instancesOf(entries *[]api.WorkerReportInstance) ([]workloads.InstanceReport, error) {
 	if entries == nil {
 		return nil, nil
 	}
 
 	var failed error
 
-	starts := make([]workloads.StartReport, 0, len(*entries))
+	instances := make([]workloads.InstanceReport, 0, len(*entries))
 
 	for _, entry := range *entries {
 		started, err := timeOf(entry.StartedAt)
 		failed = errors.Join(failed, err)
 
-		start := workloads.StartReport{
+		instance := workloads.InstanceReport{
 			ID: entry.Id, Reservation: int64(entry.Reservation),
 			Phase:     workloads.Phase(apiwire.Reason(string(entry.Phase))),
 			StartedAt: started, Progress: nil,
 		}
 		if entry.Progress != nil {
-			start.Progress = new(int64(*entry.Progress))
+			instance.Progress = new(int64(*entry.Progress))
 		}
 
-		starts = append(starts, start)
+		instances = append(instances, instance)
 	}
 
-	return starts, failed
+	return instances, failed
 }
 
 // answerOf is empty only for a replaced report, because a worker reads an empty
@@ -381,7 +381,7 @@ func answerOf(answer workloads.Answer) ReportWorker200JSONResponse {
 		offers := make([]api.WorkerReservation, 0, len(answer.Reserved))
 		for _, offer := range answer.Reserved {
 			offers = append(offers, api.WorkerReservation{
-				Start: offer.StartID, Reservation: int(offer.Reservation),
+				Instance: offer.InstanceID, Reservation: int(offer.Reservation),
 			})
 		}
 
@@ -392,7 +392,7 @@ func answerOf(answer workloads.Answer) ReportWorker200JSONResponse {
 		stops := make([]api.WorkerStop, 0, len(answer.Stops))
 		for _, stop := range answer.Stops {
 			stops = append(stops, api.WorkerStop{
-				Start: stop.StartID, Reservation: int(stop.Reservation),
+				Instance: stop.InstanceID, Reservation: int(stop.Reservation),
 				Reason:           apiwire.Code(stop.Reason),
 				TerminationGrace: strconv.Itoa(int(stop.Grace/time.Second)) + "s",
 				Unknown:          stop.Unknown,
@@ -406,8 +406,8 @@ func answerOf(answer workloads.Answer) ReportWorker200JSONResponse {
 }
 
 // resultOf reads a result with an exit code or a reason, and an end of the main
-// process only with its start.
-func resultOf(message api.StartResult) (workloads.Result, error) {
+// process only with its instance.
+func resultOf(message api.InstanceResult) (workloads.Result, error) {
 	var startedErr, finishedErr error
 
 	result := workloads.Result{

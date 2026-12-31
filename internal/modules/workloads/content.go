@@ -24,8 +24,8 @@ type Content struct {
 	// ObjectNUID is the object store's own ID of the bytes, known once they're stored.
 	ObjectNUID string
 	Kind       ContentKind
-	// StartID and Stream say what an output counts for. An input has neither.
-	StartID    string
+	// InstanceID and Stream say what an output counts for. An input has neither.
+	InstanceID string
 	Stream     Stream
 	Size       int64
 	Digest     string
@@ -40,10 +40,10 @@ type ContentRef struct {
 	Digest string `json:"digest"`
 }
 
-// Stream is one of the two output streams of a start.
+// Stream is one of the two output streams of an instance.
 type Stream string
 
-// A start writes standard output and standard error apart.
+// An instance writes standard output and standard error apart.
 const (
 	Stdout Stream = "stdout"
 	Stderr Stream = "stderr"

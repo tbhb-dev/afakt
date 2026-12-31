@@ -72,13 +72,13 @@ func superviseInput(t *testing.T, data []byte, refuse func(*world)) (*world, *se
 		fixture.guest.input.refuse = func() { refuse(fixture) }
 	}
 
-	start := fixture.start(ctx, http.StatusOK)
-	start.Input = data
-	start.Receipt.StdinContent = &workloads.ContentRef{
+	instance := fixture.instance(ctx, http.StatusOK)
+	instance.Input = data
+	instance.Receipt.StdinContent = &workloads.ContentRef{
 		ID: "content", Size: int64(len(data)), Digest: domain.Digest(data),
 	}
 
-	got, err := fixture.supervisor.Supervise(ctx, start)
+	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
 		t.Fatal(err)
 

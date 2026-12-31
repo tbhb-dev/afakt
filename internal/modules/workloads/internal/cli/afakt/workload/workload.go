@@ -83,10 +83,10 @@ func runOps() run.Operations {
 		},
 		Screen: logs.Screen,
 		Follow: func(
-			ctx context.Context, server run.Server, workloadID, startID string,
+			ctx context.Context, server run.Server, workloadID, instanceID string,
 			pollInterval time.Duration, out, errOut io.Writer,
 		) error {
-			return logs.Follow(ctx, server, workloadID, startID, logs.Request{
+			return logs.Follow(ctx, server, workloadID, instanceID, logs.Request{
 				ID:           workloadID,
 				Follow:       true,
 				PollInterval: pollInterval,
@@ -94,15 +94,15 @@ func runOps() run.Operations {
 				ErrOut:       errOut,
 			})
 		},
-		ReadStart: func(
-			ctx context.Context, server run.Server, workloadID, startID string,
-		) (*workloads.WorkloadStart, error) {
-			return view.ReadStart(ctx, server, workloadID, startID)
+		ReadInstance: func(
+			ctx context.Context, server run.Server, workloadID, instanceID string,
+		) (*workloads.WorkloadInstance, error) {
+			return view.ReadInstance(ctx, server, workloadID, instanceID)
 		},
-		StopStart: func(
-			ctx context.Context, server run.Server, workloadID, startID string,
-		) (*workloads.WorkloadStart, error) {
-			return stop.Start(ctx, server, workloadID, startID)
+		StopInstance: func(
+			ctx context.Context, server run.Server, workloadID, instanceID string,
+		) (*workloads.WorkloadInstance, error) {
+			return stop.Instance(ctx, server, workloadID, instanceID)
 		},
 		PollInterval: logs.DefaultPollInterval,
 	}

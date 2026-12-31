@@ -35,7 +35,7 @@ var digestSpelling = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // could quote a command or the name of a secret.
 var errRecord = errors.New("a stored workload record can't be read")
 
-// CreateWorkload records a workload and its first start.
+// CreateWorkload records a workload and its first instance.
 func (h *Handler) CreateWorkload(
 	ctx context.Context, request CreateWorkloadRequestObject,
 ) (CreateWorkloadResponseObject, error) {
@@ -132,25 +132,25 @@ func (h *Handler) GetWorkload(
 	return GetWorkload200JSONResponse(view), err
 }
 
-// GetWorkloadStart returns one start of a workload.
-func (h *Handler) GetWorkloadStart(
-	ctx context.Context, request GetWorkloadStartRequestObject,
-) (GetWorkloadStartResponseObject, error) {
-	workloadID, startID, err := startOf(request.Id, request.Start)
+// GetWorkloadInstance returns one instance of a workload.
+func (h *Handler) GetWorkloadInstance(
+	ctx context.Context, request GetWorkloadInstanceRequestObject,
+) (GetWorkloadInstanceResponseObject, error) {
+	workloadID, instanceID, err := instanceOf(request.Id, request.Instance)
 	if err != nil {
 		return nil, err
 	}
 
-	view, err := h.view(ctx, workloadID, startID)
+	view, err := h.view(ctx, workloadID, instanceID)
 
-	return GetWorkloadStart200JSONResponse(view), err
+	return GetWorkloadInstance200JSONResponse(view), err
 }
 
-// StopWorkloadStart stops one start, and returns it as it is then.
-func (h *Handler) StopWorkloadStart(
-	ctx context.Context, request StopWorkloadStartRequestObject,
-) (StopWorkloadStartResponseObject, error) {
-	workloadID, startID, err := startOf(request.Id, request.Start)
+// StopWorkloadInstance stops one instance, and returns it as it is then.
+func (h *Handler) StopWorkloadInstance(
+	ctx context.Context, request StopWorkloadInstanceRequestObject,
+) (StopWorkloadInstanceResponseObject, error) {
+	workloadID, instanceID, err := instanceOf(request.Id, request.Instance)
 	if err != nil {
 		return nil, err
 	}
@@ -163,21 +163,21 @@ func (h *Handler) StopWorkloadStart(
 		}
 	}
 
-	err = h.workloads.StopStart(ctx, workloadID, startID, grace)
+	err = h.workloads.StopInstance(ctx, workloadID, instanceID, grace)
 	if err != nil {
 		return nil, failure(err)
 	}
 
-	view, err := h.view(ctx, workloadID, startID)
+	view, err := h.view(ctx, workloadID, instanceID)
 
-	return StopWorkloadStart200JSONResponse(view), err
+	return StopWorkloadInstance200JSONResponse(view), err
 }
 
 // ReadWorkloadOutput returns stored bytes of one output stream.
 func (h *Handler) ReadWorkloadOutput(
 	ctx context.Context, request ReadWorkloadOutputRequestObject,
 ) (ReadWorkloadOutputResponseObject, error) {
-	workloadID, startID, err := startOf(request.Id, request.Start)
+	workloadID, instanceID, err := instanceOf(request.Id, request.Instance)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func (h *Handler) ReadWorkloadOutput(
 	}
 
 	slice, err := h.workloads.ReadOutput(ctx, workloads.OutputQuery{
-		ProjectID: "", WorkloadID: workloadID, StartID: startID,
+		ProjectID: "", WorkloadID: workloadID, InstanceID: instanceID,
 		Stream: workloads.Stream(apiwire.Reason(string(request.Stream))),
 		Offset: offset, Size: size,
 	})
@@ -231,26 +231,26 @@ func contentRef(ref workloads.ContentRef) api.WorkloadContentRef {
 }
 
 func (h *Handler) view(
-	ctx context.Context, workloadID, startID string,
-) (api.WorkloadStart, error) {
-	start, err := h.workloads.GetStart(ctx, workloadID, startID)
+	ctx context.Context, workloadID, instanceID string,
+) (api.WorkloadInstance, error) {
+	instance, err := h.workloads.GetInstance(ctx, workloadID, instanceID)
 	if err != nil {
-		return api.WorkloadStart{}, failure(err)
+		return api.WorkloadInstance{}, failure(err)
 	}
 
-	return startView(start, time.Now())
+	return instanceView(instance, time.Now())
 }
 
-// startOf reads the IDs of a start's path, with or without their prefixes.
-func startOf(workload, start string) (string, string, error) {
+// instanceOf reads the IDs of an instance's path, with or without their prefixes.
+func instanceOf(workload, instance string) (string, string, error) {
 	workloadID, workloadErr := typeid.Parse("workload", workload)
 
-	startID, startErr := typeid.Parse("workload_start", start)
-	if workloadErr != nil || startErr != nil {
+	instanceID, instanceErr := typeid.Parse("workload_instance", instance)
+	if workloadErr != nil || instanceErr != nil {
 		return "", "", invalid()
 	}
 
-	return workloadID, startID, nil
+	return workloadID, instanceID, nil
 }
 
 func invalid() error {
@@ -268,7 +268,7 @@ func failure(err error) error {
 	}{
 		{workloads.ErrInvalidWorkload, http.StatusBadRequest, "InvalidRequest", err.Error()},
 		{workloads.ErrImageNotResolved, http.StatusBadRequest, "ImageDigestRequired", err.Error()},
-		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such workload or start"},
+		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such workload or instance"},
 		{workloads.ErrWorkloadNameInUse, http.StatusConflict, "NameInUse", "the name is in use"},
 		{
 			workloads.ErrContentNotAvailable, http.StatusUnprocessableEntity,
@@ -369,7 +369,7 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 		return view, errRecord
 	}
 
-	view.Id, view.FirstStartID = record.ID, record.FirstStartID
+	view.Id, view.FirstInstanceID = record.ID, record.FirstInstanceID
 	view.Name, view.Reason = optional(record.Name), optional(apiwire.Code(record.Reason))
 	view.State = api.WorkloadState(apiwire.Code(string(record.State)))
 	view.Spec.Type = api.WorkloadSpecType(apiwire.Code(job.Type))
@@ -408,68 +408,69 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 	return view, nil
 }
 
-// startView is a start as the API shows it at now. A value that the start
+// instanceView is an instance as the API shows it at now. A value that the instance
 // doesn't have is left out.
-func startView(start workloads.Start, now time.Time) (api.WorkloadStart, error) {
-	var view api.WorkloadStart
+func instanceView(instance workloads.Instance, now time.Time) (api.WorkloadInstance, error) {
+	var view api.WorkloadInstance
 
-	if json.Unmarshal([]byte(start.Command), &view.Command) != nil {
+	if json.Unmarshal([]byte(instance.Command), &view.Command) != nil {
 		return view, errRecord
 	}
 
-	view.Id, view.WorkloadID = start.ID, start.WorkloadID
-	view.CreatedAt = start.CreatedAt.UTC().Format(time.RFC3339Nano)
-	view.Exclusive, view.ExclusiveText = start.Exclusive, start.ExclusiveText
-	view.State = api.WorkloadStartState(apiwire.Code(string(start.State)))
-	view.Stdout = api.WorkloadOutputState(apiwire.Code(string(start.Stdout.State())))
-	view.Stderr = api.WorkloadOutputState(apiwire.Code(string(start.Stderr.State())))
-	view.OutputMissing = start.OutputMissing
-	view.WorkerID, view.ExitCode = optional(start.WorkerID), start.ExitCode
-	view.StopReason = optional(apiwire.Code(start.StopReason))
-	view.Reason = optional(apiwire.Code(start.Reason))
-	view.ReservedAt, view.ClaimedAt = stamp(start.ReservedAt), stamp(start.ClaimedAt)
-	view.StartedAt, view.FinishedAt = stamp(start.StartedAt), stamp(start.FinishedAt)
-	view.EndedAt, view.StopRequestedAt = stamp(start.EndedAt), stamp(start.StopRequestedAt)
+	view.Id, view.WorkloadID = instance.ID, instance.WorkloadID
+	view.CreatedAt = instance.CreatedAt.UTC().Format(time.RFC3339Nano)
+	view.Exclusive, view.ExclusiveText = instance.Exclusive, instance.ExclusiveText
+	view.State = api.WorkloadInstanceState(apiwire.Code(string(instance.State)))
+	view.Stdout = api.WorkloadOutputState(apiwire.Code(string(instance.Stdout.State())))
+	view.Stderr = api.WorkloadOutputState(apiwire.Code(string(instance.Stderr.State())))
+	view.OutputMissing = instance.OutputMissing
+	view.WorkerID, view.ExitCode = optional(instance.WorkerID), instance.ExitCode
+	view.StopReason = optional(apiwire.Code(instance.StopReason))
+	view.Reason = optional(apiwire.Code(instance.Reason))
+	view.ReservedAt, view.ClaimedAt = stamp(instance.ReservedAt), stamp(instance.ClaimedAt)
+	view.StartedAt, view.FinishedAt = stamp(instance.StartedAt), stamp(instance.FinishedAt)
+	view.EndedAt, view.StopRequestedAt = stamp(instance.EndedAt), stamp(instance.StopRequestedAt)
 
-	if start.Reservation > 0 {
-		view.Reservation = new(int(start.Reservation))
+	if instance.Reservation > 0 {
+		view.Reservation = new(int(instance.Reservation))
 	}
 
-	if start.Outcome != "" {
-		view.Outcome = new(api.WorkloadStartOutcome(apiwire.Code(string(start.Outcome))))
+	if instance.Outcome != "" {
+		view.Outcome = new(api.WorkloadInstanceOutcome(apiwire.Code(string(instance.Outcome))))
 	}
 
-	if start.ActiveDeadline > 0 {
-		view.ActiveDeadline = new(start.ActiveDeadline.String())
+	if instance.ActiveDeadline > 0 {
+		view.ActiveDeadline = new(instance.ActiveDeadline.String())
 	}
 
-	if start.Unreachable(now) {
+	if instance.Unreachable(now) {
 		view.Unreachable = new(true)
 	}
 
-	showRefusal(&view, start)
+	showRefusal(&view, instance)
 
 	return view, nil
 }
 
-// showRefusal adds why a worker didn't take the start, and when the next try is
-// due. A start whose reservation the server took back shows as one that waits,
+// showRefusal adds why a worker didn't take the instance, and when the next try is
+// due. An instance whose reservation the server took back shows as one that waits,
 // without the reservation.
-func showRefusal(view *api.WorkloadStart, start workloads.Start) {
-	if start.State == workloads.StartWithdrawn {
-		view.State = api.WorkloadStartStateWaiting
+func showRefusal(view *api.WorkloadInstance, instance workloads.Instance) {
+	if instance.State == workloads.InstanceWithdrawn {
+		view.State = api.WorkloadInstanceStateWaiting
 		view.WorkerID, view.Reservation, view.ReservedAt = nil, nil, nil
 	}
 
-	if view.State == api.WorkloadStartStateWaiting {
-		view.RetryAfter = stamp(start.RetryAfter)
+	if view.State == api.WorkloadInstanceStateWaiting {
+		view.RetryAfter = stamp(instance.RetryAfter)
 	}
 
-	waited := view.State == api.WorkloadStartStateWaiting || start.State == workloads.StartEnded
-	if waited && start.RefusalReason != "" {
-		view.Refusal = &api.WorkloadStartRefusal{
-			WorkerName: start.RefusedBy, Reason: apiwire.Code(start.RefusalReason),
-			Message: optional(start.RefusalMessage), Count: start.Refusals,
+	waited := view.State == api.WorkloadInstanceStateWaiting ||
+		instance.State == workloads.InstanceEnded
+	if waited && instance.RefusalReason != "" {
+		view.Refusal = &api.WorkloadInstanceRefusal{
+			WorkerName: instance.RefusedBy, Reason: apiwire.Code(instance.RefusalReason),
+			Message: optional(instance.RefusalMessage), Count: instance.Refusals,
 		}
 	}
 }

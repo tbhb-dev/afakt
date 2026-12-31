@@ -23,7 +23,7 @@ import (
 )
 
 var (
-	errStopped       = errors.New("the claimed start has a stop")
+	errStopped       = errors.New("the claimed instance has a stop")
 	errGuestIdentity = errors.New("the boot has an incomplete guest identity")
 	errGuestKey      = errors.New("encode the boot's private key")
 )
@@ -46,13 +46,13 @@ type Supervisor struct {
 //nolint:ireturn // The VM provider owns the boot session contract.
 func (s Supervisor) Supervise(
 	ctx context.Context,
-	start vmprovider.Boot,
+	instance vmprovider.Boot,
 ) (vmprovider.Session, error) {
-	defer func() { _ = start.Guest.Close() }()
+	defer func() { _ = instance.Guest.Close() }()
 
-	ctx, cancel := lifetime(ctx, start.Receipt)
+	ctx, cancel := lifetime(ctx, instance.Receipt)
 
-	proxy, guest, certificate, github, err := s.connect(ctx, start)
+	proxy, guest, certificate, github, err := s.connect(ctx, instance)
 	if err != nil {
 		cancel()
 
@@ -65,7 +65,7 @@ func (s Supervisor) Supervise(
 
 	mainTaskID := "main"
 
-	err = createAndStart(ctx, guest, start, certificate, github, mainTaskID)
+	err = createAndStart(ctx, guest, instance, certificate, github, mainTaskID)
 	if err != nil {
 		cancel()
 
@@ -78,16 +78,16 @@ func (s Supervisor) Supervise(
 
 	drain, cutOutput := context.WithCancel(ctx)
 	session := &session{
-		guest: guest, proxy: proxy, container: start.Create.Name, cancel: cancel,
+		guest: guest, proxy: proxy, container: instance.Create.Name, cancel: cancel,
 		ended: make(chan struct{}), outputDone: make(chan struct{}), cutOutput: cutOutput, err: nil,
 		exited: make(chan struct{}),
 	}
 
 	go session.drainOutput(drain, mainTaskID, cmp.Or(s.OutputDir, "."), s.Stderr)
-	go session.awaitExit(ctx, start.Exited, cmp.Or(s.DrainLimit, drainLimit), s.Stderr)
+	go session.awaitExit(ctx, instance.Exited, cmp.Or(s.DrainLimit, drainLimit), s.Stderr)
 
-	if start.Receipt.StdinContent != nil {
-		go session.feed(ctx, mainTaskID, start.Input, s.Stderr)
+	if instance.Receipt.StdinContent != nil {
+		go session.feed(ctx, mainTaskID, instance.Input, s.Stderr)
 	}
 
 	return session, nil
@@ -111,16 +111,16 @@ func lifetime(
 }
 
 func (s Supervisor) connect(
-	ctx context.Context, start vmprovider.Boot,
+	ctx context.Context, instance vmprovider.Boot,
 ) (*proxyProcess, *guestclient.Session, string, bool, error) {
-	document, err := prepare(ctx, start)
+	document, err := prepare(ctx, instance)
 	if err != nil {
 		return nil, nil, "", false, err
 	}
 
 	defer clear(document.Credentials)
 
-	conn, err := acceptFile(ctx, start.Guest)
+	conn, err := acceptFile(ctx, instance.Guest)
 	if err != nil {
 		return nil, nil, "", false, err
 	}
@@ -142,16 +142,16 @@ func (s Supervisor) connect(
 	return proxy, guest, certificate, len(document.Credentials) != 0, nil
 }
 
-func prepare(ctx context.Context, start vmprovider.Boot) (handover.Document, error) {
+func prepare(ctx context.Context, instance vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
-	if start.Receipt.Stopped {
+	if instance.Receipt.Stopped {
 		return none, errStopped
 	}
 
 	err := ctx.Err()
 	if err != nil {
-		return none, fmt.Errorf("the claimed start has ended: %w", err)
+		return none, fmt.Errorf("the claimed instance has ended: %w", err)
 	}
 
 	err = proxyproc.DisableCoreDumps()
@@ -159,12 +159,12 @@ func prepare(ctx context.Context, start vmprovider.Boot) (handover.Document, err
 		return none, fmt.Errorf("disable core dumps before reading credentials: %w", err)
 	}
 
-	document, err := describe(start)
+	document, err := describe(instance)
 	if err != nil {
 		return none, err
 	}
 
-	document.Credentials, err = credentials(ctx, start.ServerSocket, start.Claim)
+	document.Credentials, err = credentials(ctx, instance.ServerSocket, instance.Claim)
 	if err != nil {
 		return none, err
 	}
@@ -172,11 +172,11 @@ func prepare(ctx context.Context, start vmprovider.Boot) (handover.Document, err
 	return document, nil
 }
 
-func describe(start vmprovider.Boot) (handover.Document, error) {
+func describe(instance vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
-	cert := start.Identity.Certificate
-	if len(cert.Certificate) == 0 || len(start.Identity.Guest) == 0 {
+	cert := instance.Identity.Certificate
+	if len(cert.Certificate) == 0 || len(instance.Identity.Guest) == 0 {
 		return none, errGuestIdentity
 	}
 
@@ -188,12 +188,12 @@ func describe(start vmprovider.Boot) (handover.Document, error) {
 	defer clear(key)
 
 	return handover.Document{
-		WorkloadID:       start.ID,
-		LLMProfile:       start.Receipt.LLMProfile,
-		ServerSocket:     start.ServerSocket,
+		WorkloadID:       instance.ID,
+		LLMProfile:       instance.Receipt.LLMProfile,
+		ServerSocket:     instance.ServerSocket,
 		HostCertificate:  cert.Certificate[0],
 		HostKey:          handover.NewKey(key),
-		GuestCertificate: start.Identity.Guest,
+		GuestCertificate: instance.Identity.Guest,
 		AllowPrivate:     nil,
 		Credentials:      nil,
 	}, nil
@@ -223,7 +223,7 @@ func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
 func createAndStart(
 	ctx context.Context,
 	guest *guestclient.Session,
-	start vmprovider.Boot,
+	instance vmprovider.Boot,
 	certificate string,
 	github bool,
 	taskID string,
@@ -235,25 +235,25 @@ func createAndStart(
 		return fmt.Errorf("set the guest's clock: %w", err)
 	}
 
-	create := container(start, certificate, github)
+	create := container(instance, certificate, github)
 
 	_, err = guest.CreateContainerWithResponse(ctx, create)
 	if err != nil {
-		return fmt.Errorf("create the claimed start's container: %w", err)
+		return fmt.Errorf("create the claimed instance's container: %w", err)
 	}
 
-	if start.SignedIn != nil {
-		start.SignedIn()
+	if instance.SignedIn != nil {
+		instance.SignedIn()
 	}
 
-	if start.Created != nil {
-		err := start.Created()
+	if instance.Created != nil {
+		err := instance.Created()
 		if err != nil {
 			return fmt.Errorf("record that the container was created: %w", err)
 		}
 	}
 
-	if start.OnAttach != nil && !start.OnAttach() {
+	if instance.OnAttach != nil && !instance.OnAttach() {
 		return errStopped
 	}
 
@@ -261,20 +261,24 @@ func createAndStart(
 
 	_, err = guest.StartContainerWithResponse(ctx, create.Name, request)
 	if err != nil {
-		return fmt.Errorf("start the claimed start's container: %w", err)
+		return fmt.Errorf("start the claimed instance's container: %w", err)
 	}
 
-	if start.Ran != nil {
-		start.Ran()
+	if instance.Ran != nil {
+		instance.Ran()
 	}
 
 	return nil
 }
 
-func container(start vmprovider.Boot, certificate string, github bool) guestclient.ContainerCreate {
-	create := start.Create
-	create.Hold, create.Tty, create.Stdin = false, false, start.Receipt.StdinContent != nil
-	setEnvironment(&create, start.Receipt.LLMProfile, certificate, github)
+func container(
+	instance vmprovider.Boot,
+	certificate string,
+	github bool,
+) guestclient.ContainerCreate {
+	create := instance.Create
+	create.Hold, create.Tty, create.Stdin = false, false, instance.Receipt.StdinContent != nil
+	setEnvironment(&create, instance.Receipt.LLMProfile, certificate, github)
 
 	return create
 }

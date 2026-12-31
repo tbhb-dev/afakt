@@ -9,7 +9,7 @@ get:
     Returns the whole stored input of the instance, after the server has checked its size and digest. Only the
     worker that holds the claim, with its reservation and current run, gets it, while no stop has come.
   parameters:
-    - {$ref: ../parameters/StartID.yaml}
+    - {$ref: ../parameters/InstanceID.yaml}
     - {$ref: ../parameters/WorkerID.yaml}
     - {$ref: ../parameters/Run.yaml}
     - {$ref: ../parameters/Reservation.yaml}

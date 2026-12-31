@@ -38,10 +38,10 @@ type workerDisk struct {
 }
 
 func (d *workerDisk) OpenOutput(
-	ctx context.Context, start workloads.Folder, stream workloads.Stream,
+	ctx context.Context, instance workloads.Folder, stream workloads.Stream,
 ) (io.ReadSeekCloser, error) {
 	if d.outputDir == "" {
-		return d.noFolders.OpenOutput(ctx, start, stream)
+		return d.noFolders.OpenOutput(ctx, instance, stream)
 	}
 
 	folder, err := os.OpenRoot(d.outputDir)
@@ -112,7 +112,7 @@ func (d *workerDisk) Scan(context.Context) workloads.Folders {
 		if err != nil {
 			found.Unread = append(found.Unread, err)
 		} else {
-			found.Starts = append(found.Starts, record.Folder)
+			found.Instances = append(found.Instances, record.Folder)
 		}
 	}
 
@@ -164,9 +164,9 @@ func (d *workerDisk) Intend(_ context.Context, intent workloads.Intent) error {
 	var record workerRecords
 
 	record.Intent = intent
-	record.Folder.Dir = filepath.Join(d.dir, intent.StartID)
+	record.Folder.Dir = filepath.Join(d.dir, intent.InstanceID)
 	record.Folder.WorkloadID = intent.WorkloadID
-	record.Folder.StartID, record.Folder.Reservation = intent.StartID, intent.Reservation
+	record.Folder.InstanceID, record.Folder.Reservation = intent.InstanceID, intent.Reservation
 	record.Folder.Gone, record.Folder.Unclaimed = true, true
 
 	err := writeWorkerRecords(record)
@@ -179,10 +179,10 @@ func (d *workerDisk) Intend(_ context.Context, intent workloads.Intent) error {
 
 func (d *workerDisk) Received(
 	_ context.Context,
-	start workloads.Folder,
+	instance workloads.Folder,
 	answer workloads.ClaimAnswer,
 ) error {
-	record, err := readWorkerRecords(start.Dir)
+	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -195,8 +195,8 @@ func (d *workerDisk) Received(
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Input(_ context.Context, start workloads.Folder, data []byte) error {
-	record, err := readWorkerRecords(start.Dir)
+func (d *workerDisk) Input(_ context.Context, instance workloads.Folder, data []byte) error {
+	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -206,8 +206,8 @@ func (d *workerDisk) Input(_ context.Context, start workloads.Folder, data []byt
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) DropInput(_ context.Context, start workloads.Folder) error {
-	record, err := readWorkerRecords(start.Dir)
+func (d *workerDisk) DropInput(_ context.Context, instance workloads.Folder) error {
+	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -219,7 +219,7 @@ func (d *workerDisk) DropInput(_ context.Context, start workloads.Folder) error 
 
 func (d *workerDisk) Boot(
 	ctx context.Context,
-	start workloads.Folder,
+	instance workloads.Folder,
 	room func(context.Context) bool,
 ) error {
 	if !room(ctx) {
@@ -228,7 +228,7 @@ func (d *workerDisk) Boot(
 
 	d.boots++
 
-	record, err := readWorkerRecords(start.Dir)
+	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -243,14 +243,18 @@ func (d *workerDisk) Boot(
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Cause(_ context.Context, start workloads.Folder, cause workloads.Cause) error {
+func (d *workerDisk) Cause(
+	_ context.Context,
+	instance workloads.Folder,
+	cause workloads.Cause,
+) error {
 	d.causes++
 
 	if d.causeError != nil {
 		return d.causeError
 	}
 
-	record, err := readWorkerRecords(start.Dir)
+	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -262,10 +266,10 @@ func (d *workerDisk) Cause(_ context.Context, start workloads.Folder, cause work
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Stop(_ context.Context, start workloads.Folder) error {
+func (d *workerDisk) Stop(_ context.Context, instance workloads.Folder) error {
 	d.stops++
 
-	record, err := readWorkerRecords(start.Dir)
+	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -275,8 +279,8 @@ func (d *workerDisk) Stop(_ context.Context, start workloads.Folder) error {
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Answered(_ context.Context, start workloads.Folder, answer string) error {
-	record, err := readWorkerRecords(start.Dir)
+func (d *workerDisk) Answered(_ context.Context, instance workloads.Folder, answer string) error {
+	record, err := readWorkerRecords(instance.Dir)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -286,7 +290,7 @@ func (d *workerDisk) Answered(_ context.Context, start workloads.Folder, answer 
 	return writeWorkerRecords(record)
 }
 
-const loopStartID = "one"
+const loopInstanceID = "one"
 
 var (
 	errWorkerFixture = errors.New("unexpected worker fixture state")
@@ -329,7 +333,7 @@ func (*workerServer) Preparation(
 ) (workloads.Preparation, error) {
 	var needs workloads.Preparation
 
-	needs.WorkloadID = "workload-" + claim.StartID
+	needs.WorkloadID = "workload-" + claim.InstanceID
 
 	return needs, nil
 }
@@ -342,7 +346,7 @@ func (s *workerServer) Claim(
 
 	s.claims = append(s.claims, claim)
 
-	record, err := readWorkerRecords(filepath.Join(s.dir, claim.StartID))
+	record, err := readWorkerRecords(filepath.Join(s.dir, claim.InstanceID))
 	if err != nil {
 		return answer, err
 	}
@@ -388,7 +392,7 @@ func workerLoop(disk *workerDisk, server *workerServer) *delivery {
 	log := slog.New(slog.DiscardHandler)
 	host := serving()
 	reporter := host.reporter()
-	reporter.Folders, reporter.Sender, reporter.Starts, reporter.Ends = disk, server, server, server
+	reporter.Folders, reporter.Sender, reporter.Instances, reporter.Ends = disk, server, server, server
 	reporter.Hypervisor = hypervisor{name: "vz", runs: true}
 	reporter.Gate = NewGate(Slots{}, FolderSlot{Folders: disk}, reporter.Platform, log)
 	reporter.taken = new(taken)
@@ -423,7 +427,7 @@ func workerPass(t *testing.T, loop *delivery, sender *workloads.Claim) {
 func loopClaim() workloads.Claim {
 	var claim workloads.Claim
 
-	claim.WorkerID, claim.Run, claim.StartID, claim.Reservation = "worker", 1, loopStartID, 7
+	claim.WorkerID, claim.Run, claim.InstanceID, claim.Reservation = "worker", 1, loopInstanceID, 7
 
 	return claim
 }

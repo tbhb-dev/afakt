@@ -37,7 +37,7 @@ func TestRecorderInput(t *testing.T) {
 
 	data, err = boot.input(nil)
 	if err != nil || data != nil {
-		t.Errorf("a start without an input: %q, %v", data, err)
+		t.Errorf("an instance without an input: %q, %v", data, err)
 	}
 
 	missing := new(recorder)

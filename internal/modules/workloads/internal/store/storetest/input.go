@@ -36,14 +36,14 @@ func Inputs(t *testing.T, fixture *contentFixture) {
 	}
 
 	member := life.worker(t)
-	life.reserve(ctx, t, created.StartID, member, claimNumber)
+	life.reserve(ctx, t, created.InstanceID, member, claimNumber)
 
-	answer := claimWith(t, fixture.records, member.claim(created.StartID))
+	answer := claimWith(t, fixture.records, member.claim(created.InstanceID))
 	if answer.Receipt.StdinContent == nil || *answer.Receipt.StdinContent != ref {
 		t.Fatalf("the receipt names %+v, want %+v", answer.Receipt.StdinContent, ref)
 	}
 
-	checkInputReaders(t, life, created.StartID, member)
+	checkInputReaders(t, life, created.InstanceID, member)
 	checkInputStays(t, fixture, created.WorkloadID, ref)
 }
 
@@ -114,12 +114,12 @@ func checkRefusedReferences(t *testing.T, fixture *contentFixture, ref workloads
 }
 
 // Safety: only the worker that holds the claim reads the input, and only while
-// nobody has stopped the start.
-func checkInputReaders(t *testing.T, life *lifecycle, start string, member *testWorker) {
+// nobody has stopped the instance.
+func checkInputReaders(t *testing.T, life *lifecycle, instance string, member *testWorker) {
 	t.Helper()
 
 	ctx := t.Context()
-	claim := member.claim(start)
+	claim := member.claim(instance)
 
 	data, err := life.service.ReadInput(ctx, claim)
 	must(t, err)
@@ -161,18 +161,18 @@ func checkInputReaders(t *testing.T, life *lifecycle, start string, member *test
 	life.objects.stored = saved
 	life.objects.mu.Unlock()
 
-	life.stopRequested(ctx, t, start)
+	life.stopRequested(ctx, t, instance)
 
 	_, err = life.service.ReadInput(ctx, claim)
 	wantError(t, err, workloads.ErrClaimRefused)
 }
 
-func (l *lifecycle) stopRequested(ctx context.Context, t *testing.T, start string) {
+func (l *lifecycle) stopRequested(ctx context.Context, t *testing.T, instance string) {
 	t.Helper()
 
-	_, err := l.database.ExecContext(ctx, `UPDATE workload_starts
+	_, err := l.database.ExecContext(ctx, `UPDATE workload_instances
 		SET stop_requested_at=$2, stop_reason='requested' WHERE id=$1`,
-		l.key("workload_start", start), l.instant(time.Now()))
+		l.key("workload_instance", instance), l.instant(time.Now()))
 	must(t, err)
 }
 

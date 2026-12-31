@@ -66,7 +66,7 @@ type Gate struct {
 	permit   chan struct{} // Full while a launch's permit is out.
 	running  atomic.Bool   // The permit's holder runs a launch.
 
-	taking sync.Mutex // Serializes launch admission with writes of start intents.
+	taking sync.Mutex // Serializes launch admission with writes of instance intents.
 	taken  bool
 
 	mu   sync.Mutex
@@ -75,9 +75,9 @@ type Gate struct {
 
 // NewGate returns the gate of a worker on platform, which a release names such as
 // darwin_arm64.
-func NewGate(launches, starts Slot, platform string, log *slog.Logger) *Gate {
+func NewGate(launches, instances Slot, platform string, log *slog.Logger) *Gate {
 	gate := new(Gate)
-	gate.slot, gate.launches = Slots{launches, starts}, launches
+	gate.slot, gate.launches = Slots{launches, instances}, launches
 	gate.platform, gate.log = platform, log
 	gate.permit = make(chan struct{}, 1)
 
@@ -182,7 +182,7 @@ func (g *Gate) Take(ctx context.Context) error {
 	return errors.Join(ctx.Err())
 }
 
-// Reserve saves the intent if neither a launch nor another start holds the slot.
+// Reserve saves the intent if neither a launch nor another instance holds the slot.
 func (g *Gate) Reserve(
 	ctx context.Context,
 	recorder IntentRecorder,
@@ -198,7 +198,7 @@ func (g *Gate) Reserve(
 	return recorder.Intend(ctx, intent)
 }
 
-// Free says whether launches leave the slot available for a start to boot.
+// Free says whether launches leave the slot available for an instance to boot.
 func (g *Gate) Free(ctx context.Context) bool {
 	g.taking.Lock()
 	defer g.taking.Unlock()

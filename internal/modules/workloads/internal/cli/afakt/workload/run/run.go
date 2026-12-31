@@ -29,7 +29,7 @@ import (
 const (
 	// stopTimeout bounds the stop request sent after an interrupt or lost output stream.
 	stopTimeout = 10 * time.Second
-	// defaultPollInterval is the wait between polls while waiting for the start to end.
+	// defaultPollInterval is the wait between polls while waiting for the instance to end.
 	defaultPollInterval = 200 * time.Millisecond
 )
 
@@ -44,18 +44,18 @@ type Server interface {
 		editors ...workloads.RequestEditorFn,
 	) (*workloads.CreateWorkloadResponse, error)
 	ReadWorkloadOutput(
-		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
 		stream workloads.ReadWorkloadOutputParamsStream, params *workloads.ReadWorkloadOutputParams,
 		editors ...workloads.RequestEditorFn,
 	) (*http.Response, error)
-	GetWorkloadStartWithResponse(
-		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+	GetWorkloadInstanceWithResponse(
+		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
 		editors ...workloads.RequestEditorFn,
-	) (*workloads.GetWorkloadStartResponse, error)
-	StopWorkloadStartWithResponse(
-		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
-		body workloads.StopWorkloadStartJSONRequestBody, editors ...workloads.RequestEditorFn,
-	) (*workloads.StopWorkloadStartResponse, error)
+	) (*workloads.GetWorkloadInstanceResponse, error)
+	StopWorkloadInstanceWithResponse(
+		ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
+		body workloads.StopWorkloadInstanceJSONRequestBody, editors ...workloads.RequestEditorFn,
+	) (*workloads.StopWorkloadInstanceResponse, error)
 }
 
 // Spec describes the workload to create.
@@ -78,8 +78,8 @@ type Operations struct {
 	Create       func(context.Context, Server, Spec) (*workloads.Workload, error)
 	Screen       func(io.Writer) (io.Writer, func() error)
 	Follow       func(context.Context, Server, string, string, time.Duration, io.Writer, io.Writer) error
-	ReadStart    func(context.Context, Server, string, string) (*workloads.WorkloadStart, error)
-	StopStart    func(context.Context, Server, string, string) (*workloads.WorkloadStart, error)
+	ReadInstance func(context.Context, Server, string, string) (*workloads.WorkloadInstance, error)
+	StopInstance func(context.Context, Server, string, string) (*workloads.WorkloadInstance, error)
 	PollInterval time.Duration
 }
 
@@ -224,17 +224,17 @@ func Run(ctx context.Context, server Server, request Request) error {
 	}
 
 	if ctx.Err() != nil {
-		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstStartID, request.Errors)
+		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
 
 		return tool(interruptError(ctx))
 	}
 
 	followErr := request.Ops.Follow(
-		ctx, server, created.Id, created.FirstStartID,
+		ctx, server, created.Id, created.FirstInstanceID,
 		request.PollInterval, request.Out, request.ErrOut,
 	)
 	if followErr != nil && !isOutputMissing(followErr) {
-		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstStartID, request.Errors)
+		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
 
 		if ctx.Err() != nil {
 			return tool(interruptError(ctx))
@@ -243,11 +243,11 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return tool(followErr)
 	}
 
-	start, err := waitEnded(
-		ctx, server, request.Ops, created.Id, created.FirstStartID, request.PollInterval,
+	instance, err := waitEnded(
+		ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.PollInterval,
 	)
 	if err != nil {
-		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstStartID, request.Errors)
+		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstInstanceID, request.Errors)
 
 		if ctx.Err() != nil {
 			return tool(interruptError(ctx))
@@ -256,7 +256,7 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return tool(err)
 	}
 
-	return startResult(start, followErr)
+	return instanceResult(instance, followErr)
 }
 
 // create stores the input, if there is one, and then creates the workload.
@@ -372,20 +372,20 @@ func (*unansweredCreateError) Hint() string { return "afakt-next workload list" 
 
 func waitEnded(
 	ctx context.Context, server Server, ops Operations,
-	workloadID, startID string, interval time.Duration,
-) (*workloads.WorkloadStart, error) {
+	workloadID, instanceID string, interval time.Duration,
+) (*workloads.WorkloadInstance, error) {
 	if interval <= 0 {
 		interval = defaultPollInterval
 	}
 
 	for {
-		start, err := ops.ReadStart(ctx, server, workloadID, startID)
+		instance, err := ops.ReadInstance(ctx, server, workloadID, instanceID)
 		if err != nil {
 			return nil, err
 		}
 
-		if start.State == workloads.WorkloadStartStateEnded {
-			return start, nil
+		if instance.State == workloads.WorkloadInstanceStateEnded {
+			return instance, nil
 		}
 
 		err = waitPoll(ctx, interval)
@@ -407,24 +407,24 @@ func waitPoll(ctx context.Context, interval time.Duration) error {
 	}
 }
 
-func startResult(start *workloads.WorkloadStart, followErr error) error {
-	if start.ExitCode != nil && *start.ExitCode != 0 {
-		return errors.Join(cli.ChildExit(*start.ExitCode, followErr))
+func instanceResult(instance *workloads.WorkloadInstance, followErr error) error {
+	if instance.ExitCode != nil && *instance.ExitCode != 0 {
+		return errors.Join(cli.ChildExit(*instance.ExitCode, followErr))
 	}
 
 	if followErr != nil {
 		return tool(followErr)
 	}
 
-	if start.Outcome != nil && *start.Outcome != workloads.WorkloadStartOutcomeSucceeded {
-		message := "workload ended with outcome " + cli.Escape(string(*start.Outcome))
-		if start.Reason != nil && *start.Reason != "" {
-			message += " (reason: " + cli.Escape(*start.Reason) + ")"
+	if instance.Outcome != nil && *instance.Outcome != workloads.WorkloadInstanceOutcomeSucceeded {
+		message := "workload ended with outcome " + cli.Escape(string(*instance.Outcome))
+		if instance.Reason != nil && *instance.Reason != "" {
+			message += " (reason: " + cli.Escape(*instance.Reason) + ")"
 		}
 
-		// Why a worker refused the start, in its own words.
-		if start.Refusal != nil && start.Refusal.Message != nil {
-			message += ": " + cli.Escape(*start.Refusal.Message)
+		// Why a worker refused the instance, in its own words.
+		if instance.Refusal != nil && instance.Refusal.Message != nil {
+			message += ": " + cli.Escape(*instance.Refusal.Message)
 		}
 
 		return tool(cli.NewCodeError("workload-failed", message))
@@ -435,12 +435,12 @@ func startResult(start *workloads.WorkloadStart, followErr error) error {
 
 func stopWorkload(
 	ctx context.Context, server Server, ops Operations,
-	workloadID, startID string, errorsOut io.Writer,
+	workloadID, instanceID string, errorsOut io.Writer,
 ) {
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
 	defer cancel()
 
-	_, err := ops.StopStart(stopCtx, server, workloadID, startID)
+	_, err := ops.StopInstance(stopCtx, server, workloadID, instanceID)
 	if err != nil && errorsOut != nil {
 		_, _ = fmt.Fprintf(errorsOut, "warning: could not stop workload %s: %s\n",
 			cli.Escape(workloadID), cli.Escape(err.Error()))

@@ -21,30 +21,30 @@ import (
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// ClaimStart Claim a reserved start.
-	// (POST /v1/starts/{id}/claim)
-	ClaimStart(w http.ResponseWriter, r *http.Request, id StartID)
-	// ConfirmStartEnd Confirm the end of a claimed start after its virtual machine is gone.
-	// (POST /v1/starts/{id}/end)
-	ConfirmStartEnd(w http.ResponseWriter, r *http.Request, id StartID)
-	// ReportStartOutcome Report how the main process of a claimed start ended.
-	// (POST /v1/starts/{id}/outcome)
-	ReportStartOutcome(w http.ResponseWriter, r *http.Request, id StartID)
-	// AppendStartOutput Send one part of an output stream for a claimed start.
-	// (POST /v1/starts/{id}/output)
-	AppendStartOutput(w http.ResponseWriter, r *http.Request, id StartID, params AppendStartOutputParams)
-	// GetStartPreparation Read what a worker needs to prepare a reserved start before claiming it.
-	// (GET /v1/starts/{id}/preparation)
-	GetStartPreparation(w http.ResponseWriter, r *http.Request, id StartID, params GetStartPreparationParams)
-	// RefuseStart Refuse a reserved start.
-	// (POST /v1/starts/{id}/refusal)
-	RefuseStart(w http.ResponseWriter, r *http.Request, id StartID)
 	// ReportWorker Report a worker's state and wait for reservations or stops.
 	// (POST /v1/worker-reports)
 	ReportWorker(w http.ResponseWriter, r *http.Request)
+	// ClaimInstance Claim a reserved instance.
+	// (POST /v1/workload-instances/{id}/claim)
+	ClaimInstance(w http.ResponseWriter, r *http.Request, id InstanceID)
+	// ConfirmInstanceEnd Confirm the end of a claimed instance after its virtual machine is gone.
+	// (POST /v1/workload-instances/{id}/end)
+	ConfirmInstanceEnd(w http.ResponseWriter, r *http.Request, id InstanceID)
 	// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
 	// (GET /v1/workload-instances/{id}/input)
-	ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request, id StartID, params ReadWorkloadInstanceInputParams)
+	ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request, id InstanceID, params ReadWorkloadInstanceInputParams)
+	// ReportInstanceOutcome Report how the main process of a claimed instance ended.
+	// (POST /v1/workload-instances/{id}/outcome)
+	ReportInstanceOutcome(w http.ResponseWriter, r *http.Request, id InstanceID)
+	// AppendInstanceOutput Send one part of an output stream for a claimed instance.
+	// (POST /v1/workload-instances/{id}/output)
+	AppendInstanceOutput(w http.ResponseWriter, r *http.Request, id InstanceID, params AppendInstanceOutputParams)
+	// GetInstancePreparation Read what a worker needs to prepare a reserved instance before claiming it.
+	// (GET /v1/workload-instances/{id}/preparation)
+	GetInstancePreparation(w http.ResponseWriter, r *http.Request, id InstanceID, params GetInstancePreparationParams)
+	// RefuseInstance Refuse a reserved instance.
+	// (POST /v1/workload-instances/{id}/refusal)
+	RefuseInstance(w http.ResponseWriter, r *http.Request, id InstanceID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -56,23 +56,11 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
-// ClaimStart operation middleware
-func (siw *ServerInterfaceWrapper) ClaimStart(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id StartID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
+// ReportWorker operation middleware
+func (siw *ServerInterfaceWrapper) ReportWorker(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ClaimStart(w, r, id)
+		siw.Handler.ReportWorker(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -82,14 +70,14 @@ func (siw *ServerInterfaceWrapper) ClaimStart(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
-// ConfirmStartEnd operation middleware
-func (siw *ServerInterfaceWrapper) ConfirmStartEnd(w http.ResponseWriter, r *http.Request) {
+// ClaimInstance operation middleware
+func (siw *ServerInterfaceWrapper) ClaimInstance(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
 	// ------------- Path parameter "id" -------------
-	var id StartID
+	var id InstanceID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -98,7 +86,7 @@ func (siw *ServerInterfaceWrapper) ConfirmStartEnd(w http.ResponseWriter, r *htt
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ConfirmStartEnd(w, r, id)
+		siw.Handler.ClaimInstance(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -108,14 +96,14 @@ func (siw *ServerInterfaceWrapper) ConfirmStartEnd(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
-// ReportStartOutcome operation middleware
-func (siw *ServerInterfaceWrapper) ReportStartOutcome(w http.ResponseWriter, r *http.Request) {
+// ConfirmInstanceEnd operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmInstanceEnd(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
 	// ------------- Path parameter "id" -------------
-	var id StartID
+	var id InstanceID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -124,7 +112,7 @@ func (siw *ServerInterfaceWrapper) ReportStartOutcome(w http.ResponseWriter, r *
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReportStartOutcome(w, r, id)
+		siw.Handler.ConfirmInstanceEnd(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -134,14 +122,14 @@ func (siw *ServerInterfaceWrapper) ReportStartOutcome(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
-// AppendStartOutput operation middleware
-func (siw *ServerInterfaceWrapper) AppendStartOutput(w http.ResponseWriter, r *http.Request) {
+// ReadWorkloadInstanceInput operation middleware
+func (siw *ServerInterfaceWrapper) ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
 	// ------------- Path parameter "id" -------------
-	var id StartID
+	var id InstanceID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -150,7 +138,101 @@ func (siw *ServerInterfaceWrapper) AppendStartOutput(w http.ResponseWriter, r *h
 	}
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params AppendStartOutputParams
+	var params ReadWorkloadInstanceInputParams
+
+	// ------------- Required query parameter "id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "run" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "run"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "reservation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "reservation", r.URL.Query(), &params.Reservation, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reservation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reservation", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadWorkloadInstanceInput(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportInstanceOutcome operation middleware
+func (siw *ServerInterfaceWrapper) ReportInstanceOutcome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id InstanceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportInstanceOutcome(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AppendInstanceOutput operation middleware
+func (siw *ServerInterfaceWrapper) AppendInstanceOutput(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id InstanceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AppendInstanceOutputParams
 
 	// ------------- Required query parameter "id" -------------
 
@@ -231,7 +313,7 @@ func (siw *ServerInterfaceWrapper) AppendStartOutput(w http.ResponseWriter, r *h
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AppendStartOutput(w, r, id, params)
+		siw.Handler.AppendInstanceOutput(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -241,14 +323,14 @@ func (siw *ServerInterfaceWrapper) AppendStartOutput(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
-// GetStartPreparation operation middleware
-func (siw *ServerInterfaceWrapper) GetStartPreparation(w http.ResponseWriter, r *http.Request) {
+// GetInstancePreparation operation middleware
+func (siw *ServerInterfaceWrapper) GetInstancePreparation(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
 	// ------------- Path parameter "id" -------------
-	var id StartID
+	var id InstanceID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -257,7 +339,7 @@ func (siw *ServerInterfaceWrapper) GetStartPreparation(w http.ResponseWriter, r 
 	}
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params GetStartPreparationParams
+	var params GetInstancePreparationParams
 
 	// ------------- Required query parameter "id" -------------
 
@@ -299,7 +381,7 @@ func (siw *ServerInterfaceWrapper) GetStartPreparation(w http.ResponseWriter, r 
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetStartPreparation(w, r, id, params)
+		siw.Handler.GetInstancePreparation(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -309,14 +391,14 @@ func (siw *ServerInterfaceWrapper) GetStartPreparation(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
-// RefuseStart operation middleware
-func (siw *ServerInterfaceWrapper) RefuseStart(w http.ResponseWriter, r *http.Request) {
+// RefuseInstance operation middleware
+func (siw *ServerInterfaceWrapper) RefuseInstance(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
 	// ------------- Path parameter "id" -------------
-	var id StartID
+	var id InstanceID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -325,89 +407,7 @@ func (siw *ServerInterfaceWrapper) RefuseStart(w http.ResponseWriter, r *http.Re
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RefuseStart(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ReportWorker operation middleware
-func (siw *ServerInterfaceWrapper) ReportWorker(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReportWorker(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ReadWorkloadInstanceInput operation middleware
-func (siw *ServerInterfaceWrapper) ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id StartID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ReadWorkloadInstanceInputParams
-
-	// ------------- Required query parameter "id" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "id"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		}
-		return
-	}
-
-	// ------------- Required query parameter "run" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "run"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
-		}
-		return
-	}
-
-	// ------------- Required query parameter "reservation" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "reservation", r.URL.Query(), &params.Reservation, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reservation"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reservation", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReadWorkloadInstanceInput(w, r, id, params)
+		siw.Handler.RefuseInstance(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -533,687 +533,18 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/worker-reports", wrapper.ReportWorker)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/starts/{id}/preparation", wrapper.GetStartPreparation)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/claim", wrapper.ClaimStart)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/workload-instances/{id}/preparation", wrapper.GetInstancePreparation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/claim", wrapper.ClaimInstance)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/workload-instances/{id}/input", wrapper.ReadWorkloadInstanceInput)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/refusal", wrapper.RefuseStart)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/output", wrapper.AppendStartOutput)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/outcome", wrapper.ReportStartOutcome)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/starts/{id}/end", wrapper.ConfirmStartEnd)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/refusal", wrapper.RefuseInstance)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/output", wrapper.AppendInstanceOutput)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/outcome", wrapper.ReportInstanceOutcome)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/workload-instances/{id}/end", wrapper.ConfirmInstanceEnd)
 
 	return m
 }
 
 type ProblemApplicationProblemPlusJSONResponse Error
-
-type ClaimStartRequestObject struct {
-	Id   StartID `json:"id"`
-	Body *ClaimStartJSONRequestBody
-}
-
-type ClaimStartResponseObject interface {
-	VisitClaimStartResponse(w http.ResponseWriter) error
-}
-
-type ClaimStart200JSONResponse StartClaimAnswer
-
-func (response ClaimStart200JSONResponse) VisitClaimStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ClaimStart400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response ClaimStart400ApplicationProblemPlusJSONResponse) VisitClaimStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ClaimStart404ApplicationProblemPlusJSONResponse Error
-
-func (response ClaimStart404ApplicationProblemPlusJSONResponse) VisitClaimStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ClaimStart409ApplicationProblemPlusJSONResponse Error
-
-func (response ClaimStart409ApplicationProblemPlusJSONResponse) VisitClaimStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ClaimStart503ApplicationProblemPlusJSONResponse Error
-
-func (response ClaimStart503ApplicationProblemPlusJSONResponse) VisitClaimStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ClaimStart503TextResponse ServerStopping
-
-func (response ClaimStart503TextResponse) VisitClaimStartResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
-	return err
-}
-
-type ClaimStartdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response ClaimStartdefaultApplicationProblemPlusJSONResponse) VisitClaimStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfirmStartEndRequestObject struct {
-	Id   StartID `json:"id"`
-	Body *ConfirmStartEndJSONRequestBody
-}
-
-type ConfirmStartEndResponseObject interface {
-	VisitConfirmStartEndResponse(w http.ResponseWriter) error
-}
-
-type ConfirmStartEnd200JSONResponse StartReportAnswer
-
-func (response ConfirmStartEnd200JSONResponse) VisitConfirmStartEndResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfirmStartEnd400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response ConfirmStartEnd400ApplicationProblemPlusJSONResponse) VisitConfirmStartEndResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfirmStartEnd404ApplicationProblemPlusJSONResponse Error
-
-func (response ConfirmStartEnd404ApplicationProblemPlusJSONResponse) VisitConfirmStartEndResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfirmStartEnd409ApplicationProblemPlusJSONResponse Error
-
-func (response ConfirmStartEnd409ApplicationProblemPlusJSONResponse) VisitConfirmStartEndResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfirmStartEnd503ApplicationProblemPlusJSONResponse Error
-
-func (response ConfirmStartEnd503ApplicationProblemPlusJSONResponse) VisitConfirmStartEndResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ConfirmStartEnd503TextResponse ServerStopping
-
-func (response ConfirmStartEnd503TextResponse) VisitConfirmStartEndResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
-	return err
-}
-
-type ConfirmStartEnddefaultApplicationProblemPlusJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response ConfirmStartEnddefaultApplicationProblemPlusJSONResponse) VisitConfirmStartEndResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ReportStartOutcomeRequestObject struct {
-	Id   StartID `json:"id"`
-	Body *ReportStartOutcomeJSONRequestBody
-}
-
-type ReportStartOutcomeResponseObject interface {
-	VisitReportStartOutcomeResponse(w http.ResponseWriter) error
-}
-
-type ReportStartOutcome200JSONResponse StartReportAnswer
-
-func (response ReportStartOutcome200JSONResponse) VisitReportStartOutcomeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ReportStartOutcome400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response ReportStartOutcome400ApplicationProblemPlusJSONResponse) VisitReportStartOutcomeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ReportStartOutcome404ApplicationProblemPlusJSONResponse Error
-
-func (response ReportStartOutcome404ApplicationProblemPlusJSONResponse) VisitReportStartOutcomeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ReportStartOutcome409ApplicationProblemPlusJSONResponse Error
-
-func (response ReportStartOutcome409ApplicationProblemPlusJSONResponse) VisitReportStartOutcomeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ReportStartOutcome503ApplicationProblemPlusJSONResponse Error
-
-func (response ReportStartOutcome503ApplicationProblemPlusJSONResponse) VisitReportStartOutcomeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ReportStartOutcome503TextResponse ServerStopping
-
-func (response ReportStartOutcome503TextResponse) VisitReportStartOutcomeResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
-	return err
-}
-
-type ReportStartOutcomedefaultApplicationProblemPlusJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response ReportStartOutcomedefaultApplicationProblemPlusJSONResponse) VisitReportStartOutcomeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AppendStartOutputRequestObject struct {
-	Id     StartID `json:"id"`
-	Params AppendStartOutputParams
-	Body   io.Reader
-}
-
-type AppendStartOutputResponseObject interface {
-	VisitAppendStartOutputResponse(w http.ResponseWriter) error
-}
-
-type AppendStartOutput200JSONResponse WorkloadOutputAnswer
-
-func (response AppendStartOutput200JSONResponse) VisitAppendStartOutputResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AppendStartOutput400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response AppendStartOutput400ApplicationProblemPlusJSONResponse) VisitAppendStartOutputResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AppendStartOutput404ApplicationProblemPlusJSONResponse Error
-
-func (response AppendStartOutput404ApplicationProblemPlusJSONResponse) VisitAppendStartOutputResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AppendStartOutput409ApplicationProblemPlusJSONResponse Error
-
-func (response AppendStartOutput409ApplicationProblemPlusJSONResponse) VisitAppendStartOutputResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AppendStartOutput503ApplicationProblemPlusJSONResponse Error
-
-func (response AppendStartOutput503ApplicationProblemPlusJSONResponse) VisitAppendStartOutputResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AppendStartOutput503TextResponse ServerStopping
-
-func (response AppendStartOutput503TextResponse) VisitAppendStartOutputResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
-	return err
-}
-
-type AppendStartOutput507ApplicationProblemPlusJSONResponse Error
-
-func (response AppendStartOutput507ApplicationProblemPlusJSONResponse) VisitAppendStartOutputResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(507)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AppendStartOutputdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response AppendStartOutputdefaultApplicationProblemPlusJSONResponse) VisitAppendStartOutputResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetStartPreparationRequestObject struct {
-	Id     StartID `json:"id"`
-	Params GetStartPreparationParams
-}
-
-type GetStartPreparationResponseObject interface {
-	VisitGetStartPreparationResponse(w http.ResponseWriter) error
-}
-
-type GetStartPreparation200JSONResponse StartPreparation
-
-func (response GetStartPreparation200JSONResponse) VisitGetStartPreparationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetStartPreparation400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response GetStartPreparation400ApplicationProblemPlusJSONResponse) VisitGetStartPreparationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetStartPreparation404ApplicationProblemPlusJSONResponse Error
-
-func (response GetStartPreparation404ApplicationProblemPlusJSONResponse) VisitGetStartPreparationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetStartPreparation409ApplicationProblemPlusJSONResponse Error
-
-func (response GetStartPreparation409ApplicationProblemPlusJSONResponse) VisitGetStartPreparationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetStartPreparation503ApplicationProblemPlusJSONResponse Error
-
-func (response GetStartPreparation503ApplicationProblemPlusJSONResponse) VisitGetStartPreparationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetStartPreparation503TextResponse ServerStopping
-
-func (response GetStartPreparation503TextResponse) VisitGetStartPreparationResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
-	return err
-}
-
-type GetStartPreparationdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response GetStartPreparationdefaultApplicationProblemPlusJSONResponse) VisitGetStartPreparationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefuseStartRequestObject struct {
-	Id   StartID `json:"id"`
-	Body *RefuseStartJSONRequestBody
-}
-
-type RefuseStartResponseObject interface {
-	VisitRefuseStartResponse(w http.ResponseWriter) error
-}
-
-type RefuseStart200JSONResponse StartReportAnswer
-
-func (response RefuseStart200JSONResponse) VisitRefuseStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefuseStart400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response RefuseStart400ApplicationProblemPlusJSONResponse) VisitRefuseStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefuseStart404ApplicationProblemPlusJSONResponse Error
-
-func (response RefuseStart404ApplicationProblemPlusJSONResponse) VisitRefuseStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefuseStart409ApplicationProblemPlusJSONResponse Error
-
-func (response RefuseStart409ApplicationProblemPlusJSONResponse) VisitRefuseStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefuseStart503ApplicationProblemPlusJSONResponse Error
-
-func (response RefuseStart503ApplicationProblemPlusJSONResponse) VisitRefuseStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefuseStart503TextResponse ServerStopping
-
-func (response RefuseStart503TextResponse) VisitRefuseStartResponse(w http.ResponseWriter) error {
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(503)
-
-	_, err := w.Write([]byte(fmt.Sprint(response)))
-	return err
-}
-
-type RefuseStartdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response RefuseStartdefaultApplicationProblemPlusJSONResponse) VisitRefuseStartResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
 
 type ReportWorkerRequestObject struct {
 	Body *ReportWorkerJSONRequestBody
@@ -1309,8 +640,226 @@ func (response ReportWorkerdefaultApplicationProblemPlusJSONResponse) VisitRepor
 	return err
 }
 
+type ClaimInstanceRequestObject struct {
+	Id   InstanceID `json:"id"`
+	Body *ClaimInstanceJSONRequestBody
+}
+
+type ClaimInstanceResponseObject interface {
+	VisitClaimInstanceResponse(w http.ResponseWriter) error
+}
+
+type ClaimInstance200JSONResponse InstanceClaimAnswer
+
+func (response ClaimInstance200JSONResponse) VisitClaimInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimInstance400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ClaimInstance400ApplicationProblemPlusJSONResponse) VisitClaimInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimInstance404ApplicationProblemPlusJSONResponse Error
+
+func (response ClaimInstance404ApplicationProblemPlusJSONResponse) VisitClaimInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimInstance409ApplicationProblemPlusJSONResponse Error
+
+func (response ClaimInstance409ApplicationProblemPlusJSONResponse) VisitClaimInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimInstance503ApplicationProblemPlusJSONResponse Error
+
+func (response ClaimInstance503ApplicationProblemPlusJSONResponse) VisitClaimInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimInstance503TextResponse ServerStopping
+
+func (response ClaimInstance503TextResponse) VisitClaimInstanceResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type ClaimInstancedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ClaimInstancedefaultApplicationProblemPlusJSONResponse) VisitClaimInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmInstanceEndRequestObject struct {
+	Id   InstanceID `json:"id"`
+	Body *ConfirmInstanceEndJSONRequestBody
+}
+
+type ConfirmInstanceEndResponseObject interface {
+	VisitConfirmInstanceEndResponse(w http.ResponseWriter) error
+}
+
+type ConfirmInstanceEnd200JSONResponse InstanceReportAnswer
+
+func (response ConfirmInstanceEnd200JSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmInstanceEnd400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ConfirmInstanceEnd400ApplicationProblemPlusJSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmInstanceEnd404ApplicationProblemPlusJSONResponse Error
+
+func (response ConfirmInstanceEnd404ApplicationProblemPlusJSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmInstanceEnd409ApplicationProblemPlusJSONResponse Error
+
+func (response ConfirmInstanceEnd409ApplicationProblemPlusJSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmInstanceEnd503ApplicationProblemPlusJSONResponse Error
+
+func (response ConfirmInstanceEnd503ApplicationProblemPlusJSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmInstanceEnd503TextResponse ServerStopping
+
+func (response ConfirmInstanceEnd503TextResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type ConfirmInstanceEnddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ConfirmInstanceEnddefaultApplicationProblemPlusJSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReadWorkloadInstanceInputRequestObject struct {
-	Id     StartID `json:"id"`
+	Id     InstanceID `json:"id"`
 	Params ReadWorkloadInstanceInputParams
 }
 
@@ -1438,32 +987,483 @@ func (response ReadWorkloadInstanceInputdefaultApplicationProblemPlusJSONRespons
 	return err
 }
 
+type ReportInstanceOutcomeRequestObject struct {
+	Id   InstanceID `json:"id"`
+	Body *ReportInstanceOutcomeJSONRequestBody
+}
+
+type ReportInstanceOutcomeResponseObject interface {
+	VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error
+}
+
+type ReportInstanceOutcome200JSONResponse InstanceReportAnswer
+
+func (response ReportInstanceOutcome200JSONResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportInstanceOutcome400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReportInstanceOutcome400ApplicationProblemPlusJSONResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportInstanceOutcome404ApplicationProblemPlusJSONResponse Error
+
+func (response ReportInstanceOutcome404ApplicationProblemPlusJSONResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportInstanceOutcome409ApplicationProblemPlusJSONResponse Error
+
+func (response ReportInstanceOutcome409ApplicationProblemPlusJSONResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportInstanceOutcome503ApplicationProblemPlusJSONResponse Error
+
+func (response ReportInstanceOutcome503ApplicationProblemPlusJSONResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportInstanceOutcome503TextResponse ServerStopping
+
+func (response ReportInstanceOutcome503TextResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type ReportInstanceOutcomedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ReportInstanceOutcomedefaultApplicationProblemPlusJSONResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendInstanceOutputRequestObject struct {
+	Id     InstanceID `json:"id"`
+	Params AppendInstanceOutputParams
+	Body   io.Reader
+}
+
+type AppendInstanceOutputResponseObject interface {
+	VisitAppendInstanceOutputResponse(w http.ResponseWriter) error
+}
+
+type AppendInstanceOutput200JSONResponse WorkloadOutputAnswer
+
+func (response AppendInstanceOutput200JSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendInstanceOutput400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AppendInstanceOutput400ApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendInstanceOutput404ApplicationProblemPlusJSONResponse Error
+
+func (response AppendInstanceOutput404ApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendInstanceOutput409ApplicationProblemPlusJSONResponse Error
+
+func (response AppendInstanceOutput409ApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendInstanceOutput503ApplicationProblemPlusJSONResponse Error
+
+func (response AppendInstanceOutput503ApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendInstanceOutput503TextResponse ServerStopping
+
+func (response AppendInstanceOutput503TextResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type AppendInstanceOutput507ApplicationProblemPlusJSONResponse Error
+
+func (response AppendInstanceOutput507ApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(507)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendInstanceOutputdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AppendInstanceOutputdefaultApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstancePreparationRequestObject struct {
+	Id     InstanceID `json:"id"`
+	Params GetInstancePreparationParams
+}
+
+type GetInstancePreparationResponseObject interface {
+	VisitGetInstancePreparationResponse(w http.ResponseWriter) error
+}
+
+type GetInstancePreparation200JSONResponse InstancePreparation
+
+func (response GetInstancePreparation200JSONResponse) VisitGetInstancePreparationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstancePreparation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetInstancePreparation400ApplicationProblemPlusJSONResponse) VisitGetInstancePreparationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstancePreparation404ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstancePreparation404ApplicationProblemPlusJSONResponse) VisitGetInstancePreparationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstancePreparation409ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstancePreparation409ApplicationProblemPlusJSONResponse) VisitGetInstancePreparationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstancePreparation503ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstancePreparation503ApplicationProblemPlusJSONResponse) VisitGetInstancePreparationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstancePreparation503TextResponse ServerStopping
+
+func (response GetInstancePreparation503TextResponse) VisitGetInstancePreparationResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type GetInstancePreparationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetInstancePreparationdefaultApplicationProblemPlusJSONResponse) VisitGetInstancePreparationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefuseInstanceRequestObject struct {
+	Id   InstanceID `json:"id"`
+	Body *RefuseInstanceJSONRequestBody
+}
+
+type RefuseInstanceResponseObject interface {
+	VisitRefuseInstanceResponse(w http.ResponseWriter) error
+}
+
+type RefuseInstance200JSONResponse InstanceReportAnswer
+
+func (response RefuseInstance200JSONResponse) VisitRefuseInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefuseInstance400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RefuseInstance400ApplicationProblemPlusJSONResponse) VisitRefuseInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefuseInstance404ApplicationProblemPlusJSONResponse Error
+
+func (response RefuseInstance404ApplicationProblemPlusJSONResponse) VisitRefuseInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefuseInstance409ApplicationProblemPlusJSONResponse Error
+
+func (response RefuseInstance409ApplicationProblemPlusJSONResponse) VisitRefuseInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefuseInstance503ApplicationProblemPlusJSONResponse Error
+
+func (response RefuseInstance503ApplicationProblemPlusJSONResponse) VisitRefuseInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefuseInstance503TextResponse ServerStopping
+
+func (response RefuseInstance503TextResponse) VisitRefuseInstanceResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type RefuseInstancedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RefuseInstancedefaultApplicationProblemPlusJSONResponse) VisitRefuseInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// ClaimStart Claim a reserved start.
-	// (POST /v1/starts/{id}/claim)
-	ClaimStart(ctx context.Context, request ClaimStartRequestObject) (ClaimStartResponseObject, error)
-	// ConfirmStartEnd Confirm the end of a claimed start after its virtual machine is gone.
-	// (POST /v1/starts/{id}/end)
-	ConfirmStartEnd(ctx context.Context, request ConfirmStartEndRequestObject) (ConfirmStartEndResponseObject, error)
-	// ReportStartOutcome Report how the main process of a claimed start ended.
-	// (POST /v1/starts/{id}/outcome)
-	ReportStartOutcome(ctx context.Context, request ReportStartOutcomeRequestObject) (ReportStartOutcomeResponseObject, error)
-	// AppendStartOutput Send one part of an output stream for a claimed start.
-	// (POST /v1/starts/{id}/output)
-	AppendStartOutput(ctx context.Context, request AppendStartOutputRequestObject) (AppendStartOutputResponseObject, error)
-	// GetStartPreparation Read what a worker needs to prepare a reserved start before claiming it.
-	// (GET /v1/starts/{id}/preparation)
-	GetStartPreparation(ctx context.Context, request GetStartPreparationRequestObject) (GetStartPreparationResponseObject, error)
-	// RefuseStart Refuse a reserved start.
-	// (POST /v1/starts/{id}/refusal)
-	RefuseStart(ctx context.Context, request RefuseStartRequestObject) (RefuseStartResponseObject, error)
 	// ReportWorker Report a worker's state and wait for reservations or stops.
 	// (POST /v1/worker-reports)
 	ReportWorker(ctx context.Context, request ReportWorkerRequestObject) (ReportWorkerResponseObject, error)
+	// ClaimInstance Claim a reserved instance.
+	// (POST /v1/workload-instances/{id}/claim)
+	ClaimInstance(ctx context.Context, request ClaimInstanceRequestObject) (ClaimInstanceResponseObject, error)
+	// ConfirmInstanceEnd Confirm the end of a claimed instance after its virtual machine is gone.
+	// (POST /v1/workload-instances/{id}/end)
+	ConfirmInstanceEnd(ctx context.Context, request ConfirmInstanceEndRequestObject) (ConfirmInstanceEndResponseObject, error)
 	// ReadWorkloadInstanceInput Read the stored standard input of a claimed workload instance.
 	// (GET /v1/workload-instances/{id}/input)
 	ReadWorkloadInstanceInput(ctx context.Context, request ReadWorkloadInstanceInputRequestObject) (ReadWorkloadInstanceInputResponseObject, error)
+	// ReportInstanceOutcome Report how the main process of a claimed instance ended.
+	// (POST /v1/workload-instances/{id}/outcome)
+	ReportInstanceOutcome(ctx context.Context, request ReportInstanceOutcomeRequestObject) (ReportInstanceOutcomeResponseObject, error)
+	// AppendInstanceOutput Send one part of an output stream for a claimed instance.
+	// (POST /v1/workload-instances/{id}/output)
+	AppendInstanceOutput(ctx context.Context, request AppendInstanceOutputRequestObject) (AppendInstanceOutputResponseObject, error)
+	// GetInstancePreparation Read what a worker needs to prepare a reserved instance before claiming it.
+	// (GET /v1/workload-instances/{id}/preparation)
+	GetInstancePreparation(ctx context.Context, request GetInstancePreparationRequestObject) (GetInstancePreparationResponseObject, error)
+	// RefuseInstance Refuse a reserved instance.
+	// (POST /v1/workload-instances/{id}/refusal)
+	RefuseInstance(ctx context.Context, request RefuseInstanceRequestObject) (RefuseInstanceResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1508,194 +1508,6 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
-// ClaimStart operation middleware
-func (sh *strictHandler) ClaimStart(w http.ResponseWriter, r *http.Request, id StartID) {
-	var request ClaimStartRequestObject
-
-	request.Id = id
-
-	var body ClaimStartJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.ClaimStart(ctx, request.(ClaimStartRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ClaimStart")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ClaimStartResponseObject); ok {
-		if err := validResponse.VisitClaimStartResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ConfirmStartEnd operation middleware
-func (sh *strictHandler) ConfirmStartEnd(w http.ResponseWriter, r *http.Request, id StartID) {
-	var request ConfirmStartEndRequestObject
-
-	request.Id = id
-
-	var body ConfirmStartEndJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.ConfirmStartEnd(ctx, request.(ConfirmStartEndRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ConfirmStartEnd")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ConfirmStartEndResponseObject); ok {
-		if err := validResponse.VisitConfirmStartEndResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ReportStartOutcome operation middleware
-func (sh *strictHandler) ReportStartOutcome(w http.ResponseWriter, r *http.Request, id StartID) {
-	var request ReportStartOutcomeRequestObject
-
-	request.Id = id
-
-	var body ReportStartOutcomeJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.ReportStartOutcome(ctx, request.(ReportStartOutcomeRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ReportStartOutcome")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ReportStartOutcomeResponseObject); ok {
-		if err := validResponse.VisitReportStartOutcomeResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// AppendStartOutput operation middleware
-func (sh *strictHandler) AppendStartOutput(w http.ResponseWriter, r *http.Request, id StartID, params AppendStartOutputParams) {
-	var request AppendStartOutputRequestObject
-
-	request.Id = id
-	request.Params = params
-
-	request.Body = r.Body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.AppendStartOutput(ctx, request.(AppendStartOutputRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "AppendStartOutput")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(AppendStartOutputResponseObject); ok {
-		if err := validResponse.VisitAppendStartOutputResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetStartPreparation operation middleware
-func (sh *strictHandler) GetStartPreparation(w http.ResponseWriter, r *http.Request, id StartID, params GetStartPreparationParams) {
-	var request GetStartPreparationRequestObject
-
-	request.Id = id
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.GetStartPreparation(ctx, request.(GetStartPreparationRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetStartPreparation")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetStartPreparationResponseObject); ok {
-		if err := validResponse.VisitGetStartPreparationResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// RefuseStart operation middleware
-func (sh *strictHandler) RefuseStart(w http.ResponseWriter, r *http.Request, id StartID) {
-	var request RefuseStartRequestObject
-
-	request.Id = id
-
-	var body RefuseStartJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.RefuseStart(ctx, request.(RefuseStartRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "RefuseStart")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(RefuseStartResponseObject); ok {
-		if err := validResponse.VisitRefuseStartResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // ReportWorker operation middleware
 func (sh *strictHandler) ReportWorker(w http.ResponseWriter, r *http.Request) {
 	var request ReportWorkerRequestObject
@@ -1727,8 +1539,74 @@ func (sh *strictHandler) ReportWorker(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ClaimInstance operation middleware
+func (sh *strictHandler) ClaimInstance(w http.ResponseWriter, r *http.Request, id InstanceID) {
+	var request ClaimInstanceRequestObject
+
+	request.Id = id
+
+	var body ClaimInstanceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ClaimInstance(ctx, request.(ClaimInstanceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClaimInstance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClaimInstanceResponseObject); ok {
+		if err := validResponse.VisitClaimInstanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmInstanceEnd operation middleware
+func (sh *strictHandler) ConfirmInstanceEnd(w http.ResponseWriter, r *http.Request, id InstanceID) {
+	var request ConfirmInstanceEndRequestObject
+
+	request.Id = id
+
+	var body ConfirmInstanceEndJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmInstanceEnd(ctx, request.(ConfirmInstanceEndRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmInstanceEnd")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmInstanceEndResponseObject); ok {
+		if err := validResponse.VisitConfirmInstanceEndResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ReadWorkloadInstanceInput operation middleware
-func (sh *strictHandler) ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request, id StartID, params ReadWorkloadInstanceInputParams) {
+func (sh *strictHandler) ReadWorkloadInstanceInput(w http.ResponseWriter, r *http.Request, id InstanceID, params ReadWorkloadInstanceInputParams) {
 	var request ReadWorkloadInstanceInputRequestObject
 
 	request.Id = id
@@ -1747,6 +1625,128 @@ func (sh *strictHandler) ReadWorkloadInstanceInput(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReadWorkloadInstanceInputResponseObject); ok {
 		if err := validResponse.VisitReadWorkloadInstanceInputResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportInstanceOutcome operation middleware
+func (sh *strictHandler) ReportInstanceOutcome(w http.ResponseWriter, r *http.Request, id InstanceID) {
+	var request ReportInstanceOutcomeRequestObject
+
+	request.Id = id
+
+	var body ReportInstanceOutcomeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportInstanceOutcome(ctx, request.(ReportInstanceOutcomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportInstanceOutcome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportInstanceOutcomeResponseObject); ok {
+		if err := validResponse.VisitReportInstanceOutcomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AppendInstanceOutput operation middleware
+func (sh *strictHandler) AppendInstanceOutput(w http.ResponseWriter, r *http.Request, id InstanceID, params AppendInstanceOutputParams) {
+	var request AppendInstanceOutputRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AppendInstanceOutput(ctx, request.(AppendInstanceOutputRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AppendInstanceOutput")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AppendInstanceOutputResponseObject); ok {
+		if err := validResponse.VisitAppendInstanceOutputResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInstancePreparation operation middleware
+func (sh *strictHandler) GetInstancePreparation(w http.ResponseWriter, r *http.Request, id InstanceID, params GetInstancePreparationParams) {
+	var request GetInstancePreparationRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetInstancePreparation(ctx, request.(GetInstancePreparationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInstancePreparation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInstancePreparationResponseObject); ok {
+		if err := validResponse.VisitGetInstancePreparationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefuseInstance operation middleware
+func (sh *strictHandler) RefuseInstance(w http.ResponseWriter, r *http.Request, id InstanceID) {
+	var request RefuseInstanceRequestObject
+
+	request.Id = id
+
+	var body RefuseInstanceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RefuseInstance(ctx, request.(RefuseInstanceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefuseInstance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefuseInstanceResponseObject); ok {
+		if err := validResponse.VisitRefuseInstanceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

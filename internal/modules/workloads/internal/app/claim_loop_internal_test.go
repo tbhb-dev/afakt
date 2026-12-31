@@ -26,8 +26,8 @@ func TestWorkerClaimAndRecover(t *testing.T) {
 	server, disk := new(workerServer), new(workerDisk)
 	server.dir, disk.dir = dir, dir
 	server.offer.Reserved = []workloads.Offer{
-		{StartID: loopStartID, Reservation: 7, Number: 12},
-		{StartID: "two", Reservation: 4, Number: 13},
+		{InstanceID: loopInstanceID, Reservation: 7, Number: 12},
+		{InstanceID: "two", Reservation: 4, Number: 13},
 	}
 	server.offer.Control = 13
 	server.receipt.Command, server.receipt.LLMProfile = []string{
@@ -65,14 +65,14 @@ func TestWorkerClaimAndRecover(t *testing.T) {
 		t.Fatalf("after receipt: claims %v, boots %d", server.claims, disk.boots)
 	}
 
-	record, err := readWorkerRecords(filepath.Join(dir, loopStartID))
+	record, err := readWorkerRecords(filepath.Join(dir, loopInstanceID))
 	if err != nil || !record.Receipt.Deadline.Equal(server.receipt.Deadline) ||
 		!slices.Equal(record.Receipt.Command, server.receipt.Command) ||
 		record.Receipt.LLMProfile != server.receipt.LLMProfile {
 		t.Fatalf("receipt on disk: %+v, %v", record.Receipt, err)
 	}
 
-	checkCompleteStart(t, workerReport(t, loop, sender), workloads.PhaseRunning)
+	checkCompleteInstance(t, workerReport(t, loop, sender), workloads.PhaseRunning)
 
 	checkRecoveredLoss(t, disk, server, loop, sender, record)
 }
@@ -89,7 +89,7 @@ func checkIntentInFlight(t *testing.T, disk *workerDisk, loop *delivery, sender 
 	loop.pass(t.Context(), &sender)
 
 	loop.work.mu.Lock()
-	_, claimedEarly := loop.work.entries["claim "+filepath.Join(disk.dir, loopStartID)]
+	_, claimedEarly := loop.work.entries["claim "+filepath.Join(disk.dir, loopInstanceID)]
 	loop.work.mu.Unlock()
 	close(committed)
 	loop.work.wait()
@@ -129,11 +129,14 @@ func checkRecoveredLoss(
 	loop = workerLoop(recovered, server)
 	server.offer.Reserved = nil
 	server.offer.Stops = []workloads.Stop{
-		{StartID: loopStartID, Reservation: 7, Number: 14, Reason: "", Grace: 0, Unknown: false},
+		{
+			InstanceID: loopInstanceID, Reservation: 7, Number: 14,
+			Reason: "", Grace: 0, Unknown: false,
+		},
 	}
 	server.offer.Control = 14
 
-	checkCompleteStart(t, workerReport(t, loop, sender), workloads.PhaseEnding)
+	checkCompleteInstance(t, workerReport(t, loop, sender), workloads.PhaseEnding)
 
 	if recovered.causes != 0 {
 		t.Fatal("the worker stored a stop for an already recorded end")
@@ -147,12 +150,8 @@ func checkRecoveredLoss(
 	if recovered.boots != 0 || server.ended.Run != sender.Run ||
 		result.Reason != workloads.LostReason || result.ExitCode != nil ||
 		!result.FinishedAt.Equal(record.Folder.FinishedAt) {
-		t.Fatalf(
-			"recovered boots %d, causes %d, end %+v",
-			recovered.boots,
-			recovered.causes,
-			server.ended,
-		)
+		t.Fatalf("recovered boots %d, causes %d, end %+v",
+			recovered.boots, recovered.causes, server.ended)
 	}
 
 	t.Logf(
@@ -181,16 +180,16 @@ func restartWithLateCause(
 
 	sender.Run++
 	loop := workerLoop(recovered, server)
-	checkCompleteStart(t, workerReport(t, loop, *sender), workloads.PhaseEnding)
+	checkCompleteInstance(t, workerReport(t, loop, *sender), workloads.PhaseEnding)
 
 	return loop
 }
 
-func checkCompleteStart(t *testing.T, report workloads.Report, phase workloads.Phase) {
+func checkCompleteInstance(t *testing.T, report workloads.Report, phase workloads.Phase) {
 	t.Helper()
 
-	if !report.Complete || len(report.Starts) != 1 ||
-		report.Starts[0].ID != loopStartID || report.Starts[0].Phase != phase {
+	if !report.Complete || len(report.Instances) != 1 ||
+		report.Instances[0].ID != loopInstanceID || report.Instances[0].Phase != phase {
 		t.Fatalf("complete report for phase %s: %+v", phase, report)
 	}
 }
@@ -209,18 +208,18 @@ func TestWorkerRecoversMarkerWithoutStart(t *testing.T) {
 
 		var record workerRecords
 
-		start := &record.Folder
-		start.Dir = filepath.Join(disk.dir, claim.StartID)
-		start.StartID, start.Reservation = claim.StartID, claim.Reservation
-		start.Claimed, start.Gone = true, true
-		start.Marker = rapid.Bool().Draw(run, "marker survived")
+		instance := &record.Folder
+		instance.Dir = filepath.Join(disk.dir, claim.InstanceID)
+		instance.InstanceID, instance.Reservation = claim.InstanceID, claim.Reservation
+		instance.Claimed, instance.Gone = true, true
+		instance.Marker = rapid.Bool().Draw(run, "marker survived")
 
 		want := workloads.NotStartedReason
-		if start.Marker {
+		if instance.Marker {
 			want = workloads.LostReason
 
 			if rapid.Bool().Draw(run, "stop was recorded") {
-				start.Cause = &workloads.Cause{
+				instance.Cause = &workloads.Cause{
 					Reason: workloads.StoppedReason,
 					At:     time.Now(),
 					Grace:  0,
@@ -231,11 +230,11 @@ func TestWorkerRecoversMarkerWithoutStart(t *testing.T) {
 		saveWorkerRecords(t, record)
 
 		loop := workerLoop(disk, server)
-		checkCompleteStart(t, workerReport(t, loop, claim), workloads.PhaseEnding)
+		checkCompleteInstance(t, workerReport(t, loop, claim), workloads.PhaseEnding)
 		workerPass(t, loop, &claim)
 
 		end := server.ended
-		if end.Run != claim.Run || end.CreationMarker != start.Marker || disk.boots != 0 {
+		if end.Run != claim.Run || end.CreationMarker != instance.Marker || disk.boots != 0 {
 			run.Fatalf("recovered end %+v after %d boots", end, disk.boots)
 		}
 
@@ -256,8 +255,8 @@ func TestWorkerHoldsBootUntilStopIsStored(t *testing.T) {
 
 	var record workerRecords
 
-	record.Folder.Dir = filepath.Join(dir, claim.StartID)
-	record.Folder.StartID, record.Folder.Reservation = claim.StartID, claim.Reservation
+	record.Folder.Dir = filepath.Join(dir, claim.InstanceID)
+	record.Folder.InstanceID, record.Folder.Reservation = claim.InstanceID, claim.Reservation
 	record.Folder.Claimed, record.Folder.Unbooted, record.Folder.Gone = true, true, true
 	record.Receipt.Command = []string{startCommand}
 
@@ -269,7 +268,7 @@ func TestWorkerHoldsBootUntilStopIsStored(t *testing.T) {
 	server.offer.Control = 18
 	server.offer.Stops = []workloads.Stop{
 		{
-			StartID:     claim.StartID,
+			InstanceID:  claim.InstanceID,
 			Reservation: claim.Reservation,
 			Number:      18,
 			Reason:      "",
@@ -317,8 +316,8 @@ func TestWorkerEnforcesDeadline(t *testing.T) {
 
 	var record workerRecords
 
-	record.Folder.Dir = filepath.Join(disk.dir, claim.StartID)
-	record.Folder.StartID, record.Folder.Reservation = claim.StartID, claim.Reservation
+	record.Folder.Dir = filepath.Join(disk.dir, claim.InstanceID)
+	record.Folder.InstanceID, record.Folder.Reservation = claim.InstanceID, claim.Reservation
 	record.Folder.Claimed, record.Folder.Held, record.Folder.Marker = true, true, true
 	record.Folder.Deadline = time.Now().Add(-time.Second)
 
@@ -424,7 +423,7 @@ func TestWorkerRefusesFailedPreparation(t *testing.T) {
 	}
 	claim := loopClaim()
 	server.offer.Reserved = []workloads.Offer{
-		{StartID: claim.StartID, Reservation: claim.Reservation, Number: 9},
+		{InstanceID: claim.InstanceID, Reservation: claim.Reservation, Number: 9},
 	}
 	server.offer.Control = 9
 	loop := workerLoop(disk, server)
@@ -433,7 +432,7 @@ func TestWorkerRefusesFailedPreparation(t *testing.T) {
 	workerPass(t, loop, &claim)
 
 	if server.refusal.Claim != claim || server.refusal.Reason != workloads.ImageReason ||
-		len(disk.Scan(t.Context()).Starts) != 0 || len(server.claims) != 0 {
+		len(disk.Scan(t.Context()).Instances) != 0 || len(server.claims) != 0 {
 		t.Fatalf("refusal %+v, claims %v", server.refusal, server.claims)
 	}
 }
@@ -453,7 +452,7 @@ func TestWorkerSaysWhyItRefusesAnImage(t *testing.T) {
 	}
 	claim := loopClaim()
 	server.offer.Reserved = []workloads.Offer{
-		{StartID: claim.StartID, Reservation: claim.Reservation, Number: 9},
+		{InstanceID: claim.InstanceID, Reservation: claim.Reservation, Number: 9},
 	}
 	server.offer.Control = 9
 	loop := workerLoop(disk, server)

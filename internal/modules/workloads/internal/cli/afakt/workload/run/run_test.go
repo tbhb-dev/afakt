@@ -22,7 +22,7 @@ import (
 
 const (
 	testWorkloadID = "workload_0123456789abcdefghjkmnpqrs"
-	testStartID    = "workload_start_0123456789abcdefghjkmnpqrs"
+	testInstanceID = "workload_instance_0123456789abcdefghjkmnpqrs"
 	testImage      = "example.test/agent@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	testProfile    = "claude-code:primary"
@@ -36,17 +36,17 @@ var (
 )
 
 type fakeServer struct {
-	createErr    error
-	createEmpty  bool
-	onCreate     func()
-	stdout       string
-	stderr       string
-	followErr    error
-	followOpen   bool
-	starts       []*workloads.WorkloadStart
-	startIdx     int
-	readStartErr error
-	stopErr      error
+	createErr       error
+	createEmpty     bool
+	onCreate        func()
+	stdout          string
+	stderr          string
+	followErr       error
+	followOpen      bool
+	instances       []*workloads.WorkloadInstance
+	instanceIdx     int
+	readInstanceErr error
+	stopErr         error
 
 	logCalls    int
 	stopCalls   int
@@ -70,17 +70,17 @@ func newFakeServer() *fakeServer {
 		stderr:      "",
 		followErr:   nil,
 		followOpen:  false,
-		starts: []*workloads.WorkloadStart{
-			endedStart(workloads.WorkloadStartOutcomeSucceeded, 0, ""),
+		instances: []*workloads.WorkloadInstance{
+			endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, 0, ""),
 		},
-		startIdx:     0,
-		readStartErr: nil,
-		stopErr:      nil,
-		logCalls:     0,
-		stopCalls:    0,
-		stopCtxLive:  false,
-		stoppedID:    "",
-		stoppedRun:   "",
+		instanceIdx:     0,
+		readInstanceErr: nil,
+		stopErr:         nil,
+		logCalls:        0,
+		stopCalls:       0,
+		stopCtxLive:     false,
+		stoppedID:       "",
+		stoppedRun:      "",
 		inputErr:     nil,
 		inputEmpty:   false,
 		input:        "",
@@ -89,25 +89,25 @@ func newFakeServer() *fakeServer {
 	}
 }
 
-func endedStart(
-	outcome workloads.WorkloadStartOutcome, exitCode int, reason string,
-) *workloads.WorkloadStart {
-	start := new(workloads.WorkloadStart)
-	start.Id = testStartID
-	start.WorkloadID = testWorkloadID
-	start.State = workloads.WorkloadStartStateEnded
-	start.Outcome = &outcome
+func endedInstance(
+	outcome workloads.WorkloadInstanceOutcome, exitCode int, reason string,
+) *workloads.WorkloadInstance {
+	instance := new(workloads.WorkloadInstance)
+	instance.Id = testInstanceID
+	instance.WorkloadID = testWorkloadID
+	instance.State = workloads.WorkloadInstanceStateEnded
+	instance.Outcome = &outcome
 
 	if exitCode >= 0 {
 		code := exitCode
-		start.ExitCode = &code
+		instance.ExitCode = &code
 	}
 
 	if reason != "" {
-		start.Reason = &reason
+		instance.Reason = &reason
 	}
 
-	return start
+	return instance
 }
 
 func (f *fakeServer) CreateWorkloadInputWithBodyWithResponse(
@@ -150,7 +150,7 @@ func (f *fakeServer) CreateWorkloadWithResponse(
 	if !f.createEmpty {
 		created := new(workloads.Workload)
 		created.Id = testWorkloadID
-		created.FirstStartID = testStartID
+		created.FirstInstanceID = testInstanceID
 		created.Spec = body
 		created.State = workloads.WorkloadStateWaiting
 		resp.JSON201 = created
@@ -160,46 +160,46 @@ func (f *fakeServer) CreateWorkloadWithResponse(
 }
 
 func (f *fakeServer) ReadWorkloadOutput(
-	context.Context, workloads.WorkloadID, workloads.StartID,
+	context.Context, workloads.WorkloadID, workloads.InstanceID,
 	workloads.ReadWorkloadOutputParamsStream, *workloads.ReadWorkloadOutputParams,
 	...workloads.RequestEditorFn,
 ) (*http.Response, error) {
 	return new(http.Response), nil
 }
 
-func (f *fakeServer) GetWorkloadStartWithResponse(
-	context.Context, workloads.WorkloadID, workloads.StartID, ...workloads.RequestEditorFn,
-) (*workloads.GetWorkloadStartResponse, error) {
-	if f.readStartErr != nil {
-		return nil, f.readStartErr
+func (f *fakeServer) GetWorkloadInstanceWithResponse(
+	context.Context, workloads.WorkloadID, workloads.InstanceID, ...workloads.RequestEditorFn,
+) (*workloads.GetWorkloadInstanceResponse, error) {
+	if f.readInstanceErr != nil {
+		return nil, f.readInstanceErr
 	}
 
-	next := f.starts[f.startIdx]
-	if f.startIdx+1 < len(f.starts) {
-		f.startIdx++
+	next := f.instances[f.instanceIdx]
+	if f.instanceIdx+1 < len(f.instances) {
+		f.instanceIdx++
 	}
 
-	resp := new(workloads.GetWorkloadStartResponse)
+	resp := new(workloads.GetWorkloadInstanceResponse)
 	resp.JSON200 = next
 
 	return resp, nil
 }
 
-func (f *fakeServer) StopWorkloadStartWithResponse(
-	ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
-	_ workloads.StopWorkloadStartJSONRequestBody, _ ...workloads.RequestEditorFn,
-) (*workloads.StopWorkloadStartResponse, error) {
+func (f *fakeServer) StopWorkloadInstanceWithResponse(
+	ctx context.Context, id workloads.WorkloadID, instance workloads.InstanceID,
+	_ workloads.StopWorkloadInstanceJSONRequestBody, _ ...workloads.RequestEditorFn,
+) (*workloads.StopWorkloadInstanceResponse, error) {
 	f.stopCalls++
 	f.stopCtxLive = ctx.Err() == nil
 	f.stoppedID = id
-	f.stoppedRun = start
+	f.stoppedRun = instance
 
 	if f.stopErr != nil {
 		return nil, f.stopErr
 	}
 
-	resp := new(workloads.StopWorkloadStartResponse)
-	resp.JSON200 = endedStart(workloads.WorkloadStartOutcomeStopped, -1, "StoppedByUser")
+	resp := new(workloads.StopWorkloadInstanceResponse)
+	resp.JSON200 = endedInstance(workloads.WorkloadInstanceOutcomeStopped, -1, "StoppedByUser")
 
 	return resp, nil
 }
@@ -211,8 +211,8 @@ func fakeOps(fake *fakeServer) run.Operations {
 		Create:       fakeCreate,
 		Screen:       func(out io.Writer) (io.Writer, func() error) { return out, func() error { return nil } },
 		Follow:       fakeFollow(fake),
-		ReadStart:    fakeReadStart,
-		StopStart:    fakeStopStart,
+		ReadInstance: fakeReadInstance,
+		StopInstance: fakeStopInstance,
 		PollInterval: time.Millisecond,
 	}
 }
@@ -284,10 +284,10 @@ func writeFakeStreams(fake *fakeServer, out, errOut io.Writer) error {
 	return nil
 }
 
-func fakeReadStart(
-	ctx context.Context, server run.Server, workloadID, startID string,
-) (*workloads.WorkloadStart, error) {
-	resp, err := server.GetWorkloadStartWithResponse(ctx, workloadID, startID)
+func fakeReadInstance(
+	ctx context.Context, server run.Server, workloadID, instanceID string,
+) (*workloads.WorkloadInstance, error) {
+	resp, err := server.GetWorkloadInstanceWithResponse(ctx, workloadID, instanceID)
 	if err != nil {
 		return nil, serverfailure.ServerError(err)
 	}
@@ -299,12 +299,12 @@ func fakeReadStart(
 	return resp.JSON200, nil
 }
 
-func fakeStopStart(
-	ctx context.Context, server run.Server, workloadID, startID string,
-) (*workloads.WorkloadStart, error) {
-	resp, err := server.StopWorkloadStartWithResponse(
-		ctx, workloadID, startID,
-		workloads.StopWorkloadStartJSONRequestBody{TerminationGrace: nil},
+func fakeStopInstance(
+	ctx context.Context, server run.Server, workloadID, instanceID string,
+) (*workloads.WorkloadInstance, error) {
+	resp, err := server.StopWorkloadInstanceWithResponse(
+		ctx, workloadID, instanceID,
+		workloads.StopWorkloadInstanceJSONRequestBody{TerminationGrace: nil},
 	)
 	if err != nil {
 		return nil, serverfailure.ServerError(err)
@@ -343,17 +343,17 @@ func TestRunSuccessStreamsAndWaitsForEnd(t *testing.T) {
 
 	var stdout, stderr, errs strings.Builder
 
-	claimed := new(workloads.WorkloadStart)
-	claimed.Id = testStartID
+	claimed := new(workloads.WorkloadInstance)
+	claimed.Id = testInstanceID
 	claimed.WorkloadID = testWorkloadID
-	claimed.State = workloads.WorkloadStartStateClaimed
+	claimed.State = workloads.WorkloadInstanceStateClaimed
 
 	fake := newFakeServer()
 	fake.stdout = "hello world\n"
 	fake.stderr = "note\n"
-	fake.starts = []*workloads.WorkloadStart{
+	fake.instances = []*workloads.WorkloadInstance{
 		claimed,
-		endedStart(workloads.WorkloadStartOutcomeSucceeded, 0, ""),
+		endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, 0, ""),
 	}
 
 	err := run.Run(t.Context(), fake, baseRequest(fake, &stdout, &stderr, &errs))
@@ -368,7 +368,7 @@ func TestRunSuccessStreamsAndWaitsForEnd(t *testing.T) {
 
 type outcomeCase struct {
 	name     string
-	start    *workloads.WorkloadStart
+	instance *workloads.WorkloadInstance
 	missing  bool
 	wantCode int
 	wantErr  string
@@ -378,28 +378,28 @@ func outcomeCases() []outcomeCase {
 	return []outcomeCase{
 		{
 			name:     "child exit 7",
-			start:    endedStart(workloads.WorkloadStartOutcomeFailed, 7, ""),
+			instance: endedInstance(workloads.WorkloadInstanceOutcomeFailed, 7, ""),
 			missing:  false,
 			wantCode: 7,
 			wantErr:  "",
 		},
 		{
 			name:     "child exit 137 with missing output",
-			start:    endedStart(workloads.WorkloadStartOutcomeFailed, 137, ""),
+			instance: endedInstance(workloads.WorkloadInstanceOutcomeFailed, 137, ""),
 			missing:  true,
 			wantCode: 137,
 			wantErr:  "error: output-missing: Some output from the workload was lost.\n",
 		},
 		{
 			name:     "child exit 0 with missing output",
-			start:    endedStart(workloads.WorkloadStartOutcomeSucceeded, 0, ""),
+			instance: endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, 0, ""),
 			missing:  true,
 			wantCode: 125,
 			wantErr:  "error: output-missing: Some output from the workload was lost.\n",
 		},
 		{
 			name:     "failed without exit code",
-			start:    endedStart(workloads.WorkloadStartOutcomeFailed, -1, "OutOfMemory"),
+			instance: endedInstance(workloads.WorkloadInstanceOutcomeFailed, -1, "OutOfMemory"),
 			missing:  false,
 			wantCode: 125,
 			wantErr:  "error: workload-failed: workload ended with outcome Failed (reason: OutOfMemory)\n",
@@ -419,7 +419,7 @@ func TestRunOutcomesAndExitCodes(t *testing.T) {
 			var stdout, stderr, errs strings.Builder
 
 			fake := newFakeServer()
-			fake.starts = []*workloads.WorkloadStart{test.start}
+			fake.instances = []*workloads.WorkloadInstance{test.instance}
 
 			if test.missing {
 				fake.followErr = errMissing
@@ -499,8 +499,8 @@ func TestRunStopOnInterruptWhileStreaming(t *testing.T) {
 	code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})
 
 	if code != 2 || fake.stopCalls != 1 || !fake.stopCtxLive ||
-		fake.stoppedID != testWorkloadID || fake.stoppedRun != testStartID {
-		t.Errorf("code %d, stops %d, live %t, id %q, start %q, errs %q",
+		fake.stoppedID != testWorkloadID || fake.stoppedRun != testInstanceID {
+		t.Errorf("code %d, stops %d, live %t, id %q, instance %q, errs %q",
 			code, fake.stopCalls, fake.stopCtxLive, fake.stoppedID, fake.stoppedRun, errs.String())
 	}
 }
@@ -609,13 +609,13 @@ func TestRunStopOnLostOutput(t *testing.T) {
 	}
 }
 
-func TestRunStopOnReadStartError(t *testing.T) {
+func TestRunStopOnReadInstanceError(t *testing.T) {
 	t.Parallel()
 
 	var stdout, stderr, errs strings.Builder
 
 	fake := newFakeServer()
-	fake.readStartErr = errStopFailed
+	fake.readInstanceErr = errStopFailed
 
 	err := run.Run(t.Context(), fake, baseRequest(fake, &stdout, &stderr, &errs))
 	code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})

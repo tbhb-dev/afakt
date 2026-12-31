@@ -42,7 +42,7 @@ type Deps struct {
 	DeploymentID func(context.Context) (string, error)
 	// Secrets gives out the tokens of workloads' credentials.
 	Secrets secrets.WorkloadGrants
-	// Content holds the bytes of the inputs and the output of starts.
+	// Content holds the bytes of the inputs and the output of instances.
 	Content ContentStore
 	// Project is the ID of the server's project.
 	Project string

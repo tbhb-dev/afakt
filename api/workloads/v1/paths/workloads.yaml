@@ -4,9 +4,9 @@
 ---
 post:
   operationId: createWorkload
-  summary: Create a workload and record its first start.
+  summary: Create a workload and record its first instance.
   description: >-
-    The server picks the worker that will run the start. When a workload fits a registered worker that is
+    The server picks the worker that will run the instance. When a workload fits a registered worker that is
     off, busy, or closed to new workloads, the server accepts it and the workload waits.
   requestBody:
     required: true
@@ -16,7 +16,7 @@ post:
         schema: {$ref: ../schemas/WorkloadSpec.yaml}
   responses:
     '201':
-      description: The workload and its first start are Waiting. The firstStartID identifies that start.
+      description: The workload and its first instance are Waiting. The firstInstanceID identifies that instance.
       headers:
         Location:
           description: The path of the new workload.
@@ -43,7 +43,7 @@ post:
         ContentNotAvailable: the server has no stored input with the ID, size and digest of stdinContent.
         ProfileNotReady: the profile is unavailable. NoWorkerFits: no registered worker can meet the workload's
         requirements after accounting for worker overhead. The problem says what is missing. The server
-        refuses the request without creating a workload or a start.
+        refuses the request without creating a workload or an instance.
     '500':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InternalError: the server failed, such as on a write to its database.'

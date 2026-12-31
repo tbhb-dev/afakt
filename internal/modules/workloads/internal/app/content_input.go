@@ -78,7 +78,7 @@ func readInput(size int64, digest string, body io.Reader) ([]byte, error) {
 	return data, nil
 }
 
-// ReadInput returns the input of a start for the worker that holds its claim,
+// ReadInput returns the input of an instance for the worker that holds its claim,
 // once the bytes in the store have the recorded size and digest. An input that's
 // gone or damaged is [workloads.ErrContentDamaged], never a shorter answer.
 func (s *ContentService) ReadInput(ctx context.Context, claim workloads.Claim) ([]byte, error) {
@@ -111,7 +111,7 @@ func (s *ContentService) ReadInput(ctx context.Context, claim workloads.Claim) (
 	return data, nil
 }
 
-// claimedInput returns the reference to the input of a start whose claim the
+// claimedInput returns the reference to the input of an instance whose claim the
 // sender holds.
 func (s *ContentService) claimedInput(
 	ctx context.Context, claim workloads.Claim,
@@ -121,7 +121,7 @@ func (s *ContentService) claimedInput(
 		return nil, err
 	}
 
-	if domain.Hold(domain.InputMessage, row.Start, row.Worker, claim) != domain.Holds {
+	if domain.Hold(domain.InputMessage, row.Instance, row.Worker, claim) != domain.Holds {
 		return nil, workloads.ErrClaimRefused
 	}
 

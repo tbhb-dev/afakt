@@ -127,13 +127,13 @@ func TestRunSaysWhyAWorkerRefused(t *testing.T) {
 	var stdout, stderr, errs strings.Builder
 
 	message := "the image's USER is \"redis\""
-	ended := endedStart(workloads.WorkloadStartOutcomeFailed, -1, "ImageInvalid")
-	ended.Refusal = &workloads.WorkloadStartRefusal{
+	ended := endedInstance(workloads.WorkloadInstanceOutcomeFailed, -1, "ImageInvalid")
+	ended.Refusal = &workloads.WorkloadInstanceRefusal{
 		WorkerName: "one", Reason: "ImageInvalid", Message: &message, Count: 0,
 	}
 
 	fake := newFakeServer()
-	fake.starts = []*workloads.WorkloadStart{ended}
+	fake.instances = []*workloads.WorkloadInstance{ended}
 
 	err := run.Run(t.Context(), fake, baseRequest(fake, &stdout, &stderr, &errs))
 	code := cli.Exit(err, &errs, cli.OutputMode{Format: "", Agent: false})

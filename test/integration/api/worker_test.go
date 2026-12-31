@@ -50,17 +50,17 @@ func (s *workerServer) answer(
 		switch req := request.(type) {
 		case workerhttp.ReportWorkerRequestObject:
 			return s.reportWorker(ctx, req)
-		case workerhttp.GetStartPreparationRequestObject:
+		case workerhttp.GetInstancePreparationRequestObject:
 			return s.getPreparation(req)
-		case workerhttp.ClaimStartRequestObject:
-			return s.claimStart(req)
-		case workerhttp.RefuseStartRequestObject:
-			return s.refuseStart(req)
-		case workerhttp.AppendStartOutputRequestObject:
+		case workerhttp.ClaimInstanceRequestObject:
+			return s.claimInstance(req)
+		case workerhttp.RefuseInstanceRequestObject:
+			return s.refuseInstance(req)
+		case workerhttp.AppendInstanceOutputRequestObject:
 			return s.appendOutput(req)
-		case workerhttp.ReportStartOutcomeRequestObject:
+		case workerhttp.ReportInstanceOutcomeRequestObject:
 			return s.reportOutcome(req)
-		case workerhttp.ConfirmStartEndRequestObject:
+		case workerhttp.ConfirmInstanceEndRequestObject:
 			return s.confirmEnd(req)
 		default:
 			return nil, errWrongRequest
@@ -90,9 +90,9 @@ func (s *workerServer) reportWorker(
 	}
 
 	control := 5
-	reservations := []worker.WorkerReservation{{Start: startID, Reservation: 2}}
+	reservations := []worker.WorkerReservation{{Instance: instanceID, Reservation: 2}}
 	stops := []worker.WorkerStop{{
-		Start:            startID,
+		Instance:         instanceID,
 		Reservation:      1,
 		Reason:           "UserRequest",
 		TerminationGrace: "10s",
@@ -108,33 +108,33 @@ func (s *workerServer) reportWorker(
 }
 
 func (s *workerServer) getPreparation(
-	req workerhttp.GetStartPreparationRequestObject,
+	req workerhttp.GetInstancePreparationRequestObject,
 ) (any, error) {
-	if req.Id != startID || req.Params.Id != testWorkerID || req.Params.Run != 3 ||
+	if req.Id != instanceID || req.Params.Id != testWorkerID || req.Params.Run != 3 ||
 		req.Params.Reservation != 2 {
 		return nil, errWrongRequest
 	}
 
-	return workerhttp.GetStartPreparation200JSONResponse{
+	return workerhttp.GetInstancePreparation200JSONResponse{
 		WorkloadID:  workloadID,
 		Image:       "example.test/tools:1",
 		ImageDigest: digest,
 		Resources:   workloads.WorkloadResources{Vcpus: 2, Memory: "4GiB"},
-		Disks: []worker.StartDisk{
-			{Name: worker.StartDiskNameWorkspace, Size: "32GiB"},
-			{Name: worker.StartDiskNameScratch, Size: "64GiB"},
+		Disks: []worker.InstanceDisk{
+			{Name: worker.InstanceDiskNameWorkspace, Size: "32GiB"},
+			{Name: worker.InstanceDiskNameScratch, Size: "64GiB"},
 		},
 	}, nil
 }
 
-func (s *workerServer) claimStart(req workerhttp.ClaimStartRequestObject) (any, error) {
-	if req.Id != startID || req.Body == nil || req.Body.Id != testWorkerID ||
+func (s *workerServer) claimInstance(req workerhttp.ClaimInstanceRequestObject) (any, error) {
+	if req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
 		req.Body.Run != 3 || req.Body.Reservation != 2 {
 		return nil, errWrongRequest
 	}
 
 	if s.refuseClaim {
-		var problem workerhttp.ClaimStart409ApplicationProblemPlusJSONResponse
+		var problem workerhttp.ClaimInstance409ApplicationProblemPlusJSONResponse
 
 		problem.Code = "ClaimNotAccepted"
 		problem.Status = http.StatusConflict
@@ -152,9 +152,9 @@ func (s *workerServer) claimStart(req workerhttp.ClaimStartRequestObject) (any, 
 
 	deadline := "2026-12-30T15:00:00Z"
 
-	return workerhttp.ClaimStart200JSONResponse{
+	return workerhttp.ClaimInstance200JSONResponse{
 		Ended: nil,
-		Receipt: &worker.StartClaimReceipt{
+		Receipt: &worker.InstanceClaimReceipt{
 			StdinContent: nil,
 
 			Control:    6,
@@ -169,18 +169,18 @@ func (s *workerServer) claimStart(req workerhttp.ClaimStartRequestObject) (any, 
 	}, nil
 }
 
-func (s *workerServer) refuseStart(req workerhttp.RefuseStartRequestObject) (any, error) {
-	if req.Id != startID || req.Body == nil || req.Body.Id != testWorkerID ||
+func (s *workerServer) refuseInstance(req workerhttp.RefuseInstanceRequestObject) (any, error) {
+	if req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
 		req.Body.Reason != "DiskFull" {
 		return nil, errWrongRequest
 	}
 
-	return workerhttp.RefuseStart200JSONResponse{}, nil
+	return workerhttp.RefuseInstance200JSONResponse{}, nil
 }
 
-func (s *workerServer) appendOutput(req workerhttp.AppendStartOutputRequestObject) (any, error) {
-	if req.Id != startID || req.Params.Id != testWorkerID ||
-		req.Params.Stream != worker.AppendStartOutputParamsStreamStdout ||
+func (s *workerServer) appendOutput(req workerhttp.AppendInstanceOutputRequestObject) (any, error) {
+	if req.Id != instanceID || req.Params.Id != testWorkerID ||
+		req.Params.Stream != worker.AppendInstanceOutputParamsStreamStdout ||
 		req.Params.Digest != digest {
 		return nil, errWrongRequest
 	}
@@ -203,28 +203,30 @@ func (s *workerServer) appendOutput(req workerhttp.AppendStartOutputRequestObjec
 
 	next := req.Params.Offset + len(head) + len(rest)
 
-	return workerhttp.AppendStartOutput200JSONResponse{
+	return workerhttp.AppendInstanceOutput200JSONResponse{
 		NextOffset: next,
 		Stop:       false,
 	}, nil
 }
 
-func (s *workerServer) reportOutcome(req workerhttp.ReportStartOutcomeRequestObject) (any, error) {
-	if req.Id != startID || req.Body == nil || req.Body.Id != testWorkerID ||
+func (s *workerServer) reportOutcome(
+	req workerhttp.ReportInstanceOutcomeRequestObject,
+) (any, error) {
+	if req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
 		req.Body.Result.ExitCode == nil || *req.Body.Result.ExitCode != 0 {
 		return nil, errWrongRequest
 	}
 
-	return workerhttp.ReportStartOutcome200JSONResponse{}, nil
+	return workerhttp.ReportInstanceOutcome200JSONResponse{}, nil
 }
 
-func (s *workerServer) confirmEnd(req workerhttp.ConfirmStartEndRequestObject) (any, error) {
-	if req.Id != startID || req.Body == nil || req.Body.Id != testWorkerID ||
+func (s *workerServer) confirmEnd(req workerhttp.ConfirmInstanceEndRequestObject) (any, error) {
+	if req.Id != instanceID || req.Body == nil || req.Body.Id != testWorkerID ||
 		!req.Body.CreationMarker {
 		return nil, errWrongRequest
 	}
 
-	return workerhttp.ConfirmStartEnd200JSONResponse{}, nil
+	return workerhttp.ConfirmInstanceEnd200JSONResponse{}, nil
 }
 
 func workerClient(
@@ -276,7 +278,7 @@ func workerClient(
 }
 
 func sampleReport() worker.WorkerReport {
-	phase := worker.WorkerReportStartPhasePreparing
+	phase := worker.WorkerReportInstancePhasePreparing
 
 	return worker.WorkerReport{
 		Id:       testWorkerID,
@@ -299,8 +301,8 @@ func sampleReport() worker.WorkerReport {
 			Status: worker.WorkerReportConditionStatusTrue,
 			Reason: "",
 		}},
-		Starts: &[]worker.WorkerReportStart{{
-			Id:          startID,
+		Instances: &[]worker.WorkerReportInstance{{
+			Id:          instanceID,
 			Reservation: 2,
 			Phase:       phase,
 			Progress:    nil,
@@ -387,15 +389,15 @@ func checkWorkerPreparation(t *testing.T, client *worker.ClientWithResponses) {
 	t.Helper()
 
 	ctx := t.Context()
-	prep, err := client.GetStartPreparationWithResponse(
+	prep, err := client.GetInstancePreparationWithResponse(
 		ctx,
-		startID,
-		&worker.GetStartPreparationParams{Id: testWorkerID, Run: 3, Reservation: 2},
+		instanceID,
+		&worker.GetInstancePreparationParams{Id: testWorkerID, Run: 3, Reservation: 2},
 	)
 
 	if err != nil || prep == nil || prep.JSON200 == nil || prep.JSON200.WorkloadID != workloadID ||
 		prep.JSON200.Resources.Vcpus != 2 || len(prep.JSON200.Disks) != 2 ||
-		prep.JSON200.Disks[0].Name != worker.StartDiskNameWorkspace {
+		prep.JSON200.Disks[0].Name != worker.InstanceDiskNameWorkspace {
 		t.Fatalf("preparation: resp=%v err=%v", prep, err)
 	}
 }
@@ -408,12 +410,12 @@ func checkWorkerClaims(
 	t.Helper()
 
 	ctx := t.Context()
-	req := worker.StartClaimRequest{Id: testWorkerID, Run: 3, Reservation: 2}
+	req := worker.InstanceClaimRequest{Id: testWorkerID, Run: 3, Reservation: 2}
 
 	checkClaimWithProfile(t, client, req)
 
 	handlers.omitProfile = true
-	withoutProfile, err := client.ClaimStartWithResponse(ctx, startID, req)
+	withoutProfile, err := client.ClaimInstanceWithResponse(ctx, instanceID, req)
 
 	if err != nil || withoutProfile == nil || withoutProfile.JSON200 == nil ||
 		withoutProfile.JSON200.Receipt == nil || withoutProfile.JSON200.Receipt.LlmProfile != nil {
@@ -421,7 +423,7 @@ func checkWorkerClaims(
 	}
 
 	handlers.refuseClaim = true
-	_, err = client.ClaimStartWithResponse(ctx, startID, req)
+	_, err = client.ClaimInstanceWithResponse(ctx, instanceID, req)
 
 	refused, ok := errors.AsType[*sdk.Error](err)
 	if !ok || refused.Status != http.StatusConflict || refused.Problem.Code != "ClaimNotAccepted" {
@@ -432,11 +434,11 @@ func checkWorkerClaims(
 func checkClaimWithProfile(
 	t *testing.T,
 	client *worker.ClientWithResponses,
-	req worker.StartClaimRequest,
+	req worker.InstanceClaimRequest,
 ) {
 	t.Helper()
 
-	claimed, err := client.ClaimStartWithResponse(t.Context(), startID, req)
+	claimed, err := client.ClaimInstanceWithResponse(t.Context(), instanceID, req)
 	if err != nil || claimed == nil || claimed.JSON200 == nil || claimed.JSON200.Receipt == nil ||
 		!slices.Equal(claimed.JSON200.Receipt.Command, []string{"make", "test"}) ||
 		claimed.JSON200.Receipt.LlmProfile == nil ||
@@ -455,7 +457,7 @@ func checkWorkerLifecycle(
 	ctx := t.Context()
 	handlers.refuseClaim = false
 
-	refusalResp, err := client.RefuseStartWithResponse(ctx, startID, worker.StartRefusal{
+	refusalResp, err := client.RefuseInstanceWithResponse(ctx, instanceID, worker.InstanceRefusal{
 		Id:          testWorkerID,
 		Run:         3,
 		Reservation: 2,
@@ -463,23 +465,23 @@ func checkWorkerLifecycle(
 		Message:     nil,
 	})
 	if err != nil || refusalResp == nil || refusalResp.JSON200 == nil {
-		t.Fatalf("refuse start: resp=%v err=%v", refusalResp, err)
+		t.Fatalf("refuse instance: resp=%v err=%v", refusalResp, err)
 	}
 
 	exitCode := 0
-	result := worker.StartResult{
+	result := worker.InstanceResult{
 		ExitCode:   &exitCode,
 		Reason:     nil,
 		StartedAt:  nil,
 		FinishedAt: nil,
-		Stdout:     worker.StartStreamResult{Size: 6, Missing: false},
-		Stderr:     worker.StartStreamResult{Size: 0, Missing: false},
+		Stdout:     worker.InstanceStreamResult{Size: 6, Missing: false},
+		Stderr:     worker.InstanceStreamResult{Size: 0, Missing: false},
 	}
 
-	outcomeResp, err := client.ReportStartOutcomeWithResponse(
+	outcomeResp, err := client.ReportInstanceOutcomeWithResponse(
 		ctx,
-		startID,
-		worker.StartOutcomeReport{
+		instanceID,
+		worker.InstanceOutcomeReport{
 			Id:          testWorkerID,
 			Run:         3,
 			Reservation: 2,
@@ -490,7 +492,7 @@ func checkWorkerLifecycle(
 		t.Fatalf("report outcome: resp=%v err=%v", outcomeResp, err)
 	}
 
-	endResp, err := client.ConfirmStartEndWithResponse(ctx, startID, worker.StartEndReport{
+	endResp, err := client.ConfirmInstanceEndWithResponse(ctx, instanceID, worker.InstanceEndReport{
 		Id:             testWorkerID,
 		Run:            3,
 		Reservation:    2,
@@ -531,14 +533,14 @@ func TestWorkerOutputStream(t *testing.T) {
 		}
 	}()
 
-	first, err := client.AppendStartOutputWithBodyWithResponse(
+	first, err := client.AppendInstanceOutputWithBodyWithResponse(
 		ctx,
-		startID,
-		&worker.AppendStartOutputParams{
+		instanceID,
+		&worker.AppendInstanceOutputParams{
 			Id:          testWorkerID,
 			Run:         3,
 			Reservation: 2,
-			Stream:      worker.AppendStartOutputParamsStreamStdout,
+			Stream:      worker.AppendInstanceOutputParamsStreamStdout,
 			Offset:      0,
 			Digest:      digest,
 		},

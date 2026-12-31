@@ -12,7 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// claimedWithInput is a loop whose worker has claimed a start with this input,
+// claimedWithInput is a loop whose worker has claimed an instance with this input,
 // which the server still has to send.
 func claimedWithInput(
 	t *testing.T, input string,
@@ -23,7 +23,7 @@ func claimedWithInput(
 	server, disk := new(workerServer), new(workerDisk)
 	server.dir, disk.dir = dir, dir
 	server.offer.Reserved = []workloads.Offer{
-		{StartID: loopStartID, Reservation: 7, Number: 12},
+		{InstanceID: loopInstanceID, Reservation: 7, Number: 12},
 	}
 	server.offer.Control = 12
 	server.receipt.Command = []string{"sha256sum"}
@@ -49,7 +49,7 @@ func claimedWithInput(
 func stored(t *testing.T, disk *workerDisk) workerRecords {
 	t.Helper()
 
-	record, err := readWorkerRecords(filepath.Join(disk.dir, loopStartID))
+	record, err := readWorkerRecords(filepath.Join(disk.dir, loopInstanceID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestWorkerBootsOnlyWithTheWholeInput(t *testing.T) {
 	}
 }
 
-func TestWorkerEndsAStartWhoseInputItCannotReadWhole(t *testing.T) {
+func TestWorkerEndsAnInstanceWhoseInputItCannotReadWhole(t *testing.T) {
 	t.Parallel()
 
 	for name, answer := range map[string]struct {
@@ -143,7 +143,7 @@ func TestWorkerDeletesTheInputOnceTheMachineIsGone(t *testing.T) {
 		t.Fatalf("while the machine runs: %d boots, %+v", disk.boots, record.Folder)
 	}
 
-	// The server has had the end. The fixture writes one file for each start, so
+	// The server has had the end. The fixture writes one file for each instance, so
 	// nothing else may write it during the pass.
 	record := stored(t, disk)
 	record.Folder.Held, record.Folder.Gone, record.Folder.Answer = false, true, "ended"

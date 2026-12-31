@@ -110,7 +110,7 @@ func sample(identifier, name string) workloads.Report {
 		},
 		OverheadMemoryBytes: overhead,
 		NotReadyReason:      "NoHypervisor",
-		Starts:              nil,
+		Instances:           nil,
 		Complete:            false,
 		Control:             nil,
 	}

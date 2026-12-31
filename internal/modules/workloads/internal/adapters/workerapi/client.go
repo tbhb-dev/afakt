@@ -77,8 +77,8 @@ func readProblem[T any](reply response[T]) *worker.Problem {
 	case http.StatusBadRequest:
 		return reply.GetApplicationproblemJSON400()
 	case http.StatusNotFound:
-		if start, ok := reply.(interface{ GetApplicationproblemJSON404() *worker.Problem }); ok {
-			return start.GetApplicationproblemJSON404()
+		if instance, ok := reply.(interface{ GetApplicationproblemJSON404() *worker.Problem }); ok {
+			return instance.GetApplicationproblemJSON404()
 		}
 	case http.StatusConflict:
 		return reply.GetApplicationproblemJSON409()

@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	failedLogs = 5 // How many logs of failed starts stay.
+	failedLogs = 5 // How many logs of failed instances stay.
 	failedEnd  = ".failed.log"
 
 	modelLogEnd = ".model.log"
@@ -275,7 +275,7 @@ func supervisorEnv() []string {
 	return []string{"HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR")}
 }
 
-// failedLog is where the log of a failed start stays. Listings read only folders,
+// failedLog is where the log of a failed instance stays. Listings read only folders,
 // and a deletion takes only the workload's own log, so both leave this file alone.
 func (p Provider) failedLog(dir string) string {
 	return filepath.Join(cmp.Or(p.Logs, p.State), filepath.Base(dir)+failedEnd)
@@ -372,7 +372,7 @@ func oldModelLogs(folder, workloadsDir *os.Root, limit int64) ([]fs.FileInfo, er
 	return nil, nil
 }
 
-// failed adds to why a start failed where the log is and which files stayed.
+// failed adds to why an instance failed where the log is and which files stayed.
 // Call it only once the supervisor has ended, or if none has started.
 func (handle *guest) failed(err error) error {
 	err = cmp.Or(handle.failure, err)
@@ -389,7 +389,7 @@ func (handle *guest) failed(err error) error {
 	return err
 }
 
-// keepLog writes the log of a failed start to path, and deletes the oldest ones
+// keepLog writes the log of a failed instance to path, and deletes the oldest ones
 // beside it.
 func keepLog(path string, log []byte) error {
 	err := os.WriteFile(path, log, privateFile)
@@ -398,7 +398,7 @@ func keepLog(path string, log []byte) error {
 	}
 
 	folder := filepath.Dir(path)
-	kept, _ := os.ReadDir(folder) // Without a list, the next failed start cleans up.
+	kept, _ := os.ReadDir(folder) // Without a list, the next failed instance cleans up.
 
 	kept = slices.DeleteFunc(kept, func(entry os.DirEntry) bool {
 		return !strings.HasSuffix(entry.Name(), failedEnd)
@@ -412,7 +412,7 @@ func keepLog(path string, log []byte) error {
 	return nil
 }
 
-// written is the zero time for a file that another failed start just deleted.
+// written is the zero time for a file that another failed instance just deleted.
 func written(entry os.DirEntry) time.Time {
 	info, err := entry.Info()
 	if err != nil {

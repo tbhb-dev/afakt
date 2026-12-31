@@ -14,7 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
-// Lock order: the start, then its stream, then the content. A transaction that
+// Lock order: the instance, then its stream, then the content. A transaction that
 // takes several of these rows takes them in this order.
 
 // contentPage is how many records one read of the sweep returns.
@@ -44,22 +44,22 @@ func (s *Store) DeploymentID(ctx context.Context) (string, error) {
 
 // BeginContent records content that's about to be written.
 func (s *Store) BeginContent(ctx context.Context, content workloads.Content) error {
-	const insert = `INSERT INTO workload_content (id, project_id, object_name, start_id,
+	const insert = `INSERT INTO workload_content (id, project_id, object_name, instance_id,
 		stream, size, digest, state, created_at, write_until)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, 'writing', $8, $9)`
 
 	key, keyErr := s.db.ID("workload_content", content.ID)
 	project, projectErr := s.db.ID("project", content.ProjectID)
 
-	start, startErr := s.db.OptionalID("workload_start", content.StartID)
+	instance, instanceErr := s.db.OptionalID("workload_instance", content.InstanceID)
 
-	err := errors.Join(keyErr, projectErr, startErr)
+	err := errors.Join(keyErr, projectErr, instanceErr)
 	if err != nil {
 		return err
 	}
 
 	err = s.exec(ctx, insert, key, project, content.ObjectName,
-		start, database.Optional(string(content.Stream)), content.Size, content.Digest,
+		instance, database.Optional(string(content.Stream)), content.Size, content.Digest,
 		s.db.TimeValue(content.CreatedAt), s.db.TimeValue(content.WriteUntil))
 	if err != nil {
 		return fmt.Errorf("record content: %w", err)
@@ -105,7 +105,7 @@ func (s *Store) DiscardContent(ctx context.Context, id string, now time.Time) er
 // [workloads.ErrContentDamaged] without one.
 func (s *Store) StoredInput(ctx context.Context, contentID string) (workloads.Content, error) {
 	const query = `SELECT object_name, object_nuid, size, digest FROM workload_content
-		WHERE id=$1 AND state='available' AND start_id IS NULL`
+		WHERE id=$1 AND state='available' AND instance_id IS NULL`
 
 	var content workloads.Content
 
