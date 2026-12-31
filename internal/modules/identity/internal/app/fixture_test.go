@@ -81,6 +81,10 @@ func (k *keys) DeleteServerKey(
 	return k.Delete(ctx, name)
 }
 
+func (k *keys) ListServerKeys(ctx context.Context) ([]string, error) {
+	return k.List(ctx, "")
+}
+
 // value is what the store has under the authority's name.
 func (k *keys) value(t *testing.T) []byte {
 	t.Helper()
