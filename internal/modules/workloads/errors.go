@@ -202,7 +202,8 @@ var (
 	// ErrRunSuperseded means that a newer run of this worker has reported.
 	ErrRunSuperseded = errors.New("a newer run of the worker has reported")
 	// ErrInstanceEnded means that an instance that this worker had claimed has
-	// ended, so the worker has to end its machine.
+	// ended, so the worker has to end its machine. It's also the cause of a
+	// request's context that ended with its instance.
 	ErrInstanceEnded = errors.New("the instance has ended")
 	// ErrInstanceNotCurrent means that a workload and a number name no instance
 	// whose tokens still count.

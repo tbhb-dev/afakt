@@ -49,7 +49,9 @@ type InstanceRows interface {
 	// [workloads.ErrWorkloadNotFound].
 	LockInstance(ctx context.Context, instanceID string) (domain.InstanceRecord, error)
 	// SaveInstance writes a locked instance with its output streams, and raises its
-	// revision. It creates the record of a stream that has none.
+	// revision. It creates the record of a stream that has none. It's the one call
+	// that writes an end, and after the commit the store cuts the open requests of
+	// an instance that it saved as ended, with [InstanceRequests].
 	SaveInstance(ctx context.Context, instance domain.InstanceRecord) error
 	// SaveWorkload writes a locked workload, and raises its revision.
 	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error

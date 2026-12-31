@@ -41,6 +41,9 @@ var (
 	ErrSecretStoreUnanswered = errors.New("secret store didn't answer in time")
 	// ErrSecretTooLarge means that the value is larger than the store allows.
 	ErrSecretTooLarge = errors.New("secret too large")
+	// ErrSignInTooLarge means that the store can't hold a sign-in of the type, so
+	// nobody should sign in for it.
+	ErrSignInTooLarge = fmt.Errorf("%w: the store can't hold this sign-in", ErrSecretTooLarge)
 	// ErrPostgres means that the server uses PostgreSQL with the system's store of secrets,
 	// so it can't create any.
 	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", ErrSecretStoreUnavailable)
