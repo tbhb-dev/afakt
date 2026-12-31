@@ -64,17 +64,22 @@ func found(credentials []workloads.Credential) GetInstanceCredentials200JSONResp
 // claimOf reads the claim that a request names.
 func claimOf(request GetInstanceCredentialsRequestObject) (workloads.Claim, bool) {
 	params := request.Params
-	instance, instanceErr := typeid.Parse("workload_instance", request.Id)
-	worker, workerErr := typeid.Parse("worker", params.Id)
+
+	return claimNamed(request.Id, params.Id, params.Run, params.Reservation)
+}
+
+// claimNamed reads a claim from its parts, each in the API's form.
+func claimNamed(instanceID, workerID string, run, reservation int) (workloads.Claim, bool) {
+	instance, instanceErr := typeid.Parse("workload_instance", instanceID)
+	worker, workerErr := typeid.Parse("worker", workerID)
 
 	claim := workloads.Claim{
-		InstanceID: instance, WorkerID: worker,
-		Run: int64(params.Run), Reservation: int64(params.Reservation),
+		InstanceID: instance, WorkerID: worker, Run: int64(run), Reservation: int64(reservation),
 	}
 
 	// The API wants the prefix, which Parse doesn't.
 	return claim, instanceErr == nil && workerErr == nil &&
-		instance == request.Id && worker == params.Id &&
+		instance == instanceID && worker == workerID &&
 		claim.Run >= 1 && claim.Run <= maxNumber &&
 		claim.Reservation >= 1 && claim.Reservation <= maxNumber
 }

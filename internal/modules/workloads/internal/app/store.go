@@ -75,6 +75,9 @@ type ClaimStore interface {
 	ReadPreparation(ctx context.Context, claim workloads.Claim) (PreparationRow, error)
 	// ReadCredentials takes one snapshot of the instance, its spec and the sender.
 	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+	// SaveWorkspace writes what the workspace of a locked workload started with,
+	// and raises the workload's revision.
+	SaveWorkspace(ctx context.Context, workloadID string, status workloads.WorkspaceStatus) error
 	// ReadCurrentInstance reads, without a lock, the instance with this number if
 	// it's the workload's newest, it hasn't ended, and a worker that nobody has
 	// removed has claimed it. It fails with [workloads.ErrInstanceNotCurrent].

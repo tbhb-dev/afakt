@@ -160,6 +160,12 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, instance.Receipt)
+
+	// An empty workspace takes no call, so an image without it boots too.
+	if len(fixture.guest.hydrated) != 0 {
+		t.Error("the guest was asked to hydrate an empty workspace")
+	}
+
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -307,6 +313,7 @@ type world struct {
 	guest      *testGuest
 	host       guestclient.Identity
 	peer       guestapi.Identity
+	recorded   chan string // the bodies of the records of a workspace
 }
 
 func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
@@ -344,9 +351,13 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 			input:       new(testInput),
 			connections: make(chan *testConnection),
 			accepted:    make(chan *testConnection, 1),
+			workspace:   workloads.WorkspaceStatus{Commit: "", Branch: ""},
+			refusal:     nil,
+			hydrated:    make(chan workloads.GuestHydration, 1),
 		},
-		host: guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
-		peer: guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
+		recorded: make(chan string, 1),
+		host:     guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
+		peer:     guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
 	}
 }
 
@@ -395,6 +406,7 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
+			Workspace:  nil,
 
 			StdinContent: nil,
 		},
@@ -441,6 +453,8 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 		switch request.URL.Path {
 		case "/v1/workload-instances/instance-1/credentials":
 			refuseOrSendCredentials(writer, request, status)
+		case "/v1/workload-instances/instance-1/workspace":
+			fixture.takeRecord(writer, request)
 		case "/v1/llm/requests":
 			answerModel(writer, request)
 		default:
@@ -574,25 +588,6 @@ func verifyTrust(t *testing.T, create workloads.GuestContainer) {
 	if leaks(fmt.Append(nil, create)) {
 		t.Fatal("the guest's container definition exposed a token")
 	}
-}
-
-type testGuest struct {
-	guestapi.Operations
-
-	created     chan workloads.GuestContainer
-	exited      chan struct{}
-	output      *testOutput
-	input       *testInput
-	connections chan *testConnection
-	accepted    chan *testConnection
-}
-
-func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
-	var process testProcess
-
-	process.exited, process.input = g.exited, g.input
-
-	return workloads.GuestTask{Process: process, Output: g.output}, nil
 }
 
 func (g *testGuest) Hello(context.Context) error               { return nil }

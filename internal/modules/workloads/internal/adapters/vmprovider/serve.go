@@ -326,6 +326,8 @@ func (plan boot) runGuest(
 
 	guest, err := superviseFn(ctx, bootCfg)
 	if err != nil {
+		err = errors.Join(err, plan.records.refused(err))
+
 		ended, _ := awaitEnd(ctx, machine.Exited(), powerLimit)
 		if ended.Reason != workloads.VMFailed {
 			// A guest powers itself off after its session, so that's no reason.

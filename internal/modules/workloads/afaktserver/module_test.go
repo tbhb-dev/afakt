@@ -270,6 +270,7 @@ func spec() workloads.WorkloadSpec {
 			Name:                      "forge",
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "demo"},
 		}}),
+		Workspace: nil,
 	}
 }
 

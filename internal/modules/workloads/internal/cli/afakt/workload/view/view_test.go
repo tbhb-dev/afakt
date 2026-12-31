@@ -136,6 +136,7 @@ func sampleFake() *fakeServer {
 		Containers:  []workloads.WorkloadContainer{*container},
 		LlmProfile:  &profile,
 		Credentials: &creds,
+		Workspace:   nil,
 	}
 
 	instance := new(workloads.WorkloadInstance)
