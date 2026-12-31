@@ -3,7 +3,10 @@
 
 package identity
 
-import "crypto/x509"
+import (
+	"crypto/x509"
+	"time"
+)
 
 // Authority is what the database keeps of the server's authority. Its key is in the secret
 // store.
@@ -18,4 +21,12 @@ type Bundle struct {
 	TrustDomain string
 	Authorities []*x509.Certificate
 	Sequence    uint64
+}
+
+// TokenKey is what the database keeps of a key that signs tokens. Its private key is in
+// the secret store.
+type TokenKey struct {
+	ID        string
+	PublicKey []byte // PKIX, DER.
+	MadeAt    time.Time
 }

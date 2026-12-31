@@ -20,7 +20,7 @@ import (
 // an error of [domain.ChangeLabels].
 func (d *Directory) Label(
 	ctx context.Context, ref, identifier string, revision uint64, changes []workloads.LabelChange,
-) (Worker, error) {
+) (workloads.Worker, error) {
 	current, err := d.seen(ctx, ref, identifier, revision)
 
 	var labels map[string]string
@@ -34,10 +34,10 @@ func (d *Directory) Label(
 	}
 
 	if err != nil {
-		return Worker{}, fmt.Errorf("label worker: %w", err)
+		return workloads.Worker{}, fmt.Errorf("label worker: %w", err)
 	}
 
-	return Worker{
+	return workloads.Worker{
 		WorkerRecord: current,
 		Ready:        current.ConditionAt(time.Now(), d.version),
 		Held:         workloads.Held{Workloads: nil, Total: 0},
@@ -50,7 +50,7 @@ func (d *Directory) Label(
 // revision. It fails like Remove.
 func (d *Directory) Cordon(
 	ctx context.Context, ref, identifier string, revision uint64, unschedulable bool,
-) (Worker, error) {
+) (workloads.Worker, error) {
 	current, err := d.seen(ctx, ref, identifier, revision)
 	if err == nil && current.Unschedulable != unschedulable {
 		current, err = d.registry.SetWorkerUnschedulable(ctx, identifier, revision, unschedulable)
@@ -58,10 +58,10 @@ func (d *Directory) Cordon(
 	}
 
 	if err != nil {
-		return Worker{}, fmt.Errorf("cordon worker: %w", err)
+		return workloads.Worker{}, fmt.Errorf("cordon worker: %w", err)
 	}
 
-	return Worker{
+	return workloads.Worker{
 		WorkerRecord: current,
 		Ready:        current.ConditionAt(time.Now(), d.version),
 		Held:         workloads.Held{Workloads: nil, Total: 0},

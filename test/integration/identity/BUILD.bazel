@@ -18,5 +18,6 @@ go_test(
         "//internal/platform/database/sqlite",
         "//internal/platform/ownership",
         "//internal/platform/testutil/sqlitetest",
+        "//vendor/github.com/go-jose/go-jose/v4:go-jose",
     ],
 )

@@ -129,6 +129,11 @@ func TestSignInsLinkStays(t *testing.T) {
 		os.Symlink(target, filepath.Join(store, signIns)),
 	))
 
+	before, beforeErr := os.Stat(target) // Windows has no mode 0750.
+	if beforeErr != nil {
+		t.Fatal(beforeErr)
+	}
+
 	var logs bytes.Buffer
 
 	log := slog.New(slog.NewTextHandler(&logs, nil))
@@ -142,7 +147,8 @@ func TestSignInsLinkStays(t *testing.T) {
 	_, fileErr := os.Stat(file)
 
 	info, err := os.Stat(target)
-	if err != nil || info.Mode().Perm() != 0o750 || errors.Join(folderErr, fileErr) != nil ||
+	if err != nil || before == nil || info.Mode() != before.Mode() ||
+		errors.Join(folderErr, fileErr) != nil ||
 		!strings.Contains(logs.String(), "isn't a folder") ||
 		!strings.Contains(logs.String(), "hold a token") {
 		t.Errorf("%v, log %s", errors.Join(err, folderErr, fileErr), &logs)

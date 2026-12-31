@@ -146,7 +146,7 @@ fi
 # "concurrent map iteration and map write", or "concurrent map writes": while
 # one goroutine checks a package from source, another reads or iterates a scope
 # that it still writes. Fewer threads make that rarer but don't rule it out, so
-# the script runs it once more after that crash. Go's race detector reported
+# the script starts it again after that crash. Go's race detector reported
 # nothing over all of afakt's packages with 16 threads and version 2.16.0.
 export GOMAXPROCS=$threads
 
@@ -161,6 +161,10 @@ fi
 # The limits on findings would count for all packages together, and hide some.
 lint() {
   status=0
+  # Nothing from an earlier try stays. What a crashed one saved in the caches
+  # can make the next one see one type as two.
+  find "$tmp" -mindepth 1 -maxdepth 1 ! -name ws ! -name driver_config ! -name others -exec rm -rf {} +
+  mkdir -p "$HOME"
   (
     cd "$moddir"
     "$root/$golangci_lint" run \
@@ -175,12 +179,15 @@ lint() {
 }
 
 lint
-# 0 and 1 are a finished run, whatever the log says.
-if ((status > 1)) && grep -qxE 'fatal error: concurrent map ((read|iteration) and map write|writes)' "$tmp/log"; then
-  echo "golangci_lint.sh: golangci-lint crashed on a concurrent map access, running it once more" >&2
-  rm -f "$tmp/issues.json"
+# Three tries at most, and more than one only after the known crash.
+for try in 2 3; do
+  # 0 and 1 are a finished run, whatever the log says.
+  if ((status <= 1)) || ! grep -qxE 'fatal error: concurrent map ((read|iteration) and map write|writes)' "$tmp/log"; then
+    break
+  fi
+  echo "golangci_lint.sh: golangci-lint crashed on a concurrent map access, starting try $try of 3" >&2
   lint
-fi
+done
 
 "$root/$report" \
   -in "$tmp/issues.json" \

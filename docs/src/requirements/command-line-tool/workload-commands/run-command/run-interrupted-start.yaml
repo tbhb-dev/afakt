@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person interrupts `run` with Ctrl-C, or ends it with a `SIGTERM`, before the command has started
   system: run command
-  shall: delete the new workload and its files
+  shall: delete the new workload and its files, except that a second Ctrl-C can end the wait first, and `run` then says that the workload may still exist
 x-afakt-reason: The command hasn't done anything yet, so the workload would only take up space until somebody deletes it.
 x-afakt-relations:
   derived-from:
