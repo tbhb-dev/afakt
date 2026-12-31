@@ -24,6 +24,7 @@ import (
 	console "github.com/charmbracelet/x/windows"
 
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	terminaldriver "go.tbhb.dev/afakt/internal/platform/osdrivers/terminal"
 )
 
 const (
@@ -99,6 +100,8 @@ func usePrompts(t *testing.T) {
 
 	screen.secrets(t)
 	screen.confirmations(t)
+	screen.typedAhead(t)
+	screen.opened(t)
 	screen.whileWorking(t)
 	screen.afterPanic(t)
 	screen.refusals(t)
@@ -315,6 +318,45 @@ func (v *visit) end(t *testing.T, name, shown string) error {
 	return err
 }
 
+// opened asks a question at the console that the program opens by itself, as a command does
+// whose standard input has something else. Only y answers it with yes.
+func (c *winConsole) opened(t *testing.T) {
+	t.Helper()
+
+	// The test's own streams are pipes. Open wants one that's a console, as standard error
+	// is for a command with its string in a pipe.
+	stderr := os.Stderr
+	os.Stderr = c.output
+	keyboard, output, err := terminaldriver.Open()
+	os.Stderr = stderr
+
+	check(t, err)
+
+	defer func() { _, _ = keyboard.Close(), output.Close() }()
+
+	own := *c
+	own.input, own.output = keyboard, output
+
+	for keys, want := range map[string]string{"y": "y", "x": "n", "\r": "n"} {
+		var yes bool
+
+		visit := own.visit(t, plainOutput, func(ctx context.Context, s *cliprompt.Session) error {
+			var err error
+
+			yes, err = s.Agree(ctx, question)
+
+			return err
+		})
+		own.shows(t, visit.row, question)
+		own.send(t, typed(keys))
+
+		err = visit.end(t, keys, question+" [y/N] "+want)
+		if err != nil || yes != (want == "y") {
+			t.Errorf("%q: got %t, %v", keys, yes, err)
+		}
+	}
+}
+
 // record returns the event of one key with its virtual key code, going down or up.
 func record(down bool, virtual, unit uint16, held uint32) console.InputRecord {
 	var event console.InputRecord
@@ -471,6 +513,35 @@ func (c *winConsole) confirmations(t *testing.T) {
 
 		err := open.end(t, name, shown)
 		if yes != (test.shown == "y") || !errors.Is(err, test.want) {
+			t.Errorf("%s: got %t, %v", name, yes, err)
+		}
+	}
+}
+
+// What a person typed or pasted before a question that only y approves answers nothing,
+// and the question waits for them until Ctrl+C.
+func (c *winConsole) typedAhead(t *testing.T) {
+	t.Helper()
+
+	for name, keys := range map[string][]console.InputRecord{
+		"y typed before":           typed("y"),
+		"y and Enter typed before": typed("y\r"),
+		"y pasted before":          typed(pasteStart + "y" + pasteEnd),
+	} {
+		yes := false
+		open := c.visit(t, plainOutput, func(ctx context.Context, s *cliprompt.Session) error {
+			var err error
+
+			c.send(t, keys)
+			yes, err = s.Agree(ctx, question)
+
+			return err
+		})
+		c.shows(t, open.row, question)
+		c.send(t, ctrlCKey())
+
+		err := open.end(t, name, question+" [y/N]")
+		if yes || !errors.Is(err, cliprompt.ErrCanceled) {
 			t.Errorf("%s: got %t, %v", name, yes, err)
 		}
 	}

@@ -23,6 +23,49 @@ var (
 	)
 )
 
+// A console has a name for its input and one for its output. Both need read and write
+// access, which the calls that set their modes ask for.
+//
+// A program can have a console that nobody sees, as an SSH server without a terminal gives
+// it, where both names open and no answer ever comes. All three standard handles are pipes
+// or files there. At a console that a person sees, at least one of them is the console,
+// also with a pipe or 2>nul.
+func open() (*os.File, *os.File, error) {
+	err := oneConsole(os.Stdin, os.Stdout, os.Stderr)
+	if err != nil {
+		return nil, nil, fmt.Errorf("find a console that somebody sees: %w", err)
+	}
+
+	keyboard, err := os.OpenFile("CONIN$", os.O_RDWR, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open the console's input: %w", err)
+	}
+
+	screen, err := os.OpenFile("CONOUT$", os.O_RDWR, 0)
+	if err != nil {
+		return nil, nil, errors.Join(
+			fmt.Errorf("open the console's output: %w", err),
+			keyboard.Close(),
+		)
+	}
+
+	return keyboard, screen, nil
+}
+
+// oneConsole returns nil if one of files is a console.
+func oneConsole(files ...*os.File) error {
+	var err error
+
+	for _, file := range files {
+		err = check(int(file.Fd()))
+		if err == nil {
+			return nil
+		}
+	}
+
+	return err
+}
+
 func check(terminal int) error {
 	var mode uint32
 

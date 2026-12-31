@@ -37,6 +37,7 @@ go_library(
         "machine_guest.go",
         "store.go",
         "worker.go",
+        "worker_audit.go",
         "worker_change.go",
         "worker_join.go",
         "worker_joiner.go",
@@ -66,7 +67,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/app",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
+        "//internal/modules/audit",
         "//internal/modules/workloads",
+        "//internal/modules/workloads/actions",
         "//internal/modules/workloads/internal/domain",
         "//internal/platform/idbytes",
         "//internal/platform/spiffe",
@@ -124,7 +127,9 @@ go_test(
     ],
     embed = [":app"],
     deps = [
+        "//internal/modules/audit/audittest",
         "//internal/modules/workloads",
+        "//internal/modules/workloads/actions",
         "//internal/modules/workloads/internal/domain",
         "//vendor/pgregory.net/rapid",
     ],

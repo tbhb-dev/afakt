@@ -52,7 +52,7 @@ type Tokens interface {
 type Authority interface {
 	// JoinToken signs the join token of a worker token. The issuer of the module
 	// of identity has this method.
-	JoinToken(tokenID string) (identity.Token, error)
+	JoinToken(ctx context.Context, tokenID string) (identity.Token, error)
 	// TrustBundle returns the current trust bundle in the SPIFFE format.
 	TrustBundle(ctx context.Context) ([]byte, error)
 }
@@ -117,7 +117,7 @@ func (h *TokenHandler) CreateWorkerToken(
 
 	var bundle []byte
 
-	joinToken, err := h.deps.Authority.JoinToken(record.ID)
+	joinToken, err := h.deps.Authority.JoinToken(ctx, record.ID)
 	if err == nil {
 		bundle, err = h.deps.Authority.TrustBundle(ctx)
 	}
