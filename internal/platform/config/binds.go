@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"net/url"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -20,18 +18,10 @@ type Server struct {
 	API                  string   `toml:"api_address"`
 	Socket               string   `toml:"socket"`
 	UnauthenticatedBinds []string `toml:"unauthenticated_binds"`
-	WebOrigin            string   `toml:"web_origin"` // Without it, there's no web UI.
-	WebAddresses         []string `toml:"web_addresses"`
-	WebPort              uint16   `toml:"web_port"`
-	WebhookAddress       string   `toml:"webhook_address"` // Without it, no webhook arrives.
-	WebhookPort          uint16   `toml:"webhook_port"`
 }
 
 // ErrBind identifies a listener outside the unauthenticated allowlist.
 var ErrBind = errors.New("unauthenticated-bind")
-
-var errWebOrigin = errors.New("must be http or https, a host, and an optional port that " +
-	"isn't the default one, in lowercase and nothing else")
 
 const (
 	apiEnv   = "AFAKT_SERVER_API_ADDRESS"
@@ -73,44 +63,12 @@ func (s Server) Validate() error {
 		return fmt.Errorf("%w: API %q", ErrBind, s.API)
 	}
 
-	if s.WebhookAddress != "" && !s.permits(s.WebhookAddress) {
-		return fmt.Errorf("%w: server.webhook_address %q", ErrBind, s.WebhookAddress)
-	}
-
-	err := s.validateWeb()
-	if err != nil {
-		return err
-	}
-
-	err = CheckSocket(s.Socket)
+	err := CheckSocket(s.Socket)
 	if err != nil {
 		return fmt.Errorf("%w: set server.socket to a shorter path", err)
 	}
 
 	return nil
-}
-
-// WebListen returns where the web UI listens: nowhere without web_origin.
-func (s Server) WebListen() []string {
-	if s.WebOrigin == "" {
-		return nil
-	}
-
-	listen := make([]string, 0, len(s.WebAddresses))
-	for _, address := range s.WebAddresses {
-		listen = append(listen, net.JoinHostPort(address, strconv.Itoa(int(s.WebPort))))
-	}
-
-	return listen
-}
-
-// WebhookListen returns where the webhook route listens, or "" without webhook_address.
-func (s Server) WebhookListen() string {
-	if s.WebhookAddress == "" {
-		return ""
-	}
-
-	return net.JoinHostPort(s.WebhookAddress, strconv.Itoa(int(s.WebhookPort)))
 }
 
 // Permits says whether the server can listen on addr without a sign-in.
@@ -134,42 +92,6 @@ func (s Server) Permits(addr netip.Addr) bool {
 
 		return ok && assigned(name, host)
 	})
-}
-
-// validateWeb checks the web UI's settings. Its listener compares Host and Origin with
-// web_origin byte for byte, so only the form that browsers send can work.
-func (s Server) validateWeb() error {
-	if s.WebOrigin == "" {
-		return nil
-	}
-
-	origin, err := url.Parse(s.WebOrigin)
-	if err != nil || !browserForm(origin, s.WebOrigin) {
-		return fmt.Errorf("server.web_origin %q: %w", s.WebOrigin, errWebOrigin)
-	}
-
-	if len(s.WebAddresses) == 0 {
-		return fmt.Errorf("%w: server.web_addresses is empty", ErrBind)
-	}
-
-	for _, address := range s.WebAddresses {
-		if !s.permits(address) {
-			return fmt.Errorf("%w: server.web_addresses %q", ErrBind, address)
-		}
-	}
-
-	return nil
-}
-
-// browserForm says whether raw is origin and nothing more, as a browser writes it.
-func browserForm(origin *url.URL, raw string) bool {
-	port, usual := origin.Port(), map[string]string{"http": "80", "https": "443"}[origin.Scheme]
-	number, err := strconv.ParseUint(port, 10, 16)
-	kept := err == nil && number > 0 && port[0] != '0' && port != usual
-
-	return usual != "" && origin.Hostname() != "" &&
-		raw == strings.ToLower(origin.Scheme+"://"+origin.Host) &&
-		(kept || port == "" && !strings.HasSuffix(origin.Host, ":"))
 }
 
 // permits says whether address is an IP address that the server may listen on.

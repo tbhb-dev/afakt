@@ -74,13 +74,9 @@ internal/platform/cli/service/service.go Redact
 internal/platform/cli/service/service.go SafeError.Error
 internal/platform/cli/service/service.go SafeError.Unwrap
 internal/platform/config/binds.go Server.Validate
-internal/platform/config/binds.go Server.WebListen
-internal/platform/config/binds.go Server.WebhookListen
 internal/platform/config/binds.go Server.permits
-internal/platform/config/binds.go Server.validateWeb
 internal/platform/config/binds.go WithoutServerVariables
 internal/platform/config/binds.go assigned
-internal/platform/config/binds.go browserForm
 internal/platform/config/binds.go overrideServer
 internal/platform/config/config.go CheckAddressFlag
 internal/platform/config/config.go Config.addressSettings

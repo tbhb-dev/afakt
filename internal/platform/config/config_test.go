@@ -652,8 +652,6 @@ func TestServerBinds(t *testing.T) {
 	defaults := load("[server]\nsocket='" + socket + "'")
 
 	checkListeners(t, defaults)
-	checkWebListen(t, load, defaults)
-	checkWebhookListen(t, load, defaults)
 
 	custom := load(`[server]
 api_address="fd00::1"
@@ -689,7 +687,6 @@ func TestServerLongSocket(t *testing.T) {
 		API:                  loopbackIP,
 		Socket:               root + strings.Repeat("s", 103-len(root)),
 		UnauthenticatedBinds: []string{"loopback", "unix"},
-		WebOrigin:            "", WebAddresses: nil, WebPort: 0, WebhookAddress: "", WebhookPort: 0,
 	}
 
 	err := server.Validate()
@@ -714,81 +711,6 @@ func TestServerLongSocket(t *testing.T) {
 			t.Errorf("long socket error %q missing %q", err, want)
 		}
 	}
-}
-
-func checkWebListen(t *testing.T, load func(string) config.Server, defaults config.Server) {
-	t.Helper()
-
-	off := defaults.WebListen() // Without web_origin.
-	defaults.WebOrigin = "https://a"
-	set := load("[server]\nweb_origin='https://a'\nweb_addresses=['10.1.2.3']\nweb_port=9")
-
-	got := fmt.Sprint(off, defaults.WebListen(), set.WebListen())
-	if got != "[] [127.0.0.1:8082 [::1]:8082] [10.1.2.3:9]" {
-		t.Error("the web UI listens on", got)
-	}
-}
-
-// Only webhook_address turns the webhook's listener on, and the server refuses one that
-// the list doesn't allow.
-func checkWebhookListen(t *testing.T, load func(string) config.Server, defaults config.Server) {
-	t.Helper()
-
-	const table = "[server]\nunauthenticated_binds=['loopback']\nwebhook_address="
-
-	off := defaults.WebhookListen()
-	set := load(table + "'::1'")
-	other := load(table + "'127.0.0.1'\nwebhook_port=9")
-
-	got := fmt.Sprintf("%q %q %q", off, set.WebhookListen(), other.WebhookListen())
-	if got != `"" "[::1]:8084" "127.0.0.1:9"` || set.Validate() != nil {
-		t.Error("webhooks arrive on", got, set.Validate())
-	}
-
-	for _, address := range []string{anyIP, "::", "10.0.0.1", publicIP, "a.example"} {
-		refused := load(table + "'" + address + "'").Validate()
-		if !errors.Is(refused, config.ErrBind) ||
-			!strings.Contains(fmt.Sprint(refused), "server.webhook_address") {
-			t.Errorf("webhook_address %q: %v", address, refused)
-		}
-	}
-}
-
-func TestWebSettings(t *testing.T) {
-	t.Parallel()
-
-	check := func(origin, want string, addresses ...string) {
-		t.Helper()
-
-		server := config.Server{
-			API: loopbackIP, Socket: "", UnauthenticatedBinds: []string{"loopback"},
-			WebOrigin: origin, WebAddresses: addresses, WebPort: 8082,
-			WebhookAddress: "", WebhookPort: 0,
-		}
-
-		err := server.Validate()
-		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
-			t.Errorf("%q at %q: got %v, want %q", origin, addresses, err, want)
-		}
-	}
-
-	good := "http://afakt.localhost:8082 https://a.example http://a:443 http://[::1]:8082"
-	for origin := range strings.FieldsSeq(good) {
-		check(origin, "", loopbackIP, "::1")
-	}
-
-	bad := "ftp://a a.example http:// http://a/ http://u@a http://a?x http://a: " +
-		"http://A.example http://a:80 https://a:443 http://a:08 http://a:65536"
-	for origin := range strings.FieldsSeq(bad) {
-		check(origin, "server.web_origin", loopbackIP)
-	}
-
-	for _, address := range []string{anyIP, "::", "10.0.0.1", publicIP, "localhost"} {
-		check("https://a", fmt.Sprintf("server.web_addresses %q", address), loopbackIP, address)
-	}
-
-	check("https://a", "server.web_addresses is empty")
-	check("", "", publicIP) // Without web_origin, nothing listens.
 }
 
 // Both programs refuse the same paths, and neither creates anything for a check.
