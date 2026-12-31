@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -245,14 +244,10 @@ func TestSlowCleanup(t *testing.T) {
 		folders.instances = []workloads.Folder{folder(1)}
 		stand := serving(answer{0, nil}, answer{0, nil}, answer{0, nil})
 
-		var (
-			sent      counted
-			cleanedAt []int // The reports sent by each cleanup.
-		)
+		var cleanups int
 
-		sent.server = stand
 		folders.clean = func(ctx context.Context, _ workloads.Folder) error {
-			cleanedAt = append(cleanedAt, int(sent.reports.Load()))
+			cleanups++
 
 			<-ctx.Done()
 
@@ -263,26 +258,15 @@ func TestSlowCleanup(t *testing.T) {
 		defer cancel()
 
 		reporter := stand.reporter()
-		reporter.Folders, reporter.Sender, stand.start = folders, &sent, time.Now()
+		reporter.Folders, stand.start = folders, time.Now()
 		reporter.Run(ctx, slog.New(slog.DiscardHandler))
 
-		// One cleanup at a time for a folder, after the first report.
-		if len(stand.reports) != 3 || !slices.Equal(cleanedAt, []int{1}) {
-			t.Errorf("%d reports, cleanups after %v", len(stand.reports), cleanedAt)
+		// One cleanup at a time for a folder. It may start before the first report,
+		// because the work on the folders doesn't wait for a server.
+		if len(stand.reports) != 3 || cleanups != 1 {
+			t.Errorf("%d reports, %d cleanups", len(stand.reports), cleanups)
 		}
 	})
-}
-
-// counted counts the reports, also for another goroutine.
-type counted struct {
-	server  *server
-	reports atomic.Int32
-}
-
-func (c *counted) Report(ctx context.Context, report workloads.Report) (workloads.Answer, error) {
-	c.reports.Add(1)
-
-	return c.server.Report(ctx, report)
 }
 
 // A cleanup that fails comes again after a pause that grows up to a minute, and

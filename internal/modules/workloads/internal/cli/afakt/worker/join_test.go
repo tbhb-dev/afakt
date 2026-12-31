@@ -67,6 +67,7 @@ func pasted(t *testing.T) string {
 // standIn answers for a worker on its socket, and notes every request.
 type standIn struct {
 	folder string
+
 	mu       sync.Mutex
 	requests []string // Each as "METHOD path body".
 }

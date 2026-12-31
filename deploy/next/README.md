@@ -39,7 +39,7 @@ worker_api_origin = "https://127.0.0.1:9440"
 
 ## Join the worker
 
-A new worker waits until you join it, once. Start the services as below. Then run `worker token create` with the `afakt-next` and the `--socket` that `worker list` has for your system. It prints a command to paste. Add `--data-dir "$HOME/afakt-next/worker"` to that command, so that it reaches the worker of these services. [afakt-next-worker-join(1)](../../docs/src/content/docs/manual/reference/commands/afakt/afakt-next-worker-join.1.md) describes the join.
+A new worker waits until you join it, once. Start the services as below. Then run `worker token create` with the `afakt-next` and the `--socket` that `worker list` has for your system. It prints a command to paste. Add `--data-dir "$HOME/afakt-next/worker"` to that command, which names the data folder of the worker in these services. [afakt-next-worker-join(1)](../../docs/src/content/docs/manual/reference/commands/afakt/afakt-next-worker-join.1.md) describes the join.
 
 ## A restart of the worker
 
