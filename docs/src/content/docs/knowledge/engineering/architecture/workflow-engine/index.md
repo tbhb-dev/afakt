@@ -65,3 +65,10 @@ Start with the [design principles](principles.md). The pages below collect open 
 | --- | --- |
 | [Extension points](extensions.md) | How to add a kind of step and what the interpreter must know about it. |
 | [Integration with afakt](afakt-integration.md) | Where the workflow engine needs other parts of afakt and how to justify each dependency. |
+
+## Managing workflows
+
+| Concept | Scope |
+| --- | --- |
+| [REST API](rest-api.md) | Which operations afakt should expose for workflow definitions and instances. |
+| [Agent tools](agent-tools.md) | How agents could use `af` and afakt's Model Context Protocol (MCP) server. |

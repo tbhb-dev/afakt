@@ -73,9 +73,18 @@ Start with the International Council on Systems Engineering (INCOSE) to decide w
 - Temporal. [Testing in Go](https://docs.temporal.io/develop/go/best-practices/testing-suite) and [WorkflowReplayer](https://pkg.go.dev/go.temporal.io/sdk/worker#WorkflowReplayer). Compare a test that advances time with a replay of a recorded history. Check the route and result separately when two routes can issue the same commands.
 - Malcolm Featonby. [Making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/), *Amazon Builders' Library*. Consider a lost reply after an operation succeeds. What lets the service distinguish a retry from a second request for the same work?
 
+## Open source interpreters on Temporal
+
+Compare what each program does when a branch finishes and another still has work to do. The links point to the revisions under discussion.
+
+- Temporal. [A small interpreter in Go](https://github.com/temporalio/samples-go/blob/7085b0f68e32e9ea765f63bce8f9c3afd786e2fd/dsl/workflow.go). Start with `Statement` and follow a sequence into `Parallel.execute`. When one activity fails, what does the caller know about the others when the function returns?
+- Zigflow. [Competing branches](https://github.com/zigflow/zigflow/blob/06d346805ca3e682ad7e51dd3cc106e42021e65c/pkg/zigflow/tasks/task_builder_fork.go). In `exec`, follow the child workflows from the first result to cancellation. Compare the point where a branch receives a request to stop with the point where its parent can tell that it stopped.
+- Indeed. [A snapshot for the next run](https://github.com/indeedeng/iwf/blob/47bd02a73cf965cf4ded0832271ba9869071ce21/service/interpreter/continueAsNewer.go) in the Indeed Workflow Framework. Compare the work that `GetSnapshot` saves for a fresh start with the work it saves for resumption. Which effects could happen twice if the next run started all the work from scratch?
+- Tracecat. [The workflow](https://github.com/TracecatHQ/tracecat/blob/519fce2330924acbe7134be3b3059a346c49b4f3/tracecat/dsl/workflow.py) and [the scheduler](https://github.com/TracecatHQ/tracecat/blob/519fce2330924acbe7134be3b3059a346c49b4f3/tracecat/dsl/scheduler.py). Follow a task with two dependencies through `DSLScheduler`. If a condition skips one dependency, what can run under each choice of `join_strategy`?
+
 ## The interpreter experiment
 
-The examples below come from a local revision of `tbhb-dev/temporal-interpreter`, commit `6e4be09a51cb223a2e7cac053aba0286b49b6fce`. The paths start at the root of that repository.
+The paths below start at the root of [the interpreter experiment](https://github.com/tbhb-dev/temporal-interpreter/tree/6e4be09a51cb223a2e7cac053aba0286b49b6fce) at commit `6e4be09a51cb223a2e7cac053aba0286b49b6fce`.
 
 - `docs/types-and-dataflow.md` and `docs/v2.md` compare the proposed language with the subset the interpreter runs. In the repair loop, follow which failure each visit receives.
 - `docs/verification.md` and `spec/V2.tla` distinguish a model that the interpreter generates from one that someone wrote independently. Compare the event traces each can check.
