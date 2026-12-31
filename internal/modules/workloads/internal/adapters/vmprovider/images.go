@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagecache"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider/osdrivers"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/vmfiles"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
@@ -342,7 +343,7 @@ func fetchVM(
 	}
 
 	if reference == "" {
-		pinned, err := vmimage.Pinned(runtime.GOARCH)
+		pinned, err := vmimage.Pinned(osdrivers.VMImageName(runtime.GOARCH))
 		if err != nil {
 			return errors.Join(err)
 		}

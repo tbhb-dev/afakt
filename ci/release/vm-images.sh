@@ -79,7 +79,7 @@ newest() {
     ($arches | split(" ")) as $names | [inputs] as $pages
     | [range($names | length) as $i | $pages[$i] | builds($names[$i])] as $of
     | [$of[0][] | select(.tag as $tag | all($of[1:][]; has($tag)))]
-    | (map(.count) | max // error("no build is in both images")) as $top
+    | (map(.count) | max // error("no build is in \(if ($names | length) > 1 then "both images" else "the image" end)")) as $top
     | map(select(.count == $top))
     | if length > 1 then error("two versions are build \($top)") end
     | .[0].tag as $tag | [$tag, ($of[] | .[$tag].digest)] | join(" ")' "${files[@]}" 2>&1) ||

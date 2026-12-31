@@ -4,7 +4,7 @@
 package vmprovider
 
 // These boot a workload's machine, up to where the hypervisor would take it, with
-// the shape of files that HCS takes. Windows runs them by their name alone.
+// the shape of files that HCS takes. CI's Windows job picks them by their name.
 
 import (
 	"bytes"
