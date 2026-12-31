@@ -474,11 +474,12 @@ func instanceResult(instance *workloads.WorkloadInstance, followErr error) error
 	return nil
 }
 
-// stopWorkload asks the server for a stop, and warns if it gets none within limit.
+// stopWorkload asks the server for a stop. It warns, and returns why, if the
+// server takes none within limit.
 func stopWorkload(
 	ctx context.Context, server Server, ops Operations, made ids,
 	body workloads.StopWorkloadInstanceJSONRequestBody, limit time.Duration, errorsOut io.Writer,
-) {
+) error {
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
 	defer cancel()
 
@@ -487,6 +488,8 @@ func stopWorkload(
 		say(errorsOut, fmt.Sprintf("warning: could not stop workload %s: %s\n",
 			cli.Escape(made.workload), cli.Escape(err.Error())))
 	}
+
+	return errors.Join(err)
 }
 
 // say writes text for a person, and gives up on a reader that doesn't read.

@@ -229,6 +229,73 @@ func TestRunSecondSignal(t *testing.T) {
 	}
 }
 
+// Safety: the run says that the workload may still be running, with its ID, when the
+// server doesn't take the second stop, also one that never answers. It ends anyway.
+func TestRunSecondSignalServerDoesNotTakeTheStop(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeServer()
+	fake.followOpen = true
+	asked := make(chan struct{}, 2)
+	started := begin(t, fake, func(request *run.Request) {
+		request.Ops.StopInstance = func(
+			ctx context.Context, _ run.Server, _, _ string,
+			_ workloads.StopWorkloadInstanceJSONRequestBody,
+		) error {
+			asked <- struct{}{}
+
+			<-ctx.Done()
+
+			return ctx.Err()
+		}
+	})
+
+	started.send(t, module.Interrupt)
+	wait(t, asked, "first stop")
+
+	began := time.Now()
+
+	started.send(t, module.Interrupt)
+
+	code := started.code(t)
+	if code != 2 || time.Since(began) > 4*time.Second ||
+		!strings.Contains(started.errs.String(), "workload "+testWorkloadID+" may still be running") {
+		t.Errorf("code %d after %v, errs %q", code, time.Since(began), started.errs.String())
+	}
+}
+
+// A signal or a gone terminal while the input is read ends the run at once, and
+// the server never gets a request for a workload.
+func TestRunSignalWhileItReadsItsInput(t *testing.T) {
+	t.Parallel()
+
+	for name, leave := range map[string]func(*testing.T, *running){
+		"Ctrl-C": func(t *testing.T, r *running) {
+			t.Helper()
+			r.send(t, module.Interrupt)
+		},
+		"SIGHUP": func(_ *testing.T, r *running) { close(r.gone) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			source, out := io.Pipe()
+
+			t.Cleanup(func() { _ = out.Close() })
+
+			fake := newFakeServer()
+			fake.onCreate = func() { t.Error("created a workload") }
+			started := begin(t, fake, func(request *run.Request) { request.Input = source })
+
+			leave(t, started)
+
+			if code := started.code(t); code != 2 || len(fake.bodies()) != 0 {
+				t.Errorf("code %d, stops %q, errs %q", code, fake.bodies(), started.errs.String())
+			}
+		})
+	}
+}
+
 // Output that nobody reads holds up neither signal, and doesn't end the signs of life.
 func TestRunAttendsWhileItsOutputIsBlocked(t *testing.T) {
 	t.Parallel()

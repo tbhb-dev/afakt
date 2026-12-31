@@ -43,7 +43,7 @@ If a worker refuses the workload for a reason that no worker can get past, such 
 
 Press Ctrl-C once, and the command gets `INT`. A `SIGTERM` to `run` reaches it as `TERM`. A command that still runs 10 seconds later gets `KILL`. `run` goes on printing the output, and returns the command's status, so a command that handles the signal can clean up and exit with its own status. As the first process in its container, the command ignores a signal that it doesn't handle, so a `sleep` ends only at the `KILL`, with status 137.
 
-A second Ctrl-C or `SIGTERM` doesn't wait out the 10 seconds. The server ends the command at once, and `run` returns 2 with `stopped waiting, so the workload stops its command`. Both signals work while nobody reads the output. A signal before the command has started stops the workload, and `run` returns 2. The workload and its files stay.
+A second Ctrl-C or `SIGTERM` doesn't wait out the 10 seconds. It asks the server to end the command at once, waits at most 2 seconds, and returns 2. It says `stopped waiting, so workload ID stops its command`, or, if the server didn't take that stop, `workload ID may still be running`. Both signals work while nobody reads the output. A signal before the command has started stops the workload, and `run` returns 2. The workload and its files stay. With `-i`, a signal while `run` still reads or stores the input returns 2 at once, and there's no workload.
 
 If you press Ctrl-C while the server hasn't yet answered the request to create the workload, `run` waits for that answer, which gives it the ID to stop. A second Ctrl-C doesn't wait. It says `the server may have created the workload; check afakt-next workload list` and returns 2. `run` says the same, after one Ctrl-C, if the answer never comes.
 
@@ -102,7 +102,7 @@ When the server reports a command exit status, `run` returns it. The command can
 : The command succeeded or you asked for help.
 
 `2`
-: A second interrupt ended the wait, the terminal closed, or an interrupt came before the command started.
+: A second interrupt ended the wait, the terminal closed, or an interrupt came before the command started, including while `run` read its input.
 
 `125`
 : afakt failed, for example because the server refused to start the workload or the client lost its connection to the output.

@@ -113,16 +113,29 @@ func (a *attendance) interrupt(ctx context.Context, signal module.Signal) error 
 		return &cutError{why: unanswered, hint: listCommand}
 	}
 
-	stopWorkload(ctx, a.server, a.request.Ops, *a.id, stopBody(signal, "0s"),
+	err := stopWorkload(ctx, a.server, a.request.Ops, *a.id, stopBody(signal, "0s"),
 		forceTimeout, a.request.Errors)
 
-	return &cutError{why: "stopped waiting, so the workload stops its command", hint: ""}
+	name := cli.Escape(a.id.workload)
+	if err != nil {
+		return &cutError{
+			why:  "workload " + name + " may still be running",
+			hint: "afakt-next workload view " + name,
+		}
+	}
+
+	return &cutError{why: "stopped waiting, so workload " + name + " stops its command", hint: ""}
 }
 
 // stopSoon asks for the stop of a first signal, without holding up a second one.
 func (a *attendance) stopSoon(ctx context.Context, signal module.Signal) {
-	go stopWorkload(ctx, a.server, a.request.Ops, *a.id, stopBody(signal, terminationGrace),
-		stopTimeout, a.request.Errors)
+	id := *a.id
+
+	// The warning of stopWorkload says all there is about a failure.
+	go func() {
+		_ = stopWorkload(ctx, a.server, a.request.Ops, id, stopBody(signal, terminationGrace),
+			stopTimeout, a.request.Errors)
+	}()
 }
 
 func stopBody(signal module.Signal, grace string) workloads.StopWorkloadInstanceJSONRequestBody {
@@ -230,7 +243,7 @@ func (a *attendance) takeLate(ctx context.Context) {
 	case made := <-a.created:
 		a.id = &made
 		if a.signaled != nil {
-			stopWorkload(ctx, a.server, a.request.Ops, made,
+			_ = stopWorkload(ctx, a.server, a.request.Ops, made,
 				stopBody(*a.signaled, terminationGrace), stopTimeout, a.request.Errors)
 		}
 	default:
@@ -261,7 +274,7 @@ func (a *attendance) unwritten(ctx context.Context, why error) error {
 		return &cutError{why: "the terminal is gone", hint: ""}
 	}
 
-	stopWorkload(ctx, a.server, a.request.Ops, *a.id,
+	_ = stopWorkload(ctx, a.server, a.request.Ops, *a.id,
 		workloads.StopWorkloadInstanceJSONRequestBody{Signal: nil, TerminationGrace: nil},
 		stopTimeout, a.request.Errors)
 
