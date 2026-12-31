@@ -12,8 +12,11 @@ package workloadapi
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -41,6 +44,10 @@ var (
 	ErrWrongServer = errors.New("the workload API showed a certificate that isn't the server's")
 	// ErrAway means that no whole answer came.
 	ErrAway = errors.New("the server doesn't answer on the workload API")
+	// ErrIssued means that the server's answer to a certificate request has no
+	// certificate that passes the check of [spiffe.Issued].
+	ErrIssued = errors.New("the server's answer to the certificate request has no " +
+		"certificate of this workload for its key")
 
 	errAccess   = errors.New("the worker's document names no server that can be checked")
 	errTooLarge = errors.New("the answer of the workload API is over the size limit")
@@ -50,6 +57,7 @@ var (
 type Client struct {
 	transport *sdk.Client
 	wire      *workload.Client
+	bundle    spiffe.Bundle // From the worker. It checks the server, and what the server signs.
 }
 
 // New returns the client for what a worker gave. It opens no connection.
@@ -84,7 +92,7 @@ func New(access handover.Access) (*Client, error) {
 		return nil, errAccess
 	}
 
-	return &Client{transport: transport, wire: wire}, nil
+	return &Client{transport: transport, wire: wire, bundle: bundle}, nil
 }
 
 // Close closes the connection.
@@ -94,13 +102,100 @@ func (c *Client) Close() { c.transport.CloseIdleConnections() }
 // workload, whose body the caller closes. While the server is away, or says to try
 // again, it asks again until ctx ends.
 func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Response, error) {
+	return send(ctx, false, func() (*http.Response, error) {
+		return c.wire.GetInstanceCredentials(ctx, instanceID)
+	})
+}
+
+// Certificate makes a new key, and has the server sign a certificate of the
+// workload with this ID for it. It takes only a certificate that an authority of
+// the trust bundle signed, for that key, with exactly the workload's ID. It returns
+// the certificate in DER, and the key in the DER of PKCS #8. While the server is
+// away, or answers with a 5xx, it asks again until ctx ends.
+func (c *Client) Certificate(
+	ctx context.Context, workloadID string,
+) ([]byte, handover.Key, error) {
+	var none handover.Key
+
+	wanted, errID := spiffe.WorkloadID(c.bundle.TrustDomain(), workloadID)
+	key, request, errKey := spiffe.NewRequest()
+
+	err := errors.Join(errID, errKey)
+	if err != nil {
+		return nil, none, fmt.Errorf("ask for the workload's certificate: %w", err)
+	}
+
+	answer, err := c.sign(ctx, request)
+	if err != nil {
+		return nil, none, err
+	}
+
+	certificate, err := spiffe.Issued(answer, c.bundle, wanted, key)
+	if err != nil {
+		return nil, none, fmt.Errorf("%w: %w", ErrIssued, err)
+	}
+
+	private, err := x509.MarshalPKCS8PrivateKey(key.Reveal())
+	if err != nil {
+		return nil, none, ErrIssued // The error could have a part of the key.
+	}
+
+	defer clear(private)
+
+	return certificate, handover.NewKey(private), nil
+}
+
+// sign sends the certificate request, and returns the certificate of the answer in PEM.
+func (c *Client) sign(ctx context.Context, request spiffe.Secret) (string, error) {
+	var body workload.TokenRequest
+
+	body.CertificateRequest = new(workload.CertificateRequest(request.Reveal()))
+
+	var data []byte
+
+	// The body is read in the try, so that an answer that's cut off counts as none.
+	answer, err := send(ctx, true, func() (*http.Response, error) {
+		answer, err := c.wire.IssueWorkloadTokens(ctx, body)
+		if err != nil {
+			return nil, err
+		}
+
+		data, err = io.ReadAll(answer.Body)
+		if err != nil {
+			return nil, errors.Join(err, answer.Body.Close())
+		}
+
+		return answer, nil
+	})
+	if err != nil {
+		return "", err
+	}
+
+	_ = answer.Body.Close()
+
+	var got workload.TokenAnswer
+
+	err = json.Unmarshal(data, &got)
+	if err != nil || got.Certificate == nil {
+		return "", ErrIssued
+	}
+
+	return *got.Certificate, nil
+}
+
+// send asks with ask, and again after a failure that another try can get past,
+// until ctx ends. With anyFault, that's also every answer with a 5xx.
+func send(
+	ctx context.Context, anyFault bool, ask func() (*http.Response, error),
+) (*http.Response, error) {
 	for pause := firstPause; ; pause = min(2*pause, longestPause) {
-		answer, err := c.wire.GetInstanceCredentials(ctx, instanceID)
+		answer, err := ask()
 		if err == nil {
 			return answer, nil
 		}
 
 		failed := reasonOf(err)
+		failed.passes = failed.passes || anyFault && failed.status >= http.StatusInternalServerError
 
 		// The cause of a context that ended says more than the request's own error.
 		cause := context.Cause(ctx)
@@ -125,6 +220,7 @@ func (c *Client) Credentials(ctx context.Context, instanceID string) (*http.Resp
 type failure struct {
 	why    error
 	passes bool // Another try can get past it.
+	status int  // Of the server's answer, or 0 without one.
 }
 
 // reasonOf says why a request failed. The server's text and the transport's error stay
@@ -135,19 +231,19 @@ func reasonOf(err error) failure {
 
 		switch refused.Status {
 		case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-			return failure{why, true}
+			return failure{why, true, refused.Status}
 		default:
-			return failure{why, false}
+			return failure{why, false, refused.Status}
 		}
 	}
 
 	if _, checked := errors.AsType[*spiffe.RefusalError](err); checked {
-		return failure{ErrWrongServer, false}
+		return failure{ErrWrongServer, false, 0}
 	}
 
 	if errors.Is(err, sdk.ErrAnswerTooLarge) {
-		return failure{errTooLarge, false}
+		return failure{errTooLarge, false, 0}
 	}
 
-	return failure{ErrAway, true}
+	return failure{ErrAway, true, 0}
 }

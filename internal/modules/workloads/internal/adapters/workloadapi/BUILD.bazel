@@ -22,7 +22,10 @@ go_library(
 
 go_test(
     name = "workloadapi_test",
-    srcs = ["client_test.go"],
+    srcs = [
+        "certificate_test.go",
+        "client_test.go",
+    ],
     deps = [
         ":workloadapi",
         "//internal/modules/workloads/internal/adapters/workloadapi/workloadapitest",
