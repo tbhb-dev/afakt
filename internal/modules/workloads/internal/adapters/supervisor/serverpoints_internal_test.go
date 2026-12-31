@@ -381,24 +381,34 @@ func verifyDialWaits(t *testing.T, serverless bool) {
 		supervisorClock,
 		proxyClock,
 	)
-
-	verifyBackoff(t, world.dialTimes(), 10*step)
+	verifyBackoff(t, supervisorClock.Waits(), world.dialTimes())
 
 	if most := world.most.Load(); most != 1 {
 		t.Errorf("%d dials at once", most)
 	}
 }
 
-// verifyBackoff checks that each wait between dials is twice the one before, up to 5 s, give or take slack.
-func verifyBackoff(t *testing.T, times []time.Duration, slack time.Duration) {
+// verifyBackoff checks that the supervisor waits twice as long before each dial, up to 5 s, and that no dial comes
+// before its wait is over. A dial can come later, after a handshake that fails.
+func verifyBackoff(t *testing.T, waits, times []time.Duration) {
 	t.Helper()
 
-	want := 200 * time.Millisecond
+	// The supervisor's other waits are for a second, from one look at its tokens to the next.
+	waits = slices.DeleteFunc(waits, func(wait time.Duration) bool { return wait == time.Second })
+	want := 100 * time.Millisecond
 
-	for at := 1; at < len(times); at++ {
-		apart := times[at] - times[at-1]
-		if apart < want || apart > want+slack {
-			t.Errorf("dial %d came %s after the one before, want %s: %v", at+1, apart, want, times)
+	for at, dialed := range times {
+		if at >= len(waits) || waits[at] != want {
+			t.Fatalf("want a wait of %s before dial %d, got the waits %v", want, at+1, waits)
+		}
+
+		if at > 0 && dialed-times[at-1] < want {
+			t.Errorf(
+				"dial %d came too soon: want %s after the one before, at %v",
+				at+1,
+				want,
+				times,
+			)
 		}
 
 		want = min(2*want, 5*time.Second)
@@ -771,9 +781,16 @@ func TestNoRequestUsesAnOldSetAfterANewOne(t *testing.T) {
 		senders.Wait()
 	})
 
+	which := 0
+
 	rapid.Check(t, func(drawn *rapid.T) {
 		for range rapid.IntRange(1, 10).Draw(drawn, "sets") {
-			err := swapped.give(t, rapid.IntRange(0, 1).Draw(drawn, "server"))
+			// Most sets name the same server, so that requests go on over its connection while tokens change.
+			if rapid.IntRange(0, 7).Draw(drawn, "move") == 0 {
+				which = 1 - which
+			}
+
+			err := swapped.give(t, which)
 			if err != nil {
 				drawn.Fatalf("give a set: %v", err)
 			}
@@ -782,18 +799,14 @@ func TestNoRequestUsesAnOldSetAfterANewOne(t *testing.T) {
 		}
 	})
 
-	// The requests go on with the newest set.
+	// The requests go on with the newest set, also those that run beside the sets.
 	eventually(t, 0, func() bool {
 		got := swapped.world.get(nil)
 
-		return got.err == nil && got.number == swapped.number
+		return got.err == nil && got.number == swapped.number && swapped.worked.Load() > 0
 	})
 
 	swapped.verifyServers(t)
-
-	if swapped.worked.Load() == 0 {
-		t.Error("no request worked")
-	}
 }
 
 // Point 6: the supervisor asks for new tokens with less than 90 s left, also after the computer has slept.
