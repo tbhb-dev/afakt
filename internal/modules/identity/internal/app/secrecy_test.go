@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/identity"
 	"go.tbhb.dev/afakt/internal/modules/identity/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
 // databaseFiles are the bytes of the database, with what waits beside it to be written.
@@ -172,6 +173,65 @@ func callErrors(
 	return []error{badID, badRequest, unlisted, unread, badToken}
 }
 
+// tokenKeyErrors brings out each warning and error about a token key.
+func tokenKeyErrors(t *testing.T, server *server) []error {
+	t.Helper()
+
+	issuer := server.start(t)
+	lost := tokenItem + server.signs(t, issuer)
+
+	// The store's key isn't the row's, and then the store has none.
+	err := server.keys.Delete(t.Context(), lost)
+	if err == nil {
+		_, err = server.keys.Put(t.Context(), lost, otherKey(t))
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server.advance(time.Second)
+
+	issuer = server.start(t)
+
+	err = server.keys.Delete(t.Context(), tokenItem+server.signs(t, issuer))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server.advance(time.Second)
+
+	issuer = server.start(t)
+
+	// Nothing of an old key goes away.
+	server.keys.kept, server.records.keyDelete = errCrash, errCrash
+	server.advance(day)
+	server.signs(t, issuer)
+	server.advance(time.Hour)
+	server.signs(t, issuer)
+
+	server.records.keyInsert = errCrash
+	server.advance(2 * day)
+
+	_, late := issuer.JoinToken(t.Context(), "t")
+
+	server.lock.err = ownership.ErrServerLockLost
+	_, locked := issuer.JoinToken(t.Context(), "t")
+
+	server.repair()
+
+	server.records.keyFetch = errCrash
+	unread := server.issuer().Start(t.Context())
+	server.records.keyFetch = nil
+
+	server.keys.FailAfter(1, secrets.ErrSecretStoreLocked)
+	shut := server.issuer().Start(t.Context())
+	server.keys.Fail(nil)
+	server.advance(time.Minute)
+
+	return []error{late, locked, unread, shut}
+}
+
 // inText is what errors and values look like in text and in logs.
 func inText(t *testing.T, errs []error, values ...any) []byte {
 	t.Helper()
@@ -260,6 +320,8 @@ func TestSecretsStayOutOfText(t *testing.T) {
 
 	errs, placed := failureErrors(t, server.pki)
 	errs = append(errs, callErrors(t, server, issuer, asked, serving.Leaf)...)
+	errs = append(errs, tokenKeyErrors(t, server)...)
+	issuer = server.start(t)
 	text := inText(t, errs,
 		join, &join, token, asked, issuer, *serving, serving, serving.PrivateKey,
 		struct{ Key any }{serving.PrivateKey},
@@ -269,6 +331,16 @@ func TestSecretsStayOutOfText(t *testing.T) {
 	)...)
 
 	search(t, "the text", text, secretValues)
+	search(t, "the server's log", server.log.Bytes(), secretValues)
+
+	for _, warning := range []string{
+		"another key than the token key", "has no private key", "the token key didn't change",
+		"can't delete old token keys", "can't delete an old token key's row",
+	} {
+		if !strings.Contains(server.log.String(), warning) {
+			t.Errorf("the log has no %q", warning)
+		}
+	}
 
 	for _, file := range databaseFiles(t, server.path) {
 		search(t, "the database", file, secretValues)

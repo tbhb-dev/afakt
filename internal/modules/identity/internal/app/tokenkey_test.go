@@ -139,6 +139,20 @@ func TestTokenKeyChange(t *testing.T) {
 	server.checkAuthorityKept(t, authority)
 }
 
+// forgetTokenKeys takes the rows of the token keys out, and sets the clock back.
+func (s *server) forgetTokenKeys(t *testing.T) {
+	t.Helper()
+
+	for _, id := range s.rows(t) {
+		err := s.records.DeleteTokenKey(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	*s.now = noon()
+}
+
 // sequence is one order of tokens, restarts, changes of the key and waits.
 type sequence struct {
 	t      *testing.T
@@ -230,13 +244,17 @@ func (s *sequence) checkKeys(draw *rapid.T) {
 func TestTokenKeysInAnyOrder(t *testing.T) {
 	t.Parallel()
 
+	// One database serves all sequences, because making one takes longest.
+	server := newServer(t)
+	server.start(t)
+	authority := server.keys.value(t)
+
 	rapid.Check(t, func(draw *rapid.T) {
-		server := newServer(t)
+		server.forgetTokenKeys(t)
 		run := &sequence{
 			t: t, server: server, issuer: server.start(t), current: "",
 			replaced: map[string]time.Time{}, tokens: nil,
 		}
-		authority := server.keys.value(t)
 
 		draw.Repeat(map[string]func(*rapid.T){
 			"issue": run.issue, "wait": run.wait, "restart": run.restart, "lose": run.lose,
@@ -322,14 +340,7 @@ func TestStoppedFirstKey(t *testing.T) {
 
 			server := newServer(t)
 			server.start(t)
-
-			for _, id := range server.rows(t) { // A database with an authority and no key.
-				err := server.records.DeleteTokenKey(t.Context(), id)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-
+			server.forgetTokenKeys(t) // A database with an authority and no key.
 			stop.on(server)
 
 			err := server.issuer().Start(t.Context())
