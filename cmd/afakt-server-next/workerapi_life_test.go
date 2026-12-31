@@ -302,7 +302,8 @@ func TestWorkerAPINoSecretOfAProgramInARecord(t *testing.T) {
 	// A renewal, a leave, a join with a used key, and a removal.
 	renewals := server.renewalsAsked()
 
-	worker.clock.set(30 * time.Minute)
+	// Past the latest moment of a renewal, which is 32 minutes after the issue.
+	worker.clock.set(35 * time.Minute)
 	// A request has the certificate renewed. Without one, the session looks at the
 	// clock only once a minute, and a report that waits for news sends nothing.
 	worker.machines.Write(workload.FirstInstanceID, "a line\n")
