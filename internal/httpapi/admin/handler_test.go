@@ -369,6 +369,7 @@ func TestFailures(t *testing.T) {
 		"token ended":  {workloads.ErrWorkerTokenEnded, 409, []string{`"WorkerTokenEnded"`}},
 		"name in use":  {workloads.ErrNameInUse, 409, []string{`"NameInUse"`}},
 		"keychain":     {workloads.ErrWorkerKeychain, 503, []string{`"KeychainUnavailable"`}},
+		"no key store": {workloads.ErrWorkerNoKeyStore, 503, []string{`"NoKeyStore"`}},
 		"server away":  {workloads.ErrWorkerServerAway, 503, []string{`"ServerUnavailable"`}},
 		"anything":     {errBroken, 500, []string{`"InternalError"`}},
 	} {

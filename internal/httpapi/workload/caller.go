@@ -95,7 +95,8 @@ func (a *API) complete() bool {
 type instance struct {
 	id, projectID string
 	vouchedAt     time.Time
-	modelAccount  bool
+	// profile is the LLM profile that the instance started with, or empty.
+	profile string
 }
 
 // Caller says who makes a request on the workload API. It's the one check of a
@@ -144,7 +145,7 @@ func (h *Handler) Caller(request *http.Request) (httpserver.Caller, error) {
 	caller.ID, caller.Instance = proof.WorkloadID, proof.Instance
 	caller.Detail = instance{
 		id: current.ID, projectID: current.ProjectID,
-		vouchedAt: proof.VouchedAt, modelAccount: current.ModelAccount,
+		vouchedAt: proof.VouchedAt, profile: current.LLMProfile,
 	}
 
 	return caller, nil

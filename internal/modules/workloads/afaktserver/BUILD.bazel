@@ -45,7 +45,6 @@ go_test(
         "//internal/modules/secrets",
         "//internal/modules/workloads",
         "//internal/modules/workloads/afakt",
-        "//internal/modules/workloads/afaktworker",
         "//internal/modules/workloads/internal/adapters/vmprovider/local",
         "//internal/modules/workloads/internal/adapters/workerapi",
         "//internal/modules/workloads/internal/app",

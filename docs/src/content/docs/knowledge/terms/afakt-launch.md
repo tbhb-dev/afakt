@@ -4,6 +4,7 @@ title: afakt-launch
 x-afakt-id: 01majrkvr6efx945rm36057rc1
 description: A Linux program that prepares a container command and replaces itself with it.
 x-afakt-term-status: approved
+x-afakt-everyday-word: true
 tags: [programs, workloads]
 x-afakt-synonyms:
   - label: launcher

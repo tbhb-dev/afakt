@@ -4,6 +4,7 @@ title: publication
 x-afakt-id: 01mayqgbvfeaarh9vmtq2vsvq7
 description: What one destination has of one release.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [deployment]
 generated:
   by: claude-code/claude-opus-5-6
