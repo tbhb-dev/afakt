@@ -104,6 +104,7 @@ go_test(
         "main_test.go",
         "modules_test.go",
         "process_test.go",
+        "refusals_test.go",
         "routes_test.go",
         "temporal_test.go",
         "web_test.go",

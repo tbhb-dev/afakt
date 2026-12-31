@@ -405,8 +405,10 @@ func (p *pairs) cell(row pairRow, column int, want string) {
 
 	switch {
 	case want == noHandshake:
-		if err == nil || !strings.Contains(err.Error(), "tls: ") {
-			t.Errorf("%s: got %s and %v, want no handshake", name, got, err)
+		// TLS 1.3 judges a client's certificate after the client is done, so the
+		// client sees an alert or a closed connection, and never an answer.
+		if err == nil {
+			t.Errorf("%s: got %s, want no handshake", name, got)
 		}
 	case err != nil:
 		t.Errorf("%s: %v", name, err)
@@ -970,13 +972,17 @@ func checkProtocols(t *testing.T, of *joiner, address string) {
 	none := config()
 	none.NextProtos, none.VerifyConnection = nil, nil
 
-	for name, config := range map[string]*tls.Config{
-		"TLS 1.2": old, "HTTP/1.1": first, "no protocol": none,
-	} {
+	// These two end in the handshake, with an alert that the client reads.
+	for name, config := range map[string]*tls.Config{"TLS 1.2": old, "HTTP/1.1": first} {
 		err := dialAndAsk(t, address, config)
 		if err == nil || !strings.Contains(err.Error(), "tls: ") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+
+	err := dialAndAsk(t, address, none)
+	if err == nil {
+		t.Error("an answer without an agreed protocol")
 	}
 }
 
