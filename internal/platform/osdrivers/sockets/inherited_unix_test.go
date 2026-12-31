@@ -51,10 +51,26 @@ func TestInherited(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer func() { _ = syscall.Close(ends[1]) }()
+	defer func() { _, _ = syscall.Close(ends[0]), syscall.Close(ends[1]) }()
 
 	_, err = sockets.Inherited(uintptr(ends[0]), "test")
 	if err == nil {
 		t.Error("took a pipe for a connection")
+	}
+
+	staysOpen(t, ends)
+}
+
+// Safety: a refused descriptor stays open, because it can be the runtime's own.
+func staysOpen(t *testing.T, pipe [2]int) {
+	t.Helper()
+
+	_, err := syscall.Write(pipe[1], []byte("x"))
+	if err == nil {
+		_, err = syscall.Read(pipe[0], make([]byte, 1))
+	}
+
+	if err != nil {
+		t.Errorf("the refused descriptor was closed: %v", err)
 	}
 }

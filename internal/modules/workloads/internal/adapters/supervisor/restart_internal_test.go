@@ -722,7 +722,7 @@ func standInGuest(
 	fake := &testGuest{
 		Operations:  nil,
 		created:     make(chan workloads.GuestContainer, 1),
-		started:     make(chan struct{}, 1),
+		started:     make(chan struct{}, 2),
 		exited:      make(chan struct{}),
 		output:      new(testOutput),
 		input:       new(testInput),

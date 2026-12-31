@@ -237,7 +237,7 @@ type Container struct {
 	// Names Names to give synthetic addresses before the container starts.
 	Names *[]string `json:"names,omitempty"`
 
-	// Stdin Whether the main process has an input.
+	// Stdin Whether sendInput gives the main process a standard input.
 	Stdin bool `json:"stdin"`
 
 	// User USER or USER:GROUP for the main process.
@@ -438,14 +438,14 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/container (the `CreateContainer` operationId).
 	CreateContainer(ctx context.Context, body CreateContainerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReplaceContainerInputWithBody Give the main container its whole standard input.
+	// SendInputWithBody Give the main process its whole standard input, and then the end of it.
 	//
-	// The proxy writes the body to the main process's input, and then ends that input. A process that doesn't get all of it never sees the end. The answer comes once the guest has taken everything.
+	// Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any failure, the process never sees the end of its input.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with PUT /v1/container/input (the `ReplaceContainerInput` operationId).
-	ReplaceContainerInputWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /v1/container/input (the `SendInput` operationId).
+	SendInputWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SignalContainerWithBody Send a signal to the main container.
 	//
@@ -570,15 +570,15 @@ func (c *Client) CreateContainer(ctx context.Context, body CreateContainerJSONRe
 	return c.Client.Do(req)
 }
 
-// ReplaceContainerInputWithBody Give the main container its whole standard input.
+// SendInputWithBody Give the main process its whole standard input, and then the end of it.
 //
-// The proxy writes the body to the main process's input, and then ends that input. A process that doesn't get all of it never sees the end. The answer comes once the guest has taken everything.
+// Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any failure, the process never sees the end of its input.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with PUT /v1/container/input (the `ReplaceContainerInput` operationId).
-func (c *Client) ReplaceContainerInputWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewReplaceContainerInputRequestWithBody(c.Server, contentType, body)
+// Corresponds with POST /v1/container/input (the `SendInput` operationId).
+func (c *Client) SendInputWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSendInputRequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -775,8 +775,8 @@ func NewCreateContainerRequestWithBody(server string, contentType string, body i
 	return req, nil
 }
 
-// NewReplaceContainerInputRequestWithBody constructs an http.Request for the ReplaceContainerInput method, with any body, and a specified content type
-func NewReplaceContainerInputRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+// NewSendInputRequestWithBody constructs an http.Request for the SendInput method, with any body, and a specified content type
+func NewSendInputRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -794,7 +794,7 @@ func NewReplaceContainerInputRequestWithBody(server string, contentType string, 
 		return nil, err
 	}
 
-	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -1032,14 +1032,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/container (the `CreateContainer` operationId).
 	CreateContainerWithResponse(ctx context.Context, body CreateContainerJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateContainerResponse, error)
 
-	// ReplaceContainerInputWithBodyWithResponse Give the main container its whole standard input.
+	// SendInputWithBodyWithResponse Give the main process its whole standard input, and then the end of it.
 	//
-	// The proxy writes the body to the main process's input, and then ends that input. A process that doesn't get all of it never sees the end. The answer comes once the guest has taken everything.
+	// Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any failure, the process never sees the end of its input.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /v1/container/input (the `ReplaceContainerInput` operationId).
-	ReplaceContainerInputWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceContainerInputResponse, error)
+	// Corresponds with POST /v1/container/input (the `SendInput` operationId).
+	SendInputWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SendInputResponse, error)
 
 	// SignalContainerWithBodyWithResponse Send a signal to the main container.
 	//
@@ -1171,7 +1171,7 @@ func (r CreateContainerResponse) ContentType() string {
 	return ""
 }
 
-type ReplaceContainerInputResponse struct {
+type SendInputResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSONDefault the response for an HTTP default `application/json` response
@@ -1179,17 +1179,17 @@ type ReplaceContainerInputResponse struct {
 }
 
 // GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r ReplaceContainerInputResponse) GetJSONDefault() *Refusal {
+func (r SendInputResponse) GetJSONDefault() *Refusal {
 	return r.JSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r ReplaceContainerInputResponse) GetBody() []byte {
+func (r SendInputResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r ReplaceContainerInputResponse) Status() string {
+func (r SendInputResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -1197,7 +1197,7 @@ func (r ReplaceContainerInputResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r ReplaceContainerInputResponse) StatusCode() int {
+func (r SendInputResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -1205,7 +1205,7 @@ func (r ReplaceContainerInputResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ReplaceContainerInputResponse) ContentType() string {
+func (r SendInputResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -1484,19 +1484,19 @@ func (c *ClientWithResponses) CreateContainerWithResponse(ctx context.Context, b
 	return ParseCreateContainerResponse(rsp)
 }
 
-// ReplaceContainerInputWithBodyWithResponse Give the main container its whole standard input.
+// SendInputWithBodyWithResponse Give the main process its whole standard input, and then the end of it.
 //
-// The proxy writes the body to the main process's input, and then ends that input. A process that doesn't get all of it never sees the end. The answer comes once the guest has taken everything.
+// Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any failure, the process never sees the end of its input.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /v1/container/input (the `ReplaceContainerInput` operationId).
-func (c *ClientWithResponses) ReplaceContainerInputWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceContainerInputResponse, error) {
-	rsp, err := c.ReplaceContainerInputWithBody(ctx, contentType, body, reqEditors...)
+// Corresponds with POST /v1/container/input (the `SendInput` operationId).
+func (c *ClientWithResponses) SendInputWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SendInputResponse, error) {
+	rsp, err := c.SendInputWithBody(ctx, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseReplaceContainerInputResponse(rsp)
+	return ParseSendInputResponse(rsp)
 }
 
 // SignalContainerWithBodyWithResponse Send a signal to the main container.
@@ -1634,15 +1634,15 @@ func ParseCreateContainerResponse(rsp *http.Response) (*CreateContainerResponse,
 	return response, nil
 }
 
-// ParseReplaceContainerInputResponse parses an HTTP response from a ReplaceContainerInputWithResponse call
-func ParseReplaceContainerInputResponse(rsp *http.Response) (*ReplaceContainerInputResponse, error) {
+// ParseSendInputResponse parses an HTTP response from a SendInputWithResponse call
+func ParseSendInputResponse(rsp *http.Response) (*SendInputResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &ReplaceContainerInputResponse{
+	response := &SendInputResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

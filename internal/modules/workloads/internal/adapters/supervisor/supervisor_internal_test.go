@@ -7,8 +7,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -18,7 +16,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -145,8 +142,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	exits := make(chan int, 1)
 	instance.Exited = func(code int) { exits <- code }
 	// A list of its own, so that a write into the boot's shared one would show.
-	boots := append(make([]string, 0, 16), "FIXTURE=1")
-	instance.Create.Env = boots
+	instance.Create.Env = []string{"FIXTURE=1"}
 
 	got, err := fixture.supervisor.Supervise(ctx, instance)
 	if err != nil || got == nil {
@@ -170,14 +166,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, instance.Receipt)
-	// The boot's own list, from which any other container is made, has no placeholder.
-	if written := boots[:cap(boots)]; slices.ContainsFunc(written, func(setting string) bool {
-		return strings.HasPrefix(setting, "GH_TOKEN=") ||
-			strings.HasPrefix(setting, "GITHUB_TOKEN=")
-	}) {
-		t.Error("a credential placeholder is in the boot's own variables")
-	}
-
+	verifySidecar(ctx, t, fixture, sessionState, instance.Create)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -191,6 +180,40 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 
 	verifySession(ctx, t, fixture, sessionState, create.Name, exits)
 	fixture.noSecretInFiles()
+}
+
+func verifySidecar(
+	ctx context.Context,
+	t *testing.T,
+	fixture *world,
+	sessionState *session,
+	raw workloads.GuestContainer,
+) {
+	t.Helper()
+
+	raw.Name = "sidecar"
+
+	err := sessionState.orders.create(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sidecar := receive(ctx, t, fixture.guest.created)
+	if sidecar == nil || sidecar.Name != raw.Name {
+		t.Fatal("the guest did not create the other container")
+
+		return
+	}
+
+	for _, setting := range sidecar.Env {
+		if strings.HasPrefix(setting, "GH_TOKEN=") || strings.HasPrefix(setting, "GITHUB_TOKEN=") {
+			t.Fatal("the other container received a credential placeholder")
+		}
+	}
+
+	if leaks(fmt.Append(nil, sidecar)) {
+		t.Fatal("the other container received a token")
+	}
 }
 
 func verifySession(
@@ -888,45 +911,6 @@ func (d fixtureDialer) Dial(
 	_ = conn.Close()
 
 	return nil, errFixtureConnection
-}
-
-func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certificate {
-	t.Helper()
-
-	identity, err := newCertificate(name, usage)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return identity
-}
-
-// newCertificate is [certificate] for a fixture that runs as its own program.
-func newCertificate(name string, usage x509.ExtKeyUsage) (tls.Certificate, error) {
-	var identity tls.Certificate
-
-	public, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return identity, fmt.Errorf("make a key: %w", err)
-	}
-
-	cert := new(x509.Certificate)
-	cert.SerialNumber = big.NewInt(1)
-	cert.NotBefore, cert.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
-	cert.IsCA, cert.BasicConstraintsValid = true, true
-	cert.KeyUsage, cert.ExtKeyUsage = x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign, []x509.ExtKeyUsage{
-		usage,
-	}
-	cert.DNSNames = []string{name}
-
-	der, err := x509.CreateCertificate(rand.Reader, cert, cert, public, key)
-	if err != nil {
-		return identity, fmt.Errorf("sign a certificate: %w", err)
-	}
-
-	identity.Certificate, identity.PrivateKey = [][]byte{der}, key
-
-	return identity, nil
 }
 
 func (fixture *world) noSecretInProcess(pid int) {

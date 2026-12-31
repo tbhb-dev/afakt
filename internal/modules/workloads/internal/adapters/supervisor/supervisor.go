@@ -121,10 +121,10 @@ type booted struct {
 	proxy    *proxyProcess
 	orders   *orders
 	messages *inbox
+	// environment is what the main container gets for its model and its credentials.
+	environment containerEnvironment
 	// servers is the socket that the sockets connected to the server go over.
 	servers net.Conn
-	// environment is what the main container gets of the workload's authority and credentials.
-	environment containerEnvironment
 }
 
 // serve gives the proxy of a boot the server, until the boot or the proxy ends.

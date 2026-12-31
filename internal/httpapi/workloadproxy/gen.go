@@ -20,9 +20,9 @@ type ServerInterface interface {
 	// CreateContainer Set the guest's clock, and create the main container.
 	// (POST /v1/container)
 	CreateContainer(w http.ResponseWriter, r *http.Request)
-	// ReplaceContainerInput Give the main container its whole standard input.
-	// (PUT /v1/container/input)
-	ReplaceContainerInput(w http.ResponseWriter, r *http.Request)
+	// SendInput Give the main process its whole standard input, and then the end of it.
+	// (POST /v1/container/input)
+	SendInput(w http.ResponseWriter, r *http.Request)
 	// SignalContainer Send a signal to the main container.
 	// (POST /v1/container/signal)
 	SignalContainer(w http.ResponseWriter, r *http.Request)
@@ -77,11 +77,11 @@ func (siw *ServerInterfaceWrapper) CreateContainer(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
-// ReplaceContainerInput operation middleware
-func (siw *ServerInterfaceWrapper) ReplaceContainerInput(w http.ResponseWriter, r *http.Request) {
+// SendInput operation middleware
+func (siw *ServerInterfaceWrapper) SendInput(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReplaceContainerInput(w, r)
+		siw.Handler.SendInput(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -279,8 +279,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.GetMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container", wrapper.CreateContainer)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/start", wrapper.StartContainer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/input", wrapper.SendInput)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/container/signal", wrapper.SignalContainer)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/container/input", wrapper.ReplaceContainerInput)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/health", wrapper.GetHealth)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/save", wrapper.SaveWorkspace)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/access", wrapper.ReplaceAccess)

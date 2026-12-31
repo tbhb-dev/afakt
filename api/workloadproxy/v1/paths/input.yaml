@@ -2,26 +2,28 @@
 # Copyright Tony Burns
 
 ---
-put:
-  operationId: replaceContainerInput
-  summary: Give the main container its whole standard input.
+post:
+  operationId: sendInput
+  summary: Give the main process its whole standard input, and then the end of it.
   description: >-
-    The proxy writes the body to the main process's input, and then ends that input. A process that doesn't get all of
-    it never sees the end. The answer comes once the guest has taken everything.
+    Comes after startContainer, for a container with stdin. The proxy takes the whole body first, and gives the guest
+    nothing of one that's cut short, over the limit, or without its length in Content-Length. The answer comes once the
+    guest has taken every byte and the end of the input, which lasts as long as the process takes to read. After any
+    failure, the process never sees the end of its input.
   requestBody:
     required: true
-    description: The whole input, of at most 8 MiB.
+    description: The bytes of the input.
     content:
       application/octet-stream:
-        schema: {type: string, format: binary}
+        schema: {type: string, format: binary, maxLength: 8388608}
   responses:
     '204':
-      description: The process has its whole input, and its end.
+      description: The process has all of its input, and its end.
     default:
-      description: The guest didn't take all of it.
+      description: The process didn't get all of it.
       content:
         application/json:
           schema: {$ref: ../schemas/Refusal.yaml}
   x-afakt-audit:
     records: []
-    why: The input is a part of the workload that the worker's record already has.
+    why: The server's record of the workload names the input, whose bytes stay between the processes of one instance.

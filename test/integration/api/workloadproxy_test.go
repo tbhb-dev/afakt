@@ -60,7 +60,7 @@ func (c *containers) Start(context.Context) error {
 	return c.failure
 }
 
-func (c *containers) Input(_ context.Context, data []byte) error {
+func (c *containers) SendInput(_ context.Context, data []byte) error {
 	c.orders = append(c.orders, "input "+string(data))
 
 	return c.failure
@@ -130,10 +130,19 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 
 	ctx := t.Context()
 	container := api.Container{
-		Name: "main", Disk: "image", Digest: "sha256:ab", User: "0", Args: nil, Env: nil,
-		ImageEnv: nil, Names: nil, WorkingDir: nil, CaCertificate: nil, Stdin: true,
-		ExecLandlock: api.ContainerExecLandlockNone,
-		MainLandlock: new(api.ContainerMainLandlockWide),
+		Name:          "main",
+		Disk:          "image",
+		Digest:        "sha256:ab",
+		User:          "0",
+		Stdin:         true,
+		Args:          nil,
+		Env:           nil,
+		ImageEnv:      nil,
+		Names:         nil,
+		WorkingDir:    nil,
+		CaCertificate: nil,
+		ExecLandlock:  api.ContainerExecLandlockNone,
+		MainLandlock:  new(api.ContainerMainLandlockWide),
 	}
 
 	return []string{
@@ -143,8 +152,10 @@ func everyOrder(t *testing.T, client *api.Client) []string {
 		),
 		answerOf(t, func() (*http.Response, error) { return client.StartContainer(ctx) }),
 		answerOf(t, func() (*http.Response, error) {
-			return client.ReplaceContainerInputWithBody(
-				ctx, "application/octet-stream", strings.NewReader("a prompt"),
+			return client.SendInputWithBody(
+				ctx,
+				"application/octet-stream",
+				strings.NewReader("prompt"),
 			)
 		}),
 		answerOf(t, func() (*http.Response, error) {
@@ -180,7 +191,7 @@ func TestWorkloadProxyOrders(t *testing.T) {
 		}
 	}
 
-	if strings.Join(guest.orders, ",") != "create main wide,start,input a prompt,signal INT" {
+	if strings.Join(guest.orders, ",") != "create main wide,start,input prompt,signal INT" {
 		t.Errorf("the guest was asked %q", guest.orders)
 	}
 

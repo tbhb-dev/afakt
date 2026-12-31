@@ -259,22 +259,22 @@ func text(value *string) string {
 	return *value
 }
 
-// ReplaceContainerInput gives the main process its whole standard input. It reads all of it first, so that an input
-// which breaks off on the way never gets an end.
-func (h *Handler) ReplaceContainerInput(writer http.ResponseWriter, request *http.Request) {
-	data, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, maxOrder))
-	if err != nil {
+// StartContainer starts the main container.
+func (h *Handler) StartContainer(writer http.ResponseWriter, request *http.Request) {
+	done(writer, h.containers.Start(request.Context()))
+}
+
+// SendInput gives the main process its whole standard input. It takes the whole body first, so that the guest gets
+// nothing of one that's cut short or over the limit.
+func (h *Handler) SendInput(writer http.ResponseWriter, request *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, workloads.MaxProxyInput))
+	if err != nil || int64(len(data)) != request.ContentLength {
 		writer.WriteHeader(http.StatusBadRequest)
 
 		return
 	}
 
-	done(writer, h.containers.Input(request.Context(), data))
-}
-
-// StartContainer starts the main container.
-func (h *Handler) StartContainer(writer http.ResponseWriter, request *http.Request) {
-	done(writer, h.containers.Start(request.Context()))
+	done(writer, h.containers.SendInput(request.Context(), data))
 }
 
 // SignalContainer sends the main container a signal.

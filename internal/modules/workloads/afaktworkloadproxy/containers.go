@@ -158,13 +158,9 @@ func (c *containers) Start(ctx context.Context) error {
 	return nil
 }
 
-// cut shortens text, which can have the guest's words, to limit bytes of valid UTF-8.
-func cut(text string, limit int) string {
-	return strings.ToValidUTF8(text[:min(len(text), limit)], "")
-}
-
-// Input gives the main process its whole standard input, and then its end.
-func (c *containers) Input(ctx context.Context, data []byte) error {
+// SendInput gives the main process data as its whole standard input, and then the end of it. A process that can't get
+// all of it never sees that end.
+func (c *containers) SendInput(ctx context.Context, data []byte) error {
 	guest, err := c.session(ctx)
 	if err != nil {
 		return err
@@ -186,6 +182,11 @@ func (c *containers) Input(ctx context.Context, data []byte) error {
 	}
 
 	return refused(input.CloseWrite(ctx))
+}
+
+// cut shortens text, which can have the guest's words, to limit bytes of valid UTF-8.
+func cut(text string, limit int) string {
+	return strings.ToValidUTF8(text[:min(len(text), limit)], "")
 }
 
 // Signal sends the main container a signal.

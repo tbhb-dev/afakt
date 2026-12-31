@@ -10,7 +10,6 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -76,15 +75,10 @@ func TestWrongFlag(t *testing.T) {
 func TestStartFails(t *testing.T) {
 	t.Parallel()
 
-	cases := map[string]string{"not a document": "the handover isn't a valid document"}
-
-	// With a good handover, the proxy takes descriptors 3 and 4. In a test process on macOS, they belong to the Go
-	// runtime, which ends the process once the proxy has closed them.
-	if runtime.GOOS != "darwin" {
-		cases[handover(t)] = "the guest's connection"
-	}
-
-	for stdin, want := range cases {
+	for stdin, want := range map[string]string{
+		"not a document": "the handover isn't a valid document",
+		handover(t):      "the guest's connection",
+	} {
 		status, out, errs := started(t, stdin)
 		if status != 1 || out != "" || !strings.Contains(errs, want) ||
 			strings.Contains(errs, madeUp) {

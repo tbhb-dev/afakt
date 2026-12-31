@@ -44,10 +44,7 @@ func (settings containerEnvironment) apply(create *workloads.GuestContainer, pro
 	}
 
 	env = append(env, settings.placeholders...)
-
-	if len(env) > 0 {
-		create.Env = env
-	}
+	create.Env = env
 }
 
 func addModelName(create *workloads.GuestContainer) {

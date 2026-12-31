@@ -160,11 +160,11 @@ func (o *orders) give(ctx context.Context, limit time.Duration, into any, send s
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
-	return o.answer(ctx, into, send)
+	return o.carry(ctx, into, send)
 }
 
-// answer sends one order and reads its answer.
-func (o *orders) answer(ctx context.Context, into any, send sending) error {
+// carry is [orders.give] for as long as ctx lasts.
+func (o *orders) carry(ctx context.Context, into any, send sending) error {
 	response, err := send(ctx)
 	if err != nil || response == nil {
 		return lost(ctx, err)
@@ -292,13 +292,11 @@ func (o *orders) create(ctx context.Context, container workloads.GuestContainer)
 	})
 }
 
-// input gives the main process its whole standard input, and then its end. It has no time limit, because a command
-// reads when it likes.
+// input gives the main process its whole standard input, and then the end of it. The answer comes once the process
+// has taken it all, however slowly it reads, so only ctx, which is the boot's, limits the order.
 func (o *orders) input(ctx context.Context, data []byte) error {
-	return o.answer(ctx, nil, func(ctx context.Context) (*http.Response, error) {
-		return o.client.ReplaceContainerInputWithBody(
-			ctx, "application/octet-stream", bytes.NewReader(data),
-		)
+	return o.carry(ctx, nil, func(ctx context.Context) (*http.Response, error) {
+		return o.client.SendInputWithBody(ctx, "application/octet-stream", bytes.NewReader(data))
 	})
 }
 
@@ -313,8 +311,8 @@ func (o *orders) access(ctx context.Context, set api.Access) error {
 func order(container workloads.GuestContainer) api.Container {
 	made := api.Container{
 		Name: container.Name, Disk: container.Disk, Digest: container.Digest, User: container.User,
+		Stdin:        container.Stdin,
 		ExecLandlock: api.ContainerExecLandlock(container.Security.Exec), MainLandlock: nil,
-		Stdin: container.Stdin,
 		Names: nil, Args: nil, Env: nil, ImageEnv: nil, WorkingDir: nil, CaCertificate: nil,
 	}
 
