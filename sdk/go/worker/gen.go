@@ -367,9 +367,9 @@ type WorkerReport struct {
 	WorkloadOverhead WorkerOverhead `json:"workloadOverhead"`
 }
 
-// WorkerReportAnswer The server's answer to a report. It has nothing for a report that a newer one has replaced, and the worker then keeps its stored control number. A claimed start is in neither reservations nor stops, unless it has to stop.
+// WorkerReportAnswer The server's answer to a report. It's empty for a report that a newer one has replaced, and the worker then keeps its stored control number. Every other answer to a worker that isn't removed has control, also when there's nothing else to say. A claimed start is in neither reservations nor stops, unless it has to stop.
 type WorkerReportAnswer struct {
-	// Control The worker's newest control number, covering both reservations and stops, for its next report to repeat.
+	// Control The worker's newest control number, covering both reservations and stops, for its next report to repeat. It's 0 before the first reservation or stop.
 	Control *int `json:"control,omitempty"`
 
 	// Removed Somebody removed the worker with this ID. It registers again only with a new one.
