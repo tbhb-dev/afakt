@@ -212,7 +212,7 @@ func tokenKeyErrors(t *testing.T, server *server) []error {
 	server.keys.kept, server.records.keyDelete = errCrash, errCrash
 	server.advance(day)
 	server.signs(t, issuer)
-	server.advance(time.Hour)
+	server.advance(identity.TokenKeyGrace)
 	server.signs(t, issuer)
 
 	server.records.keyInsert = errCrash

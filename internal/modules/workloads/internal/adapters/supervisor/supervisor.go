@@ -74,10 +74,7 @@ func (s Supervisor) Supervise(
 
 		if booted.proxy != nil {
 			err = booted.proxy.why(err)
-
-			if booted.servers != nil {
-				_ = booted.servers.Close()
-			}
+			_ = booted.servers.Close()
 		}
 
 		return nil, err
@@ -132,10 +129,8 @@ type booted struct {
 
 // serve gives the proxy of a boot the server, until the boot or the proxy ends.
 func (s Supervisor) serve(ctx context.Context, proxy booted) {
-	if s.Server == nil || proxy.servers == nil {
-		if proxy.servers != nil {
-			_ = proxy.servers.Close() // The proxy gets no socket.
-		}
+	if s.Server == nil {
+		_ = proxy.servers.Close() // The proxy gets no socket.
 
 		return
 	}

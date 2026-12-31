@@ -1,0 +1,23 @@
+---
+type: Rules
+title: Public API
+description: Rules for responses from the public API.
+x-afakt-id: 01mb6ydm7eewrtmx4v8a8yk3yv
+x-afakt-rules-status: draft
+x-afakt-scope: GET operations in the joined public OpenAPI contract whose operation IDs start with `list`.
+x-afakt-paths:
+  - api/
+x-afakt-rules:
+  api-001:
+    level: must
+    rule: >-
+      Return HTTP 200 with a JSON object containing a required, non-null array of results.
+      Choose the array's name for the resource. The schema must allow an empty array.
+      When there are zero results, send the array as `[]`.
+    reason: A client can read and iterate over the same field for every successful response.
+    verification:
+      - method: test
+        program: //internal/apigen:apigen_test
+        shows: Each list operation declares a 200 JSON object with a required array that permits an empty array and excludes null.
+      - method: inspection
+        shows: The handler returns a JSON array with zero elements when there are no results.

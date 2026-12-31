@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mayfstq0e8vsjwg6aw1zg2cj
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   where: a person gives `run` the `-t` flag
   when: "`run` ends"

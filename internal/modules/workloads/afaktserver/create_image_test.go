@@ -15,17 +15,18 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	workerhttp "go.tbhb.dev/afakt/internal/httpapi/worker"
 	workloadshttp "go.tbhb.dev/afakt/internal/httpapi/workloads"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 	peoplesdk "go.tbhb.dev/afakt/sdk/go/workloads"
 )
@@ -48,6 +49,7 @@ type creating struct {
 	log    *buffer
 	cache  string
 	index  ocispec.Descriptor // Of the private image.
+	caller *atomic.Pointer[string]
 }
 
 // startCreating starts a server whose registry has the private image for arch.
@@ -67,21 +69,29 @@ func startCreating(t *testing.T, arch string) *creating {
 		panic(err)
 	}
 
-	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
-	if err != nil {
-		panic(err)
+	forWorkers := workerRoutes(module, log)
+
+	workerMux, apiMux := http.NewServeMux(), http.NewServeMux()
+	forWorkers.RegisterHTTP(workerMux)
+	handler.RegisterHTTP(apiMux)
+
+	callerID := new(atomic.Pointer[string])
+	asWorker := func(request *http.Request) (httpserver.Caller, error) {
+		caller, err := httpserver.SocketUser(request)
+		if id := callerID.Load(); id != nil {
+			caller.ID = *id
+		}
+
+		return caller, err
 	}
 
-	// One socket has the routes for people and for workers.
-	mux := http.NewServeMux()
-	handler.RegisterHTTP(mux)
-	forWorkers.RegisterHTTP(mux)
-
-	api := serve(t, log, mux, "afakt.sock")
+	link := serve(t, log, workerMux, "worker-api.sock", asWorker)
+	api := serve(t, log, apiMux, "afakt.sock", nil)
 
 	return &creating{
-		server: connect(t, api, api), module: module, site: site, grants: grants, log: logged,
+		server: connect(t, link, api), module: module, site: site, grants: grants, log: logged,
 		cache: cache, index: site.Registry.Tagged(vmimagetest.PrivateRepo, "latest"),
+		caller: callerID,
 	}
 }
 
@@ -142,7 +152,7 @@ func (c *creating) refused(t *testing.T, err error, reason, image string, words 
 // otherProcessor is a CPU type that this computer doesn't have.
 func otherProcessor() string {
 	if runtime.GOARCH == "arm64" {
-		return amd64
+		return testArch
 	}
 
 	return "arm64"
@@ -276,6 +286,9 @@ func TestCreateChecksProcessor(t *testing.T) {
 				t.Fatalf("without a worker: %v", err)
 			}
 
+			workerID := join(t, server.module.Joins(), "stand-in")
+			server.caller.Store(&workerID)
+
 			_, err = server.report(t.Context())
 			check(t, err)
 
@@ -366,8 +379,8 @@ func TestCreateRepeated(t *testing.T) {
 
 	var report workloads.Report
 
-	report.ID, report.Name, report.Version = workerID, desktop, testVersion
-	report.OS, report.Architecture, report.Run, report.Sequence = "windows", amd64, 1, 1
+	report.ID, report.Version = join(t, server.module.Joins(), desktop), testVersion
+	report.OS, report.Architecture, report.Run, report.Sequence = "windows", testArch, 1, 1
 	report.IsolationLevel, report.NotReadyReason = workloads.HyperVGroup, "TakesNoLaunchesYet"
 
 	_, err = server.module.Reports().Report(t.Context(), report)

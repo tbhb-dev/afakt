@@ -24,6 +24,7 @@ import (
 	agentsapi "go.tbhb.dev/afakt/internal/httpapi/agents"
 	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
 	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
+	workflowsapi "go.tbhb.dev/afakt/internal/httpapi/workflows"
 	agentsserver "go.tbhb.dev/afakt/internal/modules/agents/afaktserver"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	forgeserver "go.tbhb.dev/afakt/internal/modules/forge/afaktserver"
@@ -93,7 +94,6 @@ type moduleHooks struct {
 	starts      []moduleStarter
 	runners     []runnerFunc
 	linkStreams []string
-	linkWatches []string //exhaustruct:optional
 	// apiLimits has the API routes whose bodies can be over the usual limit.
 	apiLimits map[string]int64 //exhaustruct:optional
 	// workerAPI and workloadAPI are what the addresses for workers and for
@@ -304,6 +304,7 @@ func registerAPIRoutes(
 
 	secretsHandler.RegisterHTTP(mux)
 	modelsHandler.RegisterHTTP(mux)
+	workflowsapi.RegisterHTTP(mux, log.With("api", "workflows"))
 
 	return nil
 }
@@ -372,8 +373,7 @@ func registerAgents(
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built
-// by modules.go. The link mux stays separate from its listener so a future TLS
-// listener for remote workers can serve the same mux.
+// by modules.go.
 type program struct {
 	bus         nats.Bus
 	apiMux      *http.ServeMux
@@ -382,7 +382,6 @@ type program struct {
 	starts      []moduleStarter
 	modules     []runnerFunc
 	linkStreams []string
-	linkWatches []string
 	apiLimits   map[string]int64
 	workerAPI   *remoteAPI // Nil without the origins.
 	workloadAPI *remoteAPI
@@ -443,7 +442,6 @@ func build(
 		starts:      hooks.starts,
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
-		linkWatches: hooks.linkWatches,
 		apiLimits:   hooks.apiLimits,
 		workerAPI:   hooks.workerAPI,
 		workloadAPI: hooks.workloadAPI,

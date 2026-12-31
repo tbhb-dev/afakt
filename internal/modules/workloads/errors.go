@@ -209,7 +209,7 @@ const (
 // ErrCredentialsUnavailable means that the server couldn't resolve an instance's credentials.
 var ErrCredentialsUnavailable = errors.New("workload credentials unavailable")
 
-// ErrNameInUse means that the report can't register this ID under this name.
+// ErrNameInUse means that another worker has this name.
 var ErrNameInUse = errors.New("worker name in use")
 
 // RefusalError is the server's final answer that it takes no message about an instance

@@ -14,7 +14,7 @@ post:
     - {$ref: ../parameters/InstanceID.yaml}
   requestBody:
     required: true
-    description: The worker, its run, the reservation number, and the CPU type of the worker.
+    description: The worker's run, the reservation number, and the CPU type of the worker.
     content:
       application/json:
         schema: {$ref: ../schemas/InstanceImageRequest.yaml}
@@ -27,6 +27,12 @@ post:
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InvalidRequest: the request is malformed or exceeds 64 KiB.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the connection needs a certificate of a worker that works now.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-

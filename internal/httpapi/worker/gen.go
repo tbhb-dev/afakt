@@ -235,19 +235,6 @@ func (siw *ServerInterfaceWrapper) GetInstanceImageFile(w http.ResponseWriter, r
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetInstanceImageFileParams
 
-	// ------------- Required query parameter "id" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "id"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		}
-		return
-	}
-
 	// ------------- Required query parameter "run" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -302,19 +289,6 @@ func (siw *ServerInterfaceWrapper) ReadWorkloadInstanceInput(w http.ResponseWrit
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ReadWorkloadInstanceInputParams
-
-	// ------------- Required query parameter "id" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "id"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		}
-		return
-	}
 
 	// ------------- Required query parameter "run" -------------
 
@@ -396,19 +370,6 @@ func (siw *ServerInterfaceWrapper) AppendInstanceOutput(w http.ResponseWriter, r
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params AppendInstanceOutputParams
-
-	// ------------- Required query parameter "id" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "id"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		}
-		return
-	}
 
 	// ------------- Required query parameter "run" -------------
 
@@ -503,19 +464,6 @@ func (siw *ServerInterfaceWrapper) GetInstancePreparation(w http.ResponseWriter,
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetInstancePreparationParams
-
-	// ------------- Required query parameter "id" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "id", r.URL.Query(), &params.Id, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "id"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		}
-		return
-	}
 
 	// ------------- Required query parameter "run" -------------
 
@@ -1055,6 +1003,34 @@ func (response ReportWorker400ApplicationProblemPlusJSONResponse) VisitReportWor
 	return err
 }
 
+type ReportWorker401ApplicationProblemPlusJSONResponse Error
+
+func (response ReportWorker401ApplicationProblemPlusJSONResponse) VisitReportWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportWorker403ApplicationProblemPlusJSONResponse Error
+
+func (response ReportWorker403ApplicationProblemPlusJSONResponse) VisitReportWorkerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReportWorker409ApplicationProblemPlusJSONResponse Error
 
 func (response ReportWorker409ApplicationProblemPlusJSONResponse) VisitReportWorkerResponse(w http.ResponseWriter) error {
@@ -1146,6 +1122,34 @@ func (response ClaimInstance400ApplicationProblemPlusJSONResponse) VisitClaimIns
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimInstance401ApplicationProblemPlusJSONResponse Error
+
+func (response ClaimInstance401ApplicationProblemPlusJSONResponse) VisitClaimInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimInstance403ApplicationProblemPlusJSONResponse Error
+
+func (response ClaimInstance403ApplicationProblemPlusJSONResponse) VisitClaimInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1259,6 +1263,34 @@ func (response ConfirmInstanceEnd400ApplicationProblemPlusJSONResponse) VisitCon
 	return err
 }
 
+type ConfirmInstanceEnd401ApplicationProblemPlusJSONResponse Error
+
+func (response ConfirmInstanceEnd401ApplicationProblemPlusJSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmInstanceEnd403ApplicationProblemPlusJSONResponse Error
+
+func (response ConfirmInstanceEnd403ApplicationProblemPlusJSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ConfirmInstanceEnd404ApplicationProblemPlusJSONResponse Error
 
 func (response ConfirmInstanceEnd404ApplicationProblemPlusJSONResponse) VisitConfirmInstanceEndResponse(w http.ResponseWriter) error {
@@ -1364,6 +1396,34 @@ func (response PullInstanceImage400ApplicationProblemPlusJSONResponse) VisitPull
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage401ApplicationProblemPlusJSONResponse Error
+
+func (response PullInstanceImage401ApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PullInstanceImage403ApplicationProblemPlusJSONResponse Error
+
+func (response PullInstanceImage403ApplicationProblemPlusJSONResponse) VisitPullInstanceImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1510,6 +1570,34 @@ func (response GetInstanceImageFile400ApplicationProblemPlusJSONResponse) VisitG
 	return err
 }
 
+type GetInstanceImageFile401ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstanceImageFile401ApplicationProblemPlusJSONResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceImageFile403ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstanceImageFile403ApplicationProblemPlusJSONResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetInstanceImageFile404ApplicationProblemPlusJSONResponse Error
 
 func (response GetInstanceImageFile404ApplicationProblemPlusJSONResponse) VisitGetInstanceImageFileResponse(w http.ResponseWriter) error {
@@ -1607,6 +1695,34 @@ func (response ReadWorkloadInstanceInput400ApplicationProblemPlusJSONResponse) V
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadWorkloadInstanceInput401ApplicationProblemPlusJSONResponse Error
+
+func (response ReadWorkloadInstanceInput401ApplicationProblemPlusJSONResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadWorkloadInstanceInput403ApplicationProblemPlusJSONResponse Error
+
+func (response ReadWorkloadInstanceInput403ApplicationProblemPlusJSONResponse) VisitReadWorkloadInstanceInputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1734,6 +1850,34 @@ func (response ReportInstanceOutcome400ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ReportInstanceOutcome401ApplicationProblemPlusJSONResponse Error
+
+func (response ReportInstanceOutcome401ApplicationProblemPlusJSONResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportInstanceOutcome403ApplicationProblemPlusJSONResponse Error
+
+func (response ReportInstanceOutcome403ApplicationProblemPlusJSONResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReportInstanceOutcome404ApplicationProblemPlusJSONResponse Error
 
 func (response ReportInstanceOutcome404ApplicationProblemPlusJSONResponse) VisitReportInstanceOutcomeResponse(w http.ResponseWriter) error {
@@ -1844,6 +1988,34 @@ func (response AppendInstanceOutput400ApplicationProblemPlusJSONResponse) VisitA
 	return err
 }
 
+type AppendInstanceOutput401ApplicationProblemPlusJSONResponse Error
+
+func (response AppendInstanceOutput401ApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendInstanceOutput403ApplicationProblemPlusJSONResponse Error
+
+func (response AppendInstanceOutput403ApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AppendInstanceOutput404ApplicationProblemPlusJSONResponse Error
 
 func (response AppendInstanceOutput404ApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
@@ -1868,6 +2040,20 @@ func (response AppendInstanceOutput409ApplicationProblemPlusJSONResponse) VisitA
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppendInstanceOutput413ApplicationProblemPlusJSONResponse Error
+
+func (response AppendInstanceOutput413ApplicationProblemPlusJSONResponse) VisitAppendInstanceOutputResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1963,6 +2149,34 @@ func (response GetInstancePreparation400ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstancePreparation401ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstancePreparation401ApplicationProblemPlusJSONResponse) VisitGetInstancePreparationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstancePreparation403ApplicationProblemPlusJSONResponse Error
+
+func (response GetInstancePreparation403ApplicationProblemPlusJSONResponse) VisitGetInstancePreparationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2072,6 +2286,34 @@ func (response RefuseInstance400ApplicationProblemPlusJSONResponse) VisitRefuseI
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefuseInstance401ApplicationProblemPlusJSONResponse Error
+
+func (response RefuseInstance401ApplicationProblemPlusJSONResponse) VisitRefuseInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefuseInstance403ApplicationProblemPlusJSONResponse Error
+
+func (response RefuseInstance403ApplicationProblemPlusJSONResponse) VisitRefuseInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }

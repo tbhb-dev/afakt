@@ -25,6 +25,7 @@ go_library(
         "join.go",
         "pem.go",
         "proof.go",
+        "proof_read.go",
         "reissue.go",
         "worker.go",
     ],

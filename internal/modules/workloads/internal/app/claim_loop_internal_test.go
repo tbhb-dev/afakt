@@ -283,7 +283,7 @@ func TestWorkerHoldsBootUntilStopIsStored(t *testing.T) {
 
 	report.ID, report.Run = claim.WorkerID, claim.Run
 
-	_, err = loop.attempt(t.Context(), loop.log, &report)
+	_, err = loop.attempt(t.Context(), loop.log, &report, nil)
 	if !errors.Is(err, errWorkerFixture) {
 		t.Fatalf("stop write error: %v", err)
 	}

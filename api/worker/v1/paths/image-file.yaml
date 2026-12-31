@@ -16,7 +16,6 @@ get:
       required: true
       description: 'The SHA-256 digest of the file, as sha256: and 64 hexadecimal digits.'
       schema: {type: string, maxLength: 71, pattern: '^sha256:[0-9a-f]{64}$'}
-    - {$ref: ../parameters/WorkerID.yaml}
     - {$ref: ../parameters/Run.yaml}
     - {$ref: ../parameters/Reservation.yaml}
   responses:
@@ -33,6 +32,12 @@ get:
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InvalidRequest: a parameter is missing or malformed.'
+    '401':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidCertificate: the connection needs a certificate of a worker that works now.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'WorkerRemoved: somebody removed this worker.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-

@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/opencontainers/go-digest"
@@ -37,6 +38,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workerapi"
+	"go.tbhb.dev/afakt/internal/platform/httpserver"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 	peoplesdk "go.tbhb.dev/afakt/sdk/go/workloads"
@@ -153,6 +155,8 @@ type images struct {
 	cache   string // The server's.
 	image   string // The private image by the digest of its index.
 	layer   string // The digest of the image's layer.
+	other   string // A second joined worker's ID.
+	caller  *atomic.Pointer[string]
 	client  workerapi.Client
 	claim   workloads.Claim
 	created *peoplesdk.Workload
@@ -212,10 +216,9 @@ func startImages(t *testing.T) *images {
 	log := slog.New(slog.NewTextHandler(logged, nil))
 	module, stop := run(t, log, grants, cache, signatures{err: nil}, site)
 
-	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
-	if err != nil {
-		panic(err)
-	}
+	workerID := join(t, module.Joins(), "stand-in")
+	otherID := join(t, module.Joins(), "other")
+	forWorkers := workerRoutes(module, log)
 
 	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
 	if err != nil {
@@ -228,14 +231,24 @@ func startImages(t *testing.T) *images {
 	wrapped.Handle(workerhttp.ImageFileRoute, files.wrap(linkMux))
 	wrapped.Handle("/", linkMux)
 
-	link := serve(t, log, wrapped, "link.sock", workerhttp.ImageFileRoute)
-	srv := connect(t, link, serve(t, log, apiMux, "afakt.sock"))
-	srv.stop = stop
+	callerID := new(atomic.Pointer[string])
+	callerID.Store(&workerID)
+
+	asWorker := func(request *http.Request) (httpserver.Caller, error) {
+		caller, err := httpserver.SocketUser(request)
+		caller.ID = *callerID.Load()
+
+		return caller, err
+	}
+	link := serve(t, log, wrapped, "worker-api.sock", asWorker, workerhttp.ImageFileRoute)
+	srv := connect(t, link, serve(t, log, apiMux, "afakt.sock", nil))
+	srv.stop, srv.id = stop, workerID
 
 	fixture := &images{
 		server: srv, site: site, grants: grants, log: logged, files: files, cache: cache,
-		image:  workloads.PrivateImage + "@" + index.Digest.String(),
-		layer:  "",
+		image: workloads.PrivateImage + "@" + index.Digest.String(),
+		layer: "",
+		other: otherID, caller: callerID,
 		client: workerapi.New(srv.worker), claim: noClaim(), created: nil,
 	}
 	fixture.layer = layer
@@ -265,7 +278,7 @@ func (f *images) reserve(t *testing.T) {
 	f.created = created.JSON201
 	offered := f.offered(t, f.created)
 	f.claim = workloads.Claim{
-		InstanceID: f.created.FirstInstanceID, WorkerID: workerID, Run: 1,
+		InstanceID: f.created.FirstInstanceID, WorkerID: f.id, Run: 1,
 		Reservation: int64(offered.Reservation),
 	}
 }
@@ -601,8 +614,11 @@ func layerOf(t *testing.T, cache string) string {
 func (f *images) answer(t *testing.T, claim workloads.Claim, digest string) string {
 	t.Helper()
 
+	previous := f.caller.Swap(&claim.WorkerID)
+	defer f.caller.Store(previous)
+
 	params := worker.GetInstanceImageFileParams{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Run: int(claim.Run), Reservation: int(claim.Reservation),
 	}
 
 	var err error
@@ -610,7 +626,7 @@ func (f *images) answer(t *testing.T, claim workloads.Claim, digest string) stri
 	if digest == "" {
 		_, err = f.worker.PullInstanceImageWithResponse(t.Context(), claim.InstanceID,
 			worker.InstanceImageRequest{
-				Id: claim.WorkerID, Run: params.Run, Reservation: params.Reservation,
+				Run: params.Run, Reservation: params.Reservation,
 				Architecture: worker.InstanceImageRequestArchitecture(runtime.GOARCH),
 			})
 	} else {
@@ -665,7 +681,7 @@ func TestImageRefusesOthers(t *testing.T) {
 	check(t, os.WriteFile(filepath.Join(fixture.cache, "blobs", name), other, 0o600))
 
 	another, stale, moved := fixture.claim, fixture.claim, fixture.claim
-	another.WorkerID = "worker_01kc000000e008000000000005"
+	another.WorkerID = fixture.other
 	stale.Run++
 	moved.Reservation++
 

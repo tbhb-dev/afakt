@@ -4,6 +4,7 @@ title: artifact
 x-afakt-id: 01mb1byvyte33r4rqgmec1kxdz
 description: A page or another set of files that an agent or a person publishes under an address that stays.
 x-afakt-term-status: draft
+x-afakt-everyday-word: true
 tags: [agents]
 x-afakt-relations:
   distinct-from: [release-artifact.md]

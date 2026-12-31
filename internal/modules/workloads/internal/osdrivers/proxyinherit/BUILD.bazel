@@ -13,7 +13,6 @@ go_library(
         "doc.go",
         "inherit_unix.go",
         "inherit_windows.go",
-        "socket_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyinherit",
     visibility = ["//internal/modules/workloads:__subpackages__"],
@@ -52,6 +51,7 @@ go_library(
             "//internal/platform/osdrivers/sockets",
         ],
         "@rules_go//go/platform:windows": [
+            "//internal/platform/osdrivers/sockets",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
@@ -60,10 +60,7 @@ go_library(
 
 go_test(
     name = "proxyinherit_test",
-    srcs = [
-        "inherit_internal_unix_test.go",
-        "socket_internal_windows_test.go",
-    ],
+    srcs = ["inherit_internal_unix_test.go"],
     embed = [":proxyinherit"],
     deps = select({
         "@rules_go//go/platform:aix": [
@@ -98,9 +95,6 @@ go_test(
         ],
         "@rules_go//go/platform:solaris": [
             "//internal/platform/osdrivers/sockets",
-        ],
-        "@rules_go//go/platform:windows": [
-            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),

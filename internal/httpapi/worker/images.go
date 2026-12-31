@@ -35,7 +35,7 @@ func (h *Handler) PullInstanceImage(
 ) (PullInstanceImageResponseObject, error) {
 	body := request.Body
 
-	claim, err := claimOf(request.Id, body.Id, body.Run, body.Reservation)
+	claim, err := claimOf(ctx, request.Id, body.Run, body.Reservation)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ func (h *Handler) GetInstanceImageFile(
 ) (GetInstanceImageFileResponseObject, error) {
 	params := request.Params
 
-	claim, err := claimOf(request.Id, params.Id, params.Run, params.Reservation)
+	claim, err := claimOf(ctx, request.Id, params.Run, params.Reservation)
 	if err != nil {
 		return nil, err
 	}

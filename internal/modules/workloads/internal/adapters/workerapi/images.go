@@ -24,7 +24,7 @@ func (c Client) Image(
 	defer cancel()
 
 	body := worker.InstanceImageRequest{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Run: int(claim.Run), Reservation: int(claim.Reservation),
 		Architecture: worker.InstanceImageRequestArchitecture(arch),
 	}
 
@@ -57,7 +57,7 @@ func (c Client) ImageFile(
 	ctx context.Context, claim workloads.Claim, digest string,
 ) (io.ReadCloser, error) {
 	params := worker.GetInstanceImageFileParams{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		Run: int(claim.Run), Reservation: int(claim.Reservation),
 	}
 
 	// The generated method without "WithResponse" leaves the body to be read as it arrives.

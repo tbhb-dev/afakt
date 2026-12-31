@@ -2,16 +2,11 @@
 # Copyright Tony Burns
 
 ---
-description: A worker asks for the private image of an instance that it holds.
+description: The worker of the certificate asks for the private image of an instance that it holds.
 type: object
 additionalProperties: false
-required: [id, run, reservation, architecture]
+required: [run, reservation, architecture]
 properties:
-  id:
-    description: The worker's ID.
-    type: string
-    maxLength: 33
-    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'
   run:
     description: The current run of the worker's program.
     type: integer

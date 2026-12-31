@@ -21,17 +21,16 @@ import (
 func TestLevelFollowsNewestReport(t *testing.T) {
 	t.Parallel()
 
-	workers := map[string]string{
-		desktop:  "worker_01kc000000e008000000000004",
-		"laptop": "worker_01kc000000e008000000000005",
-	}
-
 	// One server serves every check, so each starts its workers on a new run.
 	module, _ := run(
 		t, slog.New(slog.DiscardHandler),
 		secretstest.NewWorkloadGrants(), t.TempDir(), noSignatures(), nil,
 	)
 	runs, keys := int64(0), 0
+	workers := map[string]string{
+		desktop:  join(t, module.Joins(), desktop),
+		"laptop": join(t, module.Joins(), "laptop"),
+	}
 
 	rapid.Check(t, func(trial *rapid.T) {
 		runs++
@@ -40,8 +39,8 @@ func TestLevelFollowsNewestReport(t *testing.T) {
 		send := func(name string, sequence int, level string) {
 			var report workloads.Report
 
-			report.ID, report.Name, report.Version = workers[name], name, testVersion
-			report.OS, report.Architecture, report.Run = "windows", amd64, runs
+			report.ID, report.Version = workers[name], testVersion
+			report.OS, report.Architecture, report.Run = "windows", testArch, runs
 			report.Sequence, report.IsolationLevel = sequence, level
 			report.NotReadyReason = "TakesNoLaunchesYet"
 

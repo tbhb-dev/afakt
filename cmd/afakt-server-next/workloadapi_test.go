@@ -145,7 +145,7 @@ func checkFirstToken(
 
 	if claims["sub"] != subject || !oneAudience(claims, audience) ||
 		claims[instanceClaim] != 1.0 || claims[vouchedClaim] == nil ||
-		given.ExpiresInSeconds != 900 || given.WorkloadAPIOrigin != supervisorOrigin {
+		given.ExpiresInSeconds != 86400 || given.WorkloadAPIOrigin != supervisorOrigin {
 		t.Errorf("the first token: %v, %d s, %s", claims, given.ExpiresInSeconds,
 			given.WorkloadAPIOrigin)
 	}
@@ -182,7 +182,7 @@ func checkRenewedTokens(
 
 	old := claimsOf(t, first)
 
-	checkRenewed(t, mine, old, given.Tokens[0], renewed{"workload-api", 900, old[vouchedClaim]})
+	checkRenewed(t, mine, old, given.Tokens[0], renewed{"workload-api", 86400, old[vouchedClaim]})
 	checkRenewed(t, mine, old, given.Tokens[1], renewed{"llm", 300, nil})
 
 	leaf := leafOf(t, *given.Certificate)

@@ -94,7 +94,10 @@ func checkPreparation(t *testing.T, fixture reservations) {
 	older.Reservation++
 	run.Run++
 
-	for _, refused := range []workloads.Claim{older, run, other.claim(instance)} {
+	_, err = fixture.records.Preparation(ctx, other.claim(instance))
+	wantError(t, err, workloads.ErrWorkloadNotFound)
+
+	for _, refused := range []workloads.Claim{older, run} {
 		_, err := fixture.records.Preparation(ctx, refused)
 		if !errors.Is(err, workloads.ErrClaimRefused) {
 			t.Errorf("%+v: got %v", refused, err)

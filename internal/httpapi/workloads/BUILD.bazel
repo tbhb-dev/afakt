@@ -45,10 +45,12 @@ go_test(
     srcs = [
         "handler_test.go",
         "input_test.go",
+        "workloads_test.go",
         "workspace_test.go",
     ],
     deps = [
         ":workloads",
+        "//internal/modules/identity",
         "//internal/modules/workloads",
     ],
 )

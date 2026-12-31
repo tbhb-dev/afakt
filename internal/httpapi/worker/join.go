@@ -176,8 +176,7 @@ func inPEM(certificate *x509.Certificate) string {
 func recordFailure(err, unknown error) error {
 	switch {
 	case errors.Is(err, workloads.ErrRemoved):
-		return refuse(problemdetails.New(http.StatusForbidden, "WorkerRemoved",
-			"somebody removed this worker"), "worker-removed")
+		return refuse(removedWorker(), "worker-removed")
 	case errors.Is(err, workloads.ErrWorkerNotFound):
 		return refuse(unknown, "unknown-worker")
 	case errors.Is(err, ErrTokenRefused):
