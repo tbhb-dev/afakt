@@ -40,7 +40,7 @@ A workflow never creates a launch. It uses the [calls for agents](../../work-man
 
 **In the first build, an agent has one launch,** and its answer is the result. That's enough for `prepare` and `Review`. Until `Send` exists, each `prepare` gets a new agent with all the records.
 
-**A new target needs a new agent for `prepare`,** because it means the right to read one more place. The rights of an agent [never grow](../permission.md#access-for-one-attempt).
+**A new target needs a new agent for `prepare`,** because the grant for `prepare` covers only its original targets. In general, [a task's rights can only shrink](../../agents/identity.md#rights-fixed-at-creation). An authorized caller can [change a conversation's profile](../../agents/tasks-and-conversations.md#changes-of-a-conversations-profile).
 
 **Every launch asks [`MayStart`](../../work-management/workflows/common-rules.md#before-each-launch) first.** For `operate`, one condition doesn't count, and that's the pause (proposed). An attempt has to go on then. Safe mode, restrictions on launches, open launches, and the limit of three failures in a row all count. After `MayStart`, the attempt still needs its permit from [`MayStep`](attempt/steps.md#before-each-step).
 
