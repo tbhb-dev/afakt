@@ -33,9 +33,23 @@ func (i *inputs) SendInput(_ context.Context, data []byte) error {
 	return nil
 }
 
-// unused is a link to the server for the orders that don't touch it.
-func unused() *serverlink.Link {
-	return serverlink.New(serverlink.Config{Connect: nil, Clock: nil, Log: nil})
+// routes serves the orders over these containers, with a link to the server that no order here touches.
+func routes(t *testing.T, containers workloads.GuestContainers) *http.ServeMux {
+	t.Helper()
+
+	link := serverlink.New(serverlink.Config{Connect: nil, Clock: nil, Log: nil})
+
+	handler, err := workloadproxy.New(workloadproxy.Deps{Containers: containers, Server: link})
+	if err != nil || handler == nil {
+		t.Fatal(err)
+
+		return new(http.ServeMux) // nilaway doesn't know that t.Fatal ends the test.
+	}
+
+	mux := http.NewServeMux()
+	handler.RegisterHTTP(mux)
+
+	return mux
 }
 
 // Safety: the containers get an input only whole, within its limit, and with the length that the order declares.
@@ -69,18 +83,7 @@ func TestSendInputTakesOnlyAWholeInput(t *testing.T) {
 
 			containers := &inputs{GuestContainers: nil, got: nil}
 
-			handler, err := workloadproxy.New(
-				workloadproxy.Deps{Containers: containers, Server: unused()},
-			)
-			if err != nil || handler == nil {
-				t.Fatal(err)
-
-				return // nilaway doesn't know that t.Fatal ends the test.
-			}
-
-			mux := http.NewServeMux()
-			handler.RegisterHTTP(mux)
-
+			mux := routes(t, containers)
 			request := httptest.NewRequestWithContext(
 				t.Context(), http.MethodPost, "/v1/container/input", test.body,
 			)
