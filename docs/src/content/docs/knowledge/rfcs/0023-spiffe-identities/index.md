@@ -8,6 +8,15 @@ x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T20:30:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-30T20:30:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-31T12:30:00Z"
 tags: [workloads, security, agents]
 sidebar: {label: Overview, order: 0}
 ---
@@ -38,7 +47,7 @@ The operator decided these points on 2026-12-30:
 - A workload's token has the number of its instance.
 - The proxy gets only the X.509-SVID with its key, and [tokens](tokens-and-routes.md#audiences) for what it sends itself. The token for the workload API stays with the supervisor.
 - The supervisor makes its own key, and sends a certificate request.
-- The worker has a lasting key for new identities after a long sleep or a restart.
+- The worker has a lasting key for new identities after a long sleep or a restart of its program.
 - Each deployment has a trust domain of its own, and nobody renames it.
 - [A worker joins](joining.md) with a token from the command line first. The web UI's page for workers comes later.
 - Each service of the server has [a listener and an address of its own](tokens-and-routes.md#services-and-addresses).
@@ -100,7 +109,7 @@ In these pages, the trust domain is `prod.example.com`. It's made up, and it isn
 ## Changes from the threat model
 
 - **[One key](authority.md#one-key-and-no-intermediate) signs certificates,** without an intermediate. A second key in the same server wouldn't protect more.
-- **[The token key](authority.md#keys) is only in memory.** It can't be in a backup, and a restored database brings no token back.
+- **[The token key](authority.md#keys) signs for one day,** and the server keeps it over a restart. Tokens work until their own end, and even a restored database brings none back for long.
 - **The guest has less to do.** It never updates its trust bundle, and [doesn't need a clock](authority.md#the-guests-check).
 - **The server checks a worker at [each request](tokens-and-routes.md#checks-of-a-certificate),** and knows every certificate that it issued.
 - **A supervisor needs its worker [once a day](lifecycle.md#renewal).** A stolen token can't renew itself forever.

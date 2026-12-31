@@ -9,16 +9,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// checkDisk refuses a new workload when the disk of folder doesn't have enough space.
-func (s Service) checkDisk(folder string) error {
-	free, err := s.DiskSpace.Free(folder)
-	if err != nil {
-		return fmt.Errorf("read the free space of the disk for workloads: %w", err)
-	}
-
-	return checkSpace(s.Faults, free)
-}
-
 // checkSpace refuses a new workload when its disk has less than
 // [domain.MinFreeSpace] left.
 func checkSpace(faults Faults, left uint64) error {

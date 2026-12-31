@@ -16,6 +16,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/shortfolder/shortfoldertest"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
@@ -27,14 +29,13 @@ const (
 // TestProgramListsWorkloads runs the CLI against the built server over its Unix socket.
 // The database fixtures stand in for worker reports and need no virtual machine.
 func TestProgramListsWorkloads(t *testing.T) {
+	skipWhileCallersAreRefused(t)
+
 	t.Setenv("TMPDIR", "/tmp")
 
-	server, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	server := testutil.Binary(t, os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 
-	dir := t.TempDir()
+	dir := shortfoldertest.Data(t)
 	stop := startProcess(t, dir, server, "workload-list.log", os.DevNull)
 
 	defer stop()
@@ -205,10 +206,7 @@ func readListField(t *testing.T, input []byte, value any) {
 func workloadList(t *testing.T, socket string, args ...string) (string, string) {
 	t.Helper()
 
-	path, err := filepath.Abs(os.Getenv("AFAKT_NEXT_TEST_BIN"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := testutil.Binary(t, os.Getenv("AFAKT_NEXT_TEST_BIN"))
 
 	cmd := new(exec.Cmd)
 	cmd.Path = path
@@ -218,7 +216,7 @@ func workloadList(t *testing.T, socket string, args ...string) (string, string) 
 
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 
-	err = cmd.Run()
+	err := cmd.Run()
 	if err != nil {
 		t.Fatalf("workload list %v: %v, stderr: %s", args, err, stderr.String())
 	}

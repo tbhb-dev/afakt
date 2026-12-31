@@ -598,6 +598,8 @@ CONTROL_CODE = [
     "//internal/bootstrap/workload:repo_files",
     "//internal/domain/network:repo_files",
     "//internal/domain/workload:repo_files",
+    "//internal/modules/workloads/internal/adapters/supervisor:repo_files",
+    "//internal/modules/workloads/internal/adapters/vmprovider:repo_files",
     "//internal/support/faults:repo_files",
     "//internal/support/guestconn:repo_files",
     "//internal/support/health:repo_files",

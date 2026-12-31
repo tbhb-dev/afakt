@@ -38,6 +38,28 @@ var jobs = struct {
 	byID map[int]held
 }{byID: map[int]held{}}
 
+// Ctrl-Break reaches only a process group on the sender's console.
+func interruptible(command *exec.Cmd) {
+	// x/sys doesn't have this one. It fails when this program has a console already,
+	// which is what the child needs.
+	_, _, _ = windows.NewLazySystemDLL("kernel32.dll").NewProc("AllocConsole").Call()
+
+	if command.SysProcAttr == nil {
+		command.SysProcAttr = new(syscall.SysProcAttr)
+	}
+
+	command.SysProcAttr.CreationFlags |= windows.CREATE_NEW_PROCESS_GROUP
+}
+
+func interrupt(target *os.Process) error {
+	err := windows.GenerateConsoleCtrlEvent(windows.CTRL_BREAK_EVENT, uint32(target.Pid))
+	if err != nil {
+		return fmt.Errorf("interrupt process %d: %w", target.Pid, err)
+	}
+
+	return nil
+}
+
 func detach(command *exec.Cmd) {
 	attributes(command).CreationFlags |= windows.DETACHED_PROCESS |
 		windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_BREAKAWAY_FROM_JOB
