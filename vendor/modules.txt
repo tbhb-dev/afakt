@@ -1252,6 +1252,7 @@ github.com/go-git/go-git/v5/utils/trace
 ## explicit; go 1.24.0
 github.com/go-jose/go-jose/v4
 github.com/go-jose/go-jose/v4/cipher
+github.com/go-jose/go-jose/v4/cryptosigner
 github.com/go-jose/go-jose/v4/jose-util/generator
 github.com/go-jose/go-jose/v4/json
 github.com/go-jose/go-jose/v4/jwt
