@@ -24,17 +24,19 @@ type Server struct {
 	reports   *app.ReportService
 	directory *app.Directory
 	database  *database.DB
+	requests  *app.InstanceRequests
 }
 
 // NewServer returns a server on an open database.
 func NewServer(opened *database.DB) *Server {
-	records := store.New(opened.For("workloads"), opened)
+	requests := app.NewInstanceRequests()
+	records := store.New(opened.For("workloads"), opened, requests)
 	deps := depending(records)
 	reports := app.NewReportService(deps, "test")
 
 	return &Server{
 		Store: records, claims: app.NewClaims(deps), reports: reports,
-		directory: app.NewDirectory(deps, "test", reports), database: opened,
+		directory: app.NewDirectory(deps, "test", reports), database: opened, requests: requests,
 	}
 }
 

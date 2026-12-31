@@ -44,11 +44,15 @@ type Deployments interface {
 type Store struct {
 	db          *database.Handle
 	deployments Deployments
+	requests    *app.InstanceRequests
 }
 
-// New returns the records behind the module's handle of the database.
-func New(handle *database.Handle, deployments Deployments) *Store {
-	return &Store{db: handle, deployments: deployments}
+// New returns the records behind the module's handle of the database. A committed
+// end of an instance cuts its requests among these.
+func New(
+	handle *database.Handle, deployments Deployments, requests *app.InstanceRequests,
+) *Store {
+	return &Store{db: handle, deployments: deployments, requests: requests}
 }
 
 //go:embed migrate
@@ -61,9 +65,10 @@ func Migrations() fs.FS {
 	return set
 }
 
-// InTx runs fn in one transaction, as [database.Handle.InTx] does.
+// InTx runs fn in one transaction, as [database.Handle.InTx] does. Once it has
+// committed, it cuts the open requests of each instance that fn saved as ended.
 func (s *Store) InTx(ctx context.Context, fn func(context.Context) error) error {
-	return errors.Join(s.db.InTx(ctx, fn))
+	return errors.Join(s.requests.InTx(ctx, s.db.InTx, fn))
 }
 
 // scan reads the one row of a query into targets. It returns [sql.ErrNoRows]

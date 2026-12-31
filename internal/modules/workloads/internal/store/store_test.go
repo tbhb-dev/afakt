@@ -26,6 +26,12 @@ func TestSchedulingSQLite(t *testing.T) {
 	storetest.Scheduling(t, sqliteDatabase(t))
 }
 
+func TestInstanceRequestsSQLite(t *testing.T) {
+	t.Parallel()
+
+	storetest.InstanceRequests(t, sqliteDatabase(t))
+}
+
 func sqliteDatabase(t *testing.T) storetest.Database {
 	t.Helper()
 
@@ -59,6 +65,12 @@ func TestSchedulingPostgres(t *testing.T) {
 	t.Parallel()
 
 	storetest.Scheduling(t, postgresDatabase(t))
+}
+
+func TestInstanceRequestsPostgres(t *testing.T) {
+	t.Parallel()
+
+	storetest.InstanceRequests(t, postgresDatabase(t))
 }
 
 func postgresDatabase(t *testing.T) storetest.Database {

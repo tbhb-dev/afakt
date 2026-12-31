@@ -140,6 +140,9 @@ func (e *HasWorkloadsError) Error() string {
 // Unwrap makes the error an [ErrHasWorkloads].
 func (e *HasWorkloadsError) Unwrap() error { return ErrHasWorkloads }
 
+// ErrInstanceEnded is the cause of a request's context that ended with its instance.
+const ErrInstanceEnded Error = "the instance has ended"
+
 // ErrClaimRefused means that the sender doesn't hold the claim of this instance.
 var ErrClaimRefused = errors.New("the worker doesn't hold this instance's claim")
 
