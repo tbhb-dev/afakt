@@ -158,6 +158,24 @@ func granted(t *testing.T, module *afaktserver.Module, name string) string {
 	return data[name].Text("token")
 }
 
+// Safety: a pull of the private image needs a packages token. A GitHub token of another type
+// is none.
+func TestImagePullNeedsItsToken(t *testing.T) {
+	t.Parallel()
+
+	module := newServer(t).start(t)
+
+	_, err := create(t, module, secrets.GitHubToken, "work", pasted)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	grant, err := module.ForWorkloads().GrantImagePull(t.Context(), project)
+	if !errors.Is(err, secrets.ErrNoImageToken) || grant.ID != "" {
+		t.Errorf("a pull with no packages token: %q, %v", grant.ID, err)
+	}
+}
+
 // A person saves a GitHub token, and a workload gets it, also after a restart.
 func TestWorkloadGetsAStoredToken(t *testing.T) {
 	t.Parallel()
@@ -315,10 +333,11 @@ func TestBeforeStart(t *testing.T) {
 	_, readErr := module.ForGateway().ReadSecret(t.Context(), "id")
 	_, grantErr := module.ForGateway().GrantForProfile(t.Context(), "id")
 	_, workloadErr := module.ForWorkloads().GrantWorkload(t.Context(), project, nil)
+	_, imageErr := module.ForWorkloads().GrantImagePull(t.Context(), project)
 	_, keyErr := module.ForIdentity().ReadServerKey(t.Context(), "authority")
 
 	for _, err := range []error{
-		readErr, grantErr, workloadErr, module.ForGateway().Refresh(t.Context(), "id", 1),
+		readErr, grantErr, workloadErr, imageErr, module.ForGateway().Refresh(t.Context(), "id", 1),
 		module.Run(t.Context()), keyErr,
 		module.ForIdentity().WriteServerKey(t.Context(), "authority", secrets.Bytes{}),
 		module.ForIdentity().DeleteServerKey(t.Context(), "authority"),
