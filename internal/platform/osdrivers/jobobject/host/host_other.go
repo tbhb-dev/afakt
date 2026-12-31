@@ -5,5 +5,5 @@
 
 package host
 
-// Limiting says whether this system has jobs that limit memory.
-const Limiting = false
+// Supported reports whether this system has job objects.
+const Supported = false

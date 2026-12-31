@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/mod/semver"
@@ -40,15 +41,15 @@ func InstallFolders(personHome string) []string {
 
 // Find locates the first installed program and checks it before use.
 func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
-	if !process.Groups() || filepath.Base(v.Name) != v.Name {
+	// Every folder, before the search: InstallFolders names folders that aren't absolute
+	// on Windows, where afakt doesn't run these programs yet.
+	relative := func(folder string) bool { return !filepath.IsAbs(folder) }
+	if !process.Groups() || filepath.Base(v.Name) != v.Name ||
+		slices.ContainsFunc(v.Folders, relative) {
 		return Tool{path: ""}, v.untested(ctx)
 	}
 
 	for _, folder := range v.Folders {
-		if !filepath.IsAbs(folder) {
-			return Tool{path: ""}, v.untested(ctx)
-		}
-
 		path := filepath.Join(folder, v.Name)
 		_, err := os.Lstat(path)
 

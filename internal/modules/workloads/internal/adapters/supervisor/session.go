@@ -34,6 +34,7 @@ type session struct {
 	outputDone chan struct{}
 	cutOutput  context.CancelFunc // ends the drain of a stream that doesn't end
 	err        error              // published by closing ended
+	exited     chan struct{}      // closes once the container has ended
 }
 
 var _ vmprovider.Session = (*session)(nil)
@@ -145,6 +146,9 @@ const (
 	outputMode = 0o600
 	// drainLimit is how long output may still arrive after the command's exit.
 	drainLimit = 5 * time.Second
+	// inputGrace is how long the end of a command may take to show, after a
+	// write of its input has failed.
+	inputGrace = 2 * time.Second
 )
 
 type outputFile struct {
@@ -305,6 +309,48 @@ func logLine(log io.Writer, line ...any) {
 	}
 }
 
+// feed gives the main process its whole standard input, and then the end of it.
+// A process that can't get all of it never sees that end, and the boot ends,
+// unless the command has ended without reading the rest.
+func (s *session) feed(ctx context.Context, taskID string, data []byte, log io.Writer) {
+	err := s.sendInput(ctx, taskID, data)
+	if err == nil {
+		return
+	}
+
+	select {
+	case <-s.exited:
+	case <-ctx.Done():
+	case <-time.After(inputGrace):
+		logLine(log, "the main process didn't get its whole input:", err)
+		s.cancel()
+	}
+}
+
+func (s *session) sendInput(ctx context.Context, taskID string, data []byte) error {
+	input, err := s.guest.Input(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("open the input: %w", err)
+	}
+
+	// A close without CloseWrite leaves the input open in the guest.
+	defer func() { _ = input.Close() }()
+
+	if len(data) > 0 {
+		_, err = input.Write(data)
+		if err != nil {
+			return fmt.Errorf("send the input: %w", err)
+		}
+	}
+
+	err = input.CloseWrite(ctx)
+	if err != nil {
+		return fmt.Errorf("end the input: %w", err)
+	}
+
+	return nil
+}
+
 // finishOutput waits for the rest of the command's output, which the VM's stop
 // after its exit would lose. It gives up a stream that doesn't end within limit.
 func (s *session) finishOutput(limit time.Duration, log io.Writer) {
@@ -336,6 +382,7 @@ func (s *session) awaitExit(
 	case answer.JSON200 == nil || answer.JSON200.Code == nil:
 		s.err = errExitCode
 	default:
+		close(s.exited)
 		s.finishOutput(limit, log)
 
 		if exited != nil {

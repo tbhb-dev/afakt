@@ -5,9 +5,6 @@ package host
 
 import "go.tbhb.dev/afakt/internal/platform/osdrivers/windows/jobobject"
 
-// Limiting says whether this system has jobs that limit memory.
-const Limiting = true
-
 // Limits is [jobobject.Limits].
 type Limits = jobobject.Limits
 

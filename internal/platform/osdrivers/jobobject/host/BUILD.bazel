@@ -11,7 +11,8 @@ go_library(
     name = "host",
     srcs = [
         "host.go",
-        "limit_other.go",
+        "host_other.go",
+        "host_windows.go",
         "limit_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/jobobject/host",
