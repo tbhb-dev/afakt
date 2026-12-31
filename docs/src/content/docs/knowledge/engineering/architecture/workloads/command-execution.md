@@ -39,7 +39,7 @@ People and scripts run commands in a workload while it does its own work. A pers
 
 [Workload model](model.md) defines the terms. [Container processes](container-init.md) describes how a process starts and ends in the container.
 
-![afakt asks the server to create a command. The server checks the permissions and writes an audit record. Its answer has an ID. afakt then opens a WebSocket for that ID. The server sends the request through the supervisor and its proxy to the guest agent, which has containerd start the command. The guest agent writes the output to the task log, and sends it from there through the proxy to the server, which sends it to each client. After a break, the client connects again with the position where it stopped. The exit code comes last.](./command-execution.d2)
+![afakt asks the server to create a command. The server checks the permissions and writes an audit record. Its answer has an ID. afakt then opens a WebSocket for that ID. The server sends the request to the workload proxy, which passes it to the guest agent. The guest agent has containerd start the command. The guest agent writes the output to the task log, and sends it from there through the proxy to the server, which sends it to each client. After a break, the client connects again with the position where it stopped. The exit code comes last.](./command-execution.d2)
 
 ## Commands
 
@@ -113,11 +113,13 @@ The steps are:
 
 1. `afakt` sends `POST /api/v1/workloads/{id}/execs`. After the permission check and the audit record, it gets an ID for the command, `workload_exec_…`.
 2. With this ID, it opens a WebSocket to the server. A terminal in the dashboard does the same, over the same route.
-3. Over the connection that the supervisor keeps, the server sends `exec` to the [workload proxy](supervision.md).
+3. Over the [proxy-server connection](../../../terms/proxy-server-connection.md), the server sends `exec` to the [workload proxy](supervision.md).
 4. From there, the guest agent gets it, and has containerd start the command in the container. A small [launcher](container-init.md#the-launcher) applies Landlock and then becomes the command.
 5. The guest agent writes the output to a log. To send it, it opens a stream to the proxy and begins with the first entry. From the proxy, the output goes through the server to the client.
 
 **The host picks the ID,** and the guest uses it for the task and its log. If no answer arrives, the host sends the request again with the same ID, and the guest then finds the task that already exists, and doesn't start a second one.
+
+**A call on the control socket,** such as one of the worker, takes another way. The supervisor checks the control key, and then [passes the caller's socket](../../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on) to the proxy.
 
 **The start has 10 seconds.** The command itself has no time limit, apart from the [lease](lifecycle.md) of the instance.
 
@@ -222,7 +224,7 @@ A position counts the bytes of standard output and standard error together, from
 - After any other end, the server waits 30 seconds for the client to come back. Until then, `run` goes on, and a short break of the network doesn't stop it. After that, it's a disconnect. The time without a connection between the server and the worker doesn't count.
 - Some clients vanish without closing the connection. To notice that, the server sends a WebSocket `Ping` every 10 seconds. The 30 seconds count from its last answer.
 - Only the client that started the `run` matters. When someone with `attach` leaves, nothing changes.
-- A break between the server, the supervisor, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime.
+- A break between the server, the proxy, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime.
 
 **A forgotten command runs until the main process of its container ends.** In a workload without a command, that's the end of its instance. The command also counts as use, which keeps afakt from [suspending](instances.md#idle-conversations) the instance. `view --execs` finds it, and `kill --exec` ends it.
 
@@ -327,7 +329,7 @@ A container in the preset `Strict` has no root and often no tools. `afakt worklo
 | --- | --- |
 | **The client loses its connection** | The command goes on. `afakt` tries to connect again for up to 30 seconds (proposed). After that, it prints the `attach` command and exits with 125. A foreground `run` stops then, as [Detach from a command](#detach-from-a-command) says |
 | **The server restarts** | The same |
-| **The worker restarts** | Nothing. The supervisor has its own connection to the server |
+| **The worker restarts** | Nothing. The proxy has its own connection to the server |
 | **The guest agent crashes** | In the first version, the instance is `Lost` after 30 seconds, and `exec` exits with 125. See [VM init](vm-init.md#guest-agent-crashes) |
 | **The connection to the guest breaks** | The client waits. After 30 seconds, the instance is `Lost`, and `exec` exits with 125 |
 | **The main process ends** | The container ends, and all commands in it do too. `exec` exits with 137, or with 125 if the instance stops because of it |

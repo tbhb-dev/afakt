@@ -17,5 +17,6 @@ func (m *Module) RegisterCLI(root *cobra.Command) {
 		Subscribe: subscribe,
 	}), worker.NewCmdWorker(worker.Options{
 		Client: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
+		ServerFlags: m.deps.ServerFlags,
 	}))
 }

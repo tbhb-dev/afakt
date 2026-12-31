@@ -43,7 +43,7 @@ proxy:
 
 | Field in the spec | Default | What it limits | Over it | What ends |
 | --- | --- | --- | --- | --- |
-| `proxy.limits.memory` | 256 MiB | Memory of the proxy | The system ends the proxy | The workload |
+| `proxy.limits.memory` | 256 MiB | Memory of the proxy | The system ends the proxy. On Windows, [the supervisor does](processes.md#the-sandbox-on-each-system) | The workload |
 | `proxy.limits.cpus` | 2 processors | Go's setting `GOMAXPROCS` in the proxy, which works on each system | The workload's network gets slower | Nothing |
 | `proxy.limits.egress.openConnections` | 64 connections | Open connections to the outside | The next one fails | One connection |
 | `proxy.limits.egress.startsPerSecond` | 64 a second | New connections, name lookups, and requests with a credential, all together | The next one waits | Nothing |
