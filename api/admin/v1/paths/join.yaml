@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: joinServer
+  summary: Join the server of a pasted string.
+  description: >-
+    The answer comes once the worker has joined, which can take as long as the token of the string lives. A
+    caller who goes away doesn't stop the join. A string that's wrong gets InvalidJoinString. A keychain or a
+    server that doesn't answer gets KeychainUnavailable or ServerUnavailable.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: ../schemas/JoinRequest.yaml}
+  responses:
+    "200":
+      description: The server that the worker has joined.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/WorkerServer.yaml}
+    "409":
+      description: WorkerHasServer, WrongServer, WorkerTokenUsed, WorkerTokenEnded, or NameInUse.
+      content:
+        application/problem+json:
+          schema: {$ref: ../schemas/JoinRefusal.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: A worker has no audit log. The server records the join.

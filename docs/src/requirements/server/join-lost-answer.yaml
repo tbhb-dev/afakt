@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mb5jvvrsf5tr6w3xpcvmkqjj
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the same lasting key joins again with its token before the token ends
+  system: server
+  shall: answer with the same worker
+x-afakt-reason: A network can lose an answer, and the person then only pastes the same command again.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  lost-answer:
+    method: test
+    level: part
+    shows: "`TestWorkerAPIOrdinaryUse` of `cmd/afakt-server-next` joins twice with one token and key, and gets the same ID."
+  failed-signing:
+    method: test
+    level: part
+    shows: "`TestJoinAgainAfterTheSigningFailed` of `internal/httpapi/worker` fails the signing of the first join, and the second try doesn't create another worker."

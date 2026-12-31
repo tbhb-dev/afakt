@@ -11,6 +11,7 @@ go_library(
     name = "folderstest",
     testonly = True,
     srcs = [
+        "absolute.go",
         "folderstest_unix.go",
         "folderstest_windows.go",
     ],
