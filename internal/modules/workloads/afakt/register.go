@@ -14,8 +14,7 @@ import (
 func (m *Module) RegisterCLI(root *cobra.Command) {
 	root.AddCommand(workload.NewCmdWorkload(workload.Options{
 		Client: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
-	}))
-	root.AddCommand(worker.NewCmdWorker(worker.Options{
+	}), worker.NewCmdWorker(worker.Options{
 		Client: m.deps.Client, Process: m.deps.Process, Output: m.deps.Output,
 	}))
 }
