@@ -63,3 +63,11 @@ For example, a review covers one revision. If a new revision arrives during a wa
 Follow afakt's principles for [current evidence](../../../design/foundations/principles.mdx#current-evidence) and [traceable decisions](../../../design/foundations/principles.mdx#traceable-decisions). For each choice, can a reader find the definition that ran and the inputs that led the interpreter to take that path?
 
 Consider a lost reply. A service may have written a record. What evidence would let a caller tell whether the write took place before trying again? Which facts belong in the [audit log](../audit/index.md) and which help someone [diagnose a failure](../observability/index.md)?
+
+### Make faults and recovery observable
+
+Design the observations alongside the response to each [fault](../../../processes/fault-management/index.md). An agent or a person needs to know which step failed and what work can still proceed. For example, a policy refusal is an expected outcome. A timeout leaves the step without a decision.
+
+Follow afakt's [design for faults in workflows](../fdir/workflows.md#who-reports). Let Temporal retry the activity within its limits. The wrappers report the fault even if a later try succeeds. Replay must never repeat a report. Link the attempts by [trace ID](../observability/index.md#kinds-of-records) so a responder can follow them without making the interpreter depend on the telemetry collector.
+
+Test a critical fault by causing it. Can the responder tell when the service recovers? If the collector also fails, check that work continues and that afakt [reports the loss of telemetry](../observability/instrumentation.md#when-sending-fails). Which condition, if any, needs an [alarm](../alarms/index.md)?
