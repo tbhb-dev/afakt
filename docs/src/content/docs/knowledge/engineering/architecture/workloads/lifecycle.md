@@ -125,7 +125,7 @@ Every command goes through the server, including when the worker runs on the sam
 | Destroying or pausing the virtual machine | The worker, the control socket | It has to work while the proxy hangs, or while the supervisor-server connection is down |
 | `view`, `list`, and for a `Finished` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
-`run` is a `create` that then follows the instance. [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
+`run` is a `create` that then follows the instance, and reads the output and the exit status of its main process from the server. [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
 
 In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the command: `stop`, `kill`, and `wait`. For `delete`, the verb is `terminate` (proposed), because the record stays. A container has the path `/workloads/{id}/containers/{name}`, with `/top`, `/stats`, `/changes`, and `/files` below it. [Command execution](command-execution.md#routes-and-permissions) has the routes for `attach` and `logs`.
 
@@ -369,7 +369,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 | Command | What's different in afakt |
 | --- | --- |
 | `create` | It also starts the workload (proposed), and can take a spec with more than one container |
-| `run` | A connection that stays lost for 30 seconds stops the program. In Docker, it goes on |
+| `run` | A lost connection stops the program after 30 seconds. In Docker, it goes on |
 | `start` | There's none. Only the server creates instances |
 | `stop` | It has an order: main containers first, then sidecars. The virtual machine stops too, and it's final |
 | `kill` | `--exec` sends a signal to one command |

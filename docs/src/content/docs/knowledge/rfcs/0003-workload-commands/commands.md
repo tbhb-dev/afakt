@@ -146,7 +146,7 @@ The server's answer says whether the command or the main process has a terminal,
 
 ## `create --repo`
 
-The command line makes the bundle and computes its size and digest, and the server stores it, with a limit of its own. If a read fails halfway, for example because the disk has a fault, the upload doesn't complete, and the server doesn't create a workload. It also refuses data with another size or digest. Because the guest fills the workspace before the first container starts, the script beside the main process goes. This RFC leaves `create --repo` out until it has its own design, and no step here builds it.
+The command line makes the bundle and computes its size and digest, and the server stores it, with a limit of its own. If a read fails halfway, for example because the disk has a fault, the upload doesn't complete, and the server doesn't create a workload. It also refuses data with another size or digest. Because the guest fills the workspace before the first container starts, the script beside the main process goes. This RFC leaves `create --repo` out until it has its own design. No step here builds it.
 
 ## Packages
 

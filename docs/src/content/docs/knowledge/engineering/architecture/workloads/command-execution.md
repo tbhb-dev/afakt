@@ -184,7 +184,7 @@ Between the host and the guest, the same messages go over an HTTP/2 stream. Beca
 | `role` | Server | You're now the writer, or a reader |
 | `writer-held` | Server | Someone else is the writer |
 
-**A signal isn't a message on the stream.** It's [a call of its own](#signals-and-exit-codes), so a full stream, or one that nobody reads, can't hold it up.
+**Each signal goes as [a call of its own](#signals-and-exit-codes),** apart from the stream. A full stream, or one that nobody reads, then can't hold it up.
 
 **A browser** needs more than a session cookie, because other websites can open WebSockets too. The server compares the `Origin` header and asks for a ticket that works once.
 
@@ -218,10 +218,10 @@ A position counts the bytes of standard output and standard error together, from
 | The connection breaks, or the terminal closes | It goes on. This is true for `exec` and `shell` |
 | You press Ctrl-C with `-i` and `-t` | The program gets `INT` from its terminal, as usual |
 | `afakt` gets a `SIGTERM` or a `SIGINT` with `-i` and `-t` | It goes on, as after the detach keys |
-| You press Ctrl-C, or `afakt` gets a `SIGTERM`, without both flags | `afakt` sends the signal, with a time of 3 seconds. After that time, the guest kills the command and the programs that the command started, except for those with a [session of their own](container-init.md#signals). It does that also if `afakt` has lost its connection by then. A second signal sends `KILL` at once |
+| Ctrl-C or a `SIGTERM` reaches `afakt` without both flags | `afakt` sends the signal, with a time of 3 seconds. After that time, the guest kills the command and the programs that the command started, except for those with a [session of their own](container-init.md#signals). It does that also if `afakt` has lost its connection by then. A second signal sends `KILL` at once |
 | The input ends, as in `echo hi \| afakt workload exec -i …` | `afakt` closes the command's input 0.1 seconds later. Most programs end then. After a Ctrl-C or `SIGTERM` in that time or before, it leaves the input open |
 
-**On Windows, a closing console arrives as `SIGTERM`.** `afakt` counts it as a terminal that's gone, so the command goes on.
+**On Windows, a closing console arrives as `SIGTERM`.** `afakt` counts it as a terminal that's gone. The command then goes on.
 
 **Leaving an `attach` doesn't change anything,** also at a main process. Without a terminal and an input, though, the writer's Ctrl-C and `SIGTERM` don't leave. At a command, they do what they do in `exec`. At a main process, they [stop the instance](lifecycle.md#stop-and-kill), and `attach` says so when it starts. A reader's Ctrl-C ends only their own view.
 
