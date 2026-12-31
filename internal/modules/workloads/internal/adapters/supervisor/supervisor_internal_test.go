@@ -130,6 +130,33 @@ func TestSuperviseWithoutModelProfile(t *testing.T) {
 	}
 }
 
+// Safety: the guest shows no certificate, so the host takes one connection for each boot. After the sign-in,
+// another one gets nothing.
+func TestASecondConnectionGetsNothing(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	instance := fixture.instance(ctx, http.StatusOK)
+
+	booted, err := fixture.supervisor.Supervise(ctx, instance)
+	if err != nil || booted == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(booted.Close)
+
+	var dialer net.Dialer
+
+	second, err := dialer.DialContext(ctx, "unix", instance.Guest.Addr().String())
+	if err == nil {
+		_ = second.Close()
+
+		t.Error("the port takes a second connection")
+	}
+}
+
 func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string) string) {
 	t.Helper()
 
