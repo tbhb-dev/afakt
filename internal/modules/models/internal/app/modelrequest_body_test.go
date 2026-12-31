@@ -17,6 +17,8 @@ import (
 	"testing/iotest"
 	"time"
 
+	_ "embed"
+
 	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
 )
@@ -274,6 +276,12 @@ func recorded(file []byte, method, target, body string) models.ModelRequest {
 	return rebuilt(method, target, body, strings.Split(lines, "\r\n")...)
 }
 
+//go:embed testdata/claude-code.http
+var claudeRecorded []byte
+
+//go:embed testdata/agy.http
+var agyRecorded []byte
+
 // The requests that real harnesses sent, and the shapes that they can take, come out as
 // their lines say: no line, value, or byte of the body changes, except for the placeholder
 // of the credential. The first one is from Claude Code 2.1.346 and the second one from
@@ -281,15 +289,7 @@ func recorded(file []byte, method, target, body string) models.ModelRequest {
 func TestRebuildRecordedRequests(t *testing.T) {
 	t.Parallel()
 
-	claude, err := os.ReadFile("testdata/claude-code.http")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	agy, err := os.ReadFile("testdata/agy.http")
-	if err != nil {
-		t.Fatal(err)
-	}
+	claude, agy := claudeRecorded, agyRecorded
 
 	claudeText := strings.ReplaceAll(string(claude), "\r\n", "\n")
 	_, claudeBody, _ := strings.Cut(claudeText, "\n\n")
