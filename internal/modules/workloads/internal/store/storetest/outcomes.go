@@ -15,21 +15,21 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-// claim is the worker's claim of a start, with its current run.
-func (member *testWorker) claim(start string) workloads.Claim {
+// claim is the worker's claim of an instance, with its current run.
+func (member *testWorker) claim(instance string) workloads.Claim {
 	return workloads.Claim{
-		StartID: start, WorkerID: member.id, Run: member.report.Run,
+		InstanceID: instance, WorkerID: member.id, Run: member.report.Run,
 		Reservation: claimNumber,
 	}
 }
 
-// room counts the starts that take room on a worker.
+// room counts the instances that take room on a worker.
 func (l *lifecycle) room(ctx context.Context, t *testing.T, member *testWorker) int {
 	t.Helper()
 
 	var taken int
 
-	must(t, l.database.QueryRowContext(ctx, `SELECT count(*) FROM workload_starts
+	must(t, l.database.QueryRowContext(ctx, `SELECT count(*) FROM workload_instances
 		WHERE worker_id=$1 AND state IN ('reserved', 'claimed')`, member.key).Scan(&taken))
 
 	return taken
@@ -44,11 +44,11 @@ func exited(code int) workloads.Result {
 	}
 }
 
-// notHeld returns claims that don't hold a claimed start of the worker: each has
+// notHeld returns claims that don't hold a claimed instance of the worker: each has
 // one value that's wrong.
-func notHeld(mine, other *testWorker, start, waiting string) map[string]workloads.Claim {
+func notHeld(mine, other *testWorker, instance, waiting string) map[string]workloads.Claim {
 	change := func(alter func(*workloads.Claim)) workloads.Claim {
-		claim := mine.claim(start)
+		claim := mine.claim(instance)
 		alter(&claim)
 
 		return claim
@@ -61,66 +61,66 @@ func notHeld(mine, other *testWorker, start, waiting string) map[string]workload
 		"an unknown worker": change(func(c *workloads.Claim) {
 			c.WorkerID = typeid.New("worker", time.Now(), idbytes.New())
 		}),
-		"an old run":             change(func(c *workloads.Claim) { c.Run-- }),
-		"a later run":            change(func(c *workloads.Claim) { c.Run++ }),
-		"a wrong reservation":    change(func(c *workloads.Claim) { c.Reservation++ }),
-		"a start before a claim": change(func(c *workloads.Claim) { c.StartID = waiting }),
+		"an old run":                 change(func(c *workloads.Claim) { c.Run-- }),
+		"a later run":                change(func(c *workloads.Claim) { c.Run++ }),
+		"a wrong reservation":        change(func(c *workloads.Claim) { c.Reservation++ }),
+		"an instance before a claim": change(func(c *workloads.Claim) { c.InstanceID = waiting }),
 	}
 }
 
-// Only the worker with the matching claim says how a start's main process ended.
-// The first outcome stays, shows at once, and the start keeps its room.
+// Only the worker with the matching claim says how an instance's main process ended.
+// The first outcome stays, shows at once, and the instance keeps its room.
 func checkOutcomes(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	ctx := t.Context()
 	mine, other := fixture.worker(t), fixture.worker(t)
-	start, waiting := fixture.claimed(ctx, t, mine), fixture.start(ctx, t)
+	instance, waiting := fixture.claimed(ctx, t, mine), fixture.instance(ctx, t)
 
 	record := func(claim workloads.Claim, result workloads.Result) error {
 		return fixture.records.RecordOutcome(ctx,
 			workloads.OutcomeReport{Claim: claim, Result: result})
 	}
 
-	for name, claim := range notHeld(mine, other, start, waiting) {
+	for name, claim := range notHeld(mine, other, instance, waiting) {
 		err := record(claim, exited(0))
 		if !errors.Is(err, workloads.ErrClaimRefused) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
 
-	wantError(t, record(mine.claim(typeid.New("workload_start", time.Now(), idbytes.New())),
+	wantError(t, record(mine.claim(typeid.New("workload_instance", time.Now(), idbytes.New())),
 		exited(0)), workloads.ErrWorkloadNotFound)
 
 	const code, size = 3, 7
 
 	result := exited(code)
 	result.Stdout.Size, result.Stderr.Missing = size, true
-	must(t, record(mine.claim(start), result))
+	must(t, record(mine.claim(instance), result))
 
-	want := fixture.read(ctx, t, start)
+	want := fixture.read(ctx, t, instance)
 	checkOutcome(t, want, size)
 
 	// The same outcome again, and another one.
-	must(t, record(mine.claim(start), result))
+	must(t, record(mine.claim(instance), result))
 
 	later := exited(0)
 	later.StartedAt = atHour(first)
-	must(t, record(mine.claim(start), later))
+	must(t, record(mine.claim(instance), later))
 
-	if got := fixture.read(ctx, t, start); !reflect.DeepEqual(got, want) {
+	if got := fixture.read(ctx, t, instance); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 
 	if taken := fixture.room(ctx, t, mine); taken != 1 {
-		t.Errorf("the start takes %d rooms, want 1", taken)
+		t.Errorf("the instance takes %d rooms, want 1", taken)
 	}
 }
 
-func checkOutcome(t *testing.T, got workloads.Start, size int64) {
+func checkOutcome(t *testing.T, got workloads.Instance, size int64) {
 	t.Helper()
 
-	if got.State != workloads.StartClaimed || got.Outcome != workloads.OutcomeFailed ||
+	if got.State != workloads.InstanceClaimed || got.Outcome != workloads.OutcomeFailed ||
 		got.ExitCode == nil || *got.ExitCode != 3 || !got.EndedAt.IsZero() {
 		t.Errorf("got %s, %s %v, ended %s", got.State, got.Outcome, got.ExitCode, got.EndedAt)
 	}
@@ -132,9 +132,9 @@ func checkOutcome(t *testing.T, got workloads.Start, size int64) {
 	checkExpected(t, got, size)
 }
 
-// checkExpected looks at the streams of a start with an outcome that misses
+// checkExpected looks at the streams of an instance with an outcome that misses
 // something of standard error.
-func checkExpected(t *testing.T, got workloads.Start, size int64) {
+func checkExpected(t *testing.T, got workloads.Instance, size int64) {
 	t.Helper()
 
 	if got.Stdout.Expected == nil || *got.Stdout.Expected != size || got.Stdout.Sealed ||
