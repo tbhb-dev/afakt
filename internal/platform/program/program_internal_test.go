@@ -219,7 +219,7 @@ func TestBecome(t *testing.T) {
 	t.Parallel()
 
 	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
-	self, selfErr := Find(name) // This test is beside itself, too.
+	self, selfErr := Find(name)                     // This test is beside itself, too.
 	folder, folderErr := files.Resolve(t.TempDir()) // As the program reports it.
 	first, other := filepath.Join(folder, "first"), filepath.Join(folder, "other")
 	link := filepath.Join(t.TempDir(), "link")
