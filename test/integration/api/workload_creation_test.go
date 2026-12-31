@@ -55,6 +55,22 @@ func (s workloadCreationServer) answer(
 	}
 }
 
+// checkContainers takes one container. No registry has this fixture's images, so
+// only one with a digest works.
+func checkContainers(containers []workloads.WorkloadContainer) any {
+	if len(containers) != 1 {
+		return invalidWorkload(invalidRequest, "containers")
+	}
+
+	if image := containers[0].Image; image == nil || !strings.Contains(*image, "@") {
+		return server.CreateWorkload422ApplicationProblemPlusJSONResponse(workloadProblem(
+			http.StatusUnprocessableEntity, "ImageNotResolved", "containers[0].image",
+		))
+	}
+
+	return nil
+}
+
 func (workloadCreationServer) createWorkload(
 	request server.CreateWorkloadRequestObject,
 ) (any, error) {
@@ -67,17 +83,12 @@ func (workloadCreationServer) createWorkload(
 		return invalidWorkload(invalidRequest, "resources.vcpus"), nil
 	}
 
-	if len(spec.Containers) != 1 {
-		return invalidWorkload(invalidRequest, "containers"), nil
+	refusal := checkContainers(spec.Containers)
+	if refusal != nil {
+		return refusal, nil
 	}
 
-	// No registry has this fixture's images, so only one with a digest works.
-	if image := spec.Containers[0].Image; image == nil || !strings.Contains(*image, "@") {
-		return server.CreateWorkload422ApplicationProblemPlusJSONResponse(workloadProblem(
-			http.StatusUnprocessableEntity, "ImageNotResolved", "containers[0].image")), nil
-	}
-
-	refusal := checkProfileName(spec.LlmProfile)
+	refusal = checkProfileName(spec.LlmProfile)
 	if refusal != nil {
 		return refusal, nil
 	}
@@ -105,6 +116,7 @@ func (workloadCreationServer) createWorkload(
 			Id:              workloadID,
 			FirstInstanceID: instanceID,
 			Spec:            spec,
+			Status:          workloads.WorkloadStatus{Images: []workloads.WorkloadImage{}},
 			State:           workloads.WorkloadStateWaiting,
 			Name:            nil,
 			Reason:          nil,
@@ -286,8 +298,9 @@ func creationSpec() workloads.WorkloadSpec {
 				Command: []string{"/bin/echo", "hello world"},
 			},
 		},
-		LlmProfile:  nil,
-		Credentials: nil,
+		LlmProfile:   nil,
+		Credentials:  nil,
+		AllowPrivate: nil,
 	}
 }
 
@@ -369,8 +382,8 @@ func TestCreateWorkloadRefusals(t *testing.T) {
 	client := workloadCreationClient(t)
 
 	for name, test := range map[string]workloadRefusal{
-		"invalid resources":    {body: "", status: 400, code: invalidRequest, field: "resources.vcpus"},
-		"unresolved image":     {body: "", status: 422, code: "ImageNotResolved", field: "containers[0].image"},
+		"invalid resources": {body: "", status: 400, code: invalidRequest, field: "resources.vcpus"},
+		"unresolved image":  {body: "", status: 422, code: "ImageNotResolved", field: "containers[0].image"},
 		"unknown profile": {
 			body: `,"llmProfile":"claude-code:missing"`, status: 404, code: "ProfileNotFound", field: "llmProfile",
 		},

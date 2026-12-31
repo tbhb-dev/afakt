@@ -289,12 +289,13 @@ func fakeStopInstance(
 func baseRequest(fake *fakeServer, out, errOut, errs io.Writer) run.Request {
 	return run.Request{
 		Spec: run.Spec{
-			Image:       testImage,
-			VCPUs:       2,
-			Memory:      "4GiB",
-			LLMProfile:  testProfile,
-			GitHubToken: testSecretName,
-			Command:     []string{"/bin/agent"},
+			Image:        testImage,
+			VCPUs:        2,
+			Memory:       "4GiB",
+			LLMProfile:   testProfile,
+			GitHubToken:  testSecretName,
+			AllowPrivate: nil,
+			Command:      []string{"/bin/agent"},
 		},
 		Ops:          fakeOps(fake),
 		PollInterval: time.Millisecond,

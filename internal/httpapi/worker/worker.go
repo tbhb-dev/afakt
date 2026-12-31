@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -104,18 +105,24 @@ func (h *Handler) ClaimInstance(
 		Deadline:  stamp(receipt.Deadline), ExpiresAt: stamp(receipt.ExpiresAt),
 		Stopped: receipt.Stopped,
 		Command: receipt.Command, LlmProfile: optional(receipt.LLMProfile),
-	}
-
-	if len(receipt.AllowPrivate) > 0 {
-		targets := make([]string, 0, len(receipt.AllowPrivate))
-		for _, target := range receipt.AllowPrivate {
-			targets = append(targets, target.String())
-		}
-
-		answer.Receipt.AllowPrivate = &targets
+		AllowPrivate: targetsOf(receipt.AllowPrivate),
 	}
 
 	return answer, nil
+}
+
+// targetsOf writes private targets, and leaves out an empty list.
+func targetsOf(allowed []netip.AddrPort) *[]string {
+	if len(allowed) == 0 {
+		return nil
+	}
+
+	targets := make([]string, 0, len(allowed))
+	for _, target := range allowed {
+		targets = append(targets, target.String())
+	}
+
+	return &targets
 }
 
 // RefuseInstance takes a worker's word that it doesn't take a reserved instance.

@@ -94,6 +94,7 @@ func createOn(
 					},
 				},
 			},
+			AllowPrivate: nil,
 		},
 	}
 	created, err := reports.CreateWorkload(ctx, request)

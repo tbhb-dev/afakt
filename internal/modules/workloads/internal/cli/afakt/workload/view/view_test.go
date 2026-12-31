@@ -131,10 +131,10 @@ func sampleFake() *fakeServer {
 	found.FirstInstanceID = testInstanceID
 	found.State = workloads.WorkloadStateExited
 	found.Spec = workloads.WorkloadSpec{
-		Type:        workloads.WorkloadSpecTypeJob,
-		Resources:   workloads.WorkloadResources{Vcpus: 4, Memory: "6GiB"},
-		Containers:  []workloads.WorkloadContainer{*container},
-		LlmProfile:  &profile,
+		Type:         workloads.WorkloadSpecTypeJob,
+		Resources:    workloads.WorkloadResources{Vcpus: 4, Memory: "6GiB"},
+		Containers:   []workloads.WorkloadContainer{*container},
+		LlmProfile:   &profile,
 		Credentials:  &creds,
 		AllowPrivate: &[]string{"10.0.0.5:5432"},
 	}

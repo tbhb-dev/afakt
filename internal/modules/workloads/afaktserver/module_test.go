@@ -34,10 +34,12 @@ import (
 )
 
 const (
-	invalidRequest = "InvalidRequest"
-	project        = "project_01kc000000e008000000000001"
-	workerID       = "worker_01kc000000e008000000000004"
-	image          = "example.test/tools@sha256:" +
+	invalidRequest   = "InvalidRequest"
+	imageNotResolved = "ImageNotResolved"
+	mainContainer    = "main"
+	project          = "project_01kc000000e008000000000001"
+	workerID         = "worker_01kc000000e008000000000004"
+	image            = "example.test/tools@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	// answerNow is less than a report's hold, so only a report that something
 	// woke answers within it.
@@ -274,13 +276,14 @@ func spec() workloads.WorkloadSpec {
 		Type:      workloads.WorkloadSpecTypeJob,
 		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
 		Containers: []workloads.WorkloadContainer{{
-			Name: "main", Image: new(image), Command: []string{"claude", "--print", "hello"},
+			Name: mainContainer, Image: new(image), Command: []string{"claude", "--print", "hello"},
 		}},
 		LlmProfile: new("claude-code:primary"),
 		Credentials: new([]workloads.WorkloadCredential{{
 			Name:                      "forge",
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "demo"},
 		}}),
+		AllowPrivate: nil,
 	}
 }
 
@@ -868,7 +871,7 @@ func TestCreateRefusals(t *testing.T) {
 		"not JSON":             {`private`, invalidRequest},
 		"a tag that no registry has": {
 			head + `"containers":[{"name":"main","command":[],"image":"nowhere"}]}`,
-			"ImageNotResolved",
+			imageNotResolved,
 		},
 		"one credential name twice": {
 			head + container + `}],"credentials":[` + reference + `,` + reference + `]}`,

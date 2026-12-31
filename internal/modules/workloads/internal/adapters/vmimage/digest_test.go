@@ -135,7 +135,8 @@ func TestDigestUnreadable(t *testing.T) {
 		"tools@sha512:" + strings.Repeat("a", 128),
 	} {
 		_, err := fetcher.Digest(t.Context(), bad)
-		if !errors.Is(err, workloads.ErrImageReference) || strings.Contains(err.Error(), "hunter2") {
+		if !errors.Is(err, workloads.ErrImageReference) ||
+			strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("Digest(%q): %v", bad, err)
 		}
 	}
@@ -156,16 +157,16 @@ func TestLocationAndByDigest(t *testing.T) {
 	other := "sha256:" + strings.Repeat("c", 64)
 
 	for written, want := range map[string]struct{ location, repository string }{
-		"":                        {alpine + ":latest", alpine},
-		"alpine":                  {alpine + ":latest", alpine},
-		"base-alpine":             {alpine + ":latest", alpine},
-		workloads.DefaultImage:    {alpine + ":latest", alpine},
-		"ubuntu":                  {ubuntu + ":latest", ubuntu},
-		"base-ubuntu":             {ubuntu + ":latest", ubuntu},
-		"alpine:3.22":             {"docker.io/library/alpine:3.22", "docker.io/library/alpine"},
-		"debian:stable":           {"docker.io/library/debian:stable", "docker.io/library/debian"},
-		"debian":                  {"docker.io/library/debian:latest", "docker.io/library/debian"},
-		"localhost:5000/a/b:v1":   {"localhost:5000/a/b:v1", "localhost:5000/a/b"},
+		"":                           {alpine + ":latest", alpine},
+		"alpine":                     {alpine + ":latest", alpine},
+		"base-alpine":                {alpine + ":latest", alpine},
+		workloads.DefaultImage:       {alpine + ":latest", alpine},
+		"ubuntu":                     {ubuntu + ":latest", ubuntu},
+		"base-ubuntu":                {ubuntu + ":latest", ubuntu},
+		"alpine:3.22":                {"docker.io/library/alpine:3.22", "docker.io/library/alpine"},
+		"debian:stable":              {"docker.io/library/debian:stable", "docker.io/library/debian"},
+		"debian":                     {"docker.io/library/debian:latest", "docker.io/library/debian"},
+		"localhost:5000/a/b:v1":      {"localhost:5000/a/b:v1", "localhost:5000/a/b"},
 		"example.test/a:v1@" + other: {"example.test/a@" + other, "example.test/a"},
 	} {
 		location, err := Location(written)

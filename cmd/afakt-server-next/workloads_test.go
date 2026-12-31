@@ -290,7 +290,8 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 			Name: "main", Image: new("alpine@sha256:" + strings.Repeat("1", 64)),
 			Command: []string{"printf", fixtureOutput},
 		}},
-		LlmProfile: new(fixtureProfile),
+		LlmProfile:   new(fixtureProfile),
+		AllowPrivate: nil,
 		Credentials: new([]workloads.WorkloadCredential{
 			{
 				Name: "forge",

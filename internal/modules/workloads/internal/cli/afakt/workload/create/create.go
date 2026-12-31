@@ -50,12 +50,12 @@ var (
 	llmProfilePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*:[a-z][a-z0-9-]{0,62}$`)
 	secretNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
-	errImage         = errors.New("--image must be an image reference, such as debian:stable")
-	errVCPUs         = errors.New("--vcpus must be between 1 and 1024")
-	errMemory        = errors.New("--memory must be a size such as 6GiB or 512MiB")
-	errLLMProfile    = errors.New("--llm-profile must be a Claude Code profile's name, " +
+	errImage      = errors.New("--image must be an image reference, such as debian:stable")
+	errVCPUs      = errors.New("--vcpus must be between 1 and 1024")
+	errMemory     = errors.New("--memory must be a size such as 6GiB or 512MiB")
+	errLLMProfile = errors.New("--llm-profile must be a Claude Code profile's name, " +
 		"or PROVIDER:NAME, such as codex:NAME or agy:NAME")
-	errGitHubToken   = errors.New("--github-token must be the name of a stored secret " +
+	errGitHubToken = errors.New("--github-token must be the name of a stored secret " +
 		"(lowercase letters, digits, and hyphens, starting with a letter), " +
 		"never a token value")
 	errSeparator = errors.New("put -- before the command")
@@ -94,7 +94,7 @@ type Request struct {
 	AllowPrivate []string
 	Command      []string
 	Format       string // Of the output.
-	Out         io.Writer
+	Out          io.Writer
 }
 
 // Runner creates a workload and writes its ID.
@@ -254,22 +254,8 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	}{server, profiles}, request)
 }
 
-// Create sends a create request and returns the created workload. With an LLM
-// profile that the server can't use, it sends none, and says what to run.
-func Create(ctx context.Context, server Server, request Request) (*workloads.Workload, error) {
-	var profile *string
-
-	if request.LLMProfile != "" {
-		ref := ProfileRef(request.LLMProfile)
-
-		err := readyProfile(ctx, server, ref)
-		if err != nil {
-			return nil, err
-		}
-
-		profile = &ref
-	}
-
+// specOf is the spec that request asks for.
+func specOf(request Request) workloads.WorkloadSpec {
 	command := request.Command
 	if command == nil {
 		command = []string{}
@@ -286,9 +272,13 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 			Image:   nil, // The server's default.
 			Command: command,
 		}},
-		LlmProfile:   profile,
+		LlmProfile:   nil,
 		Credentials:  nil,
 		AllowPrivate: nil,
+	}
+
+	if request.LLMProfile != "" {
+		spec.LlmProfile = &request.LLMProfile
 	}
 
 	if request.Image != "" {
@@ -308,6 +298,23 @@ func Create(ctx context.Context, server Server, request Request) (*workloads.Wor
 		}}
 		spec.Credentials = &creds
 	}
+
+	return spec
+}
+
+// Create sends a create request and returns the created workload. With an LLM
+// profile that the server can't use, it sends none, and says what to run.
+func Create(ctx context.Context, server Server, request Request) (*workloads.Workload, error) {
+	if request.LLMProfile != "" {
+		request.LLMProfile = ProfileRef(request.LLMProfile)
+
+		err := readyProfile(ctx, server, request.LLMProfile)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	spec := specOf(request)
 
 	ctx, cancel := context.WithTimeout(ctx, createLimit)
 	defer cancel()

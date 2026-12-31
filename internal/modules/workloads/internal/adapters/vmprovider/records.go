@@ -116,9 +116,9 @@ type claimed struct {
 	LLMProfile string    `json:"llmProfile,omitempty"`
 	// AllowPrivate lists the private targets that the instance may reach.
 	AllowPrivate []netip.AddrPort `json:"allowPrivate,omitempty"`
-	Stopped    bool      `json:"stopped,omitempty"`
-	Ended      string    `json:"ended,omitempty"` // The outcome of an instance that has ended.
-	Reason     string    `json:"reason,omitempty"`
+	Stopped      bool             `json:"stopped,omitempty"`
+	Ended        string           `json:"ended,omitempty"` // The outcome of an instance that has ended.
+	Reason       string           `json:"reason,omitempty"`
 }
 
 // answered is what the server said last about an instance.

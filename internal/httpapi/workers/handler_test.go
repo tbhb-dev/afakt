@@ -416,7 +416,7 @@ func stored(t *testing.T) (*sdk.Client, string) {
 
 	module, err := afaktserver.New(afaktserver.Deps{
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID, Secrets: noGrants{},
-		Content: noContent{nil}, Project: project, Version: version,
+		Content: noContent{nil}, Images: nil, Project: project, Version: version,
 		Log: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {

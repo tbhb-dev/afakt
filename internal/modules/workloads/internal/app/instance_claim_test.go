@@ -73,6 +73,8 @@ func TestClaim(t *testing.T) {
 			Stopped:    false,
 			Command:    []string{"claude", "--print"},
 			LLMProfile: "claude-code:primary",
+
+			AllowPrivate: nil,
 		}
 		wantReceipt(t, store, want)
 

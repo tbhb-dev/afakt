@@ -29,7 +29,7 @@ func registerWorkloads(
 
 	module, err := workloadsserver.NewWithContent(ctx, deps.bus, workloadsserver.Deps{
 		DB: deps.db.For("workloads"), DeploymentID: deps.db.DeploymentID,
-		Secrets: grants, Content: nil, Project: projects.DefaultID,
+		Secrets: grants, Content: nil, Images: nil, Project: projects.DefaultID,
 		Version: deps.version, Log: log,
 	})
 	if err != nil {

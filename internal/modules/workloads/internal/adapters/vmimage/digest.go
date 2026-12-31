@@ -9,8 +9,9 @@ import (
 	"fmt"
 	"strings"
 
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"oras.land/oras-go/v2/errdef"
+
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"

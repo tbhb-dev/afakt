@@ -184,7 +184,7 @@ func TestRun(t *testing.T) {
 
 		err := create.Run(t.Context(), server, create.Request{
 			Image: testImage, VCPUs: 2, Memory: "4GiB",
-			LLMProfile: testProfile, GitHubToken: testSecretName,
+			LLMProfile: testProfile, GitHubToken: testSecretName, AllowPrivate: nil,
 			Command: []string{"/bin/agent", "--flag"}, Format: format, Out: &out,
 		})
 		if err != nil {
@@ -213,7 +213,9 @@ func checkSpecContainer(t *testing.T, spec workloads.WorkloadSpec) {
 
 	if spec.Type != workloads.WorkloadSpecTypeJob ||
 		spec.Resources.Vcpus != 2 || spec.Resources.Memory != "4GiB" ||
-		len(spec.Containers) != 1 || spec.Containers[0].Image == nil || *spec.Containers[0].Image != testImage ||
+		len(
+			spec.Containers,
+		) != 1 || spec.Containers[0].Image == nil || *spec.Containers[0].Image != testImage ||
 		!slices.Equal(spec.Containers[0].Command, []string{"/bin/agent", "--flag"}) {
 		t.Errorf("unexpected container spec: %+v", spec)
 	}
@@ -252,21 +254,33 @@ func checkOutput(t *testing.T, format, got string) {
 	}
 }
 
+const (
+	workRef     = "claude-code:work"
+	notReadyErr = "profile-not-ready"
+)
+
+// named asks for a small workload with the LLM profile name.
+func named(name string) create.Request {
+	return create.Request{
+		Image: "", VCPUs: 1, Memory: "1GiB", LLMProfile: name, GitHubToken: "",
+		AllowPrivate: nil, Command: nil, Format: "", Out: nil,
+	}
+}
+
 // A bare name is a Claude Code profile, and without --image and --allow-private
 // the spec leaves both to the server.
 func TestShortOptions(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct{ given, want string }{
-		{"work", "claude-code:work"},
-		{"claude-code:work", "claude-code:work"},
+		{"work", workRef},
+		{workRef, workRef},
 		{"codex:work", "codex:work"},
 		{"agy:work", "agy:work"},
 	} {
 		server := new(fakeServer)
 
-		_, err := create.Create(t.Context(), server,
-			create.Request{VCPUs: 1, Memory: "1GiB", LLMProfile: test.given})
+		_, err := create.Create(t.Context(), server, named(test.given))
 		if err != nil {
 			t.Fatalf("%s: %v", test.given, err)
 		}
@@ -334,15 +348,15 @@ func TestProfileNotUsable(t *testing.T) {
 				"afakt-next llm profile create claude-code work --secret work",
 		},
 		"old secret": {
-			nil, models.LLMProfileStateNeedsRotation, &rotate, "profile-not-ready",
+			nil, models.LLMProfileStateNeedsRotation, &rotate, notReadyErr,
 			"afakt-next llm profile create claude-code work-2 --secret work-2",
 		},
 		"locked": {
-			nil, models.LLMProfileStateUnavailable, &locked, "profile-not-ready",
+			nil, models.LLMProfileStateUnavailable, &locked, notReadyErr,
 			"keychain",
 		},
 		"unavailable": {
-			nil, models.LLMProfileStateUnavailable, nil, "profile-not-ready",
+			nil, models.LLMProfileStateUnavailable, nil, notReadyErr,
 			"Unavailable. The server's log can say why.",
 		},
 	} {
@@ -350,8 +364,7 @@ func TestProfileNotUsable(t *testing.T) {
 		server.absent, server.profile = test.absent, profile
 		server.profile.State, server.profile.StateReason = test.state, test.reason
 
-		_, err := create.Create(t.Context(), server,
-			create.Request{VCPUs: 1, Memory: "1GiB", LLMProfile: "work"})
+		_, err := create.Create(t.Context(), server, named("work"))
 
 		code, _ := cli.ErrorCode(err)
 		if code != test.code || !strings.Contains(err.Error(), test.want) || len(server.got) != 0 {

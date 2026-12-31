@@ -39,14 +39,14 @@ type InstanceRecord struct {
 // Receipt is what the claim of the instance got, and what each repetition gets.
 func (s InstanceRecord) Receipt() workloads.Receipt {
 	return workloads.Receipt{
-		Control:    s.ClaimControl,
-		Run:        s.ClaimRun,
-		ClaimedAt:  s.ClaimedAt,
-		Deadline:   s.Deadline,
-		ExpiresAt:  time.Time{},
-		Stopped:    !s.StopRequestedAt.IsZero(),
-		Command:    nil,
-		LLMProfile: "",
+		Control:      s.ClaimControl,
+		Run:          s.ClaimRun,
+		ClaimedAt:    s.ClaimedAt,
+		Deadline:     s.Deadline,
+		ExpiresAt:    time.Time{},
+		Stopped:      !s.StopRequestedAt.IsZero(),
+		Command:      nil,
+		LLMProfile:   "",
 		AllowPrivate: nil,
 	}
 }

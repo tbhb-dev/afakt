@@ -16,6 +16,10 @@ import (
 	workloadsapi "go.tbhb.dev/afakt/sdk/go/workloads"
 )
 
+const movedTag = "alpine:3.22"
+
+var errDown = errors.New("dial tcp: hunter2")
+
 // tags are the tags of registries in memory, and what was asked of them.
 type tags struct {
 	digests map[string]string
@@ -37,7 +41,7 @@ func jobRequest(key, written string) workloads.CreateWorkloadRequest {
 		Spec: workloads.JobSpec{
 			Type: "job", Resources: workloads.JobResources{VCPUs: 2, Memory: "8GiB"},
 			Containers: []workloads.JobContainer{
-				{Name: "main", Image: written, Command: []string{"true"}},
+				{Name: mainContainer, Image: written, Command: []string{"true"}},
 			},
 			LLMProfile: "", Credentials: nil, AllowPrivate: nil,
 		},
@@ -49,15 +53,15 @@ func jobRequest(key, written string) workloads.CreateWorkloadRequest {
 func TestTagIsResolvedOnce(t *testing.T) {
 	t.Parallel()
 
-	images := &tags{digests: map[string]string{"alpine:3.22": digestOf("1")}, err: nil, asked: nil}
+	images := &tags{digests: map[string]string{movedTag: digestOf("1")}, err: nil, asked: nil}
 	srv, module := startWith(t, images)
 
-	first, err := module.CreateWorkload(t.Context(), jobRequest("key", "alpine:3.22"))
+	first, err := module.CreateWorkload(t.Context(), jobRequest("key", movedTag))
 	check(t, err)
 
-	images.digests["alpine:3.22"] = digestOf("2")
+	images.digests[movedTag] = digestOf("2")
 
-	again, err := module.CreateWorkload(t.Context(), jobRequest("key", "alpine:3.22"))
+	again, err := module.CreateWorkload(t.Context(), jobRequest("key", movedTag))
 	check(t, err)
 
 	if again.ID != first.ID || again.ImageDigest != digestOf("1") || len(images.asked) != 1 {
@@ -69,31 +73,45 @@ func TestTagIsResolvedOnce(t *testing.T) {
 		t.Errorf("another spec under the same key: %v", err)
 	}
 
-	view, err := srv.people.GetWorkloadWithResponse(t.Context(), first.ID)
+	srv.showsTag(t, first.ID)
+	srv.preparesTag(t, first)
+}
+
+// showsTag fails unless the view has the tag as written, and its first digest.
+func (srv *server) showsTag(t *testing.T, id string) {
+	t.Helper()
+
+	view, err := srv.people.GetWorkloadWithResponse(t.Context(), id)
 	if err != nil {
 		panic(err)
 	}
 
 	found := view.JSON200
-	if *found.Spec.Containers[0].Image != "alpine:3.22" ||
-		!slices.Equal(found.Status.Images, []workloadsapi.WorkloadImage{
-			{Name: "main", Digest: digestOf("1")},
-		}) {
+	want := []workloadsapi.WorkloadImage{{Name: mainContainer, Digest: digestOf("1")}}
+
+	if *found.Spec.Containers[0].Image != movedTag || !slices.Equal(found.Status.Images, want) {
 		t.Errorf("view shows %+v, %+v", found.Spec, found.Status)
 	}
+}
 
-	workload := &workloadsapi.Workload{Id: first.ID, FirstInstanceID: first.FirstInstanceID}
-	claim := srv.offered(t, workload)
+// preparesTag fails unless the worker is told the first digest of the tag.
+func (srv *server) preparesTag(t *testing.T, record workloads.WorkloadRecord) {
+	t.Helper()
+
+	var workload workloadsapi.Workload
+
+	workload.Id, workload.FirstInstanceID = record.ID, record.FirstInstanceID
+	claim := srv.offered(t, &workload)
 
 	needs, err := srv.worker.GetInstancePreparationWithResponse(
-		t.Context(), first.FirstInstanceID,
+		t.Context(), record.FirstInstanceID,
 		&worker.GetInstancePreparationParams{Id: workerID, Run: 1, Reservation: claim.Reservation},
 	)
 	if err != nil {
 		panic(err)
 	}
 
-	if needs.JSON200.Image != "alpine:3.22" || needs.JSON200.ImageDigest != digestOf("1") {
+	if needs.JSON200.Image != movedTag || needs.JSON200.ImageDigest != digestOf("1") {
 		t.Errorf("the worker prepares %+v", needs.JSON200)
 	}
 }
@@ -133,12 +151,12 @@ func TestUnresolvedImageRecordsNothing(t *testing.T) {
 		status string
 		want   string
 	}{
-		"missing": {"", workloads.ErrImageNotFound, "ImageNotResolved", "doesn't have it"},
-		"private": {"", workloads.ErrImageRefused, "ImageNotResolved", "without a sign-in"},
+		"missing": {"", workloads.ErrImageNotFound, imageNotResolved, "doesn't have it"},
+		"private": {"", workloads.ErrImageRefused, imageNotResolved, "without a sign-in"},
 		"down": {
-			"", errors.New("dial tcp: hunter2"), "ImageNotResolved", "can't be asked",
+			"", errDown, imageNotResolved, "can't be asked",
 		},
-		"no digest":  {"sha256:short", nil, "ImageNotResolved", "can't be asked"},
+		"no digest":  {"sha256:short", nil, imageNotResolved, "can't be asked"},
 		"unreadable": {"", workloads.ErrImageReference, invalidRequest, "Docker reads"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -155,7 +173,7 @@ func TestUnresolvedImageRecordsNothing(t *testing.T) {
 			_, err := srv.people.CreateWorkloadWithResponse(t.Context(), given)
 			if code(err) != test.status || !strings.Contains(err.Error(), test.want) ||
 				strings.Contains(err.Error(), "hunter2") ||
-				test.status == "ImageNotResolved" && !strings.Contains(err.Error(), "debian:nope") {
+				test.status == imageNotResolved && !strings.Contains(err.Error(), "debian:nope") {
 				t.Errorf("refused with %v", err)
 			}
 
@@ -171,9 +189,9 @@ func TestUnresolvedImageRecordsNothing(t *testing.T) {
 	}
 }
 
-// Safety: private targets are stored with the workload and every claim of its
-// instance gets them. Any other address is refused, and nothing is recorded.
-func TestPrivateTargets(t *testing.T) {
+// Safety: any other address than a private one with a port is refused, and
+// nothing is recorded.
+func TestOtherTargetsRefused(t *testing.T) {
 	t.Parallel()
 
 	srv := start(t)
@@ -196,7 +214,14 @@ func TestPrivateTargets(t *testing.T) {
 	if listed.JSON200.Total != 0 {
 		t.Fatalf("recorded %+v", listed.JSON200)
 	}
+}
 
+// Safety: private targets are stored with the workload and every claim of its
+// instance gets them.
+func TestPrivateTargets(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
 	want := []string{"10.0.0.5:5432", "172.16.0.9:443"}
 	given := spec()
 	given.AllowPrivate = &want

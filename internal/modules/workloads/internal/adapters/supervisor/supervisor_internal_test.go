@@ -392,6 +392,8 @@ func (fixture *world) instance(ctx context.Context, status int) vmprovider.Boot 
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: testProfile,
+
+			AllowPrivate: nil,
 		},
 		ServerSocket: server.Addr().String(),
 	}

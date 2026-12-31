@@ -198,6 +198,7 @@ func TestClaim(t *testing.T) {
 		Receipt: workloads.Receipt{
 			Control: 6, Run: 1, ClaimedAt: at, Deadline: at, ExpiresAt: at, Stopped: true,
 			Command: []string{"printf", "worker ready"}, LLMProfile: "claude-code:primary",
+			AllowPrivate: nil,
 		},
 		Ended: nil,
 	}
