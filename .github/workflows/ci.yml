@@ -556,6 +556,8 @@ jobs:
           //internal/modules/workloads/internal/adapters/control:control_test
           //internal/support/cow:cow_test
           //internal/modules/workloads/internal/adapters/cow:cow_test
+          //internal/modules/workloads/internal/cli/afakt/workload/run:run_test
+          //internal/modules/workloads/afaktworker:afaktworker_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/app/watchdog:watchdog_test
           //internal/modules/watchdog/internal/app:app_test

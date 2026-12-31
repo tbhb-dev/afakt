@@ -211,14 +211,16 @@ func TestClaim(t *testing.T) {
 func TestMessages(t *testing.T) {
 	t.Parallel()
 
+	const words = `{"message":"its log is /logs/a.failed.log",`
+
 	lost := `{"reason":"Lost","startedAt":"` + stamp + `","finishedAt":"` + stamp + `",
 		"stdout":{"size":8,"missing":true},"stderr":{"size":0,"missing":false}}`
 	payloads := map[string]string{
 		instancePath + "/refusal": `{"id":"worker","run":2,"reservation":5,"reason":"ImageNotFound",` +
 			`"message":"image missing"}`,
 		instancePath + "/outcome": `{"id":"worker","run":2,"reservation":5,"result":` + lost + `}`,
-		instancePath + "/end": `{"id":"worker","run":2,"reservation":5,"creationMarker":true,"result":` +
-			strings.Replace(lost, `{`, `{"message":"its log is /logs/a.failed.log",`, 1) + `}`,
+		instancePath + "/end": `{"id":"worker","run":2,"reservation":5,"creationMarker":true,` +
+			`"result":` + strings.Replace(lost, `{`, words, 1) + `}`,
 	}
 	client := serving(t, func(writer http.ResponseWriter, req *http.Request) {
 		checkRoute(t, req, http.MethodPost, req.URL.Path)

@@ -322,7 +322,7 @@ func result() worker.InstanceResult {
 	at := "2026-12-30T12:00:00Z"
 
 	return worker.InstanceResult{
-		ExitCode: new(0), Reason: nil, StartedAt: &at, FinishedAt: &at,
+		ExitCode: new(0), Reason: nil, Message: nil, StartedAt: &at, FinishedAt: &at,
 		Stdout: worker.InstanceStreamResult{Size: 6, Missing: false},
 		Stderr: worker.InstanceStreamResult{Size: 0, Missing: false},
 	}

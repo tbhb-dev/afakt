@@ -407,7 +407,7 @@ func TestClaimedInstanceStaysInScan(t *testing.T) {
 	}
 
 	err := provider.Cause(instance, workloads.Cause{
-		Reason: workloads.StoppedReason, At: time.Now(), Grace: 0,
+		Reason: workloads.StoppedReason, At: time.Now(), Grace: 0, Message: "",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -827,7 +827,7 @@ func TestBootOrders(t *testing.T) {
 				boots.failure = errFull
 			case "stop it":
 				_ = provider.Cause(instance, workloads.Cause{
-					Reason: workloads.StoppedReason, At: time.Now(), Grace: 0,
+					Reason: workloads.StoppedReason, At: time.Now(), Grace: 0, Message: "",
 				})
 			case "full":
 				provider.records = failingRecord(attemptRecord, step)

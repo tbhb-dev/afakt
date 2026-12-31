@@ -38,7 +38,8 @@ func (l *lifecycle) room(ctx context.Context, t *testing.T, member *testWorker) 
 // exited is the result of a main process that ran and exited.
 func exited(code int) workloads.Result {
 	return workloads.Result{
-		ExitCode: new(code), Reason: "", StartedAt: atHour(second), FinishedAt: atHour(third),
+		ExitCode: new(code), Reason: "", Message: "",
+		StartedAt: atHour(second), FinishedAt: atHour(third),
 		Stdout: workloads.ResultStream{Size: 0, Missing: false},
 		Stderr: workloads.ResultStream{Size: 0, Missing: false},
 	}

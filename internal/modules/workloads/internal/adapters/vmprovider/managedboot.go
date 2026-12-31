@@ -191,7 +191,7 @@ func (p Provider) inTime(instance workloads.Folder, claim claimed) error {
 	}
 
 	err := p.Cause(instance, workloads.Cause{
-		Reason: reason, At: now, Grace: workloads.DefaultTerminationGrace,
+		Reason: reason, At: now, Grace: workloads.DefaultTerminationGrace, Message: "",
 	})
 	if err != nil {
 		return fmt.Errorf("record why the instance ends: %w", err)

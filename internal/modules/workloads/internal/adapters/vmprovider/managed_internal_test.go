@@ -244,9 +244,11 @@ func TestCause(t *testing.T) {
 	stopped := workloads.Cause{
 		Reason: workloads.StoppedReason,
 		At:     time.Unix(10, 0).UTC(),
-		Grace:  time.Second,
+		Grace:  time.Second, Message: "",
 	}
-	later := workloads.Cause{Reason: workloads.DeadlineReason, At: time.Unix(20, 0).UTC(), Grace: 0}
+	later := workloads.Cause{
+		Reason: workloads.DeadlineReason, At: time.Unix(20, 0).UTC(), Grace: 0, Message: "",
+	}
 
 	if !errors.Is(provider.Cause(old, stopped), errOtherInstance) ||
 		!errors.Is(provider.Stop(t.Context(), old, 0), errOtherInstance) {

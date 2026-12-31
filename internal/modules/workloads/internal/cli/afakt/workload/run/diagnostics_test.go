@@ -4,6 +4,7 @@
 package run_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -62,14 +63,15 @@ type diagnosticCase struct {
 	want      string
 }
 
-func diagnosticCases() map[string]diagnosticCase {
+func ended(
+	outcome workloads.WorkloadInstanceOutcome, code int, reason string,
+) []*workloads.WorkloadInstance {
+	return []*workloads.WorkloadInstance{endedInstance(outcome, code, reason)}
+}
+
+// failedStarts are the instances that never got to run their command.
+func failedStarts() map[string]diagnosticCase {
 	failed := workloads.WorkloadInstanceOutcomeFailed
-	stopped := workloads.WorkloadInstanceOutcomeStopped
-	ended := func(
-		outcome workloads.WorkloadInstanceOutcome, code int, reason string,
-	) []*workloads.WorkloadInstance {
-		return []*workloads.WorkloadInstance{endedInstance(outcome, code, reason)}
-	}
 
 	return map[string]diagnosticCase{
 		"a failed boot says where its log is, and on which host": {
@@ -90,6 +92,35 @@ func diagnosticCases() map[string]diagnosticCase {
 			code: 125,
 			want: "error: workload-failed: workload ended with outcome Failed (reason: BootFailed)\n",
 		},
+		"a worker that can't take the instance says why, once": {
+			stderr: "",
+			instances: []*workloads.WorkloadInstance{
+				waiting("PreparationFailed", "no\x1b[2J room in C:\\data"),
+				waiting("PreparationFailed", "no\x1b[2J room in C:\\data"),
+				endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, 0, ""),
+			},
+			code: 0,
+			want: "warning: worker w1 didn't take the instance (PreparationFailed): " +
+				"no\\x1b[2J room in C:\\data; the server tries again\n",
+		},
+		"an image that no worker finds": {
+			stderr: "",
+			instances: []*workloads.WorkloadInstance{refused(
+				endedInstance(failed, -1, "ImageNotFound"), "ImageNotFound", "manifest unknown",
+			)},
+			code: 125,
+			want: "error: workload-failed: workload ended with outcome Failed (reason: ImageNotFound)" +
+				" on the host of worker w1: manifest unknown\n",
+		},
+	}
+}
+
+// commandEnds are the instances whose command ran or couldn't run.
+func commandEnds() map[string]diagnosticCase {
+	failed := workloads.WorkloadInstanceOutcomeFailed
+	stopped := workloads.WorkloadInstanceOutcomeStopped
+
+	return map[string]diagnosticCase{
 		"a kill that nobody asked afakt for names the memory": {
 			stderr:    "",
 			instances: ended(failed, 137, ""),
@@ -115,39 +146,23 @@ func diagnosticCases() map[string]diagnosticCase {
 			code:      126,
 			want:      "afakt-entrypoint: run /etc/hostname: permission denied\n",
 		},
-		"a worker that can't take the instance says why, once": {
-			stderr: "",
-			instances: []*workloads.WorkloadInstance{
-				waiting("PreparationFailed", "no\x1b[2J room in C:\\data"),
-				waiting("PreparationFailed", "no\x1b[2J room in C:\\data"),
-				endedInstance(workloads.WorkloadInstanceOutcomeSucceeded, 0, ""),
-			},
-			code: 0,
-			want: "warning: worker w1 didn't take the instance (PreparationFailed): " +
-				"no\\x1b[2J room in C:\\data; the server tries again\n",
-		},
-		"an image that no worker finds": {
-			stderr: "",
-			instances: []*workloads.WorkloadInstance{refused(
-				endedInstance(failed, -1, "ImageNotFound"), "ImageNotFound", "manifest unknown",
-			)},
-			code: 125,
-			want: "error: workload-failed: workload ended with outcome Failed (reason: ImageNotFound)" +
-				" on the host of worker w1: manifest unknown\n",
-		},
 	}
 }
 
 func TestRunSaysWhyItFailed(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range diagnosticCases() {
+	cases := failedStarts()
+	maps.Copy(cases, commandEnds())
+
+	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			code, shown := runInstances(t, test.stderr, test.instances...)
 			if code != test.code || shown != test.want {
-				t.Errorf("code %d (want %d), stderr %q (want %q)", code, test.code, shown, test.want)
+				t.Errorf("code %d (want %d), stderr %q (want %q)",
+					code, test.code, shown, test.want)
 			}
 		})
 	}

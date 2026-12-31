@@ -94,15 +94,18 @@ func TestShortText(t *testing.T) {
 func TestExplain(t *testing.T) {
 	t.Parallel()
 
-	const words = "its log is /logs/a\x1b.failed.log"
+	const (
+		words  = "its log is /logs/a\x1b.failed.log"
+		failed = "boot-failed"
+	)
 
 	for name, test := range map[string]struct {
 		reason, message, ended, want string
 	}{
-		"a failed boot":  {"boot-failed", words, "boot-failed", "its log is /logs/a .failed.log"},
-		"no words":       {"boot-failed", "", "boot-failed", ""},
+		"a failed boot":  {failed, words, failed, "its log is /logs/a .failed.log"},
+		"no words":       {failed, "", failed, ""},
 		"no reason":      {"", words, "", ""},
-		"another reason": {"boot-failed", words, "stopped", ""},
+		"another reason": {failed, words, "stopped", ""},
 	} {
 		var (
 			instance domain.InstanceRecord

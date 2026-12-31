@@ -58,7 +58,7 @@ func (r Reporter) heedOne(
 			"reservation", instance.Reservation)
 	default:
 		return r.Folders.Cause(ctx, instance, workloads.Cause{
-			Reason: workloads.StoppedReason, At: time.Now(), Grace: stop.Grace,
+			Reason: workloads.StoppedReason, At: time.Now(), Grace: stop.Grace, Message: "",
 		})
 	}
 
@@ -78,7 +78,7 @@ func (d *delivery) limit(ctx context.Context, instance workloads.Folder) {
 
 	d.work.start(ctx, "limit "+instance.Dir, func() error {
 		return d.Folders.Cause(ctx, instance, workloads.Cause{
-			Reason: reason, At: now, Grace: workloads.DefaultTerminationGrace,
+			Reason: reason, At: now, Grace: workloads.DefaultTerminationGrace, Message: "",
 		})
 	}, func(err error) {
 		d.log.WarnContext(ctx, "the end of an instance's time not recorded",

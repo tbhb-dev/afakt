@@ -377,7 +377,7 @@ func resultOf(message api.InstanceResult) (workloads.Result, error) {
 	var startedErr, finishedErr error
 
 	result := workloads.Result{
-		ExitCode: message.ExitCode, Reason: "",
+		ExitCode: message.ExitCode, Reason: "", Message: "",
 		StartedAt: time.Time{}, FinishedAt: time.Time{},
 		Stdout: workloads.ResultStream{
 			Size: int64(message.Stdout.Size), Missing: message.Stdout.Missing,
