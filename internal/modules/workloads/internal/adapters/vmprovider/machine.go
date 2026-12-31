@@ -6,7 +6,6 @@ package vmprovider
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -93,13 +92,4 @@ func sign(spec *workloads.Machine, workloadID string) (bootfiles.Identity, error
 	spec.Initrd = target
 
 	return identity, errors.Join(err)
-}
-
-// discardSigned empties and deletes the initramfs with this boot's files, which nothing needs after the sign-in.
-func discardSigned() {
-	err := bootfiles.DiscardInitrd(filepath.Join(bootDir, signedInitrd))
-	// ast-grep-ignore: fault-handling-002 -- The file has no secret, and later cleanup tries again.
-	if err != nil {
-		slog.Warn("the boot's initramfs wasn't deleted", "reason", err)
-	}
 }

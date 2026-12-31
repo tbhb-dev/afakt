@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -300,6 +302,15 @@ func (plan boot) runGuest(
 	defer guest.Close()
 
 	return finish(machine, guest, exit, over, guest.MainOutputDone(), ctx.Err)
+}
+
+// discardSigned empties and deletes the initramfs with this boot's files, which nothing needs after the sign-in.
+func discardSigned() {
+	err := bootfiles.DiscardInitrd(filepath.Join(bootDir, signedInitrd))
+	// ast-grep-ignore: fault-handling-002 -- The file has no secret, and later cleanup tries again.
+	if err != nil {
+		slog.Warn("the boot's initramfs wasn't deleted", "reason", err)
+	}
 }
 
 // supervise ends the VM when someone asks, when the VM has ended by itself, or
