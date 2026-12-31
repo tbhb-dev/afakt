@@ -56,8 +56,9 @@ var (
 func findFile() (string, error) {
 	path, err := os.Executable()
 	if err == nil {
-		// macOS names the link that was called.
-		path, err = filepath.EvalSymlinks(path)
+		// macOS and Windows name the link that was called. A link can move at any
+		// time, so this asks only once.
+		path, err = files.Resolve(path)
 	}
 
 	if err != nil {
@@ -117,8 +118,8 @@ func Become(command *exec.Cmd) error {
 // program that afaktup didn't install holds nothing.
 //
 // It fails when afaktup is changing the version. It also fails when the program's
-// folder is another version's: macOS knows only the link that was called, which
-// can lead elsewhere by now.
+// folder is another version's: macOS and Windows know only the link that was
+// called, which can lead elsewhere by now.
 func Hold(version string) error {
 	own, err := ownFile()
 	if err != nil {

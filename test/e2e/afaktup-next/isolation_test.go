@@ -4,6 +4,7 @@
 package afaktup_test
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -11,6 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	hostprograms "go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 // TestLeavesPresentInstallation checks that afaktup-next never reads, changes,
@@ -33,10 +37,15 @@ func TestLeavesPresentInstallation(t *testing.T) {
 	here.run(here.first(), 0, one)
 	here.expect(one, one, one)
 
-	for name, wantLink := range map[string]string{
-		afaktName: filepath.Join(here.root, "current", afaktName),
-		"afaktup": filepath.Join(here.root, updaterName, "afaktup"),
-	} {
+	commandLinks := map[string]string{
+		exe(afaktName): filepath.Join(here.root, "current", exe(afaktName)),
+		exe("afaktup"): filepath.Join(here.root, updaterName, exe("afaktup")),
+	}
+	if here.inPlace {
+		commandLinks = nil // The commands are the current version, which expect checked.
+	}
+
+	for name, wantLink := range commandLinks {
 		target, err := os.Readlink(filepath.Join(here.bin, name))
 		if err != nil || target != wantLink {
 			t.Errorf("afaktup-next command link %s = %q (%v), want %q", name, target, err, wantLink)
@@ -49,15 +58,13 @@ func TestLeavesPresentInstallation(t *testing.T) {
 
 	// Verify the real binary refuses service enable without touching any service manager.
 	// service disable is not run here because on macOS launchd would talk to the account's domain.
-	binary := os.Getenv("AFAKTUP_TEST_BINARY")
-	if binary != "" {
-		cmd := here.program(binary, "service", "enable", updaterName)
+	binary := testutil.Binary(t, os.Getenv("AFAKTUP_TEST_BINARY"))
+	cmd := here.program(binary, "service", "enable", updaterName)
 
-		out, err := cmd.CombinedOutput()
-		if err == nil || !strings.Contains(string(out), "wait for the switch") {
-			t.Fatalf("service enable %s: %v, %q; want refusal waiting for the switch",
-				updaterName, err, out)
-		}
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "wait for the switch") {
+		t.Fatalf("service enable %s: %v, %q; want refusal waiting for the switch",
+			updaterName, err, out)
 	}
 
 	after := snapshotTrees(t, presentFiles)
@@ -84,8 +91,8 @@ func seedPresentInstallation(t *testing.T, root, commands, launchAgents string) 
 		}
 	}
 
-	writeFile(filepath.Join(versionDir, afaktName), "#!/bin/sh\necho v0.1.0\n", 0o755)
-	writeFile(filepath.Join(versionDir, "afaktup"), "#!/bin/sh\necho v0.1.0\n", 0o755)
+	writeFile(filepath.Join(versionDir, exe(afaktName)), "#!/bin/sh\necho v0.1.0\n", 0o755)
+	writeFile(filepath.Join(versionDir, exe("afaktup")), "#!/bin/sh\necho v0.1.0\n", 0o755)
 	writeFile(filepath.Join(versionDir, "in-use"), "", 0o600)
 	writeFile(filepath.Join(root, "staging", "leftover"), "keep", 0o600)
 	writeFile(filepath.Join(root, "lock"), "", 0o600)
@@ -94,21 +101,19 @@ func seedPresentInstallation(t *testing.T, root, commands, launchAgents string) 
 	writeFile(filepath.Join(root, "state", "sigstore", "trusted_root.json"), "present-trust", 0o600)
 	writeFile(filepath.Join(launchAgents, "dev.afakt.updater.plist"), "present-plist", 0o644)
 
-	err := os.MkdirAll(commands, 0o700)
-	if err != nil {
-		t.Fatal(err)
+	driver := hostprograms.New()
+	current, updaterLink := filepath.Join(root, "current"), filepath.Join(root, updaterName)
+
+	err := errors.Join(driver.Point(current, versionDir), driver.Point(updaterLink, versionDir))
+	// Windows has the commands in the link to the current version.
+	if err == nil && commands != current {
+		err = errors.Join(os.MkdirAll(commands, 0o700),
+			os.Symlink(filepath.Join(current, afaktName), filepath.Join(commands, afaktName)),
+			os.Symlink(filepath.Join(updaterLink, "afaktup"), filepath.Join(commands, "afaktup")))
 	}
 
-	for link, target := range map[string]string{
-		filepath.Join(root, "current"):     versionDir,
-		filepath.Join(root, updaterName):   versionDir,
-		filepath.Join(commands, afaktName): filepath.Join(root, "current", afaktName),
-		filepath.Join(commands, "afaktup"): filepath.Join(root, updaterName, "afaktup"),
-	} {
-		err = os.Symlink(target, link)
-		if err != nil {
-			t.Fatal(err)
-		}
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -118,7 +123,8 @@ func snapshotEntry(rootDir *os.Root, root, path string, entry fs.DirEntry) (stri
 		return "", fmt.Errorf("stat %s: %w", path, err)
 	}
 
-	if entry.Type()&os.ModeSymlink != 0 {
+	// Go calls a junction irregular.
+	if entry.Type()&(os.ModeSymlink|os.ModeIrregular) != 0 {
 		target, err := os.Readlink(path)
 		if err != nil {
 			return "", fmt.Errorf("readlink %s: %w", path, err)
