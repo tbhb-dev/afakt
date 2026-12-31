@@ -49,7 +49,7 @@ type Boot struct {
 	// proxy is shut in and has its handover, so that no guest runs before.
 	PowerOn  func() (net.Listener, error)
 	Identity bootfiles.Identity
-	Create       workloads.GuestContainer
+	Create   workloads.GuestContainer
 	// Input is the whole standard input of the main process, checked against
 	// Receipt.StdinContent. Without one there, the process has no input.
 	Input        []byte

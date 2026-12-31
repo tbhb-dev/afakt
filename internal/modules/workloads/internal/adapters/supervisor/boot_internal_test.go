@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 )
 
 // The name under which the test binary stands in for a proxy that reads its
@@ -114,6 +116,36 @@ func dialBoot(ctx context.Context, t *testing.T) (net.Listener, net.Conn) {
 	return listener, guest
 }
 
+// refusedWith boots instance, and checks that the start fails with want and without the token.
+func refusedWith(
+	ctx context.Context, t *testing.T, fixture *world, instance vmprovider.Boot, want string,
+) {
+	t.Helper()
+
+	got, err := fixture.supervisor.Supervise(ctx, instance)
+	if got != nil {
+		t.Cleanup(got.Close)
+	}
+
+	if got != nil || err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Supervise() = %v, %v; want %q", got, err, want)
+	}
+
+	if leaks([]byte(err.Error())) {
+		t.Error("the error exposed the token")
+	}
+}
+
+// guestGone checks that nobody holds the other end of the guest's connection anymore.
+func guestGone(t *testing.T, guest net.Conn) {
+	t.Helper()
+
+	_, err := io.Copy(io.Discard, guest)
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("the guest's connection stayed open")
+	}
+}
+
 // A boot whose proxy can't take the guest fails with the reason, and leaves
 // nobody holding the guest's connection. Without a proxy, no machine boots.
 func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
@@ -153,18 +185,7 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 				return listening, nil
 			}
 
-			got, err := fixture.supervisor.Supervise(ctx, instance)
-			if got != nil {
-				t.Cleanup(got.Close)
-			}
-
-			if got != nil || err == nil || !strings.Contains(err.Error(), variant.want) {
-				t.Fatalf("Supervise() = %v, %v; want %q", got, err, variant.want)
-			}
-
-			if leaks([]byte(err.Error())) {
-				t.Error("the error exposed the token")
-			}
+			refusedWith(ctx, t, fixture, instance, variant.want)
 
 			if booted != variant.boots {
 				t.Fatalf("the machine booted: %v", booted)
@@ -172,10 +193,7 @@ func TestSuperviseWithoutAWorkingProxy(t *testing.T) {
 
 			// A machine that never booted has no guest's connection.
 			if variant.boots {
-				_, err = io.Copy(io.Discard, guest)
-				if errors.Is(err, os.ErrDeadlineExceeded) {
-					t.Error("the guest's connection stayed open")
-				}
+				guestGone(t, guest)
 			}
 
 			runtime.KeepAlive(held)

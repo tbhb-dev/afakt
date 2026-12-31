@@ -204,40 +204,17 @@ func claimedBootPlan(t *testing.T, instance workloads.Folder, socket string) boo
 	return plan
 }
 
-// countedDriver counts the machines that it boots.
-type countedDriver struct {
-	hypervisor.Driver
-
-	boots *atomic.Int32
-}
-
-func (d countedDriver) Start(ctx context.Context, spec workloads.Machine) (hypervisor.VM, error) {
-	d.boots.Add(1)
-
-	return d.Driver.Start(ctx, spec)
-}
-
-func serveFixture(
+// fixtureSupervise is a supervisor that signs in at once, and checks that the machine boots when it powers it on.
+func fixtureSupervise(
 	t *testing.T,
-	dir string,
+	boots *atomic.Int32,
 	machine *endingVM,
-) (<-chan Boot, <-chan error, <-chan guestv1.SignalName) {
+	started chan<- Boot,
+	signaled chan guestv1.SignalName,
+) Supervise {
 	t.Helper()
 
-	stopping := newHalt()
-	started, stopped := make(chan Boot, 1), make(chan error, 1)
-	signaled, done := make(chan guestv1.SignalName, 1), make(chan struct{})
-
-	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
-	if err != nil || lock == nil {
-		t.Fatal(err)
-
-		return nil, nil, nil
-	}
-
-	var boots atomic.Int32
-
-	supervise := func(_ context.Context, instance Boot) (Session, error) {
+	return func(_ context.Context, instance Boot) (Session, error) {
 		// The machine waits for the supervisor, which shuts its proxy in first.
 		if boots.Load() != 0 {
 			t.Error("the machine booted before the supervisor powered it on")
@@ -267,16 +244,38 @@ func serveFixture(
 
 		return fixtureSession{standIn: guest, exited: instance.Exited, signaled: signaled}, nil
 	}
+}
+
+func serveFixture(
+	t *testing.T,
+	dir string,
+	machine *endingVM,
+) (<-chan Boot, <-chan error, <-chan guestv1.SignalName) {
+	t.Helper()
+
+	stopping := newHalt()
+	started, stopped := make(chan Boot, 1), make(chan error, 1)
+	signaled, done := make(chan guestv1.SignalName, 1), make(chan struct{})
+
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	if err != nil || lock == nil {
+		t.Fatal(err)
+
+		return nil, nil, nil
+	}
+
+	var boots atomic.Int32
+
+	supervise := fixtureSupervise(t, &boots, machine, started, signaled)
 
 	go func() {
 		defer close(done)
 		defer func() { _ = lock.Unlock() }()
 
 		stopped <- serve(stopping, supervise, func(string) hypervisor.Driver {
-			return countedDriver{
-				Driver: hypervisortest.Driver{None: hypervisor.None{}, Machine: machine},
-				boots:  &boots,
-			}
+			boots.Add(1) // The provider asks for a driver only to boot with it.
+
+			return hypervisortest.Driver{None: hypervisor.None{}, Machine: machine}
 		})
 	}()
 

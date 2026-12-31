@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -29,14 +30,19 @@ var errNoPower = errors.New("the test's machine doesn't boot")
 
 // sayHanded writes the workload's ID that the handover has, and waits.
 func sayHanded(document handover.Document) error {
-	beside := filepath.Join(filepath.Dir(os.Args[0]), handedFile)
-
-	err := os.WriteFile(beside+".part", []byte(document.WorkloadID), 0o600)
+	beside, err := os.OpenRoot(filepath.Dir(os.Args[0]))
 	if err != nil {
 		return err
 	}
 
-	err = os.Rename(beside+".part", beside)
+	defer func() { _ = beside.Close() }()
+
+	err = beside.WriteFile(handedFile+".part", []byte(document.WorkloadID), 0o600)
+	if err != nil {
+		return err
+	}
+
+	err = beside.Rename(handedFile+".part", handedFile)
 	if err != nil {
 		return err
 	}
@@ -53,13 +59,13 @@ func TestProxyHasItsHandoverBeforeTheMachineBoots(t *testing.T) {
 
 	ctx, fixture := newBrokenWorld(t, handed)
 	instance := fixture.instance(ctx, http.StatusOK)
-	beside := filepath.Join(filepath.Dir(fixture.supervisor.Proxy), handedFile)
+	beside := os.DirFS(filepath.Dir(fixture.supervisor.Proxy))
 
 	var workload []byte
 
 	instance.PowerOn = func() (net.Listener, error) {
 		for until := time.Now().Add(testLimit / 2); time.Now().Before(until); time.Sleep(time.Millisecond) {
-			said, err := os.ReadFile(beside)
+			said, err := fs.ReadFile(beside, handedFile)
 			if err == nil {
 				workload = said
 

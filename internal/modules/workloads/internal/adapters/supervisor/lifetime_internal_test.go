@@ -365,7 +365,8 @@ func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 	instance := fixture.instance(ctx, http.StatusOK)
 	instance.Receipt.Deadline = time.Unix(1, 0)
 	listener := &observedListener{Listener: guestOf(t, instance), accepts: 0}
-	instance.ServerSocket, instance.PowerOn = filepath.Join(fixture.dir, "unreachable.sock"), on(listener)
+	instance.ServerSocket = filepath.Join(fixture.dir, "unreachable.sock")
+	instance.PowerOn = on(listener)
 
 	_, err := fixture.supervisor.Supervise(ctx, instance)
 	if !errors.Is(err, context.DeadlineExceeded) || listener.accepts != 0 {
@@ -403,39 +404,4 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 	}
 
 	fixture.noSecretInFiles()
-}
-
-// fixtureSockets are the proxy's ends of its three sockets, in the order of package handover, and the fixture's ends of
-// the first two. The proxy gets no socket of the server.
-type fixtureSockets struct {
-	control, guests net.Conn
-	proxys          []*os.File
-}
-
-func openFixtureSockets() (fixtureSockets, error) {
-	var made fixtureSockets
-
-	ends := make([]net.Conn, 0, 3)
-
-	for range 3 {
-		end, proxys, err := proxyproc.SocketPair()
-		if err != nil {
-			return made, err
-		}
-
-		ends, made.proxys = append(ends, end), append(made.proxys, proxys)
-	}
-
-	made.guests, made.control = ends[0], ends[1]
-
-	return made, ends[2].Close()
-}
-
-func (s fixtureSockets) close() {
-	_ = s.control.Close()
-	_ = s.guests.Close()
-
-	for _, file := range s.proxys {
-		_ = file.Close()
-	}
 }

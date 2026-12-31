@@ -147,19 +147,7 @@ func New(deps Deps) (*Module, error) {
 		})
 	}
 
-	// The first github-token entry counts.
-	for _, credential := range document.Credentials {
-		if credential.Kind == workloads.GitHubTokenKind {
-			module.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
-				Token:  credential.Token,
-				Dialer: module.outside,
-				Roots:  deps.Roots,
-				Log:    deps.Log,
-			})
-
-			break
-		}
-	}
+	module.brokerGitHub(deps)
 
 	return module, nil
 }
@@ -281,6 +269,22 @@ func loss(session, reports error) error {
 	why := lossOf(session, reports)
 
 	return &lossError{why: why, tell: errors.Is(why, guestclient.ErrViolation)}
+}
+
+// brokerGitHub gives requests to GitHub the token of the handover. The first github-token entry counts.
+func (m *Module) brokerGitHub(deps Deps) {
+	for _, credential := range m.document.Credentials {
+		if credential.Kind == workloads.GitHubTokenKind {
+			m.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
+				Token:  credential.Token,
+				Dialer: m.outside,
+				Roots:  deps.Roots,
+				Log:    deps.Log,
+			})
+
+			return
+		}
+	}
 }
 
 // inherit takes the connections that the supervisor left, unless the caller gave them.

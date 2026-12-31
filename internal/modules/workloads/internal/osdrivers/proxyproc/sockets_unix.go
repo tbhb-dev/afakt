@@ -38,26 +38,28 @@ type Links struct {
 // NewLinks makes the socket that the guest's connections go over, the control connection, and the socket that those to
 // the server go over. It returns the supervisor's ends of the last two, which the caller closes.
 func NewLinks() (*Links, net.Conn, net.Conn, error) {
-	var (
-		ours   [3]net.Conn
-		theirs [3]*os.File
-		err    error
-	)
+	guests, guestsChild, err := SocketPair()
+	if err != nil {
+		return nil, nil, nil, err
+	}
 
-	for i := range ours {
-		ours[i], theirs[i], err = SocketPair()
-		if err != nil {
-			for j := range i {
-				err = errors.Join(err, ours[j].Close(), theirs[j].Close())
-			}
+	control, controlChild, err := SocketPair()
+	if err != nil {
+		return nil, nil, nil, errors.Join(err, guests.Close(), guestsChild.Close())
+	}
 
-			return nil, nil, nil, err
-		}
+	servers, serversChild, err := SocketPair()
+	if err != nil {
+		return nil, nil, nil, errors.Join(
+			err, guests.Close(), guestsChild.Close(), control.Close(), controlChild.Close(),
+		)
 	}
 
 	// Package proxyinherit reads them in this order: the guest's connections, the control socket, then those to the
 	// server.
-	return &Links{guests: ours[0], files: theirs[:]}, ours[1], ours[2], nil
+	files := []*os.File{guestsChild, controlChild, serversChild}
+
+	return &Links{guests: guests, files: files}, control, servers, nil
 }
 
 // Attach gives cmd what the proxy inherits. Call it before the start.
